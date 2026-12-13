@@ -3,7 +3,7 @@
 // whose minute depends on when the test runs, nor the fresh-time line a later
 // model call of the turn ends with (turnClockNow).
 const CLOCK_NOTE = /\[Current time:[^\]\n]*\]\n\n/g;
-const CLOCK_LINE = /(?:\n+)?\[Current time:[^\]\n]*, now\.\]$/;
+const CLOCK_LINE = /(?:\n+)?\[Current time:[^\]\n]*\]$/;
 
 export function withoutTurnClock(text: string): string {
   return text.replace(CLOCK_LINE, "").replace(CLOCK_NOTE, "");

@@ -251,7 +251,7 @@ export const AntigravityDriver: ProviderDriver<AcpConfig> = {
         // A failed first install has no promoted executable yet. Preserve
         // why it failed across closing/reopening setup in this app session.
         return snapshot.state === "unavailable" && installFailure
-          ? { ...snapshot, reason: installFailure }
+          ? { ...snapshot, reason: installFailure, reasonCode: undefined }
           : snapshot;
       },
       ...(antigravityManagedInstallAvailable()

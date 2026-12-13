@@ -1786,6 +1786,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.systemPrompt).toBe("You are Testy.");
     expect(existsSync(seen.argv[seen.argv.indexOf("--append-system-prompt-file") + 1])).toBe(false);
     expect(seen.argv).toContain("--session-id");
+    expect(seen.argv[seen.argv.indexOf("--name") + 1]).toBe("Sagax");
     expect(seen.env.ANTHROPIC_API_KEY).toBeUndefined();
     expect(seen.env.CLAUDECODE).toBeUndefined();
     expect(seen.env.CLAUDE_CODE_ENTRYPOINT).toBeUndefined();
@@ -3371,10 +3372,11 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.argv).toContain("--strict-mcp-config");
     expect(seen.argv).not.toContain("--setting-sources");
     expect(seen.argv).not.toContain("--autocompact");
+    expect(seen.argv).not.toContain("--name");
   });
 
   it("passes every flag to a current CLI and raises no update notice", async () => {
-    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.267" });
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.285" });
     const snapshot = await instance.snapshot();
     expect(snapshot.update).toBeUndefined();
     expect(snapshot.warning).toBeUndefined();
@@ -3444,7 +3446,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     // from a modern CLI would silently re-open the context leak
     expect(claudeCliSupports(null, "--autocompact")).toBe(true);
 
-    expect(claudeCliUpdate("2.1.267 (Claude Code)", "claude")).toBeUndefined();
+    expect(claudeCliUpdate("2.1.267 (Claude Code)", "claude")?.title).toBe("Update Claude Code for smaller turns");
+    expect(claudeCliUpdate("2.1.284", "demo-cli")?.command).toBe("demo-cli update");
+    expect(claudeCliUpdate("2.1.285", "claude")).toBeUndefined();
     expect(claudeCliUpdate(null, "claude")).toBeUndefined();
     const olderSnapshot = claudeCliUpdate("2.1.232 (Claude Code)", "claude");
     expect(olderSnapshot?.message).toContain("--system-prompt-snapshot");
@@ -3905,6 +3909,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     expect(seen.argv).toContain("--resume");
     expect(seen.argv).not.toContain("--session-id");
+    expect(seen.argv).not.toContain("--name");
     expect(seen.prompt.message.content).toEqual([
       {
         type: "image",

@@ -1,6 +1,7 @@
 // A focused setup card shared by onboarding, the model picker, and runtime
 // errors. The command has one inline copy action and one primary next step;
 // unusable model lists stay out of the way until the engine is ready.
+import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Check, Copy, Download, ExternalLink, KeyRound, Loader2, LogIn, TerminalSquare, X } from "lucide-react";
 import { api, type EngineInstall, type InstanceInfo, useStore } from "@/state/store";
@@ -25,6 +26,10 @@ function hostPlatform(): Platform {
   if (userAgent.includes("Mac")) return "darwin";
   if (userAgent.includes("Win")) return "win32";
   return "linux";
+}
+
+function localizedReason(snapshot: InstanceInfo["snapshot"] | undefined) {
+  return snapshot?.reason ? localizedEngineCliReason(snapshot.reason, snapshot.reasonCode) : undefined;
 }
 
 /** The install command for this machine, or null when the engine has none
@@ -217,7 +222,7 @@ function ServerEngineInstall({ instance, mode, command }: { instance: InstanceIn
       const installed = (instances as InstanceInfo[] | undefined)?.find((candidate) => candidate.instanceId === instance.instanceId);
       if (instances) dispatch({ type: "instances", instances });
       if (installed?.snapshot.state !== "available") {
-        throw new Error(t("engineSetup.installNotVerified", { reason: installed?.snapshot.reason ?? t("engineSetup.noReason") }));
+        throw new Error(t("engineSetup.installNotVerified", { reason: localizedReason(installed?.snapshot) ?? t("engineSetup.noReason") }));
       }
       setDone(true);
       await refreshModels(instance.instanceId).catch(() => {});
@@ -651,7 +656,7 @@ export function EngineSetup({
       <div className={cn(!unframed && "rounded-xl border border-hairline/40 bg-control/30 p-3", className)}>
         <div className="text-[13px] font-semibold text-ink">{t("engineSetup.notReady", { name: instance.displayName })}</div>
         <p className="mt-1 text-[12px] leading-relaxed text-ink-secondary">
-          {instance.snapshot.authenticationUnavailableReason ?? instance.snapshot.reason ?? t("engineSetup.noReason")}
+          {instance.snapshot.authenticationUnavailableReason ?? localizedReason(instance.snapshot) ?? t("engineSetup.noReason")}
         </p>
       </div>
     );
@@ -671,7 +676,7 @@ export function EngineSetup({
 
       {instance.snapshot.state === "unavailable" && instance.snapshot.reason && (
         <p role="alert" className="mt-2 text-[12px] leading-relaxed text-danger">
-          {instance.snapshot.reason}
+          {localizedReason(instance.snapshot)}
         </p>
       )}
 

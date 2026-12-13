@@ -30,6 +30,7 @@ export type ClaudeTurnCtx = SendTurnDeps & {
   promptMsg: ClaudeUserMessage;
   sessionId: string | null;
   newSessionId: string | null;
+  nameSession: boolean;
   requestedMode: string;
   autoAllowlist: boolean;
   fullAllowlist: boolean;

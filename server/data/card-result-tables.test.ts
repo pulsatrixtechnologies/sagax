@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -87,4 +87,34 @@ describe("explicit data_sql result names", () => {
     }
     expect(await call("data_sql", { sql: "SELECT 1" })).toMatchObject({ structuredContent: { table: `${DATA_RESULTS_SCHEMA}.q_1` } });
   });
+});
+
+it("removes the overflow row and clears the warning on an exact fit", async () => {
+  const { call, sheet, rows } = await harness();
+  const show = (count: number, id?: string) => call("data_show", {
+    kind: "table", ...(id ? { id } : {}), limit: 2,
+    sql: `SELECT range::INTEGER AS rowid, 9 AS "line ""key""" FROM range(${count}) ORDER BY rowid DESC`,
+  });
+  expect(await show(3)).toMatchObject({ structuredContent: { truncated: true, rowCount: 2 } });
+  const card = sheet.card("c_1")!;
+  expect(card.columns?.map(column => column.name)).toEqual(["rowid", 'line "key"']);
+  expect(await rows(card.result!)).toEqual([[2, 9], [1, 9]]);
+  expect(await show(2, card.id)).toMatchObject({ structuredContent: { warnings: [], rowCount: 2 } });
+  expect(sheet.card(card.id)?.truncated).toBe(false);
+  expect(await rows(sheet.card(card.id)!.result!)).toEqual([[1, 9], [0, 9]]);
+});
+
+it("exports only the ordered prefix without evaluating the query twice", async () => {
+  const { call, database } = await harness();
+  await database.run("CREATE SEQUENCE ticks", { connection: "bot" });
+  const result = await call("data_show", {
+    kind: "table", limit: 4,
+    sql: "WITH mark AS MATERIALIZED (SELECT nextval('ticks') AS tick) SELECT range AS n, tick FROM range(7), mark ORDER BY n DESC",
+  });
+  expect(result).toMatchObject({ structuredContent: { rowCount: 4, truncated: true } });
+  const csv = await call("data_export", { id: "c_1", format: "csv" });
+  if (!("structuredContent" in csv) || !csv.structuredContent) throw new Error("Expected a CSV export");
+  expect(readFileSync(String(csv.structuredContent.path), "utf8").trim().split(/\r?\n/))
+    .toEqual(["n,tick", "6,1", "5,1", "4,1", "3,1"]);
+  expect((await database.run("SELECT nextval('ticks')", { connection: "bot" })).rows).toEqual([["2"]]);
 });

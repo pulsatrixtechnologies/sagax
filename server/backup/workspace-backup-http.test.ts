@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceBackupSummary } from "../../shared/workspace-backup.ts";
 import { resolveRequestAuth, type RequestAuth } from "../auth/request-auth.ts";
 import { SessionRegistry } from "../auth/sessions.ts";
+import { MAX_WORKSPACE_BACKUP_BYTES, MAX_WORKSPACE_BACKUP_UPLOAD_BYTES } from "../workspace-backup.ts";
 import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
 
 const archive = vi.hoisted(() => ({ create: vi.fn(), stage: vi.fn(), commit: vi.fn(), remove: vi.fn() }));
@@ -142,7 +143,7 @@ it("does not broaden maintenance exemptions beyond the three exact session route
 it("keeps a validated stage after rejecting a malformed or oversized upload", async () => {
   const uploaded = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" }).then((response) => response.json()) as { id: string };
   const preview = await post("/api/workspace-backup/preview", { id: uploaded.id, password: PASSWORD }).then((response) => response.json()) as { id: string };
-  for (const length of ["0", String(11 * 1024 ** 3)]) {
+  for (const length of ["0", String(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES + 1)]) {
     const status = await new Promise<number>((resolve, reject) => {
       const upload = request(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-length": length }, signal: AbortSignal.timeout(5000) }, (response) => { response.resume(); resolve(response.statusCode!); });
       upload.on("error", reject);
@@ -195,4 +196,10 @@ it("says what the last restore asks to reconnect, by category and count only", a
   const handled = await routes({ method: "GET" } as IncomingMessage, res as unknown as ServerResponse, "/api/workspace-backup/status", { kind: "local" } as unknown as RequestAuth);
   expect(handled).toBe(true);
   expect(JSON.parse(body)).toMatchObject({ lastRestoreId: "11111111-1111-4111-8111-111111111111", lastRestoreReconnect: reconnect });
+});
+
+it("accepts 50 GiB of workspace data within a single GCM stream", () => {
+  expect(MAX_WORKSPACE_BACKUP_BYTES).toBe(50 * 1024 ** 3);
+  expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeGreaterThan(MAX_WORKSPACE_BACKUP_BYTES);
+  expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeLessThan((2 ** 32 - 2) * 16);
 });

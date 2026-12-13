@@ -99,6 +99,16 @@ ratchet around `BUDGET_BASELINE` still catches accidental growth; raise the
 baseline on purpose when a tool lands, do not shorten descriptions only to
 squeeze under the old cap.
 
+Past a chat-completions provider's limit, `mountChatTools`
+(`server/drivers/chat-mcp-tools.ts`) lists the highest tiers and defers the
+rest behind `tool_search` and `tool_call`, so no server is left without its
+tools. A limit under two tools has room for neither a tool nor those two:
+the mount ends the turn with the reason ("The model's limit of 1 tool leaves
+this turn none of its 3 tools, and no room to search them") instead of
+running it with no tool. No shipped driver sets a limit
+that low (`PROVIDER_TOOL_LIMITS`, 128). Test:
+`server/drivers/chat-mcp-tools.test.ts`.
+
 Growth path: `SAGAX_CATALOG_GROUPS=1` lists the chat-turn core plus
 `list_tool_groups`, `load_tool_group` and `use_tool`
 (`server/drivers/agents-catalog-budget.ts`). Every other tool stays reachable

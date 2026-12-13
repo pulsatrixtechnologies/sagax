@@ -703,6 +703,24 @@ Test: `server/auto-limit-continue.e2e.test.ts` (fake CLI
 `FAKE_CLAUDE_LIMIT_MID_TURN_FILE`), `server/usage/limit-failover-host.test.ts`
 (account rotation).
 
+## Both chat APIs read whole stream events
+
+The chat completions reader and the Responses reader
+(`server/drivers/openai-chat-completion.ts`) take a provider's stream through
+`SseFrames` (`server/drivers/sse-frames.ts`), one event at a time, never one
+line at a time: an event's `data:` lines are joined with newlines, and a line
+may end with LF, CRLF or a lone CR. A JSON value sent over several `data:`
+lines used to be a malformed frame (chat completions: "provider stream
+contained a malformed completion frame"; Responses: "a malformed response
+event"), and a stream of lone CRs was never read. A server that ends each
+`data:` line with one newline and never sends a blank line still reads line
+by line: an event ends as soon as its joined data is a whole JSON value or
+`[DONE]`. What a closed stream leaves unfinished keeps its rule: only the
+last piece may be incomplete, and a plain JSON body answered to a stream
+request is still read as an error body. An `error:` line is not read by these
+readers, as before. Tests: `server/drivers/sse-frames.test.ts`,
+`server/drivers/openai-chat-sse-events.test.ts`.
+
 ## OpenAI's API runs on /v1/responses (2026-10-29)
 
 The OpenAI instance (`openai-compat` with `catalog: "openai"`) sends a bot's
@@ -894,6 +912,136 @@ question, ..."); the chip and the picker's Auto row say it on the first turn
 (`model.auto.why.quickTier|vision|long`). A pin always wins. Tests:
 `server/models/model-auto.test.ts` ("the person's own turn runs on the tier its
 words ask for").
+
+## A bot's photo model (D-20261212-017)
+
+A bot's owner may choose the model that reads the photos a message carries
+and writes that turn's answer (`WireBot.imageModelSelection`, an engine and
+a model; absent: the bot's own model; D-20261212-048). The turn that answers
+such a message runs on it, and only that turn: the conversation keeps the
+model its owner picked, and every message with no picture runs as before.
+
+Where it is set: Bot > Model, the "Photo model" row under the bot's model
+(`PhotoModelRow` in `src/components/bot-settings/ModelSection.tsx`). It is the
+bot's own model menu in its pick-only form (`ModelPicker` `choose`), over the
+engines that announce pictures (`capabilities.images`). A model the server
+has marked as not reading pictures is left out; a model the server says
+nothing about stays, a model of the person's computer included. Its first
+row puts the bot's own model back. A chosen model no engine offers now stays
+named and says the bot's own model reads meanwhile. `sagax_settings` writes it as `bot.photoModel`. PATCH
+`/api/bots/:id` `imageModelSelection` goes through the same check as the
+bot's model (`checkedModelSelection`, then `checkedPhotoModel` in
+`server/bots/photo-model.ts`): an engine this server does not have, one
+that takes no pictures, or a model known not to read them is refused, null
+clears it, and the model the bot already writes with keeps none. A member sets it on their own bot with no
+permission key (`MEMBER_BOT_FIELDS`). An engine that is retired or an account
+that leaves clears it (`server/store.ts`), and a bot package does not carry it.
+
+How a turn takes it (`pickPhotoModel`, `server/models/model-auto.ts`): the
+pictures counted are those of the message the turn answers
+(`extractTurnImages`; a card's continuation answers the person's last
+message, a warm-up and a compaction answer none). On Auto and under Fast,
+Expert or Heavy the photo model is the turn's pick before the mode or the
+words decide (`autoPickForTurn`'s `photos`), with Auto's own vision chain
+behind it. The effort the person chose under Auto stays on that pick when
+the photo model's engine accepts it, including when that engine is not the
+bot's own. On a model the owner picked it is a detour of that turn
+(`autoPickForTurn.photoDetour`, `state.photoPick`, the same
+`LimitDispatch.detour` as a wake's fast model): a usage limit that refuses it
+is the photo model's own, never the conversation's. The
+engines it may land on are those Auto may move a turn to (`autoEnginesFor`):
+the organization's and the person's rules, the approval level and the
+workspace the other engine must keep, never an engine at its limit. A row the
+catalogue never ranks counts, since the owner picked it by hand
+(D-20261119-027). A row known not to read pictures is not used: the turn
+runs as if none was set. While the photo model cannot run, the turn runs as
+if none was set and the choice is kept. Each turn it takes says who answered,
+in one line (`explainPick`, reason `photos`; in the person's language through
+`photoModelLine`). A room member's turn does not run it yet, and the phone
+and tablet settings do not show the row.
+
+One test decides whether a model reads a picture (`shared/picture-read.ts`).
+The engine must take pictures; then the model's row decides
+(`modelReadsPictures`): a pictures flag the row announces wins, a row that
+announces none follows the catalogue, and stays when the catalogue says
+nothing. A model the engine does not list has no row, so its engine's answer
+stands, except for a photo model, which must be listed and on an engine that
+is up. `engineModelReadsPictures` asks that for one model,
+`mainModelReadsPictures` for a bot's own model, `photoChoiceReadsPictures`
+for its photo model, and `conversationAcceptsPicture` for a conversation
+(its own model, or its photo model).
+
+Three things decide which model that test is asked of, the same way in
+every place:
+- the thread. A conversation is judged on the model its thread runs on,
+  which may be pinned apart from the bot's (`threadConversation`; the
+  composer and the durable queue through `currentTaskBot`, a screen capture
+  for the thread it lands in), never on the bot's default alone;
+- the owner's list. The server reads a bot's rows from the list its owner is
+  authorized to see (`instanceModelsForViewer`: the engine's rows, then that
+  person's model servers and the models of their computer), the list the
+  save checks a model against. The save, the published answers and the turn
+  read it alike (`pictureSource` in `autoPickForTurn.ts`,
+  `ownerPictureEngine`, `withOwnerPhotoRow`), so a model only its owner's
+  list holds gets one answer;
+- Auto. Under Auto the turn picks the model, so the engine alone never
+  decides. A message that carries pictures takes only models that read them,
+  on the tier asked, on every tier it falls back to and for the bot's own
+  model at the end (`pickTier` with `pictures`). With no reader anywhere the
+  turn runs on what it would otherwise take and its sentence says the
+  pictures were not read (`noPictureReader`, `explainPick`). The answer
+  published for a conversation under Auto is that same chain
+  (`autoReadsPictures`) on the rows the turn may take on the bot's own engine
+  (`autoRows`, `autoUnranked`: the owner's switches, the workspace's
+  assignment, never a row Auto does not pick by itself). It is sent as
+  `autoPictures` beside `picturesAccepted`, and the app's own test reads it
+  (`mainModelReadsPictures`, its `auto` argument). A side that got no answer
+  (an older server) asks the rows it holds for one Auto may pick that reads
+  pictures.
+
+Every place goes through it:
+- the app: paste, send, drop, the durable queue and a failed send's retry
+  (`composerImageTargetsSupport`, `src/lib/failed-send-retry.ts`), a screen
+  capture (`src/lib/screen-capture-to-bot.ts`, on the thread it lands in),
+  the settings row and the photo menu (`PhotoModelRow`). The list the app holds carries the
+  catalogue's answer on each silent row (`withCatalogPictures` in
+  `instancesForViewer`), so the app asks no catalogue;
+- the server: the turn's photo pick and Auto's vision tier
+  (`pickPhotoModel`, `modelForTier`), the save (`checkedPhotoModel`), and the
+  answers it publishes for a client that holds no engine list
+  (`server/models/picture-engines.ts`): `picturesAccepted` on a bot and on
+  each of its threads, with `autoPictures` under Auto (`botPictureAnswers`,
+  wired in `botWireViews.ts`), and a room's `memberImageSupport` per member
+  bot, on the model it runs on (`roomMemberReadsPictures`). The host has one
+  entry for them (`autoPickForTurn.pictures`). Only booleans are sent, never
+  whose engine or which model;
+- the phone and the tablet: a share and a send read the published answer
+  (`PictureSupport`, `ios/Sources/CompanionCore/PictureSupport.swift` and
+  `android/core/.../PictureSupport.kt`); the engine's own flag stands in only
+  for an older computer that publishes none.
+How a picture travels is another matter and is not this test: a driver
+hands a picture over natively or as a note by its own table (`imageInput`),
+and a running turn takes one only on an engine that steers pictures
+(`steerImages`).
+`shared/picture-read.test.ts` walks that list of places, and fails when any
+other file reads an engine's pictures flag or the catalogue's vision fact.
+`shared/picture-read.fixtures.ts` generates every combination of engine, row,
+catalogue, Auto (alone, or with a row the catalogue ranks that reads
+pictures) and photo model (3,528) with the expected answers written by
+hand; `shared/picture-read.test.ts`, `server/models/picture-places.test.ts`
+and `src/lib/failed-send-retry.photos.test.ts` check each place against them.
+Tests:
+`server/models/model-auto.photos.test.ts`,
+`server/index-leaves/autoPickForTurn.photos.test.ts`,
+`server/index-leaves/autoEnginesFor.photos.test.ts`,
+`server/turns/start-turn-prepare-validate.photos.test.ts`,
+`server/bots/photo-model.test.ts`,
+`src/components/bot-settings/ModelSection.photos.dom.test.ts`,
+`src/components/ModelPicker.tsx-parts/buildSections.photoModels.test.ts`,
+`src/lib/auto-model.photos.test.ts`,
+`src/lib/failed-send-retry.photos.test.ts`,
+`ios/Tests/CompanionCoreTests/PictureSupportTests.swift`. Gallery:
+`src/gallery/bot-photo-model.html` (`scripts/capture/bot-photo-model.mjs`).
 
 ## Run a part on another engine: run_with_engine (2026-10-28)
 

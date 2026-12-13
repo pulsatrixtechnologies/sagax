@@ -393,11 +393,12 @@ async function handle(message: Json): Promise<void> {
   if (pending.has(id)) { error(message.id, -32600, "Duplicate request ID"); return; }
   const controller = new AbortController();
   pending.set(id, controller);
-  // The caller owns the tool deadline and cancellation, including directory calls.
+  // An explicit tool deadline overrides the directory default. Direct calls rely on caller cancellation.
   // Catalog reads retain their independent timeout.
   const wait = message.sagaxTimeoutMs;
   const deadline = message.method !== "tools/call" ? 30_000
-    : typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0 ? wait : undefined;
+    : typeof wait === "number" && Number.isSafeInteger(wait) && wait > 0 ? wait
+    : directory ? 120_000 : undefined;
   const signal = deadline === undefined ? controller.signal : AbortSignal.any([controller.signal, AbortSignal.timeout(deadline)]);
   try {
     const run = () => directory

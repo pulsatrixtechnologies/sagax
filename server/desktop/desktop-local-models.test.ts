@@ -429,6 +429,25 @@ describe("desktop local models", () => {
     expect(service.modelsFor(owner)).toHaveLength(4);
   });
 
+  it("marks a computer model that announces vision, and leaves a chat row unmarked", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    expect(service.publish(owner, { endpoints: [{ id: "desk8002", label: "Gateway", models: ["eye", "pen"], details: [
+      { id: "eye", capabilities: ["vision"] },
+      { id: "pen", capabilities: ["chat.completions"] },
+    ] }] }).ok).toBe(true);
+    const rows = service.modelsFor(owner);
+    expect(rows.find((row) => row.model === "eye")?.images).toBe(true);
+    expect(rows.find((row) => row.model === "pen")?.images).toBeUndefined();
+    const options: Array<{ id: string; label: string; images?: boolean }> = [{ id: "cloud", label: "Cloud" }];
+    const [instance] = service.overlay([{ models: { default: "cloud", options } }], owner);
+    const eye = instance?.models.options.find((option) => option.id.endsWith("::eye"));
+    const pen = instance?.models.options.find((option) => option.id.endsWith("::pen"));
+    expect(eye?.images).toBe(true);
+    expect(pen?.images).toBeUndefined();
+  });
+
   it("says what a connected computer announces besides chat, and nothing once it is closed (#5742)", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";

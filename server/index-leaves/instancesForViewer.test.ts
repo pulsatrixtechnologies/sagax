@@ -139,6 +139,35 @@ describe("instancesForViewer reads the rows for its viewer (#5699)", () => {
   });
 });
 
+it("shares a catalogue row that cannot read pictures with the menu and the composer", async () => {
+  const eye: { id: string; label: string; images?: boolean } = { id: "nimbus-eye", label: "Nimbus Eye" };
+  const quiet = { id: "acme-quiet", label: "Acme Quiet" };
+  const announced = { id: "nimbus-seen", label: "Nimbus Seen", images: true as const };
+  const host = {
+    IDENTITY: { kind: "solo" },
+    providerAccountOwner: () => null,
+    describeInstances: async () => [{
+      instanceId: "lens",
+      driverKind: "codex",
+      displayName: "Lens",
+      capabilities: { images: true },
+      models: { default: "nimbus-eye", options: [eye, quiet, announced] },
+    }],
+    refusedModelsFor: () => [],
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    overlayModelServers: (instances: unknown[]) => instances,
+    piModelServersForViewer: async () => [],
+    autoCatalogLookup: (_driver: string, id: string) => (id === "nimbus-eye" ? { vision: false } : undefined),
+  };
+  const [engine] = await createInstancesForViewer(() => host)(null);
+  const row = (id: string) => engine.models.options.find((option: { id: string; images?: boolean }) => option.id === id);
+  // a text-only main engine can paste a photo only when this flag says the photo row reads
+  expect(row("nimbus-eye").images).toBe(false);
+  expect(row("acme-quiet").images).toBeUndefined();
+  expect(row("nimbus-seen").images).toBe(true);
+  expect(eye.images).toBeUndefined();
+});
+
 it("overlays paired models on solo and hides a moved instance from new choices", async () => {
   const rows = [{ instanceId: "compat-demo" }, { instanceId: "pi" }];
   const overlay = vi.fn((instances: unknown[]) => instances);

@@ -48,10 +48,15 @@ const FACTS: Record<string, CatalogFacts> = {
 };
 const catalog: CatalogLookup = (_driver, id) => FACTS[bareModelId(id)];
 
+// These three engines take pictures in a message, as their adapters say
+// (AutoEngine.images, copied by autoEnginesFor). A message that carries
+// pictures now asks the engine too, not the row alone, so the fixtures state
+// it. The local engine below states none: it takes no pictures.
 const claude: AutoEngine = {
   instanceId: "claude",
   driverKind: "claudeAgent",
   displayName: "Claude Code",
+  images: true,
   via: "subscription",
   effortLevels: ["low", "medium", "high"],
   models: {
@@ -71,6 +76,7 @@ const codex: AutoEngine = {
   instanceId: "codex",
   driverKind: "codex",
   displayName: "Codex",
+  images: true,
   via: "speaker-key",
   models: {
     default: "gpt-5.6-sol",
@@ -87,6 +93,7 @@ const grok: AutoEngine = {
   instanceId: "grok-build",
   driverKind: "grokAgent",
   displayName: "Grok Build",
+  images: true,
   via: "org-key",
   models: { default: "grok-4.7", options: [{ id: "grok-4.7", label: "Grok 4.7" }, { id: "grok-4-fast", label: "Grok 4 Fast" }] },
 };
@@ -311,6 +318,9 @@ describe("pickWorkerModel", () => {
     expect(pick.taskClass).toBe("vision");
     expect(pick.reason).toBe("tier-fallback");
     expect(pick.selection.model).toBe("local-big");
+    // the same model as before, and the pick now says no model read the picture
+    expect(pick.noPictureReader).toBe(true);
+    expect(explainPick(pick)).toContain("No model that reads pictures is available");
   });
 
   it("keeps a chain of fallbacks that ends on the base model", () => {

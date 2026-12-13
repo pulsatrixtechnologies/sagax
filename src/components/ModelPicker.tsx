@@ -124,6 +124,8 @@ export interface ModelChoose {
   keep?: { label: string; onKeep: () => void };
   /** Only the engines this accepts are listed. */
   engine?: (instance: import("@/state/store").InstanceInfo) => boolean;
+  /** A model this returns false for is left out. The bot's own menu sets none. */
+  model?: (option: { images?: boolean }) => boolean;
   /** A model typed in the search, outside the catalog, can be picked too. */
   custom?: { label: (text: string) => string };
 }
@@ -351,6 +353,7 @@ export function ModelPicker({
     favoriteKeys,
     holds: autoStatus?.holds,
     limits,
+    acceptModel: choose?.model,
   });
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {

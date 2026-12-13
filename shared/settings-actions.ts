@@ -126,7 +126,7 @@ add({
   // the handler merges it into the bot's current model (server/settings-actions.ts)
   write: (ids, v) => ({ method: "PATCH", path: `/api/bots/${enc(ids.target!)}`, body: { modelSelection: { effort: v } } }),
 });
-botField("bot.fallback", "fallback", "array", "Fallback models", "Bot editor > Model > Fallback");
+botField("bot.fallback", "fallback", "array", "Fallback models", "Bot editor > Model > Fallback"); botField("bot.photoModel", "imageModelSelection", "object?", "Photo model ({instanceId, model}): a message that carries pictures runs on it; null for the bot's own model", "Bot editor > Model > Photos");
 // #4329 lot 5: what runs the bot, kept on its model (the same rights)
 botField("bot.harness", "harness", "string?", "Runs with: the engine that runs this bot's model (piAgent, opencodeGo, openai-compat, or its own tool's kind such as claudeAgent or codex; null for the provider's default). Only what the provider's connection allows", "Bot editor > Model > Runs with");
 // #4417: the bot's context size where its model offers more than one

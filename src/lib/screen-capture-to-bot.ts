@@ -3,17 +3,22 @@
 // image attachment in the open bot's composer draft, the same keyed draft
 // the composer reads (src/lib/drafts.ts), so nothing here touches the
 // composer itself. Nothing is sent: the person writes and sends it.
+import { directChatAcceptsPicture, threadConversation, type PictureEngine, type PicturePick } from "../../shared/picture-read";
 
 export interface CaptureBot {
   id: string;
   threadId: string;
   hidden?: boolean;
-  modelSelection: { instanceId: string };
+  modelSelection: PicturePick;
+  imageModelSelection?: PicturePick | null;
+  /** The server's answer for this conversation under Auto. */
+  autoPictures?: boolean;
+  /** Its threads: one may run on a model of its own. */
+  tasks?: ReadonlyArray<{ threadId: string; modelSelection?: PicturePick; autoPictures?: boolean }>;
 }
 
-export interface CaptureInstance {
+export interface CaptureInstance extends PictureEngine {
   instanceId: string;
-  capabilities?: { images?: boolean } | null;
 }
 
 export interface CaptureTarget {
@@ -25,13 +30,19 @@ export interface CaptureTarget {
   images: boolean;
 }
 
-/** The open bot, else the first visible one; null without any bot. */
-export function captureTarget(input: { selectedId: string; bots: readonly CaptureBot[]; instances: readonly CaptureInstance[] }): CaptureTarget | null {
+/** The open bot, else the first visible one; null without any bot.
+ * `opensTo` is the thread a bot that is not on screen opens to. */
+export function captureTarget(input: { selectedId: string; bots: readonly CaptureBot[]; instances: readonly CaptureInstance[]; opensTo?: (bot: CaptureBot) => string }): CaptureTarget | null {
   const selected = input.bots.find((bot) => bot.id === input.selectedId);
   const bot = selected ?? input.bots.find((candidate) => !candidate.hidden);
   if (!bot) return null;
-  const images = Boolean(input.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId)?.capabilities?.images);
-  return { botId: bot.id, draftId: `bot:${bot.id}:${bot.threadId}`, open: !selected, images };
+  // The thread the picture lands in, and the same answer as a paste there:
+  // that thread's own model (it may be pinned apart from the bot's), or the
+  // photo model when that model cannot read pictures. Never the bot's
+  // default alone, and never an engine flag alone.
+  const threadId = selected ? bot.threadId : input.opensTo?.(bot) ?? bot.threadId;
+  const images = directChatAcceptsPicture(input.instances, threadConversation(bot, threadId));
+  return { botId: bot.id, draftId: `bot:${bot.id}:${threadId}`, open: !selected, images };
 }
 
 const two = (value: number) => String(value).padStart(2, "0");

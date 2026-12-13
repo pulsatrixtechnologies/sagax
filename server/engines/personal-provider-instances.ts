@@ -29,7 +29,8 @@ export class PersonalProviderInstances {
     if (personal) return personal.owner === owner;
     return accountOwnedBy(this.deps.accountOwner?.(id), owner);
   }
-  sync(owner: string, view: ProviderAccountsView, key: (provider: string) => Promise<string | undefined>): Promise<void> {
+  sync(owner: string, view: ProviderAccountsView, key: (provider: string) => Promise<string | undefined>,
+    headers?: (server: ProviderAccountsView["servers"][number]) => Record<string, string>): Promise<void> {
     const before = this.queues.get(owner) ?? Promise.resolve();
     const next = before.catch(() => {}).then(async () => {
       const wanted = new Set<string>();
@@ -38,8 +39,12 @@ export class PersonalProviderInstances {
         wanted.add(id);
         const provider = `compat:${server.instanceId}` as const;
         const value = await key(provider);
+        const extra = headers?.(server);
         const config: InstanceConfigMap[string] = { driver: "openai-compat", displayName: server.name, access: "api",
-          environment: value ? { SAGAX_COMPAT_SERVER_API_KEY: value } : {},
+          environment: {
+            ...(value ? { SAGAX_COMPAT_SERVER_API_KEY: value } : {}),
+            ...(extra && Object.keys(extra).length ? { SAGAX_COMPAT_HEADERS: JSON.stringify(extra) } : {}),
+          },
           config: { url: server.url, ...(server.local ? { local: true } : {}), protocol: server.protocol, apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
             ...(server.models.length ? { managedModels: server.models.map((model) => model.id), modelNames: Object.fromEntries(server.models.map((model) => [model.id, model.label])) } : {}) } };
         const fingerprint = createHash("sha256").update(JSON.stringify(config)).digest("hex");

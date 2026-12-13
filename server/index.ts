@@ -30126,7 +30126,7 @@ function providerAccountOwner(principalId: string | null | undefined): ProviderA
   return { principalId: person.id, sub: person.subject.sub };
 }
 async function syncPersonalProviders(owner: ProviderAccountOwner | undefined, view?: ProviderAccountsView): Promise<void> {
-  await personalProviderInstances.sync(owner?.principalId ?? "solo", view ?? await providerAccounts.list(owner), (provider) => providerAccounts.key(owner, provider));
+  await personalProviderInstances.sync(owner?.principalId ?? "solo", view ?? await providerAccounts.list(owner), (provider) => providerAccounts.key(owner, provider), (server) => providerAccounts.headers(owner, server));
 }
 async function syncPersonalProviderDirectory(): Promise<void> {
   if (IDENTITY.kind !== "perspicax") { await syncPersonalProviders(undefined); return; }

@@ -130,6 +130,7 @@ import {
   placeFolder,
 } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead, markGroupFolderRead } from "@/lib/folder-read";
+import { UngroupedThreads } from "./UngroupedThreads";
 import { personPickerThreads } from "@/lib/person-threads";
 import { liveActivityLabel } from "@/lib/live-activity";
 import {
@@ -1278,7 +1279,6 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
   // archived and closed rows, including on show all (#7159).
   const hideSettled = useHideSettledThreads();
   const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows, hideSettled && !backgroundShown && !settledView, settledView));
-  const listCount = hideSettled && !backgroundShown ? tasks.filter((task) => keepWhenHidingSettled(task, openThreadId)).length : tasks.length;
   // A folder rises with the thread of its that sits highest in that order.
   // An empty index sorts last. Saved order breaks ties, and still governs
   // move up and down.
@@ -1296,7 +1296,6 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
         now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
     </VirtualRow>;
   };
-  const ungrouped = visibleTasks.filter((task) => !projects.some((project) => project.id === task.projectId));
   const projectIds = projects.map((project) => project.id);
   const projectForIcon = projects.find((project) => project.id === iconProject);
   const saveOrder = (ids: string[], onSaved?: () => void) => {
@@ -1475,8 +1474,8 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
         <Layers size={11} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{t("task.background.heading", { count: background!.length })}</span>
         <button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
       </div>}
-      {ungrouped.map(renderThread)}
-      {!query && !showAll && !backgroundShown && !settledView && listCount > visibleTasks.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: listCount })}</button>}
+      <UngroupedThreads tasks={tasks} visible={visibleTasks} projectIds={projectIds} activeId={openThreadId} apart={apartRows} hideSettled={hideSettled}
+        expanded={Boolean(query.trim()) || backgroundShown || settledView} showAll={showAll} setShowAll={setShowAll} render={renderThread} />
       {children}
       {listMenuMotion.shown && listMenuPosition && <ThreadListMenu menuRef={listMenuRef} position={listMenuPosition} motion={listMenuMotion} ownerName={ownerName}
         onClose={() => setListMenu(null)} onNew={onNew} onNewKind={onNewKind} onNewInFolder={onNewInFolder} onNewFolder={() => setCreatingProject(true)}

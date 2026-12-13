@@ -2,6 +2,7 @@
  * PATCH /api/bots/:id/tasks/:threadId (#1388 B1).
  * Own match scratch. Never imports server/index.ts.
  */
+import { readOneMessage } from "../messages/message-db.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import { confidentialPatch } from "../threads/confidential-threads.ts";
 import { MEMBER_AUTO_NOT_ALLOWED } from "../approvals/member-auto-approval.ts";
@@ -186,7 +187,7 @@ export function createBotsCoreTaskPatchRoutes(deps: BotsCoreRouteDeps): RouteHan
       }
       if (body.pinnedMessageId !== undefined) {
         if (body.pinnedMessageId === null || body.pinnedMessageId === "") patch.pinnedMessageId = undefined;
-        else if (typeof body.pinnedMessageId === "string" && store.messagesFor(current.threadId).some((message) => message.id === body.pinnedMessageId)) patch.pinnedMessageId = body.pinnedMessageId;
+        else if (typeof body.pinnedMessageId === "string" && readOneMessage(current.threadId, body.pinnedMessageId) !== null) patch.pinnedMessageId = body.pinnedMessageId;
         else return json(res, 400, { error: "pinnedMessageId must belong to this thread" });
       }
       if (body.modelSelection !== undefined) {

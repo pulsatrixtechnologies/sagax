@@ -248,3 +248,39 @@ describe("threads location: one place at a time", () => {
     }
   });
 });
+
+it("folds loose conversations independently while keeping the current row and folder available", () => {
+  prefs.location = "sidebar";
+  const loose = Array.from({ length: 16 }, (_, i) => ({ threadId: "cove-" + i, title: "Cove " + i, createdAt: i, pinned: i === 1 }));
+  const crowded = { ...bot, threadId: "cove-0", tasks: [...loose, { threadId: "bay", title: "Bay", createdAt: 30, projectId: "p1" }] };
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const draw = (query = "") => act(() => {
+    root.render(createElement(StoreProvider, null, createElement(BotThreadList, { bot: crowded, selected: true, query })));
+  });
+  const rows = () => host.querySelectorAll('[data-sidebar-thread-row^="cove-"]');
+  const toggle = () => host.querySelector<HTMLButtonElement>("[data-sidebar-ungrouped-disclosure]");
+  try {
+    draw();
+    expect(rows()).toHaveLength(10);
+    expect(rows()[0]?.getAttribute("data-sidebar-thread-row")).toBe("cove-0");
+    expect(rows()[1]?.getAttribute("data-sidebar-thread-row")).toBe("cove-1");
+    act(() => { toggle()?.click(); });
+    expect(rows()).toHaveLength(16);
+    expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
+    act(() => { toggle()?.click(); });
+    expect(rows()).toHaveLength(10);
+    expect(host.querySelector('[data-sidebar-project="p1"]')).toBeTruthy();
+    const all = [...host.querySelectorAll("button")].find((button) => button.textContent === "Show all 17 threads");
+    act(() => { all?.click(); });
+    expect(rows()).toHaveLength(16);
+    expect(toggle()).toBeNull();
+    act(() => { all?.click(); });
+    expect(rows()).toHaveLength(10);
+    draw("Cove");
+    expect(rows()).toHaveLength(16);
+    expect(toggle()).toBeNull();
+  } finally {
+    act(() => root.unmount());
+  }
+});

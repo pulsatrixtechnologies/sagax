@@ -427,6 +427,22 @@ describe("openSseHeartbeat", () => {
   });
 });
 
+it("only schedules heartbeat delays that Node can represent in whole milliseconds", () => {
+  vi.useFakeTimers();
+  const interval = vi.spyOn(globalThis, "setInterval");
+  try {
+    for (const [everyMs, expected] of [[2 ** 31, 15_000], [0.4, 15_000], [1, 1], [27.8, 27], [2 ** 31 - 1, 2 ** 31 - 1]] as const) {
+      const stream = { write: () => true, end() {}, on() {}, writableEnded: false, destroyed: false };
+      const close = openSseHeartbeat(stream, { everyMs, live: () => true, onClose() {} });
+      close();
+      expect(interval.mock.calls.at(-1)?.[1]).toBe(expected);
+    }
+  } finally {
+    interval.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("shares an interval per cadence until the last stream closes", () => {
   vi.useFakeTimers();
   const open = (everyMs: number) => {

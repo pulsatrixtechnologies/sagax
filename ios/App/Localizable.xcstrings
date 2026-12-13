@@ -2,6 +2,156 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "My plans": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "My plans" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Mes forfaits" } }
+      }
+    },
+    "Show all %@ accounts": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show all %@ accounts" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Voir les %@ comptes" } }
+      }
+    },
+    "Show the first account only": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Show the first account only" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Voir seulement le premier compte" } }
+      }
+    },
+    "used": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "used" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "utilisé" } }
+      }
+    },
+    "%@%": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@%" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ %" } }
+      }
+    },
+    "%@-hour session": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@-hour session" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Session de %@ h" } }
+      }
+    },
+    "Resets in %@ days": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ days" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ jours" } }
+      }
+    },
+    "Resets in %@ hours": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ hours" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ heures" } }
+      }
+    },
+    "Resets in %@ min": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Resets in %@ min" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro dans %@ min" } }
+      }
+    },
+    "Your bots' usage": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Your bots' usage" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Utilisation de tes bots" } }
+      }
+    },
+    "%@ billed through API keys": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ billed through API keys" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ facturés par des clés API" } }
+      }
+    },
+    "By provider": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "By provider" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Par fournisseur" } }
+      }
+    },
+    "wk %@%": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "wk %@%" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "sem. %@ %" } }
+      }
+    },
+    "%@h %@%": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@h %@%" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ h %@ %" } }
+      }
+    },
+    "Available accounts": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Available accounts" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Comptes disponibles" } }
+      }
+    },
+    "Week": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Week" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Semaine" } }
+      }
+    },
+    "%@h": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@h" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ h" } }
+      }
+    },
+    "Resets %@": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Resets %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Remise à zéro à %@" } }
+      }
+    },
+    "This engine": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "This engine" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Ce moteur" } }
+      }
+    },
+    "You have used %@% of your weekly %@ limit.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You have used %@% of your weekly %@ limit." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint %@ % de ta limite hebdomadaire %@." } }
+      }
+    },
+    "You have reached your weekly %@ limit.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "You have reached your weekly %@ limit." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Tu as atteint ta limite hebdomadaire %@." } }
+      }
+    },
+    "Plan usage history": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Plan usage history" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Historique d'utilisation du forfait" } }
+      }
+    },
+    "Share of each plan limit used, period by period": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Share of each plan limit used, period by period" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Part de chaque limite du forfait utilisée, période par période" } }
+      }
+    },
+    "Time and cost of each job this month.": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Time and cost of each job this month." } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Temps et coût de chaque job ce mois-ci." } }
+      }
+    },
+    "%@ to %@": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "%@ to %@" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "%@ au %@" } }
+      }
+    },
     " (Default: none sent)": {
       "localizations": {
         "fr": {

@@ -178,7 +178,13 @@ final class DesktopShellModel: ObservableObject {
     @Published var modal: Modal?
     /// The Usage figure beside the account menu's Usage row, read each time
     /// the menu opens (PlanUsageRules.accountMenuPercent); nil until known.
+    /// The window is the pill's own mean ("wk 65%"); the percent is the
+    /// fallback when no window is named yet.
     @Published var accountUsagePercent: Int?
+    @Published var accountUsageWindow: PlanUsageRules.MenuWindow?
+    @Published var planReport: PlanUsageReport?
+    /// "Cost this month" in the Usage flyout. Nil until the month is read.
+    @Published var accountMonthCost: String?
     /// The chat bar's mode menu (I3), over the whole window.
     @Published var modelPickerOpen = false
     /// The chat chip opened it. Manage models is offered only then (#6163).
@@ -328,7 +334,13 @@ final class DesktopShellModel: ObservableObject {
     /// stays nil where the pairing does not serve it.
     func refreshAccountUsage(_ session: Session) async {
         guard let client = session.settingsClient else { return }
-        accountUsagePercent = PlanUsageRules.accountMenuPercent(try? await client.planUsage())
+        let report = try? await client.planUsage()
+        planReport = report
+        accountUsagePercent = PlanUsageRules.accountMenuPercent(report)
+        accountUsageWindow = PlanUsageRules.menuWindow(report)
+        if let usage = try? await client.personalUsage() {
+            accountMonthCost = DesktopUsageCopy.money(usage.cost)
+        }
     }
 
     func show(_ page: DesktopPage) {
@@ -1139,6 +1151,11 @@ private struct DesktopShellRouting: ViewModifier {
             // account menu: over the chip, 4 pt clear, on its leading edge
             // (refs/desktop-1366x1024-168-main-rail.json)
             model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 25.5, y: height - 58), opensUp: true)
+        case .usageMenu:
+            await model.refreshAccountUsage(session)
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 10, y: height - 66), opensUp: true, expandSubmenu: "usage")
+        case .usagePill, .usageDetail, .limitNotice:
+            await model.refreshAccountUsage(session)
         case .mainFootNotices, .chatPinnedWaiting:
             // an approval waits on the person (surfaces.mjs `waitOnPerson`)
             // a roster frame read again after the first one puts the task

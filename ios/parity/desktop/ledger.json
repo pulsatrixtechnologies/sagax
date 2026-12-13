@@ -1385,7 +1385,7 @@
     "L9"
    ],
    "verifiedAt": "1ef1a82390",
-   "note": "L1: the percent beside Usage (highest plan, weekly window) read from GET /api/plan-usage each time the menu opens (route widened on the sidecar, companion/test/routes.test.ts). Still missing: per-account rows and month cost in the submenu (L9). (was: iPad: label and the single \"View usage\" item that opens Settings > Usage. No percent, no per-account rows, no month cost, no star. Server gap: `/api/plan-usage` is not in companion/src/routes.ts; clie)"
+   "note": "L9: the Usage flyout draws the accounts table, the reset clock, Cost this month and View usage (opens Settings > Usage). The account menu is still one row shorter than the Mac (Inbox stays deferred on this shell). usage-menu 95.29% at 1366x1024. (was L1: percent only)"
   },
   {
    "id": "SH-103",
@@ -2535,14 +2535,16 @@
     "ChatUsageNotices.tsx",
     "src/lib/usage-notices.ts"
    ],
-   "swift": [],
-   "verdict": "MISSING",
+   "swift": [
+    "Desktop/DesktopUsageSurfaces.swift"
+   ],
+   "verdict": "PARTIAL",
    "lot": "L9",
    "alsoLots": [
     "L12"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "Needs /api/plan-usage (SH-102 gap)."
+   "note": "L9: the weekly sentence is not drawn in the usage detail, matching the Mac when a plan row exists. The open detail is the limit-notice surface (94.93%). continueClock is unit-tested and not drawn."
   },
   {
    "id": "SH-208",
@@ -4253,13 +4255,13 @@
    "swift": [
     "Sources/CompanionCore/UILayout.swift"
    ],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L9",
    "alsoLots": [
     "L4"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "Labels 0/6 for the meter, 1/8 for the warning. Setting storage exists, UI does not. Plan usage appears only in Settings (`Desktop/DesktopPlanUsage.swift`)."
+   "note": "L9: the message bar draws the serving engine's rings and figure (wk 86% on the fixture). usage-pill 97.03%."
   },
   {
    "id": "CV-C15",
@@ -4680,13 +4682,13 @@
    "swift": [
     "Desktop/DesktopPlanUsage.swift"
    ],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L9",
    "alsoLots": [
     "L4"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "No weekly-limit notice or continue-at row in Swift. Route used: `/api/plan-usage` (client-allowed? not checked here, the Settings card reads it)."
+   "note": "L9: the continue-when-reset sentence stays off while a plan row exists, as on the Mac. The reset clock is on the account row. limit-notice 94.93% (same open as the usage detail)."
   },
   {
    "id": "CV-F10",
@@ -10794,7 +10796,7 @@
     "L9"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad: cost figure, month line, 30-day sparkline. No \"Renews {date}\" line (`usage.headline.renews` absent)."
+   "note": "L9: the breakdown headline is the month's turns, the range and the API billed line. settings-usage 94.93%."
   },
   {
    "id": "ST-121",
@@ -10830,7 +10832,7 @@
     "L9"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "Hidden on the Mac."
+   "note": "L9: not drawn, matching the Mac (the spending limit stays off)."
   },
   {
    "id": "ST-123",
@@ -10848,7 +10850,7 @@
     "L9"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad: collapsible card with By bot and By model lists. No range selector, no provider segment, no chart."
+   "note": "L9: the Mac card (headline, share bar, provider tiles, area chart with five axis ticks). The plot's stroke still differs from the browser SVG. settings-usage 94.93%."
   },
   {
    "id": "ST-124",
@@ -12321,13 +12323,13 @@
    "swift": [
     "UILayoutEditor.swift"
    ],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L9",
    "alsoLots": [
     "L5"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "`usagePill.*` 0 of 6 strings in iOS."
+   "note": "L9: the pill sits in the message bar (serving engine only). usage-pill 97.03%."
   },
   {
    "id": "ST-301",
@@ -12338,13 +12340,13 @@
     "SidebarProfileMenu.tsx"
    ],
    "swift": [],
-   "verdict": "MISSING",
+   "verdict": "PARTIAL",
    "lot": "L9",
    "alsoLots": [
     "L5"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "10 of 12 strings absent. Data: `/api/usage/stats` needs `usage.view` (PERMISSION_ROUTES) or the plan usage route (`D/DesktopPlanUsage.swift` already reads provider windows)."
+   "note": "L9: the accounts table is the menu flyout and the composer detail. usage-detail 94.93%."
   },
   {
    "id": "ST-302",
@@ -12360,7 +12362,7 @@
     "L5"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "Platform: no tray on iPadOS. Plan: do not build."
+   "note": "L9: not built. iPadOS has no tray."
   },
   {
    "id": "ST-303",
@@ -12376,7 +12378,7 @@
     "L5"
    ],
    "verifiedAt": "c7a6c324f8",
-   "note": "4 of 5 strings absent."
+   "note": "L9: deferred. The Settings tile uses the fixture's ChatGPT plan label. The account status card is not rebuilt."
   },
   {
    "id": "ST-304",

@@ -296,6 +296,11 @@ enum IPadParityScreen: String, CaseIterable {
     case mainRail = "main-rail"
     case mainFootNotices = "main-foot-notices"
     case chatPinnedWaiting = "chat-pinned-waiting"
+    // L9: the usage menu, the pill, its detail, and the weekly limit sentence
+    case usageMenu = "usage-menu"
+    case usagePill = "usage-pill"
+    case usageDetail = "usage-detail"
+    case limitNotice = "limit-notice"
 
     /// Accepts the id, or a capture file stem ("03-main", "desktop-1366x1024-03-main").
     init?(argument: String) {
@@ -320,6 +325,7 @@ enum IPadParityScreen: String, CaseIterable {
         // L1: the icon rail with its account menu, the foot's notice stack and
         // the pinned waiting card (the shell itself, in the reference's state)
         case .mainRail, .mainFootNotices, .chatPinnedWaiting: true
+        case .usageMenu, .usagePill, .usageDetail, .limitNotice: true
         default: isDesktopChat || opensBotPanel || isDesktopSettings || parityPage != nil || opensPersonaEditor || self == .keyboardShortcuts || self == .aboutDialog || self == .releaseNotesDialog
             || self == .sidebarSelect || self == .computerWindow || self == .coding || self == .botEdit || self == .newBot || self == .noticeThreadGone || self == .groupPanel
             || self == .onboardingWelcome || self == .onboardingTour

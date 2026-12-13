@@ -146,7 +146,7 @@ State: Being built.
 | A skill's row shows how often it was read and used, and a bot's owner chooses who may edit its learned skills ([#7664](https://github.com/pulsatrixtechnologies/sagax/pull/7664)). | Shipping now |
 | Read a bot's instructions in a large window and open a skill from them ([#7742](https://github.com/pulsatrixtechnologies/sagax/pull/7742)). | Shipping now |
 | Private guides stay available while the bot's computer is offline ([#7778](https://github.com/pulsatrixtechnologies/sagax/pull/7778)). | Shipping now |
-| Show how many skills a bot can use, and which skill an answer used ([#7767](https://github.com/pulsatrixtechnologies/sagax/pull/7767)). | Being built |
+| A bot shows how many skills it can use, and an answer names the skill it used ([#7767](https://github.com/pulsatrixtechnologies/sagax/pull/7767)). | Shipping now |
 | Show a project's details in the record window of a connected tool ([#6322](https://github.com/pulsatrixtechnologies/sagax/pull/6322)). | Being built |
 | Search apps and skills together. | Next |
 | Write and edit skills from the phone. | Later |
@@ -160,8 +160,8 @@ State: Being built.
 | What is known is kept as private, readable records, one per person, company, project or decision; each fact keeps its date, its source and how sure it is, and you can search, edit and undo ([#7758](https://github.com/pulsatrixtechnologies/sagax/pull/7758)). | Shipping now |
 | The Memory page opens on what it holds: the kinds of records with their counts, their lists and their sources ([#7772](https://github.com/pulsatrixtechnologies/sagax/pull/7772)). | Shipping now |
 | The Memory fills in the background from the sources you connect, and removing a source removes its facts. | Being built |
-| A bot answers from the Memory and shows what it leaned on. | Being built |
-| Correct a fact once, for every bot. | Being built |
+| A turn leans on your Memory and says what it leaned on ([#7862](https://github.com/pulsatrixtechnologies/sagax/pull/7862)). | Being built |
+| Open a record in the side panel and correct a fact once, for every bot ([#7865](https://github.com/pulsatrixtechnologies/sagax/pull/7865)). | Being built |
 | Bring your preferences and context in from another assistant. | Next |
 | Keep what a document, a page or a site says as a reference, and remove it later. | Later |
 | Choose which memories to share, with a person, a team or the organization. | Later |
@@ -172,8 +172,8 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| A call on a bot's phone line speaks with the voice provider and the voice set for that bot ([#7857](https://github.com/pulsatrixtechnologies/sagax/pull/7857)). | Being built |
-| A computer or a speech server you declared can serve a call, and the call says so ([#7856](https://github.com/pulsatrixtechnologies/sagax/pull/7856)). | Being built |
+| A call is offered when a computer or a server you declared announces that it can speak ([#7856](https://github.com/pulsatrixtechnologies/sagax/pull/7856)). | Shipping now |
+| A call on a bot's phone line follows the voice provider and the voice set for that bot ([#7857](https://github.com/pulsatrixtechnologies/sagax/pull/7857)). | Being built |
 
 ### 9. Faster long histories
 
@@ -181,7 +181,8 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| The list of conversations moves from files to a database, with nothing you have today lost ([#7858](https://github.com/pulsatrixtechnologies/sagax/pull/7858)). | Being built |
+| Each save names the conversations it changed, the groundwork of the move ([#7858](https://github.com/pulsatrixtechnologies/sagax/pull/7858)). | Shipping now |
+| The list of conversations moves from files to a database, with nothing you have today lost. | Being built |
 | Renaming, pinning or reading a conversation saves that conversation only. | Being built |
 | The conversation column loads page by page as you scroll. | Later |
 | A recovery page appears when the app cannot read its conversations at startup. | Later |
@@ -192,7 +193,8 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| Ask a bot for a kept report on a subject: it reads several sources and publishes the report as a page, with the sources it read ([#7846](https://github.com/pulsatrixtechnologies/sagax/pull/7846)). | Being built |
+| A research run is recorded for its person and taken up again once when the server starts, the groundwork ([#7846](https://github.com/pulsatrixtechnologies/sagax/pull/7846)). | Shipping now |
+| Ask a bot for a kept report on a subject: it reads several sources and publishes the report as a page, with the sources it read. | Being built |
 | A research run resumes by itself after a restart, from the sources it already kept. | Being built |
 | One card in the conversation follows the run and stops it. | Later |
 

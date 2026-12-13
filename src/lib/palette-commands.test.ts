@@ -101,7 +101,8 @@ describe("buildPaletteSections", () => {
   });
 
   it("shows transcript hits under Messages only for a query", () => {
-    const hit = { name: "Momo", threadId: "t1", messageId: "m1", snippet: "hello", matchStart: 0, matchLength: 5 } as never;
+    // The palette now checks that the hit still has a visible owner.
+    const hit = { botId: "b1", name: "Momo", threadId: "t1", messageId: "m1", snippet: "hello", matchStart: 0, matchLength: 5 } as never;
     expect(buildPaletteSections(context({ messageHits: [hit] })).some((s) => s.group === "messages")).toBe(false);
     const sections = buildPaletteSections(context({ query: "hello", messageHits: [hit] }));
     expect(sections.map((section) => section.group)).toEqual(["messages"]);

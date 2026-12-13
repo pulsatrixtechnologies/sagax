@@ -240,3 +240,11 @@ describe("live routes", () => {
     });
   });
 });
+
+it("checks the target again before resuming with the selected voice", async () => {
+  const d = deps();
+  const body = { botId: "bot1", threadId: "t1", client: "android", sdp: "offer", resumeVoice: "marin" };
+  expect((await request(d, "POST", "/api/live/session", { ...body, threadId: "other" })).status).toBe(404);
+  expect((await request(d, "POST", "/api/live/session", body)).status).toBe(201);
+  expect(d.calls.start).toHaveBeenCalledWith(expect.objectContaining({ resumeVoice: "marin" }));
+});

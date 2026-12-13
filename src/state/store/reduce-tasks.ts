@@ -101,7 +101,7 @@ export function reduceTasks(state: AppState, action: Action, reduce: ReduceFn): 
       // server created it (the send effect), never in the one under it.
       if (sendsToFreshTopic(animated, action)) return animated;
       if (bot.messages.some((message) => message.sendId === action.sendId)) return animated;
-      const liveCallId = voiceCallId(action.botId);
+      const liveCallId = voiceCallId(action.botId, threadId);
       const voiceCall = action.voiceCall ?? (liveCallId ? { callId: liveCallId } : undefined);
       const message = optimisticUserMessage(
         action.text,

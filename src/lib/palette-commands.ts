@@ -6,7 +6,7 @@
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { rankFuzzy } from "@/lib/palette-rank";
-import type { SearchHit } from "@/lib/search-hit";
+import { visibleSearchHits, type SearchHit } from "@/lib/search-hit";
 import type { AppSettingsSection, Bot, Group, Message } from "@/state/store";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run";
 
@@ -380,7 +380,7 @@ function artifactItems(context: PaletteContext): PaletteItem[] {
 }
 
 function messageItems(context: PaletteContext): PaletteItem[] {
-  return context.messageHits.map((hit) => ({
+  return visibleSearchHits(context.messageHits, context).map((hit) => ({
     id: `msg:${hit.threadId}:${hit.messageId}`,
     group: "messages",
     label: hit.name,

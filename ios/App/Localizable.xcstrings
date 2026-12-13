@@ -9537,24 +9537,24 @@
         }
       }
     },
-    "Add the copied image or text": {
+    "Add the copied file, image or text": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add the copied image or text"
+            "value": "Add the copied file, image or text"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajouter l'image ou le texte copié"
+            "value": "Ajouter le fichier, l’image ou le texte copié"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicionar a imagem ou o texto copiado"
+            "value": "Adicionar o arquivo, a imagem ou o texto copiado"
           }
         }
       }
@@ -25961,22 +25961,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Crie um bot primeiro: grupos são feitos de bots."
-          }
-        }
-      }
-    },
-    "Create a bot with the wizard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create a bot with the wizard"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créer un bot avec l'assistant"
           }
         }
       }
@@ -46960,6 +46944,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Marcar tudo como lido"
+          }
+        }
+      }
+    },
+    "Mark as Read": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark as Read"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marquer comme lu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Marcar como lida"
           }
         }
       }
@@ -125176,6 +125182,128 @@
           "stringUnit": {
             "state": "translated",
             "value": "● 1 en cours"
+          }
+        }
+      }
+    },
+    "It feels empty in here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'est bien vide ici."
+          }
+        }
+      }
+    },
+    "You should create a new bot.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Crée un nouveau bot pour commencer."
+          }
+        }
+      }
+    },
+    "Switch account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer de compte"
+          }
+        }
+      }
+    },
+    "Switch organization": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer d'organisation"
+          }
+        }
+      }
+    },
+    "Cost this month": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Coût ce mois-ci"
+          }
+        }
+      }
+    },
+    "settings.serverMode.signOut": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign out"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se déconnecter"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sair"
+          }
+        }
+      }
+    },
+    "Clear chat": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer le chat"
+          }
+        }
+      }
+    },
+    "Open the bot panel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir le panneau du bot"
+          }
+        }
+      }
+    },
+    "Close the bot panel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fermer le panneau du bot"
+          }
+        }
+      }
+    },
+    "Dictation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictée"
+          }
+        }
+      }
+    },
+    "Voice conversation": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation vocale"
           }
         }
       }

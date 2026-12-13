@@ -1,3 +1,4 @@
+import { liveCallNow } from "./voice-mode/live-call-store";
 // Which conversation is on a call, window-wide.
 //
 // It lives in lib rather than inside the call UI because two very
@@ -68,7 +69,9 @@ export function clearVoiceCallId(targetId: string, callId: string): void {
   if (voiceCalls.get(targetId) === callId) voiceCalls.delete(targetId);
 }
 
-export function voiceCallId(targetId: string): string | null {
+export function voiceCallId(targetId: string, threadId?: string): string | null {
+  const live = liveCallNow();
+  if (live?.botId === targetId && live.threadId && threadId && live.threadId !== threadId) return null;
   return current === targetId ? voiceCalls.get(targetId) ?? null : null;
 }
 

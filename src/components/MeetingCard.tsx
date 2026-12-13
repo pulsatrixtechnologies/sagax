@@ -7,12 +7,12 @@ import { useState } from "react";
 import { CalendarClock, LogOut } from "lucide-react";
 import { api, type Message } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useOrgApprovalPolicy } from "@/lib/org-approval-policy";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { cn } from "@/lib/cn";
-import { MEETING_PROVIDER_LABELS } from "../../shared/meeting-links";
+import { MEETING_PROVIDER_LABELS, supportedMeetingProviders } from "../../shared/meeting-links";
 import { MEETING_APPROVE_LABELS, MEETING_DECLINE_LABELS, MEETING_LIVE_STATUSES, type MeetingRequestCardData, type MeetingStatus } from "../../shared/meeting-request";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, AskCard } from "./AskCard";
 import { perspicaxConsoleUrl } from "./PerspicaxOrgSettings";
@@ -92,7 +92,7 @@ export function MeetingCard({ botId, botName, threadId, message }: {
 
   const title = data.supported
     ? t("meeting.card.title", { bot: botName, platform })
-    : t("meeting.card.unsupported", { platform });
+    : t("meeting.card.unsupported", { platform, providers: supportedMeetingProviders(activeLocale()) });
 
   return (
     <AskCard
@@ -111,7 +111,7 @@ export function MeetingCard({ botId, botName, threadId, message }: {
           <div role="note" className="rounded-xl bg-ink/[0.05] px-3 py-2 text-ink">{t("meeting.card.consent")}</div>
         )}
         {data.endReason === "participant" && <div>{t("meeting.card.leftByParticipant")}</div>}
-        {data.detail && data.endReason !== "participant" && (
+        {data.supported && data.detail && data.endReason !== "participant" && (
           <div dir="auto" {...(pending ? { role: "alert", className: "text-danger" } : {})}>{data.detail}</div>
         )}
         {data.transcriptTail && data.transcriptTail.length > 0 && (

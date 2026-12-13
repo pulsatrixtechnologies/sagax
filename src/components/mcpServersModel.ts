@@ -13,6 +13,8 @@ interface StdioMcpListing extends McpResultBudgetListing {
   enabled: boolean;
 }
 export interface RemoteMcpListing extends McpResultBudgetListing {
+  redirectUri?: string;
+  oauth?: { clientId: string; scopes: string[]; clientSecretConfigured: boolean };
   name: string;
   type: "http" | "sse";
   url: string;
@@ -68,6 +70,8 @@ export function isRemoteMcpListing(server: McpServerListing): server is RemoteMc
 export type McpTransport = "stdio" | "remote";
 
 export interface McpDraft extends McpResultBudgetDraft {
+  callTimeoutMinutes?: string;
+  redirectUri?: string;
   name: string;
   transport: McpTransport;
   command: string;
@@ -265,7 +269,9 @@ export function draftFor(server: McpServerListing): McpDraft {
       transport: "remote",
       type: server.type,
       url: server.url,
+      redirectUri: server.redirectUri ?? "",
       headers: server.headerKeys.map((key) => `${key}: `).join("\n"),
+      callTimeoutMinutes: String(server.callTimeoutMinutes ?? ""),
       resultBudget: resultBudgetDraft(server),
     };
   }
@@ -275,6 +281,7 @@ export function draftFor(server: McpServerListing): McpDraft {
     command: server.command,
     args: server.args.join("\n"),
     env: server.envKeys.map((key) => `${key}=`).join("\n"),
+    callTimeoutMinutes: String(server.callTimeoutMinutes ?? ""),
     resultBudget: resultBudgetDraft(server),
   };
 }

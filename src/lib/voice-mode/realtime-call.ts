@@ -189,6 +189,13 @@ export class RealtimeVoiceCall {
   refused = false;
   /** the server said the call is ready */
   private ready = false;
+  private retrySurface = false;
+
+  /** A visible panel can keep the microphone and offer Retry on an upstream drop. */
+  retainForRetry(): () => void {
+    this.retrySurface = true;
+    return () => { this.retrySurface = false; };
+  }
   private voice: string;
   private socketVoice = "";
   private supportsVoiceChange = false;
@@ -435,7 +442,16 @@ export class RealtimeVoiceCall {
             return;
           }
           this.endedReason = frame.reason;
-          this.emit("note", realtimeDropText(realtimeDrop({ ended: frame.reason, ready: this.ready })), `dropped_${realtimeDrop({ ended: frame.reason, ready: this.ready })}`);
+          const drop = realtimeDrop({ ended: frame.reason, ready: this.ready });
+          this.emit("note", realtimeDropText(drop), `dropped_${drop}`);
+          if (this.retrySurface) {
+            const socket = this.socket;
+            this.socket = null;
+            socket?.close();
+            this.clear();
+            this.set({ phase: "ended", botBusy: false });
+            return;
+          }
         }
         this.emit("ended", String(frame.by ?? ""));
         this.hangUp();
@@ -482,6 +498,12 @@ export class RealtimeVoiceCall {
     this.set({ botAudible: false, phase: "hearing" });
   }
 
+  sendText(text: string): boolean {
+    if (!text.trim() || this.closed || !this.ready || this.socket?.readyState !== 1) return false;
+    this.sendJson({ type: "text", text: text.trim() });
+    return true;
+  }
+
   interrupt(): void {
     this.clear();
     this.sendJson({ type: "interrupt" });
@@ -511,6 +533,9 @@ export class RealtimeVoiceCall {
   retry(): void {
     if (this.closed || this.refused) return;
     if (this.socket && this.socket.readyState <= 1) return;
+    this.endedReason = undefined;
+    this.refused = false;
+    this.set({ phase: "connecting", botBusy: false, botAudible: false });
     this.connect();
   }
 

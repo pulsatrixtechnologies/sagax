@@ -4,12 +4,13 @@
 import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { t } from "@/lib/i18n";
 import { PILL, PRIMARY_PILL } from "../../SettingsPrimitives";
-import { PanelPage } from "../PanelPage";
+import { SkillPageFrame } from "./SkillPageFrame";
 import type { ManagedSkill } from "./types";
 
 /** The review step before a skill is switched on: full SKILL.md as a pushed
  * page in the bot panel. Escape goes back. */
 export function SkillReviewDialog({
+  modal,
   skill,
   text,
   error,
@@ -18,6 +19,7 @@ export function SkillReviewDialog({
   onEnable,
   onPanelClose,
 }: {
+  modal?: boolean;
   skill: ManagedSkill;
   text: string;
   error: string;
@@ -27,7 +29,7 @@ export function SkillReviewDialog({
   onPanelClose?: () => void;
 }) {
   return (
-    <PanelPage
+    <SkillPageFrame modal={modal}
       name={t("botPanel.skills.reviewTitle", { name: skill.name })}
       onBack={() => { if (!working) onCancel(); }}
       onClose={onPanelClose ?? (() => { if (!working) onCancel(); })}
@@ -61,6 +63,6 @@ export function SkillReviewDialog({
         {text}
       </pre>
       {error && <div role="alert" className="mt-2 text-[12px] text-danger">{error}</div>}
-    </PanelPage>
+    </SkillPageFrame>
   );
 }

@@ -191,9 +191,17 @@ export class RealtimeCallBridge {
 
   /** A JSON frame from the page. */
   pageMessage(text: string): void {
-    let message: { type?: unknown; voice?: unknown } | null = null;
-    try { message = JSON.parse(text) as { type?: unknown; voice?: unknown }; } catch { return; }
-    if (message?.type === "voice-change" && typeof message.voice === "string") {
+    let message: { type?: unknown; voice?: unknown; text?: unknown } | null = null;
+    try { message = JSON.parse(text) as { type?: unknown; voice?: unknown; text?: unknown }; } catch { return; }
+    if (message?.type === "text" && typeof message.text === "string") {
+      const words = message.text.trim();
+      if (!words || this.closed || !this.readyOnce) return;
+      this.cut("interrupt");
+      this.stats.turns++;
+      this.speechStoppedAt = this.now();
+      this.deps.sendText({ type: "thinking" });
+      this.acceptWords(randomUUID(), words);
+    } else if (message?.type === "voice-change" && typeof message.voice === "string") {
       if (message.voice === "" || isProviderVoiceId("xai", message.voice)) {
         this.queuedVoice = message.voice;
         this.applyQueuedVoice();
@@ -307,11 +315,7 @@ export class RealtimeCallBridge {
         const text = String(event.transcript ?? "").trim();
         if (!text) return;
         const id = String(event.item_id ?? randomUUID());
-        if (this.heard.has(id)) return;
-        this.heard.add(id);
-        if (this.heard.size > 2_000) this.heard.delete(this.heard.values().next().value!);
-        this.deps.sendText({ type: "transcript", who: "you", id, text, final: true });
-        void this.runTurn(text, this.utterance);
+        this.acceptWords(id, text);
         return;
       }
       case "response.created": {
@@ -406,6 +410,14 @@ export class RealtimeCallBridge {
   finishByBot(): void {
     this.endAfterSpeech = true;
     if (!this.pendingTurns && !this.waitingForReply && !this.current) this.end("bot");
+  }
+
+  private acceptWords(id: string, text: string): void {
+    if (this.heard.has(id)) return;
+    this.heard.add(id);
+    if (this.heard.size > 2_000) this.heard.delete(this.heard.values().next().value!);
+    this.deps.sendText({ type: "transcript", who: "you", id, text, final: true });
+    void this.runTurn(text, this.utterance);
   }
 
   private async runTurn(text: string, utterance: number): Promise<void> {

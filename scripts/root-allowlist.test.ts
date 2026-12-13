@@ -23,6 +23,7 @@ export const ROOT_ALLOWLIST = [
   "LICENSING.md",
   "NOTICE",
   "README.md",
+  "ROADMAP.md",
   "SECURITY.md",
   "SETUP_PROMPT.md",
   "TRADEMARKS.md",

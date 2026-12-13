@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, Mic, MicOff, PhoneOff, RotateCcw, Settings, X } from "lucide-react";
 
+import { useScreenWake } from "@/lib/use-screen-wake";
 import { t } from "@/lib/i18n";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
 import {
@@ -114,6 +115,7 @@ export function LiveCallBar({ bot }: { bot: Bot }) {
   const gearRef = useRef<HTMLButtonElement>(null);
   const view = liveCallBarView({ bot, media, server: state.liveCall, now });
   const kind = view?.kind;
+  useScreenWake(kind === "local");
 
   useEffect(() => {
     if (kind !== "local") return;

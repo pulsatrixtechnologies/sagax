@@ -943,7 +943,7 @@ export interface ConfigStatus {
     baseUrl?: string;
     model?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
-    fishModel?: "s2.1-pro" | "s2.1-pro-free";
+    fishModel?: import("../../../shared/fish-models").FishTtsModel;
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
     /** Which voice keys are saved, whatever the engine (2026-10-14). Grok

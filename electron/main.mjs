@@ -1081,6 +1081,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
+import { createQuickBar } from "./quick-bar.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
 import { installFetchGuard, installSessionBlock } from "./upstream-hosts.mjs";
@@ -4534,7 +4535,7 @@ const usageTray = createUsageTray({
   nativeImage,
   platform: process.platform,
   appName: DISPLAY_NAME,
-  onClick: () => openUsageDetail(),
+  onClick: tray => quickBar.click(tray),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4560,9 +4561,7 @@ function openUsageDetail() {
     opened?.once("did-finish-load", () => mainPage()?.send("app:open-usage-detail"));
     return;
   }
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  focusShell();
   mainPage()?.send("app:open-usage-detail");
 }
 ipcMain.on("usage-tray:update", (event, values) => {
@@ -4810,16 +4809,15 @@ const mascotHotkey = createMascotHotkey({
 // the roster; a shortcut brings the window up and tells it which
 // bot to open.
 let botRoster = [];
-function openBotFromShell(botId) {
-  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  mainPage()?.send("desktop:open-bot", { botId: String(botId) });
+function focusShell() {
+  if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
-// Settings > Appearance > Desktop: the bots' global shortcuts on or off, and
-// which chord (kept with the other shell choices, desktop-shell-preferences.mjs).
+const quickBar = createQuickBar({
+  platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
+  page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,
+  url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs"),
+  usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
+});
 function botHotkeyConfig() {
   try {
     const kept = readShellPreferences(app.getPath("userData"));
@@ -4861,12 +4859,15 @@ const botHotkeys = createBotHotkeys({
   slotFor: (slot) => slotAccelerator(slot, process.platform, botHotkeyConfig().modifier),
   onSlot: (slot) => {
     const bot = botRoster[slot - 1];
-    if (bot) openBotFromShell(bot.id);
+    if (!bot) return;
+    focusShell();
+    mainPage()?.send("desktop:open-bot", { botId: bot.id });
   },
   log: (line) => slog(line),
 });
 function clearBotRoster() {
   botRoster = [];
+  quickBar.sync(null);
   botHotkeys.sync(0);
 }
 /** This app's own UI on any account's page, on screen or hidden: Personal's
@@ -4880,23 +4881,24 @@ function fromOwnUiPage(event) {
 }
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
-function applyBotRoster(value) {
+function applyBotRoster(value, quick) {
+  quickBar.sync(quick);
   botRoster = normalizeRoster(value);
   // the shortcuts exist on macOS only
   if (process.platform === "darwin") botHotkeys.sync(botRoster.length, botHotkeyConfig().enabled);
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;
-  if (kept) applyBotRoster(kept.value);
+  if (kept) applyBotRoster(kept.value, kept.quick);
   else applyBotRoster([]);
 }
-ipcMain.on("desktop:bot-roster", (event, value) => {
+ipcMain.on("desktop:bot-roster", (event, value, quick) => {
   if (!isDesktopUiSender(event) && !fromOwnUiPage(event)) return;
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value });
+  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick });
   if (event.sender !== mainPage()) return;
-  applyBotRoster(value);
+  applyBotRoster(value, quick);
 });
 
 ipcMain.handle("floating-bots:hotkey", (event, config) => {
@@ -6207,5 +6209,5 @@ function releaseDesktopDataDirLease() {
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
 // the global key goes with the app, whatever path the quit took
-app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); usageTray.dispose(); });
+app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

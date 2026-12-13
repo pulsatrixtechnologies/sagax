@@ -44,7 +44,8 @@ if (detachedAssistant) document.documentElement.dataset.retroDetached = "";
 // A floating bot's desktop window loads it too, on its own query: it draws
 // one bot and its balloon (electron/floating-bot-window.mjs).
 const floatingBot = new URLSearchParams(location.search).get("omb-floating-bot") === "1";
-if (floatingBot) document.documentElement.dataset.floatingBot = "";
+const quickPanel = Boolean(window.quickPanel);
+if (floatingBot || quickPanel) document.documentElement.dataset.floatingBot = "";
 // After the window flags, so a floating mascot or Hibou 98 is not paused
 // just because its window is never the focused one.
 installAnimationPause();
@@ -84,6 +85,10 @@ async function chooseRoot(): Promise<React.ReactNode> {
   if (detachedAssistant) {
     const { DetachedAssistant } = await import("./components/retro-assistant/DetachedAssistant");
     return <DetachedAssistant />;
+  }
+  if (quickPanel) {
+    const { QuickPanel } = await import("./components/quick-bar/QuickPanel");
+    return <QuickPanel />;
   }
   if (floatingBot) {
     const { FloatingBotWindow } = await import("./components/floating-bots/FloatingBotWindow");
@@ -177,7 +182,7 @@ async function chooseRoot(): Promise<React.ReactNode> {
  * one whose page keeps a launch snapshot, src/lib/ui-snapshot.ts). */
 let appForOwnerHere = false;
 let launchSessionUnreachable = false;
-const workspacePage = !detachedAssistant && !floatingBot && location.pathname === "/";
+const workspacePage = !detachedAssistant && !floatingBot && !quickPanel && location.pathname === "/";
 
 // A floating bot's window makes no request of its own: its texts arrive translated from the main page.
 async function launch(): Promise<void> {
@@ -224,7 +229,7 @@ async function launch(): Promise<void> {
   // frame, through the sign-in screen and an error (M-20261207-027).
   const pageWindowRoot = isPageWindowLocation(location) ? createRoot(container) : null;
   pageWindowRoot?.render(<StrictMode><PageWindowFrame /></StrictMode>);
-  const [, chosen] = await Promise.all([floatingBot ? undefined : bootstrapBrand(), chooseRoot()]);
+  const [, chosen] = await Promise.all([floatingBot || quickPanel ? undefined : bootstrapBrand(), chooseRoot()]);
   // A restored /pair address went back to "/" in chooseRoot (2026-11-20): this
   // launch is the owner's workspace all the same, so it may store the next one.
   allowUiSnapshot((workspacePage || location.pathname === "/") && appForOwnerHere);

@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import test from "node:test";
+import { createQuickBar } from "./quick-bar.mjs";
+
+function setup(platform = "darwin", conflict = false) {
+  const keys = new Map();
+  const ipcMain = new EventEmitter();
+  const calls = [];
+  const windows = [];
+  const source = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false, mainFrame: {}, send: (...args) => calls.push(args),
+  });
+  class Panel extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.webContents = Object.assign(new EventEmitter(), {
+        mainFrame: {}, setWindowOpenHandler() {}, send: (...args) => calls.push(args),
+      });
+      windows.push(this);
+    }
+    setAlwaysOnTop() {}
+    setVisibleOnAllWorkspaces() {}
+    show() { this.visible = true; }
+    focus() { this.focused = true; }
+    destroy() { this.closed = true; this.emit("closed"); }
+    async loadURL() { this.webContents.emit("did-finish-load"); this.emit("ready-to-show"); }
+  }
+  const bar = createQuickBar({
+    platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
+    Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
+    screen: { getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
+    globalShortcut: {
+      register(key, fn) { if (conflict) return false; keys.set(key, fn); return true; },
+      unregister(key) { keys.delete(key); },
+    },
+  });
+  const roster = { scope: "one", bots: [{ id: "a", name: "Wren" }], labels: { bar: "Quick bar" } };
+  bar.sync(roster);
+  let items = [];
+  const menu = () => { bar.click({ popUpContextMenu: entries => { items = entries; } }); return items; };
+  const emit = (channel, sender, action) => ipcMain.emit(channel, { sender, senderFrame: sender.mainFrame }, action);
+  return { bar, keys, menu, calls, windows, emit, source, roster };
+}
+
+test("the existing shortcut and tray toggle one focused panel, with a menu fallback on conflict", () => {
+  const { keys, menu, windows, bar } = setup();
+  keys.get("Alt+Space")();
+  assert.equal(windows[0].focused, true);
+  assert.equal(windows[0].options.x, 236);
+  assert.equal(menu()[0].label, "Quick bar…");
+  menu()[0].click();
+  assert.equal(windows[0].closed, true);
+  menu()[0].click();
+  assert.equal(windows.length, 2);
+  bar.dispose();
+  assert.equal(keys.size, 0);
+  const taken = setup("darwin", true);
+  assert.equal(taken.menu()[0].accelerator, undefined);
+  taken.menu()[0].click();
+  assert.equal(taken.windows[0].visible, true);
+});
+
+test("only the current panel talks to its page, opening the conversation dismisses it", () => {
+  const { menu, calls, windows, emit, source, bar, roster } = setup();
+  menu()[2].click();
+  assert.deepEqual(calls.shift(), ["quick:action", { kind: "start", botId: "a" }]);
+  const sender = windows[0].webContents;
+  const action = { kind: "send", botId: "a", text: "Hello" };
+  emit("quick:input", source, action);
+  emit("quick:input", sender, action);
+  assert.deepEqual(calls, [["quick:action", action]]);
+  emit("quick:snapshot", source, { selected: "a" });
+  assert.equal(calls.at(-1)[0], "quick:view");
+  emit("quick:input", sender, { kind: "open", botId: "a" });
+  assert.equal(calls.at(-1), "focus");
+  assert.ok(windows[0].closed);
+  menu()[0].click();
+  bar.sync({ ...roster, scope: "two" });
+  assert.ok(windows[1].closed);
+  bar.sync(null);
+  assert.deepEqual(calls.at(-1), ["quick:action", { kind: "close" }]);
+});
+
+test("no other platform gets the shortcut or the entry", () => {
+  for (const platform of ["win32", "linux"]) {
+    const { menu, keys, calls } = setup(platform);
+    assert.deepEqual(menu(), []);
+    assert.equal(keys.size, 0);
+    assert.deepEqual(calls, ["usage"]);
+  }
+});

@@ -32,6 +32,7 @@ import { canOpenPersonalHere, LaunchOpenPersonal } from "@/components/Connection
 import { LaunchWaitingSends } from "@/components/LaunchWaitingSends";
 import { MyChromeIndicator } from "@/components/MyChromeIndicator";
 import { HostControlIndicator } from "@/components/HostControlIndicator";
+import { QuickBarHost } from "@/components/quick-bar/useQuickBar";
 import { FloatingBotsHost } from "@/components/FloatingBotsHost";
 import { FloatingWindowsHost } from "@/components/floating/FloatingWindowsHost";
 import { CallEngineHost } from "@/components/CallView";
@@ -299,6 +300,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <RetroAssistantHost />
       <AchievementToaster />
       <CallEngineHost />
+      {window.ogb?.quickBar && <QuickBarHost showThreads={showThreads} />}
       <FloatingBotsHost />
       <RetroBootSlot />
       {/* The drawer button comes before every header in the DOM, and a later

@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
@@ -39,7 +39,7 @@ const teamEntry = (id: string, name: string, detail: string) => ({
 const file = (id: string, name: string): ThreadFile => ({ id: id.repeat(24), messageId: "m", source: "upload", path: `/x/${name}`, name, at: Date.parse("2026-11-21T12:00:00Z"), size: 1, available: true });
 
 /** A server several people use (`organization`), or one person's own. */
-function host(organization: boolean, groupIds: { ada: string; bob: string }) {
+function host(organization: boolean, groupIds: { ada: string; bob: string }, access?: Parameters<typeof wirePersonMemoryRecords>[2]) {
   const dataDir = mkdtempSync(join(tmpdir(), "person-memory-wiring-"));
   dirs.push(dataDir);
   const ROUTES: RouteHandler[] = [];
@@ -95,7 +95,7 @@ function host(organization: boolean, groupIds: { ada: string; bob: string }) {
     store: { bots, groups, isConfidentialThread: (id: string) => id === "t-scratch", sections: ["Sales"], groupTasks: () => [] },
   };
   const seen: string[] = [];
-  wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; });
+  wirePersonMemoryRecords(() => bag, async (threadId) => { seen.push(threadId); return files[threadId] ?? []; }, access);
   let current: RequestAuth = OPERATOR;
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -169,4 +169,36 @@ describe("a personal server", () => {
     expect(own.ids).toEqual(expect.arrayContaining(["people/eve-partner", "people/finn-lead", "people/me", "groups/ada-s-room", "groups/bob-s-room"]));
     expect(own.text).toContain("The operator writes this.");
   });
+});
+
+it("keeps manual edits of imported records out of the legacy console mirror", async () => {
+  const mirror = { push: vi.fn(), forget: vi.fn() };
+  const issuer = "https://example.test";
+  const access = { issuer, linked: () => true, client: { call: vi.fn() }, mirror };
+  const { call } = host(true, rooms(), access);
+  const ada = session("pr_ada");
+  if (ada.kind !== "session") throw new Error("expected a session");
+  Object.assign(ada.session, { idp: { sub: "ada", iss: issuer } });
+  await call(ada, "POST", BASE + "/migration", { action: "run" });
+  for (const id of ["people/me", "groups/ada-s-room", "documents/ada-quote-pdf"]) {
+    const { text, hash } = (await call(ada, "GET", BASE + "/record?id=" + id)).body.record;
+    expect((await call(ada, "PUT", BASE + "/record", { id, text: text.replace("## Facts", "Edited\n\n## Facts"), expectedHash: hash })).status).toBe(200);
+  }
+  expect(mirror.push).not.toHaveBeenCalled();
+  expect(mirror.forget).not.toHaveBeenCalled();
+});
+
+it("imports the signed-in local operator's own console notes only with a matching session", async () => {
+  const issuer = "https://example.test";
+  const client = { call: vi.fn(async (_id: string, _method: string, path: string) => ({
+    ok: true as const, status: 200, body: path.endsWith("/tree") ? { tiers: [] } : { collections: [] },
+  })) };
+  const { call } = host(true, rooms(), { issuer, linked: () => true, client });
+  await call(OPERATOR, "POST", BASE + "/migration", { action: "run" });
+  expect(client.call).not.toHaveBeenCalled();
+  const auth = session(LOCAL);
+  if (auth.kind !== "session") throw new Error("expected a session");
+  Object.assign(auth.session, { idp: { sub: "local", iss: issuer } });
+  await call(auth, "POST", BASE + "/migration", { action: "run" });
+  expect(client.call).toHaveBeenCalledWith(LOCAL, "GET", "/api/v1/memory/read/tree");
 });

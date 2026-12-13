@@ -5,7 +5,7 @@ import { createProjectMessages } from "../index-leaves/projectMessages.ts";
 import { closePersonRequest } from "./waiting-card-skip.ts";
 import type { Message } from "../store.ts";
 import { filterInbox, DEFAULT_INBOX_FILTERS } from "../../shared/approvals-inbox.ts";
-import { waitingItemOf } from "../../shared/waiting-items.ts";
+import { groupWaitingCards, inboxWaitingFace, servedWaitingItems, waitingEntriesFrom, waitingItemOf, withWaitingGroups } from "../../shared/waiting-items.ts";
 
 const card = (over: Partial<PersonAttentionCard> = {}): PersonAttentionCard => ({
   kind: "needs", items: [{ text: "Approve the invoice" }], botId: "b1", botName: "Ember", threadId: "work", sourceMessageId: "src", ...over,
@@ -196,6 +196,34 @@ describe("a routine run's form (#4234)", () => {
     expect(todayRows(deps(open, { forms: () => forms, threads: () => [{ threadId: "conv", archivedAt: 1 }] }))).toHaveLength(0);
     // a form without words is named by its routine
     expect(waitingItemOf(todayRows(deps(open, { forms: () => forms }))[0]!, 600)!.title).toBe("Evening drafts");
+  });
+
+  it("groups two identical open forms under the newer one, and keeps a changed one apart (D-20261212-104)", () => {
+    // The eighth review of #7536: two forms of one routine with the same
+    // tree and the same words were listed apart, in the Inbox and in the
+    // served list the phone and the tablet read.
+    const tree = (second: string) => ({ v: 1, root: { type: "Card", id: "n0", children: [
+      { type: "Checkbox", id: "n1", name: "draft-1", label: "Reply to the supplier", defaultChecked: true },
+      { type: "Checkbox", id: "n2", name: "draft-2", label: second, defaultChecked: false },
+    ], confirm: { label: "Send", action: { type: "submit" } } } });
+    const both = [...forms, { ...forms[0]!, widgetId: "w2" }];
+    const listed = (second: string, settle = false) => {
+      const messages = { conv: [
+        { id: "w1", at: 500, role: "bot", kind: "widget", text: "Tonight's drafts", widget: tree("Thank the team") },
+        { id: "w2", at: 501, role: "bot", kind: "widget", text: "Tonight's drafts", widget: { ...tree(second), ...(settle ? { settled: { ref: "confirm", label: "Send", tone: "confirm", at: 550 } } : {}) } },
+      ] };
+      const rows = todayRows(deps(messages, { forms: () => both }));
+      const served = withWaitingGroups(servedWaitingItems(waitingEntriesFrom(rows, 600)));
+      return {
+        inbox: groupWaitingCards(rows, inboxWaitingFace).map((group) => [group.visible.requestId, ...group.folded.map((row) => row.requestId)]),
+        marks: served.map((item) => [item.id, item.groupHead]),
+      };
+    };
+    expect(listed("Thank the team")).toEqual({ inbox: [["form:w2", "form:w1"]], marks: expect.arrayContaining([["form:w1", "form:w2"], ["form:w2", undefined]]) });
+    expect(listed("Thank the client").inbox.map((group) => group.length)).toEqual([1, 1]);
+    expect(listed("Thank the client").marks.every(([, head]) => head === undefined)).toBe(true);
+    // answering the newer form leaves the older one open, on its own
+    expect(listed("Thank the team", true)).toEqual({ inbox: [["form:w1"]], marks: [["form:w1", undefined]] });
   });
 });
 

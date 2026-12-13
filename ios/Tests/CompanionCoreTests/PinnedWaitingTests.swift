@@ -249,6 +249,39 @@ final class PinnedWaitingTests: XCTestCase {
         XCTAssertTrue(PinnedWaiting.entries(list) { _ in [settled] }.isEmpty)
     }
 
+    /// The server's group mark folds the older card under the newer one.
+    /// Opening the group shows it again. A mark that names nothing leaves the card listed.
+    func testAGroupMarkFoldsTheOlderCardAndKeepsItReachable() throws {
+        let json = #"""
+        {"pending":[],"waiting":[
+          {"id":"old","kind":"question","botId":"b1","botName":"Ara","threadId":"main","messageId":"m-old","at":1,"title":"Approve the invoice?","text":"Invoice 46","options":["Approve","Skip"],"groupHead":"new","message":{"id":"m-old","role":"bot","kind":"options","at":1,"card":{"title":"Question","subtitle":"Invoice 46","options":["Approve","Skip"],"requestId":"old"}}},
+          {"id":"new","kind":"question","botId":"b1","botName":"Ara","threadId":"main","messageId":"m-new","at":2,"title":"Please approve the invoice?","text":"Invoice 46","options":["Approve","Skip"],"message":{"id":"m-new","role":"bot","kind":"options","at":2,"card":{"title":"Question","subtitle":"Invoice 46","options":["Approve","Skip"],"requestId":"new"}}},
+          {"id":"lost","kind":"question","botId":"b1","botName":"Ara","threadId":"main","messageId":"m-lost","at":3,"title":"Other","text":"Other question","options":["Approve","Skip"],"groupHead":"missing","message":{"id":"m-lost","role":"bot","kind":"options","at":3,"card":{"title":"Question","subtitle":"","options":["Approve","Skip"],"requestId":"lost"}}}
+        ]}
+        """#
+        let entries = PinnedWaiting.entries(try JSONDecoder().decode(WaitingPayload.self, from: Data(json.utf8))) { _ in nil }
+        XCTAssertEqual(entries.map(\.item.id), ["new", "lost"])
+        let head = try XCTUnwrap(entries.first { $0.item.id == "new" })
+        XCTAssertEqual(head.folded.map(\.item.id), ["old"])
+        XCTAssertEqual(PinnedWaiting.listed(entries, open: []).map(\.item.id), ["new", "lost"])
+        XCTAssertEqual(PinnedWaiting.listed(entries, open: [head.id]).map(\.item.id), ["new", "old", "lost"])
+        XCTAssertEqual(PinnedWaiting.reachable(entries).map(\.item.id), ["new", "old", "lost"])
+        XCTAssertTrue(PinnedWaiting.heldIds(entries).contains("m-old"))
+        XCTAssertTrue(PinnedWaiting.heldIds(entries).contains("m-new"))
+        // The newer card is already on screen. The older one stays listed, on its own.
+        let headMessage = head.message.id
+        let aside = PinnedWaiting.stillWaiting(entries, shown: [headMessage])
+        XCTAssertEqual(aside.map(\.item.id), ["old", "lost"])
+        XCTAssertTrue(aside.allSatisfy { $0.folded.isEmpty })
+        // Neither card is on screen: they fold again, and a shown older card is not repeated under the newer one.
+        let folded = PinnedWaiting.stillWaiting(entries, shown: [])
+        XCTAssertEqual(folded.map(\.item.id), ["new", "lost"])
+        XCTAssertEqual(folded.first { $0.item.id == "new" }?.folded.map(\.item.id), ["old"])
+        let newerAlone = PinnedWaiting.stillWaiting(entries, shown: ["m-old"])
+        XCTAssertEqual(newerAlone.map(\.item.id), ["new", "lost"])
+        XCTAssertTrue(newerAlone.allSatisfy { $0.folded.isEmpty })
+    }
+
     func testAToolNamedAfterAProductReadsAsASentence() {
         XCTAssertEqual(ApprovalToolAction.of(tool: "App Store Connect"), .useNamed("App Store Connect"))
         XCTAssertEqual(ApprovalToolAction.of(tool: "mcp__srv__list_sites"), .named("list sites"))

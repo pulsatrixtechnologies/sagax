@@ -32,6 +32,25 @@ export const FORM_ID_PREFIX = "form:";
 
 export type { ServedWaitingItem, WaitingAnswerWith, WaitingItem, WaitingKind } from "./waiting-item.ts";
 
+// Cards with one key fold under the newest. Nothing is closed. The served
+// list stays flat: a count and a hold still see every open card. Every
+// surface that lists cards goes through these.
+export {
+  groupMembers,
+  groupWaitingCards,
+  inboxWaitingFace,
+  listedWaitingCards,
+  servedWaitingFace,
+  waitingCardFace,
+  waitingCardKey,
+  waitingCardsAlike,
+  withWaitingGroups,
+  type WaitingCardFace,
+  type WaitingCardGroup,
+  type WaitingCardQuestion,
+  type WaitingCardSource,
+} from "./waiting-card-groups.ts";
+
 /** The served items: each with the message of the Today row it was read
  * from, when the viewer may decide it. */
 export function servedWaitingItems(entries: ReadonlyArray<{ item: WaitingItem; row: InboxApproval }>): ServedWaitingItem[] {

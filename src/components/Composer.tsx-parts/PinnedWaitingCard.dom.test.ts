@@ -697,3 +697,38 @@ describe("the composer with inline approvals", () => {
     expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
   });
 });
+
+describe("alike waiting cards fold and stay open", () => {
+  it("folds a strict repeat under the newer one, and answering the visible card leaves the other", async () => {
+    // Reason: a rewording is a different question. A strict repeat still
+    // folds, and answering the visible card does not answer the folded one.
+    // Reason (seventh review of #7536): the repeat was written in capitals
+    // with spaces around, and this test told the two cards apart by their
+    // letter case. Text is compared as it is written now (an id "Ab" is not
+    // "ab"), so the repeat is the same text and the test counts how many
+    // times it is shown: once while the group is closed.
+    const text = "Approve the time sheet of week 46?";
+    const shown = () => (host.textContent ?? "").split(text).length - 1;
+    const older = ask("old", 1, text, ["Approve", "Skip"]);
+    const newer = ask("new", 2, text, ["Approve", "Skip"]);
+    await render([], [older, newer]);
+    expect(host.querySelector("[data-approval-stepper]")).toBeNull();
+    expect(shown()).toBe(1);
+    const toggle = host.querySelector<HTMLButtonElement>("[data-waiting-group-toggle]");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => { toggle!.click(); });
+    await flush();
+    expect(host.querySelector("[data-waiting-folded]")?.textContent).toContain("time sheet of week 46");
+    expect(shown()).toBe(2);
+    const visible = [...host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")]
+      .find((button) => !button.closest("[data-waiting-folded]") && button.textContent?.includes("Approve"));
+    expect(visible).toBeDefined();
+    await act(async () => { visible!.click(); });
+    await flush();
+    const answers = dispatched.filter((action) => (action as { type?: string }).type === "decideRequest");
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ requestId: "req-new", behavior: "answer" });
+    expect(host.textContent).toContain("time sheet of week 46");
+    expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
+  });
+});

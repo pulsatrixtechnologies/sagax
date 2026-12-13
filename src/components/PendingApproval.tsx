@@ -804,6 +804,7 @@ export function PendingApprovalBox({
   onCancelTurn,
   locale,
   initialRequestId,
+  onActiveRequest,
 }: {
   approvals: Pending[];
   threadId: string;
@@ -811,6 +812,9 @@ export function PendingApprovalBox({
   onCancelTurn: () => void;
   locale?: string;
   initialRequestId?: string;
+  /** The request the stepper just showed. Called in the same click as the
+   * box's own state, so a host can follow without a later effect. */
+  onActiveRequest?: (requestId: string) => void;
 }) {
   const dispatch = useStoreDispatch();
   const [requestId, setRequestId] = useState<string | undefined>(initialRequestId);
@@ -824,7 +828,11 @@ export function PendingApprovalBox({
   const settle = () => settleApproval(key);
   const release = () => reopenApproval(key);
   const readOnly = readOnlyApprovals(approvals);
-  const go = (to: number) => setRequestId(approvals[to]?.requestId);
+  const go = (to: number) => {
+    const next = approvals[to]?.requestId;
+    setRequestId(next);
+    if (next !== undefined) onActiveRequest?.(next);
+  };
   return (
     // #3414: the compact surface every ask of the chat shares (AskCard)
     <div className="mb-2 overflow-hidden rounded-3xl menu-edge bg-composer">

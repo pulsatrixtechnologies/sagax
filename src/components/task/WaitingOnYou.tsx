@@ -2,21 +2,27 @@
 // (2026-10-29): an approval or a question, the task's own or one of its
 // sub-agents', with its answers right there. The approval is the
 // conversation's own card (PendingApprovalBox: same words, same Allow and
-// Deny, same remembered rules) and the question its own card (OptionCard),
+// Deny, same remembered rules) and the question its own card (QuestionCard
+// when the card carries a question list, otherwise OptionCard),
 // so an answer here is the same answer. A run that waits without a card
 // the sheet can read (a routine's own question) shows what it asks and
 // opens the bot's chat ("Open {bot}'s chat", never a thread, #2936).
 import { Hand, ExternalLink, GitFork } from "lucide-react";
+import { useState } from "react";
 
 import { approvalSurfaceKey, useApprovalLocations } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { usePinnedHeldNearby } from "@/lib/pinned-waiting";
+import { taskWaitingFace } from "@/lib/waiting-card-face";
 import type { WaitingItem } from "@/lib/use-waiting-cards";
+import { groupWaitingCards } from "../../../shared/waiting-items";
+import { WaitingCardFold } from "../WaitingCardFold";
 import type { Bot } from "@/state/store";
 import { CardMarkdown } from "../CardMarkdown";
 import { OptionCard } from "../OptionCard";
-import { PendingApprovalBox } from "../PendingApproval";
+import { PendingApprovalBox, stepperIndex } from "../PendingApproval";
+import { QuestionCard } from "../QuestionCard";
 import { PILL } from "../SettingsPrimitives";
 
 export type WaitingNote = { kind: "note"; text: string; threadId?: string; botId: string; from?: string };
@@ -52,38 +58,92 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
   className?: string;
 }) {
   const shown = useWaitingNotPinned(items);
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const [activeRequestId, setActiveRequestId] = useState<string | undefined>(undefined);
   if (shown.length === 0) return null;
-  const approvals = shown.flatMap((item) => (item.kind === "approval" ? [item.pending] : []));
-  const rest = shown.filter((item) => item.kind !== "approval");
+  const approvalItems = shown.filter((item): item is Extract<WaitingItem, { kind: "approval" }> => item.kind === "approval");
+  const approvalGroups = groupWaitingCards(approvalItems, taskWaitingFace);
+  const questionGroups = groupWaitingCards(
+    shown.filter((item): item is Extract<WaitingItem, { kind: "question" }> => item.kind === "question"),
+    taskWaitingFace,
+  );
+  const questionById = new Map(questionGroups.map((group) => [group.visible.message.id, group]));
+  const foldedQuestion = new Set(questionGroups.flatMap((group) => group.folded.map((item) => item.message.id)));
+  const toggle = (key: string) => {
+    setOpen((was) => {
+      const next = new Set(was);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+  const botForPending = (pending: Extract<WaitingItem, { kind: "approval" }>["pending"]) =>
+    botFor(items.find((item) => item.kind === "approval" && item.pending === pending)?.botId ?? "");
+  const visibleApprovals = approvalGroups.map((group) => group.visible.pending);
+  // The box shows one approval at a time. Only that head's fold is drawn:
+  // the others belong to heads the stepper is not showing. Both start at
+  // the first head, and a click moves them together.
+  const activeGroup = approvalGroups[stepperIndex(visibleApprovals, activeRequestId)];
   return (
     <section data-task-waiting={shown.length} aria-labelledby="task-waiting-title" className={cn("flex flex-col gap-2 rounded-2xl border border-warning/50 bg-warning/[0.07] px-4 pb-3 pt-3", className)}>
       <h3 id="task-waiting-title" className="flex items-center gap-1.5 text-[13px] font-semibold leading-[18px] text-ink">
         <Hand size={14} aria-hidden="true" className="text-warning" />
         {t("task.sheet.waiting")}
       </h3>
-      {approvals.length > 0 && (
-        <div data-task-waiting-approvals={approvals.length} className="-mb-2">
+      {approvalItems.length > 0 && (
+        <div data-task-waiting-approvals={approvalItems.length} className="-mb-2">
           <PendingApprovalBox
-            approvals={approvals}
+            approvals={visibleApprovals}
             threadId={threadId}
-            botFor={(pending) => botFor(items.find((item) => item.kind === "approval" && item.pending === pending)?.botId ?? "") }
+            botFor={botForPending}
             onCancelTurn={onCancel}
+            onActiveRequest={setActiveRequestId}
           />
+          {activeGroup && (
+            <WaitingCardFold
+              key={activeGroup.visible.pending.message.id}
+              count={activeGroup.folded.length}
+              open={open.has(activeGroup.visible.pending.message.id)}
+              onToggle={() => toggle(activeGroup.visible.pending.message.id)}
+            >
+              <div data-waiting-folded="">
+                <PendingApprovalBox
+                  approvals={activeGroup.folded.map((item) => item.pending)}
+                  threadId={threadId}
+                  botFor={botForPending}
+                  onCancelTurn={onCancel}
+                />
+              </div>
+            </WaitingCardFold>
+          )}
         </div>
       )}
-      {rest.map((item) => (
-        <div key={item.kind === "question" ? item.message.id : `${item.threadId ?? "run"}:${item.text}`} data-task-waiting-item={item.kind} className="flex flex-col gap-1.5">
-          {item.from && (
-            <p data-task-waiting-from={item.threadId} className="flex items-center gap-1.5 text-[11.5px] text-ink-secondary">
-              <GitFork size={12} aria-hidden="true" />
-              <span className="truncate">{t("task.sheet.waiting.from", { title: item.from })}</span>
-            </p>
-          )}
-          {item.kind === "question" ? (
-            <div className="[&>*]:max-w-none">
-              <OptionCard botId={item.botId} threadId={item.threadId} message={item.message} />
+      {shown.filter((item) => item.kind !== "approval").map((item) => {
+        if (item.kind === "question") {
+          if (foldedQuestion.has(item.message.id)) return null;
+          const group = questionById.get(item.message.id);
+          if (!group) return null;
+          return (
+            <div key={item.message.id} data-waiting-group={item.message.id}>
+              <TaskQuestion item={group.visible} bot={botFor(group.visible.botId)} />
+              <WaitingCardFold count={group.folded.length} open={open.has(item.message.id)} onToggle={() => toggle(item.message.id)}>
+                {group.folded.map((folded) => (
+                  <div key={folded.message.id} data-waiting-folded="">
+                    <TaskQuestion item={folded} bot={botFor(folded.botId)} />
+                  </div>
+                ))}
+              </WaitingCardFold>
             </div>
-          ) : (
+          );
+        }
+        return (
+          <div key={`${item.threadId ?? "run"}:${item.text}`} data-task-waiting-item={item.kind} className="flex flex-col gap-1.5">
+            {item.from && (
+              <p data-task-waiting-from={item.threadId} className="flex items-center gap-1.5 text-[11.5px] text-ink-secondary">
+                <GitFork size={12} aria-hidden="true" />
+                <span className="truncate">{t("task.sheet.waiting.from", { title: item.from })}</span>
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2">
               {/* M-20261119-045: the bot's words, drawn as in its bubble */}
               <CardMarkdown text={item.text} className="flex-1 text-[13px] leading-[18px] text-ink" />
@@ -94,9 +154,31 @@ export function WaitingOnYou({ items, threadId, botFor, onCancel, onOpenThread, 
                 </button>
               )}
             </div>
-          )}
-        </div>
-      ))}
+          </div>
+        );
+      })}
     </section>
+  );
+}
+
+function TaskQuestion({ item, bot }: { item: Extract<WaitingItem, { kind: "question" }>; bot: Bot | undefined }) {
+  const questions = item.message.card?.questionRequest?.questions;
+  // A question list is the structured card. Without one, QuestionCard draws
+  // nothing, so a card that only has flat options keeps OptionCard.
+  const structured = Array.isArray(questions) && questions.length > 0;
+  return (
+    <div data-task-waiting-item="question" className="flex flex-col gap-1.5">
+      {item.from && (
+        <p data-task-waiting-from={item.threadId} className="flex items-center gap-1.5 text-[11.5px] text-ink-secondary">
+          <GitFork size={12} aria-hidden="true" />
+          <span className="truncate">{t("task.sheet.waiting.from", { title: item.from })}</span>
+        </p>
+      )}
+      <div className="[&>*]:max-w-none">
+        {structured
+          ? <QuestionCard threadId={item.threadId} bot={bot} message={item.message} />
+          : <OptionCard botId={item.botId} threadId={item.threadId} message={item.message} />}
+      </div>
+    </div>
   );
 }

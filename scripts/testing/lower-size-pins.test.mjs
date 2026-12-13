@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { parse } from "yaml";
 import { lowerSizePins } from "./lower-size-pins.mjs";
 
 it("lowers only shrinking pins, removes deleted pins, and preserves the rest of the file", () => {
@@ -45,4 +46,22 @@ it("lowers only shrinking pins, removes deleted pins, and preserves the rest of 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const file = new URL("../../.github/workflows/lower-size-pins.yml", import.meta.url);
+const workflow = parse(readFileSync(file, "utf8"));
+
+// The coordinator opens the PR because Actions cannot create one in this repository.
+it("grants the pin workflow only the permission needed to push its branch", () => {
+  expect(workflow.permissions).toEqual({ contents: "write" });
+  expect(workflow.jobs.lower.permissions).toBeUndefined();
+});
+
+it("leaves pull requests to the coordinator and skips publication for unchanged pins", () => {
+  const steps = workflow.jobs.lower.steps;
+  const commands = steps.map((step) => step.run).join("\n");
+  expect(commands).not.toMatch(/\bgh\s+(api|pr)\b|\/pulls\b|expand=1/);
+  expect(commands).toMatch(/if git diff --cached --quiet -- "\$pins"; then\s+exit 0\s+fi[\s\S]+git push/);
+  const publish = steps.find((step) => step.run?.includes("git push"));
+  expect(publish.env.PR_BRANCH).toBe("automation/lower-size-pins");
 });

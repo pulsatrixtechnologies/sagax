@@ -30,7 +30,8 @@ import {
   previousBeat,
   type BeatId,
 } from "@/lib/onboarding";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { EnginesBeat } from "./beats/EnginesBeat";
 import { HelloBeat } from "./beats/HelloBeat";
 import { MeetYourBotBeat } from "./beats/MeetYourBotBeat";
@@ -108,7 +109,7 @@ export function WelcomeFlow({
   /** The engines beat's server row asks for the launch screen's server mode. */
   onOpenServer?: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const { capabilities } = useDesktopCapabilities();
   const beats = beatsFor({ dictation: dictation ?? capabilities.dictation.available, reel, hosted });
   const [beat, setBeat] = useState<BeatId>(() => (initialBeat && beats.includes(initialBeat) ? initialBeat : "hello"));

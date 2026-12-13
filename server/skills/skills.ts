@@ -81,7 +81,7 @@ export {
 /** Total skills prompt block budget. */
 export const INDEX_MAX_SKILLS = 30;
 export const INDEX_MAX_BYTES = 4_000;
-const loggedIndexOmissions = new Map<string, string>();
+const LOGGED_INDEX_OMISSIONS_KEPT = 512, loggedIndexOmissions = new Map<string, string>();
 /** Agent-authored writes sit here until a person confirms the in-app card. */
 export const MAX_STAGED_SKILLS = 20;
 export const STAGED_GIST_MAX = 240;
@@ -1676,7 +1676,7 @@ function composeSkillsSystemPrompt(botId: string, assignedLibrary: readonly stri
         } else {
           console.warn(`Skills index for bot ${botId}: ${truncated} skill description${truncated === 1 ? "" : "s"} shortened to fit the ${INDEX_MAX_BYTES}-byte cap`);
         }
-        loggedIndexOmissions.set(botId, signature);
+        if (!loggedIndexOmissions.has(botId) && loggedIndexOmissions.size >= LOGGED_INDEX_OMISSIONS_KEPT) loggedIndexOmissions.delete(loggedIndexOmissions.keys().next().value!); loggedIndexOmissions.set(botId, signature);
       }
     } else {
       loggedIndexOmissions.delete(botId);

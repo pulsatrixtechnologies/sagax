@@ -61,6 +61,10 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse") {
           return;
         }
         const refusedWith = (frame.params?.arguments as Record<string, unknown>)?.status;
+        const refusedSaying = (frame.params?.arguments as Record<string, unknown>)?.refusedSaying;
+        if (typeof refusedSaying === "string") {
+          return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: frame.id, error: { code: -32022, message: refusedSaying, data: { supported: ["2025-11-25"] } } }));
+        }
         if (typeof refusedWith === "number") return res.writeHead(refusedWith, refusedWith === 429 ? { "retry-after": "1" } : {}).end(TOKEN);
         if ((frame.params?.arguments as Record<string, unknown>)?.flaky && flaky++ === 0) return res.writeHead(429, { "retry-after": "1" }).end();
         if ((frame.params?.arguments as Record<string, unknown>)?.html) return res.writeHead(200, { "content-type": "text/html" }).end("<html><body>Sign in required</body></html>");
@@ -221,6 +225,19 @@ describe("scoped remote MCP subprocess", () => {
     expect(reply.error.message).toContain(hint);
     expect(JSON.stringify(reply)).not.toContain(TOKEN);
     expect(JSON.stringify(reply)).not.toContain(fixture.spec.url);
+  });
+
+  it("says what the remote server answered with a refused request, with nothing configured left in it", async () => {
+    fixture = await remoteFixture("http");
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!);
+    await initialize();
+    send({ id: 2, method: "tools/call", params: { name: "read", arguments: { refusedSaying: `Unsupported protocol version\n  for ${TOKEN}` } } });
+    const reply = await answer();
+    expect(reply.error.message).toBe("Remote MCP request failed (HTTP 400): Unsupported protocol version for «redacted» (supported: 2025-11-25)");
+    send({ id: 3, method: "tools/call", params: { name: "read", arguments: { refusedSaying: `${"p".repeat(990)} ${TOKEN}` } } });
+    const long = await answer();
+    expect(long.error.message, "hidden before it is cut short").not.toContain("disposable");
+    expect(stderr).not.toContain(TOKEN);
   });
 
   it("waits out a 429 with a visible notice and then goes through (R1)", async () => {

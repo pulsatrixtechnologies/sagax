@@ -1,7 +1,9 @@
 // Whether each command MCP server starts, started the way a bot's AI would start it. One that does not start is left
 // out of turns (an engine that mounts it anyway fails it on every session, and Claude Code then repeats the failure
-// under every tool search), the person hears about it once, and it is tried again on its own. A bot's own server is
-// checked for that bot; any other server starts the same for every bot on this computer, so one check stands for all.
+// under every tool search), the person hears about it once, and it is tried again on its own. One left out only because
+// its check ran out of time (a busy computer, not a broken server) gets a longer check, which the turn waits for. A
+// bot's own server is checked for that bot; any other server starts the same for every bot on this computer, so one
+// check stands for all.
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -12,11 +14,14 @@ import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
 /** A server that did not start is tried again after this long; one that started is trusted this long. */
 export const RECHECK_FAILED_MS = 30 * 60_000;
 export const RECHECK_STARTED_MS = 6 * 60 * 60_000;
+/** A check after one that ran out of time: the computer was likely busy, so it waits longer than the first. */
+export const AFTER_TIMEOUT_START_MS = 20_000;
 const CHECKS_AT_ONCE = 2;
 /** The check of a server that is no bot's own. */
 const EVERY_BOT = "*";
 
-export interface McpStartCheck { ok: boolean; at: number; error?: string }
+export interface McpStartCheck { ok: boolean; at: number; error?: string; timeout?: true }
+type StartResult = { ok: true } | { ok: false; error: string; timeout?: true };
 interface ServerHealth { key: string; checks: Record<string, McpStartCheck>; told?: string }
 type Bot = { id: string; name: string };
 type CommandServer = StdioMcpSpec & { bot?: string };
@@ -27,8 +32,9 @@ export interface McpHealthDeps {
   servers(): Record<string, CommandServer>;
   /** The bots whose turns start `name`. */
   users(name: string): Bot[];
-  /** Starts the server as `botId`'s AI would and lists its tools. */
-  start(name: string, server: StdioMcpSpec, botId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Starts the server as `botId`'s AI would and lists its tools. `timeout: true`: the check ran out of time.
+   * `afterTimeout`: its last check ran out of time, so this one may wait longer. */
+  start(name: string, server: StdioMcpSpec, botId: string, afterTimeout: boolean): Promise<StartResult>;
   /** Says it to the person, once. */
   tell(text: string, about: Bot): void;
   now?(): number;
@@ -73,11 +79,12 @@ export function createMcpHealth(deps: McpHealthDeps) {
   };
   const due = (check: McpStartCheck | undefined) => !check || now() - check.at >= (check.ok ? RECHECK_STARTED_MS : RECHECK_FAILED_MS);
 
-  const record = (name: string, server: CommandServer, botId: string, key: string, generation: number, result: { ok: true } | { ok: false; error: string }) => {
+  const record = (name: string, server: CommandServer, botId: string, key: string, generation: number, result: StartResult) => {
     const current = deps.servers()[name];
     if (!current || (generations.get(name) ?? 0) !== generation || current.bot !== server.bot || startKey(current) !== key) return;
     const health = state[name]?.key === key && state[name]!.checks ? state[name]! : (state[name] = { key, checks: {} });
-    health.checks[standsFor(server, botId)] = result.ok ? { ok: true, at: now() } : { ok: false, at: now(), error: result.error };
+    health.checks[standsFor(server, botId)] = result.ok ? { ok: true, at: now() }
+      : { ok: false, at: now(), error: result.error, ...(result.timeout ? { timeout: true as const } : {}) };
     const tell = !result.ok && health.told !== key;
     if (tell) health.told = key;
     save();
@@ -92,7 +99,8 @@ export function createMcpHealth(deps: McpHealthDeps) {
     const id = `${name}\u0000${standsFor(server, botId)}\u0000${key}\u0000${generation}`;
     const pending = running.get(id);
     if (pending) return pending;
-    const work = slot(() => deps.start(name, server, botId))
+    const afterTimeout = checkOf(name, server, botId)?.timeout === true;
+    const work = slot(() => deps.start(name, server, botId, afterTimeout))
       .catch((error: unknown) => ({ ok: false as const, error: error instanceof Error ? error.message : String(error) }))
       .then((result) => record(name, server, botId, key, generation, result))
       .finally(() => running.delete(id));
@@ -110,15 +118,15 @@ export function createMcpHealth(deps: McpHealthDeps) {
   };
 
   return {
-    /** Before a turn: waits for the first check of each of the bot's command servers, and starts any check due again in
-     * the background, so a turn waits for a server at most once. */
+    /** Before a turn: waits for the first check of each of the bot's command servers, and for the due recheck of one left
+     * out only because its check ran out of time; starts any other check due again in the background. */
     async prepare(botId: string, names: readonly string[]): Promise<void> {
       const servers = deps.servers(), first: Promise<void>[] = [];
       for (const name of names) {
         const server = servers[name];
         if (!server) continue;
         const last = checkOf(name, server, botId);
-        if (!last) first.push(check(name, server, botId));
+        if (!last || (last.timeout && due(last))) first.push(check(name, server, botId));
         else if (due(last)) void check(name, server, botId);
       }
       await Promise.all(first);

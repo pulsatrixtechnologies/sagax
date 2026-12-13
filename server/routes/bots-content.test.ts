@@ -11,6 +11,7 @@ import {
   type BotsContentStore,
 } from "./bots-content.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { installLibrarySkill, readSkillLibraryIndex } from "../skills/skill-library.ts";
 
 const bot = {
   id: "b1",
@@ -203,5 +204,34 @@ describe("#4504: update fields and what the organization requires", () => {
     const { ctx, json } = context("/api/bots/b1/skills/house-rules", "DELETE");
     await handler(ctx);
     expect(json).not.toHaveBeenCalledWith(expect.anything(), 409, expect.anything());
+  });
+});
+
+describe("renaming a library skill", () => {
+  const skill = (name: string) => `---\nname: ${name}\ndescription: Plans a trip.\n---\n\nList the stops.\n`;
+
+  it("finishes a rename that stopped once the library had the new name: every bot follows it when the app starts again", async () => {
+    installLibrarySkill({ name: "trip-plan", instructions: skill("trip-plan"), source: "local-import", reviewState: "approved" });
+    const bots = [{ id: "b1", name: "Ada", assignedSkills: ["trip-plan", "order-audit"] }, { id: "b2", name: "Nimbus", assignedSkills: ["trip-plan"] }] as unknown as BotRecord[];
+    let diskFull = true;
+    const store = storeStub({
+      bots,
+      bot: (id) => bots.find((entry) => entry.id === id) ?? null,
+      patchBot: (id, patch) => {
+        if (diskFull) throw new Error("no space left");
+        return Object.assign(bots.find((entry) => entry.id === id)!, patch);
+      },
+    });
+    const rename = context("/api/skills-library/trip-plan", "PUT", sessionOwner, { name: "journey-plan", description: "Plans a trip.", instructions: "List the stops." });
+    await expect(createBotsContentRoutes(baseDeps({ store }))(rename.ctx)).rejects.toThrow("no space left");
+    expect(Object.keys(readSkillLibraryIndex())).toEqual(["journey-plan"]);
+    expect(bots.map((entry) => entry.assignedSkills)).toEqual([["trip-plan", "order-audit"], ["trip-plan"]]);
+
+    diskFull = false;
+    createBotsContentRoutes(baseDeps({ store }));
+    expect(bots.map((entry) => entry.assignedSkills), "no bot keeps the name the library no longer has").toEqual([["journey-plan", "order-audit"], ["journey-plan"]]);
+    const patched = vi.fn();
+    createBotsContentRoutes(baseDeps({ store: { ...store, patchBot: patched } }));
+    expect(patched, "finished once").not.toHaveBeenCalled();
   });
 });

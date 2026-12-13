@@ -62,6 +62,27 @@ describe("checking that command servers start", () => {
     expect(JSON.parse(readFileSync(deps.file, "utf8")).notes.told).toBeTruthy();
   });
 
+  it("waits for the due recheck of a server left out only for running out of time, and gives that recheck longer", async () => {
+    const { deps, servers, tick } = fixture({ servers: { notes } });
+    let busy = true;
+    const starts: Array<boolean | undefined> = [];
+    const health = createMcpHealth({ ...deps, start: async (_name, _server, _botId, afterTimeout) => {
+      starts.push(afterTimeout);
+      return busy ? { ok: false, error: "The server did not answer in time.", timeout: true } : { ok: true };
+    } });
+    await health.prepare("paul", ["notes"]);
+    expect(health.usable("paul", servers)).toEqual({});
+    tick(RECHECK_FAILED_MS - 1);
+    await health.prepare("paul", ["notes"]);
+    expect(starts, "not tried again before it is due").toEqual([false]);
+    busy = false;
+    tick(1);
+    await health.prepare("paul", ["notes"]);
+    expect(health.usable("paul", servers), "the turn that rechecks it waits and gets it back").toEqual(servers);
+    expect(starts, "the first check keeps the short wait; the check after a timeout gets longer").toEqual([false, true]);
+    expect(JSON.parse(readFileSync(deps.file, "utf8")).notes.checks["*"]).toEqual({ ok: true, at: expect.any(Number) });
+  });
+
   it("names the bot whose own server does not start", async () => {
     const { health, told } = fixture({ startsFor: (name) => name !== "blender" });
     await health.prepare("iris", ["blender"]);

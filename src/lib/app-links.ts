@@ -1,3 +1,5 @@
+import { externalOpenUrl } from "../../electron/app-permissions.mjs";
+
 // The handful of outward links the app offers from the profile menu and the
 // About dialog. They are collected here so "where does Help go?" has one
 // answer rather than one per call site.
@@ -91,8 +93,18 @@ export async function openExternalLink(url: string): Promise<void> {
       console.warn("desktop:open-external refused the link; trying the window's link path", error);
     }
   }
+  if (!url.trim()) return;
+  let destination: string;
   try {
-    window.open(url, "_blank", "noopener,noreferrer");
+    // Resolve local paths first. Keep raw mail and phone input for the desktop
+    // policy so URL parsing cannot strip forbidden control characters.
+    const resolved = new URL(url, window.location?.href);
+    destination = externalOpenUrl(["http:", "https:"].includes(resolved.protocol) ? resolved.href : url);
+  } catch {
+    return;
+  }
+  try {
+    window.open(destination, "_blank", "noopener,noreferrer");
   } catch (error) {
     console.warn("The link could not be opened", error);
     throw new Error(`The link could not be opened: ${url}`, { cause: error });

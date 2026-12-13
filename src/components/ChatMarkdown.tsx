@@ -662,8 +662,6 @@ const NO_MENTION_PEERS: readonly MentionPeer[] = [];
 // A markdown image resolves its attachment by its original source offset.
 const MARKDOWN_IMAGE = "![";
 
-// A currency sign glued to its code and followed by an amount ("R$ 120",
-// "US$5") is money, never a math delimiter.
 const CURRENCY_DOLLAR = /(?<![$\p{L}\p{N}])(?:R|US|AU|A|CA|C|NZ|HK|SG|S|MX|NT|BZ|Z)\$(?=[ \t\u00a0]?\d)/gu;
 
 /** Escape every single `$` that cannot delimit inline math, so prices such as
@@ -676,6 +674,8 @@ function escapeLiteralDollars(text: string): string {
   const display: string[] = [];
   const hidden = text
     .replace(/\$\$[\s\S]*?\$\$/g, (math) => `\u0000OMB_MATH_${display.push(math) - 1}\u0000`)
+    // Paired displays are hidden. A remaining fence would consume all following blocks.
+    .replace(/\$\$/g, () => "\\$\\$")
     .replace(CURRENCY_DOLLAR, (sign) => `${sign.slice(0, -1)}\\$`);
   const literal = new Set<number>();
   const singles: number[] = [];

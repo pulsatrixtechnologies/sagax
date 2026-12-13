@@ -10,7 +10,7 @@ import {
   type CitationAttachment,
 } from "@/lib/citations";
 import { captureCitationSelection, citationTabShortcut } from "@/lib/citations-dom";
-import { sendsMessage, useSendKey } from "@/lib/send-key";
+import { imeComposing, sendsMessage, useSendKey } from "@/lib/send-key";
 import { appShortcutFor } from "@/lib/keyboard-shortcuts";
 
 type Point = { left: number; top: number };
@@ -68,7 +68,7 @@ function CitationEditor({
       style={point}
       onKeyDown={(event) => {
         event.stopPropagation();
-        if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+        if (event.key === "Escape" && !imeComposing(event.nativeEvent)) {
           event.preventDefault();
           onCancel();
         }

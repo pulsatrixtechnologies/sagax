@@ -25,6 +25,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { ArrowUp, Loader2, MessageSquareQuote } from "lucide-react";
 
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/send-key";
 import { focusComposer } from "@/lib/composer-focus";
 import { t } from "@/lib/i18n";
 import { clearPageCiteDraft, setPageCiteDraft } from "@/lib/page-cite-draft";
@@ -182,7 +183,7 @@ export function PageSelectionAsk({
       dismiss();
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || imeComposing(event)) return;
       // only this composer goes away: the page stays open
       event.preventDefault();
       event.stopPropagation();
@@ -256,7 +257,10 @@ export function PageSelectionAsk({
                 className="box-border max-h-32 min-h-7 min-w-0 flex-1 resize-none overflow-y-auto rounded-[14px] bg-transparent px-1 py-1 text-[14px] leading-5 text-ink [field-sizing:content] placeholder:text-ink-secondary focus:outline-none"
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.nativeEvent.isComposing) return;
+                  if (imeComposing(event.nativeEvent)) {
+                    event.stopPropagation();
+                    return;
+                  }
                   if (event.key === "Escape") {
                     // the page stays open: only this composer goes away
                     event.preventDefault();

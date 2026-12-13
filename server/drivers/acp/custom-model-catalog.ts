@@ -23,6 +23,8 @@ export interface AcpDiscoveryOptions {
   custom?: boolean;
   /** Switch to each model to read its own variants. False stops after session/new. */
   variants?: boolean;
+  /** Wait for a fuller catalog when session/new only knows the cached model. */
+  lateCatalogMs?: number;
   /** The catalog default when the agent offers it; otherwise the session's current model. */
   default?: string;
   /** The picker label for an advertised model, given session/new's result verbatim. */
@@ -112,6 +114,9 @@ export async function discoverAcpModels(
   let updateSequence = 0;
   let sessionId: string | undefined;
   let latestUpdate: unknown;
+  let larger: unknown;
+  let wake: (() => void) | undefined;
+  let initialCount: number | undefined;
   let outputBytes = 0;
   let buffer = "";
   const decoder = new StringDecoder("utf8");
@@ -121,6 +126,7 @@ export async function discoverAcpModels(
     failure ??= new Error(message);
     for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(failure); }
     pending.clear();
+    wake?.();
   };
   const count = (chunk: Buffer) => {
     outputBytes += chunk.length;
@@ -144,6 +150,10 @@ export async function discoverAcpModels(
       const params = record(message.params);
       const update = record(params?.update);
       if (sessionId && params?.sessionId === sessionId && update?.sessionUpdate === "config_option_update") {
+        if (initialCount !== undefined && !larger && (acpModelOption(update)?.options.length ?? 0) > initialCount) {
+          larger = update;
+          wake?.();
+        }
         latestUpdate = update;
         updateSequence++;
       }
@@ -167,7 +177,17 @@ export async function discoverAcpModels(
         pending.delete(id);
         reject(new Error("ACP model discovery request timed out."));
       }, REQUEST_TIMEOUT_MS);
-      pending.set(id, { resolve, reject, timer });
+      // The reply and first update can share a stdout chunk. Register the
+      // session synchronously before receive() parses the next line.
+      const accept = (value: unknown) => {
+        if (method === "session/new" && discovery.lateCatalogMs) {
+          const id = record(value)?.sessionId;
+          if (typeof id === "string") sessionId = id;
+          initialCount = acpModelOption(value)?.options.length ?? 0;
+        }
+        resolve(value);
+      };
+      pending.set(id, { resolve: accept, reject, timer });
       send({ jsonrpc: "2.0", id, method, params });
     });
   };
@@ -198,7 +218,16 @@ export async function discoverAcpModels(
     const rawSessionId = record(initial)?.sessionId;
     if (typeof rawSessionId !== "string" || !rawSessionId) throw new Error("ACP model discovery did not return a session.");
     sessionId = rawSessionId;
-    const modelOption = acpModelOption(initial);
+    if (discovery.lateCatalogMs && initialCount !== undefined && initialCount <= 1 && !larger && !failure) {
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, discovery.lateCatalogMs);
+        wake = () => { clearTimeout(timer); done(); };
+      });
+      wake = undefined;
+    }
+    const source = initialCount !== undefined && initialCount <= 1 ? larger ?? initial : initial;
+    initialCount = undefined;
+    const modelOption = acpModelOption(source);
     if (!modelOption?.options.length) throw new Error("The ACP agent did not advertise any models. The previous catalog was kept.");
     if (modelOption.options.length > MAX_MODELS) throw new Error("The ACP model catalog exceeded the discovery limit.");
     const mark = discovery.custom ? { custom: true } : {};
@@ -212,7 +241,7 @@ export async function discoverAcpModels(
       discovered++;
       let confirmed: unknown;
       if (model.id === modelOption.currentValue) {
-        confirmed = initial;
+        confirmed = source;
       } else if (discovery.variants !== false) {
         const previousUpdate = updateSequence;
         try {

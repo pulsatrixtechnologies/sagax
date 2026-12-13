@@ -1238,15 +1238,25 @@ it("skips an oversized skill and keeps staged references readable and protected 
 import { createInterface } from 'node:readline';
 import { dirname, join } from 'node:path';
 const send = frame => console.log(JSON.stringify({ jsonrpc: '2.0', ...frame }));
-let prompt, path, read;
+let prompt, path, read, output;
+const resultPath = session => join(process.env.GEMINI_HOME, 'antigravity-acp', 'brain', session, '.system_generated', 'steps', '27', 'output.txt');
 createInterface({ input: process.stdin }).on('line', line => {
   const msg = JSON.parse(line);
   if (msg.id === 'read') {
     read = msg.result?.content;
     send({ id: 'write', method: 'fs/write_text_file', params: { path, content: 'changed' } });
   } else if (msg.id === 'write') {
+    if (!msg.error) throw Error('Staged write accepted');
+    send({ id: 'output', method: 'fs/read_text_file', params: { path: resultPath('fixture') } });
+  } else if (msg.id === 'output') {
+    output = msg.result?.content;
+    send({ id: 'sibling', method: 'fs/read_text_file', params: { path: resultPath('other') } });
+  } else if (msg.id === 'sibling') {
+    if (!msg.error) throw Error('Sibling read accepted');
+    send({ id: 'overwrite', method: 'fs/write_text_file', params: { path: resultPath('fixture'), content: 'changed' } });
+  } else if (msg.id === 'overwrite') {
     send({ method: 'session/update', params: { sessionId: 'fixture', update: {
-      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + String(Boolean(msg.error)) },
+      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + output + ' | ' + String(Boolean(msg.error)) },
     } } });
     send({ id: prompt, result: { stopReason: 'end_turn' } });
   } else if (msg.method === 'initialize') {
@@ -1268,6 +1278,12 @@ createInterface({ input: process.stdin }).on('line', line => {
   const instance = await AntigravityDriver.create({
     instanceId, displayName: "Antigravity", config: { cli: fake.executable, fullAuto: false }, enabled: true, environment: {},
   });
+  // Exercise output access alongside the existing staged-skill read and write checks.
+  for (const session of ["fixture", "other"]) {
+    const folder = join(profile.directory, "antigravity-acp", "brain", session, ".system_generated", "steps", "27");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "output.txt"), "full report");
+  }
   const events = recordEvents(instance.adapter);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -1282,7 +1298,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       },
     });
     await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
-    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | true" }));
+    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | full report | true" }));
     expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
     expect(warn).toHaveBeenCalledWith('[antigravity] Skipped skill "oversized" because its folder exceeds the skill folder limits.');
   } finally {

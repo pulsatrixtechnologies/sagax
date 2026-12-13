@@ -183,6 +183,30 @@ function flattenedTables(text: string): string {
   return out;
 }
 
+// Index by delimiter length once so unmatched runs never rescan the suffix.
+function parkInlineCode(text: string, park: (body: string) => string): string {
+  const runs = Array.from(text.matchAll(/`+/g), (match) => ({
+    start: match.index, length: match[0].length, next: -1,
+  }));
+  const last = new Map<number, number>();
+  runs.forEach((run, index) => {
+    const previous = last.get(run.length);
+    if (previous !== undefined) runs[previous]!.next = index;
+    last.set(run.length, index);
+  });
+  const parts: string[] = [];
+  let cursor = 0;
+  for (let i = 0; i < runs.length; i++) {
+    const open = runs[i]!;
+    if (open.next < 0) continue;
+    const close = runs[open.next]!;
+    parts.push(text.slice(cursor, open.start), park(text.slice(open.start + open.length, close.start)));
+    cursor = close.start + close.length;
+    i = open.next;
+  }
+  return parts.join("") + text.slice(cursor);
+}
+
 function plainTextBody(rawText: string, options: PlainTextOptions): string {
   const labels = options.attachmentLabels ?? ENGLISH_ATTACHMENT_LABELS;
   // a bot's own-line GIF / picture address reads as the label, never the URL
@@ -191,7 +215,9 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   // backslash escapes read as the character: park them out of the way so
   // no rule below takes an escaped * or _ (or a cell's \|) for markup
   const escaped: string[] = [];
-  let out = text.replace(/\r\n?/g, "\n").replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, (_match, char: string) => {
+  const markers: string[] = [];
+  let out = text.replace(/[\uE000-\uE005]/g, (char) => `\uE004${markers.push(char) - 1}\uE005`);
+  out = out.replace(/\r\n?/g, "\n").replace(/\\([\\`*_{}[\]()#+\-.!|>~])/g, (_match, char: string) => {
     escaped.push(char);
     return `${escaped.length - 1}`;
   });
@@ -201,7 +227,8 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   const code: string[] = [];
   const park = (body: string) => {
     // inside code a backslash is literal, so an escape reads as typed
-    code.push(body.replace(/(\d+)/g, (_match, index: string) => `\\${escaped[Number(index)] ?? ""}`));
+    const expanded = body.replace(/\uE002(\d+)\uE003/g, (_, index: string) => code[Number(index)] ?? "");
+    code.push(expanded.replace(/(\d+)/g, (_match, index: string) => `\\${escaped[Number(index)] ?? ""}`));
     return `${code.length - 1}`;
   };
   // (a closing fence is the same character, at least as long as the opening)
@@ -209,7 +236,7 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
     if (options.dropCode || isRichFence(info)) return "\n";
     return `\n${park(body ?? "")}\n`;
   });
-  out = out.replace(/(`+)([^`]*?)\1/g, (_span, _ticks: string, body: string) => park(body));
+  out = parkInlineCode(out, park);
   // images read as their alt text, links as their label
   out = out.replace(/!\[([^\]]*)\]\((?:[^()]|\([^)]*\))*\)/g, "$1");
   out = out.replace(/!\[([^\]]*)\]\[[^\]]*\]/g, "$1");
@@ -252,5 +279,6 @@ function plainTextBody(rawText: string, options: PlainTextOptions): string {
   out = out.replace(/\*\*+|`{3,}|~~/g, "");
   out = out.replace(/(\d+)/g, (_match, index: string) => code[Number(index)] ?? "");
   out = out.replace(/(\d+)/g, (_match, index: string) => escaped[Number(index)] ?? "");
+  out = out.replace(/\uE004(\d+)\uE005/g, (_, index: string) => markers[Number(index)] ?? "");
   return out.replace(/\s+/g, " ").trim();
 }

@@ -514,6 +514,7 @@ export class ProviderRegistry {
             effortLevels: inst.adapter.capabilities.effortLevels,
             modelVariants: inst.adapter.capabilities.modelVariants === true,
             queueing: inst.adapter.capabilities.queueing === true,
+            steerImages: Boolean(inst.adapter.capabilities.steerImages && inst.adapter.capabilities.nativeImageInput && inst.adapter.steer),
             localComputerMcp: inst.adapter.capabilities.localComputerMcp === true,
             approvalReview: inst.reviewPermission !== undefined,
             withholdsHostTools: inst.adapter.capabilities.withholdsHostTools === true,

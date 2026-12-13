@@ -79,8 +79,8 @@ export function useComposerSession({
   const steerInstanceId = group
     ? members?.find((member) => member.id === groupBusyBotId)?.modelSelection.instanceId
     : bot?.modelSelection.instanceId;
-  const canSteer =
-    instances.find((i) => i.instanceId === steerInstanceId)?.capabilities?.queueing === true;
+  const steerCapabilities = instances.find((i) => i.instanceId === steerInstanceId)?.capabilities;
+  const canSteer = steerCapabilities?.queueing === true;
   // The conversation's own place, when pinned; the chip reads it next to the bot default.
   const composerTask = profile?.tasks?.find((task) => task.threadId === threadId);
   // the VISIBLE branch only — an approval left on a branch you edited away
@@ -157,6 +157,7 @@ export function useComposerSession({
     sendBlock,
     busy,
     canSteer,
+    steerImages: steerCapabilities?.steerImages,
     groupBusyBotId,
     composerTask,
     showThreadsHere,

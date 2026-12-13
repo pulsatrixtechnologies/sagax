@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-import { HELD_SECRET_MASK } from "../shared/redact.ts";
+import { HELD_SECRET_MASK, openValueAt, type OpenValue } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
 
@@ -134,6 +134,13 @@ export class SecretVault {
     this.byCard.set(messageId, { file: shown, until });
     this.hold(value, until);
     return shown;
+  }
+
+  /** The end of `text` that starts a value still held without finishing it (openValueAt): a text read in pieces
+   * keeps that end back until what follows says whether it is the value. */
+  open(text: string): OpenValue {
+    const now = this.now();
+    return openValueAt(text, this.held.flatMap((entry) => (entry.until > now ? entry.forms : [])));
   }
 
   /** Whether this bot still has a live one-use ref for this label. The value stays in the vault. */

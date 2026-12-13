@@ -26,7 +26,8 @@ export function cronIsDescribed(schedule: RoutineCronSchedule, locale: CronLocal
  * 12:30 PM and 4:30 PM Eastern time"; in French the zone is French too
  * ("heure de l’Est", #2805). */
 export function cronScheduleLabel(schedule: RoutineCronSchedule, locale: CronLocale = "en"): string {
-  return `${cronScheduleWords(schedule, locale)} ${plainTimeZone(schedule.timeZone, locale)}`;
+  const end = schedule.endDate ? (locale === "fr" ? " · Fin le " : " · Ends ") + schedule.endDate : "";
+  return `${cronScheduleWords(schedule, locale)} ${plainTimeZone(schedule.timeZone, locale)}${end}`;
 }
 
 /** Describe the expression in words (fr or en), without its zone; "Custom
@@ -34,6 +35,14 @@ export function cronScheduleLabel(schedule: RoutineCronSchedule, locale: CronLoc
  * second parser or source of scheduling truth. */
 export function cronScheduleWords(schedule: Pick<RoutineCronSchedule, "expression">, locale: CronLocale = "en"): string {
   const fr = locale === "fr";
+  const split = /^(.* 1-5); ([0-5]?\d) ([01]?\d|2[0-3]) \* \* 0,6$/.exec(schedule.expression);
+  if (split) {
+    const work = cronScheduleWords({ expression: split[1]! }, locale);
+    if (work === cronCustomLabel(locale)) return work;
+    const minute = split[2]!.padStart(2, "0");
+    return fr ? `${work} · Fin de semaine à ${Number(split[3])} h ${minute}`
+      : `${work} · Weekends at ${split[3]!.padStart(2, "0")}:${minute}`;
+  }
   // Several expressions (one per minute of a day) say their times together.
   if (schedule.expression.includes(";")) return describeCronList(schedule.expression, locale) ?? cronCustomLabel(locale);
   const [minute, hour, day, month, weekday] = schedule.expression.trim().split(/\s+/);

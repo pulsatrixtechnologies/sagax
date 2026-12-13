@@ -57,3 +57,23 @@ describe("readiness timestamps in the viewer's time zone (#1945)", () => {
     }
   });
 });
+
+import { checkSavedConnections } from "./routine-readiness";
+
+it("checks the saved routine immediately and asks to reconnect only missing accounts", async () => {
+  const request = vi.fn().mockResolvedValue({ checks: [
+    { ok: false, code: "engine_signed_out", params: { engine: "Luna" } },
+    { ok: false, code: "mcp_missing", params: { server: "Dawn" } },
+    { ok: false, code: "computer_offline", line: "Offline" },
+  ] });
+  const notify = vi.fn();
+  await checkSavedConnections("morning", request, notify);
+  expect(request).toHaveBeenCalledWith("/api/routines/morning/check", { method: "POST" });
+  expect(notify).toHaveBeenCalledOnce();
+  expect(notify.mock.calls[0]![0]).toMatch(/Luna.*Dawn/s);
+  expect(notify.mock.calls[0]![0]).not.toContain("Offline");
+  await checkSavedConnections("morning", async () => ({ checks: [] }), notify);
+  expect(notify).toHaveBeenCalledOnce();
+  await checkSavedConnections("morning", async () => { throw new Error("unavailable"); }, notify);
+  expect(notify).toHaveBeenCalledTimes(2);
+});

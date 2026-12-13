@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "邮箱",
+  "scheduleEditor.endDate": "结束日期",
+  "routines.resumeShown": "恢复显示的例行任务",
+  "routines.pauseShown": "暂停显示的例行任务",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` 未安装，或不在本应用的 PATH 中。请为运行 {app} 的用户安装，或使用「设置命令行」，然后再重新检测。",
   "engineCliReason.cliNotFound": "未找到 `{cli}` CLI",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` 不可执行。请检查文件权限，然后再重新检测。",

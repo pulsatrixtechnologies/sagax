@@ -36,3 +36,16 @@ describe("flipRoutine", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 });
+
+import { setRoutineSelection } from "./routine-toggle";
+
+it("undoes only successful changes after the list filter changes, without touching bots", async () => {
+  const visible = [routine, { ...routine, id: "off", enabled: false }, { ...routine, id: "locked", canEdit: false }, { ...routine, id: "failed" }];
+  const api = vi.fn().mockResolvedValueOnce({ routine: { ...routine, enabled: false } }).mockRejectedValueOnce(new Error("refused")).mockResolvedValue({ routine });
+  const undo = await setRoutineSelection(visible, false, api, vi.fn());
+  expect(undo).toEqual([routine.id]);
+  const all = [...visible, { ...routine, id: "hidden", enabled: false }];
+  await setRoutineSelection(all.filter(row => undo.includes(row.id)).map(row => ({ ...row, enabled: false })), true, api, vi.fn());
+  expect(api.mock.calls.map(([path]) => path)).toEqual([`/api/routines/${routine.id}`, "/api/routines/failed", `/api/routines/${routine.id}`]);
+  expect(api.mock.calls[2]![1].body).toBe('{"enabled":true}');
+});

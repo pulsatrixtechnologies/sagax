@@ -1,3 +1,4 @@
+import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import {
   type RoutineSchedule,
@@ -2440,6 +2441,9 @@ export class RoutineManager {
     if (clean.outcome) clean.outcome = this.admitOutcome(clean.botId, clean.outcome);
     const id = randomUUID();
     const placed = clean.enabled ? this.placeInitial(id, clean.schedule, at, clean) : { start: null as number | null };
+    if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && placed.start === null) {
+      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+    }
     if (clean.schedule.type === "interval" && clean.enabled && placed.start === null) {
       throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
     }
@@ -2574,6 +2578,9 @@ export class RoutineManager {
       nextRunAt = placed.start;
       nominal = placed.nominal;
       nominalTouched = true;
+    }
+    if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && nextRunAt === null) {
+      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
       throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
@@ -3612,6 +3619,10 @@ export class RoutineManager {
         const definition = triggerSource === "schedule"
           ? this.routines.find((routine) => routine.id === run.routineId)
           : undefined;
+        if (definition?.schedule.type === "cron" && pastCronEnd(definition.schedule, now)) {
+          this.missQueuedRun(run, "The routine ended before this scheduled run could start");
+          continue;
+        }
         // #5127: a flexible run starts inside its late window. Once that
         // window has closed, the queued receipt ends with a reason instead
         // of sitting with no error until a later slot or a person's prompt.
@@ -4879,7 +4890,7 @@ export class RoutineManager {
         } else {
           routine.nextRunAt = nextOccurrence(routine.schedule, Math.max(now, scheduledFor), this.zoneOf(routine));
         }
-        if (routine.schedule.type === "interval" && routine.nextRunAt === null) {
+        if ((routine.schedule.type === "interval" || (routine.schedule.type === "cron" && routine.schedule.endDate)) && routine.nextRunAt === null) {
           routine.enabled = false;
           routine.updatedAt = Math.max(now, routine.updatedAt + 1);
         }
@@ -5228,7 +5239,7 @@ export class RoutineManager {
     if (routine.schedule.type === "once") {
       routine.enabled = false;
       routine.updatedAt = Math.max(now, routine.updatedAt + 1);
-    } else if (routine.schedule.type === "interval" && routine.nextRunAt === null) {
+    } else if ((routine.schedule.type === "interval" || (routine.schedule.type === "cron" && routine.schedule.endDate)) && routine.nextRunAt === null) {
       routine.enabled = false;
       routine.updatedAt = Math.max(now, routine.updatedAt + 1);
     }
@@ -5852,7 +5863,7 @@ export class RoutineManager {
       this.remove(routineId);
       return;
     }
-    if (routine.schedule.type === "interval" && routine.schedule.endsAt != null) {
+    if ((routine.schedule.type === "interval" && routine.schedule.endsAt != null) || (routine.schedule.type === "cron" && routine.schedule.endDate)) {
       if (nextOccurrence(routine.schedule, this.now(), this.zoneOf(routine)) !== null) return;
       this.remove(routineId);
     }

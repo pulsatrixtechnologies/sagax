@@ -105,6 +105,8 @@ function settingsActions() {
         const target = host.store.bot(card.botId);
         const value = card.key === "bot.color" ? { ...botMascotLook(target.mascotLook), bodyColor: undefined, color: card.value }
           : card.key === "bot.skin" ? { character: "owl", mascotSkin: card.value } : card.value;
+        // D-20261213-007: optional previews never block the turn. Only a personal pick changes the look.
+        // full-access: exempt
         host.store.appendMessage(input.threadId, {
           role: "bot", kind: "options",
           ...(owner.group ? { from: { botId: owner.bot.id, name: owner.bot.name, color: owner.bot.color } } : {}),

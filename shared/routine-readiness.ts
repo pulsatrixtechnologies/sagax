@@ -24,3 +24,9 @@ export function withRequiredComputer(current: RoutineRequirements | null | undef
   };
   return Object.keys(next).length ? next : null;
 }
+
+/** Account actions only. A busy engine or an offline computer is not a sign-out. */
+export function missingRoutineConnection(check: RoutineReadinessCheck): boolean {
+  return !check.ok && check.params?.starting !== "true" &&
+    ["engine_signed_out", "engine_org_account", "mcp_missing", "perspicax_profile"].includes(check.code);
+}

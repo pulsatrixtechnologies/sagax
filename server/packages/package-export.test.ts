@@ -7,8 +7,8 @@ import type { BotRecord, GroupRecord } from "../store.ts";
 import { includedSkills, requestedSkills, startingTicks } from "../../src/lib/team-share-skills.ts";
 
 describe("package export", () => {
-  it("preserves the exact cron and timezone through export and import", () => {
-    const schedule = { type: "cron" as const, expression: "0 9 L * *", timeZone: "America/New_York" };
+  it.each([{}, { endDate: "2030-12-31" }])("preserves the cron schedule through export and import with %j", (options) => {
+    const schedule = { type: "cron" as const, expression: "0 9 L * *", timeZone: "America/New_York", ...options };
     const exported = createBotPackageExport({
       name: "Monthly team", authorName: "Tester", groups: [],
       bots: [{ id: "b1", threadId: "t1", name: "Lead", color: "green", createdAt: 1 } as BotRecord],

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { InstanceInfo } from "@/state/store";
-import { activeModelProviders, onCount, providerSummaryChoice, summaryRowsOf, summaryToggle, switchableModels, toggledList } from "./ModelSwitchesSettings";
+import { activeModelProviders, onCount, providerSummaryChoice, summaryMarkTarget, summaryRowsOf, summaryToggle, switchableModels, toggledList } from "./ModelSwitchesSettings";
 
 type Row = { id: string; label?: string; local?: boolean; custom?: boolean; server?: string };
-const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> = {}): InstanceInfo => ({
+const instance = (instanceId: string, driverKind: string, displayName: string, rows: Row[], extra: Partial<InstanceInfo> & { canWrite?: boolean } = {}): InstanceInfo => ({
   instanceId, driverKind, displayName,
   snapshot: { state: "available", authenticated: true },
   models: { default: rows[0]?.id ?? "", options: rows.map((row) => ({ label: row.label ?? row.id, ...row })) },
@@ -87,6 +87,25 @@ describe("Settings > Models > Active models", () => {
       { instanceId: "pictures", canWrite: false, models: { options: [{ id: "nimbus-image", label: "Image" }] } },
     ]);
     expect(marked.map((row) => row.model)).toEqual(["nimbus-local"]);
+  });
+
+  // A chat-only engine is not a summary writer. The mark targets the first
+  // engine that can write, and stays hidden when none can.
+  it("targets the first engine that can write a summary and hides the mark when none can", () => {
+    expect(summaryMarkTarget([
+      { instanceId: "chat", model: "demo", canWrite: false },
+      { instanceId: "writer", model: "demo", canWrite: true },
+    ])).toMatchObject({ instanceId: "writer", model: "demo" });
+    expect(summaryMarkTarget([{ instanceId: "chat", model: "demo", canWrite: false }])).toBeNull();
+    const groups = activeModelProviders([
+      instance("codex", "codex", "Codex", [{ id: "gpt-6", label: "GPT-6" }], { access: "subscription", canWrite: false }),
+      instance("opencodeGo", "opencodeGo", "OpenCode", [{ id: "openai/gpt-6", label: "GPT-6" }], { canWrite: true }),
+      instance("grok", "grokAgent", "Grok", [{ id: "only-image", label: "Only image" }], { access: "subscription", canWrite: false }),
+    ], "solo");
+    const gpt = groups.flatMap((group) => group.models).find((model) => model.label === "GPT-6");
+    expect(summaryMarkTarget(gpt?.engines ?? [])?.instanceId).toBe("opencodeGo");
+    const image = groups.flatMap((group) => group.models).find((model) => model.label === "Only image");
+    expect(summaryMarkTarget(image?.engines ?? [])).toBeNull();
   });
 
   it("switches every key of a model at once", () => {

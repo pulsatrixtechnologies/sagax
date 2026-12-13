@@ -63,7 +63,7 @@ function backgroundEngine(instanceId: string, driverKind: string) {
 
 const bot = (id: string, instanceId: string): SideJobBot => ({ id, name: `Bot ${id}`, modelSelection: { instanceId } });
 
-function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"]; summaryModel?: SideJobsDeps["summaryModel"] } = {}) {
+function setup(options: { helper?: { instanceId: string; model?: string } | null; modelAllowed?: SideJobsDeps["modelAllowed"]; signIn?: SideJobsDeps["signIn"]; summaryModel?: SideJobsDeps["summaryModel"]; summaryRefusal?: SideJobsDeps["summaryRefusal"] } = {}) {
   const claude = textEngine("claude", "claudeAgent");
   const openrouter = textEngine("openrouter", "openai-compat");
   const acp = backgroundEngine("grok", "grokAgent");
@@ -92,6 +92,7 @@ function setup(options: { helper?: { instanceId: string; model?: string } | null
     ...(options.modelAllowed ? { modelAllowed: options.modelAllowed } : {}),
     ...(options.signIn ? { signIn: options.signIn } : {}),
     ...(options.summaryModel ? { summaryModel: options.summaryModel } : {}),
+    ...(options.summaryRefusal ? { summaryRefusal: options.summaryRefusal } : {}),
     assertWithinBudget: () => {
       if (state.overBudget) throw new Error("this workspace has reached its monthly spend limit");
     },
@@ -594,6 +595,24 @@ describe("when the helper is not used", () => {
     expect(jobs.text("compaction", "claude")).toBeNull();
     expect(claude.calls).toEqual([]);
     expect(openrouter.calls).toEqual([]);
+  });
+
+  // The run reads the same writer check as the save. That check waits on the
+  // viewer's account catalog, so a promise that allows the model still writes
+  // and a promise that refuses it does not send the transcript.
+  it("runs a summary whose writer check is async, and does not call a model that check refuses", async () => {
+    const { jobs, openrouter, claude } = setup({
+      summaryModel: (row) => row.id === "claude" || row.id === "pi" ? { instanceId: "openrouter", model: "nimbus-brief" } : null,
+      summaryRefusal: async (_choice, bot) => bot.id === "pi" ? "This model cannot write a summary." : null,
+    });
+    await jobs.text("compaction", "claude")!.generateText("summarize");
+    expect(openrouter.calls.at(-1)?.options?.model).toBe("nimbus-brief");
+    const before = openrouter.calls.length;
+    const blocked = jobs.text("compaction", "pi");
+    expect(blocked).not.toBeNull();
+    expect(await blocked!.generateText("summarize")).toBe("");
+    expect(openrouter.calls).toHaveLength(before);
+    expect(claude.calls).toEqual([]);
   });
 
   it("uses the chosen summary writer even when the bot's own engine is refused", async () => {

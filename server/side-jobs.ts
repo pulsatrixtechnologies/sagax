@@ -99,8 +99,9 @@ export interface SideJobsDeps {
   signIn?: (botId: string, instance: SideJobInstance, call: TextCall) => TextCall;
   /** The person's summary model, when they have chosen one. Absent: the bot's own. */
   summaryModel?: (bot: SideJobBot) => SummaryModel | null;
-  /** Why a chosen summary model must not run, or null. Absent: the checks below. */
-  summaryRefusal?: (choice: SummaryModel, bot: SideJobBot) => string | null;
+  /** Why a chosen summary model must not run, or null. Absent: the checks below.
+   * A promise is the same answer once the viewer's account catalog is read. */
+  summaryRefusal?: (choice: SummaryModel, bot: SideJobBot) => string | null | Promise<string | null>;
 }
 
 export interface SideJobs {
@@ -122,16 +123,16 @@ function ownCall(job: SideJob, instance: SideJobInstance): TextCall | undefined 
   return call?.bind(instance);
 }
 
-/** The chosen summary writer for a compaction, before the bot's engine or the
- * helper. Unset: the caller keeps today's own-engine then helper order.
- * Chosen but unusable: nobody else receives the transcript. */
-function chosenCompactionWriter(
+function refusalIsPending(value: string | null | Promise<string | null> | undefined): value is Promise<string | null> {
+  return Boolean(value) && typeof (value as Promise<string | null>).then === "function";
+}
+
+/** The engine a chosen summary would call, before the account-catalog check. */
+function readyCompactionWriter(
   deps: SideJobsDeps,
   bot: SideJobBot,
-): { status: "unset" } | { status: "blocked" } | { status: "ready"; call: TextCall; model: string } {
-  const summary = deps.summaryModel?.(bot) ?? null;
-  if (!summary) return { status: "unset" };
-  if (deps.summaryRefusal?.(summary, bot)) return { status: "blocked" };
+  summary: SummaryModel,
+): { status: "blocked" } | { status: "ready"; call: TextCall; model: string } {
   const instance = deps.instance(summary.instanceId);
   if (!instance || !instance.enabled || deps.refusal(instance)) return { status: "blocked" };
   if (deps.modelAllowed && !deps.modelAllowed({ instanceId: summary.instanceId, model: summary.model })) return { status: "blocked" };
@@ -139,6 +140,21 @@ function chosenCompactionWriter(
   if (!unsigned) return { status: "blocked" };
   const call = deps.signIn ? deps.signIn(bot.id, instance, unsigned) : unsigned;
   return { status: "ready", call, model: summary.model };
+}
+
+/** The chosen summary writer for a compaction, before the bot's engine or the
+ * helper. Unset: the caller keeps today's own-engine then helper order.
+ * Chosen but unusable: nobody else receives the transcript. */
+function chosenCompactionWriter(
+  deps: SideJobsDeps,
+  bot: SideJobBot,
+): { status: "unset" } | { status: "blocked" } | { status: "ready"; call: TextCall; model: string } | { status: "later"; summary: SummaryModel; why: Promise<string | null> } {
+  const summary = deps.summaryModel?.(bot) ?? null;
+  if (!summary) return { status: "unset" };
+  const why = deps.summaryRefusal?.(summary, bot);
+  if (refusalIsPending(why)) return { status: "later", summary, why };
+  if (why) return { status: "blocked" };
+  return readyCompactionWriter(deps, bot, summary);
 }
 
 export function createSideJobs(deps: SideJobsDeps): SideJobs {
@@ -235,6 +251,17 @@ export function createSideJobs(deps: SideJobsDeps): SideJobs {
       if (job === "compaction") {
         const chosen = chosenCompactionWriter(deps, bot);
         if (chosen.status === "blocked") return null;
+        if (chosen.status === "later") {
+          const ready = readyCompactionWriter(deps, bot, chosen.summary);
+          if (ready.status !== "ready") return null;
+          return {
+            via: "engine",
+            generateText: async (prompt, options) => {
+              if (await chosen.why) return "";
+              return ready.call(prompt, { ...options, model: ready.model });
+            },
+          };
+        }
         if (chosen.status === "ready") {
           return {
             via: "engine",

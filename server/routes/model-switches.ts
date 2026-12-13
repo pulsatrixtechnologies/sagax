@@ -101,8 +101,8 @@ export interface ModelSwitchRouteDeps {
   summaryModel?: {
     read(owner: string | "installation"): SummaryModel | null;
     /** Why this choice cannot be saved for this owner, or null. Absent: a well-shaped pair is saved. */
-    refusal?(owner: string | "installation", value: SummaryModel): string | null;
-    save(owner: string | "installation", value: SummaryModel | null): void;
+    refusal?(owner: string | "installation", value: SummaryModel): string | null | Promise<string | null>;
+    save(owner: string | "installation", value: SummaryModel | null): void | Promise<void>;
   };
   /** Learned account routing for this person. Off until they turn it on. */
   learnedRouting?: {
@@ -144,7 +144,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
       return json(res, 400, { error: "summaryModel is { instanceId, model }, or null." });
     }
     if (cleanSummary) {
-      const why = deps.summaryModel!.refusal?.(owner, cleanSummary);
+      const why = await deps.summaryModel!.refusal?.(owner, cleanSummary);
       if (why) return json(res, 400, { error: why });
     }
     const switches = body && typeof body === "object" && Array.isArray(body.disabledModels);
@@ -205,7 +205,7 @@ export function createModelSwitchRoutes(deps: ModelSwitchRouteDeps): RouteHandle
     if (accountsMap) deps.accountSwitchDefaults!.save(owner, accountsMap);
     if (learned) deps.learnedRouting!.save(owner, body!.learnedRouting as boolean);
     if (modes) deps.modeModels!.save(owner, cleanModeModels(rawModes));
-    if (summary) deps.summaryModel!.save(owner, rawSummary === null ? null : cleanSummary);
+    if (summary) await deps.summaryModel!.save(owner, rawSummary === null ? null : cleanSummary);
     return answer();
   };
 }

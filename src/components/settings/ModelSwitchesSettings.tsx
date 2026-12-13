@@ -83,9 +83,16 @@ export interface ActiveModel {
   /** Canonical id (shared/model-provider.ts). */
   id: string;
   label: string;
-  /** The engines that run it now, and their stored keys. */
-  engines: CatalogEngine[];
+  /** The engines that run it now, and their stored keys. `canWrite` is the
+   * viewer row's summary eligibility. Absent on an older server: eligible. */
+  engines: Array<CatalogEngine & { canWrite?: boolean }>;
   keys: string[];
+}
+
+/** The first engine on this model that may write a summary. A chat-only
+ * engine is skipped. None qualify: the mark stays hidden. */
+export function summaryMarkTarget<T extends { instanceId: string; model: string; canWrite?: boolean }>(engines: readonly T[]): T | null {
+  return engines.find((engine) => engine.canWrite !== false) ?? null;
 }
 
 export interface ActiveProvider {
@@ -105,7 +112,7 @@ export interface ActiveProvider {
  * computer. Every instance still goes into the catalog, so a provider's
  * place matches the Providers list.
  */
-export function activeModelProviders(instances: readonly InstanceInfo[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady): ActiveProvider[] {
+export function activeModelProviders(instances: readonly (InstanceInfo & { canWrite?: boolean })[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady): ActiveProvider[] {
   const catalog = providerCatalog({
     place,
     instances: instances.map((instance) => ({
@@ -118,7 +125,15 @@ export function activeModelProviders(instances: readonly InstanceInfo[], place: 
     label: provider.label,
     kind: provider.kind,
     markInstanceId: instances.find((instance) => providerOfInstance(instance)?.id === provider.id)?.instanceId,
-    models: provider.models.map((model) => ({ id: model.id, label: model.label, engines: model.engines, keys: modelKeys(model.engines) })),
+    models: provider.models.map((model) => ({
+      id: model.id,
+      label: model.label,
+      engines: model.engines.map((engine) => {
+        const source = instances.find((instance) => instance.instanceId === engine.instanceId);
+        return typeof source?.canWrite === "boolean" ? { ...engine, canWrite: source.canWrite } : engine;
+      }),
+      keys: modelKeys(model.engines),
+    })),
   }));
 }
 
@@ -142,6 +157,26 @@ function SummaryMark({ name, target, pressed, disabled, onChoose }: {
       className={SUMMARY_MARK}>
       {pressed ? t("summaryChoice.current") : t("summaryChoice.mark")}
     </button>
+  );
+}
+
+function SummaryEngineMark({ name, engines, summary, disabled }: {
+  name: string;
+  engines: ReadonlyArray<{ instanceId: string; model: string; canWrite?: boolean }>;
+  summary?: SummaryControl;
+  disabled: boolean;
+}) {
+  if (!summary || summary.refused === "second-picker") return null;
+  const writer = summaryMarkTarget(engines);
+  if (!writer) return null;
+  return (
+    <SummaryMark
+      name={name}
+      target={{ instanceId: writer.instanceId, model: writer.model }}
+      pressed={summary.choice?.instanceId === writer.instanceId && summary.choice?.model === writer.model}
+      disabled={disabled}
+      onChoose={summary.onChoose}
+    />
   );
 }
 
@@ -243,15 +278,7 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
                 {offer === "adminOff" && <span className="block text-[12px] leading-4 text-ink-secondary">{t("modelSwitches.adminOff")}</span>}
               </span>
               <span className="flex shrink-0 items-center gap-2">
-              {summary && summary.refused !== "second-picker" && model.engines[0] && (
-                <SummaryMark
-                  name={model.label}
-                  target={{ instanceId: model.engines[0].instanceId, model: model.engines[0].model }}
-                  pressed={model.engines.some((engine) => engine.instanceId === summary.choice?.instanceId && engine.model === summary.choice?.model)}
-                  disabled={!mayEdit || busy}
-                  onChoose={summary.onChoose}
-                />
-              )}
+              <SummaryEngineMark name={model.label} engines={model.engines} summary={summary} disabled={!mayEdit || busy} />
               <Switch
                 checked={offer === "on"}
                 disabled={!mayEdit || busy || offer === "adminOff"}

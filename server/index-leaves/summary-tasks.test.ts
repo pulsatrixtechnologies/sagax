@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { createSummaryTasks, modelsOnOwnerRows, type SummaryTaskDeps } from "./summary-tasks.ts";
+import { createInstancesForViewer, summaryWritersForViewer } from "./instancesForViewer.ts";
+import { createSummaryTasks, type SummaryTaskDeps } from "./summary-tasks.ts";
 
 function tasks(over: Partial<SummaryTaskDeps> = {}) {
   const saved: Array<{ owner: string; value: unknown }> = [];
@@ -47,7 +48,7 @@ describe("summary tasks", () => {
     await refused.tasks.draftSummaryFollowUps(bot, "thread-1", "The reply is ready.");
     expect(patched).toEqual([]);
     expect(refused.calls).toEqual([]);
-    expect(made.route.refusal("installation", { instanceId: "paid", model: "nimbus-chat" })).toBe("Choose a model from the provider list.");
+    expect(await made.route.refusal("installation", { instanceId: "paid", model: "nimbus-chat" })).toBe("Choose a model from the provider list.");
   });
 
   it("titles and drafts follow-ups with the chosen local model", async () => {
@@ -62,7 +63,7 @@ describe("summary tasks", () => {
     await made.draftSummaryFollowUps(bot, "thread-1", "The reply is ready.\nAsk one more thing.");
     expect(calls.map((call) => call.purpose)).toContain("follow-up");
     expect(calls.every((call) => call.instanceId === "desk")).toBe(true);
-    expect(made.route.refusal("installation", { instanceId: "desk", model: "nimbus-local" })).toBeNull();
+    expect(await made.route.refusal("installation", { instanceId: "desk", model: "nimbus-local" })).toBeNull();
   });
 
   it("keeps titles on the bot's own engine when no summary model is chosen", async () => {
@@ -78,22 +79,22 @@ describe("summary tasks", () => {
     expect(start).toBeGreaterThan(-1);
     expect(source.slice(start, start + 800)).toContain("get draftSummaryFollowUps()");
     expect(source).toContain("summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot)");
-    expect(source).toContain("offered: (owner) => modelsOnOwnerRows(getLeafHost(), owner)");
+    expect(source).toContain("offered: (owner) => summaryWritersForViewer(getLeafHost(), owner)");
   });
 
-  it("does not save a listed engine that cannot write", () => {
+  it("does not save a listed engine that cannot write", async () => {
     const host = catalogHost({
       write: (instanceId: string) => instanceId !== "desk",
     });
-    const writers = modelsOnOwnerRows(host, null);
+    const writers = await summaryWritersForViewer(host, null);
     expect(writers).not.toContainEqual({ instanceId: "desk", model: "nimbus-local" });
     const { tasks: made, saved } = tasks({
       offered: () => writers,
       instance: (instanceId) => ({ instanceId, enabled: true }),
     });
     const choice = { instanceId: "desk", model: "nimbus-local" };
-    expect(made.route.refusal("installation", choice)).toBe("This model cannot write a summary.");
-    made.route.save("installation", choice);
+    expect(await made.route.refusal("installation", choice)).toBe("This model cannot write a summary.");
+    await made.route.save("installation", choice);
     expect(saved).toEqual([]);
   });
 
@@ -118,10 +119,10 @@ describe("summary tasks", () => {
     expect(seen).toContain("ada");
     const hidden = { instanceId: "paid", model: "nimbus-chat" };
     const listed = { instanceId: "desk", model: "nimbus-local" };
-    expect(made.route.refusal("ada", hidden)).toBe("Choose a model from the provider list.");
-    expect(made.route.refusal("ada", listed)).toBeNull();
-    made.route.save("ada", hidden);
-    made.route.save("ada", listed);
+    expect(await made.route.refusal("ada", hidden)).toBe("Choose a model from the provider list.");
+    expect(await made.route.refusal("ada", listed)).toBeNull();
+    await made.route.save("ada", hidden);
+    await made.route.save("ada", listed);
     expect(saved).toEqual([{ owner: "ada", value: listed }]);
   });
 });
@@ -153,7 +154,7 @@ function catalogHost(options: { write?: (instanceId: string) => boolean; overlay
 }
 
 describe("models on the owner's visible rows", () => {
-  it("leaves out a private server the owner does not see", () => {
+  it("leaves out a private server the owner does not see", async () => {
     const host = {
       IDENTITY: { kind: "perspicax" },
       cfg: { openaiCompatServers: [], instances: {} },
@@ -167,18 +168,18 @@ describe("models on the owner's visible rows", () => {
         ],
       },
     };
-    expect(modelsOnOwnerRows(host, "ada")).toEqual([
+    expect(await summaryWritersForViewer(host, "ada")).toEqual([
       { instanceId: "compat-personal", model: "nimbus-private" },
       { instanceId: "compat-shared", model: "nimbus-shared" },
     ]);
-    expect(modelsOnOwnerRows(host, "colleague")).toEqual([
+    expect(await summaryWritersForViewer(host, "colleague")).toEqual([
       { instanceId: "compat-shared", model: "nimbus-shared" },
     ]);
   });
 
-  it("offers and saves a local overlay model, and leaves a refused model out of that same list", () => {
+  it("offers and saves a local overlay model, and leaves a refused model out of that same list", async () => {
     const host = catalogHost({ overlay: true, refused: true });
-    const writers = modelsOnOwnerRows(host, "ada");
+    const writers = await summaryWritersForViewer(host, "ada");
     const overlay = { instanceId: "desk", model: "desk::nimbus-local" };
     const refused = { instanceId: "paid", model: "nimbus-refused" };
     expect(writers).toContainEqual(overlay);
@@ -188,10 +189,124 @@ describe("models on the owner's visible rows", () => {
       offered: () => writers,
       instance: (instanceId) => ({ instanceId, enabled: true, generateText: async () => "ok" }),
     });
-    expect(made.route.refusal("ada", overlay)).toBeNull();
-    expect(made.route.refusal("ada", refused)).toBe("Choose a model from the provider list.");
-    made.route.save("ada", overlay);
-    made.route.save("ada", refused);
+    expect(await made.route.refusal("ada", overlay)).toBeNull();
+    expect(await made.route.refusal("ada", refused)).toBe("Choose a model from the provider list.");
+    await made.route.save("ada", overlay);
+    await made.route.save("ada", refused);
     expect(saved).toEqual([{ owner: "ada", value: overlay }]);
+  });
+});
+
+function modelsOnRows(rows: readonly { instanceId: string; canWrite?: boolean; models?: { options?: ReadonlyArray<{ id?: string }> } }[]) {
+  const out: Array<{ instanceId: string; model: string }> = [];
+  for (const row of rows) {
+    if (row.canWrite === false) continue;
+    for (const option of row.models?.options ?? []) {
+      if (typeof option?.id === "string" && option.id) out.push({ instanceId: row.instanceId, model: option.id });
+    }
+  }
+  return out;
+}
+
+// The viewer list, the save and the run must agree, including a model that
+// exists only on the viewer's own account and a chat-only engine.
+describe("one summary writer list for the viewer, the save and the run", () => {
+  function hostFor(personModels: (person: string | null, instances: Array<{ instanceId: string; models: { default: string; options: Array<{ id: string }> } }>) => typeof instances) {
+    const described = [
+      { instanceId: "paid", models: { default: "nimbus-default", options: [{ id: "nimbus-default" }] } },
+      { instanceId: "pictures", models: { default: "nimbus-image", options: [{ id: "nimbus-image" }] } },
+      { instanceId: "desk", models: { default: "nimbus-local", options: [{ id: "nimbus-local" }] } },
+    ];
+    return {
+      IDENTITY: { kind: "perspicax" },
+      cfg: { openaiCompatServers: [], instances: {} },
+      providerAccountOwner: () => null,
+      personalProviderInstances: { visible: () => true, get: () => undefined },
+      compatServerOwner: () => undefined,
+      compatServerVisible: () => true,
+      refusedModelsFor: () => new Set<string>(),
+      describeInstances: async () => described.map((row) => ({ ...row, models: { ...row.models, options: [...row.models.options] } })),
+      viewerAccountModels: async (person: string | null, instances: typeof described) => personModels(person, instances),
+      piModelServersForViewer: async () => [],
+      registry: {
+        instances: () => described,
+        get: (instanceId: string) => ({
+          instanceId,
+          enabled: true,
+          ...(instanceId === "pictures" ? {} : { generateText: async () => "ok" }),
+        }),
+      },
+    };
+  }
+
+  const personal = (person: string | null, instances: Array<{ instanceId: string; models: { default: string; options: Array<{ id: string }> } }>) => {
+    if (person !== "ada") return instances;
+    return instances.map((instance) => instance.instanceId === "paid"
+      ? { ...instance, models: { default: "nimbus-personal", options: [{ id: "nimbus-personal" }] } }
+      : instance);
+  };
+
+  async function agreed(person: string) {
+    const host = hostFor(personal);
+    const listed = modelsOnRows(await createInstancesForViewer(() => host)(person));
+    const writers = await summaryWritersForViewer(host, person);
+    const chosen = { current: writers[0] ?? { instanceId: "paid", model: "nimbus-default" } };
+    const calls: Array<{ instanceId: string; model?: string }> = [];
+    const saved: Array<{ owner: string; value: unknown }> = [];
+    const made = createSummaryTasks({
+      kind: () => "perspicax",
+      installation: () => ({}),
+      person: () => ({ summaryModel: chosen.current }),
+      personOwner: () => person,
+      botOwner: () => person,
+      saveInstallation: () => {},
+      savePerson: (owner, value) => { saved.push({ owner, value }); },
+      offered: (owner) => summaryWritersForViewer(host, owner),
+      assigned: () => true,
+      policyRefusal: () => undefined,
+      instance: (instanceId) => host.registry.get(instanceId),
+      followUpsEnabled: () => true,
+      book: (_bot, instance, _purpose) => async (_prompt, options) => {
+        calls.push({ instanceId: instance.instanceId, model: options?.model });
+        return "Nimbus title";
+      },
+      replies: () => [{ id: "m1", kind: "text", role: "bot" }],
+      patchReply: () => {},
+    });
+    const candidates = [
+      { instanceId: "paid", model: "nimbus-personal" },
+      { instanceId: "paid", model: "nimbus-default" },
+      { instanceId: "pictures", model: "nimbus-image" },
+      { instanceId: "desk", model: "nimbus-local" },
+    ];
+    const kept: typeof candidates = [];
+    const ran: typeof candidates = [];
+    for (const choice of candidates) {
+      saved.length = 0;
+      await made.route.save(person, choice);
+      if (saved.length) kept.push(choice);
+      chosen.current = choice;
+      calls.length = 0;
+      await made.botTitleEngine({ modelSelection: { instanceId: "paid", model: "nimbus-default" }, ownerUserId: person }, { instanceId: "paid", generateText: async () => "own" }).generateText!("go");
+      if (calls.length) ran.push(choice);
+    }
+    expect(listed).toEqual(writers);
+    expect(kept).toEqual(writers);
+    expect(ran).toEqual(writers);
+    const pictures = (await createInstancesForViewer(() => host)(person)).find((row: { instanceId: string }) => row.instanceId === "pictures");
+    expect(pictures.canWrite).toBe(false);
+  }
+
+  it("offers, saves and runs the viewer's own account model, and skips a chat-only engine", async () => {
+    await agreed("ada");
+    expect(await summaryWritersForViewer(hostFor(personal), "ada")).toEqual([
+      { instanceId: "paid", model: "nimbus-personal" },
+      { instanceId: "desk", model: "nimbus-local" },
+    ]);
+    await agreed("colleague");
+    expect(await summaryWritersForViewer(hostFor(personal), "colleague")).toEqual([
+      { instanceId: "paid", model: "nimbus-default" },
+      { instanceId: "desk", model: "nimbus-local" },
+    ]);
   });
 });

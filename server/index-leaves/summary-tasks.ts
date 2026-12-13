@@ -5,31 +5,9 @@ import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../sha
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanModeModels, type ModeModels } from "../../shared/mode-models.ts";
-import { cleanSummaryModel, followUpCarrier, summaryCatalogWriters, type SummaryModel } from "../../shared/summary-choice.ts";
+import { cleanSummaryModel, followUpCarrier, type SummaryModel } from "../../shared/summary-choice.ts";
 import { draftFollowUpLines } from "../messages/summary-follow-ups.ts";
 import { SUMMARY_CANNOT_WRITE, SUMMARY_OFF_LIST, SUMMARY_UNASSIGNED, summaryOnList } from "../messages/summary-use.ts";
-import { effectiveOwnerCatalog, type Host } from "./instancesForViewer.ts";
-
-/** True when this engine can write a one-off summary. No writer lookup on
- * the host means the catalog row itself is the fact. */
-function engineWritesSummary(host: Host, instance: { instanceId: string; enabled?: boolean; generateText?: unknown }): boolean {
-  const lookup = host.registry?.get ?? host.instance;
-  if (typeof lookup !== "function") return instance.enabled !== false;
-  const live = lookup.call(host.registry ?? host, instance.instanceId) ?? instance;
-  return live.enabled !== false && typeof live.generateText === "function";
-}
-
-/** Models that can write a summary for this owner. The same catalog the
- * viewer lists, then the same write test the save check uses. */
-export function modelsOnOwnerRows(host: Host, owner: string | null): SummaryModel[] {
-  const described = typeof host.registry?.instances === "function" ? host.registry.instances() : [];
-  const pi = typeof host.piModelServersSync === "function" ? host.piModelServersSync(owner) : [];
-  const catalog = effectiveOwnerCatalog(host, owner, described, pi).map((instance) => ({
-    ...instance,
-    canWrite: engineWritesSummary(host, instance),
-  }));
-  return summaryCatalogWriters(catalog);
-}
 
 type InstallationSettings = {
   summaryModel?: unknown;
@@ -65,7 +43,7 @@ export interface SummaryTaskDeps {
   botOwner: (bot: { ownerUserId?: unknown } | null | undefined) => string;
   saveInstallation: (value: SummaryModel | null) => void;
   savePerson: (owner: string, value: SummaryModel | null) => void;
-  offered: (owner: string | null) => readonly SummaryModel[];
+  offered: (owner: string | null) => readonly SummaryModel[] | Promise<readonly SummaryModel[]>;
   assigned: (value: SummaryModel) => boolean;
   policyRefusal: (instanceId: string) => string | undefined;
   instance: (instanceId: string) => WriterInstance | undefined;
@@ -93,8 +71,8 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     if (typeof who === "string") return deps.kind() === "perspicax" ? who : null;
     return deps.kind() === "perspicax" ? deps.personOwner(deps.botOwner(who)) : null;
   }
-  function writerRefusal(choice: SummaryModel, who?: string | null | "installation" | { ownerUserId?: unknown }): string | null {
-    const writers = deps.offered(rowsOwner(who));
+  async function writerRefusal(choice: SummaryModel, who?: string | null | "installation" | { ownerUserId?: unknown }): Promise<string | null> {
+    const writers = await deps.offered(rowsOwner(who));
     // Membership in the writer list is the write test. A second canWrite
     // gate refused a local overlay model that list had already offered.
     if (summaryOnList(writers, choice)) {
@@ -134,11 +112,15 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
   function botTitleEngine(bot: TitleBot, instance: WriterInstance): { generateText?: WriterInstance["generateText"] } {
     const summary = summaryModelFor(bot);
     if (summary) {
-      if (writerRefusal(summary, bot)) return { generateText: async () => "" };
-      const target = deps.instance(summary.instanceId);
-      if (!target?.generateText) return { generateText: async () => "" };
-      const call = deps.book(bot, target, "title");
-      return { generateText: (prompt, options) => call(prompt, { ...options, model: summary.model }) };
+      return {
+        generateText: async (prompt, options) => {
+          if (await writerRefusal(summary, bot)) return "";
+          const target = deps.instance(summary.instanceId);
+          if (!target?.generateText) return "";
+          const call = deps.book(bot, target, "title");
+          return call(prompt, { ...options, model: summary.model });
+        },
+      };
     }
     const target = deps.instance(bot.modelSelection.instanceId) ?? instance;
     if (!target?.generateText) return instance.generateText ? { generateText: deps.book(bot, instance, "title") } : instance;
@@ -149,7 +131,7 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
   async function draftSummaryFollowUps(bot: TitleBot, threadId: string, text: string, turnId?: string): Promise<void> {
     const summary = summaryModelFor(bot);
     if (!summary || followUpCarrier(summary, deps.followUpsEnabled(bot)) !== "summary") return;
-    if (writerRefusal(summary, bot)) return;
+    if (await writerRefusal(summary, bot)) return;
     const instance = deps.instance(summary.instanceId);
     if (!instance?.generateText) return;
     const lines = await draftFollowUpLines(text, deps.book(bot, instance, "follow-up"), summary.model);
@@ -173,9 +155,9 @@ export function createSummaryTasks(deps: SummaryTaskDeps) {
     route: {
       read: summaryModelOf,
       refusal: (owner: string | "installation", value: SummaryModel) => writerRefusal(value, owner),
-      save(owner: string | "installation", value: SummaryModel | null) {
+      async save(owner: string | "installation", value: SummaryModel | null) {
         const next = value === null ? null : cleanSummaryModel(value);
-        if (next && writerRefusal(next, owner)) return;
+        if (next && await writerRefusal(next, owner)) return;
         if (owner === "installation") deps.saveInstallation(next);
         else if (next) deps.savePerson(owner, next);
         else deps.savePerson(owner, null);

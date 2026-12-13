@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** instancesForViewer (#1388). Pure move from server/index.ts. */
 import { localServerAlias } from "../../shared/desktop-local-models.ts";
+import { summaryCatalogWriters, type SummaryModel } from "../../shared/summary-choice.ts";
 import { isCompatServerId } from "../config.ts";
 import { withoutRefusedModels } from "../models/model-access-refusals.ts";
 import { filterPiCatalogByProviders } from "../drivers/pi-key-filter.ts";
@@ -73,6 +74,51 @@ export function effectiveOwnerCatalog<T extends { instanceId: string; driverKind
   });
 }
 
+/** True when this engine can write a one-off summary. No writer lookup on
+ * the host means the catalog row itself is the fact. */
+function engineWritesSummary(host: Host, instance: { instanceId: string; enabled?: boolean; generateText?: unknown }): boolean {
+  const lookup = host.registry?.get ?? host.instance;
+  if (typeof lookup !== "function") return instance.enabled !== false;
+  const live = lookup.call(host.registry ?? host, instance.instanceId) ?? instance;
+  return live.enabled !== false && typeof live.generateText === "function";
+}
+
+type ViewerSource = { described: readonly unknown[]; piServers: readonly unknown[] };
+
+/** The rows instancesForViewer describes: the viewer's own account catalog
+ * (#4416) in the viewer's language, then that viewer's model servers. */
+async function viewerDescribed(host: Host, person: string | null): Promise<ViewerSource> {
+  const described = host.viewerAccountModels
+    ? await host.viewerAccountModels(person, await host.describeInstances(person))
+    : await host.describeInstances(person);
+  const piViewer = host.IDENTITY.kind !== "perspicax" ? null : person;
+  const piServers = await host.piModelServersForViewer(piViewer).catch(() => []);
+  return { described, piServers };
+}
+
+function markedCatalog(host: Host, person: string | null, source: ViewerSource) {
+  return effectiveOwnerCatalog(host, person, source.described, source.piServers).map((instance) => ({
+    ...instance,
+    canWrite: engineWritesSummary(host, instance),
+  }));
+}
+
+async function viewerSource(host: Host, person: string | null, loaded?: ViewerSource): Promise<ViewerSource> {
+  if (loaded) return loaded;
+  if (typeof host.describeInstances === "function") return viewerDescribed(host, person);
+  return {
+    described: typeof host.registry?.instances === "function" ? host.registry.instances() : [],
+    piServers: typeof host.piModelServersSync === "function" ? host.piModelServersSync(person) : [],
+  };
+}
+
+/** Which models may write a summary for this viewer. The viewer list, the
+ * save and the run all ask this, including a model only the viewer's own
+ * account lists. `loaded` is the catalog the list already read. */
+export async function summaryWritersForViewer(host: Host, person: string | null, loaded?: ViewerSource): Promise<SummaryModel[]> {
+  return summaryCatalogWriters(markedCatalog(host, person, await viewerSource(host, person, loaded)));
+}
+
 export function createInstancesForViewer(getHost: () => Host): any {
 async function instancesForViewer(person: string | null) {
   const host = getHost();
@@ -84,10 +130,12 @@ async function instancesForViewer(person: string | null) {
   // #4416: an engine that reads a key's own list shows a person the models
   // their own key's account offers, before refusals and filters apply
   // the rows in the viewer's language (#5699 review 2, point 4)
-  const described = host.viewerAccountModels ? await host.viewerAccountModels(person, await host.describeInstances(person)) : await host.describeInstances(person);
-  const piViewer = host.IDENTITY.kind !== "perspicax" ? null : person;
-  const piServers = await host.piModelServersForViewer(piViewer).catch(() => []);
-  return effectiveOwnerCatalog(host, person, described, piServers);
+  const loaded = await viewerDescribed(host, person);
+  const writers = new Set((await summaryWritersForViewer(host, person, loaded)).map((row) => row.instanceId));
+  return markedCatalog(host, person, loaded).map((instance) => ({
+    ...instance,
+    canWrite: writers.has(instance.instanceId),
+  }));
 
 }
   return instancesForViewer;

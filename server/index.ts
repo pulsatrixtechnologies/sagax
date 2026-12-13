@@ -1613,7 +1613,7 @@ import { accountPickText, accountSwitchSettingOf, type AccountPick } from "../sh
 import { createAccountMeter } from "./usage/account-meter.ts";
 import { createAccountSwitch } from "./usage/account-switch-host.ts";
 import { type ModeModels } from "../shared/mode-models.ts";
-import { createSummaryTasks, modelsOnOwnerRows } from "./index-leaves/summary-tasks.ts";
+import { createSummaryTasks } from "./index-leaves/summary-tasks.ts";
 import { outcomeOfSettledTurn } from "./usage/learned-routing.ts";
 import { createUsageForecast } from "./usage/usage-forecast.ts";
 import { addedAccount, providerFirstAccount } from "../shared/added-account.ts";
@@ -1947,7 +1947,7 @@ import { createWakeFromCloudAgentCompletion } from "./index-leaves/wakeFromCloud
 import { createWebhookDelegateRefusal } from "./index-leaves/webhookDelegateRefusal.ts";
 import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
 import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
-import { createInstancesForViewer } from "./index-leaves/instancesForViewer.ts";
+import { createInstancesForViewer, summaryWritersForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
 import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
 import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
@@ -12398,7 +12398,7 @@ const summaryTasks = createSummaryTasks({
     cfg.summaryModel = next;
   },
   savePerson: (owner, next) => personSettings.setSummaryModel(owner, next),
-  offered: (owner) => modelsOnOwnerRows(getLeafHost(), owner),
+  offered: (owner) => summaryWritersForViewer(getLeafHost(), owner),
   assigned: (value) => !hostedModels || hostedModels.allows(value),
   policyRefusal: (instanceId) => {
     const live = registry.get(instanceId);

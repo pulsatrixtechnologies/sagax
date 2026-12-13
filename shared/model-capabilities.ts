@@ -77,6 +77,20 @@ export function parseModelEffortFacts(levels: unknown, defaultEffort?: unknown, 
   return { effortLevels, ...(chosen ? { defaultEffort: chosen } : {}) };
 }
 
+/** Keep an absent announcement distinct from an explicit refusal. */
+export function localModelEffort(row: unknown): ModelEffortFacts {
+  if (!row || typeof row !== "object") return {};
+  const model = row as Record<string, unknown>;
+  if (model.reasoning === false) return { effortLevels: [] };
+  const announced = announcedModelEffortFacts(model);
+  if (announced.effortLevels) return announced;
+  const levels = model.thinking_levels ?? model.thinkingLevels;
+  if (!Array.isArray(levels)) return {};
+  const native = (level: unknown) => level === "off" ? "none" : level;
+  const facts = parseModelEffortFacts(levels.map(native), native(model.default_thinking_level ?? model.defaultThinkingLevel));
+  return facts.effortLevels?.length ? facts : {};
+}
+
 /** What an OpenAI-compatible server says a model's reasoning takes, on its
  * own `/v1/models` row: `reasoning: { efforts: [...], default: "..." }`. The
  * default is the level the server runs when a request names none. A row that

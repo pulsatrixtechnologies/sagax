@@ -19,7 +19,8 @@ import {
   type LinkedSubject,
   type OrgExportAnswer,
 } from "@/lib/org-join";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { Card } from "./SettingsPrimitives";
 
 function download(answer: OrgExportAnswer): void {
@@ -44,7 +45,7 @@ function notCopiedLine(entry: OrgExportAnswer["summary"]["notCopied"][number]): 
 /** `embedded`: the body only, as the Perspicax method of Settings >
  * Organization's one "Connect to a server" card (2026-10-14). */
 export function JoinPerspicaxCard({ embedded = false }: { embedded?: boolean } = {}) {
-  const { state: store } = useStore();
+  const store = useStoreFields("bots", "config");
   const bridge = window.ogb?.remoteClient?.active ? undefined : window.ogb?.orgJoin;
   const bots = useMemo(() => offeredBots(store.bots ?? [], store.config?.viewer?.principalId), [store.bots, store.config?.viewer?.principalId]);
   const [choices, setChoices] = useState<Record<string, JoinChoice>>({});

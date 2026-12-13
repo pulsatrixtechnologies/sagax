@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
 import { autoReasonSentence } from "@/lib/auto-model";
@@ -39,7 +39,7 @@ export function AutoModelStatus({ status }: { status: AutoModelPreview | null })
 }
 
 export function AutoModelSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("bots", "config", "instances");
   const bots = state.bots ?? [];
   const [picked, setPicked] = useState("");
   const bot = bots.find((candidate) => candidate.id === picked) ?? bots[0];

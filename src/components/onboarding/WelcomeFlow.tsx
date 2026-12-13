@@ -78,7 +78,7 @@ export function WelcomeFlow({
   replay = false,
   initialBeat,
   embedded = false,
-  reel = true,
+  reel = false,
   dictation,
   entrance = "arrive",
   hosted = false,
@@ -95,7 +95,7 @@ export function WelcomeFlow({
   initialBeat?: BeatId;
   /** Preview only: fill the parent instead of the viewport. */
   embedded?: boolean;
-  /** The feature reel beat; the preview gallery turns it off. */
+  /** The feature reel. Off on a first launch; the preview gallery turns it on. */
   reel?: boolean;
   /** Preview only: pretend the microphone can be asked for (or not). */
   dictation?: boolean;

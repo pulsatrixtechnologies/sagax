@@ -1,7 +1,8 @@
 import { ChevronDown, FolderOpen } from "lucide-react";
 import { useState } from "react";
 import { t } from "@/lib/i18n";
-import { api, useStore, type Bot, type ConfigStatus, type Group, type GroupDefaultResponder } from "@/state/store";
+import { api, type Bot, type ConfigStatus, type Group, type GroupDefaultResponder } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { defaultResponderName, effectiveDefaultResponder, jevRoomRoutingOn } from "@/lib/group-routing";
 import { viewerCan } from "@/lib/viewer";
 import { viewerIsOrgAdmin } from "@/lib/group-owner";
@@ -12,7 +13,8 @@ import { shortPath } from "@/lib/short-path";
 import { readableError } from "@/lib/plain-error";
 
 export function DefaultResponderSelect({ group, members, disabled = false }: { group: Group; members: Bot[]; disabled?: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const jevOn = jevRoomRoutingOn(state.config);
   const responder = effectiveDefaultResponder(group, members);
   const value = responder.kind === "member" ? `member:${responder.botId}` : responder.kind;
@@ -72,7 +74,7 @@ export function DefaultResponderSelect({ group, members, disabled = false }: { g
 /** Whether @all notifies every person in the room (server/rooms/room-mentions.ts).
  * A person tagged by name is notified either way. The owner's setting. */
 export function RoomMentionAll({ group, disabled = false }: { group: Group; disabled?: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const on = group.mentionAll === true;
   return (
     <div className="flex items-start gap-3 rounded-xl bg-card p-3">

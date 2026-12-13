@@ -257,7 +257,7 @@ export function commIsBotDm(
 export function visibleEdge(item:
   | { kind: "exchange"; run: ExchangeRun }
   | { kind: "message"; message: Message }
-  | { kind: "run" | "turn" | "voiceCall"; messages: Message[] }
+  | { kind: "run" | "turn" | "voiceCall" | "files"; messages: Message[] }
 ): { first: Message; last: Message } {
   if (item.kind === "exchange") {
     return { first: item.run.messages[0]!, last: item.run.messages.at(-1)! };

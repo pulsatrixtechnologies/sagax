@@ -1,4 +1,5 @@
 /** Claude turn prepare: MCP mounts, env, spawn contract (#1383). */
+import { agentsListingEnv, canSearchAgents } from "../agents-listing.ts";
 import { warmResourceTokenThread } from "../../resources/warm-resources.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -81,27 +82,14 @@ if (turn.integrations?.agents) {
   // chat-turn core and its pinned tools is deferred the same way.
   // Not when the turn names its built-ins (a guest's turn, an instance
   // tool list) without ToolSearch: a deferred tool would be unreachable.
-  const toolSearch = !turn.guestConfined && (config.tools === undefined || config.tools.includes("ToolSearch"));
-  // #1276: a compact prompt lists the core and the bot's pinned tools whole.
-  // #2037: where the turn has ToolSearch, the remaining Sagax tools are
-  // listed by name and deferred to it (SAGAX_DEFER_RARE_TOOLS, one call by
-  // its own name) instead of the proxy's search_tools / call_tool pair.
-  const knownUse = !turn.compactPrompt && turn.agentsKnownUse?.core === "used"
-    ? { core: "used" as const, pinned: [...new Set(turn.agentsKnownUse.pinned)].sort() }
-    : undefined;
-  const agentsEnv = turn.compactPrompt
-    ? { ...turn.integrations.agents.env, SAGAX_COMPACT_TOOLS: JSON.stringify({ core: turn.compactPrompt.agents.core, pinned: [...new Set(turn.compactPrompt.agents.pinned)].sort() }), ...(toolSearch ? { SAGAX_DEFER_RARE_TOOLS: "1" } : {}) }
-    // The whole catalog, with each family of tools as one tool
-    // (agents-merged.ts): a family call is asked about as the tool it
-    // runs (permission broker, searched-tool-call.ts).
-    : toolSearch
-      ? {
-        ...turn.integrations.agents.env,
-        SAGAX_DEFER_RARE_TOOLS: "1",
-        SAGAX_MERGED_TOOLS: "1",
-        ...(knownUse ? { SAGAX_DEFER_KNOWN_USE: JSON.stringify(knownUse) } : {}),
-      }
-      : { ...turn.integrations.agents.env, SAGAX_MERGED_TOOLS: "1" };
+  const agentsEnv = agentsListingEnv({
+    env: turn.integrations.agents.env ?? {},
+    driverKind: "claudeAgent",
+    compact: turn.compactPrompt?.agents,
+    knownUse: turn.agentsKnownUse,
+    guestConfined: turn.guestConfined,
+    tools: config.tools,
+  });
   mcpServers.agents = { ...turn.integrations.agents, env: agentsEnv, alwaysLoad: true };
   // The process is kept from turn to turn: the turn's comms token and
   // depth (new every turn) ride a file the proxy reads on each call,
@@ -358,7 +346,7 @@ const cwd = turn.cwd ?? homedir();
 // (claude-tool-search.ts). The value rides the private --settings file so it
 // beats project and person Claude settings; an explicit opt-out still holds.
 // Guest turns and instance tool lists without ToolSearch leave it unset.
-const toolSearch = !turn.guestConfined && (config.tools === undefined || config.tools.includes("ToolSearch"))
+const toolSearch = canSearchAgents(turn.guestConfined, config.tools)
   ? claudeToolSearchSetting(cwd, env)
   : null;
 const settings: Record<string, unknown> = {

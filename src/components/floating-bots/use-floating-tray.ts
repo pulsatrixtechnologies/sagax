@@ -15,7 +15,7 @@ export interface FloatingTrayState {
   applyTray: (botId: string, snapshot: FloatingSnapshot) => FloatingSnapshot;
 }
 
-export function useFloatingTray(stateRef: MutableRefObject<AppState>, bots: readonly Bot[]): FloatingTrayState {
+export function useFloatingTray(stateRef: MutableRefObject<Pick<AppState, "bots">>, bots: readonly Bot[]): FloatingTrayState {
   const [trayFor, setTrayFor] = useState<string | null>(null);
   const [trayData, setTrayData] = useState<{ botId: string; list: BotActivityList | null; approvals: TrayApproval[]; loading: boolean } | null>(null);
   const trayTargets = useRef(new Map<string, TrayTarget>());

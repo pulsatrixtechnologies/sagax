@@ -12,12 +12,14 @@ import { t } from "@/lib/i18n";
 
 import { dueBeforeReset, limitLine, nearLimitEngines, useEngineLimits, type EngineLimit } from "@/lib/limit-resets";
 import type { Routine } from "@/lib/routines";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 /** The moves that apply now (an engine near its limit with routines due before its reset), the move itself and
  * whether one just succeeded. `onStart` runs when a move begins (the menu that holds its row closes). */
 export function useLimitMoves(botFilter: string, onStart?: () => void) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "routines");
+  const dispatch = useStoreDispatch();
   const engines = nearLimitEngines(useEngineLimits());
   const [busy, setBusy] = useState<string | null>(null);
   // The result shows where the person looks: a failure on the store's own error line, a success as a short

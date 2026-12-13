@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { api, useStore, visibleMessages, type Message } from "@/state/store";
+import { api, visibleMessages, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { questionCardOptionLabel, questionCardSubtitle, questionCardTitle } from "@/lib/question-card-title";
@@ -70,7 +71,8 @@ function OptionCardBody({
   groupId?: string;
   embedded?: boolean;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "config", "groups");
+  const dispatch = useStoreDispatch();
   const [custom, setCustom] = useState("");
   /** the "Other" row's field is open */
   const [other, setOther] = useState(false);

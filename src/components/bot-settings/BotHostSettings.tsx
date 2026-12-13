@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { canSetBotHost } from "@/lib/bot-capabilities";
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { readableError } from "@/lib/plain-error";
 import { PillSelect } from "../SettingsPrimitives";
 
@@ -102,7 +103,7 @@ export function BotHostForm({
 
 export function BotHostSettings({ bot }: { bot: Bot }) {
   const org = usePerspicaxOrg();
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const [workers, setWorkers] = useState<PublishedComputer[]>([]);
   const [error, setError] = useState<string | null>(null);
   const canEdit = canSetBotHost(state.config, bot);

@@ -9,7 +9,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "../BotEditorContext";
 import { SkillEditorPage, type SkillEditorTarget } from "../SkillEditorPage";
 import { SkillReviewDialog } from "./reviewDialog";
@@ -24,7 +25,8 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
 } {
   const confirm = useConfirm();
   const { request: api } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const libraryOn = skillsLibraryEnabled(state.config);
   // A read-only person is capped at use, so a skill change is 403.
   const skillWrites = !viewerBotsReadOnly(state.config);

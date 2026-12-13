@@ -15,7 +15,8 @@ import {
   type RefObject,
 } from "react";
 import { t } from "@/lib/i18n";
-import { api, useStore, type Action, type Bot } from "@/state/store";
+import { api, type Action, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { cn } from "@/lib/cn";
 import { parseComputerHelp, transitionComputerControlLease } from "@/lib/computer-control";
@@ -552,7 +553,8 @@ export function LocalVmWorkspace({
   onClose,
   onOpenComputer,
 }: LocalVmWorkspaceProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "computerControl");
+  const dispatch = useStoreDispatch();
   const { dragProps } = useCaptionChrome();
   const eligibleBots = useMemo(
     () => state.bots.filter((bot) => bot.computer === "vm" && !bot.hidden),

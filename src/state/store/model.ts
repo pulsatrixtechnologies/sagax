@@ -10,6 +10,7 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
@@ -37,7 +38,7 @@ import type { GraphConnectorOption } from "../../../shared/trigger-sources";
 import type { OrgImportDocument } from "../../../shared/org-import";
 import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
-import { focusNotificationCard } from "./card-navigation";
+import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
@@ -892,7 +893,7 @@ export interface ConfigStatus {
   openrouter?: { configured: boolean };
   openaiCompat?: { configured: boolean; url?: string; model?: string };
   /** 2026-10-30: the named OpenAI-compatible servers (never their keys). */
-  openaiCompatServers?: Array<{ instanceId: string; name: string; url: string; configured: boolean }>;
+  openaiCompatServers?: Array<{ local?: boolean; instanceId: string; name: string; url: string; configured: boolean }>;
   /** Capabilities lot 4: changes when the organization's declarations do
    * (Plugins reads its capabilities again). */
   orgCapabilities?: { revision: string };
@@ -1185,9 +1186,8 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
+  snapshot: EngineDiagnostic & {
     state: "available" | "unavailable";
-    reason?: string;
     authenticated?: boolean;
     chatgptPlan?: boolean;
     authenticationUnavailableReason?: string;
@@ -1216,8 +1216,8 @@ export interface InstanceInfo {
   capabilities?: import("../../../shared/recovery-compatibility").RecoveryCapabilities & {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
-    /** the engine keeps a live session and takes a message mid-turn */
     queueing?: boolean;
+    steerImages?: boolean;
     /** This engine can answer a bounded review prompt without changing the
      * bot's active conversation. */
     approvalReview?: boolean;
@@ -1873,7 +1873,7 @@ export type Action =
   | { type: "restoreBotPanel"; botId?: string }
   | { type: "toggleInspector"; open?: boolean }
   | { type: "toggleActivity"; open?: boolean }
-  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string; segment?: true }
+  | FocusMessageAction
   /** Draw a fresh topic over `threadId` (null: show that topic again). */
   /** `keepAsked` on a clear: a New chat the person asked for stays (only a
    * draft coming back put there goes). */

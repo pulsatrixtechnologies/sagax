@@ -4,8 +4,9 @@
 // `com.apple.developer.carplay-driving-task`) and the CarPlay scene in
 // Info.plist are in `project.yml`.
 //
-// The root is a tab bar (three tabs, Apple allows four), the depth Apple
-// allows is three:
+// The root is a tab bar. Three tabs when the entitlement allows them, fewer
+// when `maximumTabCount` is lower (CarPlay throws past that). The voice
+// screen is presented over the stack, so the stack itself stays at two:
 //   1. Bots: every bot by name and face, never a message (a list);
 //   2. Recent: the bots used last, with when (a list);
 //   3. To answer: the asks waiting for the person, by bot and title, each
@@ -17,14 +18,22 @@
 // requires. An approval during the call is asked aloud or waits for the
 // phone (DrivingSafety); nothing on this screen asks to pick up the iPhone.
 //
+// The voice screen is presented, never pushed (#5989). CarPlay raises
+// NSInvalidArgumentException, and the app quits, for a voice control template
+// passed to pushTemplate ("Unsupported object"). Presenting it also keeps the
+// stack at the list or the ask (depth two), inside the limit of a driving
+// task app on iOS 26.3 and earlier as well as the limit of three.
+//
 // Every template operation reads the car's own stack first and passes a
 // completion block (CarScreen): CarPlay raises an NSGenericException, and the
 // app quits, for an operation it refuses without one (a pop with only the
-// root on screen, a present over a presented template), and the car's Back
-// control closes the voice screen without asking the app. Operations run one
-// at a time (`run`, CarScreen.Line): the car applies one after the app asked
-// for it, so a step decided before the last one landed reads a stack that
-// lacks it, and a fourth template ends the app whatever the completion block.
+// root on screen, a present over a presented template), and the car's Cancel
+// closes the voice screen without asking the app. Operations run one at a
+// time (`run`, CarScreen.Line): the car applies one after the app asked for
+// it, so a step decided before the last one landed reads a stack that lacks
+// it, and a fourth template ends the app whatever the completion block. A
+// push or a pop while a template is presented is the same class of refusal,
+// so a modal is dismissed before either.
 import CarPlay
 import Combine
 import CompanionCore
@@ -125,7 +134,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         botsList = bots
         recentList = recent
         answerList = answer
-        let tabs = CPTabBarTemplate(templates: [bots, recent, answer])
+        let templates = CarScreen.tabs(maximum: CPTabBarTemplate.maximumTabCount).map { tab in
+            switch tab {
+            case .bots: bots
+            case .recent: recent
+            case .toAnswer: answer
+            }
+        }
+        let tabs = CPTabBarTemplate(templates: templates)
         self.tabs = tabs
         run { [weak self] car, finish in
             self?.apply(.root(tabs), on: car) { _ in finish() }
@@ -237,6 +253,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func showToAnswer() {
         guard let tabs, let answerList else { return }
+        guard tabs.templates.contains(where: { $0 === answerList }) else { return }
         if #available(iOS 17.0, *) { tabs.select(answerList) }
     }
 
@@ -254,22 +271,30 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     self?.answer(ask, allow: false)
                 },
                 CPTextButton(title: String(localized: "Talk by voice"), textStyle: .normal) { [weak self] _ in
-                    self?.popToRoot()
-                    Task { await CarCalls.call(contactId: ask.botId) }
+                    self?.talk(to: ask)
                 },
             ]
         )
-        // right above the list, once: an ask tapped twice opens one screen,
-        // and the call's voice screen still fits above it
+        // right above the list, once: an ask tapped twice opens one screen.
+        // A modal (the call's voice screen) is dismissed first: a push or a
+        // pop while one is presented quits the app. The voice screen stays
+        // down until the bot is opened again, so the ask can be read.
+        run { [weak self] interface, finish in
+            guard let self, self.carStack().presented else { return finish() }
+            self.apply(.dismiss(animated: false), on: interface) { _ in finish() }
+        }
         run { [weak self] interface, finish in
             guard let self else { return finish() }
             switch CarScreen.askStep(self.carStack()) {
             case .push: finish()
-            case .popToRootThenPush: self.apply(.popToRoot(animated: false), on: interface) { _ in finish() }
+            case .popToRootThenPush:
+                // A refused dismiss leaves the modal up. Popping under it quits the app.
+                guard !self.carStack().presented else { return finish() }
+                self.apply(.popToRoot(animated: false), on: interface) { _ in finish() }
             }
         }
         run { [weak self] interface, finish in
-            guard let self, self.carStack().depth == 1 else { return finish() }
+            guard let self, self.carStack().depth == 1, !self.carStack().presented else { return finish() }
             self.apply(.push(info), on: interface) { _ in finish() }
         }
         if currentCall().id == nil {
@@ -318,21 +343,42 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         Task { await CarCalls.call(contactId: contact.id) }
     }
 
+    /// Talk by voice from an ask. The ask leaves first. A call that is
+    /// already this bot does not change state: starting it again returns at
+    /// once and publishes nothing, so the voice screen is queued after the
+    /// list is back, the same way a tap on that bot queues it.
+    func talk(to ask: CarApproval) {
+        reopenFor = ask.botId
+        popToRoot()
+        if currentCall().id == ask.botId {
+            follow()
+            return
+        }
+        Task { await CarCalls.call(contactId: ask.botId) }
+    }
+
     // MARK: - The car's stack
 
     /// What the car's stack holds now: CarPlay's own, read each time.
     private func carStack() -> CarScreen.Stack {
         guard let interface else { return CarScreen.Stack(depth: 1) }
         let templates = interface.templates
-        let shown = voice.map { voice in templates.contains { $0 === voice } } ?? false
-        return CarScreen.Stack(depth: templates.count, voiceShown: shown, presented: interface.presentedTemplate != nil)
+        let presented = interface.presentedTemplate
+        // Presented, never a member of the stack: a pushed voice screen is the
+        // quit this scene no longer asks for.
+        let shown = voice.map { presented === $0 } ?? false
+        return CarScreen.Stack(depth: templates.count, voiceShown: shown, presented: presented != nil)
     }
 
     /// Back to the list, when something is above it (CarPlay refuses a pop
     /// with only the root on screen).
     private func popToRoot() {
         run { [weak self] interface, finish in
-            guard let self, CarScreen.canPopToRoot(self.carStack()) else { return finish() }
+            guard let self, self.carStack().presented else { return finish() }
+            self.apply(.dismiss(animated: false), on: interface) { _ in finish() }
+        }
+        run { [weak self] interface, finish in
+            guard let self, CarScreen.canPopToRoot(self.carStack()), !self.carStack().presented else { return finish() }
             self.apply(.popToRoot(animated: true), on: interface) { _ in finish() }
         }
     }
@@ -423,8 +469,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         let call = currentCall()
         let carState = call.id == nil ? nil : CarVoiceState(call.state)
         let stack = carStack()
-        if let reopenFor, reopenFor == call.id, !stack.voiceShown { forgetVoice() }
-        reopenFor = nil
+        // A tap on the bot, or Talk by voice, asks for the screen again. It is
+        // consumed only once the previous screen is gone: a follow that runs
+        // while that screen is still up must not drop the tap.
+        if let reopen = reopenFor {
+            if reopen == call.id, !stack.voiceShown {
+                forgetVoice()
+                reopenFor = nil
+            } else if let id = call.id, reopen != id {
+                reopenFor = nil
+            }
+        }
         let held = voice != nil && (carState == nil || voiceFor == call.id)
         switch CarScreen.callStep(calling: carState != nil, held: held, stack: stack) {
         case .none:
@@ -433,20 +488,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             forgetVoice()
             finish()
         case .close:
-            apply(.popToRoot(animated: true), on: interface) { [weak self] closed in
+            apply(.dismiss(animated: true), on: interface) { [weak self] closed in
                 if closed { self?.forgetVoice() }
                 finish()
             }
-        case let .show(popToRootFirst):
-            let push: @MainActor @Sendable (Bool) -> Void = { [weak self] popped in
-                guard let self, popped, let id = call.id else { return finish() }
+        case let .show(dismissPresentedFirst):
+            let presentVoice: @MainActor @Sendable (Bool) -> Void = { [weak self] ready in
+                guard let self, ready, let id = call.id else { return finish() }
                 let latest = self.currentCall()
-                guard latest.id == id, CarVoiceState(latest.state) != nil, CarScreen.canPush(self.carStack()) else { return finish() }
+                guard latest.id == id, CarVoiceState(latest.state) != nil, !self.carStack().presented else { return finish() }
                 let template = CPVoiceControlTemplate(voiceControlStates: CarVoiceState.allCases.map(self.voiceState))
                 self.voice = template
                 self.voiceFor = id
                 self.shownState = nil
-                self.apply(.push(template), on: interface) { [weak self] shown in
+                self.apply(.present(template), on: interface) { [weak self] shown in
                     if shown {
                         self?.follow()
                     } else if self?.voice === template {
@@ -455,10 +510,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     finish()
                 }
             }
-            if popToRootFirst {
-                apply(.popToRoot(animated: false), on: interface, then: push)
+            if dismissPresentedFirst {
+                apply(.dismiss(animated: false), on: interface, then: presentVoice)
             } else {
-                push(true)
+                presentVoice(true)
             }
         case .update:
             voiceFor = call.id

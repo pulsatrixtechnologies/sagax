@@ -1957,6 +1957,7 @@ describe("PiDriver snapshot", () => {
     const snap = await instance.snapshot();
     expect(snap.state).toBe("unavailable");
     expect(snap.reason).toMatch(/not found/);
+    expect(snap.reasonCode?.code).toBe("cli-not-found");
     await instance.dispose();
   });
 });

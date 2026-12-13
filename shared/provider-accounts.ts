@@ -12,6 +12,7 @@ export interface PersonalProviderServer {
   instanceId: string;
   name: string;
   url: string;
+  local?: boolean;
   protocol: "openai" | "anthropic";
   models: PersonalProviderModel[];
 }

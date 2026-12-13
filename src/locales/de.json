@@ -1,4 +1,16 @@
 {
+  "engineCliReason.cliNotInstalledRecheck": "`{cli}` ist nicht installiert oder befindet sich nicht im PATH dieser App. Installiere es für den Benutzer, unter dem {app} läuft, oder nutze „CLI festlegen“ und prüfe dann erneut.",
+  "engineCliReason.cliNotFound": "CLI `{cli}` nicht gefunden",
+  "engineCliReason.cliNotExecutableRecheck": "`{cli}` ist nicht ausführbar. Prüfe die Dateiberechtigungen und prüfe dann erneut.",
+  "engineCliReason.cliVersionTimeout": "Zeitüberschreitung bei der Versionsprüfung von `{cli}` nach {seconds} Sekunden. Prüfe es in einem Terminal auf dem Server und versuche es dann erneut.",
+  "engineCliReason.cliVersionCheckFailed": "Versionsprüfung von `{cli}` fehlgeschlagen. Führe es auf dem Server mit --version aus, um die Installation zu diagnostizieren, und prüfe dann erneut.",
+  "engineCliReason.cliVersionEmpty": "`{cli}` hat keine Version zurückgegeben. Erneut prüfen.",
+  "engineCliReason.cliVersionEmptyRecheck": "`{cli}` hat keine Version zurückgegeben. Prüfe die konfigurierte ausführbare Datei mit --version und versuche es dann erneut.",
+  "engineCliReason.cliVersionPermission": "`{cli}` konnte --version nicht ausführen. Prüfe die Dateiberechtigungen.",
+  "engineCliReason.cliVersionSlow": "`{cli}` hat länger als {seconds} Sekunden gebraucht, um auf --version zu antworten. Der Rechner ist möglicherweise ausgelastet; prüfe erneut.",
+  "engineCliReason.cliVersionNoReport": "`{cli}` konnte seine Version nicht melden. Prüfe, ob es in einem Terminal startet, und prüfe dann erneut.",
+  "engineCliReason.cliTestOutputLimit": "`{cli}` hat bei der Versionsprüfung mehr als {kilobytes} KiB Ausgabe erzeugt. Führe es auf dem Server mit --version aus und versuche es dann erneut.",
+  "engineCliReason.cliTestExitError": "`{cli}` wurde bei der Versionsprüfung mit Fehler {exitCode} beendet. Details: {detail}",
   "achievements.toast.group.kicker": "{count} Erfolge freigeschaltet",
   "achievements.toast.group.more": "und {count} weitere",
   "achievements.toast.group.open": "Erfolge ansehen",
@@ -367,6 +379,9 @@
   "chat.speak.needsVoice": "Wähle im Profil dieses Agenten eine Stimme, um Nachrichten vorzulesen",
   "chat.speak.stop": "Vorlesen stoppen",
   "chat.speak.read": "Das vorlesen",
+  "chat.activity.wake": "Aufwachen",
+  "chat.activity.connectTools": "Werkzeuge werden verbunden",
+  "chat.activity.startEngine": "Engine wird gestartet",
   "chat.activity.thinking": "Denkt nach",
   "chat.activity.working": "Arbeitet",
   "chat.activity.runCommand": "Führt einen Befehl aus",
@@ -1829,5 +1844,8 @@
   "usage.headline.renews": "Erneuerung am {date}",
   "skills.scanWarning.base64Blob": "Enthält einen langen Base64-Block, der Anweisungen oder Code verbergen kann.",
   "skills.scanWarning.curlPipeSh": "Leitet einen Download direkt an die Shell weiter (curl|sh). Prüfe vor dem Aktivieren den Grund.",
-  "skills.scanWarning.invisibleUnicode": "Enthält unsichtbare Unicode-Zeichen (Nullbreite oder bidirektionale Steuerzeichen)."
+  "skills.scanWarning.invisibleUnicode": "Enthält unsichtbare Unicode-Zeichen (Nullbreite oder bidirektionale Steuerzeichen).",
+  "providers.account.remaining": "{percent} % übrig",
+  "providers.account.noBalance": "Restkontingent unbekannt",
+  "chat.step.noProgress": "Verbunden, aber keine neue Ausgabe"
 }

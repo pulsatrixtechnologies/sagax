@@ -29,22 +29,27 @@ export function lowerSizePins(root = ROOT) {
   const source = readFileSync(pinFile, "utf8");
   const list = pinList(source);
 
+  const changes = [];
   const updatedRows = list[1].replace(PIN_ROW, (row, prefix, file, pin, suffix, newline) => {
     let lines;
     try {
       lines = countFileLines(join(root, JSON.parse(file)));
     } catch (error) {
-      if (error.code === "ENOENT") return "";
-      throw error;
+      if (error.code !== "ENOENT") throw error;
+      changes.push(`- \`${file}\`: removed (file deleted, previously ${pin} lines)`);
+      return "";
     }
-    return lines < Number(pin) ? `${prefix}${lines}${suffix}${newline}` : row;
+    if (lines >= Number(pin)) return row;
+    changes.push(`- \`${file}\`: ${pin} to ${lines} lines`);
+    return `${prefix}${lines}${suffix}${newline}`;
   });
   if (updatedRows !== list[1]) {
     const start = list.index + list[0].indexOf("\n") + 1;
     writeFileSync(pinFile, source.slice(0, start) + updatedRows + source.slice(start + list[1].length));
   }
+  return changes;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  lowerSizePins();
+  for (const change of lowerSizePins()) console.log(change);
 }

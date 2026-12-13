@@ -191,3 +191,29 @@ describe("thinking shimmer box", () => {
     expect(css).toContain(".thinking-sheen { display: none; }");
   });
 });
+
+it("times each startup step in the working line without replacing a tool or typing", () => {
+  vi.setSystemTime(10_000);
+  const spec = { phase: "chat.activity.thinking", since: 1000 };
+  render({ ...spec, timing: { wakeAt: 1000 } });
+  expect(phrase()).toBe("Waking up");
+  render({ ...spec, timing: { wakeAt: 1000, toolsAt: 4000 } });
+  expect(phrase()).toBe("Connecting tools");
+  expect(host.textContent).toContain("6s");
+  const timing = { wakeAt: 1000, toolsAt: 4000, launchingAt: 8000 };
+  render({ ...spec, timing });
+  expect(phrase()).toBe("Starting the engine");
+  expect(host.textContent).toContain("2s");
+  render({ ...spec, timing, phase: "step:read", phrases: ["Reading"] });
+  expect(phrase()).toBe("Reading");
+  render({ ...spec, timing, typing: true });
+  expect(phrase()).toBe("Typing…");
+});
+
+it("explains a heartbeat-only connection on the work line until output resumes", () => {
+  const at = Date.now() - 120_000;
+  render({ since: at, timing: { progressAt: at, stalledAt: at }, typing: true });
+  expect(host.textContent).toContain("Connected, but no new output");
+  render({ since: at, timing: { progressAt: Date.now() }, typing: true });
+  expect(host.textContent).not.toContain("Connected, but no new output");
+});

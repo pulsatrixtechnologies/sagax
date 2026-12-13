@@ -1,9 +1,9 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { validateBotCwd } from "./bot-cwd.ts";
+import { folderWhenPinIsGone, validateBotCwd } from "./bot-cwd.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "omb-cwd-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -32,6 +32,28 @@ describe("validateBotCwd", () => {
     expect(validateBotCwd(file)).toEqual({ ok: false, error: expect.stringMatching(/not a folder/) });
     expect(validateBotCwd(join(dir, "nope"))).toEqual({ ok: false, error: expect.stringMatching(/doesn't exist/) });
     expect(validateBotCwd(42)).toEqual({ ok: false, error: expect.stringMatching(/path/) });
+  });
+});
+
+describe("folderWhenPinIsGone", () => {
+  it("follows the bot folder when the pin is gone, and leaves a private chat and a live pin alone", () => {
+    const root = mkdtempSync(join(tmpdir(), "pin-follow-"));
+    const pinned = join(root, "pinned");
+    const next = join(root, "next");
+    const kept = join(root, "kept");
+    mkdirSync(pinned);
+    mkdirSync(next);
+    mkdirSync(kept);
+    try {
+      expect(folderWhenPinIsGone(kept, next, false)).toBeUndefined();
+      rmSync(pinned, { recursive: true });
+      expect(folderWhenPinIsGone(pinned, next, false)).toBe(next);
+      expect(folderWhenPinIsGone(pinned, next, true)).toBeUndefined();
+      expect(folderWhenPinIsGone(pinned, join(root, "also-gone"), false)).toBeUndefined();
+      expect(folderWhenPinIsGone(null, next, false)).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

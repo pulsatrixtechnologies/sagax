@@ -21,95 +21,21 @@
 // other three into it, so a packaged build still ships one agents-proxy.js.
 import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 
-import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromEnv, knownUseFromEnv, withCompactNativeDeferral, withDeferredRareTools } from "./agents-catalog.ts";
-import { applyCatalogGroups, catalogGroupsOn, routeGroupCall } from "./agents-catalog-budget.ts";
-import { catalogBridgeDefinitions, catalogBridgeOn, resolveCatalogUse, routeBridgeCall } from "./catalog-bridge.ts";
-import { mergeByAction } from "./agents-merged.ts";
+import { selectAgentsListing } from "./agents-listing.ts";
+import { routeGroupCall } from "./agents-catalog-budget.ts";
+import { resolveCatalogUse, routeBridgeCall } from "./catalog-bridge.ts";
 import { currentAgentToolName, retiredAgentToolCallable } from "../../shared/agent-tool-renames.ts";
 import { readMergedCall } from "../../shared/merged-agent-tools.ts";
 import { BRIDGE_USE_TOOL } from "../../shared/searched-tool-call.ts";
-import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, ToolDirectory, isDirectoryTool, type CatalogTool } from "../mcp/mcp-directory.ts";
+import { CALL_TOOL, DESCRIBE_TOOL, SEARCH_TOOL, isDirectoryTool } from "../mcp/mcp-directory.ts";
 import { callTool, capResult, toolCallContextFromEnv } from "./agents-call.ts";
 import { perspicaxToolElsewhere } from "./agents-tools/perspicax.ts";
 import { harnessClientFromEnv, type Json } from "./agents-client.ts";
 import { auditSampleFromEnv, deniedResourcesFromEnv, guardToolCall, learnCreatedBot, permissionModeFromEnv, principalFromEnv, scopeOwnersFromEnv } from "../mcp/mcp-permissions.ts";
 import { resolvedServerLog } from "../mcp/agents-tool-priority.ts";
 
-const PROFILE = catalogProfileFromEnv(process.env);
-const AVAILABLE_TOOLS = availableTools(PROFILE);
-// #1374: off unless SAGAX_CATALOG_BRIDGE=1 on a compact prompt (Claude
-// Code only, #1314). The model is then shown find_tool and use_tool.
-// use_tool calls the named catalog tool through the same path, checks and
-// approvals as a direct call, and every layer outside this process reads it
-// as that tool (shared/searched-tool-call.ts). No catalog tool is removed.
-// Claude Code only (SAGAX_DEFER_RARE_TOOLS=1): rare tools wait for tool search.
-// #2037: with SAGAX_DEFER_KNOWN_USE (core "used"), every tool outside the
-// chat-turn core and the bot's pinned tools is deferred the same way; every
-// name stays listed. A bot with little recorded use keeps DEFERRED_AGENT_TOOL_NAMES.
-// #1276, a compact prompt (Claude Code, local or cloud, SAGAX_COMPACT_TOOLS):
-// the core of a chat turn and the bot's own most used tools are listed whole;
-// every other tool is found with search_tools and run with call_tool, through
-// the same call path, checks and approvals as a listed one. The list is the
-// same for every conversation of the bot, so a prefix cache serves it.
-// #4527 lot C, an engine with no tool search of its own (Codex, ACP, Muse
-// Code, Pi on a cloud model, the chat engines): SAGAX_COMPACT_TOOLS with
-// core "kept" lists every tool but the ones the bot's session leaves out
-// (server/tools/tool-keep.ts); those stay one search_tools / call_tool away,
-// through the same call path, checks and approvals.
-// #1703: SAGAX_CATALOG_GROUPS=1 lists the chat-turn core plus
-// list_tool_groups / load_tool_group / use_tool. Every other tool stays
-// reachable by group. Off by default so Grok, Codex and Pi keep the full
-// list (#1314). Prefer this when a profile approaches the soft ceiling.
-const COMPACT = compactToolsFromEnv(process.env);
-const KNOWN_USE = knownUseFromEnv(process.env);
-const BRIDGE = catalogBridgeOn(process.env);
-const GROUPS = catalogGroupsOn(process.env) && !BRIDGE && !COMPACT;
-// #2037: on Claude Code the compact turn needs no directory pair: the
-// tools outside the core and the pins are listed by name and deferred to
-// the CLI's own ToolSearch (withCompactNativeDeferral), called by their own
-// names. Other engines keep search_tools / call_tool.
-const NATIVE_DEFERRAL = !!COMPACT && !BRIDGE && process.env.SAGAX_DEFER_RARE_TOOLS === "1";
-const SEARCHED = COMPACT && !BRIDGE && !NATIVE_DEFERRAL
-  ? new ToolDirectory(AVAILABLE_TOOLS.filter((tool) => !compactListed(tool.name, { ...COMPACT, coordinating: PROFILE.coordinating })) as unknown as CatalogTool[])
-  : undefined;
-// #1276: with the bridge, the heart of a chat turn and the bot's own most
-// used tools stay listed whole and are called by their own names: reaching
-// them through find_tool then use_tool cost two model round trips per call
-// (a local model took a minute where one call does). The rest of the
-// catalog stays behind find_tool and use_tool. The list is sorted and the
-// same in every conversation of the bot, so a prefix cache serves it.
-const BRIDGE_LISTED = BRIDGE
-  ? AVAILABLE_TOOLS
-    .filter((tool) => compactListed(tool.name, { core: "used", pinned: COMPACT?.pinned ?? new Set(), coordinating: PROFILE.coordinating }))
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
-  : [];
-const COMPACT_LISTED = COMPACT ? AVAILABLE_TOOLS.filter((tool) => compactListed(tool.name, { ...COMPACT, coordinating: PROFILE.coordinating })) : [];
-const LISTED_TOOLS = BRIDGE
-  ? [
-    ...BRIDGE_LISTED,
-    ...catalogBridgeDefinitions().map((tool) => tool.name === "find_tool" && BRIDGE_LISTED.length
-      ? { ...tool, description: `Find a Sagax tool that is not listed here by its own name (call a listed one directly). ${tool.description}` }
-      : tool),
-  ]
-  : GROUPS
-  ? applyCatalogGroups(AVAILABLE_TOOLS, process.env)
-  : NATIVE_DEFERRAL
-  ? withCompactNativeDeferral(AVAILABLE_TOOLS, { pinned: COMPACT!.pinned, coordinating: PROFILE.coordinating })
-  : COMPACT
-  ? [
-    // #4527 lot C: a kept listing (core "kept") is the engine's whole list
-    // but the tools its session leaves out; Codex still lists each family
-    // of what stays as one tool
-    ...(COMPACT.core === "kept" ? mergedListing(COMPACT_LISTED) : COMPACT_LISTED),
-    ...(SEARCHED!.tools.length ? SEARCHED!.listed({ server: "agents", title: "Sagax", instructions: "Sagax's own tools: teammates, rooms, routines, settings, artifacts, transcripts, cloud agents, skills and the person's phone." }) : []),
-  ]
-  : mergedListing(process.env.SAGAX_DEFER_RARE_TOOLS === "1" ? withDeferredRareTools(AVAILABLE_TOOLS, { ...PROFILE, knownUse: KNOWN_USE }) : AVAILABLE_TOOLS);
-/** SAGAX_MERGED_TOOLS=1, set by a driver whose engine is shown the whole
- * catalog and reads a family call as the tool it runs: each family of tools
- * is listed as one tool (agents-merged.ts, shared/merged-agent-tools.ts). */
-function mergedListing<T extends { name: string }>(tools: T[]) {
-  return process.env.SAGAX_MERGED_TOOLS === "1" ? mergeByAction(tools) : tools;
-}
+const { available: AVAILABLE_TOOLS, listed: LISTED_TOOLS, bridge: BRIDGE,
+  groups: GROUPS, searched: SEARCHED } = selectAgentsListing(process.env);
 // A warm engine keeps this process across its turns; the harness keeps
 // every per-turn limit, so nothing here counts.
 const CONTEXT = toolCallContextFromEnv(process.env);

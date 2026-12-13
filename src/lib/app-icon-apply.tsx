@@ -45,17 +45,17 @@ export function stageBot(art: AppIconArt, bots: readonly (BotLike & { id: string
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
 /** A character drawn off screen by the avatar component, as the picker's stage does. */
-async function stagedArt(bot: BotLike): Promise<IconArt | null> {
+export async function stagedArt(bot: BotLike, size = APP_ICON_STAGE): Promise<IconArt | null> {
   const host = document.createElement("div");
   host.setAttribute("aria-hidden", "true");
-  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${APP_ICON_STAGE}px;height:${APP_ICON_STAGE}px;pointer-events:none`;
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:${size}px;height:${size}px;pointer-events:none`;
   document.body.appendChild(host);
   const root = createRoot(host);
   try {
-    flushSync(() => root.render(<BotAvatar bot={bot} size={APP_ICON_STAGE} animated={false} label="" />));
+    flushSync(() => root.render(<BotAvatar bot={bot} size={size} animated={false} label="" />));
     await nextFrame();
     await nextFrame();
-    return await elementToArt(host, APP_ICON_STAGE * 3);
+    return await elementToArt(host, size * 3);
   } finally {
     root.unmount();
     host.remove();

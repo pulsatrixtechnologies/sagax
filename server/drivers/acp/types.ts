@@ -123,7 +123,7 @@ export interface AcpConnection {
   send(obj: unknown): void;
   /** `timeoutMs` is a hard deadline from the request; `idleMs` is the prompt
    *  only (the one request that legitimately streams for minutes) and restarts
-   *  on every inbound line, so it trips solely on total silence. `idleMessage`
+   *  on useful text or tool progress. `idleMessage`
    *  becomes the rejection error. */
   request(
     method: string,
@@ -135,6 +135,7 @@ export interface AcpConnection {
   ): Promise<any>;
   /** when the child last wrote a line */
   readonly lastInboundAt: number;
+  readonly lastProgressAt: number;
   /** restart every idle deadline: proof of life from outside the wire */
   touch(): void;
   failAll(error: Error): void;
@@ -358,6 +359,7 @@ export interface AcpSupport {
   steer?: AcpSteerSupport;
   /** Route workspace file access through ACP so edits retain approval cards. */
   clientFileSystem?: boolean;
+  sessionOutputRoot?(env: AcpSession["env"], sessionId: string): Promise<{ path: string; canonical: string } | undefined>;
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */
   clientCapabilitiesMeta?: Record<string, unknown>;
   /** Do not retain stderr from providers that may place OAuth material there. */

@@ -16,7 +16,8 @@ import {
   type PasteAttachment,
   type FileAttachment,
 } from "@/lib/composer-attachments";
-import { AttachmentPreviewDialog, previewImage, type PreviewImage } from "./AttachmentPreview";
+import { AttachmentPreviewDialog } from "./AttachmentPreview";
+import { composerImagePreviews } from "@/lib/composer-image-preview";
 import { ArchiveContents } from "./ArchiveContents";
 import { CitationBadge } from "./CitationUI";
 import type { CitationAttachment } from "@/lib/citations";
@@ -74,7 +75,9 @@ export function ComposerAttachments({
   onRetry?: (id: string) => void;
 }) {
   const [dragging, setDragging] = useState(false);
-  const [preview, setPreview] = useState<PreviewImage | null>(null);
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  const imageQueue = composerImagePreviews(items);
+  const preview = imageQueue.find((entry) => entry.id === previewId) ?? null;
   // dragenter/dragleave fire once per element crossed, so the overlay
   // tracks depth rather than the last event it happened to see
   const anchor = useRef<HTMLSpanElement>(null);
@@ -207,9 +210,7 @@ export function ComposerAttachments({
                 <button
                   type="button"
                   onClick={() => {
-                    const image = previewImage(a.path, a.name);
-                    const src = image?.src ?? a.previewUrl;
-                    if (src) setPreview(image ?? { src, name: a.name });
+                    if (attachmentImageUrl(a.path) || a.previewUrl) setPreviewId(a.id);
                   }}
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
@@ -262,7 +263,15 @@ export function ComposerAttachments({
           )}
         </div>
       )}
-      {preview && <AttachmentPreviewDialog image={preview} onClose={() => setPreview(null)} />}
+      {preview && (
+        <AttachmentPreviewDialog
+          key={preview.id}
+          image={preview.image}
+          images={imageQueue.length > 1 ? imageQueue.map((entry) => entry.image) : undefined}
+          initialIndex={imageQueue.findIndex((entry) => entry.id === preview.id)}
+          onClose={() => setPreviewId(null)}
+        />
+      )}
     </>
   );
 }

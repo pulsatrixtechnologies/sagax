@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { speaker } from "@/lib/tts";
@@ -94,7 +95,7 @@ type Panel = "settings" | "transcript" | null;
 
 export function VoiceModeBar(props: VoiceModeBarProps) {
   const { bot, call, state, heard, caption, note, noteRetry = true, notice, refusal, transcript, metrics, onRetry, onEnd, defaultPanel, startedAt, galleryVoices, realtime, speech, dotLevels } = props;
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   // the voice of the provider this bot speaks with for this person
   const stored = useVoiceModeSettings();
   const readAloud = useMemo(() => voiceSettingsForBot(stored, bot.id), [stored, bot.id]);

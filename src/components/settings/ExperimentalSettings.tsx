@@ -7,7 +7,8 @@
 // #2080: phone calls live on Voice (same read-only card for every org member).
 // #4457: Generated conversation titles moved to Providers > Models.
 import { Fragment, useEffect, useState } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { dataWindowEnabled, llmThreadTitlesEnabled, meetingNotetakerEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -58,7 +59,8 @@ function FeatureRow({
  * the Experimental card and the Generated conversation titles row of
  * Providers > Models (#4457), so the move changes no right. */
 function useExperimentalToggle() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   // #1098 (2026-10-27): on an organization server a person sets their own
   // switches (skill authoring, the Data window, generated titles) with no
   // right to edit the installation (/api/me/experimental). The meeting
@@ -98,7 +100,8 @@ function useExperimentalToggle() {
 }
 
 export function ExperimentalSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const skillAuthoring = skillAuthoringEnabled(state.config);
   const dataWindow = dataWindowEnabled(state.config);
   const dataWindowServed = typeof state.config?.features?.dataWindow === "boolean";

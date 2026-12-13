@@ -7,6 +7,7 @@
 // screen; the chat bar has no Stop of its own.
 import { useSharedClock } from "@/lib/shared-clock";
 import { useEffect, useRef, useState } from "react";
+import type { WireTurnTiming } from "../../shared/wire";
 import { Square } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -66,6 +67,7 @@ export function TurnPresence({
   seed = "",
   answering = false,
   since = null,
+  timing,
   ultracode = false,
   streamThreadId = null,
   typing,
@@ -85,6 +87,7 @@ export function TurnPresence({
   answering?: boolean;
   /** Turn start (epoch ms). The elapsed readout counts from this while thinking. */
   since?: number | null;
+  timing?: WireTurnTiming;
   /** Ultracode effort: purple activity shimmer while the turn runs. */
   ultracode?: boolean;
   /** the thread whose in-flight answer text (useStreaming) means typing */
@@ -145,7 +148,8 @@ export function TurnPresence({
   // stays where the line was for the rest of the turn, revealed the same way
   // over that whole band (D-20261204-015; the bar's circle used to stay the
   // whole turn)
-  if (liveReply) {
+  const stalled = timing?.stalledAt != null && timing.stalledAt >= (since ?? 0);
+  if (liveReply && !stalled) {
     return stop ? (
       <div data-turn-stop-only="" className="turn-presence flex flex-col items-start">
         <div className="group/turn pointer-events-auto flex h-5 w-full items-center">
@@ -155,6 +159,12 @@ export function TurnPresence({
     ) : null;
   }
   const showWorking = phaseNow !== "answer";
+  const startup = mode === "thinking" && phase === THINKING_PHASE && timing?.wakeAt !== undefined
+    ? timing.launchingAt !== undefined ? { key: "chat.activity.startEngine" as const, at: timing.launchingAt }
+      : timing.toolsAt !== undefined ? { key: "chat.activity.connectTools" as const, at: timing.toolsAt }
+        : { key: "chat.activity.wake" as const, at: timing.wakeAt }
+    : undefined;
+  const clock = startup?.at ?? since;
   const list = phrases && phrases.length > 0 ? phrases : label ? [label] : undefined;
   return (
     <div className={cn("turn-presence flex flex-col items-start", ultracode && visible && "ultracode-active")}>
@@ -169,17 +179,17 @@ export function TurnPresence({
         >
           <BotActivityIndicator
             bot={bot}
-            mode={mode}
-            phrases={list}
-            phase={phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
+            mode={stalled ? "thinking" : mode}
+            phrases={stalled ? [t("chat.step.noProgress")] : startup ? [t(startup.key)] : list}
+            phase={stalled ? "stalled" : startup?.key ?? phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
             seed={seed}
             ultracode={ultracode}
             active={phaseNow === "think"}
           />
-          {phaseNow === "think" && since != null && (
-            <WorkingTimer since={since} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
+          {phaseNow === "think" && clock != null && (
+            <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
-          {phaseNow === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
+          {phaseNow === "think" && (stalled || mode === "thinking") && (quietSince != null || stalled) && <QuietAge since={Math.max(quietSince ?? 0, timing?.progressAt ?? 0)} />}
           {stop && <TurnStopButton onStop={stop} />}
         </div>
       )}

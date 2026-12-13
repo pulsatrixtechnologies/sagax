@@ -1253,6 +1253,14 @@ describe("mermaid diagrams", () => {
     expect(html).toContain('title="Mermaid diagram"');
   });
 
+  it("offers the rendered diagram as a vector file and keeps the save off until it has rendered", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart LR\n  Ship-->Sea\n```",
+    }));
+    expect(html).toContain("Export as SVG");
+    expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
+  });
+
   it("keeps ordinary fenced code on the highlighter path", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "```ts\nconst sea = true;\n```",
@@ -1306,4 +1314,12 @@ it("keeps a heading after an unfinished display formula outside math", () => {
   const text = "Inline `$$`\n\n$$q+r$$\n\n$$\nu=v\n\n## Next topic";
   expect(normalizeMathDelimiters(text)).toContain("\\$\\$\nu=v");
   expect(renderToStaticMarkup(createElement(ChatMarkdown, { text }))).toMatch(/role="heading" aria-level="2">Next topic/);
+});
+
+it.each(["\\[\n   z^3\n   \\]", "$$z^3$$"])("keeps display math inside its numbered item: %s", async (formula) => {
+  await ensureChatKatex();
+  const text = "1. Cube\n   " + formula + "\n2. Finish";
+  expect(normalizeMathDelimiters(text)).toBe("1. Cube\n   $$\n   z^3\n   $$\n2. Finish");
+  const html = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
+  expect(html.split("</li>")[0]).toContain("katex-display");
 });

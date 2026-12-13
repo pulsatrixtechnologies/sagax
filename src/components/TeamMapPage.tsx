@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Loader2, Puzzle, Monitor, MonitorSmartphone, Network, Plus, Save, Users, X } from "lucide-react";
 
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import {
   EMPTY_TEAM_MAP_SNAPSHOT,
   buildTeamMapPairs,
@@ -226,7 +227,8 @@ function TeamMapAdd({ canEditTeams, ownComputers, localVm, onCreate, onImport, o
 }
 
 export function TeamMapPage() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "groups", "sections");
+  const dispatch = useStoreDispatch();
   const profile = useProfileLook();
   const { dragProps, controlsShiftStyle } = useCaptionChrome();
   const remoteClient = window.ogb?.remoteClient?.active === true;

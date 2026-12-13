@@ -270,6 +270,21 @@ describe("ask the bot about a selected passage, in place (#4099)", () => {
     expect(onSend).toHaveBeenCalledWith("Plus court\nsans perdre le chiffre", expect.objectContaining({ selection: anchor }));
   });
 
+  it("keeps the passage while Escape or Enter belongs to the input method", async () => {
+    render({ ask: ask() });
+    await flush();
+    wireFrame();
+    await post(selected());
+    const field = host.querySelector<HTMLTextAreaElement>("[data-page-selection-composer] textarea")!;
+    await type(field, "Cloud");
+    await key(field, "Escape", { isComposing: true });
+    expect(field.isConnected).toBe(true);
+    await key(field, "Enter", { keyCode: 229 } as KeyboardEventInit);
+    await key(document.body, "Escape", { keyCode: 229 } as KeyboardEventInit);
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe("Cloud");
+  });
+
   it("Escape anywhere in the app puts it away too, with the page staying open", async () => {
     const onClose = vi.fn();
     render({ ask: ask(), onClose });

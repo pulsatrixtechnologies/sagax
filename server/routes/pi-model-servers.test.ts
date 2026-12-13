@@ -279,3 +279,27 @@ describe("pi own model servers", () => {
     expect((await probeModelServer("http://h/v1", undefined, down)).ok).toBe(false);
   });
 });
+
+it("keeps the local mark on the person's own provider until they clear it", async () => {
+  const h = harness();
+  const added = await h.call("POST", BASE, { name: "Luma", url: "https://luma.example/v1", local: true });
+  const { id, provider } = added.sent.body.server;
+  const list = async () => (await h.call("GET", BASE)).sent.body.servers;
+  expect(ownServerOnThisNetwork(await list(), provider + "/story")).toBe(true);
+  await h.call("PATCH", BASE + "/" + id, { local: false });
+  expect(ownServerOnThisNetwork(await list(), provider + "/story")).toBe(false);
+});
+
+it("keeps the announced Effort after loading a saved model server", async () => {
+  const url = "https://luma.example/v1";
+  const probe = await probeModelServer(url, undefined, async () => Response.json({ data: [
+    { id: "luma", reasoning: { efforts: ["low", "high"], default: "high" } }, { id: "plain" },
+  ] }));
+  if (!probe.ok) throw new Error(probe.error);
+  const saved = store();
+  saved.store.save({}, [{ id: "sx-0123456789", name: "Luma", url, models: probe.models }]);
+  const models = ownModelServers(saved.open().list({}))[0]!.models;
+  expect(models[0]?.thinkingLevelMap).toEqual({ low: "low", high: "high" });
+  expect(models[0]?.defaultThinkingLevel).toBe("high");
+  expect(models[1]?.thinkingLevelMap).toBeUndefined();
+});

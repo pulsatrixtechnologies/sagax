@@ -111,3 +111,18 @@ it("removes only the failed worker's partial snapshot after an abrupt exit", asy
     rmSync(directory, { recursive: true, force: true });
   }
 }, TIMEOUT_MS);
+
+it("opens an encrypted upload in a separate worker and returns only the stage and summary", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "backup-opening-"));
+  try {
+    const { stageWorkspaceBackupInWorker } = await import("./backup/workspace-backup-transfer.ts");
+    const options = { password: "synthetic meadow example" };
+    writeFileSync(join(directory, "sample.txt"), "fixture");
+    const backup = await createWorkspaceBackup(directory, options);
+    const writer = running.worker;
+    const staged = await stageWorkspaceBackupInWorker(directory, backup.path, options);
+    expect(running.worker).not.toBe(writer);
+    expect(Object.keys(staged).sort()).toEqual(["id", "summary"]);
+    expect(staged.summary.files).toBe(1);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}, TIMEOUT_MS);

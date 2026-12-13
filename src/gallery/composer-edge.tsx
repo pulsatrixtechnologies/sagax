@@ -6,7 +6,7 @@
  * ?skin=<id>&lang=<code>&case=idle|focus|plus|model|pinned */
 import { StrictMode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { ChevronRight, HelpCircle, Settings, UserRound, BarChart3, Wrench, Mic } from "lucide-react";
+import { ChevronRight, Globe, HelpCircle, Settings, UserRound, BarChart3, Wrench, Mic } from "lucide-react";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
 import { ATTACH_ICON, ComposerPlusMenu, RecordMark } from "../components/ComposerControls";
 import { ModelSearchList, type ModelMenuRow, type ModelMenuSection } from "../components/ModelMenu";
@@ -67,6 +67,7 @@ function Pill({ focused }: { focused: boolean }) {
           initialOpen={which === "plus"}
           items={[
             { id: "attach", label: t("composer.plus.attach"), icon: ATTACH_ICON, onSelect: () => {} },
+            { id: "attach-page", label: t("composer.plus.attachPage"), icon: <Globe size={16} aria-hidden="true" />, onSelect: () => {} },
             { id: "teach", label: t("composer.plus.teach"), icon: <RecordMark />, onSelect: () => {} },
           ]}
         />

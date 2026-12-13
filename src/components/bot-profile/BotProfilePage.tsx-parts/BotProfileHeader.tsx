@@ -7,7 +7,8 @@
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { Lock, Star, UserRound, Users } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { canEditBotField } from "@/lib/bot-capabilities";
@@ -46,7 +47,8 @@ export function useBotProfileHero({ bot, derived, onOpenAppearance }: {
   /** Opens the Appearance modal; absent where this viewer is not offered it (the mascot is then not a button of its own). */
   onOpenAppearance?: (() => void) | undefined;
 }): { heroSlot: MascotHeroSlot; hero: ReactNode } {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const canName = canEditBotField(state.config, bot, "name");
   const canLabel = canEditBotField(state.config, bot, "title");
   const heroSources = useAvatarSources(bot, derived.patch);
@@ -186,7 +188,7 @@ export function BotProfileHeader({ bot, hero }: {
   bot: Bot;
   hero: ReactNode;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const viewerId = viewerActorId(state.config);
   const people = useOrgPeople();
   // Who sees it, who owns it, what this viewer may change.

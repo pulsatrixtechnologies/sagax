@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import type { ThreadFile } from "@/lib/chat-files";
+import { AttachmentPreviewDialog } from "../AttachmentPreview";
 import { MediaPreviewDialog } from "./FilesSection";
 
 vi.mock("@/state/store", () => ({
@@ -42,11 +43,15 @@ describe("streaming media dialog", () => {
   });
 
   it("gives video playback the opaque Range URL without fetching a Blob", async () => {
+    const onClose = vi.fn();
     const fetcher = vi.fn();
     vi.stubGlobal("fetch", fetcher);
     await act(async () => {
-      root.render(createElement(MediaPreviewDialog, { threadId: "thread-1", file: clip, kind: "video", onClose: vi.fn() }));
+      root.render(createElement(MediaPreviewDialog, { threadId: "thread-1", file: clip, kind: "video", onClose }));
     });
+    // The preview loads on demand. Wait for its module before checking the first media frame.
+    // First open starts a dynamic import. Await that same load before reading the DOM.
+    await act(async () => { await AttachmentPreviewDialog.preload(); });
     const video = document.querySelector("video");
     expect(video?.getAttribute("src")).toBe("/api/threads/thread-1/files/0123456789abcdef01234567?preview=1");
     expect(video?.getAttribute("preload")).toBe("metadata");
@@ -54,5 +59,9 @@ describe("streaming media dialog", () => {
     expect(document.querySelector('[role="status"]')?.textContent).toContain("Loading");
     await act(async () => video?.dispatchEvent(new Event("loadedmetadata")));
     expect(document.querySelector('[role="status"]')).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

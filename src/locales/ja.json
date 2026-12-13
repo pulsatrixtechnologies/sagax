@@ -1,4 +1,16 @@
 {
+  "engineCliReason.cliNotInstalledRecheck": "`{cli}` がインストールされていないか、このアプリの PATH にありません。{app} を実行しているユーザー向けにインストールするか、「CLI を設定」を使ってから、再チェックしてください。",
+  "engineCliReason.cliNotFound": "`{cli}` CLI が見つかりません",
+  "engineCliReason.cliNotExecutableRecheck": "`{cli}` は実行可能ではありません。ファイルの権限を確認してから、再チェックしてください。",
+  "engineCliReason.cliVersionTimeout": "`{cli}` のバージョン確認が {seconds} 秒でタイムアウトしました。サーバーのターミナルで確認してから、もう一度お試しください。",
+  "engineCliReason.cliVersionCheckFailed": "`{cli}` のバージョン確認に失敗しました。サーバー上で --version を付けて実行してインストール状態を診断してから、再チェックしてください。",
+  "engineCliReason.cliVersionEmpty": "`{cli}` からバージョンが返されませんでした。再チェックしてください。",
+  "engineCliReason.cliVersionEmptyRecheck": "`{cli}` からバージョンが返されませんでした。設定された実行ファイルを --version で確認してから、もう一度お試しください。",
+  "engineCliReason.cliVersionPermission": "`{cli}` で --version を実行できませんでした。ファイルの権限を確認してください。",
+  "engineCliReason.cliVersionSlow": "`{cli}` が --version に応答するまで {seconds} 秒以上かかりました。マシンが混雑している可能性があります。再チェックしてください。",
+  "engineCliReason.cliVersionNoReport": "`{cli}` がバージョンを返せませんでした。ターミナルで起動するか確認してから、再チェックしてください。",
+  "engineCliReason.cliTestOutputLimit": "`{cli}` がバージョン確認中に {kilobytes} KiB を超える出力を返しました。サーバー上で --version を付けて実行してから、もう一度お試しください。",
+  "engineCliReason.cliTestExitError": "`{cli}` はバージョン確認中にエラー {exitCode} で終了しました。詳細：{detail}",
   "achievements.toast.group.kicker": "{count} 件の実績を解除",
   "achievements.toast.group.more": "ほか {count} 件",
   "achievements.toast.group.open": "実績を見る",
@@ -277,6 +289,9 @@
   "chat.speak.needsVoice": "メッセージを読み上げるには、このエージェントのプロフィールで音声を選んでください",
   "chat.speak.stop": "読み上げを停止",
   "chat.speak.read": "これを読み上げる",
+  "chat.activity.wake": "起動準備中",
+  "chat.activity.connectTools": "ツールに接続中",
+  "chat.activity.startEngine": "エンジンを起動中",
   "chat.activity.thinking": "考え中",
   "chat.activity.working": "作業中",
   "chat.activity.runCommand": "コマンドを実行中",
@@ -3579,5 +3594,8 @@
   "usage.headline.renews": "{date} にリセット",
   "skills.scanWarning.base64Blob": "指示やコードを隠す可能性がある長い Base64 ブロックが含まれています。",
   "skills.scanWarning.curlPipeSh": "ダウンロードを直接シェルに渡します (curl|sh)。有効にする前に理由を確認してください。",
-  "skills.scanWarning.invisibleUnicode": "不可視の Unicode 文字（ゼロ幅文字または双方向制御文字）が含まれています。"
+  "skills.scanWarning.invisibleUnicode": "不可視の Unicode 文字（ゼロ幅文字または双方向制御文字）が含まれています。",
+  "providers.account.remaining": "残り{percent}%",
+  "providers.account.noBalance": "残量不明",
+  "chat.step.noProgress": "接続中ですが新しい出力はありません"
 }

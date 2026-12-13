@@ -15,7 +15,7 @@ import type { DataSheet } from "../../shared/data-surface";
 const measured = vi.hoisted(() => ({
   counts: {} as Record<string, number>,
   record() {
-    const caller = new Error().stack?.match(/at (?:Module\.|Object\.)?(BotDataPanel|ConversationTurnLimit|ClaudeConfigRow)\s*\(/)?.[1];
+    const caller = new Error().stack?.match(/at (?:Module\.|Object\.)?(BotDataPanel|ConversationTurnLimit|OpenAiCompatServers|ClaudeConfigRow)\s*\(/)?.[1];
     if (caller) this.counts[caller] = (this.counts[caller] ?? 0) + 1;
   },
 }));
@@ -35,6 +35,7 @@ const { reducer } = await import("@/state/store/reducer");
 const { useDataCard } = await import("./data/InlineDataChart");
 const { DataPanel } = await import("./data/DataPanel");
 const { ConversationTurnLimit } = await import("./ConversationTurnLimit");
+const { OpenAiCompatServers } = await import("./settings/OpenAiCompatServers");
 const { ClaudeCodeRows } = await import("./ClaudeCodeSwitches");
 type AppState = import("@/state/store").AppState;
 type Action = import("@/state/store/model").Action;
@@ -51,10 +52,12 @@ const room: Group = { id: "room", threadId: "room-thread", name: "Planning", mem
 const start = { ...initialState, bots: [bot], groups: [room], connected: true, dataSheets: { [bot.id]: sheet } } as AppState;
 
 let send: (action: Action) => void = () => {};
+// Keep command identities stable so only state selections can trigger these renders.
+const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
 function Host({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reducer, start);
   send = dispatch;
-  return createElement(BotEditorStore, { value: { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} }, children });
+  return createElement(BotEditorStore, { value: { state, dispatch, ...commands }, children });
 }
 
 const renders = measured.counts;
@@ -95,6 +98,11 @@ describe("store slices", () => {
     for (let step = 1; step <= 4; step += 1) act(() => send({ type: "sidebarHidden", keys: new Set([`row-${step}`]) }));
     expect(renders).toEqual(mounted);
 
+    // Another bot replaces the sheet map without changing the visible sheet.
+    act(() => send({ type: "dataSheet", sheet: { ...sheet, botId: "wren" } }));
+    expect.soft(renders.CardProbe).toBe(mounted.CardProbe);
+    expect.soft(renders.BotDataPanel).toBe(mounted.BotDataPanel);
+
     // Its own slice still draws it: a new result on the bot's sheet reaches the inline result and the panel.
     act(() => send({ type: "dataSheet", sheet: { ...sheet, cards: [{ ...sheet.cards[0]!, title: "Tally, again" }] } }));
     expect(renders.CardProbe).toBeGreaterThan(mounted.CardProbe!);
@@ -103,9 +111,32 @@ describe("store slices", () => {
     expect(renders.ClaudeConfigRow).toBe(mounted.ClaudeConfigRow);
   });
 
+  it("only redraws the turn limit and server list when their own settings change", () => {
+    act(() => root.render(createElement(Host, null,
+      createElement(ConversationTurnLimit, { group: room }),
+      createElement(OpenAiCompatServers),
+    )));
+    const config = { rooms: { turnTimeoutMinutes: 30 }, openaiCompatServers: [] } as unknown as NonNullable<AppState["config"]>;
+    act(() => send({ type: "configStatus", config }));
+    const mounted = { ...renders };
+    expect(mounted.ConversationTurnLimit).toBeGreaterThan(0);
+    expect(mounted.OpenAiCompatServers).toBeGreaterThan(0);
+
+    act(() => send({ type: "configStatus", config: { ...config, rooms: { ...config.rooms } } }));
+    expect.soft(renders.ConversationTurnLimit).toBe(mounted.ConversationTurnLimit);
+    expect.soft(renders.OpenAiCompatServers).toBe(mounted.OpenAiCompatServers);
+
+    act(() => send({ type: "configStatus", config: { ...config,
+      rooms: { ...config.rooms, turnTimeoutMinutes: 60 }, openaiCompatServers: [],
+    } }));
+    expect(renders.ConversationTurnLimit).toBeGreaterThan(mounted.ConversationTurnLimit!);
+    expect(renders.OpenAiCompatServers).toBeGreaterThan(mounted.OpenAiCompatServers!);
+  });
+
   it("keeps the whole-state hook out of the files that were narrowed", () => {
     const narrowed = ["BrowserProfilesManager.tsx", "ClaudeCodeSwitches.tsx", "CommandAllowlistDialog.tsx", "ConversationTurnLimit.tsx", "RoutineCalendarPage.tsx",
-      "UsageSection.tsx", "data/DataPanel.tsx", "data/InlineDataChart.tsx"];
+      "bot-settings/ModelSection.tsx", "settings/ProviderPage.tsx", "settings/ProvidersSettings.tsx",
+      "UsageSection.tsx", "settings/OpenAiCompatServers.tsx", "data/DataPanel.tsx", "data/InlineDataChart.tsx"];
     for (const file of narrowed) {
       const source = readFileSync(join(process.cwd(), "src/components", file), "utf8");
       expect(/\buseStore\(\)/.test(source), file).toBe(false);

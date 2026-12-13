@@ -8,7 +8,8 @@ import { cn } from "@/lib/cn";
 import type { RoutineRun, RoutineRunOn } from "@/lib/routines";
 import { purgeStoredWebhookCredentials, webhookCredentialStore } from "@/lib/webhook-credentials";
 import { WEBHOOK_DEFAULT_MAX_PENDING_RUNS, WEBHOOK_MAX_PENDING_RUNS_LIMIT, webhookActivationDefaults, webhookMaxPendingRunsInput, webhookPayloadFilterInput, webhookPayloadFilterText, type WebhookAttempt, type WebhookCredential, type WebhookTrigger, type WebhookTriggerInput } from "@/lib/webhooks";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { copyText } from "@/lib/copy-text";
 import { t, activeLocale } from "@/lib/i18n";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
@@ -71,7 +72,8 @@ export function maskedToken(webhook: Pick<WebhookTrigger, "tokenLast4">): string
 }
 
 export function WebhookEditor({ webhook, bots, onClose, onCredential }: { webhook?: WebhookTrigger; bots: Bot[]; onClose: () => void; onCredential: (credential: WebhookCredential, webhookId: string) => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "instances");
+  const dispatch = useStoreDispatch();
   const [botId, setBotId] = useState(webhook?.botId ?? bots[0]?.id ?? "");
   const [name, setName] = useState(webhook?.name ?? "");
   const [prompt, setPrompt] = useState(webhook?.prompt ?? "");
@@ -244,7 +246,7 @@ export function webhookActivity(webhook: WebhookTrigger, webhookAttempts: Webhoo
  * whole curl command. */
 export function useWebhookActions() {
   const confirm = useConfirm();
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [credentials, setCredentials] = useState<Record<string, WebhookCredential>>({});
   useEffect(() => purgeStoredWebhookCredentials(webhookCredentialStore()), []);
   const [working, setWorking] = useState<string | null>(null);

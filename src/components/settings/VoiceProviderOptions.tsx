@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { DescribedRow, FoldRow, PILL, PillSelect, SettingsGroup } from "../SettingsPrimitives";
@@ -14,7 +15,8 @@ const SAVE_CLASS = cn(PILL, "shrink-0 disabled:cursor-not-allowed");
 
 /** Non-secret options of voice providers, independent of the person's choice. */
 export function VoiceProviderOptions({ installation = false, children }: { installation?: boolean; children?: React.ReactNode }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const tts = state.config?.tts;
   const [serverUrl, setServerUrl] = useState("");
   const [model, setModel] = useState("");

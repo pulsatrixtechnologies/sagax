@@ -1784,6 +1784,18 @@ function handle(msg: any) {
         })();
         return;
       }
+      if (mode === "heartbeat-only" || mode === "slow-output") {
+        let ticks = 0;
+        const timer = setInterval(() => {
+          if (mode === "heartbeat-only") out({ jsonrpc: "2.0", method: "ping" });
+          else out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "Fern " } } } });
+          if (++ticks === 12) {
+            clearInterval(timer);
+            complete();
+          }
+        }, 50);
+        return;
+      }
       if (mode === "quiet-then-answer") {
         const lines: string[] = process.env.FAKE_ACP_QWEN_LOG ? JSON.parse(process.env.FAKE_ACP_QWEN_LOG) : [];
         let logTimer: ReturnType<typeof setInterval> | null = null;

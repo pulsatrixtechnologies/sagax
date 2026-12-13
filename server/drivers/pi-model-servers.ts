@@ -7,6 +7,7 @@
 // models.json (PI_CODING_AGENT_DIR) whose `apiKey` is `$SAGAX_PI_KEY_<ID>`,
 // pi's own environment interpolation, and the value rides only the
 // environment of that turn's pi process.
+import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { isModelServerProvider } from "../../shared/model-server-option.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -90,6 +91,15 @@ function isPiLevel(value: unknown): value is PiThinkingLevel {
   return typeof value === "string" && (PI_THINKING_LEVELS as readonly string[]).includes(value);
 }
 
+/** Translate the advertised wire values into pi's existing level map. */
+export function piEffortSettings(facts: ModelEffortFacts): Pick<ModelServerModel, "thinkingLevelMap" | "defaultThinkingLevel"> {
+  if (!facts.effortLevels?.length) return {};
+  const level = (value: EffortLevel) => value === "none" ? "off" : value;
+  const thinkingLevelMap = Object.fromEntries(facts.effortLevels.map(value => [level(value), value]));
+  const preferred = facts.defaultEffort && level(facts.defaultEffort);
+  return { thinkingLevelMap, ...(isPiLevel(preferred) ? { defaultThinkingLevel: preferred } : {}) };
+}
+
 function parseModel(raw: unknown): ModelServerModel | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const row = raw as Record<string, unknown>;
@@ -113,6 +123,7 @@ function parseModel(raw: unknown): ModelServerModel | null {
     }
     if (Object.keys(map).length) model.thinkingLevelMap = map;
   }
+  if (!model.thinkingLevelMap) Object.assign(model, piEffortSettings(localModelEffort(row)));
   if (isPiLevel(row.defaultThinkingLevel)) model.defaultThinkingLevel = row.defaultThinkingLevel;
   return model;
 }

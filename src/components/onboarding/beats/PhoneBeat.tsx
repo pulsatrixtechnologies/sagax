@@ -4,11 +4,11 @@
 import { useEffect } from "react";
 import { PhoneSetupFlow } from "@/components/PhoneSetupFlow";
 import { track } from "@/lib/analytics";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { BeatProps } from "./shared";
 
 export function PhoneBeat({ onNext, onSkip, setMascot, bump }: BeatProps) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   useEffect(() => {
     setMascot("sending");
     // eslint-disable-next-line react-hooks/exhaustive-deps

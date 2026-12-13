@@ -35,6 +35,17 @@ function setup(principal: string | null = "alex") {
 }
 
 describe("a person's own Experimental settings (#1098)", () => {
+  it("keeps the title model and an explicit reset across unrelated personal saves", () => {
+    const { store } = setup();
+    const choice = { instanceId: "demo", model: "mini" };
+    store.setSummaryModel("scout", choice);
+    store.setModeModels("scout", {});
+    expect(store.get("scout").summaryModel).toEqual(choice);
+    expect(store.get("lead").summaryModel).toBeUndefined();
+    store.setSummaryModel("scout", null);
+    expect(store.get("scout").summaryModel).toBeNull();
+  });
+
   it("sets the person's own switches and browser profiles, with no installation right", async () => {
     const { call, saved } = setup();
     expect((await call("PATCH", { features: { skillAuthoring: true, dataWindow: false } })).body.features).toEqual({ skillAuthoring: true, dataWindow: false });

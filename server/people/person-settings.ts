@@ -24,7 +24,8 @@ import { cleanDisabledModels, cleanFavoriteModels } from "../../shared/offered-m
 import { cleanHarnessDefaults } from "../../shared/harness-matrix.ts";
 import { cleanContextDefaults } from "../../shared/context-size.ts";
 import { cleanAccountSwitchDefaults, type AccountSwitchSetting } from "../../shared/account-switch.ts";
-import { cleanModeModels, modeModelsEmpty, type ModeModels } from "../../shared/mode-models.ts";
+import { savedToolTests, type ToolTestResult } from "../../shared/model-tool-test.ts";
+import { cleanModeModels, modeModelsEmpty, readSummaryModel, type SummaryChoice, type ModeModels } from "../../shared/mode-models.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
@@ -40,6 +41,8 @@ export interface PersonSettings {
    * bots, Auto and voice, as `<engine>/<model>` (shared/offered-models.ts).
    * Absent when none. */
   disabledModels?: string[];
+  /** The last manual check per provider and model. Never a switch. */
+  toolTests?: Record<string, ToolTestResult>;
   /** #2050: the models this person starred in the model selector, as
    * `<engine>/<model>`, in star order. Absent when none. */
   favoriteModels?: string[];
@@ -56,6 +59,7 @@ export interface PersonSettings {
   accountSwitchByProvider?: Record<string, AccountSwitchSetting>;
   /** M-20261125-074: the person's own modes (shared/mode-models.ts). */
   modeModels?: ModeModels;
+  summaryModel?: SummaryChoice | null;
   /** #1940: days before a pending approval in this person's inbox expires
    * (0 = never). Absent follows the organization setting, then the env /
    * default (7). */
@@ -140,10 +144,12 @@ function parse(value: unknown): PersonSettings {
     features,
     browserProfiles,
     ...(disabledModels.length ? { disabledModels } : {}),
+    ...(raw.toolTests ? { toolTests: savedToolTests(raw.toolTests) } : {}),
     ...(favoriteModels.length ? { favoriteModels } : {}),
     ...(Object.keys(harnessByProvider).length ? { harnessByProvider } : {}),
     ...(Object.keys(contextByProvider).length ? { contextByProvider } : {}),
     ...(Object.keys(accountSwitchByProvider).length ? { accountSwitchByProvider } : {}),
+    ...(raw.summaryModel !== undefined ? { summaryModel: readSummaryModel(raw.summaryModel) } : {}),
     ...(modeModelsEmpty(modeModels) ? {} : { modeModels }),
     ...(pendingApprovalExpireDays !== undefined ? { pendingApprovalExpireDays } : {}),
     ...(ignoredApprovals.length ? { ignoredApprovals } : {}),
@@ -232,6 +238,11 @@ export class PersonSettingsStore {
     return this.save(principalId, { ...rest, ...(next.length ? { disabledModels: next } : {}) });
   }
 
+  setToolTest(principalId: string, key: string, result: ToolTestResult): PersonSettings {
+    const current = this.get(principalId);
+    return this.save(principalId, { ...current, toolTests: { ...current.toolTests, [key]: result } });
+  }
+
   /** #2050: the person's starred models, the whole list. */
   setFavoriteModels(principalId: string, list: unknown): PersonSettings {
     if (!Array.isArray(list)) throw new PersonSettingsError("favoriteModels must be a list.");
@@ -266,6 +277,10 @@ export class PersonSettingsStore {
     const { accountSwitchByProvider: _, ...rest } = current;
     const next = cleanAccountSwitchDefaults(map);
     return this.save(principalId, { ...rest, ...(Object.keys(next).length ? { accountSwitchByProvider: next } : {}) });
+  }
+
+  setSummaryModel(principalId: string, summaryModel: SummaryChoice | null): PersonSettings {
+    return this.save(principalId, { ...this.get(principalId), summaryModel });
   }
 
   /** M-20261125-074: the person's own modes, the whole setting (empty: the defaults). */

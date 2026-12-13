@@ -31,6 +31,7 @@ const fixture = vi.hoisted(() => ({
   mine: null as null | MyEngine[],
   config: {} as Record<string, unknown>,
   instances: [] as InstanceInfo[],
+  bots: [] as import("@/state/store").Bot[],
   dispatch: vi.fn(),
   local: { expose: false, share: false, connected: false, endpoints: [], published: [], probes: [] } as Record<string, unknown>,
   piServers: [] as unknown[],
@@ -66,6 +67,7 @@ const servedCatalog = () => {
 const answers = (path: string, init?: RequestInit): unknown => {
   const own = fixture.answer?.(path, init);
   if (own !== undefined) return own;
+  if (path === "/api/me/models/tool-tests") return {};
   if (path === "/api/me/models") {
     const body = JSON.parse(String(init?.body ?? "{}")) as { disabledModels?: string[]; harnessByProvider?: Record<string, string>; contextByProvider?: Record<string, number> };
     if (body.harnessByProvider) fixture.harnessByProvider = { ...fixture.harnessByProvider, ...body.harnessByProvider };
@@ -105,7 +107,7 @@ const answers = (path: string, init?: RequestInit): unknown => {
 
 vi.mock("@/state/store", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/state/store")>();
-  const state = () => ({ instances: fixture.instances, bots: [], groups: [], config: fixture.config });
+  const state = () => ({ instances: fixture.instances, bots: fixture.bots, selectedId: fixture.bots[0]?.id, groups: [], config: fixture.config });
   return {
     ...actual,
     api: vi.fn(async (path: string, init?: RequestInit) => answers(path, init)),
@@ -202,6 +204,7 @@ beforeEach(() => {
   fixture.computer = null;
   fixture.orgMeansForMembers = false;
   fixture.plans = { providers: [] };
+  fixture.bots = [];
   fixture.planReads = 0;
   // #6870: the app's shared plan report starts unread in each test, as at launch
   reports = createPlanReports();
@@ -679,6 +682,55 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.querySelector("[data-engine-advanced], [data-provider-copy-id]")).not.toBeNull();
   });
 
+  it("reuses the Models card on computer and personal server pages and restores a dated success", async () => {
+    fixture.piServers = [{ id: "demo", name: "Demo", models: [{ id: "small" }], provider: "px-own-demo", configured: false }];
+    fixture.instances = [instance("pi", "piAgent", "Demo runner", { models: { default: "small", options: [
+      { id: "px-own-demo/small", label: "Small", custom: true, server: "Demo" },
+      { id: "desk::local", label: "Local", local: true },
+    ] } })];
+    fixture.answer = path => path === "/api/me/models/tool-tests" ? {
+      [JSON.stringify(["computer", "desk::local"])]: { outcome: "passed", at: Date.UTC(2025, 5, 10), word: "example" },
+    } : undefined;
+    await page("computer");
+    const local = host.querySelector('[data-provider-models="computer"]')!;
+    await click(local.querySelector("button[aria-expanded]"));
+    expect(local.textContent).toContain("Tools verified");
+    expect(local.textContent).toContain("2025");
+    expect(local.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    await page("pi-server:demo");
+    const server = host.querySelector('[data-provider-models="pi-server:demo"]')!;
+    await click(server.querySelector("button[aria-expanded]"));
+    expect(server.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    expect(server.textContent).not.toContain("Tools verified");
+    expect(apiCalls("POST")).toHaveLength(0);
+  });
+
+  it("runs only on click, leaves the switch on and shows the saved warning in the provider list", async () => {
+    fixture.instances = [instance("mistral", "mistral", "Mistral")];
+    const results: Record<string, unknown> = {};
+    fixture.answer = (path, init) => {
+      if (path !== "/api/me/models/tool-tests") return undefined;
+      if (init?.method === "POST") {
+        const { provider, model } = JSON.parse(String(init.body));
+        results[JSON.stringify([provider, model])] = { at: Date.now(), outcome: "unused", word: "sample" };
+      }
+      return { ...results };
+    };
+    await page("mistral");
+    const models = host.querySelector<HTMLElement>('[data-provider-models="mistral"]')!;
+    await click(models.querySelector("button[aria-expanded]"));
+    expect(models.querySelectorAll("[data-tool-test]")).toHaveLength(2);
+    expect(apiCalls("POST")).toHaveLength(0);
+    await click(models.querySelector("[data-tool-test]"));
+    expect(apiCalls("POST")).toHaveLength(1);
+    expect(models.textContent).toContain("sample");
+    expect(models.textContent).toContain("Retry");
+    expect(models.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(apiCalls("PUT")).toHaveLength(0);
+    await render();
+    expect(host.querySelector('[data-provider-summary="mistral"]')?.textContent).toContain("Tool test failed");
+  });
+
   it("unfolds the models in place, one switch each, on the same state Active models reads (#4376)", async () => {
     fixture.instances = [instance("mistral", "mistral", "Mistral")];
     fixture.config = { viewer: { operator: true, role: "admin" }, myDisabledModels: [] };
@@ -895,6 +947,27 @@ describe("A provider's accounts (#4376: named, renamed in place, the key never o
     expect([...ada.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut", "remove"]);
     expect(ada.querySelector('[data-provider-action="signOut"]')!.getAttribute("aria-label")).toBe("Sign out · Account 1");
     expect(host.querySelector('[data-provider-line="account:chatgpt"] [data-provider-action="signIn"]')).not.toBeNull();
+  });
+
+  it("shows the original active account after a refused change restores the server snapshot", async () => {
+    const { initialState, reducer } = await import("@/state/store");
+    const saved = { id: "iris", threadId: "garden", name: "Iris", color: "green" as const,
+      notifications: true, unread: false, title: "", description: "", messages: [],
+      modelSelection: { instanceId: "codex", model: "fern" } };
+    fixture.instances = [
+      instance("codex", "codex", "Codex", signedIn("iris@example.com")),
+      instance("codex-2", "codex", "OpenAI", signedIn("fern@example.com")),
+    ];
+    reports.publish({ providers: [{ id: "fern", name: "Fern", ok: true, error: null, instanceId: "codex",
+      weekly: { available: true, usedPercent: 28, remainingPercent: 72, resetsAt: null } }] });
+    const pending = reducer({ ...initialState, bots: [saved] }, { type: "setModel", botId: saved.id,
+      threadId: saved.threadId, updateBotDefault: true, selection: { instanceId: "codex-2", model: "fern" } });
+    expect(pending.bots[0]?.modelSelection.instanceId).toBe("codex-2");
+    fixture.bots = reducer(pending, { type: "botPatched", bot: saved }).bots;
+    await page("openai");
+    const balance = (id: string) => host.querySelector(`[data-provider-line="account:${id}"] [data-account-balance]`)?.textContent;
+    expect(balance("codex")).toBe("Active · 72% left");
+    expect(balance("codex-2")).toBe("Balance unknown");
   });
 
   it("says each connected account's own plan on its own line when the report carries them; an unknown plan keeps the plain status (#6870, #6870 review)", async () => {

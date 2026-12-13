@@ -19,7 +19,8 @@ import { t } from "@/lib/i18n";
 import { CIRCLE_ICON } from "@/lib/circle-button";
 import { activePlace, type ScreenPlace } from "@/lib/screen-places";
 import { setScreenPanelOpen, takeScreenPanelPlace, SCREEN_PANEL_DEFAULT_WIDTH, SCREEN_PANEL_MAX_WIDTH, SCREEN_PANEL_MIN_WIDTH, SCREEN_PANEL_WIDTH_KEY } from "@/lib/screen-panel";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { BrowserPanel, type BrowserDescriber } from "./BrowserPanel";
 import { ScreenMarksBar, ScreenMarksOverlay, useScreenMarks } from "./ScreenMarks";
 import { placeControllable, RemotePane, useScreenPlaces, VmPane } from "./ScreenPlaces";
@@ -60,7 +61,7 @@ export function ScreenPanel({ bot, artifact }: { bot: Bot; artifact?: ScreenPane
   const [control, setControl] = useState(false);
   const title = artifact ? artifact.title : t(PLACE_TITLE[place], { name: bot.name });
   const PlaceIcon = PLACE_ICON[place];
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [marking, setMarking] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const describer = useRef<BrowserDescriber | null>(null);

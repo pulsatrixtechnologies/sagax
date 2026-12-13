@@ -237,7 +237,25 @@ export const SELF_CHANGE_OUTCOME = " Your own routines, skills, profile or model
 export const EXTERNAL_STATUS_GUIDANCE = "Use check_delegation or wait_delegation with this task id to retrieve the result; polling is allowed without ending this external runtime.";
 /** How many entries a memory_update reply names when its write moved some
  * to the archive; the rest are counted. */
-export const MOVED_ENTRIES_SHOWN = 5;
+const MOVED_ENTRIES_SHOWN = 5;
+
+function firstFew(lines: string[]): string {
+  const shown = lines.slice(0, MOVED_ENTRIES_SHOWN).map(line => line.split("\n")[0]);
+  return shown.join("\n") + (lines.length > shown.length ? "\n…and " + (lines.length - shown.length) + " more" : "");
+}
+
+export function memoryMovedText(result: Json): string {
+  const lines = (value: unknown) => Array.isArray(value) ? value.filter((line): line is string => typeof line === "string") : [];
+  const moved = lines(result.moved);
+  if (!moved.length) return "";
+  const count = moved.length === 1 ? "1 older entry" : moved.length + " older entries";
+  const note = "\nTo stay within what loads each session, moved " + count + " to memory/archive.md (session_search finds them):\n" + firstFew(moved);
+  const undated = lines(result.undated);
+  if (!undated.length) return note;
+  const subject = undated.length === 1 ? "1 line has" : undated.length + " lines have";
+  return note + "\n" + subject + " no date. Undated lines stay in place, so even recent dated entries can move first.\n"
+    + firstFew(undated) + "\nTo date a note, remove it and append it again. Remove obsolete notes.";
+}
 
 export const SHORT_WEEKDAYS = {
   mon: "monday",

@@ -1,6 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowLeft, ArrowRightLeft, ArrowUp, ChevronDown, ChevronUp, MessageCircle, Monitor, UserRound, Users } from "lucide-react";
 import { openBot, useStore, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { cn } from "@/lib/cn";
@@ -37,7 +38,7 @@ function ProfileBotMenu({ bot, up, down, destinations, onMove }: {
   destinations: Array<{ key: string; name: string }>;
   onMove: (destination: string) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   return <RowMenu kind="team-map-bot" menu={{
     name: bot.name,

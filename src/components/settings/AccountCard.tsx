@@ -32,7 +32,8 @@ import { serverModeBridge } from "@/lib/launch";
 import { clearAnimatedAvatar } from "@/lib/achievements";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { managedProfile } from "@/lib/profile-management";
-import { useStore, type ConfigStatus } from "@/state/store";
+import { type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { InitialsAvatar } from "../Avatar";
 import { useDesktopWorkspace } from "../DesktopWorkspaceSwitcher";
 import type { ServerModeState } from "../ServerModeSettings";
@@ -63,7 +64,7 @@ export function accountServerDetails(input: { origin?: string | null; managed?: 
 }
 
 export function AccountCard({ lockedServer }: { lockedServer: LockedServer | null }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const viewer = state.config?.viewer;
   const managed = managedProfile(viewer);
   const photo = ownPhotoControl(viewer);
@@ -275,7 +276,8 @@ function profilePhoto(file: File): Promise<string> {
 /** The operator of a personal server: name, email and photo are this
  * server's own, saved as they are typed (PUT /api/config). */
 function OperatorIdentity({ action, details, serverHost }: { action: React.ReactNode; details: string; serverHost?: string }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const fileRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(state.config?.profile?.name ?? "");
   const [email, setEmail] = useState(state.config?.profile?.email ?? "");

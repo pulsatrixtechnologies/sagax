@@ -4,11 +4,13 @@
 // binary (`<cli> --version`, same PATH a real turn uses); a failed probe
 // asks before registering: the classic miss is a path the terminal sees
 // but this GUI app can't.
+import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 
-import { api, useStore, type ConfigStatus, type InstanceInfo } from "@/state/store";
+import { api, type ConfigStatus, type InstanceInfo } from "@/state/store";
+import { useStoreCommands, useStoreFields } from "@/state/store-selector";
 import { EngineCard, engineReady } from "./EngineLibrary";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
@@ -44,6 +46,7 @@ interface ProbeResult {
   ok: boolean;
   version?: string;
   message?: string;
+  messageCode?: import("../../shared/engine-cli-reason").EngineCliReason;
 }
 
 function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
@@ -166,7 +169,7 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
       {probe && !probe.ok && probe.message && (
         <div role="alert" className="flex gap-1.5 text-[12px] leading-4 text-warning">
           <TriangleAlert size={13} className="mt-0.5 shrink-0" />
-          <span>{t("engines.testFailed", { message: probe.message })}</span>
+          <span>{t("engines.testFailed", { message: localizedEngineCliReason(probe.message, probe.messageCode) })}</span>
         </div>
       )}
       {probe?.ok && probe.version && (
@@ -254,7 +257,7 @@ export function EngineRow({ instance, mine, member = false, issuer = "", bare = 
 }) {
   const access = part !== "details";
   const details = part !== "access";
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const [open, setOpen] = useState(false);
   const cliMotion = useMenuMotion(open);
   const [switching, setSwitching] = useState(false);
@@ -478,7 +481,7 @@ export function keysShown(input: { member: boolean; remote: boolean; organizatio
  * everyone, admins included: the organization's keys, who pays and its
  * lists are set in Perspicax and read here as they stand. */
 export function useModelsVoiceAccess() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const org = usePerspicaxOrg();
   const organization = org !== null || viewerIsOrgMember(state.config);
   const member = org !== null || (viewerIsOrgMember(state.config) && !viewerCan(state.config, "engines.manage"));
@@ -497,7 +500,7 @@ export function useModelsVoiceAccess() {
  * image generation live in Providers. */
 
 export function EnginesSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const { installation } = useModelsVoiceAccess();
   const noDashes = useVoiceDashes(activeLocale());
 
@@ -540,7 +543,7 @@ export function EnginesSettings() {
  * What Auto would choose now, Keep prompt cache warm. Defaults for new bots
  * is a row of Providers > Models (#4457). */
 export function ModelsDeveloperCards() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const { installation } = useModelsVoiceAccess();
   const keepWarm = state.config?.cacheKeepWarm;
   return (
@@ -583,7 +586,7 @@ export function VoiceSettingsPage() {
  * Not a switch here: the state word on the row's grey line, as the
  * neighbouring rows show theirs. */
 function OrgLiveCallsRow() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const live = state.config?.live;
   const on = Boolean(live?.enabled && live.configured);
   return (

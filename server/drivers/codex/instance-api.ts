@@ -87,7 +87,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
   const probe = await new Promise<ReturnType<typeof versionOf>>((resolve) => {
     execCli(config.cli, ["--version"], { timeout: 8000, env }, (err, stdout) => resolve(versionOf(err, stdout)));
   });
-  if (!("version" in probe)) return { state: "unavailable", reason: probe.reason, ...(plan ? { chatgptPlan: true } : {}) };
+  if (!("version" in probe)) return { state: "unavailable", ...probe, ...(plan ? { chatgptPlan: true } : {}) };
   const { version } = probe;
   bag.planTokens?.renewal.noteVersion(version);
   if (planAuth) return { state: "available", version, chatgptPlan: true, billing: "subscription", ...await planAuth.snapshot(), update: await codexReleaseUpdate(version, config.cli),

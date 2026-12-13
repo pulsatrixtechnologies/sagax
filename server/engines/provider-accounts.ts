@@ -32,6 +32,7 @@ const serverSchema = z.object({
     const url = new URL(value);
     return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password && !url.hash;
   }),
+  local: z.boolean().optional(),
   protocol: z.enum(["openai", "anthropic"]),
   // Control bytes cannot be part of a model identifier sent in a request.
   // eslint-disable-next-line no-control-regex

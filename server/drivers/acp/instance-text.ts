@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { runAcpOneShot } from "./background-text.ts";
 import { versionFromProbe } from "./helpers.ts";
+import { probeAcpVersion } from "./version-probe.ts";
 import { acpAuthenticationReady, applyAcpAccess } from "./apply-access.ts";
 import { newId } from "../../contracts.ts";
 import type {
@@ -35,31 +36,16 @@ export function createInstanceText(deps: InstanceTextDeps) {
     const snapshot = async (): Promise<ProviderSnapshot> => {
       const env = childEnv();
       if (support.snapshot) return support.snapshot(env, config, instanceId);
-      const probe = await new Promise<{ version?: string; reason?: string }>((resolve) => {
-        execCli(config.versionCommand ?? config.cli, config.versionCommand ? [] : ["--version"], { timeout: 8000, env }, (err, stdout, stderr) => {
-          if (config.versionCommand) {
-            const version = !err && versionFromProbe(stdout, stderr);
-            resolve(version ? { version } : { reason: "Check config.versionCommand. The command failed or returned no version." });
-            return;
-          }
-          if (err) {
-            const failure = err as NodeJS.ErrnoException & { killed?: boolean };
-            const reason = failure.code === "ENOENT"
-              ? `\`${config.cli}\` isn't installed, or isn't on this app's PATH. Install it for the user running Sagax or use Set CLI, then check again.`
-              : failure.code === "EACCES" || failure.code === "EPERM"
-                ? `\`${config.cli}\` isn't executable. Check its file permissions, then check again.`
-                : failure.killed && failure.code == null
-                  ? `\`${config.cli}\` version check timed out after 8 seconds. Check it in a terminal on the server, then try again.`
-                  : `\`${config.cli}\` version check failed. Run it with --version on the server to diagnose the installation, then check again.`;
-            // Do not echo arbitrary CLI output or its environment into Settings.
-            resolve({ reason });
-            return;
-          }
-          const version = versionFromProbe(stdout, stderr);
-          resolve(version ? { version } : { reason: `\`${config.cli}\` returned no version. Check the configured executable with --version, then try again.` });
-        });
-      });
-      if (!probe.version) return { state: "unavailable", reason: probe.reason };
+      const { versionCommand } = config;
+      const probe = versionCommand
+        ? await new Promise<{ version: string } | { reason: string }>((resolve) => {
+            execCli(versionCommand, [], { timeout: 8000, env }, (err, stdout, stderr) => {
+              const version = !err && versionFromProbe(stdout, stderr);
+              resolve(version ? { version } : { reason: "Check config.versionCommand. The command failed or returned no version." });
+            });
+          })
+        : await probeAcpVersion(config.cli, env);
+      if (!("version" in probe)) return { state: "unavailable", ...probe };
       return { state: "available", version: probe.version, authenticated: await support.isAuthenticated(env, config, instanceId) };
     };
 

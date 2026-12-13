@@ -23,7 +23,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { noteOrgAlwaysAllowOff } from "@/lib/org-approval-policy";
-import { api, ApiError, useStore, type Bot } from "@/state/store";
+import { api, ApiError, type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { compileRule, impliedRiskScope, RISK_CLASSES, TURN_STARTS, type CompiledRule, type CustomRule, type CustomRuleBehavior, type RiskClass, type RuleProduct, type TurnStart } from "../../../shared/custom-rules";
 import { OrgRuleBadge, RISK_LABEL, RuleTextDiff, riskList } from "../CustomRuleNotice";
 import { PaneEmpty, PaneSection } from "./PaneSection";
@@ -299,7 +300,7 @@ export function CustomRuleForm({ botName, initial, risks, saveLabel, onCancel, o
 
 export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Partial<Pick<Bot, "approvalMode" | "ownerUserId">> }) {
   const plain = useSettingsSurface() === "plain";
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const [rules, setRules] = useState<CustomRuleRow[] | null>(null);
   const [alwaysAllow, setAlwaysAllow] = useState(true);
   const [products, setProducts] = useState<RuleProduct[]>([]);

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@/lib/i18n";
 import { api, type Group } from "@/state/store";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { viewerActorId } from "@/lib/viewer";
 import { viewerOwnsGroup } from "@/lib/group-owner";
 import { channelRosterActions } from "../ChannelMembers";
@@ -33,7 +33,8 @@ async function loadRemoteActor(): Promise<{ id: string; role: "owner" | "admin" 
 }
 
 export function useGroupRoomModel(group: Group) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "connected", "disconnectedAt", "error", "everConnected", "notice", "panelOwner", "personPanelId", "routines", "settingsOpen");
+  const dispatch = useStoreDispatch();
   const remoteClient = useRemoteClient();
   const [remoteActor, setRemoteActor] = useState<{ id: string; role: "owner" | "admin" | "member" | null }>({ id: "", role: null });
   useEffect(() => {

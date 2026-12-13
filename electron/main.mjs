@@ -1081,6 +1081,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
+import { createQuickBar } from "./quick-bar.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
 import { installFetchGuard, installSessionBlock } from "./upstream-hosts.mjs";
@@ -1821,6 +1822,7 @@ function adoptKeptChild(proc, port, listening) {
     isShuttingDown: () => desktopShutdownStarted,
     adopt: serverSupervisor.adoptPending,
     log: slog,
+    onChildReadable: () => localComputerGrant.attach(proc),
   }).catch((error) => {
     slog(`late server probe failed: ${error.message}`);
     return "failed";
@@ -1947,18 +1949,17 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   // Main's own time-boxed calls to the server (refreshSharedComputersAllowed)
   // wait for this, not for the open port.
   localServerAnswering = probe.then(() => undefined, () => undefined);
-  // The window signs in locally only once the child holds this app's mutation
-  // capability, so the boot confirms it before calling itself good
-  // (electron/server-boot-probe.mjs, authorizeDesktopServerBoot): the capability
-  // is re-sent the moment the child can read a message, and a refusal either
-  // fails the boot, where the health answer proved the child listens, or is
-  // logged, where the early listener opened the window while the server loads.
+  // Mutation capability and this computer's grant are re-sent once the child
+  // can read (electron/server-boot-probe.mjs): the spawn post races its
+  // listener. A refusal fails a health-ready boot, and is only logged when
+  // the early listener already opened the window.
   const answered = await Promise.race([portOpened, probe]);
   const identity = await authorizeDesktopServerBoot({
     proc, port, probe, identity: answered, log: (line) => slog(line),
     capability: { token: desktopMutationToken, companionToken: companionMutationToken },
     isCurrent: () => serverSupervisor.isCurrent(proc) && !serverSupervisor.isClaimed(proc),
     shuttingDown: () => desktopShutdownStarted,
+    onChildReadable: () => localComputerGrant.attach(proc),
   });
   if (serverSupervisor.isClaimed(proc)) return { proc: null, abort: true };
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
@@ -2857,6 +2858,7 @@ let artifactWindowsMenu = { entries: () => [], show: () => false };
 function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
+      quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -4534,7 +4536,7 @@ const usageTray = createUsageTray({
   nativeImage,
   platform: process.platform,
   appName: DISPLAY_NAME,
-  onClick: () => openUsageDetail(),
+  onClick: tray => quickBar.click(tray),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4549,6 +4551,7 @@ function applyUsageTray() {
     on = true;
   }
   usageTray.setEnabled(on);
+  if (process.platform === "darwin") refreshApplicationMenu();
 }
 /** The icon's click: the window comes forward on the pill's accounts detail
  * (M-20261126-104), never Settings > Usage. */
@@ -4560,9 +4563,7 @@ function openUsageDetail() {
     opened?.once("did-finish-load", () => mainPage()?.send("app:open-usage-detail"));
     return;
   }
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  focusShell();
   mainPage()?.send("app:open-usage-detail");
 }
 ipcMain.on("usage-tray:update", (event, values) => {
@@ -4805,21 +4806,18 @@ const mascotHotkey = createMascotHotkey({
   },
   log: (line) => slog(line),
 });
-// The Cmd+Shift+N bot shortcuts (electron/bot-roster.mjs,
-// createBotHotkeys in mascot-hotkey.mjs). The main page is the brain: it sends
-// the roster; a shortcut brings the window up and tells it which
-// bot to open.
+// The main page supplies the roster and opens the bot selected by shortcut.
 let botRoster = [];
-function openBotFromShell(botId) {
-  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  mainPage()?.send("desktop:open-bot", { botId: String(botId) });
+function focusShell() {
+  if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
-// Settings > Appearance > Desktop: the bots' global shortcuts on or off, and
-// which chord (kept with the other shell choices, desktop-shell-preferences.mjs).
+const quickBar = createQuickBar({
+  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
+  page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,
+  url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs"),
+  usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
+});
 function botHotkeyConfig() {
   try {
     const kept = readShellPreferences(app.getPath("userData"));
@@ -4832,7 +4830,8 @@ function applyBotHotkeyConfig() {
   const config = botHotkeyConfig();
   botHotkeys.dispose();
   if (process.platform === "darwin") botHotkeys.sync(botRoster.length, config.enabled);
-  applyCaptureHotkey();
+  quickBar.syncKey(config.enabled);
+  applyCaptureHotkey(config);
 }
 // The bots' chord with 0: one picture of the screen under the pointer, put
 // in the open bot's composer by the page, never sent by itself
@@ -4843,8 +4842,7 @@ const captureHotkey = createCaptureHotkey({
   onPress: () => captureScreenToBot(),
   log: (line) => slog(line),
 });
-function applyCaptureHotkey() {
-  const config = botHotkeyConfig();
+function applyCaptureHotkey(config = botHotkeyConfig()) {
   captureHotkey.sync(captureAccelerator(process.platform, config.modifier), config.enabled);
 }
 const captureScreenToBot = createScreenCaptureToBot({
@@ -4861,12 +4859,15 @@ const botHotkeys = createBotHotkeys({
   slotFor: (slot) => slotAccelerator(slot, process.platform, botHotkeyConfig().modifier),
   onSlot: (slot) => {
     const bot = botRoster[slot - 1];
-    if (bot) openBotFromShell(bot.id);
+    if (!bot) return;
+    focusShell();
+    mainPage()?.send("desktop:open-bot", { botId: bot.id });
   },
   log: (line) => slog(line),
 });
 function clearBotRoster() {
   botRoster = [];
+  quickBar.sync(null);
   botHotkeys.sync(0);
 }
 /** This app's own UI on any account's page, on screen or hidden: Personal's
@@ -4880,23 +4881,25 @@ function fromOwnUiPage(event) {
 }
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
-function applyBotRoster(value) {
+function applyBotRoster(value, quick) {
   botRoster = normalizeRoster(value);
-  // the shortcuts exist on macOS only
-  if (process.platform === "darwin") botHotkeys.sync(botRoster.length, botHotkeyConfig().enabled);
+  if (process.platform !== "darwin") return;
+  const { enabled } = botHotkeyConfig();
+  quickBar.sync(quick, enabled);
+  botHotkeys.sync(botRoster.length, enabled);
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;
-  if (kept) applyBotRoster(kept.value);
+  if (kept) applyBotRoster(kept.value, kept.quick);
   else applyBotRoster([]);
 }
-ipcMain.on("desktop:bot-roster", (event, value) => {
+ipcMain.on("desktop:bot-roster", (event, value, quick) => {
   if (!isDesktopUiSender(event) && !fromOwnUiPage(event)) return;
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value });
+  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick });
   if (event.sender !== mainPage()) return;
-  applyBotRoster(value);
+  applyBotRoster(value, quick);
 });
 
 ipcMain.handle("floating-bots:hotkey", (event, config) => {
@@ -6207,5 +6210,5 @@ function releaseDesktopDataDirLease() {
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
 // the global key goes with the app, whatever path the quit took
-app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); usageTray.dispose(); });
+app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

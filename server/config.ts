@@ -617,6 +617,7 @@ const appConfigSchema = z.object({
   })).optional(),
   /** A solo server's person: learned routing among their accounts. Off until set. */
   learnedRouting: z.boolean().optional(),
+  summaryModel: z.object({ instanceId: z.string().trim().min(1).max(200), model: z.string().trim().min(1).max(200) }).nullable().optional(),
   /** M-20261125-074: on a solo server, its person's own modes: the model
    * (and reasoning) of Fast and Expert, Heavy's experts (shared/mode-models.ts). */
   modeModels: z.object({
@@ -902,6 +903,7 @@ export interface AppConfig extends HelperConfig {
   accountSwitchByProvider?: Record<string, { strategy: "high-water" | "most-free" | "fill-up"; threshold: number }>;
   /** A solo server's person: learned routing among their accounts. Off until set. */
   learnedRouting?: boolean;
+  summaryModel?: import("../shared/mode-models.ts").SummaryChoice | null;
   /** M-20261125-074: a solo server's person's own modes (shared/mode-models.ts). */
   modeModels?: import("../shared/mode-models.ts").ModeModels;
   /** Persisted under the historical config key "box" (ascii.dev renamed Box to Boat). */
@@ -1950,6 +1952,7 @@ export function saveConfig(
   if (checkedPatch.contextByProvider !== undefined) disk.contextByProvider = checkedPatch.contextByProvider;
   if (checkedPatch.accountSwitchByProvider !== undefined) disk.accountSwitchByProvider = checkedPatch.accountSwitchByProvider;
   if (checkedPatch.learnedRouting !== undefined) disk.learnedRouting = checkedPatch.learnedRouting;
+  if (checkedPatch.summaryModel !== undefined) disk.summaryModel = checkedPatch.summaryModel;
   if (checkedPatch.modeModels !== undefined) disk.modeModels = checkedPatch.modeModels;
   if (checkedPatch.identityMigratedAt !== undefined) disk.identityMigratedAt = checkedPatch.identityMigratedAt;
   if (checkedPatch.privateThreadsMigratedAt !== undefined) disk.privateThreadsMigratedAt = checkedPatch.privateThreadsMigratedAt;
@@ -2335,6 +2338,12 @@ const API_KEY_FLEET: InstanceConfigMap = {
 // see them without needing real process env vars — but only into the
 // driver that consumes each key (injectedEnvironment above).
 export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
+  const CUSTOM_ONLY = {
+    qwen: { driver: "qwenAgent" },
+    hermes: { driver: "hermesAgent" },
+    cline: { driver: "clineAgent" },
+    pi: { driver: "piAgent" },
+  } as const;
   // The default `grok` instance rides the `grokAgent` driver, not the API-key
   // one: like claude and codex it needs no credential from us, just the CLI
   // installed and logged in (it shows up unavailable otherwise). The API-key
@@ -2368,22 +2377,13 @@ export function instanceConfigs(cfg: AppConfig): InstanceConfigMap {
     museCode: { driver: "museCode" },
     deepseek: { driver: "deepseekAgent" },
     ...API_KEY_FLEET,
-    qwen: { driver: "qwenAgent" },
-    hermes: { driver: "hermesAgent" },
-    cline: { driver: "clineAgent" },
-    pi: { driver: "piAgent" },
+    ...CUSTOM_ONLY,
     vibe: { driver: "vibeAgent" },
     kiro: { driver: "kiroAgent" },
     commandCode: { driver: "commandCodeAgent" },
     qoder: { driver: "qoderAgent" },
     minimaxCode: { driver: "minimaxCodeAgent" },
   };
-  const CUSTOM_ONLY = {
-    qwen: { driver: "qwenAgent" },
-    hermes: { driver: "hermesAgent" },
-    cline: { driver: "clineAgent" },
-    pi: { driver: "piAgent" },
-  } as const;
   // New default-fleet engines that existing product configs would otherwise
   // never see. Custom-only engines stay in CUSTOM_ONLY so a one-off test map
   // is not expanded, matching the claude/grok/codex product-fleet probe.

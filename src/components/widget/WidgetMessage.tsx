@@ -7,8 +7,8 @@
 // docs/superpowers/specs/2026-10-13-chat-widgets-design.md
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { CircleAlert, X } from "lucide-react";
-import { optimisticUserMessage, useStore, type Message } from "@/state/store";
-import { useStoreGetter } from "@/state/store-selector";
+import { optimisticUserMessage, type Message } from "@/state/store";
+import { useStoreDispatch, useStoreCommands, useStoreGetter } from "@/state/store-selector";
 import { openExternalLink } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -81,7 +81,8 @@ export function WidgetMessage({ botId, threadId, message }: { botId: string; thr
 
 function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: string; threadId?: string; messageId: string; payload: WidgetPayload; fallback?: string }) {
   const root = payload.root;
-  const { flushBotPatches, dispatch } = useStore();
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   const getState = useStoreGetter();
   /** Settled by a press from this card: the line folds on the server's 2xx, ahead of the patch frame. */
   const [settledHere, setSettledHere] = useState<WidgetSettled>();

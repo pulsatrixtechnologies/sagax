@@ -4,7 +4,8 @@
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useState } from "react";
 import { AudioLines, Check, Copy, MoreHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { api, useStore, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { myReactions, reactionSelfIds } from "@/lib/reactions";
 import { cn } from "@/lib/cn";
@@ -51,7 +52,8 @@ export function VoiceCallCard({
   messages: Message[];
   forceOpen?: boolean;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const selfIds = reactionSelfIds(state.config);
   const clock = useVoiceCallClock(callId);
   const live = useLiveCall();

@@ -1,3 +1,4 @@
+import { KeyCap } from "./KeyCap";
 // The keyboard shortcuts sheet, the reference's way (#4097, measured on the
 // reference app, docs/design/ux-reference-grokbot-cursor.md 8.9): a wide
 // dialog (900px), the title, then TWO columns of groups (one when narrow),
@@ -73,15 +74,6 @@ export function splitShortcutColumns<T extends { rows: unknown[] }>(groups: read
     index += 1;
   }
   return [groups.slice(0, index), groups.slice(index)];
-}
-
-/** One key cap: 20px tall, at least 20px wide, 4px corners, a hairline. */
-function KeyCap({ children }: { children: string }) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 shrink-0 select-none items-center justify-center rounded border-[0.5px] border-ink/[0.12] bg-ink/[0.04] px-1 py-px font-sans text-[11px] leading-4 tabular-nums text-ink-secondary">
-      {children}
-    </kbd>
-  );
 }
 
 /** The caps of a row; "[ / ]" is two caps with a grey "/" between them. */

@@ -18,7 +18,8 @@ import { t } from "@/lib/i18n";
 import { DEFAULT_SERVER_ADDRESS, launchErrorKey, launchModePatch, rememberedServerAddress, type LaunchBridges, type LaunchMode } from "@/lib/launch";
 import { serverAddress } from "@/lib/org-join";
 import { readPreferences } from "@/lib/user-preferences-sync";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { inputClass, PrimaryButton } from "./beats/shared";
 
 function localStorageOrNull(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
@@ -39,7 +40,7 @@ export function LaunchScreen({
   onSolo: () => void;
   initialMode?: LaunchMode;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [mode, setMode] = useState<LaunchMode>(initialMode);
   const [address, setAddress] = useState(DEFAULT_SERVER_ADDRESS);
   const [busy, setBusy] = useState(false);

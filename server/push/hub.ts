@@ -291,8 +291,9 @@ export class PushHub {
   }
 
   private dispatch(message: PushMessage): void {
-    const ios = this.sender ? this.devicesToSend(message.personId).length : 0;
-    const android = this.fcm ? this.androidDevices(message.personId).length : 0;
+    const accepts = (device: { mutedBots?: string[] }) => !message.botId || !device.mutedBots?.includes(message.botId);
+    const ios = this.sender ? this.devicesToSend(message.personId).filter(accepts).length : 0;
+    const android = this.fcm ? this.androidDevices(message.personId).filter(accepts).length : 0;
     if (!ios && !android) return;
     if (!bypassesPushRateLimit(message.kind) && !this.limiter.tryTake(message.personId, this.now())) {
       // Refused pushes leave a line; approvals bypass this ceiling (#1715).
@@ -320,6 +321,7 @@ export class PushHub {
     const fcm = this.fcm;
     if (!fcm) return;
     for (const device of this.androidDevices(message.personId)) {
+      if (message.botId && device.mutedBots?.includes(message.botId)) continue;
       const outcome = await fcm.send(device.token, buildFcmMessage({ message, token: device.token }));
       if (!outcome.ok && outcome.prune) {
         this.deps.android?.store.prune(device.token);
@@ -334,6 +336,7 @@ export class PushHub {
     const personSound = this.deps.personSound?.(message.personId) ?? true;
     const personSoundChoice = this.deps.personSoundChoice?.(message.personId);
     for (const device of this.devicesToSend(message.personId)) {
+      if (message.botId && device.mutedBots?.includes(message.botId)) continue;
       const request = buildApnsRequest({ message, bundleId: this.bundleId, settings: device.settings, personSound, personSoundChoice, nowMs: this.now() });
       const outcome = await sender.send(device, request);
       if (!outcome.ok && outcome.prune) {

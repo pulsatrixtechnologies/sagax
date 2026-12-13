@@ -1819,6 +1819,9 @@
   "skills.scanWarning.base64Blob": "इसमें लंबा Base64 ब्लॉक है जिसमें निर्देश या कोड छिपे हो सकते हैं।",
   "skills.scanWarning.curlPipeSh": "डाउनलोड सीधे शेल में भेजता है (curl|sh)। चालू करने से पहले कारण जाँचें।",
   "skills.scanWarning.invisibleUnicode": "इसमें अदृश्य Unicode वर्ण हैं (शून्य चौड़ाई या द्विदिश नियंत्रण)।",
+  "voiceMode.callHistory": "कॉल शुरू होने पर संदेश",
+  "routines.phoneLine": "फ़ोन पर सूचना का पाठ",
+  "routines.shareRuns": "आमंत्रित लोग रन देख सकते हैं और यह रूटीन शुरू कर सकते हैं।",
   "providers.account.remaining": "{percent}% शेष",
   "providers.account.noBalance": "शेष राशि अज्ञात",
   "chat.step.noProgress": "कनेक्शन चालू है, लेकिन कोई नया आउटपुट नहीं है"

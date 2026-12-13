@@ -21,7 +21,7 @@ import { VOICE_MODE_LANGUAGES } from "../../../shared/voice-mode";
 import { PillSelect, type PillOption } from "../SettingsPrimitives";
 import { useVoicePicker } from "../settings/VoiceProviderSettings";
 
-type VoiceChatPatch = Partial<Pick<Bot, "voiceSpeed" | "voiceLanguage">>;
+type VoiceChatPatch = Partial<Pick<Bot, "callHistoryMessages" | "voiceSpeed" | "voiceLanguage">>;
 
 export function voiceLanguageOptions(): Array<PillOption<string>> {
   return VOICE_MODE_LANGUAGES.map((language) => ({
@@ -211,6 +211,16 @@ export function VoiceChatCard({ bot, onPatch, readOnly = false }: { bot: Bot; on
             />
           </span>
         </Row>
+        <label className="flex items-center justify-between gap-3 px-3 py-1.5 text-[14px] text-ink">
+          {t("voiceMode.callHistory")}
+          <input type="number" min={0} max={128} disabled={readOnly} key={bot.id + ":" + bot.callHistoryMessages}
+            className="w-16 rounded-lg border border-hairline bg-panel px-2 py-1" defaultValue={bot.callHistoryMessages ?? 8}
+            onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+            onBlur={({ currentTarget: field }) => {
+              if (field.value && field.validity.valid) onPatch({ callHistoryMessages: field.valueAsNumber });
+              else field.value = String(bot.callHistoryMessages ?? 8);
+            }} />
+        </label>
       </div>
     </section>
   );

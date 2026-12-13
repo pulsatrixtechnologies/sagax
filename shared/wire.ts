@@ -607,6 +607,7 @@ export interface WireBot {
   voice?: string;
   /** #2125: this bot's voice chat speed (0.7 to 1.5). Absent = 1x. */
   voiceSpeed?: number;
+  callHistoryMessages?: number;
   /** #2125: this bot's voice chat language code, or "auto". Absent = auto-detect. */
   voiceLanguage?: string;
   /** Whether this bot may send voice notes. Absent/true = allowed; false
@@ -1292,7 +1293,7 @@ export interface WireMessage extends WaitLineField {
   /** group threads: which member said this (sender attribution). */
   from?: { botId: string; name: string; color: string };
   /** Set on a room message a bot pushed in with post_to_room. */
-  peerPost?: { unattended?: boolean };
+  peerPost?: { unattended?: boolean; scheduled?: boolean };
   /** A room reply whose speaker the decision model picked (an Auto room),
    * with how sure it was. Absent on every other message; clients that do
    * not know it ignore it. */

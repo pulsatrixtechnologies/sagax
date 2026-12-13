@@ -57,6 +57,9 @@ export interface MediaSourceOptions {
   list?: boolean;
   /** The person's selection, when serving a request instead of listing all sources. */
   provider?: string;
+  /** When it aborts, a declared speech server that has not answered yet is
+   * left out; every other source is kept. */
+  signal?: AbortSignal;
 }
 
 interface MediaSourceDeps {
@@ -85,7 +88,7 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
     const matching = options.provider ? servers.filter((server) => options.provider === `server:${server.id}`) : servers;
     const sources = await Promise.all(matching.map(async ({ id, name, url, key }): Promise<MediaProviderSource | undefined> => {
       const baseUrl = url.replace(/\/+$/, "");
-      const speech = await readLocalSpeech(baseUrl, key);
+      const speech = await readLocalSpeech(baseUrl, key, undefined, options.signal).catch(() => undefined);
       if (speech) return { id: `server:${id}`, label: name, baseUrl, ...speech, payer: "me", ...(key && !options.list ? { key } : {}) };
     }));
     return sources.filter((source) => source !== undefined);

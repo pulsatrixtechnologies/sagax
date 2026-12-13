@@ -44,16 +44,13 @@ function bigBots(threads: number, sendHistory = 0) {
   const helper = store.createBot({ name: "Helper" }, { seedMessages: false });
   const other = store.createBot({ name: "Other" }, { seedMessages: false });
   const owners = [{ bot: helper, prefix: "h" }, { bot: other, prefix: "o" }];
-  const internals = store as unknown as { bots: BotRecord[]; saveBots(): void; nameConversations(ids: readonly string[]): void };
-  const named: string[] = [];
+  const internals = store as unknown as { bots: BotRecord[]; saveBots(): void };
   for (const { bot, prefix } of owners) {
     const base = bot.tasks![0]!;
     const tasks: TaskRecord[] = [base];
     for (let i = 0; i < threads; i++) tasks.push({ ...base, threadId: `${prefix}-${i}`, title: `Send ${i}`, createdAt: 1, updatedAt: 1 });
     internals.bots.find((candidate) => candidate.id === bot.id)!.tasks = tasks;
-    named.push(...tasks.map((task) => task.threadId));
   }
-  internals.nameConversations(named);
   internals.saveBots();
   for (const { bot, prefix } of owners) {
     for (let i = 0; i < threads; i++) {

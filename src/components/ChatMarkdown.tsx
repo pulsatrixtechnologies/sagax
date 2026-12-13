@@ -662,6 +662,8 @@ const NO_MENTION_PEERS: readonly MentionPeer[] = [];
 // A markdown image resolves its attachment by its original source offset.
 const MARKDOWN_IMAGE = "![";
 
+// A currency sign glued to its code and followed by an amount ("R$ 120",
+// "US$5") is money, never a math delimiter.
 const CURRENCY_DOLLAR = /(?<![$\p{L}\p{N}])(?:R|US|AU|A|CA|C|NZ|HK|SG|S|MX|NT|BZ|Z)\$(?=[ \t\u00a0]?\d)/gu;
 
 /** Escape every single `$` that cannot delimit inline math, so prices such as

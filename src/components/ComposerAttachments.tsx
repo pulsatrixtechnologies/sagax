@@ -29,6 +29,13 @@ export function pathForFile(file: File): string {
 // The full-window drag overlay hides the underlying leaf from event.target.
 function dropComposer(event: DragEvent) {
   const marker = "[data-drop-composer]";
+  const surface = "[data-coding-status], [data-side-thread], [data-activity-conversation], [data-wizard-conversation], [data-split-leaf]";
+  for (const hit of document.elementsFromPoint?.(event.clientX, event.clientY) ?? []) {
+    if (hit.closest("[data-drop-veil]")) continue;
+    const owner = hit.closest(surface);
+    // A covered chat must not take a file when the foreground sheet has no composer.
+    if (owner) return owner.querySelector(marker);
+  }
   for (const leaf of document.querySelectorAll("[data-split-leaf]")) {
     const box = leaf.getBoundingClientRect();
     if (event.clientX >= box.left && event.clientX < box.right && event.clientY >= box.top && event.clientY < box.bottom) {
@@ -140,7 +147,7 @@ export function ComposerAttachments({
     <>
       <span hidden ref={anchor} data-drop-composer="" />
       {dragging && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
+        <div data-drop-veil="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-10">
           <div className="rounded-2xl border-2 border-dashed border-accent/70 bg-panel/90 px-8 py-6 text-[14px] font-medium text-ink shadow-2xl">
             {t("composer.dropToAttach")}
           </div>

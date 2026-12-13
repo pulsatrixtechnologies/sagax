@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.map
 
 /** The two calls and the reports a Live call needs from the computer. [Session] in production, a fake in tests. */
 interface LiveCallApi {
-    suspend fun start(botId: String, threadId: String, sdp: String): LiveCallStart
+    suspend fun start(botId: String, threadId: String, sdp: String, resumeVoice: String?): LiveCallStart
 
     suspend fun end(callId: String)
 
@@ -33,8 +33,8 @@ interface LiveCallApi {
 data class LiveCallLink(val computerId: String?, val signedIn: Boolean)
 
 internal class SessionLiveCallApi(private val session: Session) : LiveCallApi {
-    override suspend fun start(botId: String, threadId: String, sdp: String): LiveCallStart =
-        session.startLiveCall(botId, threadId, sdp)
+    override suspend fun start(botId: String, threadId: String, sdp: String, resumeVoice: String?): LiveCallStart =
+        session.startLiveCall(botId, threadId, sdp, resumeVoice)
 
     override suspend fun end(callId: String) {
         session.endLiveCall(callId)

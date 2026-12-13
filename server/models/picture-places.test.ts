@@ -75,7 +75,15 @@ function hostOver(engines: readonly ListedEngine[], catalog: CatalogLookup, over
     // what a turn reads
     autoPayerKey: () => "ada",
     autoRefusalsFor: () => [],
-    autoEnginesFor: () => over.turn ?? [],
+    // These matrix cases isolate the base engine. Supply its actual turn rows
+    // now that publication asks for the eligible pool, keeping every expectation.
+    autoEnginesFor: (bot: { modelSelection: { instanceId: string } }) => over.turn ?? engines
+      .filter((engine) => engine.instanceId === bot.modelSelection.instanceId)
+      .map((engine) => {
+        const switches = { mine: over.off ?? [] };
+        return { ...engine, images: engine.capabilities.images, models: { ...engine.models, options: autoRows(host, engine, switches) },
+          unranked: autoUnranked(host, engine, switches) };
+      }),
     limitFailover: { autoExcluded: () => new Set<string>(), limitedUntil: () => null },
     orgEngineHidden: () => false,
     autoModeModelsFor: () => ({}),
@@ -383,6 +391,20 @@ describe("the answer on the wire", () => {
     });
     return { store, wire, botId: bot.id, firstThread, sideThread: side.threadId };
   }
+
+  it("publishes Auto with the thread approval that governs a move to another engine", () => {
+    const { store, wire, botId, sideThread } = views((bot) => {
+      const allowed = "approvalMode" in bot && bot.approvalMode === "full";
+      return { picturesAccepted: allowed };
+    });
+    store.patchBot(botId, { approvalMode: "ask" });
+    // Only a delegated thread can have a wider approval level than its bot.
+    store.patchTask(botId, sideThread, { modelSelection: { ...model, auto: true }, approvalMode: "full", approvalOwn: "delegated" });
+    expect(store.projectBotForTask(botId, sideThread)?.approvalMode).toBe("full");
+    const wired = wire.wireBot(store.bot(botId)!);
+    expect(wired.picturesAccepted).toBe(false);
+    expect(wired.tasks?.find((task) => task.threadId === sideThread)?.picturesAccepted).toBe(true);
+  });
 
   it("publishes one answer for the bot and one per thread, each on the model it runs on with the bot's photo model", () => {
     const asked: Array<{ model: string; photo?: string }> = [];

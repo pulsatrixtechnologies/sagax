@@ -41,7 +41,7 @@ export function createAutoEnginesFor(getHost: () => Host): any {
  * engine do not apply, nor the engine's own sign-in probe (the brain asks the
  * model server itself, and a server that does not answer gives the line
  * back at once); every rule of the organization and the person does. */
-function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = false, excluded?: AutoModelExcluded[], forCallBrain = false) {
+function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = false, excluded?: AutoModelExcluded[], forCallBrain = false, cachedOnly = false) {
   const host = getHost();
   const { approvalModeFor, engineProbes, isLoginDriver, modelSwitchNeedsAsk, resolveEngineAccess } = host;
   const base = host.registry.get(bot.modelSelection.instanceId);
@@ -49,7 +49,8 @@ function autoEnginesFor(bot: BotRecord, speaker: TurnSpeaker, guestConfined = fa
   const engines: AutoEngine[] = [];
   // Solo: which engines are signed in comes from the probe cache; a stale
   // or empty cache refreshes in the background and counts as unknown.
-  if (host.IDENTITY.kind !== "perspicax" && (!host.engineProbes.size || [...engineProbes.values()].some((probe) => Date.now() - probe.at > host.ENGINE_PROBE_TTL_MS))) {
+  // Publishing picture support must never start a probe.
+  if (!cachedOnly && host.IDENTITY.kind !== "perspicax" && (!host.engineProbes.size || [...engineProbes.values()].some((probe) => Date.now() - probe.at > host.ENGINE_PROBE_TTL_MS))) {
     void host.probeEngines().catch(host.reportBackgroundError);
   }
   const payer = host.autoPayerKey(bot, speaker);

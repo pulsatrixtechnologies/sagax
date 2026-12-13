@@ -1,10 +1,10 @@
 // @ts-nocheck
 /** autoPickForTurn (#1388). Pure move from server/index.ts. */
 import { modeEnginesNow } from "./modeEnginesNow.ts";
-import { autoReadsPictures, pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
-import { botPictureAnswers, ownerPictureEngine, pictureEngineOf, roomMemberReadsPictures, type PictureSource } from "../models/picture-engines.ts";
+import { type AutoRequest, type AutoChainEntry, autoReadsPictures, pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
+import { botPictureAnswers, ownerPictureEngine, roomMemberReadsPictures, type PictureSource } from "../models/picture-engines.ts";
 import { modelOn } from "../../shared/offered-models.ts";
-import { autoRows, autoUnranked } from "./autoEnginesFor.ts";
+import { engineModelReadsPictures } from "../../shared/picture-read.ts";
 import { heavyWorthy, modesAtLimit, pickModeModel, resolveModes } from "../models/model-mode.ts";
 import { isForcedModelMode, type ModeResolution, type ModelMode } from "../../shared/model-mode.ts";
 import { effortAcceptedByEngine } from "../../shared/ultracode-effort.ts";
@@ -17,10 +17,22 @@ function pictureOwner(host: Host, bot: Host): string | null {
   return String(host.effectiveBotOwner?.(bot) ?? "").trim().toLowerCase() || null;
 }
 
+function turnRequests(host: Host, bot: Host, engines: Host[], modeEngines: Host[], skip: AutoChainEntry[]) {
+  // #4329 lot 5: the engines the owner chose to run with come right after the bot's own
+  const request = { base: bot.modelSelection, engines, catalog: host.autoCatalogLookup, skip, ...(host.autoHarnessesFor ? { harness: host.autoHarnessesFor(bot) } : {}), ...(host.autoModeModelsFor ? { modeModels: host.autoModeModelsFor(bot) } : {}) };
+  const modeRequest = { ...request, engines: modeEngines };
+  return { request, modeRequest };
+}
+
+function forcedPick(request: AutoRequest) {
+  const mode = request.base.mode;
+  return isForcedModelMode(mode) ? pickModeModel(request, mode) : null;
+}
+
 /** What the server's picture answers read (server/models/picture-engines.ts):
  * its engines, the catalogue, each bot's owner and the model list that owner
  * is authorized to see, and under Auto the turn's own chain on the rows that
- * turn may take on the bot's engine (autoRows, autoReadsPictures). */
+ * turn may take across eligible engines. */
 function pictureSource(host: Host, ownerList: (engine: Host, person: string | null) => unknown = (engine, person) => host.instanceModelsForViewer(engine, person)): PictureSource {
   return {
     registry: host.registry,
@@ -28,20 +40,14 @@ function pictureSource(host: Host, ownerList: (engine: Host, person: string | nu
     ownerOf: (bot) => pictureOwner(host, bot),
     ...(typeof host.instanceModelsForViewer === "function" ? { ownerModels: (engine, person) => ownerList(engine, person) } : {}),
     autoReads: (bot) => {
-      const instanceId = bot.modelSelection.instanceId;
-      const known = instanceId ? host.registry.get(instanceId) : undefined;
-      const seen = pictureEngineOf(host.registry, instanceId);
-      if (!known || !seen) return false;
-      // no catalogue to rank with: no answer, the rows decide (mainModelReadsPictures)
       if (typeof host.autoCatalogLookup !== "function") return undefined;
-      // an engine that has listed no model yet has no row: the engine's answer stands for the bot's own model
-      const instance = { instanceId, driverKind: known.driverKind, models: { default: known.models?.default ?? "", options: known.models?.options ?? [] } };
-      // the bot's own engine as its turn lists it: the rows Auto may pick, and the rest for the bot's own model
-      const switches = host.modelSwitchesFor?.(host.effectiveBotOwner?.(bot));
-      const unranked = autoUnranked(host, instance, switches);
-      const engine = { instanceId, driverKind: instance.driverKind, displayName: instanceId, models: { default: instance.models.default, options: autoRows(host, instance, switches) },
-        ...(unranked.length ? { unranked } : {}), ...(seen.images ? { images: true } : {}) };
-      return autoReadsPictures({ base: bot.modelSelection, engines: [engine], catalog: host.autoCatalogLookup });
+      // A frame uses the owner's turn policy and cached readiness, without refreshing probes.
+      const { engines, modeEngines, refused } = modeEnginesNow(host, bot, { origin: "person" }, false, true);
+      const { request, modeRequest } = turnRequests(host, bot, engines, modeEngines, refused);
+      const picked = forcedPick(modeRequest);
+      if (!picked) return autoReadsPictures(request);
+      const { instanceId, model } = picked.selection;
+      return engineModelReadsPictures(modeEngines.find((engine) => engine.instanceId === instanceId), model, request.catalog);
     },
   };
 }
@@ -111,9 +117,7 @@ function autoPickForTurn(input: {
   // its list and the limit says when (the menu's preview names no model: modesAtLimit).
   const { payer, refused, offered, engines, allLimited, modeEngines } = modeEnginesNow(host, bot, input.speaker, input.guestConfined === true);
   const skip = [...refused, ...(input.skip ?? [])];
-  // #4329 lot 5: the engines the owner chose to run with come right after the bot's own
-  const request = { base: bot.modelSelection, engines, catalog: host.autoCatalogLookup, skip, ...(host.autoHarnessesFor ? { harness: host.autoHarnessesFor(bot) } : {}), ...(host.autoModeModelsFor ? { modeModels: host.autoModeModelsFor(bot) } : {}) };
-  const modeRequest = { ...request, engines: modeEngines };
+  const { request, modeRequest } = turnRequests(host, bot, engines, modeEngines, skip);
   // #5014: among the accounts of the picked model's provider that offer it,
   // the person's account strategy says which one runs it (its chain follows)
   const onAccount = (pick: AutoPick, pool: typeof engines = engines): AutoPick => {
@@ -186,10 +190,8 @@ function autoPickForTurn(input: {
   const modes = input.withModes ? { modes: allLimited ? modesAtLimit(resolveModes(modeRequest), host.limitFailover.limitedUntil(payer, offered)) : resolveModes(modeRequest) } : {};
   // D-20261126-005: Build is no mode (shared/model-mode.ts); a selection that
   // still names it is no forced mode, so the turn runs as Auto (the request is read)
-  if (isForcedModelMode(bot.modelSelection.mode)) {
-    const picked = pickModeModel(modeRequest, bot.modelSelection.mode);
-    if (picked) return { payer, pick: onAccount(picked, modeEngines), ...modes };
-  }
+  const picked = forcedPick(modeRequest);
+  if (picked) return { payer, pick: onAccount(picked, modeEngines), ...modes };
   // D-20261119-086: plain Auto takes Heavy on a big or risky request (the
   // team's row says so in one line); the bot's choice stays Auto
   const why = input.role === "orchestration" ? heavyWorthy(input.text) : null;

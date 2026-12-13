@@ -4,6 +4,7 @@ import { liveCardKind } from "../../shared/live-approval.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import type { WaitingOnCard, WireBot, WireTask, WireTeammateWait } from "../../shared/wire.ts";
+import { projectTaskApproval } from "../approvals/store-approval-fields.ts";
 import { interBotWaiting } from "../approvals/inter-bot-approvals.ts";
 import { teammateWaits, waitingOnCard } from "../approvals/waiting-on.ts";
 import type { KeepWarmStatus } from "../cache-keepwarm.ts";
@@ -52,18 +53,22 @@ export function createBotWireViews({
 }: BotWireViewDeps) {
   /** WireBot.picturesAccepted and WireTask.picturesAccepted: a thread is
    * judged on the model it runs on, with its bot's photo model. */
-  const pictures = (modelSelection: ModelSelection, owner: Pick<BotRecord, "imageModelSelection" | "ownerUserId"> | null | undefined) =>
-    picturesAccepted ? picturesAccepted({ modelSelection, imageModelSelection: owner?.imageModelSelection, ownerUserId: owner?.ownerUserId }) : {};
+  const pictures = (modelSelection: ModelSelection, owner: BotRecord | null | undefined, task?: TaskRecord) => {
+    if (!picturesAccepted) return {};
+    if (!modelSelection.auto || !owner) return picturesAccepted({ modelSelection, imageModelSelection: owner?.imageModelSelection, ownerUserId: owner?.ownerUserId });
+    // Moving to another engine depends on the approval level of this thread.
+    return picturesAccepted({ ...owner, ...(task ? { threadId: task.threadId, ...projectTaskApproval(owner, task, task.threadId) } : {}), modelSelection });
+  };
   /** One thread as a client sees it. `botModel` is its bot's model: a thread
    * without a model of its own runs on it (toWireTask). */
-  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination(), owner: Pick<BotRecord, "imageModelSelection" | "ownerUserId"> | null | undefined = picturesAccepted ? store.botByThread(task.threadId) : undefined): WireTask => {
+  const wireTask = (task: TaskRecord, botModel: ModelSelection, coordinated: ReadonlySet<string> = threadsWithActiveCoordination(), owner: BotRecord | null | undefined = picturesAccepted ? store.botByThread(task.threadId) : undefined): WireTask => {
     // Time-based snoozes heal on read against the server clock. The client
     // needs no timer and avoids device skew. The 0 sentinel ("until new activity") is not a
     // time and survives reads; only a wake event in the store clears it.
     const { snoozedUntil, ...base } = toWireTask(task, botModel);
     const keepWarm = cacheKeepWarmStatus(task.threadId);
     const closed = Boolean(task.closedBy);
-    const wired = { ...base, ...pictures(task.modelSelection ?? botModel, owner), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
+    const wired = { ...base, ...pictures(task.modelSelection ?? botModel, owner, task), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
       ...(!closed && !task.busy && turnContinuationPending(task.threadId) ? HELD_ACTIVITY : {}) };
     const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
     return asleep ? { ...wired, snoozedUntil } : wired;

@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "Поштова скринька",
+  "scheduleEditor.endDate": "Дата завершення",
+  "routines.resumeShown": "Відновити показані процедури",
+  "routines.pauseShown": "Призупинити показані процедури",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` не встановлено або його немає в PATH цього застосунку. Установіть його для користувача, від імені якого працює {app}, або скористайтеся «Задати CLI», потім перевірте ще раз.",
   "engineCliReason.cliNotFound": "CLI `{cli}` не знайдено",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` не є виконуваним файлом. Перевірте дозволи файлу, потім перевірте ще раз.",

@@ -1,4 +1,8 @@
 {
+  "routineWatch.mailbox": "信箱",
+  "scheduleEditor.endDate": "結束日期",
+  "routines.resumeShown": "繼續顯示的例行工作",
+  "routines.pauseShown": "暫停顯示的例行工作",
   "engineCliReason.cliNotInstalledRecheck": "`{cli}` 尚未安裝，或不在這個應用程式的 PATH 中。請為執行 {app} 的使用者安裝，或使用「設定 CLI」，然後重新檢查。",
   "engineCliReason.cliNotFound": "找不到 `{cli}` CLI",
   "engineCliReason.cliNotExecutableRecheck": "`{cli}` 無法執行。請檢查檔案權限，然後重新檢查。",

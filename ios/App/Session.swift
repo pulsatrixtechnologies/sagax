@@ -4351,6 +4351,13 @@ final class Session: ObservableObject {
         catch { actionError = error.localizedDescription }
     }
 
+    func markReportHandled(_ message: Message, in chat: Chat) async throws {
+        guard let client, let card = message.attention, card.routineRunId != nil,
+              message.card == nil, message.inputRequest == nil else { throw APIError.transport("This computer is offline.") }
+        try await client.markAttentionHandled(botId: cardBotId(message, in: chat) ?? card.botId,
+                                              threadId: chat.threadId, messageId: message.id)
+    }
+
     /// #2081 (one conversation): the person's answer to a bot's question goes
     /// into the thread the bot asked in, as their own message, which the
     /// runtime takes as the answer (desktop AttentionCard onReply).

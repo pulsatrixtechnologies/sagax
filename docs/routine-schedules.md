@@ -15,6 +15,10 @@ In **Automations → Schedule**, choose **Monthly**, **Yearly**, or **Custom cro
 can be changed. Saved cron routines retain their own zone even on another
 computer. Editing just a title or instructions preserves the exact schedule.
 
+For Daily or Weekdays, enable Weekends to choose a separate Saturday and
+Sunday time. An optional end date includes that entire day in the selected
+time zone. Intervals keep their existing end date.
+
 ## Advanced cron
 
 Cron uses five fields: **minute hour day-of-month month day-of-week**.

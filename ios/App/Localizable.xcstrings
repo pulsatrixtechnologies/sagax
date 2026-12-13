@@ -13084,6 +13084,28 @@
         }
       }
     },
+    "Routine reports": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine reports"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rapports des routines"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relatórios de rotinas"
+          }
+        }
+      }
+    },
     "Approval chime": {
       "localizations": {
         "en": {

@@ -455,6 +455,18 @@ describe("the pinned card skips every kind (#3471)", () => {
     expect(card()).toBeNull();
   });
 
+  it("marks a report request done explicitly without sending an answer or skipping", async () => {
+    const report = { id: "digest", at: 5, role: "bot", kind: "text", from: { botId: "orla" },
+      attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: "run:one",
+        routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message;
+    await render([], [], [report]);
+    expect(calls().some(([url]) => String(url).includes("/api/approvals/handled"))).toBe(false);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-report-done]")!.click(); });
+    await flush();
+    const done = calls().find(([url]) => String(url).includes("/api/approvals/handled"));
+    expect(JSON.parse(String(done![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "digest" });
+  });
+
   it("skips a question in words a routine run left, through the card's skip", async () => {
     const routine = { id: "rq", at: 5, role: "bot", kind: "text", text: "Orla has a question for you", from: { botId: "orla", name: "Orla" },
       attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "run-1", sourceMessageId: "src", routineName: "Morning check", items: [{ text: "Close the ticket?" }] } } as unknown as Message;

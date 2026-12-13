@@ -1,3 +1,4 @@
+import { mailKeys, calendarKeys, checksMail, checksCalendar } from "../../shared/watch-targets.ts";
 import type { RoutineWatchPrecheck, RoutineWatchSource } from "../../shared/routine-watch.ts";
 import { ROUTINE_WATCH_LIMITS } from "../../shared/routine-watch.ts";
 import { permissionForTool } from "../mcp/mcp-permissions.ts";
@@ -55,17 +56,48 @@ export function resolveWatchSource(watch: RoutineWatchPrecheck, served: readonly
 
 /** Read every page on the same initialized connection. A failed listing is
  * an availability error, never evidence that a saved tool no longer exists. */
-export async function watchCatalog(request: (params: Record<string, unknown>) => Promise<unknown>): Promise<string[]> {
+export async function watchCatalog(request: (params: Record<string, unknown>) => Promise<unknown>, inspect?: InspectWatchTool): Promise<string[]> {
   const names = new Set<string>();
   const cursors = new Set<string>();
   let cursor: string | undefined;
   do {
-    const page = await request(cursor ? { cursor } : {}) as { tools?: { name: string }[]; nextCursor?: string };
+    const page = await request(cursor ? { cursor } : {}) as { tools?: { name: string; inputSchema?: WatchSchema }[]; nextCursor?: string };
     if (!Array.isArray(page?.tools)) throw new Error("The connection could not list its watch tools.");
-    for (const tool of page.tools) if (typeof tool?.name === "string") names.add(tool.name);
+    for (const tool of page.tools) if (typeof tool?.name === "string") {
+      names.add(tool.name);
+      inspect?.(tool.name, tool.inputSchema);
+    }
     cursor = page.nextCursor;
     if (cursor && cursors.has(cursor)) throw new Error("The connection repeated a tool catalog page.");
     if (cursor) cursors.add(cursor);
   } while (cursor);
   return [...names];
+}
+
+type WatchSchema = { properties?: Record<string, { enum?: unknown[] }> };
+export type InspectWatchTool = (name: string, schema?: WatchSchema) => void;
+
+/** Resolve field spelling against the exact tool on each read. A tool that
+ * lost the selected target must not silently read its default account. */
+export function bindWatchTargets(source: RoutineWatchSource, schema?: WatchSchema): RoutineWatchSource {
+  if (source.type !== "tool" || !source.args) return source;
+  const args = { ...source.args };
+  const bind = (keys: string[]) => {
+    const selected = keys.filter(key => typeof args[key] === "string" && args[key]);
+    const key = selected[0];
+    if (!key) return;
+    const properties = schema?.properties ?? {};
+    const supported = keys.filter(name => Object.hasOwn(properties, name));
+    const target = supported.includes(key) ? key : supported.length === 1 ? supported[0] : undefined;
+    const choices = target && properties[target]?.enum;
+    if (!target || selected.length > 1 || (Array.isArray(choices) && !choices.includes(args[key]))) {
+      throw new Error("Choose a mailbox or calendar available to this connection.");
+    }
+    const value = args[key];
+    delete args[key];
+    args[target] = value;
+  };
+  if (checksMail(source.tool)) bind(mailKeys);
+  if (checksCalendar(source.tool)) bind(calendarKeys);
+  return { ...source, args };
 }

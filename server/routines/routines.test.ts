@@ -2263,6 +2263,23 @@ describe("RoutineManager", () => {
     });
   });
 
+  it("ends the last weekend occurrence and drops queued work after the local cutoff", async () => {
+    const final = Date.parse("2026-12-12T23:55:00Z");
+    const h = harness(final - 60_000);
+    h.setBot("busy");
+    h.manager.create({ name: "Garden", prompt: "Read the summary", botId: "aster",
+      schedule: { type: "cron", expression: "0 8 * * 1-5; 55 23 * * 0,6", timeZone: "UTC", endDate: "2026-12-12" } });
+    h.setNow(final);
+    await h.manager.tick();
+    expect(h.manager.listRoutines()[0]).toMatchObject({ enabled: false, nextRunAt: null });
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "queued" });
+    h.setNow(final + 6 * 60_000);
+    h.setBot("ready");
+    await h.manager.tick();
+    expect(h.started).toHaveLength(0);
+    expect(h.manager.listRuns()[0]).toMatchObject({ status: "missed" });
+  });
+
   it("disables an exhausted interval and marks its still-queued final run missed", async () => {
     const start = new Date(2026, 7, 17, 8, 0, 0).getTime();
     const finalOccurrence = start + 5 * 60_000;

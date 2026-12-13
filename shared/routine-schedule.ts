@@ -8,6 +8,8 @@ export interface RoutineCronSchedule {
   expression: string;
   /** Explicit IANA timezone; independent of the server or viewer's timezone. */
   timeZone: string;
+  /** Last calendar day included in the schedule's own zone. */
+  endDate?: string;
 }
 
 const MAX_EXPRESSION_LENGTH = 1024;
@@ -25,8 +27,13 @@ function cronCalculator(value: unknown): { schedule: RoutineCronSchedule; crons:
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Choose a valid cron schedule");
   const input = value as Partial<RoutineCronSchedule>;
   if (input.type !== "cron" || typeof input.expression !== "string") throw new Error("Choose a valid cron schedule");
-  if (Object.keys(input).some(key => !["type", "expression", "timeZone", "timing", "windowEarlyMinutes", "windowLateMinutes"].includes(key))) {
-    throw new Error("Cron schedules accept only type, expression and timeZone; start/end dates and other restrictions are not supported");
+  if (Object.keys(input).some(key => !["type", "expression", "timeZone", "endDate", "timing", "windowEarlyMinutes", "windowLateMinutes"].includes(key))) {
+    throw new Error("Cron schedules accept only type, expression, timeZone and endDate. Other restrictions are not supported");
+  }
+  const { endDate } = input;
+  if (endDate !== undefined && (typeof endDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
+    || !Number.isFinite(Date.parse(endDate)) || new Date(endDate).toISOString().slice(0, 10) !== endDate)) {
+    throw new Error("Choose a valid end date");
   }
   const parts = [...new Set(cronExpressions(input.expression))];
   const expression = parts.join(CRON_EXPRESSION_SEPARATOR);
@@ -47,7 +54,7 @@ function cronCalculator(value: unknown): { schedule: RoutineCronSchedule; crons:
     // dispatch, persistence, catch-up and cancellation. Croner bounds its
     // five-field search at year 3000, including impossible calendar dates.
     const crons = parts.map((part) => new Cron(part, { timezone: timeZone, mode: "5-part", paused: true }));
-    return { schedule: { type: "cron", expression, timeZone }, crons };
+    return { schedule: { type: "cron", expression, timeZone, ...(endDate ? { endDate } : {}) }, crons };
   } catch (error) {
     throw new Error(`Invalid cron expression: ${(error as Error).message}`);
   }
@@ -115,8 +122,18 @@ export function nextCronRuns(schedule: RoutineCronSchedule, after: number, count
  */
 export function createCronRunPreview(schedule: RoutineCronSchedule): (after: number, count: number) => number[] {
   const { crons } = cronCalculator(schedule);
+  const calendar = schedule.endDate && localCalendar(schedule.timeZone);
   return (after, count) => {
     if (!Number.isInteger(count) || count < 1 || count > MAX_PREVIEW_RUNS) throw new Error("Choose between 1 and 1000 cron preview runs");
-    return futureRuns(crons, after, count);
+    const runs = futureRuns(crons, after, count);
+    return calendar ? runs.filter(at => calendar.format(at) <= schedule.endDate!) : runs;
   };
+}
+
+function localCalendar(timeZone: string) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+}
+
+export function pastCronEnd(schedule: RoutineCronSchedule, now: number): boolean {
+  return Boolean(schedule.endDate && localCalendar(schedule.timeZone).format(now) > schedule.endDate);
 }

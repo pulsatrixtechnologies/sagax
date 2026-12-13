@@ -1,3 +1,5 @@
+import { connectionPrompt } from "@/components/routines/saved-connections";
+import { checkSavedConnections } from "@/lib/routine-readiness";
 import type { CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
 import { goalDraftOf, goalPayload, type RoutineGoalDraft } from "@/components/routines/RoutineGoalFields";
 import type { Routine, RoutineContextAttachment, RoutineInput } from "@/lib/routines";
@@ -84,6 +86,7 @@ export type EventEditorSaveCtx = {
   runAsOptions?: { current?: { principalId: string } } | null;
   seed: { folder?: string };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  persisted?: boolean;
   editorRequest: (url: string, init?: RequestInit) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   dispatch: (action: any) => void;
@@ -200,6 +203,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
         body: JSON.stringify(input),
       });
       dispatch({ type: "routinePatched", routine: response.routine });
+      if (ctx.persisted !== false) await checkSavedConnections(response.routine.id, editorRequest, connectionPrompt(dispatch));
       // An existing routine stays open; on the side panel's page a new one
       // opens its own page (onSavedRoutine is only set for those).
       if (onSavedRoutine) {
@@ -236,6 +240,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
       );
       if (created) {
         dispatch({ type: "routinePatched", routine: created });
+        if (ctx.persisted !== false) await checkSavedConnections(created.id, editorRequest, connectionPrompt(dispatch));
         onClose();
         return;
       }

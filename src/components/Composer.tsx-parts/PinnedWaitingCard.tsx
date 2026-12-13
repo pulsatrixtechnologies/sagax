@@ -31,6 +31,8 @@ import { useState } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { PinnedItem } from "@/lib/pending-question";
+import { markHandled } from "@/lib/approvals-inbox";
+import { readableError } from "@/lib/plain-error";
 import { pinnedItemsFrom, servedItemPlace, servedWidgetMessage, servedWordsCard, stillListed } from "@/lib/pinned-waiting";
 import { plainPreviewText } from "@/lib/plain-preview";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -164,6 +166,7 @@ export function PinnedWaitingCard({
   const { groups, index, current, go, collapsed, setCollapsed } = pinned;
   const folded = current ? groups[index]?.folded ?? [] : [];
   const [openKey, setOpenKey] = useState<string | null>(null);
+  const [settling, setSettling] = useState(false);
   if (!current) return null;
   const groupOpen = openKey === current.key;
   const name = nameFor(current);
@@ -215,7 +218,20 @@ export function PinnedWaitingCard({
   const skip = adminPin
     ? () => pinned.hide(current.key)
     : pinnedItemSkip(current, askedIn, cardBotId, dispatch, groupId);
-  const skipButton = skip ? <CardCloseButton label={t(adminPin ? "common.close" : "waitingCard.skipAria")} onClick={skip} className="ms-0" /> : null;
+  const report = current.kind === "request" && current.message.attention?.routineRunId
+    && !current.message.card && !current.message.inputRequest ? current.message : undefined;
+  const done = async () => {
+    if (!report || settling) return;
+    setSettling(true);
+    try {
+      await markHandled({ botId: cardBotId, threadId: askedIn, requestId: `attention:${report.id}` });
+      pinned.answered(current.key);
+    } catch (error) {
+      dispatch({ type: "error", message: readableError(error) });
+    } finally { setSettling(false); }
+  };
+  const skipButton = report ? <button type="button" className="ui-button ui-button-sm" data-report-done="" disabled={settling}
+    onClick={() => void done()}>{t("approvals.attention.handled")}</button> : skip ? <CardCloseButton label={t(adminPin ? "common.close" : "waitingCard.skipAria")} onClick={skip} className="ms-0" /> : null;
   const controls = <>{jumpButton}{stepper}{foldButton}{skipButton}</>;
   // the chat's ask surface (AskCard): no outline, no shadow at rest
   const frame = "mb-2 overflow-hidden rounded-3xl menu-edge bg-composer";

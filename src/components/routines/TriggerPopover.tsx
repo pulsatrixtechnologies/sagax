@@ -15,7 +15,10 @@ import type { Routine, RoutineScheduleInput } from "@/lib/routines";
 import { fromLocalDateAndTime, intervalAnchorForSave, toLocalDateInput, toLocalTimeInput } from "@/lib/routine-calendar";
 import { intervalLabel } from "@/lib/schedule-label";
 import { readableError } from "@/lib/plain-error";
-import type { Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
+import { checkSavedConnections } from "@/lib/routine-readiness";
+import { connectionPrompt } from "./saved-connections";
 import type { ScheduleFrequency } from "../../../shared/schedule-model";
 import { TimeField } from "@/components/TimeField";
 import { HumanScheduleFields, TimeZonePicker } from "./HumanScheduleFields";
@@ -51,7 +54,7 @@ export function triggerPatch(input: {
   draft: ScheduleDraft;
   onceAt: number;
   everyMinutes: number;
-  cron: { expression: string; timeZone: string };
+  cron: { expression: string; timeZone: string; endDate?: string };
   github?: GithubDraft;
   product?: ProductDraft;
   watch: Routine["precheck"] | null | undefined;
@@ -81,9 +84,9 @@ export function triggerPatch(input: {
       endsAt: current?.endsAt ?? null,
     } as RoutineScheduleInput);
   } else if (choice === "cron") {
-    const value = keptScheduleValue({ type: "cron", expression: input.cron.expression.trim(), timeZone: input.cron.timeZone }, now);
+    const value = keptScheduleValue({ type: "cron", expression: input.cron.expression.trim(), timeZone: input.cron.timeZone, endDate: input.cron.endDate }, now);
     if (value.error || !value.schedule) return { error: value.error || t("routineCalendar.validSchedule") };
-    schedule = timed({ type: "cron", expression: input.cron.expression.trim(), timeZone: input.cron.timeZone });
+    schedule = timed({ type: "cron", expression: input.cron.expression.trim(), timeZone: input.cron.timeZone, endDate: input.cron.endDate });
   } else {
     const value = scheduleEditorValue({ ...draft, model: { ...draft.model, frequency: choice } }, now);
     if (value.error || !value.schedule) return { error: value.error || t("routineCalendar.validSchedule") };
@@ -106,6 +109,7 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
 }) {
   const popover = useRef<HTMLElement | null>(null);
   const opened = useMemo(() => Date.now(), []);
+  const dispatch = useStoreDispatch();
   const [choice, setChoice] = useState<TriggerChoice>(() => triggerChoiceOf(routine.schedule));
   const [draft, setDraft] = useState<ScheduleDraft>(() => {
     const base = scheduleDraftFor(routine.schedule, routine.nextRunAt ?? opened).draft;
@@ -115,7 +119,7 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
   const [date, setDate] = useState(toLocalDateInput(startAt));
   const [time, setTime] = useState(toLocalTimeInput(startAt));
   const [everyMinutes, setEveryMinutes] = useState(routine.schedule.type === "interval" ? routine.schedule.everyMinutes : 30);
-  const [cron, setCron] = useState(() => routine.schedule.type === "cron" ? { expression: routine.schedule.expression, timeZone: routine.schedule.timeZone } : { expression: "0 9 * * 1-5", timeZone: personTimeZone() });
+  const [cron, setCron] = useState(() => routine.schedule.type === "cron" ? { expression: routine.schedule.expression, timeZone: routine.schedule.timeZone, endDate: routine.schedule.endDate } : { expression: "0 9 * * 1-5", timeZone: personTimeZone() });
   const [github, setGithub] = useState<GithubDraft>(() => githubDraftFrom(routine.schedule));
   const [product, setProduct] = useState<ProductDraft>(() => productDraftFrom(routine.schedule));
   const productOffered = useProductTriggerOffered(routine.schedule);
@@ -146,7 +150,7 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
 
   const patternChoice = (PICKER_FREQUENCIES as string[]).includes(choice);
   const patternValue = patternChoice ? scheduleEditorValue({ ...draft, model: { ...draft.model, frequency: choice as ScheduleFrequency } }, opened) : null;
-  const cronValue = choice === "cron" ? keptScheduleValue({ type: "cron", expression: cron.expression.trim(), timeZone: cron.timeZone }, opened) : null;
+  const cronValue = choice === "cron" ? keptScheduleValue({ type: "cron", expression: cron.expression.trim(), timeZone: cron.timeZone, endDate: cron.endDate }, opened) : null;
   const repeats = choice !== "once" && choice !== "webhook" && choice !== "github" && choice !== "product" && choice !== "email" && choice !== "limit_reset";
   const watchAllowed = repeats && routine.target !== "room-goal";
   const watchBuilt = watchFromDraft(watchDraft);
@@ -162,6 +166,7 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
     setError("");
     try {
       await onApply(built.patch);
+      await checkSavedConnections(routine.id, api, connectionPrompt(dispatch));
       onClose();
     } catch (cause) {
       setError(readableError(cause));
@@ -210,6 +215,10 @@ export function TriggerPopover({ routine, bot, anchorRef, onApply, onClose }: {
         <PanelRows>
           <PanelRow label={t("routineTrigger.cron")}>
             <input data-trigger-cron aria-label={t("routineTrigger.cron")} value={cron.expression} spellCheck={false} onChange={(event) => setCron((current) => ({ ...current, expression: event.target.value }))} placeholder="0 9 * * 1-5" className={cn(PANEL_INPUT, "w-[150px] font-mono")} />
+          </PanelRow>
+          <PanelRow label={t("scheduleEditor.endDate")}>
+            <input type="date" aria-label={t("scheduleEditor.endDate")} className={PANEL_INPUT} value={cron.endDate ?? ""}
+              onChange={event => setCron({ ...cron, endDate: event.target.value || undefined })} />
           </PanelRow>
           <TimeZonePicker value={cron.timeZone} onChange={(timeZone) => setCron((current) => ({ ...current, timeZone }))} />
         </PanelRows>

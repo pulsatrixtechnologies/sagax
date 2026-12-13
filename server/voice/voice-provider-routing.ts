@@ -1,10 +1,10 @@
 import { vendorsForKeyUse } from "../../shared/provider-catalog.ts";
 import { autoSpeechProviders, isCatalogVoiceProvider, providerOrder, type EffectiveVoiceChoice, type VoiceProviderId } from "../../shared/voice-providers.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
-import { carryKey, type MediaProviderSource } from "../media/provider-sources.ts";
+import { carryKey, issuedKey, type MediaProviderSource } from "../media/provider-sources.ts";
 import { createOpenAiStt } from "../tts/openai-stt.ts";
 import { createOpenAiVoice } from "../tts/openai-voice.ts";
-import { candidateProvider, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
+import { candidateProvider, voiceKeyAuth, type VoiceKeyAuth, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode-types.ts";
 
 export interface VoiceCandidate extends VoiceKeyCandidate {
@@ -108,6 +108,48 @@ export function callSpeechKeys(
   if (!keys.length || picked === "auto" || isCatalogVoiceProvider(picked)) return [...keys];
   const own = serving.get(picked);
   return own?.length ? [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)] : [...keys];
+}
+
+/** One provider's credentials on a phone line. `key` is left out when it
+ * was not issued: listing a computer does not issue its grant. */
+export interface PhoneVoiceCredential {
+  source: string;
+  auth: VoiceKeyAuth;
+  key?: string;
+}
+
+/** One provider's chain for a phone line, in the voice route's order.
+ * The xAI chain is not here: the phone answer already lists it, and this
+ * list must not rebuild it. */
+export interface PhoneVoiceChain {
+  provider: string;
+  voice_keys: PhoneVoiceCredential[];
+}
+
+/** The speech chains of every provider except xAI, from the same route the
+ * app uses (`voiceProviderRoutes` with `list`, so a computer grant is not
+ * issued). A refusal other than "no xAI credential" returns nothing, so a
+ * person who is turned off is not given a bypass. No xAI credential still
+ * lists the other providers. */
+export async function phoneVoiceChains(
+  deps: VoiceModeDeps,
+  speaker: VoiceSpeaker,
+  resolved: VoiceKeys,
+): Promise<PhoneVoiceChain[]> {
+  if (!resolved.ok && resolved.cause !== "no_credentials") return [];
+  const routes = await voiceProviderRoutes(deps, speaker, { tts: "auto", stt: "auto" }, resolved, { list: true });
+  const chains: PhoneVoiceChain[] = [];
+  for (const [provider, candidates] of routes.speech.serving) {
+    if (provider === "xai" || !candidates.length) continue;
+    chains.push({
+      provider,
+      voice_keys: candidates.map((candidate) => {
+        const key = issuedKey(candidate);
+        return { source: candidate.source, auth: voiceKeyAuth(candidate), ...(key ? { key } : {}) };
+      }),
+    });
+  }
+  return chains;
 }
 
 /** At the spending cap, voice from a local source keeps working through the

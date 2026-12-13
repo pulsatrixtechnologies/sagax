@@ -383,6 +383,8 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     orgAccount?: string;
     /** same paid-fallback permission as the in-app voice */
     paidKeyConfirmed?: boolean;
+    /** other providers' chains for this resolution; absent keeps today's answer */
+    voiceChains?: OrgLinkRoutesOptions["voiceChains"];
     perspicaxDown?: boolean;
     disabled?: Set<string>;
   }
@@ -430,6 +432,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
           credentialPolicy: () => ({ aspect: "voice", personalKeysEnabled: true, allowPersonalWhenActingAs: false, paidKeyConfirmed: w.paidKeyConfirmed === true }),
         }, speakerOf(principalId), undefined, { phoneLine: true });
       },
+      voiceChains: w.voiceChains,
       log: (line) => lines.push(line),
     });
     const server = createServer((req, res) => {
@@ -596,5 +599,75 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
         expect(line).not.toContain(key.slice(-4));
       }
     }
+  });
+
+  it("keeps the xAI list and adds each other provider's chain beside it", async () => {
+    const OPENAI_KEY = "sk-test-openai-voice-chain";
+    const h = await start(world({
+      voiceChains: async () => [
+        { provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: OPENAI_KEY }] },
+        { provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] },
+        { provider: "server:lab", voice_keys: [{ source: "server", auth: "api-key" }] },
+      ],
+    }));
+    const answer = await h.call({ sub: "sub-ada", voice_keys: true });
+    expect(answer.body).toEqual({
+      provider: "xai",
+      voice_keys: [
+        { source: "perspicax-key", auth: "api-key", key: ADA_PERSPICAX },
+        { source: "org-key", auth: "api-key", key: ORG_KEY },
+      ],
+      providers: [
+        {
+          provider: "xai",
+          voice_keys: [
+            { source: "perspicax-key", auth: "api-key", key: ADA_PERSPICAX },
+            { source: "org-key", auth: "api-key", key: ORG_KEY },
+          ],
+        },
+        { provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: OPENAI_KEY }] },
+        { provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] },
+        { provider: "server:lab", voice_keys: [{ source: "server", auth: "api-key" }] },
+      ],
+    });
+    expect(answer.body!.voice_keys).not.toEqual(expect.arrayContaining([expect.objectContaining({ key: OPENAI_KEY })]));
+    const lines = h.lines.join("\n");
+    expect(lines).toContain("openai: voice-key");
+    expect(lines).toContain("computer: computer");
+    expect(lines).toContain("server:lab: server");
+    expect(lines).not.toContain(OPENAI_KEY);
+    expect(lines).not.toContain(ORG_KEY);
+    expect(lines).not.toContain(ADA_PERSPICAX);
+  });
+
+  it("names another provider when xAI has no key, and does not bypass a refusal", async () => {
+    const chain = async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key" as const, key: "sk-test-openai-voice-chain" }] }];
+    const bare = await start(world({ orgKey: undefined, perspicaxKeys: {}, voiceChains: chain }));
+    expect((await bare.call({ sub: "sub-ada", voice_keys: true })).body).toEqual({
+      provider: "xai",
+      voice_keys: [],
+      cause: "no_credentials",
+      providers: [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }],
+    });
+    let asked = 0;
+    const off = await start(world({
+      disabled: new Set(["pr_ada"]),
+      voiceChains: async () => { asked += 1; return chain(); },
+    }));
+    expect((await off.call({ sub: "sub-ada", voice_keys: true })).body).toEqual({ provider: "xai", voice_keys: [], cause: "payer_disabled" });
+    expect(asked).toBe(0);
+  });
+
+  it("a chain that fails leaves the xAI answer exactly as it is", async () => {
+    const h = await start(world({ voiceChains: async () => { throw new Error("chain down"); } }));
+    expect((await h.call({ sub: "sub-ada", voice_keys: true })).body).toEqual({
+      provider: "xai",
+      voice_keys: [
+        { source: "perspicax-key", auth: "api-key", key: ADA_PERSPICAX },
+        { source: "org-key", auth: "api-key", key: ORG_KEY },
+      ],
+    });
+    expect(h.lines.join("\n")).toContain("other providers failed");
+    expect(h.lines.join("\n")).not.toContain(ORG_KEY);
   });
 });

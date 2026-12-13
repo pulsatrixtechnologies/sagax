@@ -404,7 +404,9 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   a paid key asks first. A phone line (`resolveVoiceKeys` with `phoneLine`)
   keeps that person's accounts for call fallback. A paid key enters the
   line's order only when the person permitted the paid fallback
-  (`paidKeyConfirmed`), the same setting as the in-app voice. An empty
+  (`paidKeyConfirmed`), the same setting as the in-app voice. Other
+  providers are asked through that same chain (`phoneVoiceChains`): they
+  ride in `providers`, never inside the xAI `voice_keys`. An empty
   `tts.voice` uses xAI's built-in voice (`ara`). A key that is out of
   credits is `out_of_credits`, not a network error.
 - The organization's Grok account (#5200, `server/voice/org-grok-account.ts`):

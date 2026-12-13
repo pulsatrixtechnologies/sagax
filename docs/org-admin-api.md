@@ -1546,9 +1546,18 @@ Content-Type: application/json
   the organization's: the root the official Grok client sends its own voice
   to; the chat proxy serves no voice route) or `api-key` (`api.x.ai`, Bearer
   only).
+- When another provider also serves that person, the same `200` adds
+  `providers`: an array of `{provider, voice_keys}` in the app's own
+  per-provider order. The xAI entry's `voice_keys` are the list above. Each
+  other entry is that provider's own chain (`source`, `auth`, and `key` when
+  one was already issued). A computer is named with no `key`, so a list does
+  not issue its grant. An older console ignores `providers`. A Sagax that
+  omits it is the xAI list alone. `voice_keys` itself stays the xAI chain.
 - No key serves that person: `200` with an empty `voice_keys` and `cause`, the
   app's own refusal cause (`no_credentials`, `server_engine_not_allowed`,
-  `payer_disabled`, `perspicax_unreachable`).
+  `payer_disabled`, `perspicax_unreachable`). `providers` may still name
+  another provider when the cause is `no_credentials`. A refusal
+  (`payer_disabled` and the others) does not add `providers`.
 - The rights are the app's: the organization's key only for a person it was
   given to, nothing for a person turned off. Only the keys of the person `sub`
   names, never another person's.

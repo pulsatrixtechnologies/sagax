@@ -557,7 +557,10 @@ rules, covered by `server/org/org-link-routes.test.ts` and
   `"voice_keys": true` answers what `resolveVoiceKeys`
   (`server/voice/voice-mode.ts`) gives for that person, the function behind
   every voice route of the app: `{voice_keys: [{source, auth, key}]}` in the
-  app's order, or an empty list with the app's refusal `cause`. The line
+  app's order, or an empty list with the app's refusal `cause`. When another
+  provider serves, `providers` carries that provider's own chain beside the
+  xAI list; an older console ignores it, and a computer is named without a
+  key. The line
   tries them in that order (`phoneLine` on `resolveVoiceKeys`). Under the
   credential policy the line keeps that person's accounts; a paid key enters
   the list only when the person permitted the paid fallback (same setting as

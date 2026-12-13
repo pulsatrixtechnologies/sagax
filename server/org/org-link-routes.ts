@@ -76,6 +76,12 @@
 //     `auth` how it is presented to xAI (`grok-account`: the xAI API root
 //     and its CLI token header, for the person's account and the
 //     organization's; `api-key`: api.x.ai);
+//   - when another provider also serves, the same answer adds `providers`:
+//     `[{provider, voice_keys: [{source, auth, key?}]}]`, the xAI entry
+//     matching `voice_keys` and each other provider from the app's own
+//     per-provider chain. An older console ignores the field. A computer
+//     is named without a key, so listing it issues no grant. The legacy
+//     `voice_keys` stay xAI only;
 //   - no key serves that person: 200 with an empty `voice_keys` and `cause`,
 //     the app's own refusal cause (`no_credentials`,
 //     `server_engine_not_allowed`, `payer_disabled`, `perspicax_unreachable`);
@@ -115,6 +121,7 @@ import { readBody } from "../harness/http.ts";
 import type { GrokLiveAccess } from "../engines/principal-engine-logins.ts";
 import type { OrgGrokAccess } from "../voice/org-grok-account.ts";
 import { candidateProvider, voiceKeyAuth, type VoiceKeys } from "../voice/voice-keys.ts";
+import type { PhoneVoiceChain } from "../voice/voice-provider-routing.ts";
 
 export const ORG_LINK_PREFIX = "/api/org/link/";
 export const DIRECTORY_REFRESH_PATH = "/api/org/link/directory-refresh";
@@ -240,6 +247,12 @@ export interface OrgLinkRoutesOptions {
    * its order (server/voice/voice-mode.ts resolveVoiceKeys), for a phone line
    * they own. Absent: the route answers the sign-in alone. */
   voiceKeys?: (principalId: string) => Promise<VoiceKeys>;
+  /** The other providers' speech chains for that same resolution
+   * (phoneVoiceChains). Absent, or a failure: the answer stays the xAI list
+   * alone, which an older console already understands. Called when that
+   * resolution succeeded or found no xAI credential, and not on a refusal,
+   * so a person who is turned off is not given a bypass. */
+  voiceChains?: (principalId: string, resolved: VoiceKeys) => Promise<PhoneVoiceChain[]>;
   /** #5200: the organization's own Grok account for one live use, or why
    * there is none. Absent: the route knows persons only. */
   orgAccount?: (candidate?: string) => Promise<OrgGrokAccess>;
@@ -281,14 +294,29 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
       log("org link: voice keys for a phone line (failed)");
       return send(res, 503, { error: "voice_keys_unavailable" });
     }
-    // the line's realtime voice is xAI's: another provider's key is not one of its credentials
+    // `voice_keys` stays the xAI chain an older console already reads.
+    // Another provider's key is never one of those credentials.
     const keys = resolved.ok ? resolved.keys.filter((candidate) => candidateProvider(candidate) === "xai") : [];
     const cause = resolved.ok ? "no_credentials" : resolved.cause;
-    log(`org link: voice keys for a phone line (${keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`})`);
+    const voice_keys = keys.map((candidate) => ({ source: candidate.source, auth: voiceKeyAuth(candidate), key: candidate.key }));
+    let providers: PhoneVoiceChain[] | undefined;
+    const mayChain = resolved.ok || resolved.cause === "no_credentials";
+    if (mayChain && options.voiceChains) {
+      try {
+        const others = (await options.voiceChains(principalId, resolved)).filter((chain) => chain.provider !== "xai" && chain.voice_keys.length > 0);
+        if (others.length) providers = [...(voice_keys.length ? [{ provider: "xai", voice_keys }] : []), ...others];
+      } catch {
+        log("org link: voice keys for a phone line (other providers failed)");
+      }
+    }
+    const named = keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`;
+    const extra = providers?.filter((chain) => chain.provider !== "xai").map((chain) => `${chain.provider}: ${chain.voice_keys.map((entry) => entry.source).join(",")}`) ?? [];
+    log(`org link: voice keys for a phone line (${[named, ...extra].join("; ")})`);
     return send(res, 200, {
       provider: "xai",
-      voice_keys: keys.map((candidate) => ({ source: candidate.source, auth: voiceKeyAuth(candidate), key: candidate.key })),
+      voice_keys,
       ...(keys.length ? {} : { cause }),
+      ...(providers ? { providers } : {}),
     });
   };
   /** The organization's own Grok account: the value for the voice service,

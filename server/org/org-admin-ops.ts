@@ -25,6 +25,7 @@ import {
 } from "./org-admin-console.ts";
 import type { EngineVia } from "./org-admin-people.ts";
 import { INCIDENT_KINDS, reasonLabel, type ProblemKind, type ProblemRow } from "./org-problem-log.ts";
+import { logAudience } from "../process/log-audience.ts";
 import { LOG_LEVELS, type LogLevel, type LogLine } from "../process/server-log-ring.ts";
 
 export interface ConnectionsView {
@@ -62,12 +63,11 @@ export interface OpsDeps {
    * MCP server started by command (stdio) is started, answers the MCP
    * handshake and lists its tools (server/mcp/mcp-stdio-test.ts). */
   test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
-  logs(input: { level: LogLevel | null; limit: number; before: number | null }): { lines: LogLine[]; next: number | null };
+  logs(input: { level: LogLevel | null; limit: number; before: number | null; visible: (line: LogLine) => boolean }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
-  roomReadable?(threadId: string, person: string): boolean | "private";
-  /** The ids of the bots a person owns: under the `own-bot` grant, the log
-   * lines and incidents of those bots only. Absent: nothing is answered
-   * under the grant. */
+  roomReadable?(threadId: string, person: string, probing?: boolean): boolean | "private" | undefined;
+  /** The own-bot grant scopes private incidents and non-room log lines.
+   * Room access depends on membership, independently of bot ownership. */
   botsOwnedBy?(principalId: string): string[];
   settings(): { org: unknown; policies: Policies; backup: { enabled: boolean; schedule: string | null; lastAt: number | null; ok: boolean | null } };
   /** Applies the changes; each setter audits its own row. Throws a
@@ -393,12 +393,9 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         if (!Number.isInteger(limit) || limit < 1 || limit > 500 || (before !== null && (!Number.isInteger(before) || before < 1))) {
           return badRequest("limit is 1 to 500, before the seq of a line this route gave.");
         }
-        const page = deps.logs({ level, limit, before });
-        // Under the grant: the lines that name one of the person's own bots.
-        if (ctx.ownOnly) {
-          const mine = deps.botsOwnedBy?.(ctx.viewer.principalId) ?? [];
-          page.lines = page.lines.filter((line) => mine.some((id) => line.message.includes(id)));
-        }
+        const person = ctx.viewer.principalId;
+        const mine = ctx.ownOnly ? deps.botsOwnedBy?.(person) ?? [] : undefined;
+        const page = deps.logs({ level, limit, before, visible: logAudience(person, deps.roomReadable, mine) });
         return ok({ lines: page.lines.map(({ seq, at, level: lineLevel, area, message }) => ({ seq, at, level: lineLevel, area, message })), next: page.next });
       },
     },

@@ -168,13 +168,14 @@ export class ServerLogRing {
 
   /** Newest first: lines at `level` or above, older than `before` (a seq),
    * at most `limit`; `next` is the seq to pass as `before`, or null. */
-  read(input: { level?: LogLevel | null; limit: number; before?: number | null }): { lines: LogLine[]; next: number | null } {
+  read(input: { level?: LogLevel | null; limit: number; before?: number | null; visible?: (line: LogLine) => boolean }): { lines: LogLine[]; next: number | null } {
     const floor = RANK[input.level ?? "info"];
     const out: LogLine[] = [];
     for (let index = this.lines.length - 1; index >= 0; index--) {
       const line = this.lines[index]!;
       if (input.before && line.seq >= input.before) continue;
       if (RANK[line.level] < floor) continue;
+      if (input.visible && !input.visible(line)) continue;
       if (out.length === input.limit) return { lines: out, next: out.at(-1)!.seq };
       out.push(line);
     }

@@ -44,6 +44,7 @@ import { harnessMcpHttpKind, serveHarnessMcpHttp } from "./mcp/harness-mcp-http.
 // Then install the network block for analytics and legacy service endpoints.
 import "./safety/network-guard.ts";
 // The console's server log tail captures from here on (server-log-ring.ts).
+import { logAudience } from "./process/log-audience.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
@@ -11984,7 +11985,7 @@ if (IDENTITY.kind === "perspicax") {
     try {
       store.patchGroup(group.id, { humanIds: [operator, ...(group.humanIds ?? [])] });
     } catch (error) {
-      console.warn(`[rooms] could not list the operator in room ${group.id}: ${error instanceof Error ? error.message : String(error)}`);
+      console.warn(`[rooms] thread=${group.threadId} could not list the operator in room ${group.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
@@ -33587,7 +33588,7 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
-  roomReadable: (threadId, person) => roomReadable(getLeafHost(), threadId, person),
+  roomReadable: (threadId, person, probing) => roomReadable(getLeafHost(), threadId, person, probing),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;
@@ -36156,7 +36157,9 @@ const feedbackService = createFeedbackService({
     const { driver } = engineOfBot(bot);
     return { ...(driver ? { engine: driver } : {}), ...(bot.modelSelection?.model ? { model: bot.modelSelection.model } : {}) };
   },
-  serverLines: () => serverLog.read({ level: "warn", limit: 40 }).lines.reverse().map((line) => `${new Date(line.at).toISOString()} ${line.level} ${line.message}`),
+  serverLines: (person) => serverLog.read({
+    level: "warn", limit: 40, visible: logAudience(person, (thread, viewer, probing) => roomReadable(getLeafHost(), thread, viewer, probing)),
+  }).lines.reverse().map((line) => `${new Date(line.at).toISOString()} ${line.level} ${line.message}`),
   spans: () => readToolSpans(DATA_DIR, { from: new Date(Date.now() - 15 * 60_000), to: new Date() })
     .slice(-20).map((span) => ({ name: span.toolName ? `${span.name} ${span.toolName}` : span.name, ms: span.endMs - span.startMs, ok: span.ok })),
   serverVersion: () => releaseVersion(),

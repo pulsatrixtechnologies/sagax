@@ -1,3 +1,4 @@
+import { brand } from "./brand";
 // The served web UI's view of its own authentication. On the owner's machine
 // the server trusts loopback and none of this is visible; on a remote host
 // the browser must hold a session cookie from pairing (see /pair).
@@ -322,7 +323,8 @@ export function takeInvitedEmailFromLocation(): string | null {
 
 /** A default device name, so the sessions list reads "Safari on iPhone" not "Unnamed device". */
 export function defaultDeviceLabel(userAgent: string = navigator.userAgent): string {
-  const browser = /Edg(?:A|iOS)?\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Chrome\//.test(userAgent) ? "Chrome" : /Firefox\//.test(userAgent) ? "Firefox" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
+  const desktop = typeof window !== "undefined" && Boolean(window.ogb?.workspaces);
+  const browser = desktop ? brand().name : /Edg(?:A|iOS)?\//.test(userAgent) ? "Edge" : /OPR\//.test(userAgent) ? "Opera" : /Chrome\//.test(userAgent) ? "Chrome" : /Firefox\//.test(userAgent) ? "Firefox" : /Safari\//.test(userAgent) ? "Safari" : "Browser";
   const os = /iPhone/.test(userAgent) ? "iPhone" : /iPad/.test(userAgent) ? "iPad" : /Android/.test(userAgent) ? "Android" : /Mac OS X/.test(userAgent) ? "Mac" : /Windows/.test(userAgent) ? "Windows" : /Linux/.test(userAgent) ? "Linux" : "";
   return os ? `${browser} on ${os}` : browser;
 }

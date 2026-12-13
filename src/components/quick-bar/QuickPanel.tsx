@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Expand, X } from "lucide-react";
+import { ArrowUp, Check, Expand, Scan, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
@@ -8,7 +8,8 @@ import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
-import type { QuickView } from "./protocol";
+import { PermissionCard } from "./PermissionCard";
+import type { PermissionAction, QuickView } from "./protocol";
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
@@ -25,7 +26,9 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const { bots, answer, selected, app, locale, theme } = view;
+  const { bots, answer, selected, app, locale, theme, permission } = view;
+  const card = Boolean(permission?.list);
+  const act = (action: PermissionAction) => input({ kind: "permission", action });
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -34,11 +37,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   }, [locale, theme]);
   useLayoutEffect(() => {
     const element = root.current!;
-    const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight }));
+    const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input]);
-  useLayoutEffect(() => { field.current?.focus(); }, [selected, menu]);
+  }, [input, card]);
+  useLayoutEffect(() => {
+    if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
+    else field.current?.focus();
+  }, [selected, menu, card]);
   useLayoutEffect(() => {
     const box = transcript.current;
     if (box) box.scrollTop = box.scrollHeight;
@@ -53,13 +59,16 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   return (
     <div ref={root} className="mx-auto w-full max-w-[728px] p-6 text-ink" onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
-      if (event.key === "Escape") input({ kind: "close" });
+      if (event.key === "Escape") {
+        if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+        else input({ kind: "close" });
+      }
       if (event.key === "Tab" && !event.shiftKey && event.target === field.current) {
         event.preventDefault();
         choose(bots[(index + 1) % bots.length]!.id);
       }
     }}>
-      <form className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
+      <form hidden={card} className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
         onSubmit={event => {
           event.preventDefault();
           const text = draft.trim();
@@ -83,6 +92,8 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           <ArrowUp size={19} />
         </button>}
       </form>
+      {permission && <PermissionCard view={permission} app={app} act={act} />}
+      <div hidden={card}>
       {menu ? (
         <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
           {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
@@ -110,7 +121,11 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           </div>
         </section>
       )}
-      <div className="menu-edge mx-auto mt-2 flex h-9 w-fit items-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
+      <div className="menu-edge mx-auto mt-2 flex min-h-9 w-fit flex-wrap items-center justify-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
+        {permission && <button type="button" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-ink/5 hover:text-ink"
+          onClick={() => act("pick")}>
+          <Scan size={14} />{t("quickBar.pick")}{permission.needs && <span>{t("quickBar.needs")}</span>}
+        </button>}
         <span className="inline-flex items-center gap-1.5 px-2">
           <KeyCap>{t("desktopViewer.keyTab")}</KeyCap>{t("floatingBots.menu.switch")}
         </span>
@@ -118,6 +133,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           onClick={() => input({ kind: "close" })}>
           <KeyCap>{t("desktopViewer.keyEscape")}</KeyCap>{t("common.close")}
         </button>
+      </div>
       </div>
     </div>
   );

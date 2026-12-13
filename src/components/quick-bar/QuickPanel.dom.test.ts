@@ -54,3 +54,60 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     host.remove();
   }
 });
+
+it("keeps the draft through permission pages, refusal and retry, with no entry without a bridge capability", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  const draw = (permission?: QuickView["permission"]) => {
+    view.permission = permission;
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  };
+  const click = (label: string, action: string) => {
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent?.includes(label));
+    button!.click();
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action });
+  };
+  const base = { needs: true, relaunch: true, drag: true, failed: false };
+  try {
+    draw();
+    expect(host.textContent).not.toContain("Pick from another app");
+    const field = host.querySelector("input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    draw({ ...base, state: "entry" });
+    click("Pick from another app", "pick");
+    draw({ ...base, state: "before" });
+    expect(host.textContent).toContain("reads nothing");
+    click("Later", "dismiss");
+    click("Allow", "allow");
+    draw({ ...base, state: "accessibility", list: "deviceControl" });
+    expect(field.closest("[hidden]")).toBeTruthy();
+    expect(host.textContent).toContain("Device Control and Data Access");
+    host.querySelector("[draggable=true]")!.dispatchEvent(new Event("dragstart", { bubbles: true }));
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "drag" });
+    draw({ ...base, state: "screen", list: "screen", failed: true, drag: false });
+    expect(host.querySelector("[draggable=true]")).toBeNull();
+    expect(host.textContent).toContain("use +");
+    expect(host.querySelector('[role="alert"]')).toBeTruthy();
+    click("Open System Settings", "retry");
+    click("Relaunch Sagax", "relaunch");
+    draw({ ...base, state: "closed" });
+    expect(field.closest("[hidden]")).toBeNull();
+    expect(field.value).toBe("Draft");
+    click("Resume", "allow");
+    draw({ ...base, state: "granted", needs: false });
+    expect(host.textContent).not.toContain("needs permission");
+    click("Relaunch Sagax", "relaunch");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

@@ -1,17 +1,25 @@
+export { macCardOptions } from "./quick-bar-card.mjs";
+import { permissionCard } from "./quick-bar-card.mjs";
 import { createCaptureHotkey } from "./screen-capture-hotkey.mjs";
 
 const shortcut = "Alt+Space";
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  nativeImage, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
+  nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
-  let panel, owner, roster;
+  let panel, owner, roster, card, snapshot;
+  let resume = permissions?.resume;
+  function render() {
+    if (snapshot && panel && owner === page()) {
+      panel.webContents.send("quick:view", { ...snapshot, permission: card?.view() });
+    }
+  }
   const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
   function close() {
     panel?.destroy();
   }
-  function toggle(botId) {
+  function toggle(botId, initial) {
     if (!mac || !roster || !page()) return;
     if (panel) {
       if (!botId) return close();
@@ -29,6 +37,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     panel = win;
+    const guide = permissions && permissionCard(permissions, win.webContents, render, initial);
+    card = guide;
     win.setAlwaysOnTop(true, "floating");
     win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -39,7 +49,9 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     win.once("closed", () => {
       source.removeListener("did-start-loading", reset);
       source.removeListener("destroyed", reset);
+      guide?.dispose();
       if (panel !== win) return;
+      snapshot = card = null;
       panel = null;
       owner = null;
       if (!source.isDestroyed()) source.send("quick:action", { kind: "close" });
@@ -59,18 +71,34 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     return panel && owner === page() && event.sender === sender && event.senderFrame === sender.mainFrame;
   }
   if (mac) {
+    ipcMain.on("quick:permissions", event => {
+      const source = page();
+      if (!permissions || !source || source !== event.sender || source.mainFrame !== event.senderFrame) return;
+      if (panel) {
+        if (owner !== source) return;
+        card.act("pick");
+        panel.focus();
+      } else toggle(undefined, "before");
+    });
     ipcMain.on("quick:snapshot", (event, data) => {
       if (!current(event, owner)) return;
       if (!data) return close();
-      panel.webContents.send("quick:view", data);
+      snapshot = data;
+      render();
     });
     ipcMain.on("quick:input", (event, action) => {
       if (!current(event, panel?.webContents)) return;
+      if (action?.kind === "permission") return card?.act(action.action);
       if (action?.kind === "close") return close();
       if (action?.kind === "size" && Number.isFinite(action.height)) {
         const bounds = panel.getBounds();
         const area = screen.getDisplayMatching(bounds).workArea;
-        panel.setBounds({ ...bounds, height: Math.max(112, Math.min(Math.ceil(action.height), area.y + area.height - bounds.y)) });
+        const floating = action.card === true;
+        const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
+        const top = floating ? area.height - height - 30 : Math.floor(area.height * 0.24);
+        const width = Math.min(floating ? 488 : 728, area.width);
+        panel.setBounds({ width, height, x: area.x + Math.round((area.width - width) / 2),
+          y: area.y + Math.max(0, Math.min(top, area.height - height)) });
       }
       if (["choose", "send", "open"].includes(action?.kind)) owner.send("quick:action", action);
       if (action?.kind === "open") {
@@ -100,6 +128,10 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       roster = mac && Array.isArray(data?.bots) && data.bots.length && data.labels ? data : null;
       if (!roster || owner !== page() || roster.scope !== previous?.scope) close();
       syncKey(enabled);
+      if (resume && roster && page()) {
+        resume = false;
+        toggle(undefined, "resume");
+      }
     },
     click(tray) {
       if (!roster) return usage();

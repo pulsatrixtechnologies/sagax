@@ -128,3 +128,20 @@ it("shares a decision with a task or routine head before the composer loads it",
   flushSync(() => root.render(createElement(InlineApproval, { pending, threadId, bot })));
   expect(host.querySelector("[data-approval-actions]")).toBeNull();
 });
+
+it("reviews both actions and their sources and warnings before confirming the batch", () => {
+  const batch = (["create", "update"] as const).map((action, i) => ({
+    action, stagedId: String(i), name: "skill" + i, gist: "Notes", source: "folder" + i,
+    warnings: ["warning" + i], outcome: "waiting" as const,
+  }));
+  show({ id: "batch-review", role: "bot", kind: "options", at: 1, card: {
+    requestId: "batch-review", tool: "stage_skill", title: "Review", subtitle: "Notes", options: ["Allow", "Deny"],
+    skillRequest: { ...batch[0]!, version: 1, requestId: "batch-review", botId: bot.id, threadId: "report-thread",
+      createdAt: 1, batch, preview: "Notes", sha256: "a".repeat(64) },
+  } });
+  for (const [i, action] of ["Enable", "Update"].entries()) {
+    const row = host.querySelector(`[data-skill-batch-item="skill${i}"]`);
+    for (const part of [action, "folder" + i, "warning" + i, "Waiting"]) expect(row?.textContent).toContain(part);
+  }
+  expect(host.querySelector("[data-approval-actions]")?.textContent).toContain("Confirm");
+});

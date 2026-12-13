@@ -218,6 +218,9 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 });
               }
               const response = await respond();
+              if (response?.skillReceipt) {
+                rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: response.skillReceipt });
+              }
               if (response?.settlementPending && typeof response.message === "string") {
                 showError(new Error(response.message));
               }
@@ -285,7 +288,13 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                       ? { terminalDestination: action.terminalDestination }
                       : {}),
                   }),
-                }).then((reply) => { openCardAnswer(reply, dispatch); });
+                }).then((reply) => {
+                  if (reply?.skillReceipt) rawDispatch({
+                    type: "cardSettled", threadId: action.threadId ?? host.threadId,
+                    requestId: card.requestId!, patch: reply.skillReceipt,
+                  });
+                  openCardAnswer(reply, dispatch);
+                });
               }
               if (inRoom) return;
               // #4475: the card is settled where it lives (its own thread)

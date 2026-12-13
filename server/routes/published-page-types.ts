@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { PageLive } from "../pages/page-live.ts";
+import type { PageSessions } from "../pages/page-session.ts";
 import type { ThumbnailCapture } from "../pages/page-thumbnails.ts";
 import type { PageViewer } from "../pages/published-page-access.ts";
 import type { PageRecord, PublishedPages } from "../pages/published-pages.ts";
@@ -107,6 +108,8 @@ export interface PublishedPageRouteDeps {
   ownerActive?(page: PageRecord): boolean;
   /** Who has a page open, and its annotations as they change. */
   live?: PageLive;
+  /** The live document several people write. Absent: POST /versions is unchanged. */
+  sessions?: PageSessions;
   /** Someone other than the page's person commented or replied: tell its
    * person (a notification). */
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;

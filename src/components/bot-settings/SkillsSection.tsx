@@ -17,10 +17,11 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "./BotEditorContext";
 import { skillAuthoringEnabled, skillsLibraryEnabled } from "@/lib/feature-flags";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { DescribedRow, PILL, PLAIN_CARD, PLAIN_FIELD, Switch, SwitchRow, useSettingsSurface } from "../SettingsPrimitives";
+import { DescribedRow, PILL, PLAIN_FIELD, Switch, SwitchRow, useSettingsSurface } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { PaneEmpty, PaneSection } from "./PaneSection";
 import { OrgSkillsCard } from "./OrgSkillsCard";
+import { ExtensionDrop, ExtensionPendingRow } from "./ExtensionDrop";
 import { SkillUpload } from "./SkillUpload";
 import { WriteCommandCard } from "./WriteCommandCard";
 import type { ManagedSkill } from "./SkillsSection.tsx-parts/types";
@@ -449,7 +450,7 @@ export function SkillsSection({ bot, focus }: {
     return (
       <>
         <PaneSection title={t("botSettings.nav.skills")} help={help} action={empty ? undefined : add("")} plain data-skills-section="">
-          <div className={PLAIN_CARD} data-settings-surface="">
+          <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={Boolean(working)}>
             {learning && <div data-skill-learning="">{learning}</div>}
             {adding === "library" && skillWrites && libraryPool.length > 0 && (
               <div data-skills-library="" className="flex flex-col">
@@ -503,9 +504,7 @@ export function SkillsSection({ bot, focus }: {
                 {importMessage && <div className="text-[12px] text-ink-secondary">{importMessage}</div>}
               </div>
             )}
-            {skillWrites && (
-              <SkillUpload botId={bot.id} disabled={Boolean(working)} onAdded={() => void refresh()} pickRef={pickFiles} hideButton className="px-4 py-2.5" />
-            )}
+            <ExtensionPendingRow />
             {loading ? (
               <p className="px-4 py-2.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.loading")}</p>
             ) : skills.length === 0 ? (
@@ -530,7 +529,7 @@ export function SkillsSection({ bot, focus }: {
               <p className="px-4 py-2.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.skills.allAssigned")}</p>
             )}
             {error && <p role="alert" className="px-4 py-2.5 text-[12px] text-danger">{error}</p>}
-          </div>
+          </ExtensionDrop>
         </PaneSection>
         <div ref={tailRef} className="contents">{tail}</div>
       </>

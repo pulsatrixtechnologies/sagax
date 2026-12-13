@@ -91,6 +91,20 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
   };
 
+  it("handles a drop on the Skills modal itself and leaves an empty folder uninstalled", async () => {
+    await render();
+    const entry = { name: "empty", isDirectory: true, createReader: () => ({
+      readEntries: (done: (entries: unknown[]) => void) => done([]),
+    }) };
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
+    await act(async () => { container.querySelector("[data-skills-section] [data-settings-surface]")!.dispatchEvent(event); });
+    const modal = document.querySelector('[data-bot-page-modal="extension"]');
+    expect(modal?.textContent).toContain("No SKILL.md");
+    expect(modal?.querySelector<HTMLButtonElement>("[data-bot-page-modal-footer] button:last-child")?.disabled).toBe(true);
+    expect(request.mock.calls.some(([path]) => path.endsWith("/skill-upload"))).toBe(false);
+  });
+
   it("is one card labelled Skills, a skill a row, one + Add a pill at the label, no Manage in Plugins link", async () => {
     await render();
     const section = container.querySelector("[data-skills-section]")!;

@@ -101,6 +101,7 @@ import { useReducedMotion } from "../skin-fx/skin-fx";
 import { BotProfileBanner } from "./BotProfileBanner";
 import { MascotHeroSlotContext } from "../floating-bots/mascot-hero-slot";
 import { RulesSection } from "../bot-settings/RulesSection";
+import { ExtensionReviewProvider } from "../bot-settings/ExtensionDrop";
 import { SkillsSection } from "../bot-settings/SkillsSection";
 import type { ReviewEntry } from "./BotProfilePage.tsx-parts/ReviewCard";
 import { PermissionsSection, type PermissionsPart } from "../bot-settings/PermissionsSection";
@@ -763,6 +764,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
         Channels / Access look, a grey label over a borderless filled
         surface, whichever section component draws it. */}
     <SettingsSurfaceProvider surface="plain">
+    <ExtensionReviewProvider key={bot.id}>
     <main
       ref={rootRef}
       tabIndex={-1}
@@ -893,6 +895,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       {connectAppsOpen && (typeof document === "undefined" ? <PluginsPanel /> : createPortal(<PluginsPanel />, document.body))}
       {dialogs}
     </main>
+    </ExtensionReviewProvider>
     </SettingsSurfaceProvider>
     </MascotHeroSlotContext.Provider>
   );

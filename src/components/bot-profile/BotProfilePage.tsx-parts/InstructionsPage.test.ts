@@ -44,6 +44,7 @@ vi.mock("../../SoulField", () => ({
   SoulField: () => createElement("div", { "data-soul-field": "" }),
 }));
 
+const { ExtensionReviewProvider } = await import("../../bot-settings/ExtensionDrop");
 const { InstructionsPage } = await import("./InstructionsPage");
 const { BotEditorContext } = await import("../../bot-settings/BotEditorContext");
 
@@ -91,7 +92,7 @@ const SKILLS: SkillsAnswer = {
   library: [],
   assignedSkills: [],
 };
-const request = vi.fn(async (path: string) => (path === `/api/bots/${bot.id}/skills` ? SKILLS : path === `/api/bots/${bot.id}/soul` ? { soul: bot.soul, revision: "1", bytes: 10, limit: 24000, file: "SOUL.md", drift: false } : {}));
+const request = vi.fn(async (path: string, _init?: RequestInit): Promise<unknown> => (path === `/api/bots/${bot.id}/skills` ? SKILLS : path === `/api/bots/${bot.id}/soul` ? { soul: bot.soul, revision: "1", bytes: 10, limit: 24000, file: "SOUL.md", drift: false } : {}));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -108,7 +109,7 @@ function render(props: Record<string, unknown> = {}) {
     surface: "plain",
     children: createElement(ConfirmProvider, null, createElement(BotEditorContext.Provider, {
       value: { request: request as never },
-      children: createElement(InstructionsPage, {
+      children: createElement(ExtensionReviewProvider, { children: createElement(InstructionsPage, {
         bot,
         active: true,
         memoryEditable: true,
@@ -118,7 +119,7 @@ function render(props: Record<string, unknown> = {}) {
         skillsShown: true,
         onOpenSection: vi.fn(),
         ...props,
-      }),
+      }) }),
     })),
   })));
 }
@@ -206,5 +207,101 @@ describe("Instructions pills page [D-20261128-026]", () => {
     await press(q('[data-instructions-pill="memory"]'), "Memory");
     expect(q('[data-instructions-pill="memory"]')!.getAttribute("aria-selected")).toBe("true");
     expect(q("[data-instructions-file-header]")!.textContent).toMatch(/MEMORY\.md/);
+  });
+});
+
+describe("extension review in Skills", () => {
+  const modal = () => document.querySelector('[data-bot-page-modal="extension"]');
+  const uploads = () => request.mock.calls.flatMap(([path, init]) =>
+    path.endsWith("/skill-upload") ? [JSON.parse(String(init?.body))] : []);
+
+  // Include dependencies to reproduce the oversized review without weakening the small-folder checks.
+  async function drop(extra = 0) {
+    render({ initialPill: "skills" });
+    await flush();
+    const file = (name: string) => ({ name, file: (done: (value: File) => void) => done(new File(["notes"], name)) });
+    function folder(name: string, ...entries: unknown[]) {
+      return { name, isDirectory: true, createReader() {
+        const batches = entries.map(entry => [entry]);
+        return { readEntries: (done: (batch: unknown[]) => void) => done(batches.shift() ?? []) };
+      } };
+    }
+    const entry = folder("writing", folder("skills", folder("draft", file("SKILL.md")), folder("edit", file("SKILL.md"))),
+      folder("commands", file("outline.md")), file("index.txt"), ...Array.from({ length: extra }, (_, i) => file("dep-" + i + ".js")));
+    request.mockResolvedValueOnce({ items: ["draft", "edit"].map(name => ({
+      errors: [], skills: [{ name, description: name, text: "---\nlicense: example\n---\nInstructions for " + name, warnings: [] }],
+    })) });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: { items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
+    await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
+    await flush();
+  }
+
+  it("pages only files left aside and keeps the pending row inside the list", async () => {
+    await drop(1500);
+    expect(modal()?.textContent).toContain("2skills1command1501files left aside");
+    expect(modal()?.textContent).toContain("dep-48.js");
+    expect(modal()?.textContent).not.toContain("dep-49.js");
+    expect(modal()?.textContent).toContain("1451");
+    await press(modal()!.querySelector("[data-extension-next]"), "Next");
+    expect(modal()?.textContent).toContain("dep-49.js");
+    expect(modal()?.textContent).not.toContain("index.txt");
+    expect(modal()?.textContent).toContain("notes");
+    await press(modal()!.querySelector("button"), "Close");
+    expect(q("[data-instructions-skills-list] [data-extension-pending]")).not.toBeNull();
+  });
+
+  it("routes a loose document through regular upload without activating it", async () => {
+    render({ initialPill: "skills" });
+    await flush();
+    request.mockResolvedValueOnce({ items: [] });
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    const file = new File(["notes"], "notes.md");
+    Object.defineProperty(event, "dataTransfer", { value: { items: [
+      { kind: "file", webkitGetAsEntry: () => ({ isFile: true }), getAsFile: () => file },
+    ] } });
+    await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
+    await flush();
+    expect(uploads()).toEqual([{ mode: "preview", files: [{ name: "notes.md", data: btoa("notes") }] }]);
+    expect(modal()).toBeNull();
+  });
+
+  it("shows instructions first and keeps the original metadata available", async () => {
+    await drop();
+    expect(modal()?.querySelector("pre")?.textContent).toBe("Instructions for draft");
+    expect(modal()?.textContent).toContain("license: example");
+  });
+
+  it("reads every batch, shows each text and the inventory, and declines without changing skills", async () => {
+    await drop();
+    expect(uploads()).toMatchObject([{ mode: "preview", extension: true, files: [{ files: [
+      { path: "skills/draft/SKILL.md" }, { path: "skills/edit/SKILL.md" },
+    ] }] }]);
+    expect(modal()?.textContent).toContain("2skills1command1file left aside");
+    expect(modal()?.textContent).toContain("/outline");
+    expect(modal()?.textContent).toContain("index.txt");
+    expect(Array.from(modal()!.querySelectorAll("pre"), el => el.textContent)).toEqual(["Instructions for draft", "Instructions for edit"]);
+    await press(modal()!.querySelector("button"), "Close");
+    expect(modal()).toBeNull();
+    await press(q('[data-instructions-pill="rules"]'), "Rules");
+    await press(q('[data-instructions-pill="skills"]'), "Skills");
+    expect(q("[data-extension-pending]")?.textContent).toContain("To read");
+    await press(q("[data-extension-pending]"), "To read");
+    await press(modal()!.querySelector("[data-bot-page-modal-footer] button"), "Decline");
+    expect(q("[data-extension-pending]")).toBeNull();
+    expect(uploads()).toHaveLength(1);
+    expect(container.querySelectorAll("[data-instructions-skill]")).toHaveLength(2);
+  });
+
+  it("installs only the reviewed bytes, refreshes the switches and clears the pending row", async () => {
+    await drop();
+    request.mockResolvedValueOnce({ installed: ["draft", "edit"] });
+    const add = modal()!.querySelector("[data-bot-page-modal-footer] button:last-child");
+    expect(add?.textContent).toContain("Add 2 skills");
+    await press(add, "Add");
+    expect(uploads()).toEqual([uploads()[0], { ...uploads()[0], mode: "install" }]);
+    expect(request.mock.calls.at(-1)?.[0]).toBe(`/api/bots/${bot.id}/skills`);
+    expect(q("[data-extension-pending]")).toBeNull();
+    expect(modal()).toBeNull();
   });
 });

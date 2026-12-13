@@ -49,6 +49,7 @@ import { LoadBadge, buttonCls, iconButtonCls, EMPTY_HASH, LOAD_LABEL } from "../
 import { FolderMenu, type WorkspaceMenuItem } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/menus";
 import { RulesCounter } from "../../bot-settings/RulesSection";
 import { ruleSetLabel } from "../../bot-settings/RulesSection.tsx-parts/shared";
+import { ExtensionDrop, ExtensionPendingRow } from "../../bot-settings/ExtensionDrop";
 import { useManagedSkills } from "../../bot-settings/SkillsSection";
 import { topicTemplate } from "../../bot-settings/MemorySection";
 import type { BotPatch } from "../../bot-settings/useBotSettingsDerived";
@@ -668,7 +669,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
   };
 
   return (
-    <div className="flex flex-col gap-3" data-instructions-skills="">
+    <ExtensionDrop key={bot.id} botId={bot.id} refresh={managed.refresh}>
       <FileHeader
         file={open ? `skills/${open.name}/SKILL.md` : "skills/"}
         load="on-demand"
@@ -677,6 +678,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
       {loading && <p className="text-[12px] text-ink-secondary">{t("botPanel.skills.empty")}</p>}
       {/* Flat rows inside the Instructions card: no nested card surface (#2175). */}
       <div className="-mx-4 flex flex-col divide-y divide-hairline/40" data-instructions-skills-list="">
+        <ExtensionPendingRow />
         {skills.map((skill) => (
           <div key={skill.name} className="flex items-center gap-3 px-4 py-2.5" data-instructions-skill={skill.name}>
             <button type="button" className="min-w-0 flex-1 truncate text-left text-[13px] text-ink hover:underline" onClick={() => void openSkill(skill.name)}>
@@ -712,7 +714,7 @@ function SkillsPane({ bot }: { bot: Bot }) {
         </>
       )}
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
-    </div>
+    </ExtensionDrop>
   );
 }
 

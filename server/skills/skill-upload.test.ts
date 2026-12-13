@@ -10,7 +10,7 @@ import { DATA_DIR } from "../config.ts";
 import { createBotSkillUploadRoutes } from "../routes/bot-skill-upload.ts";
 import { PASS } from "../routes/table.ts";
 import { readSkillUpload } from "./skill-upload.ts";
-import { installSkill, listSkills } from "./skills.ts";
+import { installSkill, listSkills, setSkillEnabled } from "./skills.ts";
 import { ensureWorkspace, workspaceDir } from "../workspace/workspace.ts";
 import { ZipWriter } from "../zip.ts";
 
@@ -108,8 +108,8 @@ describe("the upload route", () => {
       bot: (id) => (id === BOT ? { id: BOT } : undefined),
       refusal: () => refused,
       existingNames: (botId) => listSkills(botId).map((skill) => skill.name),
-      install: (botId, source, files) => {
-        const result = installSkill(botId, source, files);
+      install: (botId, source, files, enabled) => {
+        const result = installSkill(botId, source, files, undefined, enabled);
         return "error" in result ? result : { name: result.name };
       },
       audit: (_auth, _req, row) => audits.push(row),
@@ -127,6 +127,54 @@ describe("the upload route", () => {
     return { post, audits };
   };
   const file = (name: string, data: Buffer | string) => ({ name, data: Buffer.from(data).toString("base64") });
+
+  it("previews exact extension text without writes and activates only the confirmed documents", async () => {
+    const { post, audits } = setup();
+    const documents = ["outline", "summary"].map(name => ({
+      path: `skills/${name}/SKILL.md`, data: file(name, skillMd(name)).data,
+    }));
+    const upload = { extension: true, files: [{ name: "notes", files: documents }] };
+    const preview = await post({ ...upload, mode: "preview" });
+    expect(preview.body).toMatchObject({ ok: true, items: ["outline", "summary"].map(name => ({ skills: [{ name, text: skillMd(name) }] })) });
+    expect(listSkills(BOT)).toEqual([]);
+    expect(audits).toEqual([]);
+    expect((await post({ ...upload, mode: "install" })).status).toBe(201);
+    expect(listSkills(BOT).map(s => [s.name, s.enabled])).toEqual([["outline", true], ["summary", true]]);
+    expect(audits).toMatchObject([{ enabled: true, files: ["notes"] }]);
+    expect(setSkillEnabled(BOT, "outline", false)).toMatchObject({ enabled: false });
+    expect(listSkills(BOT).map(s => s.enabled)).toEqual([false, true]);
+    expect((await post({ ...upload, mode: "install" })).status).toBe(422);
+  });
+
+  it("explains the extension document limit independently of ordinary uploads", async () => {
+    const { post } = setup();
+    const files = Array.from({ length: 201 }, (_, i) => ({ path: i + "/SKILL.md", data: "" }));
+    const result = await post({ mode: "preview", extension: true, files: [{ name: "demo", files }] });
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ code: "too-many", error: expect.stringContaining("200") });
+  });
+
+  it("checks folder and document paths independently of the drop client", async () => {
+    const { post } = setup();
+    for (const [name, path] of [["../demo", "SKILL.md"], ["demo", "./SKILL.md"], ["demo", "C:/SKILL.md"],
+      ["demo", "x\u202e/SKILL.md"], ["demo", "a/".repeat(17) + "SKILL.md"]]) {
+      const result = await post({ mode: "preview", extension: true, files: [{ name, files: [
+        { path, data: file("demo", skillMd("notes")).data },
+      ] }] });
+      expect(result.status).toBe(400);
+    }
+  });
+
+  it("refuses a conflicting extension as a whole and never activates companion files", async () => {
+    const { post } = setup();
+    const doc = { path: "first/SKILL.md", data: file("notes", skillMd("notes")).data };
+    const install = (path: string) => post({
+      mode: "install", extension: true, files: [{ name: "drafts", files: [doc, { ...doc, path }] }],
+    });
+    expect((await install("other/SKILL.md")).status).toBe(422);
+    expect((await install("commands/extra.md")).status).toBe(400);
+    expect(listSkills(BOT)).toEqual([]);
+  });
 
   it("previews without writing, then adds the skills disabled", async () => {
     const { post, audits } = setup();

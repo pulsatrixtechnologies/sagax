@@ -232,7 +232,9 @@ final class DesktopSidebarUITests: XCTestCase {
         app.buttons["desktop-sidebar-new"].firstMatch.tap()
         XCTAssertTrue(app.textFields["desktop-compose-field"].waitForExistence(timeout: 5), "the To: field")
         XCTAssertTrue(app.buttons["desktop-compose.create-bot"].exists)
-        XCTAssertTrue(app.buttons["desktop-compose.create-bot-wizard"].exists, "the wizard beside the quick creation")
+        // The Mac's picker lists the quick creation only since 2026-11-06 (#2092);
+        // the wizard is offered by New bot, which Create new Bot opens [M-20261209-044].
+        XCTAssertFalse(app.buttons["desktop-compose.create-bot-wizard"].exists, "the wizard stays in New bot, as on the Mac")
         let group = app.buttons["desktop-compose.create-group"].firstMatch
         XCTAssertTrue(group.exists)
         group.tap()

@@ -101,16 +101,16 @@ public enum DesktopBotArchive {
 }
 
 /// The sidebar's New: the inline "To:" picker (src/components/ComposeToPicker.tsx).
-/// Browse lists Create new Bot and Create a bot with the wizard (when the
-/// viewer may), Create group chat,
+/// Browse lists Create new Bot (when the viewer may), Create group chat,
 /// then the viewer's own active bots matching the query; group mode keeps
 /// the confirm row and the bots. ⌘1 to ⌘9 pick the first nine rows.
 public enum DesktopComposeTo {
     public enum Mode: Equatable, Sendable { case browse, group }
     public enum Row: Equatable, Sendable {
-        /// Create new Bot (the quick creation) and, beside it, Create a bot
-        /// with the wizard (ComposeToPicker.tsx, 2026-10-26).
-        case createBot, createBotWizard, createGroup
+        /// Create new Bot: the quick creation only. The guided wizard stays
+        /// in New bot, as on the Mac since 2026-11-06 (ComposeToPicker.tsx
+        /// `composeRows`, #2092); this list had kept the row of 2026-10-26.
+        case createBot, createGroup
         case bot(String)
         /// A person of the organization (browse mode only): the direct
         /// conversation with them (ComposeToPicker.tsx `composePeople`).
@@ -153,7 +153,7 @@ public enum DesktopComposeTo {
         }
         let shown = results.prefix(resultLimit).map(\.row)
         if mode == .group { return [.createGroup] + shown }
-        return (canCreateBots ? [.createBot, .createBotWizard] : []) + [.createGroup] + shown
+        return (canCreateBots ? [.createBot] : []) + [.createGroup] + shown
     }
 
     /// 0 the name starts with the query, 1 a word of it does, 2 it matches elsewhere.

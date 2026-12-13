@@ -78,6 +78,12 @@ enum DesktopChatMetrics {
     /// with 12.5 here the capture's last bubble ended at 919.0, with 12 it
     /// ends where the reference's does (measured at 1366x1024).
     static let composerGap: CGFloat = 12
+    /// The room the Mac's dock keeps for the working line above the message
+    /// bar of a one-to-one conversation that has messages (`min-h-7` on the
+    /// `data-turn-presence-slot` column, ChatViewShell.tsx, 2026-12-12): the
+    /// last bubble ends at 891.5 and the pill starts at 932 at 1366x1024,
+    /// 12 + 28 + 0.5.
+    static let presenceSlot: CGFloat = 28
     /// The renderer's mono face advances 0.6 em a glyph (`--font-mono`:
     /// Geist Mono, 8.28 at 13.8). Measured on the face that is drawn: Geist
     /// Mono needs nothing; UIKit's monospaced system face (the Hibou 98 skin,

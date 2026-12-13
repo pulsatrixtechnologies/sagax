@@ -1061,8 +1061,8 @@
    "verdict": "MISSING",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "1ef1a82390",
-   "note": "Harness surface `main-foot-notices` now draws the real shell (75.8 %): the stack itself is absent (SidebarNoticeStack.tsx, D-20261208-034); only two of its sources have another home. (was: The stack itself is absent; only two of its sources have another home.)"
+   "verifiedAt": "4dded8b431",
+   "note": "2026-12-13: the Mac moved its notices into the Inbox (a bell with a count in the foot, approvals/InboxNotices.tsx, M-20261210-019); only the update and the server's state stay in the stack. The harness surface `main-foot-notices` no longer finds a stack for a waiting approval and is skipped on the Mac side. The iPad foot has no bell and no stack yet (lot L12). (was: Harness surface `main-foot-notices` now draws the real shell (75.8 %): the stack itself is absent (SidebarNoticeStack.tsx, D-20261208-034); only two of its sources have another home. (was: The stack itself is absent; only two of its sources have another home.))"
   },
   {
    "id": "SH-066",
@@ -1074,11 +1074,11 @@
    "swift": [
     "DesktopSidebar.swift"
    ],
-   "verdict": "PARTIAL",
-   "lot": "L1",
+   "verdict": "SAME",
+   "lot": null,
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "iPad: rail only, no status, opens Settings > Pair devices. Wide sidebar has none. Meaning on a paired iPad is questionable (the iPad is a client)."
+   "verifiedAt": "4dded8b431",
+   "note": "2026-12-13: the Mac removed its phone button (SidebarPhoneButton.tsx is gone, the foot shows the Inbox bell instead) and the iPad's rail button went with it: neither side draws one; Pair devices stays in Settings. (was: iPad: rail only, no status, opens Settings > Pair devices. Wide sidebar has none. Meaning on a paired iPad is questionable (the iPad is a client).)"
   },
   {
    "id": "SH-067",
@@ -1625,8 +1625,8 @@
    "verdict": "PARTIAL",
    "lot": "L1",
    "alsoLots": [],
-   "verifiedAt": "c7a6c324f8",
-   "note": "Same structure. Differences: group-mode placeholder with people (\"Search bots and people\") is not used on iPad although person rows exist; iPad adds a \"Create a bot with the wizard\" row (extra)."
+   "verifiedAt": "4dded8b431",
+   "note": "2026-12-13: the extra \"Create a bot with the wizard\" row is removed, as the Mac lists the quick creation only (ComposeToPicker.tsx `composeRows`, #2092); the wizard stays in New bot. Still different: the group-mode placeholder with people (\"Search bots and people\") is not used on iPad although person rows exist. (was: Same structure. Differences: group-mode placeholder with people (\"Search bots and people\") is not used on iPad although person rows exist; iPad adds a \"Create a bot with the wizard\" row (extra).)"
   },
   {
    "id": "SH-124",

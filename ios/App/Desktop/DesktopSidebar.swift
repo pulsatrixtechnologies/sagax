@@ -693,7 +693,9 @@ struct DesktopSidebarFooter: View {
                 AnyView(account)
             }
         }
-        .padding(.horizontal, icons ? 8 : 10)
+        .padding(.leading, icons ? 8 : 10)
+        // the Mac's 1 px pane edge is inside the 280: its apps button ends at 269
+        .padding(.trailing, icons ? 8 : 11)
         .padding(.top, 4)
         .padding(.bottom, icons ? 12 : 16)
         // `data-tour="tools"` on the desktop's sidebar foot (Sidebar.tsx):
@@ -755,8 +757,11 @@ struct DesktopSidebarFooter: View {
                     .accessibilityHint(Text("Opens the account menu"))
                     .accessibilityIdentifier("desktop-sidebar-account")
                     if let points, let snapshot = achievements.snapshot {
+                        // `-ml-1` on the Mac's gamertag: its box starts at 48 and
+                        // its trophy at 52, under the name's first letter less 4
+                        // (measured in the reference's boxes, 1366x1024, 2026-12-13)
                         DesktopGamertag(points: points, level: snapshot.level.level) { model.modal = .achievements }
-                            .padding(.leading, 42)
+                            .padding(.leading, 38)
                             .padding(.top, 23)
                     }
                 }

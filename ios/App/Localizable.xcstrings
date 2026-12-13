@@ -25915,22 +25915,6 @@
         }
       }
     },
-    "Create a bot with the wizard": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Create a bot with the wizard"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Créer un bot avec l'assistant"
-          }
-        }
-      }
-    },
     "Create a dedicated results thread": {
       "localizations": {
         "en": {

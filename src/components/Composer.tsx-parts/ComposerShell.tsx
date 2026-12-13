@@ -169,6 +169,7 @@ export function ComposerShell({
   const slots = composerBarSlots(layout, placement);
   const plusCluster = (
     <ComposerPlusCluster
+      draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}
       group={group}

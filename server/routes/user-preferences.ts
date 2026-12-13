@@ -15,12 +15,27 @@ export interface UserPreferenceRouteDeps {
   store: UserPreferenceStore;
   /** True on an organization server (SAGAX_IDENTITY=perspicax). */
   organization: () => boolean;
+  localPrincipal?: () => string;
 }
 
 export function createUserPreferenceRoutes(deps: UserPreferenceRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     if (path !== USER_PREFERENCES_PATH) return PASS;
     const principalId = auth.kind === "session" ? auth.session.principalId?.trim() : undefined;
+    // A pin changes one text atomically. Ordinary preference exports and
+    // device migrations never contain the person's prompts.
+    if (url.searchParams.get("view") === "promptPins") {
+      const person = principalId ?? (!deps.organization() && auth.kind === "loopback" ? deps.localPrincipal?.() : undefined);
+      if (!person) return json(res, 403, { error: "A person is required" });
+      if (method === "GET") return json(res, 200, deps.store.promptPins(person));
+      if (method !== "PATCH") return json(res, 405, { error: "GET or PATCH" });
+      if (!/^application\/json\b/i.test(String(req.headers["content-type"] ?? ""))) return json(res, 415, { error: "Expected JSON" });
+      const change = await readBody(req);
+      if (typeof change?.text !== "string" || !change.text.trim() || typeof change.pinned !== "boolean") {
+        return json(res, 400, { error: "Expected text and pinned" });
+      }
+      return json(res, 200, deps.store.promptPins(person, change));
+    }
     if (!deps.organization() || !principalId) {
       return json(res, 404, { error: "Preferences are kept on an organization server, for a signed-in person." });
     }

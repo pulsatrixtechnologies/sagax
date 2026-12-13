@@ -85,6 +85,7 @@ struct ChatView: View {
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
     @State var showingPlus = false
+    @State var promptPins: [String] = []
     /// The bot panel, full screen, and the tab it opens on (`BotPanelDoor`).
     @State var showingPanel = false
     /// Development context pods (DevPodsView): Settings > Experimental's

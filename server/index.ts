@@ -25783,6 +25783,7 @@ ROUTES.push(createTtsProviderRoutes({
 }));
 ROUTES.push(createUserPreferenceRoutes({
   store: syncedPreferenceStore,
+  localPrincipal: localPrincipalId,
   organization: () => IDENTITY.kind === "perspicax"
 }));
 ROUTES.push(createViewerBotOverrideRoutes({

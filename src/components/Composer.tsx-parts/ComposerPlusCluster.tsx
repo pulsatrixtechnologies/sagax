@@ -1,3 +1,4 @@
+import { usePromptPins } from "./usePromptPins";
 import type { ReactNode, RefObject } from "react";
 import { ImagePlay, Target } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -11,6 +12,7 @@ import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
 
 /** The + control and the dialogs that hang off it (attach, GIF, teach, goal). */
 export function ComposerPlusCluster({
+  draftId, edit, fail,
   locked,
   bot,
   group,
@@ -37,6 +39,9 @@ export function ComposerPlusCluster({
   leaveGoalMode,
   attachmentPending,
 }: {
+  draftId: string;
+  edit: (text: string) => void;
+  fail: (message: string) => void;
   locked: boolean;
   bot?: Bot;
   group?: Group;
@@ -63,6 +68,7 @@ export function ComposerPlusCluster({
   leaveGoalMode: () => void;
   attachmentPending: boolean;
 }) {
+  const prompts = usePromptPins(draftId, edit, fail);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
@@ -81,7 +87,7 @@ export function ComposerPlusCluster({
     : plusItems;
   return (
     <>
-      <ComposerPlusMenu items={items} rows={plusRows} rowsClassName={COMPOSER_NARROW_ONLY} />
+      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={COMPOSER_NARROW_ONLY} />
       {onSendMeme && (
         <MemePicker
           open={memesOpen}

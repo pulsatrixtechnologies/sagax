@@ -17307,5 +17307,8 @@
   "inbox.tray.key.tick": "Tick, to answer several at once",
   "skills.scanWarning.base64Blob": "Contains a long Base64 block that may hide instructions or payloads.",
   "skills.scanWarning.curlPipeSh": "Pipes a download directly into a shell (curl|sh). Check why before enabling.",
-  "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidirectional controls)."
+  "skills.scanWarning.invisibleUnicode": "Contains invisible Unicode characters (zero-width or bidirectional controls).",
+  "providers.account.remaining": "{percent}% left",
+  "providers.account.noBalance": "Balance unknown",
+  "chat.step.noProgress": "Connected, but no new output"
 }

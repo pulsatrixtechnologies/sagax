@@ -7,7 +7,6 @@ import { canManageBackups } from "@/lib/viewer";
 import { t, activeLocale } from "@/lib/i18n";
 import { DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
 import { collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
-import { uploadBackupFile, previewUploadedBackup, cancelBackupUpload } from "@/lib/workspace-backup-upload";
 import { readableError } from "@/lib/plain-error";
 import { WorkspaceBackupRestartNotice } from "./workspace-backup-recovery";
 
@@ -65,8 +64,6 @@ function WorkspaceBackupForm() {
   const [status, setStatus] = useState<BackupStatus | null>(null);
   const [busy, setBusy] = useState<"export" | "preview" | "restore" | null>(null);
   const lock = useRef(false);
-  const transfer = useRef<AbortController | null>(null);
-  const [percent, setPercent] = useState<number | null>(null);
   const alive = useRef(true);
   const [error, setError] = useState<string | null>(null);
   const [exportPassword, setExportPassword] = useState("");
@@ -90,7 +87,7 @@ function WorkspaceBackupForm() {
   useEffect(() => {
     alive.current = true;
     void refresh();
-    return () => { alive.current = false; transfer.current?.abort(); };
+    return () => { alive.current = false; };
   }, []);
 
   const perform = async (operation: NonNullable<typeof busy>, work: () => Promise<void>) => {
@@ -126,17 +123,17 @@ function WorkspaceBackupForm() {
     if (!file || !importPassword) return;
     setPreview(null);
     setConfirmation("");
-    const controller = new AbortController();
-    transfer.current = controller;
-    const options = { api, signal: controller.signal };
     let id = uploadedId;
     if (!id) {
-      id = await uploadBackupFile(file, (sent, total) => {
-        if (alive.current && total) setPercent(Math.floor(sent * 100 / total));
-      }, options).finally(() => { if (alive.current) setPercent(null); });
+      const result: { id: string } = await api("/api/workspace-backup/upload", {
+        method: "POST", headers: { "content-type": "application/octet-stream" }, body: file,
+      });
+      id = result.id;
       if (alive.current) setUploadedId(id);
     }
-    const result = await previewUploadedBackup(id, importPassword, options).catch((cause: unknown) => {
+    const result: { id: string; summary: WorkspaceBackupSummary } = await api("/api/workspace-backup/preview", {
+      method: "POST", body: JSON.stringify({ id, password: importPassword }),
+    }).catch((cause: unknown) => {
       if (cause instanceof Error && "status" in cause && cause.status === 404 && alive.current) setUploadedId(null);
       throw cause;
     });
@@ -216,8 +213,8 @@ function WorkspaceBackupForm() {
             below={open === "import" && <div data-backup-form="import" className="mt-2 flex flex-col gap-2.5">
               <form className="flex flex-col gap-2.5" onSubmit={(event) => { event.preventDefault(); void previewBackup(); }}>
                 {/* The dialog offers .sagaxbackup only. An older .ombbackup still uploads: the server reads the bytes, not the name. */}
-                <label className="text-[12px] text-ink-secondary">{t("backup.file")}<input type="file" accept=".sagaxbackup" disabled={disabled} onChange={(event) => { if (uploadedId) cancelBackupUpload(uploadedId, api); setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} className="mt-1 block w-full min-w-0 rounded-lg border-[0.5px] border-border bg-inset p-1.5 text-[13px] text-ink file:mr-3 file:rounded-full file:border-0 file:bg-control file:px-2.5 file:py-1 file:text-ink disabled:opacity-50" /></label>
-                {!preview && <><label className="text-[12px] text-ink-secondary">{t("backup.importPassword")}<input type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label><button type="submit" disabled={disabled || !file || !importPassword} className={primaryPill}>{busy === "preview" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Upload aria-hidden="true" size={14} />}{percent !== null ? t("composer.upload.progress", { percent }) : busy === "preview" ? t("backup.validating") : t("backup.validate")}</button></>}
+                <label className="text-[12px] text-ink-secondary">{t("backup.file")}<input type="file" accept=".sagaxbackup" disabled={disabled} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setUploadedId(null); setPreview(null); setConfirmation(""); setImportPassword(""); setError(null); }} className="mt-1 block w-full min-w-0 rounded-lg border-[0.5px] border-border bg-inset p-1.5 text-[13px] text-ink file:mr-3 file:rounded-full file:border-0 file:bg-control file:px-2.5 file:py-1 file:text-ink disabled:opacity-50" /></label>
+                {!preview && <><label className="text-[12px] text-ink-secondary">{t("backup.importPassword")}<input type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={`${inputClass} mt-1`} /></label><button type="submit" disabled={disabled || !file || !importPassword} className={primaryPill}>{busy === "preview" ? <Loader2 aria-hidden="true" size={14} className="animate-spin" /> : <Upload aria-hidden="true" size={14} />}{busy === "preview" ? t("backup.validating") : t("backup.validate")}</button></>}
               </form>
               {preview && <div className="flex flex-col gap-2.5">
                 <WorkspaceBackupSummaryView summary={preview.summary} />

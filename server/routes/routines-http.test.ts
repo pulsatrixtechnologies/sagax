@@ -367,3 +367,36 @@ it("lets only the owner invite and revoke a runner without granting the bot or c
   expect((await request("/api/routines", "GET")).body).toMatchObject({ routines: [], runs: [] });
   expect(runNow).toHaveBeenCalledTimes(1);
 });
+
+// A shared summary has no thread id. Only an authorized detail read can use the original run to recover the missing tail.
+it("loads an invitee's complete report without exposing the private run", async () => {
+  const report = "a".repeat(2_000) + "Closing line.";
+  const raw = { id: "detail", routineId: "r1", botId: "b1", status: "completed", output: report.slice(0, 2_000),
+    threadId: "private-thread", prompt: "private-prompt", completionNotes: "private-note", report: "private-stale" };
+  const fullReport = vi.fn((run: { threadId?: string }) => run.threadId === raw.threadId ? report : undefined);
+  let invited = true;
+  const route = createRoutinesHttpRoutes(deps({
+    listRuns: () => [raw as never], fullReport,
+    shares: { list: () => invited ? ["pr_member"] : [], change: vi.fn() },
+    scopeCaller: () => ({ admin: false, viewTeam: false, viewAll: true, teamIds: [] }),
+    scopeDeps: (...args) => ({ ...deps().scopeDeps(...args), mine: () => false }),
+  }));
+  async function read(search: string) {
+    const request = call(route, { search });
+    await request.run();
+    return request.sent[0]?.body;
+  }
+  const listing = await read("?since=0");
+  expect(listing).toMatchObject({ runs: [{ output: raw.output }] });
+  expect(JSON.stringify(listing)).not.toContain("private-");
+  expect(fullReport).not.toHaveBeenCalled();
+  const detail = await read("?run=detail");
+  expect(detail).toMatchObject({ runs: [{ output: raw.output, report }] });
+  expect(JSON.stringify(detail)).not.toContain("private-");
+  invited = false;
+  const revoked = await read("?scope=all&run=detail");
+  expect(revoked).toMatchObject({ runs: [{ redacted: true }] });
+  expect(JSON.stringify(revoked)).not.toContain(raw.output);
+  expect(JSON.stringify(revoked)).not.toContain("private-");
+  expect(fullReport).toHaveBeenCalledTimes(1);
+});

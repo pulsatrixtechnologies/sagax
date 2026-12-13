@@ -156,17 +156,13 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         caller,
         deps.listRoutines(),
         runs,
-        { ...deps.scopeDeps(auth, visible, viewerId), invited },
+        {
+          ...deps.scopeDeps(auth, visible, viewerId),
+          invited,
+          // #3581: only the run window requests the full report alongside the clipped output.
+          fullReport: url.searchParams.get("run") ? deps.fullReport : undefined,
+        },
       );
-      // #3581: the single-run read (the run window) carries the whole report
-      // as `report`; the record's `output` keeps its 2,000 characters.
-      if (url.searchParams.get("run") && deps.fullReport) {
-        listing.runs = listing.runs.map((run) => {
-          if ("redacted" in run && run.redacted) return run;
-          const report = deps.fullReport!(run);
-          return report ? { ...run, report } : run;
-        });
-      }
       const listedBots = new Set(listing.routines.map((row) => row.bot.id));
       const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) =>
         (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));

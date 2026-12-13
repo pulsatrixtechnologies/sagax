@@ -16,6 +16,7 @@ const VERDICTS = ["SAME", "PARTIAL", "MISSING", "IPAD ONLY", "UNKNOWN", "NOT APP
 
 type Row = { id: string; verdict: string; mac: string[]; lot: string | null };
 type Lib = {
+  tokenNames: (token: string, file: string) => boolean;
   loadLedger: (root: string) => { rows: Row[]; macOnly: Record<string, string> };
   unledgered: (root: string) => string[];
   issueText: (root: string, missing: string[]) => string;
@@ -29,6 +30,16 @@ describe("iPad parity ledger notice (never fails on a missing row)", () => {
     const ids = ledger.rows.map((row) => row.id);
     expect(ids.filter((id, i) => ids.indexOf(id) !== i), "ids written twice").toEqual([]);
     expect(ledger.rows.filter((row) => !VERDICTS.includes(row.verdict)).map((row) => row.id), "rows with an unknown verdict").toEqual([]);
+  });
+
+  it("resolves the neutral linked bot identifier to just its settings component", async () => {
+    const lib = (await import(pathToFileURL(join(root, "ios/parity/desktop/ledger-lib.mjs")).href)) as Lib;
+    const token = lib.loadLedger(root).rows.find((row) => row.id === "ST-107")?.mac[0];
+    expect(token).toBe("settings/linked-bot");
+    // Synthetic paths keep the notice advisory when the desktop gains a screen.
+    expect(lib.tokenNames(token!, "src/components/settings/LinkedDemoBotSettings.tsx")).toBe(true);
+    expect(lib.tokenNames(token!, "src/components/settings/LinkedDemoBotSettings.test.tsx")).toBe(false);
+    expect(lib.tokenNames(token!, "src/components/sidebar/LinkedDemoBotSettings.tsx")).toBe(false);
   });
 
   it("prints the Mac components with no ledger row", async () => {

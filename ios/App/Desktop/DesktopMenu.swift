@@ -424,7 +424,8 @@ struct DesktopSidebarMenus {
     let model: DesktopShellModel
     let prefs: SidebarPrefsModel
 
-    private var gate: SurfaceGate { session.surfaceGate }
+    let gate: SurfaceGate
+    let templates: Bool
 
     func entries(for kind: DesktopMenuRequest.Kind) -> ([DesktopMenuEntry], DesktopMenuStyle) {
         switch kind {
@@ -473,16 +474,6 @@ struct DesktopSidebarMenus {
         }
         if gate.scope != .sidecar { out.append(.divider("d-new")) }
         out.append(pinBot(bot))
-        if gate.scope == .sidecar {
-            // Sidecar keeps Pin (the reference design). Electron remoteClient omits it.
-            if let move = moveBot(bot) { out.append(move) }
-            out.append(DesktopMenuEntry(id: "edit-profile", title: String(localized: "Edit profile"), icon: .pencil, kind: .action {
-                model.open(.bot(bot))
-                model.togglePanel()
-            }))
-            out.append(copyId)
-            return out
-        }
         if let move = moveBot(bot) { out.append(move) }
         // sidebar.bot.markUnread / markRead (Sidebar.tsx, #4639): under Move
         // to; the bell wears its dot while the bot is read, as on the Mac.
@@ -498,6 +489,15 @@ struct DesktopSidebarMenus {
                     model.threadActions.markUnread(bot, session: session)
                 }
             }))
+        if gate.scope == .sidecar {
+            // Sidecar keeps Pin (the reference design). Electron remoteClient omits it.
+            out.append(DesktopMenuEntry(id: "edit-profile", title: String(localized: "Edit profile"), icon: .pencil, kind: .action {
+                model.open(.bot(bot))
+                model.togglePanel()
+            }))
+            out.append(copyId)
+            return out
+        }
         // sidebar.select.start: the multi-select starts with this bot
         out.append(DesktopMenuEntry(id: "select", title: String(localized: "Select"), icon: .listChecks, kind: .action {
             model.selection.start(with: bot.id)
@@ -786,8 +786,7 @@ struct DesktopSidebarMenus {
             }))
         }
         groups.append(mine)
-        // group 3: Settings, Help
-        groups.append([
+        var settings = [
             DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
                 model.modal = .settings
             }),
@@ -802,14 +801,15 @@ struct DesktopSidebarMenus {
                     model.modal = .about
                 }),
             ])),
-        ])
+        ]
         // Browse Bots (Templates, Experimental features): an iPad-only row the
         // Mac moved to Connect apps (IPAD ONLY SH-111, kept until L10)
-        if DesktopSidebarFlags.shared.features?.templates == true, gate.allows(.browseBots) {
-            groups[2].append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
+        if templates, gate.allows(.browseBots) {
+            settings.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
                 model.modal = .templates
             }))
         }
+        groups.append(settings)
         // group 4: Archived bots (an admin restores every archived bot, a member their own, 2026-10-26)
         let archived = DesktopBotArchive.archived(session.state.bots).filter { gate.allows(.botOwnerExtras, bot: $0) }
         if !archived.isEmpty {
@@ -872,5 +872,13 @@ struct DesktopSidebarMenus {
             }))
         }
         return out
+    }
+}
+
+// Take the pairing and feature snapshot when the menu opens.
+extension DesktopSidebarMenus {
+    init(session: Session, model: DesktopShellModel, prefs: SidebarPrefsModel) {
+        self.init(session: session, model: model, prefs: prefs, gate: session.surfaceGate,
+                  templates: DesktopSidebarFlags.shared.features?.templates == true)
     }
 }

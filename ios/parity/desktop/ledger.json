@@ -10641,7 +10641,7 @@
    "area": "settings-bots-rooms",
    "surface": "Linked bot app bridge (\"Your bots there\")",
    "mac": [
-    "settings/LinkedGrokBotSettings.tsx"
+    "settings/linked-bot"
    ],
    "swift": [],
    "verdict": "MISSING",

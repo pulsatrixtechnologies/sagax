@@ -27,6 +27,8 @@ export function macComponents(root) {
 
 /** Does a ledger token ("src/components/A.tsx", "A.tsx", "Sidebar.tsx-parts/B.tsx", "dir/*") name this file? */
 export function tokenNames(token, file) {
+  // ST-107 names the integration independently of the vendor in its filename.
+  if (token === "settings/linked-bot") return /(?:^|\/)settings\/Linked\w+BotSettings\.tsx$/.test(file);
   if (token.endsWith("/*")) {
     const dir = token.slice(0, -2);
     return file.includes(`/${dir}/`) || file.startsWith(`${dir}/`);

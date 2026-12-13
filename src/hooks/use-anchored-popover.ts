@@ -8,15 +8,7 @@
 import { useLayoutEffect, type RefObject } from "react";
 
 import { placePopover } from "@/lib/popover-placement";
-
-/** The nearest ancestor that scrolls vertically, if any. */
-function scrollParent(element: HTMLElement): HTMLElement | null {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const overflow = getComputedStyle(node).overflowY;
-    if (overflow === "auto" || overflow === "scroll") return node;
-  }
-  return null;
-}
+import { scrollParent } from "@/lib/scroll-parent";
 
 export function useAnchoredPopover(
   open: boolean,

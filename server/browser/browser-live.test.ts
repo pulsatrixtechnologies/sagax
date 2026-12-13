@@ -902,3 +902,19 @@ describe("the Computer tab's watch-only preview", () => {
     await expect(action({ type: "ack", seq: 1 }, "another-admin")).rejects.toThrow("no longer available");
   });
 });
+
+it("shares the live browser heartbeat until the last viewer leaves", async () => {
+  vi.useFakeTimers();
+  const first = await open({ owner: "north" });
+  const timers = vi.getTimerCount();
+  const second = await open({ owner: "south" });
+  expect(vi.getTimerCount()).toBe(timers);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(first.res.events("heartbeat")).toHaveLength(1);
+  live.closeForOwner("north");
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(first.res.events("heartbeat")).toHaveLength(1);
+  expect(second.res.events("heartbeat")).toHaveLength(2);
+  live.closeAll();
+  expect(vi.getTimerCount()).toBe(0);
+});

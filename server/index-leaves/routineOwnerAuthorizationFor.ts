@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** routineOwnerAuthorizationFor (#1388). Pure move from server/index.ts. */
+import { listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createRoutineOwnerAuthorizationFor(getHost: () => Host): any {
@@ -10,7 +11,7 @@ function routineOwnerAuthorizationFor(bot: BotRecord, threadId: string) {
   const carried = speaker?.origin === "peer" ? speaker.routineOwnerAuthorization : undefined;
   if (speaker?.origin === "peer" && !carried) return null;
   if (speaker && speaker.origin !== "owner-routine" && speaker.origin !== "peer") return null;
-  const run = carried ? host.routines?.listRuns().find((entry) => entry.id === carried.runId) ?? null : host.activeRoutineRunForThread(threadId);
+  const run = carried ? listedRun(host.routines, carried.runId) ?? null : host.activeRoutineRunForThread(threadId);
   if (!run) return null;
   const rootBot = host.store.bot(run.botId);
   const routine = host.routines?.getRoutine(run.routineId) ?? null;

@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from "react";
-import { z } from "zod";
 import { localChoice } from "./local-choice";
 
 export const keepAvatarOnFailure = localChoice("sagax.keepAvatarOnFailure.v1", ["on", "off"] as const, "off");
@@ -439,15 +438,13 @@ export function useUniversalPins(): boolean {
   return useSyncExternalStore(subscribeUniversalPins, loadUniversalPins, () => false);
 }
 
-
-const stringListSchema = z.array(z.string().min(1).max(240));
-
 function parseStringList(raw: string | null): string[] {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
-    const result = stringListSchema.safeParse(parsed);
-    return result.success ? [...new Set(result.data)].slice(0, 100) : [];
+    if (!Array.isArray(parsed) || !parsed.every((item): item is string =>
+      typeof item === "string" && item.length > 0 && item.length <= 240)) return [];
+    return [...new Set(parsed)].slice(0, 100);
   } catch {
     return [];
   }

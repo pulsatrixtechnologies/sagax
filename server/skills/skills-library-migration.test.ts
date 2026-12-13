@@ -329,3 +329,38 @@ describe("skills library boot sweep", () => {
     expect(migration.readPendingAssignments()).toEqual({ [botB]: ["held-skill"] });
   });
 });
+
+it("restores archived private originals when sharing stops", () => {
+  const name = "ink-mixing";
+  skills.installSkill(botA, "private:studio", [{ path: "SKILL.md", content: SKILL(name) }]);
+  skills.setSkillEnabled(botA, name, true);
+  const report = migration.migrateBotSkillsToLibrary(botA);
+  expect(skills.listSkills(botA)).toHaveLength(0);
+  const bots = [{ id: botA, assignedSkills: report.assignments[botA] }];
+  migration.runSkillsLibraryRollbackSweep?.({ bots });
+  expect(skills.listSkills(botA)).toMatchObject([{ name, enabled: true }]);
+  expect(migration.runSkillsLibraryRollbackSweep({ bots }).outcomes).toEqual([]);
+  expect(existsSync(library.libraryArchiveDirectory(library.skillsLibraryRoot(), botA, name))).toBe(true);
+});
+
+it("never restores changed bytes or overwrites a newer private copy", () => {
+  const name = "weave-map";
+  for (const id of [botA, botB]) {
+    skills.installSkill(id, "private:studio", [{ path: "SKILL.md", content: SKILL(name) }]);
+    skills.setSkillEnabled(id, name, true);
+    migration.migrateBotSkillsToLibrary(id);
+  }
+  writeFileSync(join(library.libraryArchiveDirectory(library.skillsLibraryRoot(), botA, name), "SKILL.md"), SKILL(name, "Changed"));
+  skills.installSkill(botB, "private:new", [{ path: "SKILL.md", content: SKILL(name, "Replacement") }]);
+  migration.runSkillsLibraryRollbackSweep({ bots: [{ id: botA }, { id: botB }] });
+  expect(skills.listSkills(botA)).toEqual([]);
+  expect(skills.readSkillFile(botB, name)).toContain("Replacement");
+});
+
+it("returns a disabled original without enabling it", () => {
+  const name = "warp-thread";
+  skills.installSkill(botA, "private:studio", [{ path: "SKILL.md", content: SKILL(name) }]);
+  migration.migrateBotSkillsToLibrary(botA);
+  migration.runSkillsLibraryRollbackSweep({ bots: [{ id: botA }] });
+  expect(skills.listSkills(botA)).toMatchObject([{ name, enabled: false }]);
+});

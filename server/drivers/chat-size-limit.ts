@@ -8,6 +8,43 @@ import { object } from "./openai-chat-protocol.ts";
 /** nginx's "413 Request Entity Too Large" page, Express's "request entity too large", "Payload Too Large", and
  * OpenAI's "Request too large for <model>". */
 const TOO_LARGE = /\b(?:request entity|payload|request) too large\b/i;
+/** Counts that live only in the refusal sentence: "prompt (N tokens) ... in the context (M)". */
+const PROMPT_TOKENS = /prompt \((\d+) tokens\)/;
+const CONTEXT_TOKENS = /in the context \((\d+)\)/;
+/** Room left for the answer when the provider counted the prompt against its window. */
+const RESEND_WINDOW_SHARE = 0.8;
+
+function refusalRecord(body: string): Record<string, unknown> | undefined {
+  try {
+    const answer = object(JSON.parse(body));
+    return object(answer?.error) ?? (answer?.object === "error" ? answer : undefined);
+  } catch {
+    return undefined;
+  }
+}
+
+function counted(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function countedIn(text: string, pattern: RegExp): number | undefined {
+  const match = pattern.exec(text)?.[1];
+  if (match === undefined) return undefined;
+  const value = Number(match);
+  return Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+/** Share of the refused request that fits the window the provider counted. Structured fields win (n_ctx of
+ * n_prompt_tokens). Otherwise the counts in the message text do. Undefined when the prompt is already under the
+ * window or the counts are missing, so the caller keeps half the bytes. */
+export function shareThatFits(body: string): number | undefined {
+  const error = refusalRecord(body);
+  const message = typeof error?.message === "string" ? error.message : "";
+  const window = counted(error?.n_ctx) ?? countedIn(message, CONTEXT_TOKENS);
+  const prompt = counted(error?.n_prompt_tokens) ?? countedIn(message, PROMPT_TOKENS);
+  if (window === undefined || prompt === undefined || prompt < window) return undefined;
+  return window / prompt * RESEND_WINDOW_SHARE;
+}
 
 export function refusesRequestSize(status: number, body: string): boolean {
   if (status === 413 || TOO_LARGE.test(body)) return true;
@@ -27,9 +64,12 @@ export function refusesRequestSize(status: number, body: string): boolean {
 
 export class RequestTooLargeError extends Error {
   readonly bytes: number;
-  constructor(message: string, bytes: number) {
+  /** Share of `bytes` the next send should aim at, when the refusal named its window. */
+  readonly fits: number | undefined;
+  constructor(message: string, bytes: number, fits?: number) {
     super(message);
     this.bytes = bytes;
+    this.fits = fits;
   }
 }
 
@@ -72,12 +112,14 @@ function shortenedToolOutput(message: OpenAIChatMessage): OpenAIChatMessage {
 }
 
 /** Aims at half of `refusedBytes`, or at `targetBytes` for the whole request; null when nothing but the system prompt
- * and `request` could shrink. */
+ * and `request` could shrink. `newestLast` shortens the newest round's tool output, which the model has
+ * not read yet, only once nothing else is left. */
 export function smallerResend(
   messages: readonly OpenAIChatMessage[],
   request: OpenAIChatMessage,
   refusedBytes: number,
   targetBytes = Math.floor(refusedBytes / 2),
+  { newestLast = false }: { newestLast?: boolean } = {},
 ): { messages: OpenAIChatMessage[]; before: RequestSize; after: RequestSize } | null {
   const requestAt = messages.indexOf(request);
   if (requestAt < 0) throw new Error("the turn's request is not among the messages to resend");
@@ -94,11 +136,15 @@ export function smallerResend(
     out[index] = next;
   };
   const shrinkable = messages.flatMap((message, index) => index === requestAt || message.role === "system" ? [] : [index]);
+  const latestCalls = messages.findLastIndex((message) => message.role === "assistant" && Boolean(message.tool_calls?.length));
+  const longOutputs = shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES);
+  const unread = newestLast ? longOutputs.filter((index) => index > latestCalls) : [];
+  const shorten = (index: number) => () => replace(index, shortenedToolOutput(out[index]!));
   const steps = [
     ...shrinkable.filter((index) => imagesIn(messages[index]!)).map((index) => () => replace(index, withoutImages(out[index]!))),
-    ...shrinkable.filter((index) => index > requestAt && messages[index]!.role === "tool" && sizes[index]! > LONG_TOOL_OUTPUT_BYTES)
-      .map((index) => () => replace(index, shortenedToolOutput(out[index]!))),
+    ...longOutputs.filter((index) => !unread.includes(index)).map(shorten),
     ...shrinkable.filter((index) => index < requestAt).map((index) => () => replace(index, null)),
+    ...unread.map(shorten),
   ];
   let taken = 0;
   for (; taken < steps.length && total > target; taken++) steps[taken]!();

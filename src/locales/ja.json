@@ -3578,5 +3578,8 @@
   "settings.intro.updates": "このアプリのバージョンとアップデート、情報、詳細オプション。",
   "settings.intro.security": "ボットが確認なしにできること、プライバシー、キー。",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} にリセット"
+  "usage.headline.renews": "{date} にリセット",
+  "skills.scanWarning.base64Blob": "指示やコードを隠す可能性がある長い Base64 ブロックが含まれています。",
+  "skills.scanWarning.curlPipeSh": "ダウンロードを直接シェルに渡します (curl|sh)。有効にする前に理由を確認してください。",
+  "skills.scanWarning.invisibleUnicode": "不可視の Unicode 文字（ゼロ幅文字または双方向制御文字）が含まれています。"
 }

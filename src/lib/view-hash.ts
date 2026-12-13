@@ -1,19 +1,22 @@
-// The addresses that open a screen of the app (`#approvals`, `#approvals?…`,
-// `#code`, `#code/<run>`, `#achievements`, `#achievements/<category>`,
+// The addresses that open a screen of the app (`#code`, `#code/<run>`, `#achievements`, `#achievements/<category>`,
 // `#new-bot`, `#edit-bot/<id>`, `#profile` and `#profile/<view>`), read at
-// load and on every hash change of an open tab. Any other hash (`#inbox`, a
-// pairing `#code=…`) is left to its owner. `#achievements…` opens that view
+// load and on every hash change of an open tab, and the Inbox's own:
+// `#approvals` and `#approvals?tab=…&scope=…&bot=…&kind=…&risky=1&q=…` open
+// the Inbox tray at the bell on that tab with those filters [D-20261212-052],
+// and `#inbox` (with its legacy `#todo`) opens it on Waiting. Any other hash
+// (a pairing `#code=…`) is left to its owner. `#achievements…` opens that view
 // inside My profile and `#achievements/settings` opens Edit profile: the
 // store names the view the Achievements action opened
 // (src/state/store/reduce-profile.ts).
-import { isInboxHash } from "../../shared/approvals-inbox";
+import { isInboxHash, parseInboxHash } from "../../shared/approvals-inbox";
 import { ACHIEVEMENT_CATEGORIES } from "../../shared/achievements";
 import { codeHashTarget } from "@/lib/code-runs";
+import { parseInboxHash as parseInboxLink } from "@/lib/inbox-deep-link";
+import { openInboxTray } from "@/lib/inbox-tray";
 import { profileHashTarget, type ProfileViewName } from "@/lib/profile-views";
 import type { AchievementsCategory } from "@/state/store";
 
 export type ViewHashAction =
-  | { type: "showApprovals" }
   | { type: "showCode"; runId?: string }
   | { type: "showAchievements"; category?: AchievementsCategory }
   | { type: "showProfile"; view: ProfileViewName }
@@ -48,10 +51,8 @@ export function editBotHashTarget(hash: string): { botId: string } | null {
   }
 }
 
-/** Opens the screen the hash names; true when it named one. The Approvals
- * screen keeps its filters in the address; `#code`, `#achievements`,
- * `#new-bot`, `#edit-bot/…` and `#profile…` clear after open so following
- * them again works. */
+/** Opens the screen the hash names; true when it named one. Every hash
+ * clears after open, so following the same address again works. */
 export function followViewHash(
   dispatch: (action: ViewHashAction) => void,
   loc: Pick<Location, "hash" | "pathname" | "search"> = location,
@@ -63,8 +64,10 @@ export function followViewHash(
     try { historyApi?.replaceState(historyApi.state, "", `${loc.pathname}${loc.search}`); } catch { /* ignore */ }
     return true;
   }
-  if (isInboxHash(loc.hash)) {
-    dispatch({ type: "showApprovals" });
+  // The Inbox is a tray over whatever is on screen: no view changes.
+  if (isInboxHash(loc.hash) || parseInboxLink(loc.hash)) {
+    openInboxTray(isInboxHash(loc.hash) ? { filters: parseInboxHash(loc.hash) } : {});
+    try { historyApi?.replaceState(historyApi.state, "", `${loc.pathname}${loc.search}`); } catch { /* ignore */ }
     return true;
   }
   const achievements = achievementsHashTarget(loc.hash);
@@ -91,15 +94,15 @@ export function followViewHash(
   return true;
 }
 
-/** Drops a `#approvals…` or `#code…` hash once its screen is no longer
- * shown, so following the same address again fires a hash change and opens
- * it. True when it cleared one. */
+/** Drops a `#code…` hash once its screen is no longer shown, so following
+ * the same address again fires a hash change and opens it. True when it
+ * cleared one. */
 export function clearLeftViewHash(
   activeView: string,
   loc: Pick<Location, "hash" | "pathname" | "search"> = location,
   historyApi: Pick<History, "replaceState" | "state"> | null = globalThis.history ?? null,
 ): boolean {
-  const left = (isInboxHash(loc.hash) && activeView !== "approvals") || (codeHashTarget(loc.hash) !== null && activeView !== "code");
+  const left = codeHashTarget(loc.hash) !== null && activeView !== "code";
   if (!left) return false;
   try { historyApi?.replaceState(historyApi.state, "", `${loc.pathname}${loc.search}`); } catch { /* ignore */ }
   return true;

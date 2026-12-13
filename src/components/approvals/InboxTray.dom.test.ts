@@ -1,0 +1,579 @@
+// @vitest-environment happy-dom
+// The Inbox tray in a DOM [D-20261212-052]: it opens above the bell on the
+// tab, the filters and the request an entry asks for; its head (text tabs
+// with the count, Filters, More options, Close); its stack (the first request
+// open as the conversation's own card, the others as rows, the notices as
+// rows); every gesture of the Inbox screen it replaces (a single answer
+// through the conversation's own decideRequest, a question's choices and its
+// answer in words, Skip, Ignore and Restore, the bot's chat, the bulk answer,
+// the filters, the History); the calm empty state; never an id on screen.
+// These are the Approvals screen's tests, moved here with their reasons
+// [D-20261206-089]. The keyboard and the focus are InboxTray.keys.dom.test.ts.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { InboxApproval, InboxPayload } from "../../../shared/approvals-inbox";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const UUID = "3f2b8c1e-9a4d-4e6b-8f1a-2c3d4e5f6a7b";
+const fixture = vi.hoisted(() => ({
+  payload: { pending: [], history: [], scopes: { org: false, team: false } } as unknown as InboxPayload,
+  calls: [] as Array<{ path: string; body?: unknown }>,
+  dispatch: [] as unknown[],
+}));
+
+vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: true, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));
+vi.mock("@/components/Avatar", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/Avatar")>()),
+  BotAvatar: ({ bot }: { bot: { name: string } }) => createElement("span", { "data-avatar": bot.name }),
+}));
+// the tray's chunk, fetched on request in the app, is here at once
+vi.mock("../lazy-screens", async () => ({ InboxTray: (await import("./InboxTray")).InboxTray }));
+vi.mock("@/state/store", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/state/store")>();
+  return {
+    ...original,
+    useStore: () => ({
+      state: { ...original.initialState, bots: [{ id: "b1", name: "Nova", color: "green", tasks: [] }, { id: "b2", name: "Pixel", color: "orange", tasks: [] }], groups: [] },
+      dispatch: (action: unknown) => { fixture.dispatch.push(action); },
+    }),
+    api: async (path: string, init?: RequestInit) => {
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      fixture.calls.push({ path, body });
+      if (path === "/api/approvals/ignored") {
+        const { threadId, requestId, ignored } = body;
+        const key = `${threadId}:${requestId}`;
+        const pending = fixture.payload.pending;
+        const hidden = fixture.payload.ignored ?? [];
+        const entry = (ignored ? pending : hidden).find((row) => row.key === key)!;
+        fixture.payload = { ...fixture.payload,
+          pending: ignored ? pending.filter((row) => row.key !== key) : [...pending, entry],
+          ignored: ignored ? [...hidden, entry] : hidden.filter((row) => row.key !== key),
+        };
+        return { ok: true };
+      }
+      if (path.startsWith("/api/approvals/bulk")) {
+        const items = (body as { items: Array<{ threadId: string; requestId: string }> }).items;
+        const keys = new Set(items.map((item) => `${item.threadId}:${item.requestId}`));
+        fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.filter((entry) => !keys.has(entry.key)) };
+        return { decision: body.decision, answered: keys.size, results: [...keys].map((key) => ({ key, ok: true })) };
+      }
+      if (path === "/api/approvals?count=1") return { count: fixture.payload.pending.length };
+      if (path.startsWith("/api/approvals")) return { ...fixture.payload, ignored: fixture.payload.ignored ?? [] };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+});
+
+const { InboxTrayHost } = await import("./InboxTrayHost");
+const { SidebarInboxBell } = await import("../SidebarInboxBell");
+const { publishInboxNotices } = await import("@/lib/inbox-notices");
+const { closeInboxTray, inboxTrayOpen, openInboxTray } = await import("@/lib/inbox-tray");
+const { setLocale } = await import("@/lib/i18n");
+
+function permission(id: string, botId: string, botName: string, ageMin: number, command: string, patch: Partial<InboxApproval> = {}): InboxApproval {
+  return {
+    key: `t-${id}:req-${id}`, threadId: `t-${id}`, requestId: `req-${id}`, botId, botName, scope: "mine", kind: "permission",
+    at: Date.now() - ageMin * 60_000, decidable: true, bulk: true, risk: "execute", destination: "computer", tool: "Bash",
+    message: {
+      id: `m-${id}`, role: "bot", kind: "options", at: Date.now() - ageMin * 60_000,
+      card: { title: "Approval needed", subtitle: command, toolInput: JSON.stringify({ command }), options: ["Allow", "Deny"], requestId: `req-${id}`, tool: "Bash" },
+    },
+    ...patch,
+  };
+}
+
+function question(id: string): InboxApproval {
+  return {
+    key: `t-${id}:req-${id}`, threadId: `t-${id}`, requestId: `req-${id}`, botId: "b2", botName: "Pixel", scope: "mine", kind: "question",
+    at: Date.now() - 90 * 60_000, decidable: true, bulk: "question",
+    message: {
+      id: `m-${id}`, role: "bot", kind: "options", at: Date.now(),
+      card: { title: "Question", subtitle: "", options: [], requestId: `req-${id}`, tool: "AskUserQuestion", requestType: "question", questionRequest: { version: 1, questions: [{ question: "Which environment first?", options: [{ label: "Staging" }, { label: "Production" }] }] } },
+    },
+  };
+}
+
+let host: HTMLDivElement;
+let root: Root;
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+/** The shell's two pieces: the bell in its foot row, and the tray's host. */
+async function mount() {
+  await act(async () => {
+    root.render(createElement("div", null,
+      createElement("div", { "data-sidebar-account-row": "" }, createElement(SidebarInboxBell)),
+      createElement(InboxTrayHost)));
+  });
+  await settle();
+}
+async function open(request: Parameters<typeof openInboxTray>[0] = {}) {
+  await mount();
+  await act(async () => { openInboxTray(request); });
+  await settle();
+}
+async function click(element: Element | null | undefined) {
+  if (!element) throw new Error("no element");
+  await act(async () => { (element as HTMLElement).click(); });
+  await settle();
+}
+async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+const tray = () => document.querySelector<HTMLElement>("[data-inbox-tray]");
+const q = <T extends Element = HTMLElement>(selector: string) => tray()?.querySelector<T>(selector) ?? null;
+const all = (selector: string) => [...(tray()?.querySelectorAll<HTMLElement>(selector) ?? [])];
+const rows = () => all("[data-approval-row]");
+const opened = () => q("[data-inbox-open]");
+const menu = () => document.querySelector<HTMLElement>("[data-anchored-menu]:not(:has([inert]))");
+const tabCount = () => q('[data-page-tab="pending"]')?.textContent;
+const badge = () => host.querySelector("[data-inbox-badge]")?.textContent ?? null;
+const decided = () => fixture.dispatch.filter((action) => (action as { type: string }).type === "decideRequest") as Array<Record<string, unknown>>;
+async function filter(chip: string) {
+  if (!menu()) await click(q("[data-inbox-filters]"));
+  await click(menu()!.querySelector(`[data-chip=${chip}]`));
+}
+
+beforeEach(() => {
+  setLocale("en");
+  fixture.calls = [];
+  fixture.dispatch = [];
+  fixture.payload = {
+    pending: [
+      permission("a", "b1", "Nova", 3, `rm -rf build/${UUID}`),
+      question("q"),
+      permission("c", "b2", "Pixel", 30 * 60, "kubectl delete pod web-1", { risk: "destructive", needsKey: true, bulk: "needs-key" }),
+      permission("d", "b1", "Nova", 10, "git status", { risk: "read" }),
+    ],
+    history: [],
+    scopes: { org: false, team: false },
+  };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => { closeInboxTray(); root.unmount(); });
+  host.remove();
+  publishInboxNotices([]);
+});
+
+describe("the Inbox tray", () => {
+  it("stacks every request oldest first, the first open and the others as rows, with bot and a colored age, and never an id", async () => {
+    await open();
+    // the request that has held a bot the longest is the one that is open
+    expect(opened()?.getAttribute("data-key")).toBe("t-c:req-c");
+    expect(opened()?.textContent).toContain("Pixel");
+    expect(rows().map((row) => row.closest("[data-key]")?.getAttribute("data-key"))).toEqual(["t-q:req-q", "t-d:req-d", "t-a:req-a"]);
+    expect(q("[data-key='t-a:req-a'] [data-age]")?.getAttribute("data-age")).toBe("fresh");
+    expect(q("[data-key='t-q:req-q'] [data-age]")?.getAttribute("data-age")).toBe("aging");
+    expect(rows()[0]!.textContent).toContain("Which environment first?");
+    expect(tray()!.textContent).not.toContain(UUID);
+    expect(tray()!.textContent).not.toContain("req-");
+    expect(tray()!.textContent).not.toContain("t-a");
+  });
+
+  it("is the app's menu surface over its anchor, the bell's foot row, and names itself", async () => {
+    await open();
+    expect(tray()!.className).toContain("menu-surface");
+    expect(tray()!.className).toContain("popover-surface");
+    expect(tray()!.hasAttribute("data-anchored-popover")).toBe(true);
+    expect(tray()!.getAttribute("role")).toBe("region");
+    expect(tray()!.getAttribute("aria-label")).toBe("Inbox");
+    // drawn outside the sidebar, so nothing clips it
+    expect(host.contains(tray())).toBe(false);
+  });
+
+  it("wears its head: three text tabs with the waiting count, Filters, More options and Close", async () => {
+    await open();
+    const head = q("[data-inbox-tray-head]")!;
+    const tabs = [...head.querySelectorAll('[role="tablist"] [role="tab"]')];
+    expect(tabs.map((tab) => tab.getAttribute("data-page-tab"))).toEqual(["pending", "history", "journal"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Waiting4", "History", "Journal"]);
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(head.querySelector("[data-pill-tab-count]")?.textContent).toBe("4");
+    expect(head.querySelector("[data-inbox-filters]")?.getAttribute("aria-label")).toBe("Filters");
+    expect(head.querySelector("[data-inbox-options]")?.getAttribute("aria-label")).toBe("More options");
+    expect(head.querySelector("[data-approvals-close]")?.getAttribute("aria-label")).toBe("Close");
+    // a screen's title and the sentence under it are gone: the tabs name the tray
+    expect(tray()!.querySelector("h1, [data-page-header]")).toBeNull();
+    await click(head.querySelector("[data-approvals-close]"));
+    expect(inboxTrayOpen()).toBeNull();
+  });
+
+  it("opens a row in the stack, one request at a time", async () => {
+    await open();
+    await click(q("[data-key='t-d:req-d'] [data-approval-row]"));
+    expect(opened()?.getAttribute("data-key")).toBe("t-d:req-d");
+    expect(all("[data-inbox-open]")).toHaveLength(1);
+    expect(rows()).toHaveLength(3);
+  });
+
+  it("opens on the tab, the filters and the request its entry asks for, and follows a second entry", async () => {
+    await open({ filters: { kind: "question" } });
+    expect(rows()).toHaveLength(0);
+    expect(opened()?.getAttribute("data-inbox-open")).toBe("question");
+    await act(async () => { openInboxTray({ key: "t-d:req-d" }); });
+    await settle();
+    expect(opened()?.getAttribute("data-key")).toBe("t-d:req-d");
+    await act(async () => { openInboxTray({ filters: { tab: "history" } }); });
+    await settle();
+    expect(tray()!.getAttribute("data-inbox-tray")).toBe("history");
+    expect(q("[data-approvals-history]")).not.toBeNull();
+  });
+
+  it("combines filters from the Filters menu, and says so on its button", async () => {
+    await open();
+    expect(q("[data-inbox-filtered]")).toBeNull();
+    await filter("risky");
+    // runs a command or deletes: two of the four
+    expect(all("[data-key]")).toHaveLength(2);
+    await filter("permission");
+    expect(all("[data-key]")).toHaveLength(2);
+    expect(q("[data-inbox-filtered]")).not.toBeNull();
+    expect(menu()!.querySelector("[data-chip=risky]")?.getAttribute("aria-checked")).toBe("true");
+    await filter("question");
+    // question AND risky: none
+    expect(all("[data-key]")).toHaveLength(0);
+    const filtered = q("[data-approvals-empty=filtered]");
+    expect(filtered).not.toBeNull();
+    // D-20261206-088: a filtered inbox stays one line. The drawing is only for an inbox that is truly empty.
+    expect(filtered?.querySelector(".empty-art")).toBeNull();
+    expect(filtered?.textContent).toContain("Clear filters");
+    await click(filtered!.querySelector("button"));
+    expect(all("[data-key]")).toHaveLength(4);
+  });
+
+  it("answers a permission through the conversation's own decision, once, and folds it to what follows", async () => {
+    await open({ key: "t-d:req-d" });
+    const allow = opened()!.querySelector<HTMLButtonElement>("[data-decision=allow]")!;
+    expect(allow.textContent).toBe("Allow once");
+    expect(opened()!.querySelector("[data-decision=deny]")?.textContent).toBe("Deny");
+    await click(allow);
+    expect(decided()).toEqual([expect.objectContaining({ threadId: "t-d", requestId: "req-d", behavior: "allow" })]);
+    expect(decided()[0]!.always).toBeUndefined();
+    expect(decided()[0]!.rememberCommand).toBeUndefined();
+    // the answered request stays in its place, folded, and the one after it opens
+    const outcome = q("[data-outcome=allow]")!;
+    expect(outcome.getAttribute("data-key")).toBe("t-d:req-d");
+    expect(outcome.textContent).toContain("Approved");
+    expect(outcome.textContent).toContain("Nova picks up where it left off.");
+    expect(opened()?.getAttribute("data-key")).toBe("t-a:req-a");
+    // the bell's count goes down with the tab's, in the same frame: one number, said once
+    expect([badge(), tabCount()]).toEqual(["3", "Waiting3"]);
+  });
+
+  it("answers Deny with a decline, and says the bot goes on without that step", async () => {
+    await open();
+    await click(opened()!.querySelector("[data-decision=deny]"));
+    expect(decided()).toEqual([expect.objectContaining({ requestId: "req-c", behavior: "deny" })]);
+    expect(q("[data-outcome=deny]")?.textContent).toContain("Pixel skips this step and carries on without it.");
+  });
+
+  it("draws the conversation's own cards: the approval's answers and where it runs, the question's own choices", async () => {
+    await open({ key: "t-a:req-a" });
+    expect(opened()!.querySelector("[data-approval-actions=inline]")).not.toBeNull();
+    expect(opened()!.querySelector("[data-destination=computer]")).not.toBeNull();
+    // the row above the card names the bot once: the card does not say it again
+    expect(opened()!.textContent!.match(/Nova/g)).toHaveLength(1);
+    await click(q("[data-key='t-q:req-q'] [data-approval-row]"));
+    const choices = all("[data-inbox-question] [data-ask-choice]").map((node) => node.textContent);
+    // #7297: the shared question row, renamed from Other to Something else.
+    expect(choices).toEqual(["AStaging", "BProduction", "CSomething else"]);
+    expect(q("[data-inbox-question] [data-question-sheet]")?.className).not.toContain("bg-card");
+  });
+
+  it("answers a question by a choice, and folds it with the answer in words", async () => {
+    await open({ key: "t-q:req-q" });
+    await click(all("[data-inbox-question] [data-ask-choice]")[1]);
+    expect(decided()).toEqual([expect.objectContaining({ threadId: "t-q", requestId: "req-q", behavior: "answer", message: expect.stringContaining("Production") })]);
+    const outcome = q("[data-outcome=answer]")!;
+    expect(outcome.textContent).toContain("Which environment first?");
+    expect(outcome.textContent).toContain("Answer sent: Production");
+  });
+
+  // The conversation is behind the tray, with its message box: an answer in
+  // words is typed in the card, never sent to whatever chat is open.
+  it("answers in the card from Something else, even with a message box on the page", async () => {
+    const composer = document.createElement("div");
+    composer.setAttribute("data-tour", "composer");
+    composer.append(document.createElement("textarea"));
+    document.body.append(composer);
+    try {
+      await open({ key: "t-q:req-q" });
+      const last = all("[data-inbox-question] [data-ask-choice]").at(-1)!;
+      expect(last.getAttribute("aria-label")).toBe("Something else");
+      await click(last);
+      const field = q<HTMLTextAreaElement>("[data-inbox-question] textarea[data-question-field]");
+      expect(field).not.toBeNull();
+      expect(document.activeElement).toBe(field);
+      await type(field!, "Sandbox");
+      await act(async () => { field!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+      await act(async () => { await new Promise((resolve) => requestAnimationFrame(() => resolve(null))); });
+      expect(decided()).toEqual([expect.objectContaining({ threadId: "t-q", requestId: "req-q", behavior: "answer", message: expect.stringContaining("Sandbox") })]);
+      // the keyboard stays in the tray for the next request, not in the chat behind it
+      expect(document.activeElement).not.toBe(composer.querySelector("textarea"));
+      expect(tray()!.contains(document.activeElement)).toBe(true);
+    } finally {
+      composer.remove();
+    }
+  });
+
+  it("skips a request without answering it, from the X of its card (#3471)", async () => {
+    await open({ key: "t-q:req-q" });
+    const skip = opened()!.querySelector("[data-inbox-skip]")!;
+    expect(skip.getAttribute("aria-label")).toBe("Skip this without answering");
+    await click(skip);
+    expect(fixture.dispatch).toContainEqual({ type: "skipCard", threadId: "t-q", requestId: "req-q" });
+    expect(decided()).toEqual([]);
+    expect(q("[data-outcome=skip]")?.textContent).toContain("Skipped, no answer");
+    // the request after it opened: a permission is skipped the same way, as a tool's card
+    expect(opened()?.getAttribute("data-key")).toBe("t-d:req-d");
+    await click(opened()!.querySelector("[data-inbox-skip]"));
+    expect(fixture.dispatch).toContainEqual({ type: "skipCard", threadId: "t-d", requestId: "req-d", tool: true });
+  });
+
+  it("answers several at once, once only, and names what it leaves", async () => {
+    await open();
+    await click(q("[data-inbox-options]"));
+    expect(menu()!.querySelector("[data-inbox-select]")?.textContent).toBe("Select several");
+    await click(menu()!.querySelector("[data-inbox-select]"));
+    // a question is answered alone: only what a bulk answer may cover is ticked
+    expect(all("[data-inbox-tick]")).toHaveLength(3);
+    expect(q("[data-bulk-bar]")?.textContent).toContain("Select all (3)");
+    for (const tick of all("[data-inbox-tick]")) await click(tick);
+    expect(q("[data-bulk-bar]")?.textContent).toContain("Selected: 3");
+    await click(q("[data-bulk=allow]"));
+    const dialog = document.querySelector("[data-bulk-confirm=allow]");
+    expect(dialog?.querySelectorAll("[data-bulk-list=answered] li")).toHaveLength(2);
+    expect(dialog?.querySelector("[data-bulk-list=skipped]")?.textContent).toContain("needs your security key");
+    expect(dialog?.closest("[role=alertdialog]")?.textContent).toContain("Nothing is remembered");
+    await click(document.querySelector("[data-confirm-action]") as HTMLButtonElement);
+    const bulk = fixture.calls.find((call) => call.path === "/api/approvals/bulk");
+    expect(bulk?.body).toEqual({ decision: "allow", items: [{ threadId: "t-d", requestId: "req-d" }, { threadId: "t-a", requestId: "req-a" }] });
+    expect(Object.keys(bulk!.body as object).sort()).toEqual(["decision", "items"]);
+    expect(document.querySelector("[data-bulk-confirm]")).toBeNull();
+    // the confirmation is not a press outside the tray: it stayed open
+    expect(tray()).not.toBeNull();
+    expect(q("[data-bulk-bar]")).toBeNull();
+  });
+
+  it("says nothing waits, calmly, when nothing does, with the way to the history", async () => {
+    fixture.payload = { pending: [], history: [], scopes: { org: false, team: false } };
+    await open();
+    const empty = q("[data-approvals-empty=calm]");
+    expect(empty?.textContent).toContain("Nothing is waiting.");
+    // D-20261206-088: the calm empty is the shared illustration, with one way to the history.
+    expect(empty?.querySelector(".empty-art")).not.toBeNull();
+    expect(opened()).toBeNull();
+    expect(tabCount()).toBe("Waiting");
+    await click([...empty!.querySelectorAll("button")].find((button) => button.textContent === "See the history"));
+    expect(tray()!.getAttribute("data-inbox-tray")).toBe("history");
+  });
+
+  it("offers the organization and team filters only where they mean something", async () => {
+    await open();
+    await click(q("[data-inbox-filters]"));
+    expect(menu()!.querySelector("[data-chip=org]")).toBeNull();
+    expect(menu()!.querySelector("[data-chip=team]")).toBeNull();
+    await act(async () => { closeInboxTray(); });
+    fixture.payload = { ...fixture.payload, scopes: { org: true, team: true } };
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await open();
+    await click(q("[data-inbox-filters]"));
+    expect(menu()!.querySelector("[data-chip=org]")).not.toBeNull();
+    expect(menu()!.querySelector("[data-chip=team]")).not.toBeNull();
+  });
+
+  it("reads the History only on its tab, by day, and searches it", async () => {
+    fixture.payload = {
+      ...fixture.payload,
+      history: [
+        { at: new Date().toISOString(), decision: "user-approved", who: "Ada", botName: "Nova", tool: "Bash", summary: "pnpm test", threadId: "h1" },
+        { at: new Date(Date.now() - 60_000).toISOString(), decision: "user-denied", who: "Bob", botName: "Pixel", tool: "Bash", summary: "rm -rf /", threadId: "h2" },
+      ],
+    };
+    await open();
+    // #4438: the tray's first read says the person opened it; none reads the History
+    expect(fixture.calls.every((call) => !call.path.includes("history=1"))).toBe(true);
+    expect(fixture.calls.some((call) => call.path.includes("opened=1"))).toBe(true);
+    await click(q('[data-page-tab="history"]'));
+    expect(fixture.calls.some((call) => call.path.includes("history=1"))).toBe(true);
+    // the History has words to search and nothing to filter
+    expect(q("[data-inbox-filters]")).toBeNull();
+    const items = () => all("[data-approvals-history] li");
+    expect(items()).toHaveLength(2);
+    expect(items()[0]!.textContent).toContain("by Ada");
+    expect(items()[1]!.getAttribute("data-history-decision")).toBe("user-denied");
+    await type(q<HTMLInputElement>("[data-approvals-history] input")!, "bob");
+    expect(items()).toHaveLength(1);
+  });
+
+  // 2026-11-04: a routine run's card (its hidden task) was only on the phone
+  it("names a routine run's card by its bot and its routine, and answers it in the run's thread", async () => {
+    fixture.payload = {
+      pending: [permission("r", "b1", "Nova", 2, "git fetch", { threadId: "t-run", key: "t-run:req-r", routineName: "Morning sweep", threadTitle: "Morning sweep · Nov 4, 9:00 AM", risk: "read" })],
+      history: [],
+      scopes: { org: false, team: false },
+    };
+    await open();
+    expect(opened()!.textContent).toContain("Nova");
+    expect(opened()!.textContent).toContain("Routine: Morning sweep");
+    await click(opened()!.querySelector("[data-decision=allow]"));
+    expect(decided()).toEqual([expect.objectContaining({ threadId: "t-run", requestId: "req-r", behavior: "allow" })]);
+  });
+
+  // #2936: unified chat, never a thread: the card's arrow opens the bot's chat on the card
+  it("opens the bot's chat on the card itself, never a thread, and gets out of its way", async () => {
+    await open();
+    const arrow = opened()!.querySelector("[data-approval-open-chat]")!;
+    expect(arrow.getAttribute("aria-label")).toBe("See in the conversation");
+    expect(tray()!.textContent).not.toMatch(/open (the )?(conversation|thread)/i);
+    await click(arrow);
+    expect(fixture.dispatch).toContainEqual(expect.objectContaining({ type: "focusMessage", threadId: "t-c", messageId: "m-c" }));
+    expect(inboxTrayOpen()).toBeNull();
+  });
+
+  // M-20261119-045: a question's row reads the bot's words, never their Markdown
+  it("reads a question's Markdown as words in its row", async () => {
+    const asked = question("q");
+    const card = (asked.message as { card: { questionRequest: { questions: Array<{ question: string }> } } }).card;
+    card.questionRequest.questions[0]!.question = "**Ce qu'elle confirme**\n- L'imprimante : [#300478](sagax://record/cw_psa_service/ticket/300478)";
+    fixture.payload = { ...fixture.payload, pending: [permission("old", "b1", "Nova", 3000, "git status"), asked] };
+    await open();
+    const row = rows()[0]?.textContent ?? "";
+    expect(row).toContain("Ce qu'elle confirme");
+    expect(row).toContain("#300478");
+    expect(row).not.toContain("**");
+    expect(row).not.toContain("sagax://");
+  });
+
+  // #2936: what a card would do is prose in the text font; mono only for a real command
+  it("says what was allowed in the text font, a command excerpt in mono", async () => {
+    const run = permission("x", "b1", "Nova", 100, "pnpm build");
+    (run.message as { card: Record<string, unknown> }).card.commandAllowlist = { command: "pnpm build", cwd: "~/app", providerInstanceId: "claude" };
+    const note = permission("y", "b1", "Nova", 50, "Review the notes.");
+    fixture.payload = { ...fixture.payload, pending: [run, note] };
+    await open();
+    await click(opened()!.querySelector("[data-decision=allow]"));
+    await click(opened()!.querySelector("[data-decision=allow]"));
+    const detail = (key: string) => q(`[data-outcome][data-key='${key}'] span span`);
+    expect(detail("t-x:req-x")?.textContent).toBe("pnpm build");
+    expect(detail("t-x:req-x")?.className).toContain("font-mono");
+    expect(detail("t-y:req-y")?.textContent).toBe("Review the notes.");
+    expect(detail("t-y:req-y")?.className ?? "").not.toContain("font-mono");
+  });
+});
+
+it("ignores from the open card and restores from the Ignored view without answering", async () => {
+  fixture.payload = { pending: [permission("ignore", "b1", "Nova", 3, "Show a draft")], history: [], scopes: { org: false, team: false } };
+  await open();
+  expect(tabCount()).toBe("Waiting1");
+  const ignore = opened()!.querySelector<HTMLButtonElement>("[data-inbox-ignore]")!;
+  // M-20261210-019: Ignore is an icon button of the app's row actions, its label its name and tooltip
+  expect(ignore.className).toContain("ui-icon-button");
+  expect(ignore.className).not.toContain("ui-button ");
+  expect(ignore.getAttribute("aria-label")).toBe("Ignore");
+  expect(ignore.getAttribute("title")).toBe("Ignore");
+  expect(ignore.querySelector("svg")).not.toBeNull();
+  expect(ignore.textContent).toBe("");
+  await click(ignore);
+  expect(q("[data-key]")).toBeNull();
+  expect(tabCount()).toBe("Waiting");
+  await filter("ignored");
+  expect(menu()!.querySelector("[data-chip=ignored]")?.getAttribute("aria-checked")).toBe("true");
+  const restore = q("[data-inbox-ignored] [data-key] [data-inbox-ignore]")!;
+  expect(restore.textContent).toBe("Restore");
+  // nothing is answered from the Ignored view
+  expect(q("[data-inbox-ignored] [data-decision]")).toBeNull();
+  await click(restore);
+  expect(q("[data-inbox-ignored]")).toBeNull();
+  expect(tabCount()).toBe("Waiting1");
+  await filter("all");
+  expect(opened()?.getAttribute("data-key")).toBe("t-ignore:req-ignore");
+  expect(fixture.calls.filter((call) => call.body).map((call) => call.body)).toEqual([
+    { threadId: "t-ignore", requestId: "req-ignore", ignored: true },
+    { threadId: "t-ignore", requestId: "req-ignore", ignored: false },
+  ]);
+  expect(decided()).toEqual([]);
+});
+
+it("restores everything that was ignored from More options", async () => {
+  const [first, second] = [permission("i1", "b1", "Nova", 3, "one"), permission("i2", "b1", "Nova", 4, "two")];
+  fixture.payload = { pending: [], ignored: [first!, second!], history: [], scopes: { org: false, team: false } };
+  await open();
+  await click(q("[data-inbox-options]"));
+  expect(menu()!.querySelector("[data-inbox-restore-all]")?.textContent).toBe("Restore the ignored (2)");
+  await click(menu()!.querySelector("[data-inbox-restore-all]"));
+  expect(fixture.calls.filter((call) => call.path === "/api/approvals/ignored").map((call) => (call.body as { ignored: boolean }).ignored)).toEqual([false, false]);
+  expect(all("[data-key]")).toHaveLength(2);
+});
+
+it("answers a named request at the recipient's linked card", async () => {
+  const original = permission("linked", "b2", "Pixel", 3, "Show a draft");
+  const message = original.message as { card: Record<string, unknown> };
+  const entry: InboxApproval = {
+    ...original,
+    chatTarget: { botId: "b1", threadId: "recipient-thread", cardId: "recipient-message" },
+    message: { ...message, card: {
+      ...message.card, requestId: "origin:linked",
+      approvalOrigin: { threadId: original.threadId, messageId: "source-message", requestId: original.requestId },
+    } },
+  };
+  fixture.payload = { pending: [entry], history: [], scopes: { org: false, team: false } };
+  await open();
+  await click(opened()!.querySelector("[data-decision=deny]"));
+  expect(decided()).toEqual([expect.objectContaining({ threadId: "recipient-thread", requestId: "origin:linked", behavior: "deny" })]);
+});
+
+it("draws a notice as a row of the stack; open, it carries its words, its action and its close", async () => {
+  fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.slice(0, 1) };
+  const run = vi.fn();
+  publishInboxNotices([{ id: "lost", family: "fix", title: "Scout lost its access", body: "Sign in again.", action: { label: "Reconnect", run }, dismiss: () => publishInboxNotices([]) }]);
+  await open();
+  const row = q("[data-inbox-notice-row]")!;
+  expect(row.textContent).toContain("Scout lost its access");
+  // its family is the row's mark, where a request has its age
+  expect(row.textContent).toContain("To fix");
+  expect(row.querySelector("[data-inbox-notice-action]")).toBeNull();
+  await click(row);
+  const card = q('[data-inbox-open="notice"]')!;
+  expect(card.textContent).toContain("Sign in again.");
+  // one thing is open at a time: the request folded back to its row
+  expect(all("[data-inbox-open]")).toHaveLength(1);
+  await click(card.querySelector("[data-inbox-notice-action]"));
+  expect(run).toHaveBeenCalledTimes(1);
+  await click(card.querySelector("[data-inbox-notice-close]"));
+  expect(q("[data-inbox-notice]")).toBeNull();
+});
+
+it("shows one count on the bell and the Waiting tab, notices included, and an ignored item leaves both (M-20261210-019)", async () => {
+  fixture.payload = { ...fixture.payload, pending: fixture.payload.pending.slice(0, 2) };
+  publishInboxNotices([{ id: "limit:sample", family: "fix", title: "Sample limit", dismiss: () => publishInboxNotices([]) }]);
+  await open();
+  const countReads = () => fixture.calls.filter(({ path }) => path === "/api/approvals?count=1").length;
+
+  // the bell reads the server's waiting count once, and adds the same notices the tab lists
+  expect([badge(), tabCount()]).toEqual(["3", "Waiting3"]);
+  expect(countReads()).toBe(1);
+  expect(q("[data-inbox-notice]")?.textContent).toContain("Sample limit");
+
+  await click(opened()!.querySelector("[data-inbox-ignore]"));
+  expect([badge(), tabCount()]).toEqual(["2", "Waiting2"]);
+
+  // a notice closed in the Inbox leaves both
+  await click(q("[data-inbox-notice-row]"));
+  await click(q("[data-inbox-notice-close]"));
+  expect([badge(), tabCount()]).toEqual(["1", "Waiting1"]);
+
+  await click(opened()!.querySelector("[data-inbox-ignore]"));
+  // nothing is shown at zero
+  expect([badge(), tabCount()]).toEqual([null, "Waiting"]);
+});

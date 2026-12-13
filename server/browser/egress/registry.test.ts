@@ -136,6 +136,20 @@ describe("one gate per browser session", () => {
     expect(egress().rules().localNetwork).toBe(true);
   });
 
+  // The number of one of our own listeners, on another machine the person added: theirs to open (policy.test.ts has
+  // the whole rule). A bare range around it keeps that number shut.
+  it("opens a private host the person named on a port number one of our own listeners uses", async () => {
+    const value = egress({ allow: ["10.0.0.5", "172.18.0.0/16"] });
+    try {
+      const ours = await value.open("bot-1");
+      expect(value.rules().ownPort(ours)).toBe(true);
+      expect(await refusalFor({ host: "10.0.0.5", port: ours }, [{ address: "10.0.0.5" }], value.rules())).toBeNull();
+      expect(await refusalFor({ host: "172.18.0.1", port: ours }, [{ address: "172.18.0.1" }], value.rules())).toBe("omb");
+    } finally {
+      await value.close();
+    }
+  });
+
   it("turns a session's refusals into one page-health line, once", async () => {
     const value = egress();
     const port = await value.open("bot-1");

@@ -3,6 +3,7 @@
 import { request as httpRequest, type IncomingMessage } from "node:http";
 import { request as httpsRequest } from "node:https";
 import type { LookupFunction } from "node:net";
+import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { z } from "zod";
 import { checkMediaDestination, mediaProxyPolicyFromEnv, type MediaProxyPolicy, type MediaProxyResolver } from "../media/media-proxy-guard.ts";
 
@@ -30,7 +31,7 @@ const pollSchema = z.object({
   error: z.object({ code: z.string().max(80).optional(), message: z.string().optional() }).optional().catch(undefined),
   usage: z.object({ cost_in_usd_ticks: z.number().nonnegative().optional() }).optional().catch(undefined),
 });
-export type VideoProviderResult = z.infer<typeof pollSchema>;
+export type VideoProviderResult = z.infer<typeof pollSchema> & { retryAfterMs?: number };
 export interface VideoProvider {
   submit(key: string, input: VideoGenerationInput, imageDataUrl: string | undefined, signal: AbortSignal): Promise<string>;
   poll(key: string, requestId: string, signal: AbortSignal): Promise<VideoProviderResult>;
@@ -68,18 +69,19 @@ export function createXaiVideoProvider(options: { baseUrl?: string; fetch?: type
     });
     if (!response.ok) {
       await response.body?.cancel().catch(() => {});
+      if (!body && (response.status === 429 || response.status >= 500)) return response;
       throw new VideoProviderError(`xAI video request failed (HTTP ${response.status}).`, `http_${response.status}`);
     }
-    return boundedJson(response);
+    return response;
   };
   return {
     async submit(key, input, imageDataUrl, signal) {
       const { prompt, duration, aspect_ratio, resolution, generate_audio } = input;
       try {
-        const data = z.object({ request_id: z.string().regex(/^[\w-]{1,200}$/) }).parse(await request("/videos/generations", key, signal, {
+        const data = z.object({ request_id: z.string().regex(/^[\w-]{1,200}$/) }).parse(await boundedJson(await request("/videos/generations", key, signal, {
           model: VIDEO_MODEL, prompt, duration, aspect_ratio, resolution, generate_audio,
           ...(imageDataUrl ? { image: { url: imageDataUrl } } : {}),
-        }));
+        })));
         return data.request_id;
       } catch (error) {
         if (error instanceof VideoProviderError && /^http_(400|401|403|404|422|429)$/.test(error.code)) throw error;
@@ -87,8 +89,15 @@ export function createXaiVideoProvider(options: { baseUrl?: string; fetch?: type
       }
     },
     async poll(key, requestId, signal) {
-      try { return pollSchema.parse(await request(`/videos/${encodeURIComponent(requestId)}`, key, signal)); }
-      catch (error) {
+      try {
+        const response = await request(`/videos/${encodeURIComponent(requestId)}`, key, signal);
+        if (response.ok) return pollSchema.parse(await boundedJson(response));
+        const header = response.headers.get("retry-after") ?? "";
+        // Obsolete asctime HTTP dates omit the time zone but still mean GMT.
+        const asctime = /^[A-Za-z]{3} [A-Za-z]{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}$/.test(header);
+        const wait = parseRetryAfter(asctime ? `${header} GMT` : header);
+        return { status: "pending", ...(wait ? { retryAfterMs: Math.min(wait, 120_000) } : {}) };
+      } catch (error) {
         if (error instanceof VideoProviderError) throw error;
         throw new VideoProviderError("Could not read xAI video progress. Retry resumes this same request.", "poll_failed");
       }

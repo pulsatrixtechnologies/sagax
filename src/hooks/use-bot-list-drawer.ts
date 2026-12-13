@@ -15,6 +15,10 @@ export function useBotListDrawer({ selectedId, botThread, groupThread, view, plu
   const acted = useRef(false);
   const setDrawerOpen = useCallback((open: boolean) => {
     acted.current = false;
+    if (open) {
+      const field = document.activeElement;
+      if (field instanceof HTMLElement && (field.isContentEditable || field.matches("input, textarea, select"))) field.blur();
+    }
     setOpen(open);
   }, []);
   const noteDrawerAction = useCallback((event: SyntheticEvent) => {

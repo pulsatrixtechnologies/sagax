@@ -8,7 +8,8 @@
 import { useState, type FormEvent } from "react";
 import { Loader2, Plus, Server } from "lucide-react";
 
-import { api, useStore } from "@/state/store";
+import { useStoreCommands, useStoreSelector } from "@/state/store-selector";
+import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { PILL } from "../SettingsPrimitives";
@@ -24,7 +25,7 @@ const FIELD = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py-2 te
 
 /** The add or edit form. `server` set: edit (an empty key keeps the saved one). */
 export function ServerForm({ server, onDone }: { server?: CompatServerRow; onDone: () => void }) {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const [name, setName] = useState(server?.name ?? "");
   const [url, setUrl] = useState(server?.url ?? "");
   const [key, setKey] = useState("");
@@ -70,8 +71,8 @@ export function ServerForm({ server, onDone }: { server?: CompatServerRow; onDon
 /** The named servers, each with Edit and Remove, then "Add an
  * OpenAI-compatible server". */
 export function OpenAiCompatServers() {
-  const { state, refreshInstances } = useStore();
-  const servers: CompatServerRow[] = state.config?.openaiCompatServers ?? [];
+  const { refreshInstances } = useStoreCommands();
+  const servers: CompatServerRow[] = useStoreSelector((state) => state.config?.openaiCompatServers) ?? [];
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const remove = (server: CompatServerRow) => {

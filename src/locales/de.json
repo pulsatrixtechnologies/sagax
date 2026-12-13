@@ -1828,5 +1828,8 @@
   "listening.computerDenied": "Der Computerton braucht die Systemberechtigung für Bildschirm- und Systemaudioaufnahme.",
   "listening.openSettings": "Einstellungen öffnen",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "Erneuerung am {date}"
+  "usage.headline.renews": "Erneuerung am {date}",
+  "skills.scanWarning.base64Blob": "Enthält einen langen Base64-Block, der Anweisungen oder Code verbergen kann.",
+  "skills.scanWarning.curlPipeSh": "Leitet einen Download direkt an die Shell weiter (curl|sh). Prüfe vor dem Aktivieren den Grund.",
+  "skills.scanWarning.invisibleUnicode": "Enthält unsichtbare Unicode-Zeichen (Nullbreite oder bidirektionale Steuerzeichen)."
 }

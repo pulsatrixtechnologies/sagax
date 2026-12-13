@@ -18,6 +18,8 @@ export interface InboxNotice {
   family: InboxNoticeFamily;
   title: string;
   body?: string;
+  /** the bot the notice is about, when it is about one: its row wears that bot's mascot */
+  botId?: string;
   /** First highlighted change, when this release has pages. */
   thumb?: string | null;
   action?: { label: string; run: () => void };
@@ -45,6 +47,7 @@ function forReaders(notice: InboxNotice): InboxNotice {
     family: notice.family,
     title: notice.title,
     ...(notice.body ? { body: notice.body } : {}),
+    ...(notice.botId ? { botId: notice.botId } : {}),
     ...(notice.thumb ? { thumb: notice.thumb } : {}),
     ...(notice.action ? { action: { label: notice.action.label, run: () => latest.get(notice.id)?.action?.run() } } : {}),
     dismiss: () => latest.get(notice.id)?.dismiss(),

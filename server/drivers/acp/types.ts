@@ -11,7 +11,7 @@ import type {
 } from "../../contracts.ts";
 import type { DeviceSignIn } from "../device-auth.ts";
 import type { LinkSignIn } from "../link-sign-in.ts";
-import type { LogSignal } from "./quiet-status.ts";
+import type { LogSignal, QuietConnection } from "./quiet-status.ts";
 import type { AcpQuestionRequest } from "./question-requests.ts";
 import type { AcpSteerSupport, AcpTurnSteering } from "./steer.ts";
 import type { TurnLatency, TurnToolWait } from "./turn-latency.ts";
@@ -345,6 +345,8 @@ export interface AcpSupport {
   acceptsLoadedSession?(ctx: { turn: SendTurnInput; currentModelId?: string }): boolean;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean;
+  /** A resumed session keeps the app bearer it was opened with. One opened under an older bearer is rebuilt from history. */
+  freshSessionOnBearerChange?: boolean;
   builtinMcpHttp?: boolean;
   /** sendTurn honours warmOnly (voice accept or composer prewarm): the pooled
    * process is started and pays initialize, authenticate, session/load|new
@@ -435,6 +437,10 @@ export interface AcpSupport {
   limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
+  /** Sent as the last text block of every session/prompt: guidance only this engine needs. */
+  promptNote?: string;
+  /** What an open connection of a quiet agent means; "unknown" for an agent whose own timers hold connections. */
+  quietConnection?: QuietConnection;
   /** The largest session/prompt text the agent takes whole (Grok moves a
    * larger one to a file on the server: drivers/acp/prompt-fit.ts). */
   promptByteLimit?: number;

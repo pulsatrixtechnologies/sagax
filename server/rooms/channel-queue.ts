@@ -104,6 +104,11 @@ export function queuedChannelMessage(
   return entry.items.find((item) => item.sendId === sendId) ?? null;
 }
 
+export function channelMessagePending(groupId: string, threadId: string, queueId: string): boolean {
+  const entry = queues.get(threadId);
+  return entry?.groupId === groupId && entry.items.some((item) => item.id === queueId);
+}
+
 /** Remove one queued message before it starts. */
 export function cancelChannelMessage(groupId: string, queueId: string): boolean {
   for (const [threadId, entry] of queues) {

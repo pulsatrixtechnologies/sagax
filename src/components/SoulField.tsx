@@ -14,7 +14,8 @@ import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
-import { useStore, type Bot } from "@/state/store";
+import type { Bot } from "@/state/store";
+import { useStoreCommands, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
 import { HelpTip, PILL, useSettingsSurface } from "./SettingsPrimitives";
@@ -48,7 +49,8 @@ export function SoulField({
    * (the counter returns only when the text is over the cap). */
   simple?: { label: string; placeholder: string };
 }) {
-  const { dispatch, flushBotPatches } = useStore();
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   const { request: api } = useBotEditor();
   const limit = BOT_PROFILE_LIMITS.soul;
   const [draft, setDraft] = useState(bot.soul ?? "");

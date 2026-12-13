@@ -1,4 +1,5 @@
 import type { ModelCatalog, SendTurnInput } from "../../contracts.ts";
+import type { SessionBearers } from "./session-bearers.ts";
 import type { AcpAskFinish, AcpConfig, AcpSession, AcpSupport, AcpTurn } from "./types.ts";
 
 export type SendTurnDeps = {
@@ -14,6 +15,7 @@ export type SendTurnDeps = {
   active: Map<string, { stop: () => void; interrupt: () => void; turnId: string; asks: Map<string, AcpAskFinish> }>;
   freshNextTurn: Set<string>;
   sessionAllows: Map<string, Set<string>>;
+  sessionBearers: SessionBearers;
   threadNotices: Map<string, string>;
   retiring: Map<string, Set<any>>;
   retireChild: (threadId: string, child: any) => Promise<boolean>;

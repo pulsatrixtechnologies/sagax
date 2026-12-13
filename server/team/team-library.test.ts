@@ -240,3 +240,11 @@ describe("the reference app share cards", () => {
     await expect(fetchGrokTemplateCard(`https://x.ai/bot/${GROK_ID}`, slow)).rejects.toThrow("within 20 seconds");
   });
 });
+
+it("explains malformed library links before any download", async () => {
+  const fetcher = vi.fn();
+  for (const link of ["https://github.com/quill/%C3", "https://raw.githubusercontent.com/quill/fern/main/%QX.md"]) {
+    await expect(fetchGithubTeam(link, fetcher)).rejects.toThrow("Paste a GitHub repository, Markdown playbook, or legacy JSON team link");
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+});

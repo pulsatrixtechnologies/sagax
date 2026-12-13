@@ -128,6 +128,49 @@ describe("what each host lets a bot's browser reach", () => {
     }
   });
 
+  it("keeps our own ports shut inside an allow entry that covers a private range, and opens the rest of it", async () => {
+    // A container's host gateway: this machine under an address none of its own interfaces holds.
+    const entry = { allowed: () => true, localNetwork: false };
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"], entry)).toBe("omb");
+    expect(await decide("server", "gateway.internal:8799", ["93.184.215.14", "172.18.0.1"], entry)).toBe("omb");
+    expect(await decide("server", "172.18.0.1:5432", ["172.18.0.1"], entry)).toBeNull();
+    // Without an entry the range stays what it was: the local network, refused as such.
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"])).toBe("local-network");
+    // The desktop's local network switch is the person's own and is unchanged.
+    expect(await decide("desktop", "nas.local:8799", ["192.168.1.20"])).toBeNull();
+  });
+
+  // A private address is not this machine as far as Sagax can tell, so what the person named there is another
+  // machine's service, whatever its port number: only a bare range keeps the numbers of our own listeners shut.
+  it("opens a host or a port the person named in the allow list, even on a number one of our own listeners uses", async () => {
+    const list = (...entries: string[]) => ({ allowed: allowList(entries), named: allowList(entries, { named: true }), localNetwork: false });
+    // A host the person added themselves, with or without the port.
+    expect(await decide("server", "10.0.0.5:8799", ["10.0.0.5"], list("10.0.0.5"))).toBeNull();
+    expect(await decide("server", "10.0.0.5:8799", ["10.0.0.5"], list("10.0.0.5:8799"))).toBeNull();
+    expect(await decide("server", "[fd12::5]:8799", ["fd12::5"], list("fd12::5"))).toBeNull();
+    expect(await decide("server", "nas.internal:8799", ["10.0.0.5"], list("192.168.1.0/24", "10.0.0.5"))).toBeNull();
+    // A range the person opened on that very port.
+    expect(await decide("server", "10.0.0.5:8799", ["10.0.0.5"], list("10.0.0.0/24:8799"))).toBeNull();
+    // A bare range: our own numbers stay shut (it may cover this machine under an address it does not hold), the rest opens.
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"], list("172.18.0.0/16"))).toBe("omb");
+    expect(await decide("server", "172.18.0.1:5432", ["172.18.0.1"], list("172.18.0.0/16"))).toBeNull();
+    expect(await decide("server", "172.18.0.1:8799", ["172.18.0.1"], list("172.18.0.0/16", "10.0.0.5", "172.18.0.0/16:5432"))).toBe("omb");
+    // Naming a host opens that host only, and never this machine's own addresses or loopback on our ports.
+    expect(await decide("server", "10.0.0.6:8799", ["10.0.0.6"], list("10.0.0.5"))).toBe("local-network");
+    expect(await decide("server", "192.168.1.5:8799", ["192.168.1.5"], list("192.168.1.5:8799"))).toBe("omb");
+    expect(await decide("server", "127.0.0.1:8799", ["127.0.0.1"], list("127.0.0.1:8799"))).toBe("omb");
+  });
+
+  it("tells an entry that names an address or a port from a bare range", () => {
+    const named = allowList(["192.168.1.0/24", "10.0.0.5", "10.1.0.0/16:8080", "[fd12::1]:443", "fd13::/48"], { named: true });
+    expect(named("10.0.0.5", 8799)).toBe(true);
+    expect(named("10.1.2.3", 8080)).toBe(true);
+    expect(named("10.1.2.3", 8081)).toBe(false);
+    expect(named("fd12::1", 443)).toBe(true);
+    expect(named("192.168.1.7", 80)).toBe(false);
+    expect(named("fd13::7", 80)).toBe(false);
+  });
+
   it("refuses when any address a name resolves to is refused", async () => {
     expect(await decide("cloud", "mixed.example:443", ["93.184.215.14", "10.0.0.1"])).toBe("local-network");
   });

@@ -2587,5 +2587,8 @@
   "usageDetail.other": "Outro",
   "usageDetail.limiting": "Limitando solicitações",
   "usageDetail.limitReached": "Limite atingido",
-  "usageDetail.resets": "Reinicia às {time}"
+  "usageDetail.resets": "Reinicia às {time}",
+  "skills.scanWarning.base64Blob": "Contém um bloco Base64 longo que pode ocultar instruções ou código.",
+  "skills.scanWarning.curlPipeSh": "Envia um download diretamente ao shell (curl|sh). Verifique o motivo antes de ativar.",
+  "skills.scanWarning.invisibleUnicode": "Contém caracteres Unicode invisíveis (largura zero ou controles bidirecionais)."
 }

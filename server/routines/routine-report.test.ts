@@ -207,3 +207,17 @@ describe("completed_with_notes status (#4839)", () => {
     expect(routineReportOutcome("RUN_STATUS: failed: x\nRUN_STATUS: completed_with_notes").completedWithNotes).toBeUndefined();
   });
 });
+
+it("accepts only a final standalone quiet object and keeps requests and problems visible", () => {
+  const marker = '{"quiet": true}';
+  for (const end of [marker, '`{ "quiet":true }`']) {
+    expect(routineReportOutcome("Reviewed folders.\n" + end)).toEqual({ quiet: true, report: "Reviewed folders.", nothingToDo: true });
+    expect(routineReportOutcome(end)).toEqual({ quiet: true, report: "", nothingToDo: true });
+    expect(routineReportOutcome("[HUMAN] Confirm folder.\n" + end)).toMatchObject({ quiet: false, report: "[HUMAN] Confirm folder." });
+    expect(routineReportOutcome("Which folder?\n" + end)).toMatchObject({ quiet: false, report: "Which folder?" });
+    expect(routineReportOutcome("RUN_STATUS: failed: unavailable\nRetry later.\n" + end)).toMatchObject({ quiet: false, report: "Retry later." });
+  }
+  for (const text of ['{"quiet":false}', '{"quiet":true,"note":"pending"}', marker + "\nNew delivery.", "```json\n" + marker + "\n```"]) {
+    expect(routineReportOutcome(text).quiet).toBe(false);
+  }
+});

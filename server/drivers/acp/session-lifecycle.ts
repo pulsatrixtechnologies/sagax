@@ -100,7 +100,7 @@ export function createStartQuietWatch(deps: Pick<LifecycleDeps, "support" | "emi
       emit({
         ...base(threadId, current.turnId),
         type: "runtime.notice",
-        message: describeQuiet(support.displayName, next, quietMs, promptIdleTimeoutMs()),
+        message: describeQuiet(support.displayName, next, quietMs, promptIdleTimeoutMs(), support.quietConnection),
       });
     };
     const timer = setInterval(() => { void tick().catch(reportBackgroundError); }, tickMs);

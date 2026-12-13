@@ -1810,5 +1810,8 @@
   "listening.computerDenied": "El sonido del ordenador necesita el permiso del sistema de grabación de pantalla y audio del sistema.",
   "listening.openSettings": "Abrir ajustes",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "Se renueva el {date}"
+  "usage.headline.renews": "Se renueva el {date}",
+  "skills.scanWarning.base64Blob": "Contiene un bloque Base64 largo que puede ocultar instrucciones o código.",
+  "skills.scanWarning.curlPipeSh": "Envía una descarga directamente al intérprete de comandos (curl|sh). Comprueba el motivo antes de activar.",
+  "skills.scanWarning.invisibleUnicode": "Contiene caracteres Unicode invisibles (ancho cero o controles bidireccionales)."
 }

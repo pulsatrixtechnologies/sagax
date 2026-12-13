@@ -10,6 +10,7 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
@@ -1185,9 +1186,8 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
+  snapshot: EngineDiagnostic & {
     state: "available" | "unavailable";
-    reason?: string;
     authenticated?: boolean;
     chatgptPlan?: boolean;
     authenticationUnavailableReason?: string;

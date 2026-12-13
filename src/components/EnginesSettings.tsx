@@ -4,6 +4,7 @@
 // binary (`<cli> --version`, same PATH a real turn uses); a failed probe
 // asks before registering: the classic miss is a path the terminal sees
 // but this GUI app can't.
+import { localizedEngineCliReason } from "@/lib/engine-cli-reason";
 import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
@@ -44,6 +45,7 @@ interface ProbeResult {
   ok: boolean;
   version?: string;
   message?: string;
+  messageCode?: import("../../shared/engine-cli-reason").EngineCliReason;
 }
 
 function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
@@ -166,7 +168,7 @@ function CustomPicker({ instance, cliDefault, onClose, onSaved }: {
       {probe && !probe.ok && probe.message && (
         <div role="alert" className="flex gap-1.5 text-[12px] leading-4 text-warning">
           <TriangleAlert size={13} className="mt-0.5 shrink-0" />
-          <span>{t("engines.testFailed", { message: probe.message })}</span>
+          <span>{t("engines.testFailed", { message: localizedEngineCliReason(probe.message, probe.messageCode) })}</span>
         </div>
       )}
       {probe?.ok && probe.version && (

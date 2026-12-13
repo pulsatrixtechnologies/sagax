@@ -1,13 +1,14 @@
 // @ts-nocheck
 /** testCliBinary (#1388). Pure move from server/index.ts. */
-import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
+import type { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
+import type { CliTestProbe } from "../routes/cli-test.ts";
 export type Host = Record<string, any>;
 
 export function createTestCliBinary(getHost: () => Host): any {
 async function testCliBinary(
   cli: string,
   driver: (typeof BUILT_IN_DRIVERS)[number] | undefined,
-): Promise<{ ok: boolean; version?: string; message?: string; install?: (typeof BUILT_IN_DRIVERS)[number]["install"] }> {
+): Promise<CliTestProbe> {
   const host = getHost();
 
   return new Promise((resolve) => {
@@ -32,14 +33,25 @@ async function testCliBinary(
           // only the first kind
           const exceededBuffer = e.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER";
           const isSpawnError = typeof e.code === "string" && !exceededBuffer;
-          const message = exceededBuffer
-            ? "CLI test produced more than 64 KiB of output"
-            : isSpawnError
-              ? host.describeSpawnFailure(e, cli).message
-              : e.killed
-              ? "CLI test timed out after 10s"
-              : `CLI exited with error ${String(e.code)}: ${(host.stderrOf(err) || "").slice(0, 200) || err.message.split("\n")[0]}`;
-          resolve({ ok: false, message, ...(driver?.install && isSpawnError ? { install: driver.install } : {}) });
+          let message: string;
+          let messageCode: CliTestProbe["messageCode"];
+          if (exceededBuffer) {
+            message = "CLI test produced more than 64 KiB of output";
+            messageCode = { code: "cli-test-output-limit", params: { cli, kilobytes: 64 } };
+          } else if (isSpawnError) {
+            message = host.describeSpawnFailure(e, cli).message;
+            if (e.code === "ENOENT") messageCode = { code: "cli-not-installed-recheck", params: { cli } };
+            if (e.code === "EACCES" || e.code === "EPERM") messageCode = { code: "cli-not-executable-recheck", params: { cli } };
+          } else if (e.killed) {
+            message = "CLI test timed out after 10s";
+            messageCode = { code: "cli-version-timeout", params: { cli, seconds: 10 } };
+          } else {
+            const detail = (host.stderrOf(err) || "").slice(0, 200) || err.message.split("\n")[0];
+            const exitCode = String(e.code);
+            message = `CLI exited with error ${exitCode}: ${detail}`;
+            messageCode = { code: "cli-test-exit-error", params: { cli, exitCode, detail } };
+          }
+          resolve({ ok: false, message, messageCode, ...(driver?.install && isSpawnError ? { install: driver.install } : {}) });
           return;
         }
         resolve({ ok: true, version: stdout.trim().split("\n")[0] });

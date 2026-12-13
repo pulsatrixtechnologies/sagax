@@ -30,13 +30,13 @@ function writeOwnLauncher(dir: string): string {
 afterEach(() => vi.restoreAllMocks());
 
 it.each([
-  [{ code: "ENOENT" }, "isn't installed, or isn't on this app's PATH"],
-  [{ code: "EACCES" }, "isn't executable"],
-  [{ killed: true, signal: "SIGTERM" }, "timed out"],
-  [{ code: 1 }, "version check failed"],
-  [{ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", killed: true }, "version check failed"],
-  [null, "returned no version"],
-])("does not call every failed version probe a missing CLI: %j", async (failure, reason) => {
+  [{ code: "ENOENT" }, "isn't installed, or isn't on this app's PATH", "cli-not-installed-recheck"],
+  [{ code: "EACCES" }, "isn't executable", "cli-not-executable-recheck"],
+  [{ killed: true, signal: "SIGTERM" }, "timed out", "cli-version-timeout"],
+  [{ code: 1 }, "version check failed", "cli-version-check-failed"],
+  [{ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", killed: true }, "version check failed", "cli-version-check-failed"],
+  [null, "returned no version", "cli-version-empty-recheck"],
+])("does not call every failed version probe a missing CLI: %j", async (failure, reason, code) => {
   vi.spyOn(procs, "execCli").mockImplementation((_cli, _args, _opts, callback) => {
     callback(failure ? Object.assign(new Error("private stderr must not be displayed"), failure) : null, "", "");
   });
@@ -45,6 +45,7 @@ it.each([
     const snapshot = await instance.snapshot();
     expect(snapshot.state).toBe("unavailable");
     expect(snapshot.reason).toContain(reason);
+    expect(snapshot.reasonCode?.code).toBe(code);
     expect(snapshot.reason).not.toContain("private stderr");
   } finally { await instance.dispose(); }
 });

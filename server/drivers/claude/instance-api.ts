@@ -92,7 +92,7 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
   const snapshot = async (): Promise<ProviderSnapshot> => {
     const env = environment();
     const probe = await readCliVersion(env);
-    if (!("version" in probe)) return { state: "unavailable", reason: probe.reason };
+    if (!("version" in probe)) return { state: "unavailable", ...probe };
     const { version } = probe;
     setCliVersion(parseClaudeCliVersion(version));
     setCliVersionChecked(true);

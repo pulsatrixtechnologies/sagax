@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import { TurnNotStartedError, type ProviderInstance } from "../contracts.ts";
+import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { SKILL_FOLDER_LIMITS } from "../skills/skill-folder.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
 import * as envPath from "../env-path.ts";
+import type { AcpStdioMount } from "./acp/acp-stdio-mount.ts";
 import * as managedRuntime from "./antigravity-runtime.ts";
 import {
   ANTIGRAVITY_AUTH_PREFIX,
@@ -860,18 +862,15 @@ describe("Antigravity driver over shared ACP", () => {
       { method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "model", value: "gemini-3.8-flash-low" } },
       { method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "mode", value: approvalMode === "full" ? "yolo" : approvalMode === "edits" ? "auto_edit" : "default" } },
     ]);
-    const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as Array<{
-      name: string; command: string; args: string[]; env: Array<{ name: string; value: string }>;
-    }>;
-    // The gemini tool-list profile mounts a custom server through the gate. The server behind the
-    // gate is still docs-mcp with serve and the scoped token (D-20261206-089).
-    expect(mcp).toHaveLength(1);
-    expect(mcp[0]!.name).toBe("docs");
-    expect(mcp[0]!.command).toBe(process.execPath);
+    // Antigravity applies the Gemini schema profile through the gate. The
+    // session's exact command and scoped environment belong to its upstream (D-20261206-089).
+    const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as AcpStdioMount[];
+    expect(mcp).toEqual([{ name: "docs", command: process.execPath, args: [SPAWNED_PROXIES.mcpGate], env: expect.any(Array) }]);
     expect(mcp[0]!.args[0]).toMatch(/[/\\]mcp-gate\.ts$/);
-    const gated = Object.fromEntries(mcp[0]!.env.map((entry) => [entry.name, entry.value]));
-    expect(JSON.parse(gated.SAGAX_GATE_UPSTREAM!)).toEqual({ command: "docs-mcp", args: ["serve"], env: { TOKEN: "scoped" } });
-    expect(gated.SAGAX_TOOL_SCHEMA_PROFILE).toBe("gemini");
+    const gate = Object.fromEntries(mcp[0]!.env.map(({ name, value }) => [name, value]));
+    expect(gate).toMatchObject({ SAGAX_GATE_NAME: "docs", SAGAX_TOOL_SCHEMA_PROFILE: "gemini" });
+    expect(gate).not.toHaveProperty("TOKEN");
+    expect(JSON.parse(gate.SAGAX_GATE_UPSTREAM!)).toEqual({ command: "docs-mcp", args: ["serve"], env: { TOKEN: "scoped" } });
     // Every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
     const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ type: string; text: string }>;
     expect(prompt.at(-1)).toEqual({ type: "text", text: ANTIGRAVITY_WAIT_NOTE });

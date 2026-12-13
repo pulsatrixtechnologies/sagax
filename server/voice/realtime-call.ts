@@ -406,6 +406,14 @@ export class RealtimeCallBridge {
     }
   }
 
+  /** Says a text no turn asked for, verbatim (a phone call's greeting). It
+   * stops like any reply when the person speaks. */
+  say(text: string): void {
+    if (this.closed || !this.readyOnce || !text.trim()) return;
+    this.pendingSpeech = { text: text.slice(0, MAX_OUTPUT_CHARS), utterance: this.utterance };
+    this.speakPending();
+  }
+
   /** Called when end_call settles in the chat engine. Let its goodbye play. */
   finishByBot(): void {
     this.endAfterSpeech = true;

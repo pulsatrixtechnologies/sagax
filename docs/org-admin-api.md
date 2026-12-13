@@ -1562,9 +1562,10 @@ Content-Type: application/json
   their computer and their own keys, as in the app. A person who is turned
   off (`payer_disabled`) gets no `providers`. The answer never waits on
   another provider past a short bound: then it is the xAI list alone.
-- When one of those other providers is one the Sagax server reaches itself
-  (the person's computer, a declared speech server), the same `200` also
-  carries `bridge`: `{path, ticket, expires_in}`. `path` is
+- When a call of that person can be taken by the Sagax server (the xAI
+  list serves them, or one of those other providers is one it reaches
+  itself: the person's computer, a declared speech server), the same `200`
+  also carries `bridge`: `{path, ticket, expires_in}`. `path` is
   `/api/org/link/call-voice`; `ticket` opens it for that person, for
   `expires_in` seconds. An older console ignores `bridge`; a Sagax that
   omits it offers no bridge and the line speaks as before.
@@ -1575,7 +1576,9 @@ Content-Type: application/json
   `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw"}`
   or `{"type":"refused","code"}` then the close (`not_selected`: the bot's
   voice is not one this server speaks for; `voice_unreachable`: it does not
-  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`). After
+  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`).
+  `provider` is the bot's own: `computer`, `server:<id>`, or `xai` when the
+  realtime vendor hears and speaks while the bot's own turn writes. After
   `ready`, binary frames are mu-law at 8 kHz both ways, and the text frames
   are the call's own (`clear`, `transcript`, `ended`; `interrupt`, `hangup`
   and `ping` from the line). No key and no address of the provider crosses

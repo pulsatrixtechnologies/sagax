@@ -1,7 +1,8 @@
 // The audio bridge of a phone call, proven without a phone: generated
 // mu-law frames go in as the line sends them, the bot's own speech and
-// hearing providers answer on loopback ports, and mu-law frames come back.
-// One bot per provider in this one file: each call takes ITS bot's settings.
+// hearing providers answer (two speech servers on loopback ports, then the
+// realtime vendor's socket), and mu-law frames come back. One bot per
+// provider in this one file: each call takes ITS bot's settings.
 import { createServer, ServerResponse, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -11,7 +12,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { createMediaSourcesFor } from "../media/provider-sources.ts";
 import { bytesOfPcm16, loudness, muLawToPcm16, pcm16ToMuLaw, PHONE_SAMPLE_RATE } from "./phone-audio.ts";
 import { CALL_VOICE_PATH, createPhoneCallVoice } from "./phone-call-voice.ts";
-import type { RealtimeWorkResult } from "./realtime-call.ts";
+import { REALTIME_SAMPLE_RATE, type RealtimeSocket, type RealtimeWorkResult } from "./realtime-call.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
 import { isVoiceSocketPath } from "./voice-mode.ts";
 
@@ -74,6 +75,79 @@ async function speechServer(words: string): Promise<SpeechServer> {
   return state;
 }
 
+interface Vendor {
+  /** every credential a socket was opened with, in order */
+  opened: string[];
+  /** every session it was asked for: the voice, and whether it may answer by itself */
+  sessions: Array<{ voice?: string; createResponse?: unknown; rate?: unknown }>;
+  /** every text it was asked to say, word for word */
+  said: string[];
+  /** how much of the line's audio reached it, in samples at its own rate, and how loud */
+  heard: { samples: number; loud: number };
+  /** credentials it refuses, and voice names it does not know */
+  refused: Set<string>;
+  unknownVoices: Set<string>;
+  open(key: string): RealtimeSocket;
+}
+
+/** The realtime vendor's socket, in this process: it answers a session,
+ * hears a turn after its silence as `words`, and says the texts it is given. */
+function realtimeVendor(words: string): Vendor {
+  const vendor: Vendor = {
+    opened: [], sessions: [], said: [], heard: { samples: 0, loud: 0 }, refused: new Set(), unknownVoices: new Set(),
+    open(key) {
+      vendor.opened.push(key);
+      let state = 0;
+      let loud = 0;
+      let quiet = 0;
+      let turn = 0;
+      const socket: RealtimeSocket = {
+        get readyState() { return state; },
+        onopen: null, onmessage: null, onclose: null, onerror: null,
+        send(data) {
+          const event = JSON.parse(data) as { type?: string; audio?: string; session?: { voice?: string; turn_detection?: { create_response?: unknown }; audio?: { input?: { format?: { rate?: unknown } } } }; item?: { type?: string; content?: Array<{ text?: string }> } };
+          const emit = (out: Record<string, unknown>) => socket.onmessage?.({ data: JSON.stringify(out) });
+          if (event.type === "session.update") {
+            const voice = event.session?.voice;
+            vendor.sessions.push({ ...(voice ? { voice } : {}), createResponse: event.session?.turn_detection?.create_response, rate: event.session?.audio?.input?.format?.rate });
+            if (voice && vendor.unknownVoices.has(voice)) { emit({ type: "error", error: { message: "The provider could not find that voice." } }); socket.close(1008); return; }
+            emit({ type: "session.updated", session: voice ? { voice } : {} });
+          } else if (event.type === "input_audio_buffer.append" && event.audio) {
+            const bytes = Buffer.from(event.audio, "base64");
+            const samples = new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength - (bytes.byteLength % 2)));
+            const level = loudness(samples);
+            vendor.heard.samples += samples.length;
+            vendor.heard.loud = Math.max(vendor.heard.loud, level);
+            if (level > 0.05) { if (!loud) emit({ type: "input_audio_buffer.speech_started" }); loud += samples.length; quiet = 0; }
+            else if (loud) quiet += samples.length;
+            if (loud >= REALTIME_SAMPLE_RATE / 2 && quiet >= REALTIME_SAMPLE_RATE / 2) {
+              loud = 0; quiet = 0; turn += 1;
+              emit({ type: "input_audio_buffer.speech_stopped" });
+              emit({ type: "conversation.item.input_audio_transcription.completed", item_id: `item_${turn}`, transcript: words });
+            }
+          } else if (event.type === "conversation.item.create" && event.item?.type === "force_message") {
+            const text = (event.item.content ?? []).map((part) => part.text ?? "").join("");
+            const id = `resp_${vendor.said.push(text)}`;
+            emit({ type: "response.created", response: { id } });
+            emit({ type: "response.output_audio.delta", response_id: id, delta: Buffer.from(bytesOfPcm16(tone(400, REALTIME_SAMPLE_RATE))).toString("base64") });
+            emit({ type: "response.output_audio_transcript.done", response_id: id, transcript: text });
+            emit({ type: "response.done", response: { id, status: "completed" } });
+          }
+        },
+        close(code = 1000) { if (state === 3) return; state = 3; socket.onclose?.({ code }); },
+      };
+      setTimeout(() => {
+        if (state !== 0) return;
+        if (vendor.refused.has(key)) { socket.onerror?.({ message: "The provider rejected the key." }); socket.close(4401); return; }
+        state = 1;
+        socket.onopen?.({});
+      }, 0);
+      return socket;
+    },
+  };
+  return vendor;
+}
+
 interface Line {
   frames: Array<Record<string, unknown>>;
   /** the mu-law bytes that came back, all of them */
@@ -130,6 +204,7 @@ interface World {
   voice: ReturnType<typeof createPhoneCallVoice>;
   lab: SpeechServer;
   computer: SpeechServer;
+  vendor: Vendor;
   /** what each bot's own turn was asked, by bot */
   asked: Array<{ botId: string; person: string; request: string }>;
   notices: string[];
@@ -138,11 +213,15 @@ interface World {
   ticket(person: string, provider?: string): string;
 }
 
-/** Ada owns three bots, one per provider; Ben owns one. The declared server
- * and the computer are two loopback speech servers; `gone` answers nothing. */
+/** Ada owns bots on a declared server, on her computer and on the realtime
+ * vendor, which serves nothing for her; Ben owns one; Cal, whom the realtime
+ * vendor serves (an account, then a key of his own), owns one on that
+ * vendor and one on Auto. The declared server and the computer are two
+ * loopback speech servers; `gone` answers nothing. */
 async function world(): Promise<World> {
   const lab = await speechServer("what is on my calendar");
   const computer = await speechServer("read me the last note");
+  const vendor = realtimeVendor("call me back at noon");
   const asked: World["asked"] = [];
   const notices: string[] = [];
   const usage: World["usage"] = [];
@@ -152,7 +231,7 @@ async function world(): Promise<World> {
     instanceId: id, displayName: `Demo ${id}`, driverKind: "openai-compat", snapshot: { state: "available" },
     models: { options: [], uses: { speech: ["narrator"], transcription: ["listener"] } }, providerAccount: { serverId: id },
   });
-  const owners: Record<string, string> = { bot_server: "pr_ada", bot_computer: "pr_ada", bot_vendor: "pr_ada", bot_gone: "pr_ada", bot_ben: "pr_ben" };
+  const owners: Record<string, string> = { bot_server: "pr_ada", bot_computer: "pr_ada", bot_vendor: "pr_ada", bot_gone: "pr_ada", bot_plain: "pr_ada", bot_ben: "pr_ben", bot_realtime: "pr_cal", bot_auto: "pr_cal" };
   const personOf = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.principalId ?? "" : "");
   const deps = {
     organization: true,
@@ -161,6 +240,9 @@ async function world(): Promise<World> {
       ? { botId, botName: `Nimbus ${botId.slice(4)}`, threadId: `thread_${botId}` }
       : { status: 404, error: "no such bot" }),
     serverKey: () => undefined,
+    // the realtime vendor serves Cal alone: his account first, then his own key
+    grokAccount: (speaker: VoiceSpeaker) => (speaker.principalId === "pr_cal" ? "demo-account-cal" : undefined),
+    personalKey: (speaker: VoiceSpeaker) => (speaker.principalId === "pr_cal" ? "demo-key-cal" : undefined),
     hasOwnKey: () => false,
     resolveOwnKey: async () => ({ ok: false, error: "no_key" }),
     xai: {},
@@ -172,6 +254,9 @@ async function world(): Promise<World> {
         bot_vendor: { tts: "xai", voices: { xai: "ara" } },
         bot_gone: { tts: "server:gone", stt: "server:gone" },
       },
+    } : speaker.principalId === "pr_cal" ? {
+      // bot_auto has no settings of its own: Auto
+      bots: { bot_realtime: { tts: "xai", voices: { xai: "eve" } } },
     } : { bots: { bot_ben: { tts: "computer" } } }),
     mediaSourcesFor: createMediaSourcesFor({
       organization: true, orgMeansForMembers: () => false,
@@ -185,7 +270,7 @@ async function world(): Promise<World> {
     notice: (_threadId: string, message: string) => { notices.push(message); },
     log: () => {},
     realtime: {
-      openUpstream: () => { throw new Error("the vendor's realtime voice is not this bridge's"); },
+      openUpstream: (key: string) => vendor.open(key),
       session: (target: { botId: string }, auth: RequestAuth) => ({
         work: async (request: string): Promise<RealtimeWorkResult> => {
           asked.push({ botId: target.botId, person: personOf(auth), request });
@@ -217,8 +302,10 @@ async function world(): Promise<World> {
   });
   const port = await listen(server);
   return {
-    port, voice, lab, computer, asked, notices, usage, released,
-    ticket: (person, provider = "computer") => voice.offer(person, [{ provider, voice_keys: [{ source: "computer", auth: "api-key" }] }])!.ticket,
+    port, voice, lab, computer, vendor, asked, notices, usage, released,
+    ticket: (person, provider = "computer") => (provider === "xai"
+      ? voice.offer(person, undefined, true)!.ticket
+      : voice.offer(person, [{ provider, voice_keys: [{ source: "computer", auth: "api-key" }] }])!.ticket),
   };
 }
 
@@ -283,16 +370,89 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(w.usage).toEqual(expect.arrayContaining([{ model: "computer-tts", provider: "computer" }, { model: "computer-stt", provider: "computer" }]));
   });
 
-  it("a bot on the vendor that speaks on the line today is not taken: its path stays", async () => {
+  it("a bot on the realtime vendor: that vendor hears and speaks with the bot's voice, and the bot's own turn writes the reply", async () => {
     const w = await world();
+    const call = await line(w.port, w.ticket("pr_cal", "xai")) as Line;
+    call.send({ type: "start", bot: "bot_realtime", language: "en" });
+    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai", sampleRate: 8_000, encoding: "mulaw" });
+    // Cal's own account opened it, first in the line's order; the session is
+    // that bot's voice, and the vendor's model never answers by itself
+    expect(w.vendor.opened).toEqual(["demo-account-cal"]);
+    expect(w.vendor.sessions).toEqual([{ voice: "eve", createResponse: false, rate: 24_000 }]);
+    // the greeting is said by that voice, word for word, and reaches the line as mu-law at 8 kHz
+    expect(await call.until((frame) => frame.type === "transcript" && frame.who === "bot")).toMatchObject({ text: "Hi, this is Nimbus realtime. I’m listening." });
+    expect(w.vendor.said).toEqual(["Hi, this is Nimbus realtime. I’m listening."]);
+    await expect.poll(() => call.audio().length, { timeout: 4_000 }).toBeGreaterThanOrEqual(3_000);
+    // the person speaks: the vendor hears the line's sound, resampled to its own rate
+    speak(call);
+    expect(await call.until((frame) => frame.type === "transcript" && frame.who === "you")).toMatchObject({ text: "call me back at noon", final: true });
+    expect(w.vendor.heard.samples).toBeGreaterThanOrEqual(REALTIME_SAMPLE_RATE);
+    expect(w.vendor.heard.loud).toBeGreaterThan(0.1);
+    // the bot's own turn wrote the reply, as Cal, on that bot; the vendor only said it
+    expect(await call.until((frame) => frame.type === "transcript" && frame.who === "bot" && frame.text === "Answer of bot_realtime.")).toBeTruthy();
+    expect(w.asked).toEqual([{ botId: "bot_realtime", person: "pr_cal", request: "call me back at noon" }]);
+    expect(w.vendor.said[1]).toBe("Answer of bot_realtime.");
+    await expect.poll(() => call.audio().length, { timeout: 4_000 }).toBeGreaterThanOrEqual(6_000);
+    // neither speech server was asked anything for this bot
+    expect(w.lab.said.length + w.computer.said.length + w.lab.heard.length + w.computer.heard.length).toBe(0);
+    call.send({ type: "hangup" });
+    await call.closed;
+    expect(w.usage).toEqual([{ model: "grok-realtime" }]);
+    expect(w.released).toEqual(["pr_cal"]);
+    expect(w.notices).toEqual([]);
+    // no credential crossed the socket
+    expect(JSON.stringify(call.frames)).not.toContain("demo-");
+  });
+
+  it("a bot on Auto follows the app's call: the realtime vendor when it serves the person, with the bot's own turn", async () => {
+    const w = await world();
+    const call = await line(w.port, w.ticket("pr_cal", "xai")) as Line;
+    call.send({ type: "start", bot: "bot_auto" });
+    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
+    // no language known: greeted in both, French first, as the line's own voice does
+    expect(w.vendor.sessions).toMatchObject([{ createResponse: false, rate: 24_000 }]);
+    expect(w.vendor.said).toEqual(["Bonjour, ici Nimbus auto. Hi, this is Nimbus auto."]);
+  });
+
+  it("a credential the realtime vendor refuses gives way to the person's next one, and an unknown voice name to the default voice", async () => {
+    const w = await world();
+    w.vendor.refused.add("demo-account-cal");
+    w.vendor.unknownVoices.add("eve");
+    const call = await line(w.port, w.ticket("pr_cal", "xai")) as Line;
+    call.send({ type: "start", bot: "bot_realtime", language: "fr" });
+    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
+    // the account refused: Cal's own key; the name refused: the same key once more, on its default voice
+    expect(w.vendor.opened).toEqual(["demo-account-cal", "demo-key-cal", "demo-key-cal"]);
+    expect(w.vendor.sessions.at(-1)).toEqual({ createResponse: false, rate: 24_000 });
+    // nothing of the tries that gave way reached the line before `ready`
+    expect(call.frames[0]).toMatchObject({ type: "ready" });
+    expect(w.vendor.said).toEqual(["Bonjour, ici Nimbus realtime. Je t’écoute."]);
+  });
+
+  it("the realtime vendor serves nothing for the person here: the call is not taken, and the line's own voice answers as today", async () => {
+    const w = await world();
+    // Ada's bot names that vendor, and this server holds no credential of hers for it
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
     call.send({ type: "start", bot: "bot_vendor" });
     expect(await call.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "not_selected" });
     expect(await call.closed).toBe(4000);
+    expect(w.vendor.opened).toEqual([]);
     expect(w.lab.said.length + w.computer.said.length).toBe(0);
     // not a problem of the voice: nothing to tell the person
     expect(w.notices).toEqual([]);
     expect(w.released).toEqual(["pr_ada"]);
+    // her bot on Auto: Auto never names her computer by itself, as in the app
+    const plain = await line(w.port, w.ticket("pr_ada")) as Line;
+    plain.send({ type: "start", bot: "bot_plain" });
+    expect(await plain.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "not_selected" });
+    expect(w.computer.said).toEqual([]);
+    // every credential of Cal's refused: not taken either, and Ada's computer is never asked for him
+    w.vendor.refused.add("demo-account-cal").add("demo-key-cal");
+    const other = await line(w.port, w.ticket("pr_cal", "xai")) as Line;
+    other.send({ type: "start", bot: "bot_realtime" });
+    expect(await other.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
+    expect(w.notices).toEqual([]);
+    expect(w.computer.said).toEqual([]);
   });
 
   it("a voice that cannot be reached is refused before any audio, and the person is told once", async () => {
@@ -343,9 +503,15 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(await line(w.port, `${real.slice(0, -2)}xx`)).toBe(401);
     expect(await line(w.port, real.split(".")[0]!)).toBe(401);
     expect(w.voice.personOf(real)).toBe("pr_ada");
-    // no ticket without a provider this server reaches itself
+    // no ticket without a provider this server reaches itself or the realtime vendor serving them
     expect(w.voice.offer("pr_ada", [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-demo" }] }])).toBeUndefined();
     expect(w.voice.offer("pr_ada", undefined)).toBeUndefined();
+    expect(w.voice.personOf(w.voice.offer("pr_cal", undefined, true)!.ticket)).toBe("pr_cal");
+    // Cal's ticket on Ada's bot: hidden the same way, and her computer is not asked
+    const cal = await line(w.port, w.ticket("pr_cal", "xai")) as Line;
+    cal.send({ type: "start", bot: "bot_computer" });
+    expect(await cal.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "no_such_bot" });
+    expect(w.computer.said).toEqual([]);
   });
 
   it("a ticket past its time opens nothing", () => {

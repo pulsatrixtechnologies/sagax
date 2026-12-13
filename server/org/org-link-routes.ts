@@ -84,9 +84,10 @@
 //     named without a key: this server reaches them itself. The chains are
 //     awaited for a bounded time only; past it the answer is the xAI list
 //     alone. The legacy `voice_keys` stay xAI only;
-//   - when one of those other providers is one this server reaches itself
-//     (the person's computer, a declared speech server), the answer also
-//     carries `bridge`: `{path, ticket, expires_in}`, a short ticket that
+//   - when a call of that person can be taken here (the xAI list serves
+//     them, or one of those other providers is one this server reaches
+//     itself: the person's computer, a declared speech server), the answer
+//     also carries `bridge`: `{path, ticket, expires_in}`, a short ticket that
 //     opens `GET /api/org/link/call-voice` (a WebSocket) for a call of that
 //     person with one of their bots (server/voice/phone-call-voice.ts). An
 //     older console ignores it;
@@ -266,12 +267,13 @@ export interface OrgLinkRoutesOptions {
   voiceChains?: (principalId: string, resolved: VoiceKeys) => Promise<PhoneVoiceChain[]>;
   /** The longest the answer waits on `voiceChains` (VOICE_CHAINS_WAIT_MS). */
   voiceChainsWaitMs?: number;
-  /** The audio bridge of a call whose bot speaks with a provider this server
-   * reaches itself (server/voice/phone-call-voice.ts): `offer` adds a ticket
-   * to the voice keys when one of the chains is such a provider, and `open`
-   * takes the socket that presents it. Absent: no bridge is offered. */
+  /** The audio bridge of a call of the person with their bot
+   * (server/voice/phone-call-voice.ts): `offer` adds a ticket to the voice
+   * keys when the xAI list serves them (`realtime`) or one of the chains is
+   * a provider this server reaches itself, and `open` takes the socket that
+   * presents it. Absent: no bridge is offered. */
   callVoice?: {
-    offer(principalId: string, chains: readonly PhoneVoiceChain[] | undefined): { path: string; ticket: string; expires_in: number } | undefined;
+    offer(principalId: string, chains: readonly PhoneVoiceChain[] | undefined, realtime?: boolean): { path: string; ticket: string; expires_in: number } | undefined;
     open(req: IncomingMessage, res: ServerResponse, ticket: string): Promise<boolean>;
   };
   /** #5200: the organization's own Grok account for one live use, or why
@@ -341,7 +343,7 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
         clearTimeout(timer);
       }
     }
-    const bridge = options.callVoice?.offer(principalId, providers);
+    const bridge = options.callVoice?.offer(principalId, providers, keys.length > 0);
     const named = keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`;
     const extra = providers?.filter((chain) => chain.provider !== "xai").map((chain) => `${chain.provider}: ${chain.voice_keys.map((entry) => entry.source).join(",")}`) ?? [];
     log(`org link: voice keys for a phone line (${[named, ...extra].join("; ")})`);

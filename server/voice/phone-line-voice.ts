@@ -12,8 +12,9 @@
 // declared server, any provider the app already chains). The xAI list is
 // unchanged by it.
 //
-// `callVoice` is the audio bridge of a call whose bot speaks with a provider
-// this server reaches itself (server/voice/phone-call-voice.ts).
+// `callVoice` is the audio bridge of a call of that person with their bot,
+// where this server hears, runs the bot's own turn and speaks
+// (server/voice/phone-call-voice.ts).
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createPhoneCallVoice, type PersonAuth } from "./phone-call-voice.ts";
 import type { VoiceKeys } from "./voice-keys.ts";

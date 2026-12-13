@@ -703,7 +703,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
 
-  it("offers the audio bridge beside the same answer, only for a provider this server reaches itself", async () => {
+  it("offers the audio bridge beside the same answer, only when a call of that person can be taken here", async () => {
     // the real ticket maker (server/voice/phone-call-voice.ts), with no socket behind it
     const voice = createPhoneCallVoice({ voice: { realtime: {} } as unknown as VoiceModeDeps, speakerOf: (principalId) => ({ principalId }), personAuth: () => null });
     const callVoice = { offer: voice.offer, open: async () => false };
@@ -717,10 +717,21 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     expect(voice.personOf(answer.bridge.ticket)).toBe("pr_ada");
     for (const key of [ADA_PERSPICAX, ORG_KEY, TOKEN]) expect(answer.bridge.ticket).not.toContain(key);
     expect(local.lines.join("\n")).not.toContain(answer.bridge.ticket);
-    // a vendor's chain alone, or no chain: no bridge, the answer of before
-    const vendor = await start(world({ callVoice, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] }));
-    expect((await vendor.call({ sub: "sub-ada", voice_keys: true })).body).not.toHaveProperty("bridge");
-    expect((await (await start(world({ callVoice }))).call({ sub: "sub-ada", voice_keys: true })).body).toEqual(today);
+    // the xAI list serves them: a call of a bot on that vendor is taken here too, so the bot's own
+    // turn writes its replies; the rest of the answer is the answer of before
+    const realtime = (await (await start(world({ callVoice }))).call({ sub: "sub-ada", voice_keys: true })).body!;
+    expect(voice.personOf(realtime.bridge.ticket)).toBe("pr_ada");
+    expect({ ...realtime, bridge: undefined }).toEqual({ ...today, bridge: undefined });
+    // no xAI credential and a vendor's chain alone: nothing this server can take, no bridge
+    const bare = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] });
+    const vendor = (await (await start(bare)).call({ sub: "sub-ada", voice_keys: true })).body!;
+    expect(vendor).toMatchObject({ voice_keys: [], cause: "no_credentials" });
+    expect(vendor).not.toHaveProperty("bridge");
+    // their computer alone: the bridge, with no xAI credential at all
+    const alone = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] }] });
+    expect(voice.personOf((await (await start(alone)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
+    // a person who is turned off gets none
+    expect((await local.call({ sub: "sub-off", voice_keys: true })).body).not.toHaveProperty("bridge");
   });
 
   it("the call socket takes its ticket alone: the link token opens nothing there, and a server without the bridge has no such route", async () => {

@@ -334,3 +334,27 @@ it("speaks a typed turn through the same work and speech queue, once", async () 
   bridge.pageMessage(JSON.stringify({ type: "text", text: "Late" }));
   expect(work).toHaveBeenCalledTimes(1);
 });
+
+it("says a text no turn asked for, word for word, and it stops like any reply when the person speaks", async () => {
+  const work = vi.fn(async () => ({ kind: "answer" as const, text: "Ready" }));
+  const { bridge, upstream, frames, audio } = setup({ work });
+  bridge.say("   ");
+  bridge.say("Hello, this is the bot.");
+  // one text, said verbatim: no model writes it and no turn was run for it
+  expect(upstream.of("conversation.item.create").map((event) => event.item)).toEqual([
+    { type: "force_message", role: "assistant", interruptible: true, content: [{ type: "output_text", text: "Hello, this is the bot." }] },
+  ]);
+  expect(work).not.toHaveBeenCalled();
+  upstream.emit({ type: "response.created", response: { id: "r1" } });
+  upstream.emit({ type: "response.output_audio.delta", response_id: "r1", delta: pcm() });
+  expect(audio).toHaveLength(1);
+  // the person speaks over it: the rest of that audio never plays
+  upstream.emit({ type: "input_audio_buffer.speech_started" });
+  upstream.emit({ type: "response.output_audio.delta", response_id: "r1", delta: pcm() });
+  expect(audio).toHaveLength(1);
+  expect(frames).toContainEqual({ type: "clear", reason: "speech" });
+  // nothing is said on a call that ended
+  bridge.end("person");
+  bridge.say("Too late.");
+  expect(upstream.of("conversation.item.create")).toHaveLength(1);
+});

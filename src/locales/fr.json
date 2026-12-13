@@ -17293,5 +17293,6 @@
   "skills.scanWarning.curlPipeSh": "Envoie un téléchargement directement au shell (curl|sh). Vérifie pourquoi avant d’activer cette méthode.",
   "skills.scanWarning.invisibleUnicode": "Contient des caractères Unicode invisibles (largeur nulle ou contrôle bidirectionnel).",
   "voiceMode.callHistory": "Messages au début de l’appel",
-  "routines.phoneLine": "Texte de l’avis sur le téléphone"
+  "routines.phoneLine": "Texte de l’avis sur le téléphone",
+  "routines.shareRuns": "Les personnes invitées peuvent voir les exécutions et lancer cette routine."
 }

@@ -2302,5 +2302,6 @@
   "skills.scanWarning.curlPipeSh": "Передає завантаження прямо в оболонку (curl|sh). Перед увімкненням перевірте причину.",
   "skills.scanWarning.invisibleUnicode": "Містить невидимі символи Unicode (нульової ширини або керування напрямком).",
   "voiceMode.callHistory": "Повідомлення на початку дзвінка",
-  "routines.phoneLine": "Текст сповіщення на телефоні"
+  "routines.phoneLine": "Текст сповіщення на телефоні",
+  "routines.shareRuns": "Запрошені можуть переглядати запуски й запускати цю процедуру."
 }

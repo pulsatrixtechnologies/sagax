@@ -1580,6 +1580,7 @@ import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
+import { routineShares } from "./routines/routine-shares.ts";
 import { createRoutinesHttpRoutes } from "./routes/routines-http.ts";
 import { createCalendarCallsRoutes } from "./routes/calendar-calls.ts";
 import { createWebhooksRoutes } from "./routes/webhooks.ts";
@@ -36007,6 +36008,7 @@ ROUTES.push(createTeamComputersRoutes({
 }));
 // ROUTES-ANCHOR:routines-http
 ROUTES.push(createRoutinesHttpRoutes({
+  shares: routineShares(DATA_DIR),
   listRoutines: () => routines!.listRoutines(),
   // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
   listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,

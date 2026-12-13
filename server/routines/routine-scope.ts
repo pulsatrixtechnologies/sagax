@@ -59,6 +59,7 @@ export interface RoutineScopeDeps<W extends object> {
   /** The caller's own view (the rule GET /api/routines always had). */
   mine(value: Routine | RoutineRun): boolean;
   facts(value: { botId: string; runAs?: string }): RoutineScopeFacts;
+  invited?(routine: Routine): boolean;
   canRun(routine: Routine): boolean;
   canEdit(routine: Routine): boolean;
   /** The routine as the wire carries it (routineOnWire). */
@@ -151,6 +152,11 @@ export function redactRun<R extends object>(run: R): R & { redacted: true } {
   return { ...(out as R), redacted: true };
 }
 
+export function sharedRun(run: RoutineRun): RoutineRun {
+  const { redacted: _redacted, ...summary } = redactRun(run);
+  return { ...summary, output: run.output };
+}
+
 function redactRoutine<W extends object>(routine: W): W {
   const out = { ...routine } as Record<string, unknown>;
   for (const key of REDACTED_ROUTINE_FIELDS) delete out[key];
@@ -177,12 +183,15 @@ export function scopedRoutineListing<W extends object>(
   const botChoices = new Map<string, RoutineScopeChoice>();
   if (query.scope === "team") for (const id of caller.teamIds) teams.set(id, { id, name: deps.teamName(id) || id });
 
+  const invited = new Set<string>();
   const shown = new Map<string, Routine>();
   const listed: ScopedRoutine<W>[] = [];
   for (const routine of routines) {
     const mine = deps.mine(routine);
     const facts = deps.facts(routine);
-    if (!inRoutineScope(query.scope, caller, mine, facts)) continue;
+    const shared = Boolean(deps.invited?.(routine));
+    if (shared) invited.add(routine.id);
+    if (!inRoutineScope(query.scope, caller, mine || shared, facts)) continue;
     // The filters' choices cover the whole scope.
     if (facts.ownerId) owners.set(facts.ownerId, { id: facts.ownerId, name: facts.ownerName || facts.ownerId, ...(facts.ownerAvatarUrl ? { avatarUrl: facts.ownerAvatarUrl } : {}) });
     botChoices.set(routine.botId, { id: routine.botId, name: facts.bot.name || routine.botId });
@@ -196,7 +205,7 @@ export function scopedRoutineListing<W extends object>(
       owner: { id: facts.ownerId, name: facts.ownerName, ...(facts.ownerAvatarUrl ? { avatarUrl: facts.ownerAvatarUrl } : {}) },
       teamIds: [...facts.teamIds],
       bot: { ...facts.bot },
-      canRun: mine && deps.canRun(routine),
+      canRun: shared || (mine && deps.canRun(routine)),
       canEdit: mine && deps.canEdit(routine),
       ...(mine ? {} : { redacted: true as const }),
     });
@@ -216,7 +225,7 @@ export function scopedRoutineListing<W extends object>(
       const facts = deps.facts(run);
       if (!inRoutineScope(query.scope, caller, deps.mine(run), facts) || !matchesFacts(query, run.botId, facts)) continue;
     }
-    listedRuns.push(deps.mine(run) ? run : redactRun(run));
+    listedRuns.push(deps.mine(run) ? run : invited.has(run.routineId) ? sharedRun(run) : redactRun(run));
   }
 
   return {

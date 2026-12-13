@@ -322,3 +322,48 @@ describe("createRoutinesHttpRoutes", () => {
     expect(sent[0]).toEqual({ status: 200, body: { hold: true, reason: "running" } });
   });
 });
+
+it("lets only the owner invite and revoke a runner without granting the bot or changing run-as", async () => {
+  const shared = new Set<string>();
+  let viewer = "pr_member";
+  const target = { ...routine, runAs: "pr_owner", prompt: "Private instruction" };
+  const runNow = vi.fn(() => ({ id: "result", routineId: "r1", botId: "b1", prompt: "Private instruction" } as never));
+  const route = createRoutinesHttpRoutes(deps({
+    shares: {
+      list: () => [...shared],
+      change: (_id, _owner, id, grant) => { if (grant) shared.add(id); else shared.delete(id); },
+    },
+    viewerId: () => viewer,
+    runAsPeople: () => [{ principalId: "pr_member", name: "Fern", disabled: false }],
+    listRoutines: () => [target as never],
+    listRuns: () => [{ id: "result", botId: "b1", routineId: "r1", output: "Ready", prompt: "Private instruction", threadId: "private" }] as never,
+    scopeDeps: (...args) => ({ ...deps().scopeDeps(...args), mine: () => false, canRun: () => false, canEdit: () => false }),
+    needsRun: () => true, mayRunNow: () => false, runNow,
+  }));
+  async function request(path: string, method: string, body?: unknown) {
+    if (member.kind !== "session") throw new Error("Expected a session");
+    const c = call(route, { path, method, body, auth: { ...member, session: { ...member.session, principalId: viewer } } });
+    await c.run();
+    return c.sent[0]!;
+  }
+  const share = (grant: boolean) => request("/api/routines/r1", "PATCH", { share: { principalId: "pr_member", grant } });
+  expect((await share(true)).status).toBe(403);
+  viewer = "pr_owner";
+  expect((await share(true)).status).toBe(200);
+  viewer = "pr_member";
+  const list = await request("/api/routines", "GET");
+  expect(list.body).toMatchObject({ routines: [{ canRun: true, canEdit: false, owner: { id: "pr_owner" } }], runs: [{ output: "Ready" }] });
+  expect(JSON.stringify(list.body)).not.toContain("Private instruction");
+  expect(JSON.stringify(list.body)).not.toContain("private");
+  expect((await request("/api/routines/r1/run", "POST", { check: true })).status).toBe(403);
+  const launched = await request("/api/routines/r1/run", "POST");
+  expect(launched.status).toBe(201);
+  expect(JSON.stringify(launched.body)).not.toContain("Private instruction");
+  expect(target.runAs).toBe("pr_owner");
+  viewer = "pr_owner";
+  expect((await share(false)).status).toBe(200);
+  viewer = "pr_member";
+  expect((await request("/api/routines/r1/run", "POST")).status).toBe(403);
+  expect((await request("/api/routines", "GET")).body).toMatchObject({ routines: [], runs: [] });
+  expect(runNow).toHaveBeenCalledTimes(1);
+});

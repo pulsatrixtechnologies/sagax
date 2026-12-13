@@ -152,10 +152,8 @@ export interface AdmissionState {
   queueHoldsWords?: boolean;
 }
 
-/** Why a steer the engine could otherwise take was parked instead: the
- * words carry pictures this engine cannot take mid-turn. Clients say so
- * rather than leave a pressed Steer looking ignored. */
-export type AdmissionSteerBlock = "images";
+/** Why a manual steer stayed queued, for the notice shown to the sender. */
+export type AdmissionSteerBlock = "images" | "speaker" | "engine";
 
 export type AdmissionDecision =
   | { action: "steer" }
@@ -200,11 +198,8 @@ export function admit(
       // is the head-only manual steer below.
       return (state.threadWorking ?? state.roomWorking) ? { action: "queue" } : { action: "start" };
     case "room-steer": {
-      if (!message.speakerPresent || message.engineCanSteer !== true) {
-        // An incapable room keeps its queue, exactly like an incapable 1:1
-        // engine; the request succeeds without delivering.
-        return { action: "queue" };
-      }
+      if (!message.speakerPresent) return { action: "queue", blockedBy: "speaker" };
+      if (message.engineCanSteer !== true) return { action: "queue", blockedBy: "engine" };
       // Attachments the speaker cannot take mid-turn keep the head queued
       // for the room's own drain — checked before the head rule, as the
       // route always did.

@@ -60,3 +60,16 @@ it("keeps the drawer open after expanding a team, then closes on page navigation
   await draw("atlas", "restored", "routines");
   expect(open()).toBe("false");
 });
+
+it("releases the composer on opening while preserving button focus", async () => {
+  await draw("orchard");
+  const field = document.createElement("textarea");
+  host.append(field);
+  field.focus();
+  await click("[data-open]");
+  expect(document.activeElement).not.toBe(field);
+  const button = host.querySelector<HTMLButtonElement>("[data-open]")!;
+  button.focus();
+  await click("[data-open]");
+  expect(document.activeElement).toBe(button);
+});

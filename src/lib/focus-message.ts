@@ -7,6 +7,7 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { api, openBot, openBotThread, type Action, type AppState } from "@/state/store";
 import { isEarlierSegment } from "@/lib/single-stream";
 import type { SearchHit } from "@/lib/search-hit";
+import { centerWithin } from "./scroll-within";
 import { scrollMotion } from "@/lib/motion";
 
 const FLASH_CLASSES = ["ring-2", "ring-accent/70", "rounded-2xl", "transition-shadow"];
@@ -142,17 +143,13 @@ export function useFocusMessage(threadId: string, ready: boolean) {
         if (tries++ < 20) retryTimer = setTimeout(attempt, 100);
         return;
       }
-      target.scrollIntoView({ block: "center", behavior: scrollMotion() });
+      centerWithin(target, scrollMotion());
       target.classList.add(...FLASH_CLASSES);
       const range = CSS.highlights ? markMatch(target) : null;
       if (range) {
         if (typeof MutationObserver !== "undefined") keepMarked(range);
         scrollFrame = requestAnimationFrame(() => {
-          const scroller = target?.closest<HTMLElement>(".overflow-y-auto");
-          if (!scroller) return;
-          const match = range.getBoundingClientRect();
-          const viewport = scroller.getBoundingClientRect();
-          scroller.scrollTop += match.top + match.height / 2 - viewport.top - viewport.height / 2;
+          if (target) centerWithin(target, "instant", range);
         });
       }
       // Consume only after the target is mounted and the flash has begun.

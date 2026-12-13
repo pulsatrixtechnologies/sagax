@@ -4,6 +4,7 @@ import type { PromptSplitReceipt } from "../prompt-split.ts";
 import type { TurnLatency } from "./turn-latency.ts";
 import type { AcpAskFinish, AcpConfig, AcpSession, AcpSupport, AcpTurn } from "./types.ts";
 import type { ModelCatalog } from "../../contracts.ts";
+import type { SessionBearers } from "./session-bearers.ts";
 import type { SessionModelControls } from "./session-model-controls.ts";
 
 export type AcpTurnCtx = {
@@ -58,6 +59,7 @@ export type AcpTurnCtx = {
   active: Map<string, any>;
   freshNextTurn: Set<string>;
   sessionAllows: Map<string, Set<string>>;
+  sessionBearers: SessionBearers;
   threadNotices: Map<string, string>;
   retiring: Map<string, Set<any>>;
   retireChild: (threadId: string, child: any) => Promise<boolean>;

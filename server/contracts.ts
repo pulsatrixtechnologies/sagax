@@ -5,6 +5,7 @@
 // Stream. The shapes and names are kept so the two codebases stay mutually
 // readable.
 
+import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel } from "../shared/wire.ts";
@@ -678,12 +679,11 @@ export type CacheWarmPingResult =
 export type SteerOutcome = "steered" | "refused" | "indeterminate";
 
 // ── provider snapshot (upstream ServerProviderShape, reduced) ────────────
-export interface ProviderSnapshot {
+export interface ProviderSnapshot extends EngineDiagnostic {
   /** Separate, explicitly authorized ChatGPT-plan billing (not Codex login). */
   chatgptPlan?: boolean;
   authenticationUnavailableReason?: string;
   state: "available" | "unavailable";
-  reason?: string;
   authenticated?: boolean;
   /** Vetted display identity from the provider CLI, never credentials.
    * `method` says how it is signed in when the CLI reports it: a personal
@@ -884,11 +884,11 @@ export interface TextGenerationUsage {
 export interface TextGenerationOptions {
   signal?: AbortSignal;
   onUsage?: (usage: TextGenerationUsage) => void;
-  /** Override the helper's own model. The voice opener uses the engine's
-   * smallest fast row for the first sentence only. */
+  /** Explicit override, including the voice opener's fast first sentence. */
   model?: string;
-  /** A stable system prefix. Kept out of the user message so a provider
-   * can cache it across openers. */
+  /** Same-engine bot selection when the helper has no preferred model. */
+  botModel?: string;
+  /** Stable system prefix kept separate for provider caching across openers. */
   system?: string;
   /** Streamed assistant text, when the driver can stream this call. */
   onDelta?: (delta: string) => void;

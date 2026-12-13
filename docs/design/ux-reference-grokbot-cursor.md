@@ -1304,6 +1304,28 @@ côté de la page ou dans une fenêtre autonome. Télécharger enregistre en HTM
 version affichée. Le titre se raccourcit pour laisser les commandes accessibles
 à 390 px. Le nom du mode et Terminer restent visibles pendant le mode.
 
+**Panneau d'un mode (M-20261212-003).** Commentaires, Annoter, Versions, Modifier et
+Design system s'ouvrent à droite de la page dans un seul panneau, sur le fond de la
+fenêtre avec le filet des panneaux de l'app, 380 px au plus (40 % de la fenêtre quand
+elle est étroite). En-tête de 48 : une tuile de 28 avec l'icône du mode, son nom (16,
+poids moyen) et son compte en pastille. Pas de second × (M-20261212-007) : Terminer,
+dans la barre de la page, et Échap quittent le mode, pour ne pas le confondre avec
+fermer la page. Le seul bouton Fermer ferme la page. Corps qui défile, 16 de marge,
+16 entre deux groupes, 8 entre deux cartes.
+Pied collé au bas pour les actions : une seule action principale, en pilule pleine.
+Le contenu se dessine en cartes de Réglages (même fond, même filet), jamais en bloc
+brut : un passage de la page est une citation avec le type d'élément en petite
+pastille (son chemin reste dans l'info-bulle), le message envoyé au bot se lit derrière
+un dépli, fermé par défaut. Une liste de choix (versions, design systems) est une carte
+de rangées à deux lignes, la rangée choisie remplie avec sa coche à l'accent. Chaque
+mode a son état vide (une icône fine, une phrase), sa forme de chargement et son
+message d'échec avec Réessayer ; rien de ce qu'on pouvait faire avant ne disparaît.
+Le focus entre dans le panneau à l'ouverture et revient à Options à la fermeture. Le
+panneau arrive par la droite au pas `ui` et repart au pas `micro` ; pendant sa sortie
+il ne prend ni touche, ni clic, ni focus. La consigne du mode Annoter est dans le
+panneau, plus en bandeau sur la page. Captures :
+`node scripts/capture/page-mode-panels.mjs`.
+
 **Éditer une page par sa sélection, mesuré (2026-11-17, #4099, valeurs lues en lecture
 seule dans l'app de référence installée, sans la lancer).** Le texte choisi dans la
 page porte un contour et un compositeur flottant sous lui ; le bot ne change que ce
@@ -2696,7 +2718,9 @@ for the same reason. Tests: `GuidedTour.test.ts`, `guided-tour.test.ts`.
 The Inbox is no longer a menu row: it is a bell, the foot's own round button
 (`SidebarFootButton.tsx`, the same 36px circle, hover and focus as Connect
 apps; bare on the rail), immediately left of Connect apps
-(`SidebarInboxBell.tsx`). It opens Today on Waiting. Its iOS-style badge is a
+(`SidebarInboxBell.tsx`). It opens the Inbox tray on Waiting and closes it
+again (see "Inbox tray" below); while the tray is open it keeps its hovered
+look. Its iOS-style badge is a
 filled pill at the top right in the skin's danger fill and its ink
 (`--color-danger-ink`), bold tabular digits, "99+" above 99, nothing at zero
 (D-20261210-039: the digits keep that ink);
@@ -2710,14 +2734,60 @@ and Perspicax unreachable (D-20261210-038) stay in the sidebar's stack
 (`SidebarNoticeStack.tsx`; on the rail behind one button wearing the top
 notice's glyph, never a second bell; the kept update card wears the spark
 glyph). Every other notice (an account to reconnect, a usage limit, failed
-routine runs, the shared-workspace tip) is an item of Today's Waiting tab,
-above the requests, with its words, its action and its close (the same
+routine runs, the shared-workspace tip) is a row of the tray's Waiting tab,
+after the requests, with its words, its action and its close (the same
 "closed" memory, M-20261209-042). A failed update and Perspicax unreachable
-are sidebar cards, so the bell does not count them. Ignore on a request row
-is an icon button (`ui-icon-button`, eye-off; Restore is the eye), its label
-as tooltip and name. Tests: `SidebarInboxBell.dom.test.ts`,
-`SidebarNoticeStack.test.ts`, `approvals/InboxNotices*.test.ts`,
-`src/lib/inbox-notices.test.ts`.
+are sidebar cards, so the bell does not count them. Tests:
+`SidebarInboxBell.dom.test.ts`, `SidebarNoticeStack.test.ts`,
+`approvals/InboxNotices*.test.ts`, `src/lib/inbox-notices.test.ts`.
+
+#### Inbox tray (D-20261212-052, D-20261212-005, M-20261212-001)
+
+The Inbox is a tray that opens above the bell, over the conversation, never
+a screen of its own (`approvals/InboxTray.tsx`, mounted once in the shell by
+`InboxTrayHost.tsx`; its open state is `src/lib/inbox-tray.ts`). It is the
+app's menu surface (`popover-surface menu-surface`), placed by
+`AnchoredPopover` over the foot row (over the bell on the rail, at the
+window's bottom left corner when no bell is on screen) and moved by the
+shared menu motion (`useMenuMotion`): 420px wide, at most 640px tall, 20px
+corners, 12px over the bell, its left edge on the avatar's; under the app's
+windows (Settings, a confirmation). A closing tray is inert.
+
+- Head: no title and no sentence. Three text tabs (`PillTabs`: Waiting with
+  its count as a grey figure, History, Journal), then three quiet icon
+  buttons (`ui-icon-button`): Filters (a dot when a filter is on; absent on History, which
+  only searches), More options, Close.
+- Waiting: the requests stacked oldest first, one open at a time. The open
+  one is a 14px card in the surface's inset fill: a row naming the bot,
+  where and since when, with "See in the conversation" (an arrow), Ignore
+  (eye-off) and Skip (X), then the conversation's own card drawn flat inside
+  it (`QuestionCard` embedded; `PendingApprovalPanel` and
+  `PendingApprovalActions` as the transcript draws them; the X draft card; a
+  bot's "needs you" card). The others are 52px rows: mascot, name and place,
+  what it asks, the age pill. A notice is a row marked with its family (To
+  fix in the danger tint); open, it carries its words, its action and its
+  close. An answered request folds in its place to two lines (what was
+  decided, what the bot does next) until the tray closes.
+- Menus: the app's menu rows (`menu-look`). Filters holds All, Mine,
+  Organization and Team where they mean something, Ignored with its count,
+  the bots, Permissions, Questions, Risky only, Clear filters; on the
+  Journal, the outcome, the bot and the window. More options holds Select
+  several (ticks, then one floating bar and one confirmation), Restore the
+  ignored, Keyboard shortcuts.
+- Focus and keys: a keyboard open moves focus onto the tray itself and the
+  open item wears the focus ring; a pointer open moves no focus. Escape
+  closes a menu, leaves a field, drops the ticks, then closes the tray and
+  returns focus to the bell. J and K move; Y, N, S, X and a choice's letter
+  answer once per press, only with the keyboard inside the tray. A press
+  outside closes the tray, as it closes every menu.
+- Entries: the bell, the avatar's waiting dot, a widget's "open approvals"
+  button, the address `#approvals` (with `?tab=`, `scope=`, `bot=`, `kind=`,
+  `risky=1`, `q=`), `#inbox` and `?view=inbox`. None changes the view behind.
+
+Tests: `approvals/InboxTray.dom.test.ts`, `approvals/InboxTray.keys.dom.test.ts`,
+`src/lib/inbox-tray.test.ts`, `src/lib/view-hash.dom.test.ts`. Gallery:
+`app-shell-sidebar.html?tray=three|one|none|closed|history|journal|ignored`
+(the tray in the real shell) and `approvals-page.html` (the tray alone).
 
 ### 8.3 Mascottes, formes et bots flottants
 
@@ -4898,9 +4968,9 @@ ce sont des sections de Mon profil.
 
 ### Today inbox
 
-Keep Waiting, History and Journal in the existing page segment. Waiting
-lists the requests the person can answer, with the Organization, Team and
-bot filters. Use the existing filter chip for Ignored, and the standard
-secondary button for Ignore and Restore in the row and detail. Ignored
-requests stay available in their filter and leave the Waiting and profile
-menu counts.
+The Inbox is the tray at the sidebar's bell (section 8.2, "Inbox tray"). Keep
+Waiting, History and Journal as its three text tabs. Waiting lists the
+requests the person can answer; the Organization, Team and bot filters and
+the Ignored view are in its Filters menu. Ignore is the eye-off control of
+the open card and Restore the pill of an ignored row. Ignored requests stay
+available in their view and leave the Waiting and bell counts.

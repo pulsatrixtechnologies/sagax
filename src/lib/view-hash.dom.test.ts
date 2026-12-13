@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-// `#approvals` and `#code` open their screen at load and when the hash changes
-// in an open tab; any other hash is left alone.
+// `#code` opens its screen at load and when the hash changes in an open tab;
+// `#approvals…` and `#inbox` open the Inbox tray at the bell [D-20261212-052];
+// any other hash is left alone.
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { closeInboxTray, inboxTrayOpen } from "./inbox-tray";
 import { clearLeftViewHash, followViewHash, watchViewHash } from "./view-hash";
 
 function setHash(hash: string) {
@@ -10,15 +12,31 @@ function setHash(hash: string) {
 }
 
 describe("view hash", () => {
-  afterEach(() => { history.replaceState(null, "", "/"); });
+  afterEach(() => { history.replaceState(null, "", "/"); closeInboxTray(); });
 
-  it("opens Approvals and keeps its filters in the address", () => {
+  // The Inbox was a screen whose filters stayed in the address. It is a tray
+  // now: the address says where it opens (the tab, the filters), changes no
+  // view of the app, and clears so that following it again opens it again.
+  it("opens the Inbox tray on the tab and the filters its address carries, and clears the address", () => {
     const dispatch = vi.fn();
-    const loc = { hash: "#approvals?tab=history", pathname: "/", search: "" };
-    const historyApi = { state: null, replaceState: vi.fn() };
+    const loc = { hash: "#approvals?tab=history&q=rm", pathname: "/app", search: "?x=1" };
+    const historyApi = { state: { k: 1 }, replaceState: vi.fn() };
     expect(followViewHash(dispatch, loc, historyApi)).toBe(true);
-    expect(dispatch).toHaveBeenCalledWith({ type: "showApprovals" });
-    expect(historyApi.replaceState).not.toHaveBeenCalled();
+    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "history", q: "rm", scope: "all" }, key: null });
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(historyApi.replaceState).toHaveBeenCalledWith({ k: 1 }, "", "/app?x=1");
+    followViewHash(dispatch, { hash: "#approvals?scope=mine&kind=question&risky=1", pathname: "/", search: "" }, historyApi);
+    expect(inboxTrayOpen()?.filters).toMatchObject({ tab: "pending", scope: "mine", kind: "question", risky: true });
+  });
+
+  it("opens the Inbox tray on Waiting from `#inbox` and its legacy `#todo`", () => {
+    for (const hash of ["#inbox", "#todo"]) {
+      closeInboxTray();
+      const historyApi = { state: null, replaceState: vi.fn() };
+      expect(followViewHash(vi.fn(), { hash, pathname: "/", search: "" }, historyApi)).toBe(true);
+      expect(inboxTrayOpen()?.filters).toMatchObject({ tab: "pending", scope: "all" });
+      expect(historyApi.replaceState).toHaveBeenCalledWith(null, "", "/");
+    }
   });
 
   it("opens a Code run and clears the hash", () => {
@@ -60,12 +78,13 @@ describe("view hash", () => {
   });
 
   it("leaves other hashes alone", () => {
-    for (const hash of ["#inbox", "#code=abc", "#achievementsx", "#thread=t&bot=b", "#edit-bot/", "#new-bots", ""]) {
+    for (const hash of ["#inboxes", "#approvalsx", "#code=abc", "#achievementsx", "#thread=t&bot=b", "#edit-bot/", "#new-bots", ""]) {
       const dispatch = vi.fn();
       const historyApi = { state: null, replaceState: vi.fn() };
       expect(followViewHash(dispatch, { hash, pathname: "/pair", search: "" }, historyApi)).toBe(false);
       expect(dispatch).not.toHaveBeenCalled();
       expect(historyApi.replaceState).not.toHaveBeenCalled();
+      expect(inboxTrayOpen()).toBeNull();
     }
   });
 
@@ -75,18 +94,23 @@ describe("view hash", () => {
     expect(dispatch).not.toHaveBeenCalled();
 
     setHash("#approvals");
-    expect(dispatch).toHaveBeenLastCalledWith({ type: "showApprovals" });
+    expect(inboxTrayOpen()).not.toBeNull();
+    expect(location.hash).toBe("");
+    expect(dispatch).not.toHaveBeenCalled();
 
     setHash("#code/run_2");
     expect(dispatch).toHaveBeenLastCalledWith({ type: "showCode", runId: "run_2" });
     expect(location.hash).toBe("");
 
-    setHash("#inbox");
-    expect(dispatch).toHaveBeenCalledTimes(2);
+    setHash("#thread=t&bot=b");
+    expect(dispatch).toHaveBeenCalledTimes(1);
 
     stop();
+    closeInboxTray();
     setHash("#approvals");
-    expect(dispatch).toHaveBeenCalledTimes(2);
+    expect(inboxTrayOpen()).toBeNull();
+    setHash("#code/run_3");
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
   // My profile (#6129, #6476): its addresses open it for everyone.
@@ -130,33 +154,29 @@ describe("view hash", () => {
     stop();
   });
 
-  it("drops the Approvals or Code address once that screen is left", () => {
+  it("drops the Code address once that screen is left", () => {
     const historyApi = { state: { k: 1 }, replaceState: vi.fn() };
     const at = (hash: string) => ({ hash, pathname: "/app", search: "?x=1" });
-    expect(clearLeftViewHash("approvals", at("#approvals?tab=history"), historyApi)).toBe(false);
     expect(clearLeftViewHash("code", at("#code/run_1"), historyApi)).toBe(false);
     expect(clearLeftViewHash("chat", at("#inbox"), historyApi)).toBe(false);
     expect(clearLeftViewHash("chat", at("#code=abc"), historyApi)).toBe(false);
     expect(historyApi.replaceState).not.toHaveBeenCalled();
-    expect(clearLeftViewHash("chat", at("#approvals?tab=history"), historyApi)).toBe(true);
-    expect(clearLeftViewHash("approvals", at("#code"), historyApi)).toBe(true);
+    expect(clearLeftViewHash("chat", at("#code"), historyApi)).toBe(true);
     expect(historyApi.replaceState).toHaveBeenNthCalledWith(1, { k: 1 }, "", "/app?x=1");
-    expect(historyApi.replaceState).toHaveBeenCalledTimes(2);
+    expect(historyApi.replaceState).toHaveBeenCalledTimes(1);
   });
 
-  it("opens Approvals again from the same address after leaving it", () => {
-    const dispatch = vi.fn();
-    const stop = watchViewHash(dispatch);
+  it("opens the Inbox tray again from the same address after it was closed", () => {
+    const stop = watchViewHash(vi.fn());
     setHash("#approvals");
-    expect(dispatch).toHaveBeenCalledTimes(1);
-    // the person goes back to a chat: the address no longer names Approvals
-    clearLeftViewHash("chat");
+    const first = inboxTrayOpen()!.nonce;
+    // the address no longer names the Inbox once the tray is open
     expect(location.hash).toBe("");
+    closeInboxTray();
     // so following #approvals again is a real change, and it opens again
     location.hash = "#approvals";
     window.dispatchEvent(new HashChangeEvent("hashchange"));
-    expect(dispatch).toHaveBeenCalledTimes(2);
-    expect(dispatch).toHaveBeenLastCalledWith({ type: "showApprovals" });
+    expect(inboxTrayOpen()!.nonce).toBeGreaterThan(first);
     stop();
   });
 });

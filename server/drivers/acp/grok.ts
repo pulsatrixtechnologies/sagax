@@ -17,7 +17,7 @@ import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
-import { decodeInjectId, hostApiKey, localHost, mergeLocalInject } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpQuestionRequest, type AcpSupport } from "./core.ts";
 import { parseModelEffortFacts } from "../../../shared/model-capabilities.ts";
 import type { EffortLevel } from "../../../shared/wire.ts";
@@ -770,7 +770,7 @@ export function ensureGrokInjectSlug(
     if (key === "base_url") current.baseUrl = value;
   }
   flush();
-  if (found) return found;
+  if (found) { makeEngineConfigPrivate(path); return found; } // nothing to write, but the file still holds the key
 
   const slug = suggestGrokSlug(inject.host, inject.model, taken);
   const heading = /[^a-z0-9_-]/i.test(slug) ? `[model."${slug}"]` : `[model.${slug}]`;
@@ -784,7 +784,7 @@ export function ensureGrokInjectSlug(
     "",
   ].join("\n");
   const next = text && !text.endsWith("\n") ? `${text}\n\n${block}` : `${text}${text ? "\n" : ""}${block}`;
-  writeFileSync(path, next);
+  writePrivateEngineConfig(path, next);
   return slug;
 }
 

@@ -461,8 +461,8 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         return () => listeners.delete(listener);
       },
     },
-    generateText: async (prompt, { signal, onUsage, model: requested, system, onDelta, maxTokens, access, background } = {}) => {
-      let model = requested ?? options.generateModel?.() ?? options.models().default;
+    generateText: async (prompt, { signal, onUsage, model: requested, botModel, system, onDelta, maxTokens, access, background } = {}) => {
+      let model = requested ?? options.generateModel?.() ?? botModel ?? options.models().default;
       const tried = new Set<string>([model]);
       if (options.modelFallback && unsupportedModels.has(model)) model = nextModel(tried) ?? model;
       const messages: OpenAIChatMessage[] = [

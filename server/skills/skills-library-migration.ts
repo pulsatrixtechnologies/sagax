@@ -8,9 +8,13 @@
 // manifest entry left to re-read, and an existing archive short-circuits
 // the move.
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { installationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
+import type { InstallationCapabilityStore } from "../capabilities/installation-capability-store.ts";
+import { onConfigSaved, skillsLibraryEnabled, type AppConfig } from "../config.ts";
+import type { Store } from "../store.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import {
   installLibrarySkill,
@@ -18,7 +22,8 @@ import {
   readSkillLibraryIndex,
   skillsLibraryRoot,
 } from "./skill-library.ts";
-import { listMigratableSkills, removeManifestEntry } from "./skills.ts";
+import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
+import { isSkillName, listMigratableSkills, removeManifestEntry, restoreArchivedSkill } from "./skills.ts";
 
 export interface SkillMigrationOutcome {
   botId: string;
@@ -247,5 +252,81 @@ export function botIdsWithSkillState(dataDir: string): string[] {
       .sort();
   } catch {
     return [];
+  }
+}
+
+/** Read only reviewed originals. A shared assignment alone never creates a private copy. */
+export function runSkillsLibraryRollbackSweep(options: {
+  bots: readonly { id: string; assignedSkills?: readonly string[] }[];
+  root?: string;
+}) {
+  const root = options.root ?? skillsLibraryRoot();
+  const index = readSkillLibraryIndex(root);
+  const pending = readPendingAssignments(root);
+  const outcomes: Array<{ botId: string; name: string; outcome: "restored" | "skipped" }> = [];
+  for (const bot of options.bots) {
+    const botId = bot.id;
+    const archive = join(root, "archive", botId);
+    if (!lstatSync(archive, { throwIfNoEntry: false })?.isDirectory()) continue;
+    const privateCopies = new Map(listMigratableSkills(botId).map((copy) => [copy.name, copy]));
+    const assigned = new Set([...(bot.assignedSkills ?? []), ...(pending[botId] ?? [])]);
+    const slots = new Map<string, string[]>();
+    for (const slot of readdirSync(archive, { withFileTypes: true })) {
+      if (!slot.isDirectory()) continue;
+      const name = slot.name.replace(/\.[a-f0-9]{64}(?:\.\d+)?$/, "");
+      if (!isSkillName(name)) continue;
+      const files = slots.get(name) ?? [];
+      files.push(join(archive, slot.name, "SKILL.md"));
+      slots.set(name, files);
+    }
+    for (const [name, files] of slots) {
+      const current = privateCopies.get(name);
+      if (current?.directory) continue;
+      const entry = index[name];
+      const enabled = entry?.reviewState === "approved";
+      const hash = current?.sha256 ?? entry?.sha256;
+      let restored = false;
+      if (entry && !entry.files?.length && (current || assigned.has(name) || !enabled)) {
+        for (const file of files) {
+          try {
+            if (!lstatSync(file).isFile()) continue;
+            const content = readAtRestTextSync(file);
+            if (sha256Hex(content) !== hash) continue;
+            restoreArchivedSkill(botId, name, content, { ...entry, enabled });
+            restored = true;
+            break;
+          } catch {
+            // Another slot may hold the intact original. Never replace a conflicting private path.
+          }
+        }
+      }
+      outcomes.push({ botId, name, outcome: restored ? "restored" : "skipped" });
+    }
+  }
+  return { outcomes };
+}
+
+export function startSkillsLibraryMigration(cfg: AppConfig, store: Pick<Store, "bots" | "patchBot">, installation: InstallationCapabilityStore) {
+  const marker = "skills-library-bot-sweep";
+  const restore = () => {
+    if (installationCapabilityBridge()) runSkillsLibraryRollbackSweep({ bots: store.bots });
+  };
+  onConfigSaved((before, after) => {
+    if (skillsLibraryEnabled(before as AppConfig) && !skillsLibraryEnabled(after as AppConfig)) restore();
+  });
+  try {
+    if (!skillsLibraryEnabled(cfg)) return restore();
+    if (!installationCapabilityBridge() || installation.hasMigrated(marker)) return;
+    const sweep = runSkillsLibraryBootSweep({
+      bots: store.bots,
+      patch: (botId, assignedSkills) => store.patchBot(botId, { assignedSkills }),
+    });
+    const applied = sweep.outcomes.filter((outcome) => outcome.outcome !== "skipped").length;
+    if (sweep.outcomes.length) {
+      console.log(`[skills-library] boot sweep: ${applied} skill(s) migrated or deduplicated, ${sweep.outcomes.length - applied} skipped`);
+    }
+    installation.markMigrated(marker);
+  } catch (error) {
+    console.error(`[skills-library] boot sweep failed: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

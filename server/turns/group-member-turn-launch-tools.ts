@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, tools and claim. Never imports server/index.ts.
+import { OUTSIDE } from "../peers/peer-provenance.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import type { GroupMemberTurnCtx } from "./group-member-turn-ctx.ts";
 
@@ -370,14 +371,18 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
   if (orchestration?.coordination) {
     directCoordinationSettlers.set(internalGeneration, { nodeId: orchestration.coordination.id, settle: orchestration.coordination.settle });
   } else if (!orchestration?.roomHandoffId) {
-    const latestUser = [...store.activePath(threadId)].reverse().find(
+    const path = store.activePath(threadId);
+    const request = operation?.humanRequestMessageId;
+    const latestUser = [...path].reverse().find(
       (message) => message.role === "user" && message.kind === "text" && message.text,
     );
     const opener = handoffOpener({ botId: bot.id, threadId }, threadId);
     coordinator.beginTurn({
       id: internalGeneration, address: { groupId: readyGroup.id, threadId, botId: bot.id },
       brief: roomTurnBrief(threadId, bot, hop > 0 && !orchestration ? hop : 0, latestUser),
-      level: preparedApprovalMode, ...(opener ? { opener } : {}), origin: requestWorkOrigin({ line: latestUser }),
+      level: preparedApprovalMode, ...(opener ? { opener } : {}),
+      // Only the operation's own human request can authorize its handoffs.
+      origin: operation && !request ? OUTSIDE : requestWorkOrigin({ line: request ? path.find(row => row.id === request) : latestUser }),
       ...(orchestration?.goalRunId ? { goalRunId: orchestration.goalRunId } : {}),
       ...(operation?.humanRequestMessageId ? { request: operation.humanRequestMessageId } : {}),
     });

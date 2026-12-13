@@ -375,8 +375,12 @@ const minutes = (ms: number): string => {
   return `${Math.round(ms / 60_000)} min`;
 };
 
+/** What an open connection says about a quiet agent: a request to its model, or nothing certain (an agent whose own
+ * timers and background commands hold connections too, as Antigravity's do). */
+export type QuietConnection = "model" | "unknown";
+
 /** The chat notice for a quiet state. */
-export function describeQuiet(name: string, state: QuietState, quietMs: number, stopAfterMs: number): string {
+export function describeQuiet(name: string, state: QuietState, quietMs: number, stopAfterMs: number, connection: QuietConnection = "model"): string {
   const quiet = minutes(quietMs);
   switch (state.kind) {
     case "retrying": {
@@ -396,6 +400,10 @@ export function describeQuiet(name: string, state: QuietState, quietMs: number, 
     case "compressing":
       return `${name} is still working. This step can take a few minutes.`;
     case "waiting-model":
+      if (connection === "unknown") {
+        const ownStop = stopAfterMs > 0 ? `; with no tool or question active, the turn may stop after ${formatQuietLimit(stopAfterMs)} of silence` : "";
+        return `${name} has sent nothing for ${quiet} but still has a connection open: it may be waiting on its model, a timer or a background command${ownStop}.`;
+      }
       return `${name} is waiting on its model: no reply for ${quiet}, but its request is still open. Slow models and rate limits look like this.`;
     case "busy":
       return `${name} is busy on this computer but has sent nothing for ${quiet}.`;
@@ -411,7 +419,8 @@ export function describeQuiet(name: string, state: QuietState, quietMs: number, 
 }
 
 /** A short phrase for the final stuck error: what the agent looked like last. */
-export function lastSeenPhrase(state: QuietState): string {
+export function lastSeenPhrase(state: QuietState, connection: QuietConnection = "model"): string {
+  if (state.kind === "waiting-model" && connection === "unknown") return "a connection open, maybe its model, a timer or a background command";
   switch (state.kind) {
     case "retrying": return "retrying a failed model request";
     case "compressing": return "working on a long model step";

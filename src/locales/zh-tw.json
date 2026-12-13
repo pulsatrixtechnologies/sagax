@@ -1,4 +1,16 @@
 {
+  "engineCliReason.cliNotInstalledRecheck": "`{cli}` 尚未安裝，或不在這個應用程式的 PATH 中。請為執行 {app} 的使用者安裝，或使用「設定 CLI」，然後重新檢查。",
+  "engineCliReason.cliNotFound": "找不到 `{cli}` CLI",
+  "engineCliReason.cliNotExecutableRecheck": "`{cli}` 無法執行。請檢查檔案權限，然後重新檢查。",
+  "engineCliReason.cliVersionTimeout": "`{cli}` 版本檢查在 {seconds} 秒後逾時。請在伺服器上的終端機中檢查，然後再試一次。",
+  "engineCliReason.cliVersionCheckFailed": "`{cli}` 版本檢查失敗。請在伺服器上加上 --version 執行它以診斷安裝狀況，然後重新檢查。",
+  "engineCliReason.cliVersionEmpty": "`{cli}` 未傳回版本號。請重新檢查。",
+  "engineCliReason.cliVersionEmptyRecheck": "`{cli}` 未傳回版本號。請用 --version 檢查已設定的執行檔，然後再試一次。",
+  "engineCliReason.cliVersionPermission": "`{cli}` 無法執行 --version。請檢查檔案權限。",
+  "engineCliReason.cliVersionSlow": "`{cli}` 回應 --version 花費超過 {seconds} 秒。機器可能正忙；請重新檢查。",
+  "engineCliReason.cliVersionNoReport": "`{cli}` 無法回報版本。請檢查它能否在終端機中啟動，然後重新檢查。",
+  "engineCliReason.cliTestOutputLimit": "`{cli}` 在版本檢查期間產生了超過 {kilobytes} KiB 的輸出。請在伺服器上加上 --version 執行它，然後再試一次。",
+  "engineCliReason.cliTestExitError": "`{cli}` 在版本檢查期間以錯誤 {exitCode} 結束。詳細資訊：{detail}",
   "achievements.toast.group.kicker": "已解鎖 {count} 項成就",
   "achievements.toast.group.more": "另有 {count} 項",
   "achievements.toast.group.open": "查看成就",
@@ -3463,5 +3475,8 @@
   "settings.intro.updates": "此應用程式的版本和更新、關於以及進階選項。",
   "settings.intro.security": "你的機器人無需詢問即可做的事、你的隱私和你的金鑰。",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} 重設"
+  "usage.headline.renews": "{date} 重設",
+  "skills.scanWarning.base64Blob": "包含可能隱藏指令或程式碼的長 Base64 資料區塊。",
+  "skills.scanWarning.curlPipeSh": "將下載內容直接傳給 shell (curl|sh)。啟用前請確認原因。",
+  "skills.scanWarning.invisibleUnicode": "包含不可見的 Unicode 字元（零寬字元或雙向控制字元）。"
 }

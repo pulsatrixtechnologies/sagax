@@ -52,6 +52,41 @@ test("a health-ready boot that never confirms its capability comes back broken",
   assert.equal(identity.outcome, "owner-auth-unavailable");
 });
 
+test("a health-ready boot hands this computer again once the child can read", async () => {
+  const readable = [];
+  const identity = await authorizeDesktopServerBoot({
+    proc: { id: "child" }, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready" },
+    capability: pair,
+    isCurrent: () => true,
+    confirm: async () => true,
+    onChildReadable: (proc) => readable.push(proc.id),
+  });
+  assert.equal(identity.outcome, "ready");
+  assert.deepEqual(readable, ["child"]);
+});
+
+test("an early-listener boot does not hand this computer until the child confirms it can read", async () => {
+  let resolveProbe;
+  const probe = new Promise((resolve) => { resolveProbe = resolve; });
+  const readable = [];
+  const identity = await authorizeDesktopServerBoot({
+    proc: { id: "child" }, port: 8799, probe,
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    sleep: async () => {},
+    confirm: async () => true,
+    onChildReadable: (proc) => readable.push(proc.id),
+  });
+  assert.equal(identity.outcome, "ready");
+  assert.deepEqual(readable, [], "the window opens before the server can read a message");
+  resolveProbe({ outcome: "ready" });
+  await drain();
+  assert.deepEqual(readable, ["child"]);
+});
+
 test("a confirmed capability leaves a health-ready boot ready, and a shutdown is not a refusal", async () => {
   const confirmed = await authorizeDesktopServerBoot({
     proc: {}, port: 8799,

@@ -2,12 +2,13 @@
 /** handleItemEvents (#1388). Pure move from server/index.ts bus.subscribe. */
 import { DATA_DIR } from "../config.ts";
 import { saveImage } from "../attachments/attachments.ts";
-import { screenSurfaceForTool, screenTouchingTool } from "../computer/screen-frame-gate.ts";
+import { screenPictureTool, screenSurfaceForTool, screenTouchingTool } from "../computer/screen-frame-gate.ts";
 import { dropCancelledVoiceEvent } from "../voice/voice-call-duplex.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/phone-tools.ts";
 import { cwToolRowWidget } from "../widgets/cw-widget-actions.ts";
 import { followUpSuggestionsOf } from "../harness/special-token-filter.ts";
 import { mcpStepProblem } from "../../shared/mcp-failure.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export function handleItemEvents(event: any, ctx: any, host: any): void {
   const {
     bot, pushMessage, pushAssistantText, routineRun, staleAssistant, liveTurnId,
@@ -94,7 +95,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
         // V9: content-free step journal (no args, no body). Fire-and-forget.
         if (bot) {
           const run = routineRun ?? (host.routines ? host.activeRoutineRunForThread(event.threadId) : null);
-          const routineName = run ? host.routines?.listRoutines().find((entry) => entry.id === run.routineId)?.name : undefined;
+          const routineName = run ? listedRoutine(host.routines, run.routineId)?.name : undefined;
           host.appendStep(DATA_DIR, host.stepFromToolEvent({
             botId: bot.id,
             threadId: event.threadId,
@@ -117,7 +118,7 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
           const touches = screenTouchingTool(toolName);
           const surface = screenSurfaceForTool(toolName);
           if (touches || /computer|screenshot|click|type_text|press_key|scroll|open_url|wait_for|browser_/i.test(toolName)) {
-            host.pokeScreenPoller(event.threadId, touches, surface);
+            host.pokeScreenPoller(event.threadId, touches, surface, screenPictureTool(toolName));
           }
         }
       }

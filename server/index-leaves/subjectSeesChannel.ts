@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** subjectSeesChannel (#1388). Pure move from server/index.ts. */
+import { listedRoutine, listedRun } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createSubjectSeesChannel(getHost: () => Host): any {
@@ -23,11 +24,11 @@ function subjectSeesChannel(subject: PathSubject, viewerId: string) {
     return !bot || host.listedBotVisible(bot, viewerId);
   }
   if (subject.kind === "routine") {
-    const routine = host.routines?.listRoutines().find((candidate) => candidate.id === subject.id);
+    const routine = listedRoutine(host.routines, subject.id);
     return !routine || host.routineSeenBy(routine, viewerId);
   }
   if (subject.kind === "routine-run") {
-    const run = host.routines?.listRuns().find((candidate) => candidate.id === subject.id);
+    const run = listedRun(host.routines, subject.id);
     return !run || host.routineSeenBy(run, viewerId);
   }
   if (subject.kind === "attachment" && host.privateThreads()) return host.attachmentSeenBy(subject.name, viewerId);

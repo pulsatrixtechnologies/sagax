@@ -1,5 +1,5 @@
 import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
-import { citationReplyAction } from "@/lib/citation-reply";
+import { sendCitationReply } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { Square } from "lucide-react";
@@ -28,7 +28,7 @@ import type { ConfigStatus } from "@/state/store";
 import { peopleDmPeer } from "@/lib/people-dm";
 import { groupNudgeTarget } from "@/lib/group-nudge";
 import type { LiveActivityPhrases } from "@/lib/live-activity";
-import { ChatEdgeFade } from "@/components/ChatEdgeFade";
+import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
 
 type Peer = NonNullable<ReturnType<typeof peopleDmPeer>>;
 type Nudge = ReturnType<typeof groupNudgeTarget>;
@@ -130,6 +130,7 @@ export function GroupRoomTranscriptPane({
       <div
         ref={scrollRef}
         data-transcript-viewport=""
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDockPad }}
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}
       >
@@ -275,7 +276,7 @@ export function GroupRoomTranscriptPane({
       <CitationSelectionToolbar
         key={`${group.id}:${group.threadId}`}
         viewportRef={scrollRef}
-        onReply={(citation) => dispatch(citationReplyAction(citation, "group", group.id, group.threadId))}
+        onReply={(citation) => sendCitationReply(dispatch, citation, "group", group.id, group.threadId)}
         onAdd={(citation) => appendDraftAttachments(`group:${group.id}:${group.threadId}`, [citation])}
       />
       </div>

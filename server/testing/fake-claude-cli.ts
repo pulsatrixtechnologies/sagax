@@ -1374,6 +1374,8 @@ const playTurn = (prompt: JsonValue, late = false) => {
     delta({ type: "thinking_delta", thinking: "hmm" });
     delta({ type: "text_delta", text: "hello from " });
     delta({ type: "text_delta", text: "fake claude" });
+    out({ type: "assistant", parent_tool_use_id: "twig", message: { content: [{ type: "text", text: "Child draft" }] } });
+    out({ type: "result", parent_tool_use_id: "twig", subtype: "success", result: "Child conclusion" });
     // subagent narration — the driver must drop this, not render it
     out({
       type: "stream_event",

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
+  BROWSER_SIGN_IN_FAILED, cloudOwnerOf, defaultDeviceLabel, markSignInCredentialSpent, pairingScreenReason, pairPromptIsStale, pairWithCode, previewSignInPerson, recheckSignIn, SESSION_ENDED_REASON, sessionEndedReason, signInCredentialSpent, signInPreviewSupported, isConnected, isOwnerOrAdmin, previewBrowserSignIn, pulsatrixLoginPath, readSessionState, reasonWorthShowing, resolveSessionState, signInScreenDue, SERVICE_TRUST_REASON, signInWithBrowserGrant,
   takeBrowserSignInFromLocation, takeInvitedEmailFromLocation, takePairingCodeFromLocation, takeSignInErrorFromLocation, type EnvironmentDescriptor,
 } from "./session";
 import { UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
@@ -376,4 +376,48 @@ describe("a sign-in that ended in this tab", () => {
     await recheckSignIn(once(refused()));
     expect(assign).not.toHaveBeenCalled();
   });
+});
+
+it.each(["session_expired", "session_revoked", "session_unknown"])("rechecks the packaged local window after %s", async (code) => {
+  vi.stubGlobal("window", { ogb: { desktopAppVersion: "2.4", remoteClient: { active: false } } });
+  const refusals = code === "session_unknown" ? UNKNOWN_SESSION_RETRIES : 1;
+  let calls = 0;
+  try {
+    const state = await resolveSessionState({
+      sleep: async () => {},
+      fetchImpl: async url => {
+        calls++;
+        const repair = code === "session_unknown" && calls === refusals;
+        expect(url).toBe(repair ? "/api/auth/session?repairLocal=1" : "/api/auth/session");
+        return calls <= refusals ? Response.json({ code }, { status: 401 }) : Response.json({ kind: "loopback" });
+      },
+    });
+    expect(state).toEqual({ kind: "loopback" });
+    expect(calls).toBe(refusals + 1);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it.each([true, false])("bounds startup retries on a persistent refusal (remote client %s)", async active => {
+  vi.stubGlobal("window", { ogb: { desktopAppVersion: "2.4", remoteClient: { active } } });
+  try {
+    const fetchImpl = vi.fn(async () => Response.json({ code: "session_expired" }, { status: 401 }));
+    expect(await resolveSessionState({ fetchImpl })).toMatchObject({ kind: "unauthenticated" });
+    expect(fetchImpl).toHaveBeenCalledTimes(active ? 1 : 2);
+  } finally { vi.unstubAllGlobals(); }
+});
+
+it("uses the desktop brand only inside the desktop bridge", () => {
+  const ua = "Windows Chrome/123";
+  expect(defaultDeviceLabel(ua)).toBe("Chrome on Windows");
+  vi.stubGlobal("window", { ogb: { workspaces: {} } });
+  try {
+    expect(defaultDeviceLabel(ua)).toBe("Sagax on Windows");
+    expect(defaultDeviceLabel("Mac OS X Chrome/123")).toBe("Sagax on Mac");
+  } finally { vi.unstubAllGlobals(); }
+});
+
+// Mobile Edge also advertises the underlying browser.
+it("names Edge before matching Chrome or Safari on phones", () => {
+  expect(defaultDeviceLabel("Android Chrome/127 Mobile Safari/538 EdgA/127")).toBe("Edge on Android");
+  expect(defaultDeviceLabel("iPhone EdgiOS/127 Mobile Safari/606")).toBe("Edge on iPhone");
 });

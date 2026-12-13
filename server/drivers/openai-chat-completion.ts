@@ -9,7 +9,7 @@ import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
 import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, object } from "./openai-chat-protocol.ts";
-import { refusesRequestSize, RequestTooLargeError } from "./chat-size-limit.ts";
+import { refusesRequestSize, RequestTooLargeError, shareThatFits } from "./chat-size-limit.ts";
 import { noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { refusedResponsesOption, refusesModel, refusesResponsesEndpoint, responsesEffort, responsesInput, ResponsesReader, responsesTools } from "./openai-responses.ts";
@@ -178,6 +178,9 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
   const stops = options.localModel ? CHAT_STOP_SEQUENCES : [];
   const wireStops = stops.slice(0, MAX_STOP_SEQUENCES);
   const textStops = stops.slice(MAX_STOP_SEQUENCES);
+  /** A local model's reply its window cut off carries at most half a call. Nothing of it runs, and the
+   * turn asks again with a shorter prompt (chat-reply-room.ts) instead of ending on a malformed call. */
+  const cutOffLocally = (finishReason: string | null) => options.localModel === true && finishReason === "length";
 
   /** One reply through /responses, read into the chat runtime's shape. */
   const completeResponses = async (
@@ -228,7 +231,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         const body = await response.text().catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         const option = refusedResponsesOption(response.status, body);
         if (option && ((option === "include" && reasons && !responsesRefused.include.has(model)) || (option === "reasoning" && level))) {
           throw new ResponsesOptionError(message, option);
@@ -469,7 +472,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         // The provider refused the request's size before running anything (chat-size-limit.ts).
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         if (rejectsToolsParameter(response.status, body)) throw new UnsupportedChatToolsError(message);
         const refusal = refusedToolCall(response.status, body);
         if (refusal) throw new RejectedToolCallError(message, refusal);
@@ -515,7 +518,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
             ? reasoning
             : "",
           usage: usageFrom(tokenUsage),
-          toolCalls: calls.finish(finishReason, false),
+          toolCalls: cutOffLocally(finishReason) ? [] : calls.finish(finishReason, false),
           finishReason,
           protocolReasoning: typeof reasoning === "string" ? reasoning : "",
           protocolReasoningDetails: details.blocks,
@@ -568,7 +571,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (object(delta)) sawChoice = true;
         if (delta?.function_call) throw new ChatProtocolError("legacy function_call is unsupported; use structured tool_calls");
         calls.add(delta?.tool_calls, true);
-        details.add(delta?.reasoning_details);
+        details.add(delta?.reasoning_details, true);
         if (choice?.finish_reason) finishReason = choice.finish_reason;
         const reasoningPart = reasoningText(delta?.reasoning_content, delta?.reasoning);
         if (typeof reasoningPart === "string") protocolReasoning += reasoningPart;
@@ -623,7 +626,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       activeSignal.throwIfAborted();
       if (!sawChoice) throw new ChatProtocolError("provider returned no streaming completion choice");
       if (ended) finishReason = "stop";
-      return { text, reasoning, usage, toolCalls: calls.finish(finishReason, malformedFrame), finishReason, protocolReasoning, protocolReasoningDetails: details.blocks };
+      return { text, reasoning, usage, toolCalls: cutOffLocally(finishReason) ? [] : calls.finish(finishReason, malformedFrame), finishReason, protocolReasoning, protocolReasoningDetails: details.blocks };
     } finally {
       if (idleTimer) clearTimeout(idleTimer);
     }

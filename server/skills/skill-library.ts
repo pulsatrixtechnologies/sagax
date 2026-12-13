@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -16,6 +16,7 @@ import { entryExistsWithoutFollowing, githubSkillOriginSchema, skillFolderDigest
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skill-package-stamp.ts";
+import { beginSkillRename, endSkillRenames, pendingSkillRenames, type SkillRename } from "./skill-rename-pending.ts";
 
 export interface SkillManifest {
   id: string;
@@ -583,8 +584,11 @@ export function librarySkillManagedByOrganization(name: string, root: string = s
 
 /** Replace a library skill's SKILL.md (Plugins > Manage > a skill > Save),
  * renaming it when the text names another skill. The review state stays:
- * the person who edits it is the one who reviews it. A rename moves the
- * folder; the caller moves the bots' assignments. */
+ * the person who edits it is the one who reviews it. A rename copies the
+ * whole folder to the new name and notes itself (skill-rename-pending.ts);
+ * whoever holds the links to the skill then moves them with
+ * settleLibrarySkillRenames, at once or, after an interruption, the next
+ * time the library is used. */
 export function updateLibrarySkill(
   name: string,
   input: { text: string; warnings: string[] },
@@ -618,14 +622,45 @@ export function updateLibrarySkill(
   if (!parsed.compatibility) delete next.compatibility;
   if (!parsed.tags?.length) delete next.tags;
   // Bytes first, index second (the index is the commit point).
-  mkdirSync(librarySkillDirectory(root, parsed.name), { recursive: true, mode: 0o700 });
-  writeFileAtomic(join(librarySkillDirectory(root, parsed.name), "SKILL.md"), input.text, { mode: 0o600 });
+  const directory = librarySkillDirectory(root, parsed.name);
+  if (renamed) {
+    beginSkillRename(root, { from: name, to: parsed.name });
+    // Nothing in the index has the new name, so a folder already there is a leftover. The new one starts as a copy of
+    // the whole folder: the files that came with the skill go with it, and the old name stays whole until the commit.
+    rmSync(directory, { recursive: true, force: true });
+    if (existsSync(librarySkillDirectory(root, name))) cpSync(librarySkillDirectory(root, name), directory, { recursive: true });
+  }
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  writeFileAtomic(join(directory, "SKILL.md"), input.text, { mode: 0o600 });
   if (renamed) delete index[name];
   index[parsed.name] = next;
   writeSkillLibraryIndex(root, index);
   if (renamed) rmSync(librarySkillDirectory(root, name), { recursive: true, force: true });
   skillLibraryEvents.emit("invalidate", { kind: "update", name: parsed.name, ...(renamed ? { previous: name } : {}) });
   return { skill: librarySkillListing(root, next), ...(renamed ? { renamedFrom: name } : {}) };
+}
+
+/** Settles the renames the library noted and nobody finished: `moveLinks` moves whatever names the skill (the bots
+ * assigned it, a person's references) from the old name to the new one, and must be safe to run twice. A rename the
+ * index holds is finished (its old folder goes, its links move); one that stopped before the index took the new name is
+ * undone (the copy goes, the links stay). The note is cleared only once every link has moved, so a failure here is
+ * tried again. Returns the renames it finished. */
+export function settleLibrarySkillRenames(moveLinks: (from: string, to: string) => void, root: string = skillsLibraryRoot()): SkillRename[] {
+  const pending = pendingSkillRenames(root);
+  if (!pending.length) return [];
+  const indexRead = readSkillLibraryIndexState(root);
+  if ("error" in indexRead) return [];
+  const { index } = indexRead;
+  const last = pending.at(-1)!;
+  const lastCommitted = !index[last.from] && !!index[last.to];
+  if (!lastCommitted && !index[last.to]) rmSync(librarySkillDirectory(root, last.to), { recursive: true, force: true });
+  const finished = lastCommitted ? pending : pending.slice(0, -1);
+  for (const rename of finished) {
+    if (!index[rename.from]) rmSync(librarySkillDirectory(root, rename.from), { recursive: true, force: true });
+    moveLinks(rename.from, rename.to);
+  }
+  endSkillRenames(root);
+  return finished;
 }
 
 /** #4504: update a library skill (the person's own or the installation's)

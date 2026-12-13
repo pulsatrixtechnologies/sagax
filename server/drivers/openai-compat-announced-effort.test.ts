@@ -36,6 +36,12 @@ async function fixture(rows: unknown[]) {
       response.end(JSON.stringify({ data: rows }));
       return;
     }
+    // This effort fixture only serves the compatible catalog. The native
+    // context-window probe has no chat body and must fall back to that list.
+    if (request.method === "GET" && request.url === "/api/v1/models") {
+      response.writeHead(404).end();
+      return;
+    }
     let data = "";
     for await (const part of request) data += part.toString();
     const body = JSON.parse(data) as ChatRequest;

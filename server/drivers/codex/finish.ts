@@ -1,4 +1,5 @@
 /** Handshake, thread start/resume and turn/start for a Codex launch attempt. */
+import { withTrailingTurnClock } from "../../turns/turn-clock.ts";
 import { homedir } from "node:os";
 import { serverVersion } from "../../environment.ts";
 import { cleanCommandVariables } from "../../vault/credential-command-env.ts";
@@ -8,7 +9,7 @@ import { sectionFingerprints, volatileContextNote, volatileSectionsUpdate, withC
 import { classifyError, needsReconnect, RETRY_MAX_ATTEMPTS } from "../retry.ts";
 import { classifyResumeFailure, mayReplay, rebuiltSessionNotice, recoveryPromptFor } from "../../resume-recovery.ts";
 import { contextRenewedNotice } from "../../context/context-renewal.ts";
-import { codexSignInExpired, codexSignInRefused, codexUserError } from "../codex-errors.ts";
+import { CODEX_THREAD_BUSY, codexSignInExpired, codexSignInRefused, codexUserError } from "../codex-errors.ts";
 import { sagaxReviewsAuto } from "../sagax-reviewer.ts";
 import {
   codexNamedApprovalParams,
@@ -223,6 +224,7 @@ try {
   let startedModel: string | null = null;
   let resumedNativeThread = false;
   let rebuiltFromReplay = false;
+  let writerBusy = false;
   // A skill the person picked as a slash command: Codex reads it as
   // `$name` with the skill's file (shared/harness-commands.ts).
   const skill = turn.harnessCommand?.path ? turn.harnessCommand : undefined;
@@ -266,14 +268,12 @@ try {
         rejected: error instanceof CodexRpcError, promptSubmitted: s.promptSubmitted,
         producedOutput: s.state.sawStreamDelta,
       });
+      writerBusy = error instanceof CodexRpcError && CODEX_THREAD_BUSY.test(error.message);
+      const rebuildable = writerBusy || missingNativeCodexThread(error, cursor)
+        || archivedNativeCodexThread(error, cursor) || codexProviderMismatch(error);
       if (s.recoveredMissingSession || s.stopRequested || s.state.settled ||
-          !turn.recoveryText?.trim() || !(missingNativeCodexThread(error, cursor) || archivedNativeCodexThread(error, cursor) || codexProviderMismatch(error)) || !mayReplay(failure)) throw error;
-      // The prompt has never been submitted and Codex no longer has the
-      // thread: without a rebuild every later turn resumes the same
-      // missing rollout and fails the same way. Rebuild it from the
-      // chat, Company or personal, as Claude does for a refused resume;
-      // once, through the same approved model/provider below. The
-      // person is told (runtime.notice beside session.started).
+          !turn.recoveryText?.trim() || !rebuildable || !mayReplay(failure)) throw error;
+      // Rebuild once on the same provider before submission. Leave any other writer running.
       s.recoveredMissingSession = true;
       const rebuild = recoveryPromptFor({ recoveryText: turn.recoveryText, currentText: turn.text, failure });
       // Announced as rebuilt only when the replacement really carries the
@@ -330,12 +330,14 @@ try {
       promptText,
     );
   }
-  s.emit({ ...s.base(s.threadId, s.turnId), type: "session.started", sessionId: s.codexThreadId, model: startedModel ?? turn.model ?? null, ...(rebuiltFromReplay ? { rebuilt: true } : {}) });
+  s.emit({ ...s.base(s.threadId, s.turnId), type: "session.started", sessionId: s.codexThreadId, model: startedModel ?? turn.model ?? null, ...(rebuiltFromReplay || writerBusy ? { rebuilt: true } : {}) });
   if (renewingNow || renewFull) s.emit({ ...s.base(s.threadId, s.turnId), type: "runtime.notice", message: contextRenewedNotice("Codex"), contextRenewed: true });
+  else if (writerBusy) s.emit({ ...s.base(s.threadId, s.turnId), type: "runtime.notice",
+    message: "This conversation is open in another Codex app or process. Codex continued in a new session from the chat without earlier tool results." });
   else if (rebuiltFromReplay) s.emit({ ...s.base(s.threadId, s.turnId), type: "runtime.notice", message: rebuiltSessionNotice("Codex") });
   const turnInput = [
     ...(skill?.path ? [{ type: "skill" as const, name: skill.name, path: skill.path }] : []),
-    ...(promptText ? [{ type: "text" as const, text: promptText }] : []),
+    ...(promptText ? [{ type: "text" as const, text: withTrailingTurnClock(promptText) }] : []),
     ...(turn.images ?? []).map((image) => ({ type: "localImage" as const, path: image.path })),
   ];
   const startTurn = () => {

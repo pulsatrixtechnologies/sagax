@@ -19,6 +19,19 @@ export function validateTargetDir(dataDir, fsImpl = fs) {
   return { ok: true, needsCreate: !fsImpl.existsSync(dataDir) };
 }
 
+/** Only retry contention. Invalid records and permission errors need attention immediately. */
+export async function waitForLease(acquire) {
+  for (const delay of [150, 350, 750]) {
+    try {
+      return await acquire();
+    } catch (error) {
+      if (!(error instanceof DataDirLeaseError) || error.code !== "SAGAX_LEASE_BUSY") throw error;
+      await new Promise(resolve => setTimeout(resolve, delay));
+    }
+  }
+  return acquire();
+}
+
 export async function switchLocalEnvironment({ targetDir, targetId, port = DEFAULT_SERVER_PORT, deps }) {
   const { stopChild, releaseLease, acquireLease, createDir, startChild, probeReady, rollback, persistActive, log } = deps;
 
@@ -55,7 +68,7 @@ export async function switchLocalEnvironment({ targetDir, targetId, port = DEFAU
   }
 
   try {
-    await acquireLease(targetDir);
+    await waitForLease(() => acquireLease(targetDir));
   } catch (error) {
     // A held lease (live owner elsewhere or under recovery) is the expected
     // failure; anything else from the lease layer still means "not ours".

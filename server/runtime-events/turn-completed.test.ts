@@ -469,3 +469,21 @@ describe("a turn its engine refused for a lost access (D-20261211-016)", () => {
     expect(book.listFor("pr_ada", () => true)).toEqual([]);
   });
 });
+
+it("keeps a held renewal waiting without claiming a busy turn", async () => {
+  const threadId = "weaving";
+  const setTaskActivity = vi.fn();
+  const fallback = stubHost();
+  const store = new Proxy({ taskByThread: () => ({ activity: "working" }), messagesFor: () => [], activePath: () => [], setTaskActivity },
+    { get: (target, key) => Reflect.get(target, key) ?? fallback });
+  const notify = vi.fn();
+  const host = new Proxy({
+    store, notify, scheduleTurnDigest: async () => {}, signInRefusalHeld: new Set([threadId]),
+    directRequestOwners: new Map([[threadId, { origin: { kind: "user" } }]]),
+  }, { get: (target, key) => Reflect.get(target, key) ?? fallback });
+  const bot = { id: "finch", modelSelection: { instanceId: "ink" } };
+  handleTurnCompleted({ type: "turn.completed", threadId, ok: false }, { bot, pushMessage: vi.fn(), completedTurnId: "draft" }, host);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(setTaskActivity).toHaveBeenCalledWith(bot.id, threadId, "waiting-on-you", { settledQuestion: true });
+  expect(notify).not.toHaveBeenCalled();
+});

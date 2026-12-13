@@ -33,17 +33,17 @@ const expectedVersion = String(sdkPackage.version);
 
 const RELEASES = {
   x64: {
-    version: "0.61.3",
-    file: "cua-driver-rs-0.61.3-windows-x86_64-binary.zip",
-    sha256: "4dd46c5a3ab0e46644feeb86b28f8c61b655539337a9ef72702867879763ff82",
-    executableSha256: "b2f49e401932ca9d85e54e9844feee82ae49a96e2fc60aa6bb2578f0b134f480",
+    version: "0.63.3",
+    file: "cua-driver-rs-0.63.3-windows-x86_64-binary.zip",
+    sha256: "8396507389f65ba446cf49a7680e6019b05cd8f39463711ce3b411664e1fb150",
+    executableSha256: "8cb8b6c2a1056d2d6baa5bf6b70d097b173335e938cbb89807597a3bbff48d08",
     machine: 0x8664,
   },
   arm64: {
-    version: "0.61.3",
-    file: "cua-driver-rs-0.61.3-windows-arm64-binary.zip",
-    sha256: "3a926d3a96da29d9f081d1b927e59c7c38b83b77e6d8e7e10f81b94882d47c7b",
-    executableSha256: "d71934b09df8b1b1653cad2a7e902200864ff48e9a477e495d3b6bb4ce7ddb9a",
+    version: "0.63.3",
+    file: "cua-driver-rs-0.63.3-windows-arm64-binary.zip",
+    sha256: "9916b0bcb9441da0fbe2886f5042f3e7985da0520a155a37ccc084522016ee17",
+    executableSha256: "0761b8d299aa740f2fb26691cab45511b14c415834b14609efeacb7d9e8795b5",
     machine: 0xaa64,
   },
 };

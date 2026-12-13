@@ -2,6 +2,7 @@
 /** observeAchievementFrame (#1388). Pure move from server/index.ts. */
 import { activityEvents, routineRunEvents } from "../achievements/achievements.ts";
 import { modelFamily } from "../achievements/achievements-mastery.ts";
+import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createObserveAchievementFrame(getHost: () => Host): any {
@@ -27,7 +28,7 @@ function observeAchievementFrame(payload: Record<string, unknown>) {
     const run = payload.run as { id?: unknown; status?: unknown; routineId?: unknown };
     const events = routineRunEvents(run);
     if (!events.length || typeof run.routineId !== "string") return;
-    const routine = host.routines?.listRoutines().find((candidate) => candidate.id === run.routineId);
+    const routine = listedRoutine(host.routines, run.routineId);
     const bot = routine ? host.store.bot(routine.botId) : undefined;
     const runAs: unknown = routine?.runAs;
     const runAsPerson = typeof runAs === "string" ? runAs : runAs && typeof runAs === "object" ? (runAs as { principalId?: string }).principalId : undefined;

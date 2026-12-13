@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, CornerDownRight, MessageSquarePlus, PencilLine, RotateCcw, Trash2, X } from "lucide-react";
 
+import { imeComposing } from "@/lib/ime-composing";
 import { initialsOf } from "@/lib/page-share-plan";
 import { readerText, type ReaderBoot, type ReaderStringKey } from "../../shared/page-reader";
 import {
@@ -140,7 +141,7 @@ export function AnnotatePanel({ boot, pageId, frame, changes = 0, onClose }: { b
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || imeComposing(event)) return;
       if (draft) setDraft(null);
       else onClose();
     };
@@ -246,6 +247,10 @@ export function AnnotatePanel({ boot, pageId, frame, changes = 0, onClose }: { b
         ) : (
           <form className="sr-reply-form" onSubmit={(event) => { event.preventDefault(); void reply(thread); }}>
             <input value={replies[thread.id] ?? ""} maxLength={2000} placeholder={text("replyTo")} aria-label={text("reply")}
+              onKeyDown={(event) => {
+                // Keep the confirmation key from implicitly submitting the reply form.
+                if (event.key === "Enter" && imeComposing(event.nativeEvent)) event.preventDefault();
+              }}
               onChange={(event) => setReplies((all) => ({ ...all, [thread.id]: event.target.value }))} />
             {(replies[thread.id] ?? "").trim() && <button type="submit" className="sr-button sr-button-primary sr-button-small" disabled={busy}>{text("reply")}</button>}
           </form>
@@ -278,7 +283,13 @@ export function AnnotatePanel({ boot, pageId, frame, changes = 0, onClose }: { b
           )}
           <textarea ref={draftField} value={comment} maxLength={2000} rows={suggestion ? 2 : 3} placeholder={suggestion ? text("suggestNote") : text("write")} aria-label={suggestion ? text("suggestNote") : text("write")}
             onChange={(event) => setComment(event.target.value)}
-            onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void submit(); } }} />
+            onKeyDown={(event) => {
+              if (imeComposing(event.nativeEvent)) return;
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                void submit();
+              }
+            }} />
           <span className="sr-confirm-actions">
             <button type="submit" className="sr-button sr-button-primary" disabled={busy || !ready}>{suggestion ? text("suggest") : text("send")}</button>
             <button type="button" className="sr-button" onClick={() => { setDraft(null); setComment(""); setSuggesting(false); }}>{text("cancel")}</button>

@@ -176,7 +176,7 @@ export function MemoryProfileNotes({ memory, onNewCollection }: { memory: Memory
         {shown.length > 0 && (
           <div className={PROFILE_CARD_ROWS}>
             {selected.length > 0 && <BulkBar memory={memory} list={list} restorable={restorable} />}
-            <div role="list" className="flex flex-col [&>*+*]:border-t [&>*+*]:border-hairline/50" data-memory-rows="">
+            <div role="list" className="flex flex-col [&>:where(:not(:first-child))]:border-t [&>:where(:not(:first-child))]:border-hairline/50" data-memory-rows="">
               {shown.map((entry) => (
                 <MemoryProfileRow
                   key={entry.key}

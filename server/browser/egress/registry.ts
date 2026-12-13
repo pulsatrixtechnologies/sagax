@@ -1,5 +1,6 @@
 // Sagax's own listening ports, which no bot's browser may reach, and one egress gate per running browser.
 // Port of upstream.
+import { desktopParent } from "../../parent-port.ts";
 import { subscribe } from "node:diagnostics_channel";
 import type { Server } from "node:net";
 
@@ -50,19 +51,11 @@ subscribe("tracing:net.server.listen:asyncEnd", (message) => {
 /** The desktop app's own listeners (the companion and its gateway, the client relay), sent each time they change over
  * Electron's private utility-process port; plain Node has none. */
 let reportedPorts = new Set<number>();
-let hearingReports = false;
-
-/** Attached only once the server's own receiver is: the port starts delivering, once, with its first listener. */
-function hearDesktopReports(): void {
-  const parentPort = (process as NodeJS.Process & { parentPort?: { on(event: "message", listener: (event: { data?: unknown }) => void): void } }).parentPort;
-  if (hearingReports || !parentPort) return;
-  hearingReports = true;
-  parentPort.on("message", ({ data }) => {
+desktopParent?.on("message", ({ data }) => {
     const message = data as { type?: unknown; ports?: unknown } | undefined;
     if (message?.type !== "openmausbot:own-listeners" || !Array.isArray(message.ports) || message.ports.length > 256) return;
     reportedPorts = new Set(message.ports.filter(validPort));
-  });
-}
+});
 
 export class OwnListeners {
   private readonly fixed: Set<number>;
@@ -124,7 +117,6 @@ export class BrowserEgress {
   private readonly blocked = new Map<string, Blocked[]>();
 
   configure(setup: EgressSetup): void {
-    hearDesktopReports();
     this.setup = {
       ...setup,
       listeners: setup.listeners ?? new OwnListeners(setup.host),
@@ -145,6 +137,7 @@ export class BrowserEgress {
       botPort: (port) => (accept ? setup.ownership.botOwned(port, accept) : setup.ownership.botOwned(port)),
       localNetwork: config?.localNetwork !== false,
       allowed: allowList(setup.host === "server" ? config?.allow : undefined),
+      named: allowList(setup.host === "server" ? config?.allow : undefined, { named: true }),
     };
   }
 

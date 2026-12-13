@@ -10,6 +10,7 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
@@ -37,6 +38,7 @@ import type { GraphConnectorOption } from "../../../shared/trigger-sources";
 import type { OrgImportDocument } from "../../../shared/org-import";
 import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
+import { focusNotificationCard } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
@@ -942,7 +944,7 @@ export interface ConfigStatus {
     baseUrl?: string;
     model?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
-    fishModel?: "s2.1-pro" | "s2.1-pro-free";
+    fishModel?: import("../../../shared/fish-models").FishTtsModel;
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
     /** Which voice keys are saved, whatever the engine (2026-10-14). Grok
@@ -1184,9 +1186,8 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
+  snapshot: EngineDiagnostic & {
     state: "available" | "unavailable";
-    reason?: string;
     authenticated?: boolean;
     chatgptPlan?: boolean;
     authenticationUnavailableReason?: string;
@@ -1212,16 +1213,11 @@ export interface InstanceInfo {
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
     effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }> };
-  capabilities?: {
-    computerMcp?: boolean;
-    agentsMcp?: boolean;
-    browserMcp?: boolean;
-    images?: boolean;
+  capabilities?: import("../../../shared/recovery-compatibility").RecoveryCapabilities & {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
-    /** the engine keeps a live session and takes a message mid-turn */
     queueing?: boolean;
-    localComputerMcp?: boolean;
+    steerImages?: boolean;
     /** This engine can answer a bounded review prompt without changing the
      * bot's active conversation. */
     approvalReview?: boolean;
@@ -1302,7 +1298,7 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1637,8 +1633,6 @@ export type Action =
   | ProfileAction
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
-  /** The Approvals screen (src/components/approvals/ApprovalsPage.tsx). */
-  | { type: "showApprovals" }
   | { type: "showRemoteSessions" | "showPublishedPages" }
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
@@ -1779,7 +1773,7 @@ export type Action =
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }
   /** `whole`: the whole thread, not its newest page (a search hit can be older). */
-  | { type: "switchTask"; botId: string; threadId: string; whole?: true }
+  | { type: "switchTask"; botId: string; threadId: string; whole?: true; cardId?: string }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
   /** A cached page of the thread a switch is opening, drawn until its snapshot lands. */
   | { type: "previewThread"; botId: string; threadId: string; page: Pick<ThreadPage<Message>, "messages" | "hasMore" | "activeLeafId"> }
@@ -2088,17 +2082,9 @@ export function openNotificationTarget(
   // One conversation: openBotThread is the gate (an earlier segment scrolls
   // the conversation back, a thread outside the stream opens beside it). A
   // notification always opens the topic it is about, never a fresh one.
-  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown);
+  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown, target.cardId);
   else openBot(dispatch, bot, threadsShown, { landing: false });
   focusNotificationCard(dispatch, target, known ? undefined : bot.threadId);
-}
-
-/** #2909: a question, approval or needs-you notification opens the chat ON
- * its card: the conversation scrolls to the message that holds it. */
-function focusNotificationCard(dispatch: (action: Action) => void, target: NotificationTarget, fallbackThreadId?: string): void {
-  const threadId = target.threadId || fallbackThreadId;
-  if (!target.cardId || !threadId) return;
-  dispatch({ type: "focusMessage", threadId, messageId: target.cardId });
 }
 
 /** Threads hidden: whether `threadId` opens beside the one conversation
@@ -2247,6 +2233,7 @@ export function openBotThread(
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadId: string,
   threadsShown: boolean,
+  cardId?: string,
 ) {
   // THE gate with one conversation (shared/single-stream.ts): every way
   // into one of a bot's threads (a notification, a chip, a link, a search
@@ -2293,7 +2280,7 @@ export function openBotThread(
     }
   }
   if (threadsShown || threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
-  dispatch({ type: "switchTask", botId: bot.id, threadId });
+  dispatch({ type: "switchTask", botId: bot.id, threadId, ...(cardId ? { cardId } : {}) });
   // A thread opened by name is shown, never a fresh topic over it.
   dispatch({ type: "freshTopic", botId: bot.id, threadId: null });
 }

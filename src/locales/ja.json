@@ -1,4 +1,16 @@
 {
+  "engineCliReason.cliNotInstalledRecheck": "`{cli}` がインストールされていないか、このアプリの PATH にありません。{app} を実行しているユーザー向けにインストールするか、「CLI を設定」を使ってから、再チェックしてください。",
+  "engineCliReason.cliNotFound": "`{cli}` CLI が見つかりません",
+  "engineCliReason.cliNotExecutableRecheck": "`{cli}` は実行可能ではありません。ファイルの権限を確認してから、再チェックしてください。",
+  "engineCliReason.cliVersionTimeout": "`{cli}` のバージョン確認が {seconds} 秒でタイムアウトしました。サーバーのターミナルで確認してから、もう一度お試しください。",
+  "engineCliReason.cliVersionCheckFailed": "`{cli}` のバージョン確認に失敗しました。サーバー上で --version を付けて実行してインストール状態を診断してから、再チェックしてください。",
+  "engineCliReason.cliVersionEmpty": "`{cli}` からバージョンが返されませんでした。再チェックしてください。",
+  "engineCliReason.cliVersionEmptyRecheck": "`{cli}` からバージョンが返されませんでした。設定された実行ファイルを --version で確認してから、もう一度お試しください。",
+  "engineCliReason.cliVersionPermission": "`{cli}` で --version を実行できませんでした。ファイルの権限を確認してください。",
+  "engineCliReason.cliVersionSlow": "`{cli}` が --version に応答するまで {seconds} 秒以上かかりました。マシンが混雑している可能性があります。再チェックしてください。",
+  "engineCliReason.cliVersionNoReport": "`{cli}` がバージョンを返せませんでした。ターミナルで起動するか確認してから、再チェックしてください。",
+  "engineCliReason.cliTestOutputLimit": "`{cli}` がバージョン確認中に {kilobytes} KiB を超える出力を返しました。サーバー上で --version を付けて実行してから、もう一度お試しください。",
+  "engineCliReason.cliTestExitError": "`{cli}` はバージョン確認中にエラー {exitCode} で終了しました。詳細：{detail}",
   "achievements.toast.group.kicker": "{count} 件の実績を解除",
   "achievements.toast.group.more": "ほか {count} 件",
   "achievements.toast.group.open": "実績を見る",
@@ -3579,5 +3591,8 @@
   "settings.intro.updates": "このアプリのバージョンとアップデート、情報、詳細オプション。",
   "settings.intro.security": "ボットが確認なしにできること、プライバシー、キー。",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} にリセット"
+  "usage.headline.renews": "{date} にリセット",
+  "skills.scanWarning.base64Blob": "指示やコードを隠す可能性がある長い Base64 ブロックが含まれています。",
+  "skills.scanWarning.curlPipeSh": "ダウンロードを直接シェルに渡します (curl|sh)。有効にする前に理由を確認してください。",
+  "skills.scanWarning.invisibleUnicode": "不可視の Unicode 文字（ゼロ幅文字または双方向制御文字）が含まれています。"
 }

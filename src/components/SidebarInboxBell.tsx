@@ -1,16 +1,18 @@
 // [M-20261210-019] The Inbox behind a bell in the sidebar foot, immediately
-// before Connect apps and the same round button (FootRoundButton). It opens
-// the Inbox on Waiting, as the account menu's Inbox row did. Its badge, in the
-// iOS manner (a filled pill at the top right, bold digits, "99+" above 99,
+// before Connect apps and the same round button (FootRoundButton).
+// [D-20261212-052] It opens the Inbox as a tray above it, on Waiting, and
+// closes it again (src/lib/inbox-tray.ts; the tray is approvals/InboxTray.tsx).
+// Its badge, in the iOS manner (a filled pill at the top right, bold digits, "99+" above 99,
 // nothing at zero), is the Waiting tab's own number: the requests waiting on
 // the person (the server's count) and the notices (inboxWaitingTotal). The
 // digits roll to a new count (RollingNumber, #7265).
 import { Bell } from "lucide-react";
-import { requestInboxWaiting, useInboxCount } from "@/lib/approvals-inbox";
+import { useInboxCount } from "@/lib/approvals-inbox";
 import { waitingOnPersonCount } from "@/lib/bot-unread";
 import { inboxBadgeText, inboxWaitingTotal, useInboxNotices } from "@/lib/inbox-notices";
+import { toggleInboxTray, useInboxTrayCount, useInboxTrayOpen } from "@/lib/inbox-tray";
 import { t } from "@/lib/i18n";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useStoreSelector } from "@/state/store-selector";
 import { RollingNumber } from "./RollingNumber";
 import { FootRoundButton } from "./SidebarFootButton";
 
@@ -30,21 +32,26 @@ export function InboxBadge({ count }: { count: number }) {
 }
 
 export function SidebarInboxBell({ bare = false }: { bare?: boolean }) {
-  const dispatch = useStoreDispatch();
+  const open = useInboxTrayOpen() !== null;
   const person = useStoreSelector((current) => current.config?.viewer?.principalId);
   const waitingSignal = useStoreSelector((current) => waitingOnPersonCount(current.bots));
   const waiting = useInboxCount(person, waitingSignal);
   const notices = useInboxNotices();
-  const count = inboxWaitingTotal(waiting, notices);
+  // while the tray is open its Waiting tab says the number: the bell says the same one
+  const shown = useInboxTrayCount();
+  const count = shown ?? inboxWaitingTotal(waiting, notices);
   const label = count > 0 ? t("sidebar.inbox.waiting", { count }) : t("sidebar.account.inbox");
   return (
     <FootRoundButton
       bare={bare}
       data-sidebar-inbox-bell=""
       data-inbox-count={count}
+      data-open={open ? "" : undefined}
       aria-label={label}
+      aria-haspopup="true"
+      aria-expanded={open}
       title={label}
-      onClick={() => { requestInboxWaiting(); dispatch({ type: "showApprovals" }); }}
+      onClick={() => toggleInboxTray()}
     >
       <Bell size={18} strokeWidth={2} aria-hidden="true" />
       <InboxBadge count={count} />

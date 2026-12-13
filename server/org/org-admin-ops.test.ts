@@ -22,6 +22,7 @@ function setup(overrides: Partial<OpsDeps> = {}) {
     connections: async () => ({ engines: [{ id: "claude", name: "Claude", installed: true, version: "2.1", orgKey: true, people: 2 }], people: [], mcpServers: [], composio: { configured: false, apps: [] }, marketplaces: [], skills: [] }),
     test: async (kind, id) => (kind === "marketplace" ? null : id === "slow" ? new Promise(() => {}) : id === "boom" ? Promise.reject(new Error("refused by host")) : { ok: id === "claude", reason: id === "claude" ? null : "no_access", label: id === "claude" ? null : "No access" }),
     logs: (input) => ring.read(input),
+    roomReadable: () => "private",
     problems: () => [problem("p1", "failed", "rate_limited"), problem("p2", "refused", "no_access"), problem("p3", "stalled", "stalled")],
     settings: () => ({ org: { allowFullAccess: true }, policies: { allowedMarketplaces: null, allowedEngines: null, ownAccountsOutsideList: false, disabledModels: [], engineModels: { claude: [{ id: "m", label: "M" }] }, defaults: { engine: "claude", model: "m", approvalMode: null } }, backup: { enabled: false, schedule: null, lastAt: null, ok: null } }),
     saveSettings: (changes) => {
@@ -75,6 +76,60 @@ describe("ops", () => {
     expect(all.body.items[0]).toMatchObject({ kind: "failed", bot: { id: "b", name: "Atlas" }, reason: "rate_limited", label: "Le fournisseur limite le débit", threadId: "t", title: "Digest" });
     expect((await console.call("GET", "incidents?kind=stalled")).body.items.map((item: { id: string }) => item.id)).toEqual(["p3"]);
     expect((await console.call("GET", "incidents?kind=refused")).status).toBe(400);
+  });
+
+  it("checks legacy incidents against the room before applying private grants", async () => {
+    const legacy = (threadId: string | null, personPrincipalId?: string): ProblemRow => ({
+      ...problem(threadId ?? "missing", "failed", "rate_limited"), threadId, personPrincipalId,
+    });
+    const { console } = setup({
+      problems: () => [
+        legacy("room", "pr_a"), legacy("older-room"), legacy("deleted", "pr_a"), legacy(null, "pr_a"),
+        legacy("private", "pr_a"), legacy("shared", "pr_b"), legacy("older-private"),
+      ],
+      botsOwnedBy: id => id === "pr_a" ? ["b"] : [],
+      roomReadable: (thread, person) => {
+        if (thread === "deleted") return false;
+        return thread.endsWith("room") ? person === "pr_reader" : "private";
+      },
+    });
+    const ids = async (principalId: string, ownOnly: boolean) => {
+      const response = await console.call("GET", "incidents", { principalId, ownOnly, role: ownOnly ? "employee" : "admin" });
+      return response.body.items.map((item: { id: string }) => item.id);
+    };
+    expect(await ids("pr_admin", false)).toEqual(["private", "shared", "older-private"]);
+    expect(await ids("pr_a", true)).toEqual(["private"]);
+    expect(await ids("pr_reader", true)).toEqual(["room", "older-room"]);
+  });
+
+  it("room reports stay with their audience even when the outside owner is an administrator", async () => {
+    const { console } = setup({
+      problems: () => [{
+        ...problem("room", "failed", "rate_limited"), ownerPrincipalId: "pr_ada", botId: "shared",
+        roomAudience: ["pr_beck", "pr_former"], title: "Moon harbor", threadId: "t-room", detail: "room excerpt",
+      }],
+      roomReadable: (thread, person) => thread === "t-room" && person === "pr_beck",
+      botsOwnedBy: (id) => id === "pr_ada" ? ["shared"] : [],
+    });
+    for (const ownOnly of [true, false]) {
+      const response = await console.call("GET", "incidents", { principalId: "pr_ada", ownOnly });
+      expect(response.body.items).toEqual([]);
+      expect(JSON.stringify(response.body)).not.toMatch(/Moon harbor|t-room|room excerpt/);
+    }
+    expect((await console.call("GET", "incidents", { principalId: "pr_former" })).body.items).toEqual([]);
+    const reader = await console.call("GET", "incidents", { principalId: "pr_beck", ownOnly: true, role: "employee" });
+    expect(reader.body.items).toMatchObject([{ threadId: "t-room", title: "Moon harbor" }]);
+  });
+
+  it("an administrator who reads the room still needs to be a recipient", async () => {
+    const { console } = setup({
+      problems: () => ["pr_beck", "pr_admin"].map(person => ({
+        ...problem(person, "failed", "rate_limited"), roomAudience: [person], threadId: "t-room",
+      })),
+      roomReadable: () => true,
+    });
+    const response = await console.call("GET", "incidents", { principalId: "pr_admin", ownOnly: false });
+    expect(response.body.items.map((item: { id: string }) => item.id)).toEqual(["pr_admin"]);
   });
 
   it("incidents of a shared bot: a member reads only the rows of their own conversations, an administrator reads all (D-20261210-003)", async () => {

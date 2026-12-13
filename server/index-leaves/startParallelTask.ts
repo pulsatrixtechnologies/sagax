@@ -39,6 +39,8 @@ async function startParallelTask(input: {
   existingRequestId?: string;
   /** The files or records it writes (route_message): one queue per resource. */
   resources?: string[];
+  /** Records block for a browser page the person attached to the question. */
+  browserPageBlock?: string;
 }): Promise<{ ok: true; threadId: string; message: Message; parallel: { threadId: string; title: string; state: ParallelTaskState; cardMessageId: string } }> {
   const host = getHost();
   const { DATA_DIR, appendAdminAction, approvalModeFor, botMaxParallelPerPerson, ensureTaskWorkspace, hasQueuedSteeredMessages, queueSteeredMessage } = host;
@@ -141,7 +143,7 @@ async function startParallelTask(input: {
     .slice(-6)
     .map((message) => ({ role: message.role === "user" ? "user" as const : "bot" as const, text: message.text!, ...(message.sender?.name ? { name: message.sender.name } : {}) }));
   const brief = parallelBrief({
-    request: host.promptWithReply(input.text, input.replyTo, input.sender?.name || host.cfg.profile?.name?.trim() || "User"),
+    request: host.promptWithReply(`${input.browserPageBlock ?? ""}${input.text}`, input.replyTo, input.sender?.name || host.cfg.profile?.name?.trim() || "User"),
     conversationTitle: parentTask.title,
     recent,
     workspace,

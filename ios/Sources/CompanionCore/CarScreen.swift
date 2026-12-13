@@ -4,9 +4,12 @@
 // without a completion block is an NSGenericException: the app quits
 // ("An error was encountered during a template operation, but no completion
 // block was specified"). It also ends a voice-based conversation or driving
-// task app past three templates, the root included, and that one is an
-// exception no completion block catches. Each step here is one the car
-// accepts, read from the car's own stack.
+// task app past three templates, the root included (two on a driving task
+// app before iOS 26.4), and that one is an exception no completion block
+// catches. Pushing a voice control template is a different quit: CarPlay
+// raises NSInvalidArgumentException ("Unsupported object ... passed to
+// pushTemplate") because that template is presented, never pushed (#5989).
+// Each step here is one the car accepts, read from the car's own stack.
 //
 // The car applies an operation after the app asked for it (it tells the app in
 // the completion block), so a stack read between the two does not hold the
@@ -40,23 +43,25 @@ public enum CarScreen {
     public enum CallStep: Equatable, Sendable {
         /// nothing to change
         case none
-        /// push the voice screen, after a pop to the root when the stack is full
-        case show(popToRootFirst: Bool)
-        /// the voice screen is on the stack: show the call's state on it
+        /// Present the voice screen. `dismissPresentedFirst`: another modal
+        /// (an alert) is up. CarPlay allows one presented template, and the
+        /// voice screen is that presented template, never a pushed one.
+        case show(dismissPresentedFirst: Bool)
+        /// the voice screen is presented: show the call's state on it
         case update
-        /// the call ended with its voice screen on the stack: back to the root
+        /// the call ended with its voice screen presented: dismiss it, pop nothing
         case close
-        /// the voice screen is no longer on the stack: forget it, pop nothing
+        /// the voice screen is no longer presented: forget it, pop nothing
         case forget
     }
 
     /// The call's screen. `calling`: a call runs and has a screen state;
-    /// `held`: the app holds a voice screen for this call. The stack is the
-    /// car's, never what the app remembers pushing: the car's Back control
+    /// `held`: the app holds a voice screen the person put away. The stack is
+    /// the car's, never what the app remembers presenting: the car's Cancel
     /// closes the voice screen without asking the app.
     public static func callStep(calling: Bool, held: Bool, stack: Stack) -> CallStep {
         guard calling else {
-            if stack.voiceShown { return canPopToRoot(stack) ? .close : .forget }
+            if stack.voiceShown { return .close }
             return held ? .forget : .none
         }
         guard stack.depth > 0 else { return .none }
@@ -64,7 +69,23 @@ public enum CarScreen {
         // closed by the person during this call: it stays closed until the
         // bot is opened again from the list (CarPlaySceneDelegate.call)
         if held { return .none }
-        return .show(popToRootFirst: !canPush(stack))
+        return .show(dismissPresentedFirst: stack.presented)
+    }
+
+    public enum Tab: Equatable, Sendable {
+        case bots, recent, toAnswer
+    }
+
+    /// Tabs that fit `maximum` (`CPTabBarTemplate.maximumTabCount`). CarPlay
+    /// throws if the bar has more tabs than that, and the number depends on
+    /// the entitlement. At the full count the order is Bots, Recent, To
+    /// answer. Below it, Bots stays, then To answer, then Recent: a call and
+    /// a waiting card remain reachable.
+    public static func tabs(maximum: Int) -> [Tab] {
+        let all: [Tab] = [.bots, .recent, .toAnswer]
+        if maximum >= all.count { return all }
+        let ranked: [Tab] = [.bots, .toAnswer, .recent]
+        return Array(ranked.prefix(max(maximum, 1)))
     }
 
     /// A pop to the root has something to pop.
@@ -88,8 +109,8 @@ public enum CarScreen {
         case popToRootThenPush
     }
 
-    /// An ask's information screen always sits right above the list: with the
-    /// call's voice screen above it the stack is full, never over.
+    /// An ask's information screen always sits right above the list. The call's
+    /// voice screen is presented over it, so the stack stays at two.
     public static func askStep(_ stack: Stack) -> AskStep { stack.depth > 1 ? .popToRootThenPush : .push }
 
     /// How often the scene checks for a change whose acknowledgment is missing.

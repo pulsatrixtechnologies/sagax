@@ -103,6 +103,7 @@ export function Composer({
     busy: session.busy,
     locked: session.locked,
     canSteer: session.canSteer,
+    steerImages: session.steerImages,
     groupBusyBotId: session.groupBusyBotId,
     approval: session.approval,
     dispatch: session.dispatch as never,

@@ -9,6 +9,7 @@
 // in history: a product-page snapshot cost 10-17k tokens instead of 2-4k, and
 // every later model call in the thread re-read it. This module fixes both at
 // the boundary so the saving applies to every engine.
+import { BROWSER_LIBRARIES_COMMAND } from "./libraries-command.ts";
 import { trimResultText } from "../mcp/mcp-trim.ts";
 
 /** Launch, session and network settings Sagax owns through the
@@ -63,9 +64,21 @@ export function readsAroundBrowser(params: unknown): boolean {
   return isRecord(params) && params.name === READ_TOOL && isRecord(params.arguments) && params.arguments.url !== undefined;
 }
 
+/** Saved flows (0.42 and later) replay a task's requests with the engine's
+ * own HTTP client, around the browser and its egress gate. Never listed to a
+ * bot, and refused if called. */
+const FLOW_TOOL = /^agent_browser_flow_/u;
+export const FLOWS_UNAVAILABLE = "Saved flows are not available in this browser. Do the steps again with the browser tools.";
+
+/** Why a call would reach past the browser (a read of another address, a saved flow), or null. */
+export function aroundBrowserRefusal(params: unknown): string | null {
+  if (readsAroundBrowser(params)) return READ_OPEN_PAGE_ONLY;
+  return isRecord(params) && typeof params.name === "string" && FLOW_TOOL.test(params.name) ? FLOWS_UNAVAILABLE : null;
+}
+
 export function slimBrowserToolList(result: unknown): unknown {
   if (!isRecord(result) || !Array.isArray(result.tools)) return result;
-  const tools = (result.tools as unknown[]).map((tool) => {
+  const tools = (result.tools as unknown[]).filter((tool) => !(isRecord(tool) && typeof tool.name === "string" && FLOW_TOOL.test(tool.name))).map((tool) => {
     if (!isRecord(tool) || !isRecord(tool.inputSchema)) return tool;
     const schema = tool.inputSchema as NonNullable<Tool["inputSchema"]>;
     const hidden = (name: string) => HARNESS_OWNED_BROWSER_PARAMS.has(name) || (tool.name === READ_TOOL && name === "url");
@@ -270,7 +283,7 @@ export function shapeBrowserToolResult(result: unknown, options: { toolName?: st
   if (!library || !joined.startsWith("Chrome exited early (exit code:")) return shaped;
   return {
     ...shaped,
-    content: [...content, { type: "text", text: `Chrome is missing the system library ${library}. On Linux, run \`sudo openmausbot browser install --with-deps\`, then retry the browser install as the user running the server.` }],
+    content: [...content, { type: "text", text: `Chrome is missing the system library ${library}. On Linux, as the user running the server, run \`${BROWSER_LIBRARIES_COMMAND}\`, then retry sagax browser install. The elevated command also installs a browser in root's home folder.` }],
   };
 }
 

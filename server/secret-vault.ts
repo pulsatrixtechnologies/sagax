@@ -8,7 +8,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
-import { HELD_SECRET_MASK } from "../shared/redact.ts";
+import { HELD_SECRET_MASK, openValueAt, type OpenValue } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
 
@@ -136,6 +136,13 @@ export class SecretVault {
     return shown;
   }
 
+  /** The end of `text` that starts a value still held without finishing it (openValueAt): a text read in pieces
+   * keeps that end back until what follows says whether it is the value. */
+  open(text: string): OpenValue {
+    const now = this.now();
+    return openValueAt(text, this.held.flatMap((entry) => (entry.until > now ? entry.forms : [])));
+  }
+
   /** Whether this bot still has a live one-use ref for this label. The value stays in the vault. */
   hasLiveRef(botId: string, label: string): boolean {
     const now = this.now();
@@ -260,19 +267,44 @@ export class SecretVault {
   scrub(text: string): string {
     if (!text || this.held.length === 0) return text;
     const now = this.now();
-    let out = text;
+    // Security: every live form is found in the original text, then matches that overlap are masked as one.
+    // Masking value by value searched text an earlier mask had rewritten, so a short value ate the start of a longer
+    // one and the rest of the longer one stayed readable.
+    const spans: Array<[start: number, end: number]> = [];
     for (const entry of this.held) {
       if (entry.until <= now) continue;
-      for (const form of entry.forms) if (out.includes(form)) out = out.split(form).join(HELD_SECRET_MASK);
+      for (const form of entry.forms) {
+        if (!form) continue;
+        for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) spans.push([at, at + form.length]);
+      }
     }
-    return out;
+    if (!spans.length) return text;
+    spans.sort((a, b) => a[0] - b[0]);
+    let out = "";
+    let copied = 0;
+    let [start, end] = spans[0]!;
+    for (const [nextStart, nextEnd] of spans) {
+      if (nextStart < end) {
+        end = Math.max(end, nextEnd);
+        continue;
+      }
+      out += text.slice(copied, start) + HELD_SECRET_MASK;
+      copied = end;
+      [start, end] = [nextStart, nextEnd];
+    }
+    return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
   }
 
   private hold(value: string, until: number): void {
     const forms = variants(value).sort((a, b) => b.length - a.length);
     if (!forms.length) return;
     this.held.push({ forms, until });
-    if (this.held.length > HELD_LIMIT) this.held.shift();
+    // Security: the cap bounds memory, but a value that has not expired stays masked. Dropping the
+    // oldest whatever its age showed a live one again; when every value is live the list waits for sweep().
+    if (this.held.length > HELD_LIMIT) {
+      const now = this.now();
+      this.held = this.held.filter((entry) => entry.until > now);
+    }
   }
 }
 

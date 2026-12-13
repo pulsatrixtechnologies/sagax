@@ -720,6 +720,8 @@ export interface CompanionAccountState {
   email?: string;
   endpoint?: string;
   message?: string;
+  /** Set when the phone relay's sign-in ended and a new code is the way back. */
+  problem?: "sign_in";
 }
 
 export type AndroidUsbDevice = {

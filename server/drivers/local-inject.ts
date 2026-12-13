@@ -3,9 +3,9 @@
 // serve under Custom on every agent, and decode a pick back into a host
 // + API id the selected driver can inject.
 import { createHash } from "node:crypto";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, constants, fchmodSync, fstatSync, ftruncateSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../electron/local-models.mjs";
 import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
@@ -221,36 +221,68 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
   return "local";
 }
 
+const failureCode = (error: unknown): string =>
+  typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code != null
+    ? String((error as { code: unknown }).code)
+    : "failed";
+
+/** Windows reports 0666 for every writable file, so the owner-only ACL is the protection there (#5258); the call
+ *  is a no-op on POSIX. An icacls the host refuses (a network share) is no failure: log it and continue. */
+function applyOwnerOnlyAcl(path: string): void {
+  try {
+    ensureOwnerOnlyAcl(path);
+  } catch (error) {
+    console.error(`[local-inject] owner-only ACL was not applied (${failureCode(error)}); the engine still starts`);
+  }
+}
+
 /** Take an engine config file that holds a provider key back to the server
  *  user's alone, without touching its content. Drivers rewrite only what
  *  changed, so a file this release found already written with a looser mode
  *  needs this on its own. A chmod that a platform without modes cannot do is
  *  no failure, and so is an icacls the host refuses (a network share): log
- *  it and continue. Windows reports 0666 for every writable file, so the
- *  owner-only ACL is the protection there (#5258). That call is a no-op
- *  on POSIX. */
+ *  it and continue. Nothing is written here: the key is in the file either
+ *  way. */
 export function makeEngineConfigPrivate(path: string): void {
   try {
     chmodSync(path, 0o600);
   } catch { /* no modes here (Windows) */ }
-  try {
-    ensureOwnerOnlyAcl(path);
-  } catch (error) {
-    const code = typeof error === "object" && error !== null && "code" in error && (error as { code: unknown }).code != null
-      ? String((error as { code: unknown }).code)
-      : "failed";
-    console.error(`[local-inject] owner-only ACL was not applied (${code}); the engine still starts`);
-  }
+  applyOwnerOnlyAcl(path);
 }
 
 /** Write an engine config file that now holds a provider key.
- *  A custom model row carries its `apiKey`, so the file the driver writes is
- *  the server user's alone: mode 0600 on create, and a chmod for a file that
- *  already existed with a looser mode. A platform without modes fails the
- *  chmod, not the write. */
+ *  A custom model row carries its `apiKey`, so the file is taken to the
+ *  server user's alone BEFORE the key reaches it when the system allows it.
+ *  The file is opened without being emptied (through a link, which stays a
+ *  link), taken to 0600 on that same descriptor, and read back. A volume that
+ *  ignores chmod, or a chmod this account cannot do, leaves the file readable
+ *  by others: the key is written anyway and one line says so, naming the file
+ *  and the reason, never the key or the folder. Refusing the write stopped a
+ *  new local model before the prompt. Windows has no modes: its owner-only
+ *  ACL is set before the write. */
 export function writePrivateEngineConfig(path: string, text: string): void {
-  writeFileSync(path, text, { mode: 0o600 });
-  makeEngineConfigPrivate(path);
+  const fd = openSync(path, constants.O_WRONLY | constants.O_CREAT, 0o600);
+  try {
+    if (process.platform !== "win32") {
+      let refusal = "";
+      try {
+        fchmodSync(fd, 0o600);
+      } catch (error) {
+        refusal = ` (${failureCode(error)})`;
+      }
+      // The descriptor's own answer, not the path's: nothing can swap the file between this check and the write.
+      if ((fstatSync(fd).mode & 0o077) !== 0) {
+        console.warn(
+          `[local-inject] ${basename(path)} stayed readable by others${refusal}; writing the model's key anyway`,
+        );
+      }
+    }
+    applyOwnerOnlyAcl(path);
+    ftruncateSync(fd, 0);
+    writeFileSync(fd, text);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 const CODEX_RESERVED_PROVIDERS = new Set(["openai", "ollama", "lmstudio"]);
@@ -468,6 +500,50 @@ export function loadedIdsFromPayloads(_host: LocalHost, catalog: unknown, extra:
   return loaded;
 }
 
+function countedContext(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 100_000_000 ? value : undefined;
+}
+
+/** LM Studio 0.4 lists downloaded models at GET /api/v1/models. The chat id is `key`, not the compatible catalog's
+ * id. A loaded copy's context length wins, the smallest when several are loaded, otherwise the model's maximum.
+ * A length that is not a whole number is left out. The window is also stored under the row's own id when that
+ * id differs, so a compatible list can match the model and keep its id. */
+export function lmStudioV1Catalog(
+  payload: unknown,
+): { ids: string[]; loaded: Set<string>; windows: Map<string, number> } | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const models = (payload as { models?: unknown }).models;
+  if (!Array.isArray(models)) return null;
+  const ids: string[] = [];
+  const loaded = new Set<string>();
+  const windows = new Map<string, number>();
+  for (const row of models) {
+    if (!row || typeof row !== "object") continue;
+    const item = row as { type?: unknown; key?: unknown; id?: unknown; loaded_instances?: unknown; max_context_length?: unknown };
+    if (item.type !== "llm" || typeof item.key !== "string" || !MODEL_ID.test(item.key)) continue;
+    const alias = typeof item.id === "string" && item.id !== item.key && MODEL_ID.test(item.id) ? item.id : "";
+    const instances = Array.isArray(item.loaded_instances) ? item.loaded_instances : [];
+    let contextWindow: number | undefined;
+    for (const instance of instances) {
+      if (!instance || typeof instance !== "object") continue;
+      const config = (instance as { config?: unknown }).config;
+      const length = config && typeof config === "object" ? countedContext((config as { context_length?: unknown }).context_length) : undefined;
+      if (length !== undefined) contextWindow = contextWindow === undefined ? length : Math.min(contextWindow, length);
+    }
+    if (contextWindow === undefined) contextWindow = countedContext(item.max_context_length);
+    ids.push(item.key);
+    if (instances.length > 0) {
+      loaded.add(item.key);
+      if (alias) loaded.add(alias);
+    }
+    if (contextWindow !== undefined) {
+      windows.set(item.key, contextWindow);
+      if (alias) windows.set(alias, contextWindow);
+    }
+  }
+  return { ids, loaded, windows };
+}
+
 function loadedProbeUrl(host: LocalHost): string | null {
   const origin = anthropicBaseUrl(host);
   if (host.id === "omlx" || host.id === "omlx8000") return `${origin}/v1/models/status`;
@@ -493,17 +569,35 @@ export async function probeLocalInjects(
   const pages = await Promise.all(
     hosts.map(async (host) => {
       const catalogUrl = `${host.baseUrl.replace(/\/$/, "")}/models`;
-      const extraUrl = sharedModelPort(host.baseUrl) ? null : loadedProbeUrl(host);
-      const [catalog, extra] = await Promise.all([
+      const shared = sharedModelPort(host.baseUrl);
+      const extraUrl = shared ? null : loadedProbeUrl(host);
+      const nativeUrl = `${anthropicBaseUrl(host)}/api/v1/models`;
+      const [catalog, extra, nativePayload] = await Promise.all([
         timedJson(catalogUrl, env, host, fetchImpl),
         extraUrl ? timedJson(extraUrl, env, host, fetchImpl) : Promise.resolve(null),
+        !shared && host.id === "lmstudio" ? timedJson(nativeUrl, env, host, fetchImpl) : Promise.resolve(null),
       ]);
+      const facts = modelFactsFromPayload(catalog);
+      const native = host.id === "lmstudio" ? lmStudioV1Catalog(nativePayload) : null;
+      // The built-in studio host chats by the native key. Every other compatible
+      // list keeps its own ids and only borrows a window the native catalog knows.
+      if (native && host.id === "lmstudio") return { host, ids: native.ids, loaded: native.loaded, windows: native.windows, facts };
       const catalogIds = catalog ? idsFromModelsPayload(catalog) : [];
       const extraIds = extra ? idsFromModelsPayload(extra) : [];
       const loaded = loadedIdsFromPayloads(host, catalog ?? extra, extra);
       const ids = [...new Set([...catalogIds, ...extraIds, ...loaded])];
       const windows = contextWindowsFromPs(extra);
-      const facts = modelFactsFromPayload(catalog);
+      const known = (id: string) => windows.has(id) || facts.get(id)?.contextWindow !== undefined;
+      const matched = native ?? (!shared && host.id !== "lmstudio" && ids.some((id) => !known(id))
+        ? lmStudioV1Catalog(await timedJson(nativeUrl, env, host, fetchImpl))
+        : null);
+      if (matched) {
+        for (const id of ids) {
+          const window = matched.windows.get(id);
+          if (window !== undefined && !windows.has(id)) windows.set(id, window);
+          if (matched.loaded.has(id)) loaded.add(id);
+        }
+      }
       return { host, ids, loaded, windows, facts };
     }),
   );

@@ -1,4 +1,4 @@
-import { useStore } from "@/state/store";
+import { useStoreCommands } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { AccountSignIn } from "./settings/AccountSignIn";
 
@@ -17,7 +17,7 @@ export function ClaudeSignIn({ instanceId, base, onSignedIn, label }: {
   /** Called after a sign-in succeeds, in place of refreshing the engines. */
   onSignedIn?: () => Promise<unknown> | void;
 }) {
-  const { refreshInstances, refreshModels } = useStore();
+  const { refreshInstances, refreshModels } = useStoreCommands();
   const refresh = onSignedIn ?? (async () => {
     await refreshInstances();
     await refreshModels(instanceId);

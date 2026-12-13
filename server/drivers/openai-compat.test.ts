@@ -505,6 +505,76 @@ describe("OpenAICompatDriver", () => {
     await inst.dispose();
   });
 
+  // A compatible server on this network lists chat ids and no window. The
+  // window lives only in the native catalog: the loaded length, else the
+  // model's maximum. The list keeps those ids, including one the native
+  // catalog names under a different key. A window the row already publishes
+  // stays when that catalog does not answer.
+  it("copies a native catalog window onto a local compatible list and keeps its ids", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.endsWith("/api/v1/models")) {
+        return new Response(JSON.stringify({ models: [
+          { type: "llm", key: "harbor-chat", loaded_instances: [{ config: { context_length: 12000 } }, { config: { context_length: 6000 } }] },
+          { type: "llm", key: "harbor-internal", id: "harbor-custom", max_context_length: 16000 },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (url.endsWith("/v1/models")) {
+        return new Response(JSON.stringify({ data: [
+          { id: "harbor-chat", name: "Harbor Chat" },
+          { id: "harbor-custom" },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("nope", { status: 404 });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-native-window", displayName: "Local", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:1234/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
+      }),
+      environment: {},
+    });
+    await inst.refreshModels?.();
+    expect(seen.some((url) => url.endsWith("/api/v1/models"))).toBe(true);
+    expect(inst.models.options).toEqual([
+      { id: "harbor-chat", label: "Harbor Chat", custom: true, localNetwork: true, contextWindow: 6000 },
+      { id: "harbor-custom", label: "harbor-custom", custom: true, localNetwork: true, contextWindow: 16000 },
+    ]);
+    await inst.dispose();
+  });
+
+  it("keeps a published window when the native catalog does not answer", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      seen.push(url);
+      if (url.endsWith("/api/v1/models")) return new Response("nope", { status: 404 });
+      if (url.endsWith("/v1/models")) {
+        return new Response(JSON.stringify({ data: [
+          { id: "harbor-chat", name: "Harbor Chat", context_length: 8192 },
+          { id: "harbor-plain" },
+        ] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("nope", { status: 404 });
+    }));
+    const inst = await OpenAICompatDriver.create({
+      instanceId: "compat-native-fallback", displayName: "Local", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({
+        url: "http://127.0.0.1:1234/v1", apiKeyEnv: "SAGAX_COMPAT_SERVER_API_KEY", allowNoKey: true, personal: true,
+      }),
+      environment: {},
+    });
+    await inst.refreshModels?.();
+    expect(seen.some((url) => url.endsWith("/api/v1/models"))).toBe(true);
+    expect(inst.models.options).toEqual([
+      { id: "harbor-chat", label: "Harbor Chat", custom: true, localNetwork: true, contextWindow: 8192 },
+      { id: "harbor-plain", label: "harbor-plain", custom: true, localNetwork: true },
+    ]);
+    await inst.dispose();
+  });
+
   it("rejects remote HTTP computer use before starting tools or a completion request", async () => {
     const request = vi.fn(async (_url: string | URL | Request) => new Response('{"data":[]}', { headers: { "content-type": "application/json" } }));
     vi.stubGlobal("fetch", request);

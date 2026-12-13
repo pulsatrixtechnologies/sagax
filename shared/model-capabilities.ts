@@ -104,6 +104,16 @@ export function announcedModelEffortFacts(row: unknown): ModelEffortFacts {
   return facts.effortLevels?.length ? facts : {};
 }
 
+/** Whether an OpenAI-compatible server says a model reads pictures, on its
+ * own `/v1/models` row: `architecture: { input_modalities: [...] }`. A row
+ * that names no input kinds is unknown (undefined), never guessed. */
+export function announcedImageInput(row: unknown): boolean | undefined {
+  const architecture = row && typeof row === "object" ? (row as { architecture?: unknown }).architecture : undefined;
+  if (!architecture || typeof architecture !== "object") return undefined;
+  const inputs = (architecture as { input_modalities?: unknown }).input_modalities;
+  return Array.isArray(inputs) ? inputs.includes("image") : undefined;
+}
+
 // ── fast twins ───────────────────────────────────────────────────────────
 // An engine that sells a faster copy of a model lists it as its own id
 // (Grok: `grok-4.7-build-fast`, "Fast variant. 2x the price."). The picker

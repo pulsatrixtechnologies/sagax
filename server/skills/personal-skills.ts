@@ -3,7 +3,7 @@
 import { join, posix } from "node:path";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { principalDir, type PersonCapabilities } from "../people/person-connections.ts";
-import { deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, updateLibrarySkill } from "./skill-library.ts";
+import { deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, settleLibrarySkillRenames, updateLibrarySkill } from "./skill-library.ts";
 import type { FetchedSkill } from "./skill-fetch.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { prepareSkillFolder } from "./skill-folder.ts";
@@ -31,14 +31,26 @@ export class PersonalSkills {
 
   root(person: string): string { return join(principalDir(this.dataDir, person), "capability-skills"); }
 
+  /** A rename of one of this person's skills that stopped before their references followed it is finished here, the
+   * next time their library is read: the reference to the old name becomes one to the new name. */
+  settleRenames(person: string): void {
+    settleLibrarySkillRenames((from, to) => {
+      const names = this.capabilities.assignedSkills(person);
+      if (names.includes(from)) this.capabilities.setAssignedSkills(person, [...new Set(names.map((name) => (name === from ? to : name)))]);
+    }, this.root(person));
+  }
+
   list(person: string) {
+    this.settleRenames(person);
     const references = new Set(this.capabilities.assignedSkills(person));
     return listLibrarySkills(this.root(person)).map((skill) => ({ ...skill, enabled: skill.enabled && references.has(skill.name) }));
   }
 
   enabled(person: string) {
+    // The list first: it settles a rename, which moves a reference.
+    const listed = this.list(person);
     const references = new Set(this.capabilities.assignedSkills(person));
-    return this.list(person).filter((skill) => skill.enabled && references.has(skill.name));
+    return listed.filter((skill) => skill.enabled && references.has(skill.name));
   }
 
   reference(person: string, before: string | null, after: string | null): void {
@@ -210,6 +222,7 @@ export function createPersonalSkillRoutes(deps: {
       if ("error" in result) return json(res, result.status, { error: result.error });
       afterLibrarySkillPersonSave(result.skill.name, text, root, result.renamedFrom);
       deps.skills.reference(person, name, result.skill.name);
+      if (result.renamedFrom) deps.skills.settleRenames(person);
       return json(res, 200, { skill: result.skill });
     } catch (error) {
       const status = (error as { status?: number }).status ?? 500;

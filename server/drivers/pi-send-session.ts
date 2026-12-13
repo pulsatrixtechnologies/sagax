@@ -184,6 +184,7 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
     ctx.send({ type: "prompt", message, ...(ctx.images.length ? { images: ctx.images } : {}) });
     void accepted.then(
       () => {
+        ctx.promptAccepted = true;
         if (!pendingReceipt || ctx.compactionObserved) return;
         try {
           writePromptSplitReceipt("pi", pendingReceipt.key, pendingReceipt.receipt);

@@ -1,3 +1,4 @@
+import { ENGINE_CLI_REASON_CODES, type EngineCliReason } from "../../shared/engine-cli-reason.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -24,6 +25,25 @@ function strings<K extends string>(value: unknown, keys: readonly K[]): Record<K
     : undefined;
 }
 
+function finiteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function reasonCode(value: unknown): ProviderSnapshot["reasonCode"] {
+  if (!value || typeof value !== "object") return undefined;
+  const record = value as Record<string, unknown>;
+  if (!text(record.code) || !(ENGINE_CLI_REASON_CODES as readonly string[]).includes(record.code)) return undefined;
+  const rawParams = record.params && typeof record.params === "object" ? record.params as Record<string, unknown> : {};
+  const params: EngineCliReason["params"] = {
+    ...(text(rawParams.cli) ? { cli: rawParams.cli } : {}),
+    ...(finiteNumber(rawParams.seconds) ? { seconds: rawParams.seconds } : {}),
+    ...(finiteNumber(rawParams.kilobytes) ? { kilobytes: rawParams.kilobytes } : {}),
+    ...(text(rawParams.exitCode) ? { exitCode: rawParams.exitCode } : {}),
+    ...(text(rawParams.detail) ? { detail: rawParams.detail } : {}),
+  };
+  return { code: record.code as EngineCliReason["code"], params };
+}
+
 function account(value: unknown): ProviderSnapshot["account"] {
   if (!value || typeof value !== "object") return undefined;
   const { email, organization, method } = value as Record<string, unknown>;
@@ -42,8 +62,10 @@ export function snapshotFrom(value: unknown): ProviderSnapshot | null {
   const skipServerInstall = (raw.update as { serverInstall?: unknown } | null | undefined)?.serverInstall === false;
   const warning = strings(raw.warning, ["title", "message"] as const);
   const signedInAs = account(raw.account);
+  const restored = reasonCode(raw.reasonCode);
   return {
     state: raw.state,
+    ...(restored ? { reasonCode: restored } : {}),
     ...(text(raw.reason) ? { reason: raw.reason } : {}),
     ...(flag(raw.authenticated) ? { authenticated: raw.authenticated } : {}),
     ...(flag(raw.chatgptPlan) ? { chatgptPlan: raw.chatgptPlan } : {}),

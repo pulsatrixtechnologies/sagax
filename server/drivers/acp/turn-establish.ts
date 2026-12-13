@@ -12,7 +12,7 @@ export async function establishAcpTurn(ctx: AcpTurnCtx): Promise<void> {
   const {
     support, DRIVER_KIND, turn, turnId, threadId, turnConfig, cwd, spawnEnv, mcpServers,
     sessionKey, cursor, renewedFromChat, launchedThisTurn, reused, latency, controlsHost,
-    retiring, retireChild, closeSession, sessions, sessionAllows, emit, base,
+    retiring, retireChild, closeSession, sessions, sessionAllows, sessionBearers, emit, base,
     request, initialize, authenticateOnce, sessionInputs, launchSession, settle,
     active, freshNextTurn, threadNotices, startQuietWatch, setAccountModels, asks,
     acknowledge, rejectStartup, startupAck, started, modelControls, modelLive,
@@ -85,6 +85,7 @@ turnTrace(threadId, "acp-handshake");
 
 promptTurn = turn;
 rebuiltFromReplay = renewedFromChat;
+let recordBearer = false;
 for (;;) {
   const liveSessionId = session.sessionId;
   const liveModelId = typeof session.sessionConfigResult?.models?.currentModelId === "string"
@@ -107,7 +108,7 @@ for (;;) {
   let replaceLoaded = false;
   /** #4394: why the conversation's session was not loaded (fullWhy) */
   let loadMissed = "no-cursor";
-  if (cursor) {
+  if (cursor && !sessionBearers.changed(threadId, cursor, mcpServers)) {
     loadMissed = "load-empty";
     try {
       await request(
@@ -127,6 +128,7 @@ for (;;) {
             return;
           }
           loaded = true;
+          recordBearer = true;
           session.sessionId = cursor;
           session.sessionKey = sessionKey;
           receiveModelVariants(result);
@@ -191,12 +193,14 @@ for (;;) {
     session.sessionKey = sessionKey;
     receiveModelVariants(result);
   });
+  recordBearer = true;
   turnTrace(threadId, "acp-session-new");
   break;
 }
 // every establishment path leaves a native session id behind
 const sessionId = session.sessionId;
 if (sessionId === null) throw new Error("session/new returned no sessionId");
+if (recordBearer) sessionBearers.opened(threadId, sessionId, mcpServers);
   ctx.sessionId = sessionId;
 selectedModel = null;
 let sessionStarted = false;
@@ -284,7 +288,9 @@ try {
     ctx.approvalUnconfirmed = approvalUnconfirmed;
     const configured = await support.configureSession({
       request: async (method, params, timeoutMs) => {
-        const result = await request(method, params, timeoutMs ?? SESSION_CONFIG_TIMEOUT);
+        // upstream #8630: the answer to a config option carries the session's new options, what the prompt is checked against.
+        const result = await request(method, params, timeoutMs ?? SESSION_CONFIG_TIMEOUT,
+          support.modelVariants && method === "session/set_config_option" ? receiveModelVariants : undefined);
         if (method === "session/set_model" && params && typeof params === "object" &&
             "modelId" in params && typeof params.modelId === "string") {
           session.sessionConfigResult = {

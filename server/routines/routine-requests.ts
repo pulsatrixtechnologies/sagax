@@ -1,5 +1,6 @@
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
+import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
 export { scheduleText } from "./routine-schedule-copy.ts";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
@@ -1005,7 +1006,7 @@ function routineId(value: string): string {
 }
 
 function ownedRoutine(manager: RoutineManager, id: string, botId: string): Routine | null {
-  return manager.listRoutines().find((routine) => routine.id === id && routine.botId === botId) ?? null;
+  return listedRoutineWhere(manager, (routine) => routine.id === id && routine.botId === botId) ?? null;
 }
 
 function noFutureResumeMessage(schedule: RoutineSchedule): string {
@@ -1160,7 +1161,7 @@ function nextForOperation(operation: RoutineRequestOperation, manager: RoutineMa
     const schedule = asSchedule(operation.routine.schedule, now);
     return schedule.type === "once" ? nextOccurrence(schedule, now) : manager.nextExactStart(schedule, now);
   }
-  const current = manager.listRoutines().find((routine) => routine.id === operation.routineId);
+  const current = listedRoutine(manager, operation.routineId);
   if (!current) return null;
   if (operation.action === "pause" || operation.action === "delete") return null;
   if (operation.action === "run_now") return now;
@@ -1245,7 +1246,7 @@ function frenchConsequenceLine(schedule: RoutineRequestSchedule, continuity: boo
 
 function effectiveDefinition(operation: RoutineRequestOperation, manager: RoutineManager): RoutineRequestDefinition | null {
   if (operation.action === "create") return operation.routine;
-  const existing = manager.listRoutines().find((routine) => routine.id === operation.routineId);
+  const existing = listedRoutine(manager, operation.routineId);
   if (!existing) return null;
   const requestSchedule = asRequestSchedule(existing.schedule);
   if (!requestSchedule) return null;
@@ -1384,7 +1385,7 @@ function cardCopy(
     : destination;
   const current = operation.action === "create"
     ? null
-    : manager.listRoutines().find((routine) => routine.id === operation.routineId) ?? null;
+    : listedRoutine(manager, operation.routineId) ?? null;
   const remainsPaused = operation.action === "update" && current?.enabled === false;
   const deferredInterval = definition.schedule.type === "interval" && definition.schedule.anchorAt === undefined;
   const deferredRestrictedInterval = deferredInterval &&
@@ -1992,7 +1993,7 @@ export class RoutineRequestService {
       if (!message || !card || !payload) return;
       const action = payload.operation.action;
       const routineId = payload.operation.action === "create" ? payload.resultId : payload.operation.routineId;
-      const after = routineId ? this.routines.listRoutines().find((routine) => routine.id === routineId) : undefined;
+      const after = routineId ? listedRoutine(this.routines, routineId) : undefined;
       const undoSchedule = after ? asRequestSchedule(after.schedule) : definition?.schedule;
       const undo: RoutineRequestUndo = {
         name: redactSecretsInText(after?.name ?? definition?.name ?? before?.name ?? "routine"),
@@ -2119,7 +2120,7 @@ export class RoutineRequestService {
     try {
       const targetBotId = operation.action === "create"
         ? operation.forBot?.botId ?? proposerBotId
-        : this.routines.listRoutines().find(routine => routine.id === operation.routineId)?.botId ?? proposerBotId;
+        : listedRoutine(this.routines, operation.routineId)?.botId ?? proposerBotId;
       readiness = await this.cloudReady(targetBotId);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);

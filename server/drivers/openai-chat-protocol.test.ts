@@ -155,9 +155,57 @@ describe("streamed reasoning details", () => {
   it("keeps a long streamed reasoning trace whose per-delta blocks pass 256 KB of JSON", () => {
     const details = new ChatReasoningDetails();
     // ~40k characters of reasoning, streamed a few characters at a time as OpenRouter does.
-    for (let i = 0; i < 8_000; i += 1) details.add(delta("think"));
-    expect(details.blocks).toHaveLength(8_000);
-    expect(JSON.stringify(details.blocks).length).toBeGreaterThan(256_000);
+    // upstream #8906: the fragments of one block are put back together, so
+    // the trace is kept as the one block a strict service expects.
+    for (let i = 0; i < 8_000; i += 1) details.add(delta("think"), true);
+    expect(details.blocks).toEqual(delta("think".repeat(8_000)));
+    expect(JSON.stringify(details.blocks).length).toBeLessThan(256_000);
+  });
+
+  it("keeps the blocks of a whole answer apart, as the service wrote them", () => {
+    const details = new ChatReasoningDetails();
+    const whole = [...delta("first"), ...delta("second")];
+    details.add(whole);
+    expect(details.blocks).toEqual(whole);
+  });
+
+  it.each(["index", "id", "format"] as const)("does not join streamed blocks whose %s differs", (field) => {
+    const details = new ChatReasoningDetails();
+    const first = { type: "reasoning.text", text: "first", [field]: field === "index" ? 0 : "first" };
+    const second = { type: "reasoning.text", text: "second", [field]: field === "index" ? 1 : "second" };
+    details.add([first], true);
+    details.add([second], true);
+    expect(details.blocks).toEqual([first, second]);
+  });
+
+  it("starts a new block after a signature, even when the service repeats the index", () => {
+    const details = new ChatReasoningDetails();
+    const signed = { ...delta("first")[0], signature: "made-up-signature" };
+    details.add([signed], true);
+    details.add(delta("second"), true);
+    expect(details.blocks).toEqual([signed, ...delta("second")]);
+  });
+
+  it("keeps what names a block when a later fragment leaves it out", () => {
+    const details = new ChatReasoningDetails();
+    details.add([{ type: "reasoning.text", id: "trace", format: "fixture", index: 0, text: null }], true);
+    details.add([{ type: "reasoning.text", id: null, format: null, text: "reasoning" }], true);
+    details.add([{ type: "reasoning.text", text: null, signature: "made-up-signature" }], true);
+    expect(details.blocks).toEqual([
+      { type: "reasoning.text", id: "trace", format: "fixture", index: 0, text: "reasoning", signature: "made-up-signature" },
+    ]);
+  });
+
+  it("joins streamed summary fragments and leaves opaque blocks as they came", () => {
+    const details = new ChatReasoningDetails();
+    const opaque = { type: "reasoning.encrypted", index: 0, data: "made-up-opaque-a" };
+    details.add([{ type: "reasoning.summary", index: 0, summary: "Read " }], true);
+    details.add([{ type: "reasoning.summary", index: 0, summary: "the note." }], true);
+    details.add([opaque], true);
+    details.add([{ ...opaque, data: "made-up-opaque-b" }], true);
+    expect(details.blocks).toEqual([
+      { type: "reasoning.summary", index: 0, summary: "Read the note." }, opaque, { ...opaque, data: "made-up-opaque-b" },
+    ]);
   });
 
   it("accepts reasoning details just under 4 MB of JSON", () => {

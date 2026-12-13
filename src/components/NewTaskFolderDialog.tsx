@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FolderOpen } from "lucide-react";
-import { useStore, type Bot } from "@/state/store";
+import type { Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -18,7 +19,7 @@ export function NewTaskFolderDialog({ bot, anchorRef, onClose, onReturnFocus }: 
   onClose: () => void;
   onReturnFocus?: () => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const solo = usePerspicaxOrg() === null;
   const [cwd, setCwd] = useState(bot.cwd ?? "");
   const [saving, setSaving] = useState(false);

@@ -224,8 +224,9 @@ describe("profileMenuItems (the reference design's account menu, 2026-10-16)", (
     const labels = items().flatMap((entry) => [entry.key, entry.label]);
     for (const gone of ["approvals", "code", "Approvals", "Code"]) expect(labels).not.toContain(gone);
     expect(SOURCE).not.toMatch(/showCode|data-menu-count="approvals"/);
-    // The avatar dot opens Today; the Inbox is the foot's bell (M-20261210-019).
-    expect(SOURCE.match(/showApprovals/g)).toHaveLength(1);
+    // The avatar dot opens the Inbox tray on Waiting; the Inbox is the foot's bell (M-20261210-019, D-20261212-052).
+    expect(SOURCE).not.toMatch(/showApprovals/);
+    expect(SOURCE.match(/openInboxTray\(/g)).toHaveLength(1);
   });
 
   // My profile (#6129, #6476): one row where Tools › was, for everyone; the

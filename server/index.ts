@@ -47,13 +47,15 @@ import "./safety/network-guard.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
-import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
+import { legacyWaitStillHeld, pendingSignInWait } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { closeReportedWork } from "./host/close-reported-work.ts";
+import { endComputerWait } from "./host/computer-park.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { foreignToolSpelling, sagaxInternalSelfAnswers, sagaxInternalTool } from "./sagax-internal-tools.ts";
 import { createAgentCardGuard } from "./tools/agent-tool-card-guard.ts";
@@ -533,7 +535,7 @@ import {
 } from "./contracts.ts";
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
-import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
+import { createCacheKeepWarm, createKeepWarmTurns, keepWarmBusy, type KeepWarmStatus } from "./cache-keepwarm.ts";
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
@@ -649,6 +651,7 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { allowedFallbackSelection, engineAllowed } from "../shared/org-allowed-engines.ts";
 import { offeredEngines } from "../shared/offered-engines.ts";
 import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitches } from "../shared/offered-models.ts";
+import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
 import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
@@ -810,6 +813,7 @@ import { createReadAndDraft } from "./read-and-draft.ts";
 import { createSavedSteps, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-card.ts";
+import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
 import { openRunItems, routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch, type RoutineOpenRow, type RoutineRunItems } from "./routines/routine-needs-person.ts";
@@ -897,7 +901,7 @@ import { installLibrarySkill, installLibrarySkills, removeLibrarySkillFrom, repl
 import { InstallationPlugins } from "./plugins/installation-plugins.ts";
 import { PersonalSkills, createPersonalSkillRoutes, libraryInputFromFetched } from "./skills/personal-skills.ts";
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
-import { runSkillsLibraryBootSweep } from "./skills/skills-library-migration.ts";
+import { runSkillsLibraryBootSweep, startSkillsLibraryMigration } from "./skills/skills-library-migration.ts";
 import { installedPlaybookInstructions } from "./installed-playbooks.ts";
 import { createLibraryPackageExport,
   createTeamPackageExport,
@@ -1545,7 +1549,7 @@ import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
 import { createBotVersionRoutes } from "./routes/bot-versions.ts";
 import { createDesktopViewer, desktopViewerUrl, SANDBOX_VIEWER_TARGET } from "./routes/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
+import { localDesktopTarget, localVmViewerStatus, perBotLocalVmScreenAllows, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
 import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.ts";
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
@@ -1650,6 +1654,7 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
+import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
 import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
@@ -6750,8 +6755,7 @@ bindLeafHost({
   get limitFailover() { return limitFailover; },
   get emptyResponseRetry() { return emptyResponseRetry; },
   get resendUserMessage() { return resendUserMessage; },
-  get keepWarmTargets() { return keepWarmTargets; },
-  get keepWarmContext() { return keepWarmContext; },
+  get keepWarmTurns() { return keepWarmTurns; },
   get cacheKeepWarm() { return cacheKeepWarm; },
   get limitPlanDriver() { return limitPlanDriver; },
   get LIMIT_DRIVER() { return LIMIT_DRIVER; },
@@ -9123,7 +9127,7 @@ const masteryFrameLookups: Parameters<typeof masteryFrameFacts>[1] = {
     return store.taskByThread(bot.id, threadId)?.autoModel?.tier === "fast";
   },
   routine: (routineId, run) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     const botId = typeof run.botId === "string" ? run.botId : routine?.botId;
     const bot = botId ? store.bot(botId) : undefined;
     const runAs = typeof run.runAs === "string" ? run.runAs : routine?.runAs;
@@ -9927,7 +9931,7 @@ onMessageChange(() => attachmentThreads.clear());
 /** Slice 4: a routine on a bot the caller does not own needs run on it. */
 const NEEDS_RUN = { error: "you need the right to run this bot's routines", code: "needs_run" } as const;
 function routineBotId(routineId: string): string | undefined {
-  return routines?.listRoutines().find((routine) => routine.id === routineId)?.botId ?? undefined;
+  return listedRoutine(routines, routineId)?.botId ?? undefined;
 }
 function routineNeedsRun(auth: RequestAuth, botId: unknown): boolean {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session" || typeof botId !== "string") return false;
@@ -10158,13 +10162,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -12743,8 +12741,7 @@ const installationCapabilityStore = new InstallationCapabilityStore(DATA_DIR, va
 migrateCapabilitiesConfigStores();
 // Skills library boot sweep (features.skillsLibrary): migrate the per-bot
 // copies that predate the library into it and apply assignments, once per
-// installation. Flag-off boots never enter this block, keeping per-bot
-// behavior byte-identical.
+// installation. Restore archived originals on a flag-off boot or a live switch.
 // It runs after the capabilities migration: since lot 5 the library index
 // lives in the sealed installation store, reachable only through the bridge
 // that migration sets. Swept before it, a moved copy got its entry in the
@@ -12756,26 +12753,7 @@ migrateCapabilitiesConfigStores();
 // sealed installation store, which a restore keeps in place. While that
 // store cannot be read (vault not ready), the sweep waits for a later boot
 // and the per-bot copies stay readable where they are.
-const SKILLS_LIBRARY_BOT_SWEEP = "skills-library-bot-sweep";
-if (skillsLibraryEnabled(cfg) && installationCapabilityBridge()) {
-  try {
-    if (!installationCapabilityStore.hasMigrated(SKILLS_LIBRARY_BOT_SWEEP)) {
-      const sweep = runSkillsLibraryBootSweep({
-        bots: store.bots,
-        patch: (botId, assignedSkills) => {
-          store.patchBot(botId, { assignedSkills });
-        }
-      });
-      const applied = sweep.outcomes.filter((outcome) => outcome.outcome !== "skipped").length;
-      if (sweep.outcomes.length) {
-        console.log(`[skills-library] boot sweep: ${applied} skill(s) migrated or deduplicated, ${sweep.outcomes.length - applied} skipped`);
-      }
-      installationCapabilityStore.markMigrated(SKILLS_LIBRARY_BOT_SWEEP);
-    }
-  } catch (error) {
-    console.error(`[skills-library] boot sweep failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+startSkillsLibraryMigration(cfg, store, installationCapabilityStore);
 // The installation's one marketplace list (server/plugins/plugin-marketplaces.ts):
 // Capabilities installs a plugin from it for everyone (MCP servers and
 // skills) or for one bot (the whole plugin, server/bots/bot-plugins.ts). Added
@@ -14300,7 +14278,7 @@ const coordinator: Coordinator = createCoordinator({
       // non-terminal. Node changes are that release signal.
       if (directThreadIds.size > 0) drainQueuedSends();
     },
-    report: (child, parent) => {
+    report: closeReportedWork(store, threadId => coordinator.activeDirect(threadId), (child, parent) => {
       peerReviews.delete(child.id);
       // A one-way send's result, failure and questions stay in its own thread,
       // but a request for the sender goes back to it. A failure says so there.
@@ -14323,12 +14301,10 @@ const coordinator: Coordinator = createCoordinator({
         return;
       }
       // A root a restart ended has no requester to tell but the person: its
-      // own conversation says why it stopped. One the person stopped
-      // themselves (Stop cancels every park, decision 4) needs no line:
-      // they pressed it, and the transcript already shows the stop.
+      // conversation says why, unless the person stopped it themselves.
       if (!parent) {
         coordinationAccountRetries.delete(child.id);
-        parkedSeats.delete(child.id);
+        endComputerWait(store, parkedSeats, child);
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);
@@ -14440,19 +14416,8 @@ const coordinator: Coordinator = createCoordinator({
         const source = store.bot(parent.botId);
         if (source) markTaskContextExternallyUpdated(source, parent.threadId, markUnread);
       }
-      // A direct work thread closes once its hand-off is answered, whatever
-      // the answer (unified chat, 2026-11-05): the outcome, a failure
-      // included, is on the card in the conversation that asked, which still
-      // opens the thread. Never deleted, reopened if addressed, archived once
-      // idle (background-sweep.ts). A thread whose next request is already
-      // waiting there stays open.
-      const childTask = store.taskByThread(child.botId, child.threadId);
-      if (!child.groupId && !childTask?.closedBy && !coordinator.activeDirect(child.threadId)
-        && childTask?.openedBy?.kind === "work" && childTask.openedBy.botId === parent.botId) {
-        store.setTaskClosedBy(child.botId, child.threadId,
-          { botId: parent.botId, name: store.bot(parent.botId)?.name ?? childTask.openedBy.name, at: Date.now() });
-      }
-    },
+      return true;
+    }),
     // coordinate_bots relay: the teammate's reply IS the answer, so it goes
     // to the person as it is instead of a resume turn that would only say
     // it again (perf parity round 5: one model generation off the path).
@@ -14822,7 +14787,7 @@ function newestQuestionCard(threadId: string, aboutThreadId: string): Message | 
 /** The person answered in the waiting thread: its cards say so. Only the
  * person's own line answers (start-turn-prepare-admit.ts); a parked question
  * closed without them says "expired" or "default answer used" (0.8.46). */
-const groupUsageReader = new GroupUsageReader(DATA_DIR);
+const groupUsageReader = new GroupUsageReader(DATA_DIR, () => store.groups.length > 0);
 try { groupUsageReader.refresh(); } catch { /* accounting must not block startup */ }
 /** Where the person stopped reading a conversation: its newest message now.
  * The New divider of the next unread visit goes after it. */
@@ -15177,6 +15142,8 @@ interface SseClient {
   /** Stops the heartbeat and leaves `sseClients` before ending the response;
    * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
   close: () => void;
+  /** Same leave, then destroys the response so a full write queue is freed. */
+  abort: () => void;
 }
 const sseClients = new Set<SseClient>();
 
@@ -15225,11 +15192,10 @@ const desktopViewer = createDesktopViewer({
         return connection;
       } };
     }
-    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)),
-      ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
+    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)), ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
     const target = targets.find(target => viewerTargetId(target) === id);
     return target && localDesktopTarget(target, {
-      // A viewer can repair a sick CUA driver; skip desktop health probes.
+      allows: perBotLocalVmScreenAllows(target, () => localVmMode(cfg), store.bots, callerOwnsBot),
       status: target => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
       touch: target => localVmIdleFor(target).touch()
     });
@@ -16084,7 +16050,7 @@ function threadStillExists(threadId: string): boolean {
 function routineToggleForApprovalViewer<T>(message: T, viewer: ApprovalViewer): T | null {
   return routineToggleForViewer(message, (routine) => {
     if (!viewer.userId) return false;
-    const live = routines?.listRoutines().find((candidate) => candidate.id === routine.id);
+    const live = listedRoutine(routines, routine.id);
     return routineSeenBy(live ?? routine, viewer.userId);
   });
 }
@@ -16647,7 +16613,7 @@ const limitFailover = createLimitFailoverHost({
     if (!routine?.enabled || !routines) return false;
     // Clear a waiting / queued run parked on reconnect or usage wait so the
     // backup run is not stuck behind it.
-    const prior = fromRunId ? routines.listRuns().find((run) => run.id === fromRunId) : undefined;
+    const prior = fromRunId ? listedRun(routines, fromRunId) : undefined;
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines.cancelRun(prior.id, "Continued on a backup engine after a usage limit").catch(reportBackgroundError);
     }
@@ -16657,7 +16623,7 @@ const limitFailover = createLimitFailoverHost({
     return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior)));
   },
   clearRoutineRun: (runId) => {
-    const prior = routines?.listRuns().find((run) => run.id === runId);
+    const prior = listedRun(routines, runId);
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines!.cancelRun(prior.id, "Waiting for the engine's usage limit to reset").catch(reportBackgroundError);
     }
@@ -16681,8 +16647,6 @@ const emptyResponseRetry = createEmptyResponseRetry();
 // MIT, Karan Bansal): an idle Claude thread with a big context gets one
 // forked, tool-less cache read per idle stretch while its window is open,
 // instead of a full re-write on the next message. Off unless switched on.
-const keepWarmTargets = new Map<string, KeepWarmTarget>();
-const keepWarmContext = new Map<string, number>();
 /** The bot a thread's turn runs for: its own 1:1 thread, or a room's speaker. */
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
@@ -16711,7 +16675,7 @@ const cacheKeepWarm = createCacheKeepWarm({
     if (registry.lastSnapshot(instanceId)?.billing !== "subscription") return "keep-warm runs only on a Claude subscription sign-in";
     return null;
   },
-  busy: ({ threadId, botId }) => threadBusy(botId, threadId) || botHasActiveTurn(botId) || Boolean(store.groupByThread(threadId)?.busyBotId),
+  busy: (target) => keepWarmBusy(target, { thread: threadBusy, room: (threadId) => Boolean(store.groupByThread(threadId)?.busyBotId) }),
   overBudget: () => spendState(cfg, DATA_DIR)?.exceeded === true,
   ping: async ({ threadId, instanceId }, signal) => {
     const warm = registry.get(instanceId)?.adapter.cacheKeepWarm;
@@ -16743,6 +16707,11 @@ const cacheKeepWarm = createCacheKeepWarm({
   }
 });
 cacheKeepWarmStatus = (threadId) => cacheKeepWarm.status(threadId);
+const keepWarmTurns = createKeepWarmTurns({
+  keepWarm: cacheKeepWarm,
+  botFor: keepWarmBotFor,
+  automated: (threadId) => Boolean(directRequestOwners.get(threadId)?.automation) || activeRoutineRunForThread(threadId) !== null,
+});
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   try { agentSpans.onEvent(event); } catch (error) { reportBackgroundError(error); }
@@ -16759,20 +16728,11 @@ bus.subscribe((event: RuntimeEvent) => {
       const instanceId = event.providerInstanceId ?? dispatch?.engine.instanceId;
       if (dispatch && instanceId) accountMeter.noteHeader(dispatch.payer, instanceId, event.info);
     } else if (event.type === "thread.token-usage.updated") {
-      if (event.contextTokens !== undefined) keepWarmContext.set(event.threadId, event.contextTokens);
+      if (event.contextTokens !== undefined) keepWarmTurns.contextMeasured(event.threadId, event.contextTokens);
     } else if (event.type === "turn.started") {
-      keepWarmContext.delete(event.threadId);
-      const bot = keepWarmBotFor(event.threadId);
-      if (bot && event.providerInstanceId) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId });
-      cacheKeepWarm.noteTurnStarted(event.threadId);
+      keepWarmTurns.turnStarted(event.threadId, event.providerInstanceId);
     } else if (event.type === "turn.completed") {
-      const target = keepWarmTargets.get(event.threadId);
-      const contextTokens = keepWarmContext.get(event.threadId);
-      keepWarmTargets.delete(event.threadId);
-      keepWarmContext.delete(event.threadId);
-      // A routine run's thread is one-off: nobody comes back to it warm.
-      if (!target || routines?.runForThread(event.threadId)) return;
-      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens });
+      keepWarmTurns.turnCompleted(event.threadId, { ok: event.ok, stopReason: event.stopReason });
     }
   } catch (error) {
     console.warn(`cache keep-warm: ${(error as Error).message}`);
@@ -16868,7 +16828,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
+  ...limitHoldOptions(DATA_DIR, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */
@@ -17409,7 +17369,7 @@ function serverCardAnswer(auth: RequestAuth, key: string, answer: string, where:
   }
   const done = answerRoutineFix<Routine>(key, answer, {
     opens: where.opens === true,
-    routine: (id) => routines!.listRoutines().find((candidate) => candidate.id === id),
+    routine: (id) => listedRoutine(routines, id),
     words: (routine) => serverApprovalWords(languageOfPerson(effectiveRunAs(routine))),
     stillWrong: (routine) => Boolean(investigationNeed(investigationRuns(routine)) || lastingProblem(routineFixNeed(routine))),
     runNow: (routine) => {
@@ -17678,7 +17638,7 @@ function pendingExpireDaysForThread(threadId: string): number {
  * not only when the engine's request.resolved happens to say so (a safety
  * hold, a bot's ask, the console never did). Still running: working. */
 function settleWaitingActivity(threadId: string): void {
-  if (openPersonCard(threadId)) return;
+  if (openPersonCard(threadId) || pendingSignInWait(store.activePath(threadId))) return;
   const next = runningTurnEngines.has(threadId) ? "working" : "idle";
   const bot = store.botByThread(threadId);
   if (bot && store.taskByThread(bot.id, threadId)?.activity === "waiting-on-you") store.setTaskActivity(bot.id, threadId, next);
@@ -20603,8 +20563,8 @@ async function startTurn(
     computerMovesSoFar?: number;
     /** Earlier text message this user turn is replying to. */
     replyTo?: Message;
-    /** Words said on a voice call (Message.voiceCall). */
     voiceCall?: Message["voiceCall"];
+    callBrainFallback?: boolean;
     /** Stable identity supplied by the composer so a network retry cannot
      * dispatch the same user action twice. */
     sendId?: string;
@@ -20913,7 +20873,7 @@ const botEventDestinationCheck = async (url: URL): Promise<void> => {
   if (IDENTITY.kind === "perspicax") await checkMediaDestination(url);
 };
 const subscriptionRoutine = (id: string) => {
-  const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+  const routine = listedRoutine(routines, id);
   return routine ? { id: routine.id, botId: routine.botId, name: routine.name, prompt: routine.prompt, runOn: routine.runOn } : undefined;
 };
 const botEventSubscriptions = new BotEventSubscriptions({
@@ -21215,7 +21175,7 @@ routines = new RoutineManager({
     pendingDelegationWakes.has(threadId),
   handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
     [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || pendingDelegationWakes.has(threadId),
-  botState: unattendedDispatchState,
+  botState: unattendedDispatchState, botPresent: (botId) => Boolean(store.bot(botId)),
   // A bot run's failed turn, read by the usage-limit failover before the run
   // fails (server/limit-failover-host.ts routineLimit): which engine really
   // refused, and who takes the run over now.
@@ -21562,10 +21522,15 @@ routines = new RoutineManager({
     const blocked = run.status === "blocked";
     const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
     // #4250: told once per run and status, a restart included
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {}) },
-    });
+    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
+    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, effectiveRunAs(run)) : undefined;
+    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
+      tellPerson(person, {
+        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
+        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
+      });
+    }
     // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
     // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
     if (runFailureWakesBot(run)) offerProactive({
@@ -23910,7 +23875,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = ["upload", "preview", "restore"].some((step) => path === `/api/workspace-backup/${step}`);
+    const restoring = /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
@@ -25471,7 +25436,7 @@ const inboundMail = createBotInboundMailRoute({
       ...(routine.mailAlias ? { mailAlias: routine.mailAlias } : {})
     })),
   wakeRoutine: (routineId, event, dedupeKey) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     if (!routine || !routine.enabled || routine.suspended) return null;
     const now = Date.now();
     // Synthetic webhook id: missing from the trigger list, so S2 confinement
@@ -25733,7 +25698,7 @@ productFixCards.resume();
 /** Whose a `perspicax` trigger is: the person its routine runs as, else its
  * bot's owner. */
 function productTriggerPerson(hook: { botId: string; routineId?: string }): string | undefined {
-  const routine = hook.routineId ? routines?.listRoutines().find((candidate) => candidate.id === hook.routineId) : undefined;
+  const routine = hook.routineId ? listedRoutine(routines, hook.routineId) : undefined;
   const runAs = routine?.runAs?.principalId?.trim().toLowerCase();
   if (runAs) return runAs;
   const bot = store.bot(hook.botId);
@@ -29917,7 +29882,7 @@ ROUTES.push(createRoutineWatchCheckRoutes({
   hiddenTarget: (auth, path, botId) => hiddenRoutineTarget({ botId }, visibleTo(viewerFor(auth, path))),
   needsRun: (auth, botId) => routineNeedsRun(auth, botId),
   needsRunBody: NEEDS_RUN,
-  routine: (routineId, botId) => routines!.listRoutines().find((routine) => routine.id === routineId && routine.botId === botId),
+  routine: (routineId, botId) => listedRoutineWhere(routines, (routine) => routine.id === routineId && routine.botId === botId),
   effectiveRunAs: (routine) => effectiveRunAs(routine),
   actorPrincipalId: (auth) => routineActor(auth)?.actorPrincipalId
 }));
@@ -30684,7 +30649,7 @@ ROUTES.push(createRoutineAwayRoutes<Routine>({
   },
   verdict: (auth) => routineAwayVerdict(auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined),
   routineFor: (auth, id) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+    const routine = listedRoutine(routines, id);
     if (!routine) return undefined;
     if (auth.kind !== "session" || auth.scopes.includes("admin")) return routine;
     const viewer = auth.session.principalId?.trim().toLowerCase();
@@ -30846,6 +30811,29 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
+ROUTES.push(createModelToolTests({
+  owner: auth => personSettingsPrincipal(IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : actorPrincipalId(auth)),
+  settings: personSettings, organization: IDENTITY.kind === "perspicax",
+  catalog: harnessCatalogFor, engine: id => registry.get(id), disabled: orgDisabledModels,
+  defaults: personHarnessDefaults,
+  account: (owner, threadId, driverKind, model, current, pool) => {
+    const payer = IDENTITY.kind === "perspicax" ? owner : "server";
+    return accountSwitch.choose({ payer, threadId, driverKind, model, current, pool, fresh: true })?.instanceId;
+  },
+  access: async (owner, thread, engine, model) => {
+    withholdHostToolsFor(engine);
+    const bot = { id: thread, ownerUserId: owner, modelSelection: { instanceId: engine.instanceId, model } };
+    return IDENTITY.kind === "perspicax"
+      ? orgTurnAccess(thread, bot, engine, { origin: "person", principalId: owner }, model)
+      : (await botOneShotAccess(bot, engine)).access;
+  },
+  run: (owner, model, driver, work) => withDesktopModelPerson(owner, () => {
+    if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(owner, model, driver);
+    return work();
+  }),
+  cleanup: thread => turnAccessByThread.delete(thread),
+}));
+
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),
@@ -31726,8 +31714,8 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       voiceWarmup.begin(target.threadId, callId, (signal) => new Promise<void>((resolve) => {
         void startTurn(bot.id, "", {
-          threadId: target.threadId,
-          warmOnly: true,
+          threadId: target.threadId, warmOnly: true,
+          callBrainFallback: !realtimeBotHangups.has(callId),
           warmSignal: signal,
           speaker: speakerFor(auth),
           voiceCall: { callId, ...(language && language !== "auto" ? { language } : {}) },
@@ -33584,6 +33572,7 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
+  roomReadable: (threadId, person) => roomReadable(getLeafHost(), threadId, person),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;
@@ -35036,7 +35025,7 @@ const agentApi = createAgentApi({
     if (caller.kind !== "person") {
       return agentRefuse(403, "forbidden_caller", "update_routine is for a person's AI client. A bot uses propose_routine_action.");
     }
-    const current = patch.requiresComputer !== undefined ? routines?.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
+    const current = patch.requiresComputer !== undefined ? listedRoutine(routines, routineId) : undefined;
     const body = agentRoutineBody(patch, current?.requires);
     const patched = await performAsMember(memberForAgentCaller(caller), {
       method: "PATCH",
@@ -38035,6 +38024,7 @@ const startTurnRunner = createStartTurn({
   latestCompaction,
   lightenColdPrompt,
   limitBackupRefusedInThread,
+  limitScopeFor,
   limitFailover,
   limitTakeovers,
   limitResumeText,
@@ -39058,5 +39048,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

@@ -3,6 +3,7 @@
 // lines of summary in the interface font, then the complete text behind a
 // disclosure. #2946: no giant raw block in the chat, nothing removed,
 // everything one click away (a learned skill's SKILL.md, source and sha).
+import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { useState } from "react";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
@@ -53,7 +54,7 @@ export function ProposalBody({
           {warnings.map((warning) => (
             <li key={warning} className="flex items-start gap-1.5">
               <AlertTriangle size={12} aria-hidden="true" className="mt-0.5 shrink-0" />
-              <span className="min-w-0 break-words">{warning}</span>
+              <span className="min-w-0 break-words">{skillScanWarningText(warning)}</span>
             </li>
           ))}
         </ul>

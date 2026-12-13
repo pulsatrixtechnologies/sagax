@@ -22,7 +22,7 @@ import { groupPictureUse } from "../groups/group-picture.ts";
 export type Host = Record<string, any>;
 
 export function createAttachmentSeenBy(getHost: () => Host): any {
-function attachmentSeenBy(name: string, viewerId: string) {
+function attachmentSeenBy(name: string, viewerId: string, includeThreads = true) {
   const host = getHost();
 
   const url = `/api/attachments/${name}`;
@@ -45,6 +45,7 @@ function attachmentSeenBy(name: string, viewerId: string) {
   for (const routine of host.routines?.listRoutines() ?? []) {
     if (routine.attachments?.some((file) => typeof file?.path === "string" && basename(file.path) === name) && host.routineSeenBy(routine, viewerId)) return true;
   }
+  if (!includeThreads) return false;
   for (const threadId of host.threadsUsingAttachment(name)) {
     const group = host.store.groupByThread(threadId);
     if (group) {

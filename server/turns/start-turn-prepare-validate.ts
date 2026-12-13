@@ -224,11 +224,11 @@ export function createPrepareValidateStartTurn(
   state.autoContinuing = false;
   /** The thread's own selection (Auto and its base) before the pick replaced it. */
   state.autoBaseSelection = state.bot.modelSelection;
-  // #6841: after resolving the payer and viewer overrides, use the same
-  // fast picker as a wake. A refused pick must not displace a retry.
-  // Warm the same tier so the first line can use the process without
-  // waiting for a model change. Composer warms keep their normal pick.
-  const callPick = (state.opts?.callBrainFallback || (state.opts?.warmOnly && state.opts.voiceCall)) && !state.opts.accountRetry && !state.opts.autoSkip?.length
+  // Realtime sends have no utterance ID and use the conversation engine.
+  // Only pinned calls with a brain fallback can predict their fast tier
+  // at warm-up. Auto warms the conversation until the first spoken line.
+  const callPick = state.opts?.callBrainFallback && (!state.opts.warmOnly || !state.autoBaseSelection.auto)
+    && !state.opts.accountRetry && !state.opts.autoSkip?.length
     ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
     : null;
   if (callPick) {

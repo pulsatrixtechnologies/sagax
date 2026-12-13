@@ -825,8 +825,10 @@ available, the bot uses an offered fast model when possible
   the payer and uses `voicePickForTurn` (D-20261208-044, #6841). A pinned
   bot takes an offered fast model on its own engine. Auto can use its
   eligible engines. Without a fast pick the usual model selection applies.
-  Call warm-up uses the same picker so the first spoken line can reuse
-  the process without switching models. At the thread limit the direct
+  A pinned bot warms that fast tier for calls with utterance IDs.
+  Auto warms the conversation and can switch models on the first line.
+  The realtime bridge sends no utterance ID, so it warms the conversation
+  engine that answers those turns. At the thread limit the direct
   route queues the line. The organization Full access gate applies with
   or without a local endpoint.
   Admission writes the spoken line once and returns its receipt. A refused

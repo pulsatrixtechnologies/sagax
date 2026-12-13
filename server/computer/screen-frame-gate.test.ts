@@ -5,7 +5,10 @@ import { createHash } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
-import { screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
+import { createPokeScreenPoller } from "../index-leaves/pokeScreenPoller.ts";
+import { createFinalScreenFrame } from "../index-leaves/finalScreenFrame.ts";
+import { askedForView } from "../../shared/requested-views.ts";
+import { screenPictureTool, screenFrameHash, screenSurfaceForTool, screenTouchingTool, settledFrameIsNews } from "./screen-frame-gate.ts";
 
 describe("screenTouchingTool", () => {
   it("strips the Claude driver's mcp__<server>__ prefix", () => {
@@ -168,5 +171,43 @@ describe("screenSurfaceForTool", () => {
     // The case that made this necessary: a bot holding both surfaces, whose
     // turn was entirely web work, settled with a picture of its Local VM.
     expect(screenSurfaceForTool("agent_browser_open")).not.toBe(screenSurfaceForTool("launch_app"));
+  });
+});
+
+describe("screenPictureTool", () => {
+  it("refreshes a page lookup without settling a frame when a search mentions screenshots", async () => {
+    let captures = 0;
+    const entry = { touched: false, capture: async () => { captures++; }, last: { png: "YWJj" } };
+    const host = () => ({
+      screenPollers: new Map([["sample", entry]]),
+      turnResourceOwners: new Map([["sample", { generation: 1 }]]),
+      store: { taskByThread: () => true }, screenFrameHash, settledScreenHashes: new Map(), shownScreenHash: () => undefined,
+    });
+    const name = "browser__agent_browser_open";
+    expect(askedForView("Find the guide about screenshots", "screen")).toBe(true);
+    createPokeScreenPoller(host)("sample", screenTouchingTool(name), screenSurfaceForTool(name), screenPictureTool(name));
+    expect(captures).toBe(1);
+    expect(await createFinalScreenFrame(host)("bot", "sample")).toBeNull();
+    expect(captures).toBe(1);
+  });
+
+  it("leaves out built-in browser calls that only open or move around a page", () => {
+    for (const name of ["mcp__browser__agent_browser_open", "browser__agent_browser_open", "agent_browser_navigate",
+      "mcp__browser__agent_browser_scroll", "agent_browser_tabs", "mcp__browser__browser_navigate", "browser_back", "browser_forward", "browser_agent_browser_open"]) {
+      expect(screenPictureTool(name)).toBe(false);
+    }
+  });
+
+  it("keeps acting on a page, an asked-for screenshot and every computer tool", () => {
+    for (const name of ["mcp__browser__agent_browser_click", "agent_browser_fill", "agent_browser_type", "agent_browser_press",
+      "browser__agent_browser_screenshot", "mcp__browser__browser_screenshot",
+      "mcp__computer__click", "mcp__computer__scroll", "mcp__computer__open_url", "computer__screenshot", "mcp__computer__browser_click"]) {
+      expect(screenPictureTool(name)).toBe(true);
+    }
+  });
+
+  it("stays out for tools that never touch a screen", () => {
+    expect(screenPictureTool("agent_browser_snapshot")).toBe(false);
+    expect(screenPictureTool("mcp__computer__exec")).toBe(false);
   });
 });

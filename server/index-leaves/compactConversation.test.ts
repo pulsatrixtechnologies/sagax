@@ -54,3 +54,36 @@ describe("compactConversation (#3679)", () => {
     expect(reads()).toBe(0);
   });
 });
+
+// A first reading near the old size means the automatic summary saved little.
+// Later growth from a small floor and explicit requests still need a fold.
+it.each([
+  ["harness", 90000, false, false],
+  ["harness", 32000, false, true],
+  ["person", 90000, false, true],
+  ["harness", 90000, true, true],
+] as const)("checks refill after %s at floor %i (manual %s)", async (by, contextFloor, manual, folds) => {
+  const messages = Array.from({ length: 16 }, (_, i) => ({ id: String(i), role: i % 2 ? "bot" : "user", text: "sample" }));
+  const { host } = hostFor(messages);
+  const record = { id: "fold", by, tokensBefore: 100000, summary: "Earlier", firstKeptId: "2", foldedThroughId: "1" };
+  let writes = 0;
+  const store = {
+    ...host.store,
+    taskByThread: () => ({
+      appliedCompactionId: record.id, contextFloor, lastContextModel: "demo:model",
+      usage: { context: { tokens: 95000, window: 100000 } },
+    }),
+    patchTask: () => writes++,
+    appendMessage: () => writes++,
+  };
+  const compact = createCompactConversation(() => ({
+    ...host, store, latestCompaction: () => record, compactionControllers: new Map(),
+    sideJobs: { text: () => undefined }, directTurnClaimIsCurrent: () => true, CONTEXT_SUMMARIES_KEPT: 3,
+  }));
+  const read = await compact({
+    bot: { id: "fern", compactAt: 0.6 }, threadId: "leaf", generation: "spring", model: "model",
+    instance: { instanceId: "demo", driverKind: "codex" }, excludedIds: new Set<string>(), manual,
+  });
+  expect(writes).toBe(folds ? 1 : 0);
+  if (!folds) expect(read.messages).toBe(messages);
+});

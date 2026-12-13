@@ -23,9 +23,11 @@ import { useOfferedInstances } from "@/lib/offered-instances";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { canEditConfig } from "@/lib/viewer";
 import type { HarnessPlace } from "../../../shared/harness-matrix";
-import { providerOfInstance } from "../../../shared/model-provider";
+import { isComputerModel, providerOfInstance } from "../../../shared/model-provider";
 import { modelKeys, modelOffer, modelOfferAcross, switchedModelKeys, type ModelSwitches } from "../../../shared/offered-models";
 import { providerCatalog, type CatalogEngine, type CatalogProviderKind } from "../../../shared/provider-catalog";
+import { toolTestKey } from "../../../shared/model-tool-test";
+import { ModelToolTest, type useToolTests } from "./ModelToolTest";
 import { engineReady } from "../EngineLibrary";
 import { ShowMoreFold } from "../ShowMoreFold";
 import { InstanceProviderMark } from "../ProviderIcons";
@@ -73,15 +75,16 @@ export interface ActiveProvider {
  * computer. Every instance still goes into the catalog, so a provider's
  * place matches the Providers list.
  */
-export function activeModelProviders(instances: readonly InstanceInfo[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady): ActiveProvider[] {
+export function activeModelProviders(instances: readonly InstanceInfo[], place: HarnessPlace, ready: (instance: InstanceInfo) => boolean = engineReady, includeComputer = false): ActiveProvider[] {
   const catalog = providerCatalog({
     place,
     instances: instances.map((instance) => ({
       ...instance,
-      models: { ...instance.models, options: ready(instance) ? (instance.models?.options ?? []).filter((option) => !option.local && !option.id.includes("::")) : [] },
+      models: { ...instance.models, options: (instance.models?.options ?? []).filter(option =>
+        isComputerModel(option) ? includeComputer && instance.snapshot.state === "available" : ready(instance) && !option.id.includes("::")) },
     })),
   });
-  return catalog.providers.filter((provider) => provider.kind !== "computer" && provider.models.length > 0).map((provider) => ({
+  return catalog.providers.filter((provider) => (includeComputer || provider.kind !== "computer") && provider.models.length > 0).map((provider) => ({
     id: provider.id,
     label: provider.label,
     kind: provider.kind,
@@ -99,7 +102,7 @@ export const MODELS_SHOWN = 3;
  * (#4376: "confusing to go between two different pages"), the same rows on
  * the same state (useModelSwitches). `inPage`: the fold's line is the count
  * itself, under the page's Models heading. */
-export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, inPage = false }: {
+export function ProviderModels({ provider, instance, switches, mayEdit, onToggle, busy, toolTests, assigned, inPage = false }: {
   provider: ActiveProvider;
   /** The provider's own engine, for its mark. */
   instance?: InstanceInfo;
@@ -107,6 +110,8 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
   mayEdit: boolean;
   onToggle: (keys: readonly string[], on: boolean) => void;
   busy: boolean;
+  toolTests?: ReturnType<typeof useToolTests>;
+  assigned?: (model: ActiveModel) => string[];
   inPage?: boolean;
 }) {
   const { models } = provider;
@@ -133,18 +138,28 @@ export function ProviderModels({ provider, instance, switches, mayEdit, onToggle
         )}
         <ShowMoreFold items={shown} shown={searching ? shown.length : MODELS_SHOWN} toggleAttr="data-model-switches-fold" render={(model) => {
           const offer = modelOfferAcross(switches, model.engines);
+          const control = (
+            <Switch
+              checked={offer === "on"}
+              disabled={!mayEdit || busy || offer === "adminOff"}
+              aria-label={t("modelSwitches.switch", { name: model.label })}
+              onClick={() => onToggle(model.keys, offer !== "on")}
+            />
+          );
+          if (toolTests && offer !== "adminOff" && model.engines.length) {
+            const result = toolTests.tests[toolTestKey(provider.id, model.id)];
+            return <div key={model.id} data-model-switch={model.id} data-model-offer={offer}>
+              <ModelToolTest label={model.label} result={result} names={result ? assigned?.(model) ?? [] : []}
+                start={() => void toolTests.start(provider.id, model.id, model.engines.map(engine => engine.instanceId))}>{control}</ModelToolTest>
+            </div>;
+          }
           return (
             <div key={model.id} data-model-switch={model.id} data-model-offer={offer} className="flex min-h-[36px] items-center justify-between gap-3">
               <span className="min-w-0">
                 <span className={cn("block truncate text-[13px]", offer === "adminOff" ? "text-ink-secondary" : "text-ink")}>{model.label}</span>
                 {offer === "adminOff" && <span className="block text-[12px] leading-4 text-ink-secondary">{t("modelSwitches.adminOff")}</span>}
               </span>
-              <Switch
-                checked={offer === "on"}
-                disabled={!mayEdit || busy || offer === "adminOff"}
-                aria-label={t("modelSwitches.switch", { name: model.label })}
-                onClick={() => onToggle(model.keys, offer !== "on")}
-              />
+              {control}
             </div>
           );
         }} />

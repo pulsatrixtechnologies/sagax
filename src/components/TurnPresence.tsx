@@ -5,6 +5,7 @@
 // D-20261204-015: the line holds the conversation's small Stop, shown while
 // the pointer is over the line or it has the keyboard focus, always on a touch
 // screen; the chat bar has no Stop of its own.
+import { useSharedClock } from "@/lib/shared-clock";
 import { useEffect, useRef, useState } from "react";
 import type { WireTurnTiming } from "../../shared/wire";
 import { Square } from "lucide-react";
@@ -28,12 +29,7 @@ const STREAM_BUBBLE = Symbol("bubble");
 
 /** 2026-10-29: "last output 2 min ago" once a named step runs a while. */
 function QuietAge({ since }: { since: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(timer);
-  }, [since]);
+  const now = useSharedClock(15_000);
   const label = quietAgeLabel(since, now);
   if (!label) return null;
   return <span data-testid="turn-quiet-age" className="text-[11.5px] text-ink-tertiary">· {label}</span>;
@@ -142,9 +138,12 @@ export function TurnPresence({
     return () => clearTimeout(timer);
   }, [present, answering, mounted]);
 
-  if (!mounted) return null;
+  // Drawn in the commit that makes it visible, not a frame later: the rows above it take their places once. Until
+  // the effect above has run, a line becoming visible enters as a fresh one would, whatever it last left.
+  if (!mounted && !present) return null;
+  const phaseNow = !mounted ? (answering ? "answer" : "think") : presencePhase;
   // a line on its way out stops nothing
-  const stop = presencePhase === "think" ? onStop : undefined;
+  const stop = phaseNow === "think" ? onStop : undefined;
   // the words are on screen (LiveReply): the line steps aside, and its Stop
   // stays where the line was for the rest of the turn, revealed the same way
   // over that whole band (D-20261204-015; the bar's circle used to stay the
@@ -158,7 +157,7 @@ export function TurnPresence({
       </div>
     ) : null;
   }
-  const showWorking = presencePhase !== "answer";
+  const showWorking = phaseNow !== "answer";
   const startup = mode === "thinking" && phase === THINKING_PHASE && timing?.wakeAt !== undefined
     ? timing.launchingAt !== undefined ? { key: "chat.activity.startEngine" as const, at: timing.launchingAt }
       : timing.toolsAt !== undefined ? { key: "chat.activity.connectTools" as const, at: timing.toolsAt }
@@ -173,8 +172,8 @@ export function TurnPresence({
           className={cn(
             "flex items-center gap-2",
             stop && "group/turn pointer-events-auto",
-            presencePhase === "think" && "turn-mascot-in",
-            presencePhase === "out" && "turn-mascot-out",
+            phaseNow === "think" && "turn-mascot-in",
+            phaseNow === "out" && "turn-mascot-out",
           )}
         >
           <BotActivityIndicator
@@ -184,12 +183,12 @@ export function TurnPresence({
             phase={startup?.key ?? phase ?? (list ? `label:${list[0]}` : THINKING_PHASE)}
             seed={seed}
             ultracode={ultracode}
-            active={presencePhase === "think"}
+            active={phaseNow === "think"}
           />
-          {presencePhase === "think" && clock != null && (
+          {phaseNow === "think" && clock != null && (
             <WorkingTimer since={clock} className="shrink-0 whitespace-nowrap text-[11.5px] text-ink-tertiary" />
           )}
-          {presencePhase === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
+          {phaseNow === "think" && mode === "thinking" && quietSince != null && <QuietAge since={quietSince} />}
           {stop && <TurnStopButton onStop={stop} />}
         </div>
       )}

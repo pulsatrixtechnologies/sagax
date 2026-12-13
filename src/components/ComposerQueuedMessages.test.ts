@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  queueNeedsInterrupt,
   QueuedComposerMessages,
   composerCanSteerQueuedMessages,
   doubleEnterSteerWindowExpiresAt,
@@ -291,4 +292,14 @@ describe("QueuedComposerMessages", () => {
     );
     expect(markup).toBe("");
   });
+});
+
+it("interrupts for a queued photo only when direct image steering is unavailable", () => {
+  const photo = [{ text: '<attached-image name="fern.png" />' }];
+  expect(queueNeedsInterrupt([...oneItem, ...photo], true, false)).toBe(true);
+  expect(queueNeedsInterrupt(photo, true, false)).toBe(true);
+  expect(queueNeedsInterrupt(photo, true)).toBe(true);
+  expect(queueNeedsInterrupt(photo, true, true)).toBe(false);
+  expect(queueNeedsInterrupt(photo, true, false, true)).toBe(false);
+  expect(queueNeedsInterrupt(oneItem, true)).toBe(false);
 });

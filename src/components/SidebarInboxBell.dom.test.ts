@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // [M-20261210-019] The Inbox bell: the foot's round button, right before
-// Connect apps, the same button; it opens the Inbox on Waiting. Its iOS-style
+// Connect apps, the same button; it opens the Inbox on Waiting, as a tray
+// above it [D-20261212-052], and closes it again. Its iOS-style
 // badge is the Waiting tab's number (the server's waiting requests and the
 // notices), nothing at zero, "99+" above 99; its name says the count.
 import { act, createElement } from "react";
@@ -23,6 +24,7 @@ vi.mock("@/state/store", async (importOriginal) => {
 });
 
 import { publishInboxNotices, type InboxNotice } from "@/lib/inbox-notices";
+import { closeInboxTray, inboxTrayOpen } from "@/lib/inbox-tray";
 import { setLocale } from "@/lib/i18n";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { SidebarFoot, SidebarRailFoot } from "./SidebarFoot";
@@ -47,6 +49,7 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   publishInboxNotices([]);
+  closeInboxTray();
   setLocale("en");
 });
 
@@ -113,13 +116,29 @@ describe("the Inbox bell in the sidebar foot", () => {
     }
   });
 
-  it("opens the Inbox on Waiting, as the account menu's row did", async () => {
-    const waiting = vi.fn();
-    window.addEventListener("sagax:inbox-waiting", waiting);
+  it("opens the Inbox tray on Waiting, as the account menu's row opened the Inbox, and closes it again", async () => {
     await render(createElement(SidebarInboxBell));
+    expect(bell().getAttribute("aria-expanded")).toBe("false");
     await act(async () => { bell().click(); });
-    window.removeEventListener("sagax:inbox-waiting", waiting);
-    expect(waiting).toHaveBeenCalledTimes(1);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "showApprovals" });
+    expect(inboxTrayOpen()).toMatchObject({ filters: { tab: "pending", scope: "all" }, key: null });
+    expect(bell().getAttribute("aria-expanded")).toBe("true");
+    expect(bell().hasAttribute("data-open")).toBe(true);
+    // the Inbox changes no view of the app: it opens over whatever is on screen
+    expect(fixture.dispatch).not.toHaveBeenCalled();
+    await act(async () => { bell().click(); });
+    expect(inboxTrayOpen()).toBeNull();
+    expect(bell().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("opens the same tray from the keyboard and pointer [D-20261212-125]", async () => {
+    await render(createElement(SidebarInboxBell));
+    // a click from Enter or Space carries no pointer detail
+    await act(async () => { bell().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); });
+    const keyboard = inboxTrayOpen()!;
+    expect(keyboard.filters.tab).toBe("pending");
+    await act(async () => { closeInboxTray(); });
+    await act(async () => { bell().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+    expect(inboxTrayOpen()).toMatchObject({ filters: keyboard.filters, key: keyboard.key });
+    expect(inboxTrayOpen()!.nonce).toBeGreaterThan(keyboard.nonce);
   });
 });

@@ -1,10 +1,13 @@
 // This computer's driver connection reaches the server only from the desktop
 // app that launched it. Electron hands it to its own utility-process child
-// over that child's private parent port, at spawn and again on every driver
-// change (electron/local-computer-grant.mjs). Only the app's main process can
+// over that child's private parent port, at spawn, again once the child can
+// read a message, and again on every driver change
+// (electron/local-computer-grant.mjs). Only the app's main process can
 // write to that port, and a server started any other way has none, so it
 // never learns this computer's connection. No file, environment variable or
 // HTTP route supplies it.
+
+import { desktopParent } from "../parent-port.ts";
 
 export const LOCAL_COMPUTER_MESSAGE = "sagax:local-computer";
 
@@ -38,7 +41,7 @@ function receive(raw: unknown): boolean {
 export function listenForDesktopComputer(
   // SAFETY: Electron's utility-process runtime is the only environment that
   // supplies parentPort; plain Node intentionally leaves it absent.
-  port: ParentPort | undefined = (process as NodeJS.Process & { parentPort?: ParentPort }).parentPort,
+  port: ParentPort | undefined = desktopParent,
 ): boolean {
   if (!port) return false;
   listening = true;

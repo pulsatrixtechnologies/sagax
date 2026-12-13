@@ -9,6 +9,7 @@
 // grew with the length of the recording. Without the socket (an old server,
 // a proxy without WebSockets) the clip is still uploaded whole.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useScreenWake } from "@/lib/use-screen-wake";
 import { t } from "@/lib/i18n";
 import { dictationLevels, frameLevel, joinDictated, type DictationEngine } from "@/lib/composer-dictation";
 import { dictationFrame, DICTATION_RATE } from "@/lib/composer-dictation";
@@ -79,6 +80,7 @@ export function useComposerDictation({
   readText?: () => string;
 }) {
   const [phase, setPhase] = useState<DictationPhase>("idle");
+  useScreenWake(phase === "recording");
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [now, setNow] = useState(0);

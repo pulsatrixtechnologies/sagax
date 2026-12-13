@@ -13,7 +13,7 @@ const bot = { id: "bot-ada", name: "Ada", color: "blue", busy: false, modelSelec
 const room = { id: "room-1", name: "Ops room", threadId: "room-main", memberIds: [bot.id], dm: false };
 const instance = { adapter: { capabilities: {} } };
 
-function claim(speakers: Map<string, RoomSpeaker>) {
+function claim(speakers: Map<string, RoomSpeaker>, operation?: { humanRequestMessageId?: string }) {
   const patched: Array<Record<string, unknown>> = [];
   const host = {
     IDENTITY: { kind: "local" },
@@ -47,7 +47,7 @@ function claim(speakers: Map<string, RoomSpeaker>) {
       groupTaskByThread: (groupId: string, threadId: string) => (groupId === room.id && threadId === room.threadId ? { threadId } : undefined),
       setActivity: () => {},
       patchGroup: (_id: string, patch: Record<string, unknown>) => { patched.push(patch); },
-      activePath: () => [],
+      activePath: () => [{ id: "older", role: "user", kind: "text", text: "Draw a kite" }],
       appendMessage: () => {},
     },
     toolScopeForTurn: () => undefined,
@@ -55,14 +55,14 @@ function claim(speakers: Map<string, RoomSpeaker>) {
     watchdog: { watch: () => {} },
   } as unknown as GroupMemberTurnHost;
   const ctx: Record<string, unknown> = {
-    isCancelled: () => false, bot, group: room, instance, threadId: room.threadId, orchestration: undefined,
+    operation, isCancelled: () => false, bot, group: room, instance, threadId: room.threadId, orchestration: undefined,
     preparedApprovalMode: "ask", preparedSelection: selection, setupRetry: 0, runGroupMemberTurn: vi.fn(), groupId: room.id,
     botId: bot.id, hop: 0, spoken: new Set(), cardContinuation: undefined, internalGeneration: "generation-1",
     roomTurnSelection: () => selection, roomPlace: { target: "server" }, integrations: {}, roomSpeakerId: undefined,
     roomGuestConfined: false, skillAuthoringClaim: { claimed: false },
   };
   const result = createClaimRoomMemberTurn(host)(ctx);
-  return { result, ctx, patched };
+  return { result, ctx, patched, begin: host.coordinator.beginTurn };
 }
 
 describe("a room speaker recorded by the real claim", () => {
@@ -105,4 +105,11 @@ describe("a room speaker recorded by the real claim", () => {
     expect(speakers.has(room.threadId)).toBe(false);
     expect(forget).toHaveBeenCalledExactlyOnceWith(room.threadId, room.id, expect.objectContaining({ botId: bot.id, since: START }), undefined);
   });
+});
+
+// Exercise the actual claim with a previous human line still visible to an automatic round.
+it("does not lend a previous person's image request to an automatic room turn", () => {
+  expect(claim(new Map(), {}).begin).toHaveBeenCalledWith(expect.objectContaining({ origin: { kind: "outside" } }));
+  expect(claim(new Map(), { humanRequestMessageId: "older" }).begin).toHaveBeenCalledWith(
+    expect.objectContaining({ origin: expect.objectContaining({ kind: "user" }) }));
 });

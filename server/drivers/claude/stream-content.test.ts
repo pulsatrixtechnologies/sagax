@@ -105,3 +105,24 @@ describe("#2018 claude.ai artifacts", () => {
     expect(card.text).not.toContain("/tmp/p.html");
   });
 });
+
+it("keeps a child's nested tool activity without importing its text, usage or pictures", () => {
+  const events: unknown[] = [];
+  const ctx = {
+    session: { toolNames: new Map(), turn: { steps: [] } },
+    emit: (event: unknown) => events.push(event),
+    base: () => ({}), currentTurnId: () => "trunk",
+    support: { extractMcpImages: () => [{ data: "sample" }] },
+  } as unknown as Parameters<typeof handleClaudeContent>[0];
+  const child = { parent_tool_use_id: "twig" };
+  handleClaudeContent(ctx, { ...child, type: "assistant", message: { usage: { output_tokens: 7 }, content: [
+    { type: "text", text: "draft" }, { type: "tool_use", id: "bud", name: "Inspect", input: {} },
+  ] } });
+  handleClaudeContent(ctx, { ...child, type: "user", message: { content: [
+    { type: "tool_result", tool_use_id: "bud", content: "found" },
+  ] } });
+  expect(events).toEqual([
+    expect.objectContaining({ type: "item.started", parentItemId: "twig", itemId: "bud" }),
+    expect.objectContaining({ type: "item.completed", itemType: "tool", itemId: "bud" }),
+  ]);
+});

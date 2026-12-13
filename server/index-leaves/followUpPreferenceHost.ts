@@ -17,6 +17,7 @@ export function createFollowUpPreferenceHost(
   // The send path and the settings route must notify the same devices.
   const syncedPreferenceStore: UserPreferenceStore = {
     load: () => store.load(),
+    promptPins: (person, change) => store.promptPins(person, change),
     get: (person) => store.get(person),
     remove: (person) => store.remove(person),
     put: (person, input) => save(person, () => store.put(person, input)),

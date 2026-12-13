@@ -114,6 +114,13 @@ public extension CompanionClient {
         try await send(makeRequest("GET", "/api/usage"), as: UsageSummary.self)
     }
 
+    func promptPins(text: String? = nil, pinned: Bool = true) async throws -> [String] {
+        let query = [URLQueryItem(name: "view", value: "promptPins")]
+        let change: [String: Any]? = text.map { ["text": $0, "pinned": pinned] }
+        return try await send(makeRequest(change == nil ? "GET" : "PATCH", "/api/me/preferences",
+                                          query: query, body: change), as: [String].self)
+    }
+
     /// `GET /api/me/preferences` (organization servers).
     public func preferences() async throws -> UserPreferences {
         try await send(makeRequest("GET", "/api/me/preferences"), as: UserPreferences.self)

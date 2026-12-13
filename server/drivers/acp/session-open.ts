@@ -1,3 +1,4 @@
+import { promptProgress } from "./progress.ts";
 /** Spawn an ACP child and wire its JSON-RPC session for its whole lifetime. */
 import { constants, lstat, mkdir, open, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
@@ -105,11 +106,17 @@ export function createOpenSession(deps: OpenSessionDeps) {
       }
     >();
 
+    let progress = promptProgress();
+    let lastProgressAt = Date.now();
+    const resume = () => {
+      lastProgressAt = Date.now();
+      for (const pending of rpcPending.values()) pending.armIdle();
+    };
     const send = (obj: unknown) => {
       // A permission/file response resumes an agent that was waiting on us.
       const message = obj as { id?: unknown; result?: unknown; error?: unknown };
       if (message.id !== undefined && (message.result !== undefined || message.error !== undefined)) {
-        for (const pending of rpcPending.values()) pending.armIdle();
+        if (message.error === undefined) resume();
       }
       try {
         child.stdin.write(JSON.stringify(obj) + "\n");
@@ -136,18 +143,18 @@ export function createOpenSession(deps: OpenSessionDeps) {
           }, timeoutMs);
           timer.unref?.();
         }
-        // Idle watchdog: unlike a wall-clock timeout, the deadline restarts
-        // on every inbound line (see the stdout handler), so a long-lived
-        // streaming agent is never cut off — only one that has gone fully
-        // silent trips it.
+        if (method === "session/prompt") {
+          progress = promptProgress();
+          lastProgressAt = Date.now();
+        }
         let idleTimer: ReturnType<typeof setTimeout> | null = null;
         const armIdle = () => {
           if (!(idleMs && idleMs > 0)) return;
           if (idleTimer) clearTimeout(idleTimer);
           idleTimer = setTimeout(() => {
-            // Waiting for a person, or for a tool the agent is running,
-            // is not an unresponsive agent.
-            if (session.current?.asks.size || session.current?.runningTools.size) { armIdle(); return; }
+            // Preserve silent builds, but repeated empty updates are no
+            // evidence that a tool is advancing.
+            if (session.current?.asks.size || (session.current?.runningTools.size && lastInboundAt <= lastProgressAt)) { armIdle(); return; }
             rpcPending.delete(id);
             const error = new Error((typeof idleMessage === "function" ? idleMessage() : idleMessage) ?? `${method} stopped responding`);
             Object.assign(error, { acpPromptStall: true });
@@ -172,6 +179,7 @@ export function createOpenSession(deps: OpenSessionDeps) {
     const acp: AcpConnection = {
       send,
       request,
+      get lastProgressAt() { return lastProgressAt; },
       get lastInboundAt() { return lastInboundAt; },
       touch: () => { for (const p of rpcPending.values()) p.armIdle(); },
       failAll: (error: Error) => {
@@ -331,10 +339,9 @@ export function createOpenSession(deps: OpenSessionDeps) {
           continue;
         }
         appendNative(threadId, { dir: "in", source: SOURCE, msg: nativeLogMessage(acpNativeIncomingLogMessage(msg, privateResponses)) });
-        // Inbound traffic proves the child is alive and making progress,
-        // so every idle deadline restarts; only total silence trips it.
         lastInboundAt = Date.now();
-        for (const p of rpcPending.values()) p.armIdle();
+        if (!msg || typeof msg !== "object") continue;
+        if ((!msg.params?.sessionId || msg.params.sessionId === session.sessionId) && progress(msg)) resume();
         if (msg.id !== undefined && (msg.result !== undefined || msg.error !== undefined)) {
           const pend = rpcPending.get(msg.id);
           if (pend) {

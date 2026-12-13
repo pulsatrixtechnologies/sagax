@@ -209,3 +209,11 @@ it("times each startup step in the working line without replacing a tool or typi
   render({ ...spec, timing, typing: true });
   expect(phrase()).toBe("Typing…");
 });
+
+it("explains a heartbeat-only connection on the work line until output resumes", () => {
+  const at = Date.now() - 120_000;
+  render({ since: at, timing: { progressAt: at, stalledAt: at }, typing: true });
+  expect(host.textContent).toContain("Connected, but no new output");
+  render({ since: at, timing: { progressAt: Date.now() }, typing: true });
+  expect(host.textContent).not.toContain("Connected, but no new output");
+});

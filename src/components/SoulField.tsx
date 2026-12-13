@@ -17,6 +17,7 @@ import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
 import type { Bot } from "@/state/store";
 import { useStoreCommands, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
+import { ExpandInstructions } from "./bot-profile/ExpandInstructions";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
 import { HelpTip, PILL, useSettingsSurface } from "./SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
@@ -39,8 +40,10 @@ export function SoulField({
   onPatch,
   simple,
   onOpenRules,
+  expandable,
 }: {
   bot: Bot;
+  expandable?: boolean;
   onPatch: (patch: { soul?: string; description?: string; soulDraft?: boolean }) => void;
   /** #5019: opens the bot's Rules, the editor of its own beside the soul. */
   onOpenRules?: () => void;
@@ -163,6 +166,8 @@ export function SoulField({
             </HelpTip>
           </span>
         )}
+        {expandable && <ExpandInstructions key={bot.id} name={bot.name} text={draft} limit={limit} disabled={resolving}
+          onSave={(text) => { change(text); void settle(true); }} />}
         {!simple && canMigrate && (
           <button
             type="button"

@@ -78,7 +78,8 @@ export const zoomScripts = {
     const count = lines().filter(line => line === ${JSON.stringify(text)}).length;
     return JSON.stringify({ posted: count > 0, count });`),
   start: script(`
-    if (!leave() || !window.__sagaxMeet?.hasAudio()) return JSON.stringify({ started: false });
+    if (!leave()) return JSON.stringify({ started: false });
+    if (!window.__sagaxMeet?.hasAudio()) return JSON.stringify({ started: false, missingAudio: true });
     return ${MEETING_START_SCRIPT};`),
   leave: script('return JSON.stringify({ leave: mark(leave(), "leave") });'),
   confirm: script(`

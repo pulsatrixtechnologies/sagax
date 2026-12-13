@@ -6,6 +6,7 @@
 // The rule it exists for: nothing is recorded before the consent
 // announcement is visible in the meeting chat. When the announcement cannot
 // be posted and seen, the session leaves without recording (fail closed).
+import { randomUUID } from "node:crypto";
 import { meetingAdapter } from "./meeting-adapter.ts";
 import type { MeetingRequestCardData, MeetingStatus } from "../../shared/meeting-request.ts";
 import {
@@ -205,6 +206,7 @@ export class MeetingSession {
     let chatSeen = baseline;
     if (this.leaveRequested) return this.leave({ status: "ended" });
     const start = await browser.eval(this.scripts.start);
+    if (start?.missingAudio === true) return this.leave({ status: "failed", detail: "Zoom did not provide a live audio track, so no notes were taken." });
     if (start?.started !== true) return this.leave({ status: "failed", detail: "The audio of the meeting could not be captured." });
     this.recorded = true;
     if (!this.liveFeedClosed) this.opts.update({ status: "recording", recordingAt: this.now() });
@@ -218,26 +220,24 @@ export class MeetingSession {
       if (this.leaveRequested) { reason = "Left at the person's request."; break; }
       if (this.now() - started >= this.opts.maxMs) { reason = "Left after the 3 hour limit."; break; }
       const signals = await browser.eval(this.scripts.state);
-      if (signals && this.adapter.provider === "zoom") {
-        const state = this.scripts.classify(signals);
-        if (state !== "in-meeting") {
-          reason = state === "refused" ? "The bot was removed from the meeting." : "The meeting ended.";
-          break;
-        }
+      const page = signals && this.scripts.classify(signals);
+      if (this.adapter.provider === "zoom" && (page === "ended" || page === "refused" || page === "expired")) {
+        reason = page === "refused" ? "The bot was removed from the meeting." : "The meeting ended.";
+        break;
       }
       const chat = await browser.eval(this.scripts.read);
       const chatLines = readLines(chat);
-      if (!signals || !chatLines) {
+      if (chatLines && this.objects(newChatLines(chatSeen, chatLines))) return this.leaveOnObjection();
+      // Zoom can briefly hide the controls while repainting an active room.
+      const missingControls = this.adapter.provider === "zoom" && signals && page !== "in-meeting";
+      if (!signals || !chatLines || missingControls) {
         // Unknown: neither the page nor its chat can be trusted this poll.
-        if (++unknown >= MEETING_UNKNOWN_POLLS) { reason = "The meeting page stopped answering."; break; }
+        if (++unknown >= (missingControls ? 2 : MEETING_UNKNOWN_POLLS)) { reason = "The meeting page stopped answering."; break; }
         await this.sleep(this.opts.pollMs);
         continue;
       }
       unknown = 0;
-      const fresh = newChatLines(chatSeen, chatLines);
       chatSeen = chatLines;
-      if (this.objects(fresh)) return this.leaveOnObjection();
-      const page = this.scripts.classify(signals);
       if (page === "ended" || page === "refused") { reason = page === "refused" ? "The bot was removed from the meeting." : "The meeting ended."; break; }
       const count = typeof signals.people === "number" ? signals.people : 0;
       const joined = count > people && people > 0;
@@ -297,18 +297,23 @@ export class MeetingSession {
   private async announce(): Promise<boolean> {
     const { browser } = this.opts;
     if (!await this.openChat()) return false;
-    const before = await browser.eval(this.scripts.posted(this.opts.announcement));
+    // A client or participant may post the same notice. Match this send only,
+    // including when the bot repeats the notice for new arrivals.
+    const announcement = `${this.opts.announcement} [${randomUUID().slice(0, 8)}]`;
+    const before = await browser.eval(this.scripts.posted(announcement));
     if (this.leaveRequested || (this.adapter?.provider === "zoom" && typeof before?.count !== "number")) return false;
     const already = typeof before?.count === "number" ? before.count : 0;
-    this.posted.add(this.opts.announcement);
-    const typed = await browser.eval(this.scripts.type(this.opts.announcement));
+    const typed = await browser.eval(this.scripts.type(announcement));
     if (this.leaveRequested || typed?.typed !== true || typed.send !== true) return false;
     if (!await browser.click("[data-sagax-send]")) return false;
     for (let check = 0; check < 3; check++) {
       await this.sleep(1_000);
       if (this.leaveRequested) return false;
-      const posted = await browser.eval(this.scripts.posted(this.opts.announcement));
-      if (posted?.posted === true && typeof posted.count === "number" && posted.count > already) return true;
+      const posted = await browser.eval(this.scripts.posted(announcement));
+      if (posted?.posted === true && typeof posted.count === "number" && posted.count > already) {
+        this.posted.add(announcement);
+        return true;
+      }
     }
     return false;
   }

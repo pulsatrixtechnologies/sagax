@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { MEETING_PROVIDER_LABELS, SUPPORTED_MEETING_PROVIDERS, findMeetingLink, meetingDisplayName, parseMeetingUrl } from "../../shared/meeting-links.ts";
+import { MEETING_PROVIDER_LABELS, SUPPORTED_MEETING_PROVIDERS, supportedMeetingProviders, findMeetingLink, meetingDisplayName, parseMeetingUrl } from "../../shared/meeting-links.ts";
 import { MEETINGS_DISABLED, MEETING_LIVE_STATUSES, type MeetingRequestCardData } from "../../shared/meeting-request.ts";
 import { meetingAnnouncement } from "./meet-scripts.ts";
 import { MeetingSession, type MeetingBrowser, type MeetingOutcome, type TranscriptLine } from "./meeting-session.ts";
@@ -206,7 +206,7 @@ export function createMeetingService(deps: MeetingServiceDeps) {
         reason: args.reason.trim().slice(0, MAX_REASON),
         supported,
         status: supported ? "pending" : "declined",
-        ...(supported ? {} : { detail: `${MEETING_PROVIDER_LABELS[link.provider]} meetings are not supported yet; Google Meet is.` }),
+        ...(supported ? {} : { detail: `${MEETING_PROVIDER_LABELS[link.provider]} meetings are not supported yet. Supported providers include ${supportedMeetingProviders("en")}.` }),
       };
       // other people are in that meeting: the isolation hold keeps this
       // consent card at Full (full-access-gate.ts); full-access: isolation

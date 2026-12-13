@@ -121,6 +121,7 @@ describe("meeting requests", () => {
     const t = setup(); cleanups.push(t.cleanup);
     const result = t.service.submit({ botId: "bot-1", threadId: "t1", url: "https://teams.live.com/meet/12345678901", reason: "" });
     expect(result).toMatchObject({ supported: false, provider: "teams" });
+    expect(t.card().meetingRequest.detail).toMatch(/Microsoft Teams meetings are not supported yet.*Google Meet and Zoom/);
     const requestId = t.card().requestId!;
     expect(await t.service.resolve({ threadId: "t1", requestId, behavior: "allow", principalId: "p" })).toMatchObject({ outcome: "rejected" });
     expect(t.runs).toHaveLength(0);

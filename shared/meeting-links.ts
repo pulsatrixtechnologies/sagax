@@ -23,6 +23,10 @@ export const MEETING_PROVIDER_LABELS: Readonly<Record<MeetingProvider, string>> 
   teams: "Microsoft Teams",
 };
 
+export function supportedMeetingProviders(locale: string): string {
+  return new Intl.ListFormat(locale).format(Array.from(SUPPORTED_MEETING_PROVIDERS, provider => MEETING_PROVIDER_LABELS[provider]));
+}
+
 const MEET_CODE = /^\/([a-z]{3}-[a-z]{4}-[a-z]{3})\/?$/;
 const ZOOM_JOIN = /^\/(?:(?:j|wc\/join)\/(\d{9,11})|wc\/(\d{9,11})\/join)\/?$/;
 

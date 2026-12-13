@@ -554,7 +554,11 @@ const __BUILD_DATE__: string;
       /** Inline reply from the OS banner: open that chat and send the text. */
       onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
-      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>): void;
+      quickBar?: {
+        subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
+        snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
+      };
+      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu): void;
       /** A bot chosen in the menu bar list or by its global shortcut. */
       onOpenBot?(cb: (botId: string) => void): () => void;
       /** A picture of the screen from the bots' chord with 0 (base64 PNG), or why there is none. */

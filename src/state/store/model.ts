@@ -38,7 +38,7 @@ import type { GraphConnectorOption } from "../../../shared/trigger-sources";
 import type { OrgImportDocument } from "../../../shared/org-import";
 import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
-import { focusNotificationCard } from "./card-navigation";
+import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
@@ -1873,7 +1873,7 @@ export type Action =
   | { type: "restoreBotPanel"; botId?: string }
   | { type: "toggleInspector"; open?: boolean }
   | { type: "toggleActivity"; open?: boolean }
-  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string; segment?: true }
+  | FocusMessageAction
   /** Draw a fresh topic over `threadId` (null: show that topic again). */
   /** `keepAsked` on a clear: a New chat the person asked for stays (only a
    * draft coming back put there goes). */

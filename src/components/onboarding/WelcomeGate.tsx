@@ -131,8 +131,6 @@ export function WelcomeGate({ viewer }: { viewer: WelcomeViewer | null }) {
         profileManaged={viewer.profileManaged}
         onDone={() => {
           dismiss();
-          // the first real finish hands over to the guided tour; a replay does not
-          if (!replay) dispatch({ type: "toggleTour", open: true });
         }}
       />
     );

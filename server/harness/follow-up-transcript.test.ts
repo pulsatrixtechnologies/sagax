@@ -95,7 +95,7 @@ describe("the person's follow-up prompt preference", () => {
     const row: PersonPreferences = { stored: true, preferences: {}, updatedAt: null };
     const save = vi.fn((_person: string, write: () => PersonPreferences) => write());
     const { followUpPreference, syncedPreferenceStore } = createFollowUpPreferenceHost({
-      load: vi.fn(), remove: vi.fn(), get: () => row,
+      load: vi.fn(), remove: vi.fn(), get: () => row, promptPins: () => [],
       put: (_person, input) => Object.assign(row, { preferences: input }),
       merge: (_person, set) => { Object.assign(row.preferences, set); return row; },
     }, save, () => "ada");

@@ -285,7 +285,7 @@ test("every lent screen argument is one the driver itself defines, with the same
     "move_cursor.delivery_mode", "move_cursor.target", "press_key.post_action_wait", "press_key.target", "press_key.ui_tree_revision",
     "right_click.post_action_wait", "right_click.ui_tree_revision", "scroll.post_action_wait", "scroll.target", "scroll.ui_tree_revision",
     "set_agent_cursor_motion.effects", "set_agent_cursor_motion.style", "set_agent_cursor_motion.timing", "set_value.post_action_wait",
-    "set_value.ui_tree_revision", "start_session.cursor_motion", "start_session.cursor_theme", "type_text.post_action_wait",
+    "set_value.ui_tree_revision", "start_session.cursor_badge", "start_session.cursor_motion", "start_session.cursor_theme", "type_text.post_action_wait",
     "type_text.target", "type_text.ui_tree_revision", "zoom.session"];
   assert.deepEqual(dropped.sort(), [...pathsAndCommands, ...notYetLent].sort());
   assert.equal(lentScreenArguments("get_desktop_state", undefined).arguments !== undefined, true);

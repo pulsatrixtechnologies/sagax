@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { skillImportLines } from "@/lib/skill-import";
 import type { SkillImportSummary } from "../../../shared/skill-import";
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
+import { BookOpen, FolderOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
 
 import { type Bot } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
@@ -302,7 +302,7 @@ export function SkillsSection({ bot, focus }: {
     skills, staged, loading, working, error, setError, refresh, assignedSkills,
     libraryPool, addFromLibrary, setAddFromLibrary, addToBot,
   } = managed;
-  const pickFiles = useRef<(() => void) | null>(null);
+  const pickFiles = useRef<((folder?: boolean) => void) | null>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   // "+ Add" > From the library or Import from a link unfolds its rows in the card
   const [adding, setAdding] = useState<"library" | "import" | null>(null);
@@ -429,6 +429,10 @@ export function SkillsSection({ bot, focus }: {
       {
         id: "upload", icon: <Upload />, title: t("botProfile.skills.addUpload"), description: t("botProfile.skills.addUploadDescription"),
         onChoose: () => pickFiles.current?.(),
+      },
+      {
+        id: "folder", icon: <FolderOpen />, title: t("botPanel.skills.upload.folder"), description: t("botPanel.skills.upload.folderHelp"),
+        onChoose: () => pickFiles.current?.(true),
       },
       {
         id: "command", icon: <SquareSlash />, title: t("botProfile.skills.addCommand"), description: t("botProfile.skills.addCommandDescription"),

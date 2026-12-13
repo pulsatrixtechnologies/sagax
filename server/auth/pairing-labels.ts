@@ -1,4 +1,13 @@
-import type { PairingCode } from "./sessions.ts";
+/** What pairingLabels reads of a pairing code. The whole record is PairingCode
+ * in ./sessions.ts, which imports this file: naming the fields here keeps this
+ * file from importing it back (an import cycle otherwise). */
+interface PairingLabelSource {
+  label: string;
+  scopes: readonly string[];
+  browser?: boolean;
+  idp?: unknown;
+  principalId?: string;
+}
 
 /** A device's name as the sessions list shows it: what a client sent, less
  * control and bidirectional-formatting characters. */
@@ -7,7 +16,7 @@ export function deviceLabel(value: string | undefined): string {
 }
 
 /** Only a named local client code supplies a chat name. Account names belong to their provider. */
-export function pairingLabels(pairing: PairingCode, device?: string, fallback?: string) {
+export function pairingLabels(pairing: PairingLabelSource, device?: string, fallback?: string) {
   const name = deviceLabel(pairing.label);
   const namedClient = !pairing.browser && !pairing.idp && !pairing.principalId && !pairing.scopes.includes("admin");
   return {

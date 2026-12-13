@@ -75,11 +75,6 @@ async function compactConversation(input: {
     floor = measurement.tokens;
     host.store.patchTask(bot.id, threadId, { contextFloor: floor });
   }
-  // The first measurement after applying a private summary is its floor.
-  // A near-full refill cannot be fixed by folding the same prompt again.
-  // Keep automatic folds invisible and allow genuine later growth.
-  if (!manual && record?.by === "harness" && record.tokensBefore > 0
-    && floor >= record.tokensBefore * 0.9 && measurement?.tokens >= record.tokensBefore * 0.9) return unchanged;
   // Fold before the engine would: each engine's own compaction point
   // (context-budget.ts nativeCompactionPoint). For Claude it is the
   // selected account's launch setting; "auto" and "off" supply no number.

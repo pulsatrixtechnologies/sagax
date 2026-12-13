@@ -20,7 +20,9 @@ import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "rea
 import { cn } from "@/lib/cn";
 import { useChatBubbleWidthClasses, useChatRoomFitClass } from "@/lib/chat-bubble-width";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
+import { prefersReducedMotion } from "@/lib/motion";
 import { prefersWideBubble } from "@/lib/rich-blocks";
+import { usePacedLiveText } from "@/lib/stream-pacer";
 import { roomThreadWorking } from "@/lib/room-threads";
 import { useStreamReplies } from "@/lib/stream-replies-preference";
 import type { MentionPeer } from "@/lib/mentions";
@@ -28,6 +30,7 @@ import type { AppState } from "@/state/store";
 import { useSourceSelector, useStreamSelector } from "@/state/store-selector";
 import { StoreSourceContext, type StoreSource } from "@/state/store-source";
 import { stripLeakedSystemHarnessMessages } from "../../shared/system-message-guard.ts";
+import { useReplySelection } from "@/lib/kept-reply-selection";
 import { clearWritingLive, useWritingLive } from "@/lib/writing-live";
 import { ChatMarkdown, CODE_BUBBLE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { countWords, LiveWritingPhases } from "./LiveWritingPhases";
@@ -92,7 +95,10 @@ export function LiveReply({
   const enabled = useStreamReplies();
   // this thread's text only: another bot's stream does not render it (#3624)
   const raw = useStreamSelector((stream) => (threadId ? stream.streaming[threadId] ?? "" : ""));
-  const text = enabled && !hidden ? liveReplyText(raw) : "";
+  const full = enabled && !hidden ? liveReplyText(raw) : "";
+  // The store keeps the whole reply. What is drawn arrives in steady chunks,
+  // and a reduced-motion reader, a hidden page, or a finished reply sees it all.
+  const text = usePacedLiveText(threadId, full, !full || prefersReducedMotion());
   // #4437: every text is a bubble from its first word
   const visible = Boolean(text.trim());
   // a piece of writing the bot declared in phases keeps its phases in the
@@ -116,9 +122,10 @@ export function LiveReply({
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
   const bubbleWidths = useChatBubbleWidthClasses();
   const roomFit = useChatRoomFitClass();
+  const replyRoot = useReplySelection(threadId, Boolean(raw));
   if (!shown) return null;
   return (
-    <div data-live-reply="" className="flex w-full flex-col items-start">
+    <div ref={replyRoot} data-live-reply="" data-live-thread={threadId} className="flex w-full flex-col items-start">
       {label && <div className="mb-1 ps-1 text-[12px] font-medium text-ink-secondary">{label}</div>}
       <div
         data-chat-bubble

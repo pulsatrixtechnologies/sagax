@@ -13,6 +13,8 @@ import { foreignMailboxAccessDenied } from "../../../shared/mailbox-user.ts";
 import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../../shared/phone-tools.ts";
 import { searchedToolCall } from "../../../shared/searched-tool-call.ts";
 import { pushRenewalStep } from "../../context/context-renewal.ts";
+import { saveLongResult } from "../../tools/long-result.ts";
+import { workspaceDir } from "../../workspace/workspace.ts";
 import { filesField, writtenFilesFromToolInput } from "../../threads/thread-files.ts";
 import { commandSummary, cwToolResult, inputPreviewMax, toolDetailPreview, toolFailurePreview } from "../../tools/tool-summary.ts";
 import { withAbsolutePaths } from "../permission-command.ts";
@@ -327,6 +329,11 @@ case "user": {
         ...(b.is_error ? {} : cwToolResult(toolName, b.content)),
       });
       if (o.parent_tool_use_id) continue;
+      const owner = session.turn?.input?.botId;
+      if (owner && !b.is_error && !isPhoneToolCallName(toolName)) {
+        const result = saveLongResult(workspaceDir(owner), b.content, toolName);
+        if (result) emit({ ...base(threadId, currentTurnId()), type: "item.completed", itemType: "assistant_text", text: result.text });
+      }
       // photos a phone sent go to the model only, never into the chat (phone_tool)
       for (const img of isPhoneToolCallName(toolName) ? [] : extractMcpImages(b.content)) {
         emit({ ...base(threadId, currentTurnId()), type: "item.completed", itemType: "assistant_image", data: img.data, fromTool: true });

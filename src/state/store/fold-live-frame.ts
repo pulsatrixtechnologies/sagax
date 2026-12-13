@@ -1,4 +1,5 @@
 // Fold one SSE server frame into store actions (#1383 live stream).
+import { settleReplySelection } from "@/lib/kept-reply-selection";
 import { receiveListeningFrame } from "@/lib/listening/listening-session";
 import { flushSync } from "react-dom";
 import type { Action, AppState, Bot, BotAnnouncement, ConfigStatusFrame, Group, Message } from "./model";
@@ -84,6 +85,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
           }
           // a settled assistant bubble replaces the in-flight stream
           if (frame.message?.role === "bot" && frame.message?.kind === "text" && !frame.message.attachmentDelivery) {
+            settleReplySelection(frame.threadId, frame.message.id);
             clearStream(frame.threadId);
             // Auto-speak lives HERE rather than in the chat view so a bot
             // you switched away from still reads its answer out — which is

@@ -13,6 +13,7 @@ import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
+import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
@@ -51,8 +52,6 @@ export function createPrepareAdmitStartTurn(
     setupModeActive,
     peerHopTurn,
     extractTurnImages,
-    generateThreadTitle,
-    botTitleEngine,
     holdBotMemoryPlain,
     holdTurnAttachments,
     inheritedTeamComputer,
@@ -162,18 +161,21 @@ export function createPrepareAdmitStartTurn(
   // a task takes its name from the first thing you asked it to do
   if (!state.warmOnly && state.resolvedImages.text.trim() && !state.opts?.cardContinuation) {
     const titled = store.titleTaskFromFirstMessage(state.bot.id, state.resolvedImages.text, state.threadId);
-    // The snippet is only the fallback name. A cheap one-shot may trade it
-    // for a title a person would have typed, but never on a peer-opened
-    // row: its title belongs to the assigned work. Everywhere else, the
-    // swap happens only while the row still carries the snippet — a rename
-    // by a person has already broken that equality by then.
+    // Peer assignments keep their titles. The writer is resolved after
+    // the reply and need not be the engine handling this turn.
     const snippet = titled?.title;
-    if (titled && snippet && !titled.openedBy?.botId && personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(cfg), vaultPrincipalForThread(state.threadId)) && state.instance.generateText) {
-      void generateThreadTitle(botTitleEngine(state.bot, state.instance), state.resolvedImages.text)
-        .then((title: any) => {
-          if (title) store.retitleTask(state.bot.id, state.threadId, snippet, title);
-        })
-        .catch(() => undefined);
+    if (shouldArmTitle({
+      peer: Boolean(titled?.openedBy?.botId),
+      snippet,
+      request: state.resolvedImages.text,
+      enabled: Boolean(titled && personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(cfg), vaultPrincipalForThread(state.threadId))),
+    })) {
+      armTitleAfterReply({
+        threadId: state.threadId,
+        botId: state.bot.id,
+        snippet: snippet!,
+        request: state.resolvedImages.text,
+      });
     }
   }
 

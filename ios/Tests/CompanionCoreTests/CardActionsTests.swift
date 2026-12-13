@@ -23,6 +23,18 @@ final class CardActionsTests: XCTestCase {
         """#)
     }
 
+    func testSkillBatchConfirmsAllActionsAndKeepsIndividualResults() throws {
+        let message = try ask("group", tool: "stage_skill", subtitle: "Enable alpha (waiting). Update beta (waiting).",
+                              extra: #","skillRequest":{"version":1,"requestId":"group","botId":"b","threadId":"t","stagedId":"a","action":"create","name":"alpha","gist":"Notes","warnings":[],"createdAt":1,"batch":[{"name":"alpha","action":"create"},{"name":"beta","action":"update"}]}"#)
+        let pending = try XCTUnwrap(ApprovalDockRules.pendingApprovals([message]).first)
+        XCTAssertEqual(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true).primary, .confirm)
+        XCTAssertEqual(ApprovalHeading.of(pending.card), .skillBatch("Approve?"))
+        XCTAssertEqual(ApprovalHeading.detail(pending.card), pending.card.subtitle)
+        var receipt = pending.card
+        receipt.answered = "allow"
+        XCTAssertEqual(ApprovalOutcome.of(receipt), .allowed)
+    }
+
     private func text(_ id: String, _ role: Message.Role, _ words: String = "words") throws -> Message {
         try decode(Message.self, #"{"id":"\#(id)","role":"\#(role.rawValue)","kind":"text","at":1,"text":"\#(words)"}"#)
     }

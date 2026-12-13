@@ -34,10 +34,11 @@ export function migrateToAdvancedOnce(preferences: UserPreferences, at: string):
 const PRINCIPAL_ID = /^pr_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** More people than an organization server serves; a bound, not a quota. */
 export const MAX_PEOPLE = 10_000;
+export const MAX_PROMPT_PINS = 50;
 
 const fileSchema = z.object({
   version: z.literal(1),
-  people: z.record(z.string(), z.object({ preferences: z.record(z.string(), z.string()), updatedAt: z.number() })),
+  people: z.record(z.string(), z.object({ preferences: z.record(z.string(), z.string()), updatedAt: z.number(), pins: z.array(z.string()).optional() })),
 });
 
 export interface PersonPreferences {
@@ -54,6 +55,7 @@ export interface UserPreferenceStore {
    * start looked a person's language up through this store (#3539). Later
    * calls do nothing. */
   load(): void;
+  promptPins(principalId: string, change?: { text: string; pinned: boolean }): string[];
   get(principalId: string): PersonPreferences;
   /** Replace this person's preferences with the known keys of `input`. */
   put(principalId: string, input: unknown): PersonPreferences;
@@ -67,7 +69,7 @@ export interface UserPreferenceStore {
 
 export function createUserPreferenceStore(dataDir: string, now: () => number = Date.now): UserPreferenceStore {
   const file = join(dataDir, "user-preferences.json");
-  let people: Record<string, { preferences: UserPreferences; updatedAt: number }> | null = null;
+  let people: Record<string, { preferences: UserPreferences; updatedAt: number; pins?: string[] }> | null = null;
 
   const load = () => {
     if (people) return people;
@@ -80,9 +82,9 @@ export function createUserPreferenceStore(dataDir: string, now: () => number = D
       for (const [id, entry] of Object.entries(parsed.people)) {
         if (!PRINCIPAL_ID.test(id)) continue;
         const preferences = cleanUserPreferences(entry.preferences);
-        const moved = migrateToAdvancedOnce(preferences, at);
+        const moved = entry.updatedAt === 0 && entry.pins ? null : migrateToAdvancedOnce(preferences, at);
         if (moved) migrated = true;
-        people[id] = { preferences: moved ?? preferences, updatedAt: moved ? now() : entry.updatedAt };
+        people[id] = { pins: entry.pins, preferences: moved ?? preferences, updatedAt: moved ? now() : entry.updatedAt };
       }
       // Written once, the first time this version reads the file: the markers
       // keep every later start (and every device) from moving anyone again.
@@ -120,7 +122,7 @@ export function createUserPreferenceStore(dataDir: string, now: () => number = D
     // the whole record, a remove) cannot make the move run again.
     const marker = all[principalId]?.preferences[MIGRATION_KEY];
     if (marker && !preferences[MIGRATION_KEY]) preferences = { ...preferences, [MIGRATION_KEY]: marker };
-    const entry = { preferences, updatedAt: now() };
+    const entry = { pins: all[principalId]?.pins, preferences, updatedAt: now() };
     all[principalId] = entry;
     writeFileAtomic(file, `${JSON.stringify({ version: 1, people: all }, null, 2)}\n`, { mode: 0o600 });
     return { stored: true, preferences: { ...entry.preferences }, updatedAt: entry.updatedAt };
@@ -130,10 +132,26 @@ export function createUserPreferenceStore(dataDir: string, now: () => number = D
     load() {
       load();
     },
+    promptPins(principalId, change) {
+      requirePerson(principalId);
+      const all = load();
+      const current = all[principalId];
+      const pins = current?.pins ?? [];
+      if (!change || pins.includes(change.text) === change.pinned) return [...pins];
+      if (!current && Object.keys(all).length >= MAX_PEOPLE) throw Object.assign(new Error("too many people"), { status: 507 });
+      if (change.pinned && (change.text.length > MAX_PREFERENCE_VALUE || pins.length >= MAX_PROMPT_PINS)) {
+        throw Object.assign(new Error("Prompt pin limit exceeded"), { status: 413 });
+      }
+      const next = change.pinned ? [...pins, change.text] : pins.filter(text => text !== change.text);
+      const entry = { ...(current ?? { preferences: {}, updatedAt: 0 }), pins: next };
+      writeFileAtomic(file, JSON.stringify({ version: 1, people: { ...all, [principalId]: entry } }) + "\n", { mode: 0o600 });
+      all[principalId] = entry;
+      return [...next];
+    },
     get(principalId) {
       requirePerson(principalId);
       const entry = load()[principalId];
-      return entry ? { stored: true, preferences: { ...entry.preferences }, updatedAt: entry.updatedAt } : { stored: false, preferences: {}, updatedAt: null };
+      return entry?.updatedAt ? { stored: true, preferences: { ...entry.preferences }, updatedAt: entry.updatedAt } : { stored: false, preferences: {}, updatedAt: null };
     },
     put(principalId, input) {
       return save(principalId, cleanUserPreferences(input));

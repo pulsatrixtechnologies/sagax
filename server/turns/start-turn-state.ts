@@ -104,6 +104,8 @@ export type TurnState = {
   connectorPlan: any;
   prompt: any;
   tagged: any;
+  /** Slugs of connected apps named in this message. A preference only. */
+  preferredApps: any;
   builtPrompt: any;
   coldPrompt: any;
   computerKind: any;
@@ -285,6 +287,7 @@ export function createTurnState(init: {
     connectorPlan: undefined,
     prompt: undefined,
     tagged: undefined,
+    preferredApps: undefined,
     builtPrompt: undefined,
     coldPrompt: undefined,
     computerKind: undefined,

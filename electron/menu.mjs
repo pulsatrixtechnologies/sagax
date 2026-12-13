@@ -15,6 +15,7 @@ import { DISPLAY_NAME } from "./app-name.mjs";
  * @param {() => void} input.onAddFromClipboard
  * @param {() => void} input.onConnect
  * @param {(id: string) => void} input.onForget
+ * @param {object} [input.quickBarItem] Mac fallback when the tray is hidden
  * @param {() => void} input.onOpenSettings
  * @param {() => void} [input.onOpenAbout]  in-app About modal (Sagax > About / Help > About)
  * @param {string | null} [input.serverModeId]  server mode: the one server this app shows
@@ -47,7 +48,7 @@ export function windowMenuTemplate({ artifactWindows = [], onShowArtifactWindow,
   };
 }
 
-export function applicationMenuTemplate({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, platform = process.platform }) {
+export function applicationMenuTemplate({ quickBarItem, environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, platform = process.platform }) {
   const isMac = platform === "darwin";
   const active = environments.find((e) => e.id === activeId) ?? null;
   const locked = serverModeId ? environments.find((e) => e.id === serverModeId) ?? null : null;
@@ -100,7 +101,7 @@ export function applicationMenuTemplate({ environments, activeId, onSwitch, onAd
     : { role: "fileMenu", submenu: [...standardFileMenuItems, { ...settingsItem, visible: false }] };
   const template = [
     // app.name is the runtime name (openmausbot), which the roles would print
-    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, settingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
+    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, ...(quickBarItem ? [quickBarItem] : []), settingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
     fileMenu,
     { role: "editMenu" },
     server,

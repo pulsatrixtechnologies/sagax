@@ -22,17 +22,6 @@ export function isExternalImageSource(src: string): boolean {
   return networkSpelling.startsWith("//") || /^https?:/i.test(networkSpelling);
 }
 
-/** Show only the host before consent. Paths, user info and queries stay private. */
-export function externalImageHost(src: string): string | null {
-  if (!isExternalImageSource(src)) return null;
-  try {
-    const address = src.trim().replace(/[\\]/g, "/").replace(/[\t\n\r]/g, "");
-    return new URL(address.startsWith("//") ? "https:" + address : address).host || null;
-  } catch {
-    return null;
-  }
-}
-
 /** `no-referrer` for an absolute address, the default otherwise. */
 export function contentReferrerPolicy(src: string): "no-referrer" | undefined {
   return isExternalImageSource(src) ? "no-referrer" : undefined;

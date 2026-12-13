@@ -7,7 +7,6 @@
 // outlined pill whose menu hands the SKILL.md out (copy it, save the file:
 // there is no organization library a desktop publishes to), Save in a bar
 // under the page, on only once something changed.
-import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Copy, Download, FileText, Link2, Loader2 } from "lucide-react";
 
@@ -225,7 +224,7 @@ export function SkillPage({ skill, readOnlyReason, onBack, trail, onSaved, onDel
           <>
         {skill && !enabled && <p className="text-[12px] text-ink-secondary">{t("connectApps.skill.reviewHint")}</p>}
         {readOnlyReason && <p role="note" className="rounded-[12px] bg-card px-3.5 py-2.5 text-[13px] text-ink-secondary">{readOnlyReason}</p>}
-        {skill && skill.warnings.length > 0 && <ul className="list-disc pl-5 text-[12px] text-warning">{skill.warnings.map((warning) => <li key={warning}>{skillScanWarningText(warning)}</li>)}</ul>}
+        {skill && skill.warnings.length > 0 && <ul className="list-disc pl-5 text-[12px] text-warning">{skill.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
 
         <form
           id="skill-form"

@@ -1798,8 +1798,5 @@
   "listening.computerDenied": "कंप्यूटर की आवाज़ के लिए सिस्टम की स्क्रीन और सिस्टम ऑडियो रिकॉर्डिंग अनुमति चाहिए।",
   "listening.openSettings": "सेटिंग्स खोलें",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} को रीसेट होगा",
-  "skills.scanWarning.base64Blob": "इसमें लंबा Base64 ब्लॉक है जिसमें निर्देश या कोड छिपे हो सकते हैं।",
-  "skills.scanWarning.curlPipeSh": "डाउनलोड सीधे शेल में भेजता है (curl|sh)। चालू करने से पहले कारण जाँचें।",
-  "skills.scanWarning.invisibleUnicode": "इसमें अदृश्य Unicode वर्ण हैं (शून्य चौड़ाई या द्विदिश नियंत्रण)।"
+  "usage.headline.renews": "{date} को रीसेट होगा"
 }

@@ -23,7 +23,6 @@ import { api, type InstanceInfo } from "@/state/store";
 import { activeLocale, t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { openExternalLink } from "@/lib/app-links";
-import { signInHostIsHere } from "@/lib/sign-in";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { readableError } from "@/lib/plain-error";
 import type { MyEngine } from "@/lib/perspicax-org";
@@ -278,16 +277,6 @@ function DeviceCode({ code }: { code: string }) {
   );
 }
 
-function CopyDeviceLink({ link }: { link: string }) {
-  const { state, copy } = useCopyFeedback(link);
-  const Icon = state === "copied" ? Check : state === "failed" ? X : Copy;
-  return (
-    <button type="button" data-copy-sign-in-link="" className={pluginActionClass("outline")} onClick={copy}>
-      {t(state === "failed" ? "common.copyFailed" : "media.copyLink")}<Icon size={12} aria-hidden="true" />
-    </button>
-  );
-}
-
 /** Under the row while a sign-in runs (or once it ended badly): one short
  * sentence with the expiry, then the one step left. Nothing once it is done. */
 export function SignInSteps({ flow, way, rowId, inset = true }: {
@@ -298,7 +287,6 @@ export function SignInSteps({ flow, way, rowId, inset = true }: {
    * sit flush under the button. */
   inset?: boolean;
 }) {
-  const remote = typeof window !== "undefined" && !signInHostIsHere();
   const auth = flow.auth;
   const pad = inset ? "px-3.5" : "";
   if (!flow.running && flow.outcome) {
@@ -329,7 +317,6 @@ export function SignInSteps({ flow, way, rowId, inset = true }: {
           className={pluginActionClass("fill")}>
           {t("providers.signIn.open")}<ExternalLink size={12} aria-hidden="true" />
         </a>
-        {remote && deviceCode && <CopyDeviceLink link={link} />}
         {paste && (
           <form className="flex min-w-0 flex-1 basis-56 items-center gap-2" onSubmit={(event) => { event.preventDefault(); void flow.finish(); }}>
             <label htmlFor={codeId} className="sr-only">{t("providers.signIn.codeLabel")}</label>

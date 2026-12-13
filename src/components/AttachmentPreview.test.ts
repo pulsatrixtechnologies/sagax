@@ -300,11 +300,3 @@ describe("local Markdown image lifecycle", () => {
     );
   });
 });
-
-it("shows only the remote host before an image is approved", () => {
-  for (const src of ["https://cdn.example.test:7912/art.png?view=hidden", "//cdn.example.test:7912/art.png"]) {
-    const html = renderToStaticMarkup(createElement(MarkdownImagePreview, { src, name: "Art" }));
-    expect(html).toContain("cdn.example.test:7912");
-    expect(html).not.toMatch(/art\.png|view=hidden|<img/);
-  }
-});

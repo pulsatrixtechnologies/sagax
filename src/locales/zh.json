@@ -2539,8 +2539,5 @@
   "listening.computerDenied": "电脑声音需要系统的屏幕与系统音频录制权限。",
   "listening.openSettings": "打开设置",
   "sandboxDesktop.ownComputerNotice": "The bot is already working on this computer. There is nothing to mirror here.",
-  "usage.headline.renews": "{date} 重置",
-  "skills.scanWarning.base64Blob": "包含可能隐藏指令或代码的长 Base64 数据块。",
-  "skills.scanWarning.curlPipeSh": "将下载内容直接传给 shell (curl|sh)。启用前请检查原因。",
-  "skills.scanWarning.invisibleUnicode": "包含不可见的 Unicode 字符（零宽字符或双向控制符）。"
+  "usage.headline.renews": "{date} 重置"
 }

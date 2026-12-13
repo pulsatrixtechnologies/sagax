@@ -4,7 +4,6 @@
 // (name, description, scan warnings, the files that are not imported) or
 // why it is refused. Nothing is added until the person confirms, and then
 // the skills arrive switched off, to be read and switched on in the list.
-import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { cn } from "@/lib/cn";
 import { Upload, X } from "lucide-react";
 import { useRef, useState, type MutableRefObject } from "react";
@@ -112,7 +111,7 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
             <div key={skill.name} className="mt-1.5">
               <div className={plain ? "text-[14px] leading-5 text-ink" : "font-mono text-[12.5px] text-ink"}>{skill.name}</div>
               <div className={cn("line-clamp-2 text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[11.5px]")}>{skill.description}</div>
-              {skill.warnings.length > 0 && <div className={cn("mt-0.5 text-warning", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>{skill.warnings.map(skillScanWarningText).join(" · ")}</div>}
+              {skill.warnings.length > 0 && <div className={cn("mt-0.5 text-warning", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>{skill.warnings.join(" · ")}</div>}
               {skill.skippedCount > 0 && (
                 <div className={cn("mt-0.5 break-all text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>
                   {t("botPanel.skills.upload.skipped", { files: skill.skippedFiles.join(", ") + (skill.skippedCount > skill.skippedFiles.length ? ", …" : "") })}

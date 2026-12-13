@@ -546,17 +546,9 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
   }, [enabled, load]);
 
   useEffect(() => {
-    if (!enabled) return;
-    const tick = () => {
-      if (document.visibilityState !== "hidden") setNow(Date.now());
-    };
-    const timer = window.setInterval(tick, 30_000);
-    document.addEventListener("visibilitychange", tick);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
-    };
-  }, [enabled]);
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   // A rate limit retries by itself: after the delay the provider gives, never
   // sooner than a minute.

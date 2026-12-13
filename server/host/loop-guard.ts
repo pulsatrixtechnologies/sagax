@@ -155,7 +155,6 @@ const SAME_TEXT_CHARS = 120;
 /** An ask for an MCP tool: the engine named the tool (`mcpTool`), titled the ask with its id (Claude's
  * `mcp__server__tool`), or summed it up with that id alone or with Codex's sentence about it. */
 function asksForMcpTool(event: Ask, summary: string): boolean {
-  if (event.tool === "other" && /^Run mcp_[\w.-]+$/.test(summary)) return true;
   return Boolean(event.mcpTool) || MCP_TOOL_ID.test(event.tool) || MCP_TOOL_ID.test(summary) || CODEX_MCP_ASK.test(summary);
 }
 

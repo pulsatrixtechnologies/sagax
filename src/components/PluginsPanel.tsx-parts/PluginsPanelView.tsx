@@ -1,5 +1,4 @@
 import { useRef, useState, type ReactNode } from "react";
-import { PersonalSkillImport } from "../plugins/PersonalSkillImport";
 import { BookOpen, ChevronRight, ClipboardPaste, Compass, KeyRound, Link2, Loader2, Power, Puzzle, Store, Trash2, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
@@ -90,7 +89,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   // what the console offers the person, of each kind (their own switch)
   const orgMine = useOrgCapabilitiesForMe(personalHere && perspicaxOrg !== null);
   const [sort, setSort] = useState<ConnectAppsSort>("default");
-  const importSkillsRef = useRef<(() => void) | null>(null);
   // #4504: the count, the items with an update, update one and update all
   const updates = useCapabilityUpdates();
   const rowUpdate = (kind: UpdateKind, name: string, fallback?: () => void, key?: string) => {
@@ -308,7 +306,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
   const addByKind: Record<ConnectAppsKind, AddAction[]> = {
     skills: scope !== "bot" && skillsOn && (scope === "me" || ownerOrAdmin !== false || libraryEditor) ? [
       { id: "skill", label: t("connectApps.skill.new"), icon: <BookOpen size={14} />, onPick: () => push({ page: "skill" }) },
-      ...(scope === "me" ? [{ id: "import-skills", label: t("connectApps.skill.importMany"), icon: <BookOpen size={14} />, onPick: () => importSkillsRef.current?.() }] : []),
     ] : [],
     connectors: [
       ...(scope !== "bot" ? [{ id: "catalog", label: t("connectApps.add.fromCatalog"), icon: <Compass size={14} />, onPick: () => chooseTab("discover") }] : []),
@@ -550,8 +547,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
       setDataCenterFor={setDataCenterFor}
       installFeatured={installFeatured}
       content={(
-        <>
-        {scope === "me" && skillsOn && <PersonalSkillImport openRef={importSkillsRef} />}
         <ConnectAppsView
           tab={tab}
           onTab={chooseTab}
@@ -724,7 +719,6 @@ export function PluginsPanelView({ s, a }: { s: PluginsPanelState; a: PluginsPan
             />
           )}
         />
-        </>
       )}
     />
   );

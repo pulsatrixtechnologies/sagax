@@ -7,6 +7,7 @@
 // Both tools arrive on the internal options-card route, whose handler calls
 // createAgentCard: a body with `tool` is a widget call, a body without one is
 // the Watcher's legacy options card, unchanged.
+import { callProducts } from "./call-products.ts";
 import { routineScheduleWidgetId } from "../../shared/widget-routine-schedule.ts";
 import type { PageSourceChange, PageSourceDigest } from "../pages/published-pages.ts";
 import {
@@ -163,6 +164,7 @@ export function createAgentCard(args: {
   bot: { id: string; name: string; color: MausColor };
   threadId: string;
   input: unknown;
+  requestMessageId?: string;
   routineSchedule?: (id: string) => { text: string; widget: WidgetPayload } | undefined;
   /** Told the row a widget call wrote. The calling turn's own session made
    * it, so it must not be offered back to that session as a message it has
@@ -316,9 +318,12 @@ export function createAgentCard(args: {
         (room ? message.from?.botId === bot.id : !message.from || message.from.botId === bot.id));
       if (ownCard) return { ok: true, messageId: ownCard.id };
     }
+    const shopping = kind === "widget" ? callProducts(store, threadId, widget.root, args.requestMessageId) : undefined;
+    if (shopping?.replay) return { ok: true, messageId: shopping.replay };
+    const text = shopping?.text ? clip(redactSecretsInText(shopping.text)) : widget.text;
     // Direct rows omit the author so they replay as the bot's own lines.
     const from = room ? { from: { botId: bot.id, name: bot.name, color: bot.color } } : {};
-    const message = store.appendMessage(threadId, { role: "bot", kind, text: widget.text, widget: schedule?.widget ?? { v: 1, root: widget.root }, ...from });
+    const message = store.appendMessage(threadId, { role: "bot", kind, text, ...(shopping ? { requestMessageId: shopping.requestMessageId } : {}), widget: schedule?.widget ?? { v: 1, root: widget.root }, ...from });
     args.authored?.(message.id);
     return { ok: true, messageId: message.id, ...(widget.masked ? { masked: true as const } : {}) };
   }

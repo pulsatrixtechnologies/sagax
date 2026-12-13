@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { DATA_DIR } from "../config.ts";
+import { savedRoster } from "./saved-roster.ts";
 import * as messageDb from "../messages/message-db.ts";
 import { Store, type Message } from "../store.ts";
 
@@ -46,7 +47,7 @@ let store = new Store(() => ({ instanceId: "grok", model: "fake-model" }));
 for (const bot of store.bots) store.createTask(bot.id, "Topic", false);
 messageDb.closeMessageDb();
 const botsFile = join(DATA_DIR, "bots.json");
-const saved = JSON.parse(readFileSync(botsFile, "utf8")) as Array<{ id: string; tasks?: Array<Record<string, unknown> & { threadId: string }> }>;
+const saved = JSON.parse(savedRoster(DATA_DIR)) as Array<{ id: string; tasks?: Array<Record<string, unknown> & { threadId: string }> }>;
 const threads: Array<{ threadId: string; count: number; end: number }> = [];
 for (const bot of saved) {
   const template = bot.tasks?.find((task) => task.title === "Topic");

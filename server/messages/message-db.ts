@@ -6,6 +6,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
 import { DATA_DIR } from "../config.ts";
+import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import { ContentSealError, fieldAad, messageAad, openField, openText, seal, sealField, sealedFieldKeyId } from "../encryption/content-crypto.ts";
 import { provideContentKeys, type ExportedContentKey } from "../content-export.ts";
 import { ContentKeyring, ContentKeyUnavailable, localKekProvider, WORKSPACE_OWNER, type KekProvider, type LiveKey } from "../encryption/content-keys.ts";
@@ -1424,10 +1425,9 @@ export function askRowsBetween(threadId: string, from: number, to: number): Mess
   return openableWithThread(rows).map((hit) => hit.message);
 }
 
-/** #3542: whether the person wrote in this thread after `at` (a "needs you"
- * card is settled by their words): one indexed row at most. */
+/** Only ordinary messages settle by time. Sealed rows also retain sendId. */
 export function personWroteAfter(threadId: string, at: number): boolean {
-  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' LIMIT 1").get(threadId, at));
+  return Boolean(cached("SELECT 1 FROM messages WHERE thread_id = ? AND at > ? AND role = 'user' AND coalesce(json_extract(json, '$.sendId'), '') NOT GLOB ? LIMIT 1").get(threadId, at, `${CARD_REPLY_PREFIX}*`));
 }
 
 /** #3542: one message of a thread by its id, or null (gone, or its key

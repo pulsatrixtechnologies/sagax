@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createLocalVm, detectRuntime, judgeContainer, productFromEndpoint, publishedHostPort, runtimeError, startRuntimeArgv, validLocalVmSpec } from "./local-vm.mjs";
+import { botDeskStaysAwake, createLocalVm, detectRuntime, judgeContainer, productFromEndpoint, publishedHostPort, runtimeError, startRuntimeArgv, validLocalVmSpec } from "./local-vm.mjs";
 
 const HOME = "/Users/ada";
 const DATA = `${HOME}/.openmausbot`;
@@ -311,6 +311,35 @@ test("an unused Local VM stops (never deleted) after 10 minutes", async () => {
   await clock.advance(1);
   assert.equal(stops(), 1);
   assert.ok(!docker.calls.some(call => / rm /.test(` ${call} `)), "idle stop never removes the VM or its folder");
+});
+
+test("one bot can keep its desk awake, and another bot still stops after 10 minutes", async () => {
+  assert.equal(botDeskStaysAwake(true), true);
+  assert.equal(botDeskStaysAwake(false), false);
+  assert.equal(botDeskStaysAwake("true"), false);
+  assert.equal(botDeskStaysAwake(undefined), false);
+  const awakeDocker = fakeDocker({ existing: container({ running: true }) });
+  const otherDocker = fakeDocker({ existing: container({ running: true }) });
+  const awakeClock = fakeClock();
+  const otherClock = fakeClock();
+  let keep = true;
+  const awake = createLocalVm({
+    exec: awakeDocker.exec, dataDir: DATA, home: HOME, platform: "darwin", env: {}, exists: exists([]),
+    keepsDeskAwake: () => keep, ...awakeClock,
+  });
+  createLocalVm({
+    exec: otherDocker.exec, dataDir: DATA, home: HOME, platform: "darwin", env: {}, exists: exists([]),
+    ...otherClock,
+  });
+  const stopsOf = (docker) => docker.calls.filter(call => call.endsWith(` stop ${spec().container}`)).length;
+  await awakeClock.advance(10 * 60_000);
+  await otherClock.advance(10 * 60_000);
+  assert.equal(awake.idleStopMs, 10 * 60_000);
+  assert.equal(stopsOf(awakeDocker), 0);
+  assert.equal(stopsOf(otherDocker), 1);
+  keep = false;
+  await awakeClock.advance(10 * 60_000);
+  assert.equal(stopsOf(awakeDocker), 1);
 });
 
 test("bot commands and an open screen view keep the Local VM running", async () => {

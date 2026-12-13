@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 import { SERVER_ROOT, SPAWNED_PROXIES } from "./proxy-paths.ts";
+import { bundleEntryLists } from "./testing/bundle-entry-lists.ts";
 
 describe("local computer proxy runtime path", () => {
   it("resolves an existing TypeScript entry in development", () => {
@@ -15,7 +16,7 @@ describe("local computer proxy runtime path", () => {
 
   it("is included in the server bundle entry points", () => {
     const script = readFileSync(join(SERVER_ROOT, "../scripts/bundle-server.mjs"), "utf8");
-    const entryPoints = script.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1];
+    const entryPoints = bundleEntryLists(script).join("\n");
     expect(entryPoints).toMatch(/["']local-computer-proxy\.ts["']/);
   });
 
@@ -55,10 +56,10 @@ describe("local computer proxy runtime path", () => {
 describe("every spawned entry ships", () => {
   it("has its source and is an entry point of the server bundle", () => {
     const script = readFileSync(join(SERVER_ROOT, "../scripts/bundle-server.mjs"), "utf8");
-    const entryPoints = script.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1] ?? "";
-    const listed = new Set([...entryPoints.matchAll(/["']([^"']+\.ts)["']/g)].map((match) => match[1]));
+    const entryLists = bundleEntryLists(script);
+    const listed = new Set(entryLists.flatMap((list) => [...list.matchAll(/["']([^"']+\.ts)["']/g)].map((match) => match[1])));
     // the pi extension is loaded by another program as TypeScript: copied, not bundled
-    const copied = script.replace(entryPoints, "");
+    const copied = entryLists.reduce((rest, list) => rest.replace(list, ""), script);
     const missing = Object.entries(SPAWNED_PROXIES).flatMap(([name, path]) => {
       const file = relative(SERVER_ROOT, path).split(sep).join("/");
       const shipped = listed.has(file) || copied.includes(`"${basename(file)}"`);
@@ -73,7 +74,7 @@ describe("harness MCP proxy runtime path", () => {
     expect(SPAWNED_PROXIES.harnessMcp).toBe(join(SERVER_ROOT, "harness-mcp-proxy.ts"));
     expect(existsSync(SPAWNED_PROXIES.harnessMcp)).toBe(true);
     const script = readFileSync(join(SERVER_ROOT, "../scripts/bundle-server.mjs"), "utf8");
-    const entryPoints = script.match(/const ENTRY_POINTS = \[([\s\S]*?)\];/)?.[1];
+    const entryPoints = bundleEntryLists(script).join("\n");
     expect(entryPoints).toMatch(/["']harness-mcp-proxy\.ts["']/);
     expect(entryPoints).not.toMatch(/["']browser-proxy\.ts["']/);
   });

@@ -11,6 +11,9 @@
 // no other person's bot turn ever gets these
 // (server/routes/person-connections.ts). The person manages them with no
 // admin (the Sagax permission `apps.ownIntegrations`).
+import { parseMcpCallTimeoutMinutes } from "@/lib/mcp-call-timeout";
+import { McpWaitField } from "../McpWaitField";
+import { McpReturnAddress } from "../McpReturnAddress";
 import { ChevronRight } from "lucide-react";
 import { copyText } from "@/lib/copy-text";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -240,6 +243,8 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
   const [kind, setKind] = useState<"remote" | "stdio">(editing?.kind ?? "remote");
   const [name, setName] = useState(editing?.name ?? "");
   const named = useRef(Boolean(editing));
+  const [wait, setWait] = useState(String(editing?.callTimeoutMinutes ?? ""));
+  const [redirectUri, setRedirectUri] = useState(editing?.kind === "remote" ? editing.redirectUri ?? "" : "");
   const [url, setUrl] = useState(editing?.kind === "remote" ? editing.url : "");
   const [auth, setAuth] = useState<Auth>(editing?.kind === "remote" ? editing.auth : "oauth");
   const [token, setToken] = useState("");
@@ -264,11 +269,19 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
       const finalName = name.trim() || suggestServerName(kind === "remote" ? url : command);
       let body: NewPersonalServer;
       if (kind === "remote") {
-        body = { name: finalName, url: url.trim(), auth, ...(auth === "token" && token.trim() ? { token: token.trim() } : {}) };
+        body = { name: finalName, url: url.trim(), auth, ...(auth === "oauth" && redirectUri.trim() ? { redirectUri: redirectUri.trim() } : {}), ...(auth === "token" && token.trim() ? { token: token.trim() } : {}) };
       } else {
         const parsed = parseEnvLines(env);
         if (!parsed.ok) throw new Error(t("myConnections.add.badEnv", { line: parsed.line }));
         body = { name: finalName, command: command.trim(), args: parseArgsLine(args), env: parsed.env };
+      }
+      if (wait) {
+        const timeout = parseMcpCallTimeoutMinutes(wait);
+        if (!timeout.ok) {
+          setError(t("settings.mcpCalls.range"));
+          return;
+        }
+        body.callTimeoutMinutes = timeout.minutes;
       }
       if (editing) await updatePersonalServer(editing.name, body);
       else await addPersonalServer(body);
@@ -303,6 +316,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
             ]} />
           </div>
           {auth === "token" && <input type="password" autoComplete="off" value={token} onChange={(event) => setToken(event.target.value)} placeholder={keepsToken ? t("myConnections.edit.tokenKept") : t("myConnections.add.tokenPlaceholder")} aria-label={t("myConnections.auth.token")} className={inputClass} />}
+          {auth === "oauth" && <McpReturnAddress value={redirectUri} onChange={setRedirectUri} />}
           {auth === "oauth" && <p className="text-[12px] leading-relaxed text-ink-secondary">{t("myConnections.add.oauthHint")}</p>}
           {auth === "github" && data.github.state !== "connected" && <p className="text-[12px] leading-relaxed text-ink-secondary" data-github-auth-hint>{t("myConnections.add.githubHint")}</p>}
         </>
@@ -314,6 +328,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
           <p className="text-[12px] leading-relaxed text-ink-secondary">{t("myConnections.add.commandHint")}</p>
         </>
       )}
+      <McpWaitField value={wait} onChange={setWait} />
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" className="ui-button ui-button-primary" disabled={busy || (kind === "remote" ? !url.trim() : !command.trim())}>{editing ? t("myConnections.edit.save") : t("myConnections.add.save")}</button>

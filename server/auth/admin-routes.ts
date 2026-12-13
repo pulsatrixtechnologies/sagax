@@ -38,7 +38,7 @@ export const ADMIN_ROUTES: readonly HeldRoute[] = [
   { methods: ALL, path: /^\/api\/instances(?:\/|$)/, key: "serverError.adminRoute.instances", reserved: "the server's engines are shared by everyone on it (your own accounts are under your settings)" },
   { methods: ["DELETE"], path: /^\/api\/bot-presets\/[\w-]+$/, key: "serverError.adminRoute.botPresets", reserved: "the bot presets are what everyone starts a new bot from" },
   { methods: ALL, path: /^\/api\/settings\/custom-domain$/, key: "serverError.adminRoute.customDomain", reserved: "the server's address is in every pairing and invitation link" },
-  { methods: ALL, path: /^\/api\/workspace-backup\/restore$/, key: "serverError.adminRoute.workspaceRestore", reserved: "a restore replaces the whole installation, everyone's bots and conversations included" },
+  { methods: ALL, path: /^\/api\/workspace-backup\/(?:restore|(?:uploads|preview-jobs)\/[\w-]+)$/, key: "serverError.adminRoute.workspaceRestore", reserved: "a restore replaces the whole installation, everyone's bots and conversations included" },
   { methods: ["PUT"], path: /^\/api\/me\/spend-cap$/, key: "serverError.adminRoute.spendCap", reserved: "this server's monthly spend limit counts every bot on it" },
   { methods: ALL, path: /^\/api\/(?:mac-apps|messages)(?:\/|$)/, key: "serverError.adminRoute.macApps", reserved: "the Apple apps belong to the Mac the server runs on" },
   { methods: ALL, path: /^\/api\/live(?:\/|$)/, key: "serverError.adminRoute.live", reserved: "a Live call runs one at a time on the machine the server runs on, for everyone" },

@@ -352,6 +352,12 @@ old connections. Keep the existing file/AAD compatibility tests.
   bot prompt entries and managed native links without changing that
   bot's stored switch; imposed org skills win. The per-capability index
   and its consolidated budget follow in lot 3.
+- For a private guide or companion file, `workspace_read` checks the turn's
+  current assignment, enabled state and package contents on the server.
+  A saved path stops working when access ends or its revision is retired.
+  The bot can read the guide while its computer is offline. Steps that use
+  that computer still require it. At the next environment sync, the server
+  checks the personal library marker and refreshes an older copy.
 - Validation: `capabilities-scopes.e2e.test.ts` drives the real HTTP routes
   for two bots and all three plugin scopes; personal-skills, plugin scope,
   install, receipt, integrity and native-link tests cover isolation.

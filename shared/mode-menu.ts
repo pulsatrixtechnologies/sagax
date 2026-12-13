@@ -63,6 +63,8 @@ export interface ReasoningRow {
   /** The submenu's choices, in order; null is "Default" (no level sent),
    * offered only while the model names no default of its own. */
   choices: Array<string | null>;
+  /** A saved level this model no longer takes. It stays in `choices` and is not applied. */
+  unavailable?: string;
 }
 
 export function reasoningRow(input: ReasoningInput): ReasoningRow {
@@ -70,10 +72,19 @@ export function reasoningRow(input: ReasoningInput): ReasoningRow {
     return { shown: Boolean(input.imposed), disabled: true, value: input.imposed, choices: [] };
   }
   const levels = [...input.levels];
-  if (levels.length === 0) return { shown: false, disabled: true, choices: [] };
+  const refused = input.value !== undefined && !levels.includes(input.value) ? input.value : undefined;
+  if (levels.length === 0 && !refused) return { shown: false, disabled: true, choices: [] };
   const chosen = input.value !== undefined && levels.includes(input.value) ? input.value : undefined;
-  const fallback = input.mode !== "auto" && input.modelDefault !== undefined && levels.includes(input.modelDefault) ? input.modelDefault : undefined;
-  return { shown: true, disabled: false, value: chosen ?? fallback, choices: fallback ? levels : [null, ...levels] };
+  // A saved level the model no longer takes is not replaced by the model's default.
+  const fallback = !refused && input.mode !== "auto" && input.modelDefault !== undefined && levels.includes(input.modelDefault) ? input.modelDefault : undefined;
+  const base = levels.length === 0 ? [] : fallback ? levels : [null, ...levels];
+  return {
+    shown: true,
+    disabled: false,
+    value: chosen ?? fallback,
+    choices: refused ? [...base, refused] : base,
+    ...(refused ? { unavailable: refused } : {}),
+  };
 }
 
 // ── The rows ─────────────────────────────────────────────────────────────

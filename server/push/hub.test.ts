@@ -82,6 +82,20 @@ describe("push hub", () => {
 
   const message = (patch: Partial<PushMessage> = {}): PushMessage => ({ kind: "message", personId: "pr_bob", title: "Alice", body: "Hi", threadId: "t1", groupId: "g1", at: 1, ...patch });
 
+  it("keeps a bot muted through registration refresh on just the chosen phone", async () => {
+    const { store, hub, sent, fire } = setup();
+    const phone = { token: TOKEN_A, platform: "ios", environment: "production", appVersion: "", deviceName: "Finch" } as const;
+    store.register("pr_bob", { ...phone, mutedBots: ["lark"] });
+    store.register("pr_bob", phone);
+    store.register("pr_bob", { ...phone, token: TOKEN_B });
+    hub.submit(message({ botId: "lark" }));
+    await fire();
+    expect(sent).toHaveLength(1);
+    hub.submit(message({ botId: "finch", threadId: "other" }));
+    await fire();
+    expect(sent).toHaveLength(3);
+  });
+
   it("pushes a message nobody saw after the grace, to each device in its environment", async () => {
     const { store, hub, sent, fire } = setup();
     store.register("pr_bob", { token: TOKEN_A, platform: "ios", environment: "production", appVersion: "0.4.15", deviceName: "Bob" });

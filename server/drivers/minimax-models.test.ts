@@ -101,3 +101,11 @@ describe("MiniMax live model list", () => {
     expect(later.options.map((option) => option.id)).toEqual(["MiniMax-Next"]);
   });
 });
+
+it("keeps M4 when the service answers with an empty list", async () => {
+  const list = await fetchMinimaxCatalog({
+    apiUrl: "https://iris.example/v1", apiKey: "invented-iris-value", fallback: FALLBACK,
+    fetchImpl: async () => Response.json({ data: [] }),
+  });
+  expect(list.options.map(({ id }) => id)).toContain("MiniMax-M4");
+});

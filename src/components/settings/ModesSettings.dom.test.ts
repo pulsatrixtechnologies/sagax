@@ -82,6 +82,20 @@ describe("Settings > Modes", () => {
     expect(change).not.toHaveBeenCalled();
   });
 
+  // The title model is the one summary choice: its list is the server's
+  // writer list, model by model (shared/summary-choice.ts), never every model.
+  it("offers for titles only the models the server marks as summary writers", () => {
+    const marked: ModeEngine[] = [{ ...engines[0]!, canWrite: false }, { ...engines[1]!, summaryModels: ["plain"] }];
+    act(() => root.render(createElement(ModesSettingsView, {
+      value: {}, engines: marked, favorites, onChange: change, onReset: reset, busy: false, error: null,
+      summaryModel: null, onSummaryChange: vi.fn(),
+    })));
+    expect(list(host, "data-title-model").options.map((item) => item.textContent)).toEqual(["Replying bot’s model", "Plain · Codex"]);
+    close();
+    // the turn modes still offer every model
+    expect(list(row("fast"), "data-mode-model").options.map((item) => item.textContent)).toContain("GPT-6 Astra · Codex");
+  });
+
   it("lists Auto, Fast, Expert and Heavy, never Build; Auto has a sentence and no control", () => {
     mount();
     expect([...host.querySelectorAll<HTMLElement>("[data-mode-setting]")].map((node) => node.dataset.modeSetting)).toEqual(["auto", "fast", "expert", "heavy"]);

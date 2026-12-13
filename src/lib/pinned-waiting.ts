@@ -102,6 +102,8 @@ export function stillListed(answered: ReadonlySet<string>, items: readonly Serve
  * is pinned after the server's items (#3615). `answered`: the keys answered
  * on this device whose answer is on its way (#4438). */
 export function pinnedItemsFrom(items: readonly ServedWaitingItem[], threadId: string, fresh: readonly Message[] = [], approvals: readonly Pending[] = [], answered: ReadonlySet<string> = NO_KEYS): PinnedItem[] {
+  const matches = (item: ServedWaitingItem, pending: Pending) => item.threadId === (pending.threadId ?? threadId)
+    && (item.messageId ? pending.message.id === item.messageId : pending.requestId === item.id);
   const byId = new Map(fresh.map((message) => [message.id, message]));
   const out: PinnedItem[] = [];
   const seen = new Set<string>();
@@ -117,7 +119,7 @@ export function pinnedItemsFrom(items: readonly ServedWaitingItem[], threadId: s
     const local = item.threadId === threadId && item.messageId ? byId.get(item.messageId) : undefined;
     // the store's copy lacks what the server adds to an input request row
     // (its card), so it only says whether the row is settled
-    const live = approvals.find((pending) => item.messageId ? pending.message.id === item.messageId : pending.requestId === item.id);
+    const live = approvals.find((pending) => matches(item, pending));
     const message = local && served ? { ...served, ...local, ...(served.attention && !local.attention ? { attention: served.attention } : {}) } : local ?? served ?? live?.message;
     const drawn = drawnAs(item, message, threadId, live);
     if (drawn === "settled") continue;
@@ -132,7 +134,7 @@ export function pinnedItemsFrom(items: readonly ServedWaitingItem[], threadId: s
   // not be read) is pinned as it is: the card that waits on the person right
   // now never waits for the list to show over the box. Once the list carries
   // it, the server's item is the one drawn (matched above).
-  const listed = (pending: Pending) => items.some((item) => (item.messageId ? item.messageId === pending.message.id : item.id === pending.requestId));
+  const listed = (pending: Pending) => items.some((item) => matches(item, pending));
   for (const pending of approvals) {
     if (listed(pending)) continue;
     const where = pending.threadId ?? threadId;
@@ -152,7 +154,7 @@ export function pinnedItemsFrom(items: readonly ServedWaitingItem[], threadId: s
   // pinned the same way: the conversation leaves it to the pinned card from
   // its first frame, never drawn there for a moment and then taken away.
   for (const message of pendingQuestions(fresh, true)) {
-    if (items.some((item) => item.messageId === message.id || (item.threadId === threadId && item.id === message.card?.requestId))) continue;
+    if (items.some((item) => item.threadId === threadId && (item.messageId === message.id || item.id === message.card?.requestId))) continue;
     const key = `${threadId}:${message.card?.requestId ?? message.id}`;
     if (seen.has(key)) continue;
     seen.add(key);

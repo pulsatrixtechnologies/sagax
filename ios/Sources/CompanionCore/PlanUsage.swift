@@ -54,6 +54,22 @@ public struct PlanUsageReport: Decodable, Equatable, Sendable {
 }
 
 public enum PlanUsageRules {
+    /// The figure beside Usage in the account menu (`usagePercent`,
+    /// src/lib/account-menu.ts, the rule since 0.5.7): the HIGHEST of the
+    /// person's plans, each read on its weekly window (its 5-hour window when
+    /// it reports no weekly one), rounded and held to 0 to 100; nil when no
+    /// plan reports one. [M-20261209-044]
+    public static func accountMenuPercent(_ report: PlanUsageReport?) -> Int? {
+        var best: Int?
+        for provider in report?.providers ?? [] where provider.rowState == "windows" {
+            let window = provider.weekly.available && provider.weekly.usedPercent != nil ? provider.weekly : provider.fiveHour
+            guard window.available, let used = window.usedPercent, used.isFinite else { continue }
+            let percent = Int(min(100, max(0, used)).rounded())
+            best = max(best ?? percent, percent)
+        }
+        return best
+    }
+
     private static func date(_ iso: String?) -> Date? {
         guard let iso else { return nil }
         let full = ISO8601DateFormatter()

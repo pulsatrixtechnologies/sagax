@@ -320,3 +320,17 @@ describe("realtime call bridge", () => {
     expect(lines.join("\n")).toMatch(/\[voice-realtime\] call ended by=person/);
   });
 });
+
+it("speaks a typed turn through the same work and speech queue, once", async () => {
+  const work = vi.fn(async () => ({ kind: "answer" as const, text: "Ready" }));
+  const { bridge, upstream, frames } = setup({ work });
+  bridge.pageMessage(JSON.stringify({ type: "text", text: "  " }));
+  bridge.pageMessage(JSON.stringify({ type: "text", text: "  Start  " }));
+  await flush();
+  expect(work).toHaveBeenCalledExactlyOnceWith("Start", expect.anything());
+  expect(frames).toContainEqual(expect.objectContaining({ type: "transcript", who: "you", text: "Start" }));
+  expect(upstream.of("conversation.item.create")).toHaveLength(1);
+  bridge.pageMessage(JSON.stringify({ type: "hangup" }));
+  bridge.pageMessage(JSON.stringify({ type: "text", text: "Late" }));
+  expect(work).toHaveBeenCalledTimes(1);
+});

@@ -60,7 +60,7 @@ export interface FeedbackDeps {
   names: () => AnonymizeNames;
   /** The engine (driver kind) and model a bot runs on. */
   engine?: (botId: string) => { engine?: string; model?: string };
-  serverLines: () => string[];
+  serverLines: (person: string | null) => string[];
   spans: () => ReportSpan[];
   serverVersion: () => string;
   /** The language the person reads the app in (their saved choice, else
@@ -319,7 +319,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     const context: ReportContext = {
       ...record.context,
       serverVersion: deps.serverVersion(),
-      serverLines: deps.serverLines(),
+      serverLines: deps.serverLines(record.owner),
       spans: deps.spans(),
     };
     return buildReport(answersOf(record), context, deps.names());

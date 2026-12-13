@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, verificationServerArgs, verificationServerEnvironment } from "../scripts/control-omb.ts";
+import { openSse } from "./testing/sse.ts";
 import { waitForExit } from "./testing/cleanup.ts";
 
 it("keeps an ACP partial reply in the transcript across graceful shutdown and restart", async () => {
@@ -47,13 +48,17 @@ it("keeps an ACP partial reply in the transcript across graceful shutdown and re
 
     const { bot } = await cli("new-bot", "--name", "Shutdown probe");
     await cli("set-model", "--bot", bot.id, "--instance", "cline", "--model", "cline-default");
-    await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "hello");
-    await expect.poll(() => {
-      try {
-        return readFileSync(join(dataDir, "events", `${bot.activeTaskId}.ndjson`), "utf8")
-          .includes('"delta":"half an answer, then silence"');
-      } catch { return false; }
-    }, { timeout: 15_000 }).toBe(true);
+    // The log holds a stream's last words for masking. Observe the exact
+    // partial reply on the live stream before asking the server to stop.
+    const events = await openSse(`${url}/api/events`, { origin: url });
+    try {
+      await cli("send", "--bot", bot.id, "--task", bot.activeTaskId, "--text", "hello");
+      await events.until(({ kind, event }) => kind === "runtime" && event?.type === "content.delta" &&
+        event.threadId === bot.activeTaskId && event.streamKind === "assistant_text" &&
+        event.delta === "half an answer, then silence", 15_000);
+    } finally {
+      events.close();
+    }
 
     await stop();
     expect(server.exitCode).toBe(0);

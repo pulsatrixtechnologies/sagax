@@ -125,7 +125,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   const via: "api" | undefined =
     auth.kind === "loopback" && !desktopManaged && !browserOrigin ? "api" : undefined;
   if (via) {
-    console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
+    console.warn(`thread=${threadId} room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
   }
   const receipt = await runSend(
     sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,

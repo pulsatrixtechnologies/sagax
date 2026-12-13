@@ -20,8 +20,7 @@ import { shownVoiceName } from "@/lib/voice-mode/provider-options";
 import { languageLabel, speedLabel } from "@/lib/voice-mode/settings";
 import { providerDefaultVoiceId, voiceCardStep, voiceTraitText } from "@/lib/voice-mode/voice-traits";
 import { SwitchRow } from "../SettingsPrimitives";
-import { BotAvatar } from "../Avatar";
-import type { Bot } from "@/state/store";
+import { BotAvatar, type BotAvatarProps } from "../Avatar";
 import { VOICE_MODE_LANGUAGES, VOICE_MODE_SPEEDS, type VoiceModeSettings } from "../../../shared/voice-mode";
 import { progressClip } from "@/lib/motion";
 import { SpeedStopSlider } from "./SpeedStopSlider";
@@ -57,7 +56,7 @@ export interface VoiceModeSettingsPanelProps {
   /** Languages the chosen provider announces; null/empty hides Language. */
   languages?: readonly { code: string; label: string }[] | null;
   /** The bot on the line: its avatar marks the voice in use. */
-  bot?: Bot;
+  bot?: BotAvatarProps["bot"];
   /** Accent colour for the speed slider fill (bot colour hex). */
   accent?: string;
 }

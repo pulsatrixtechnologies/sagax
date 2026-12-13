@@ -101,7 +101,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           beginLocalSend(sendId);
           // words typed to a bot that is on a voice call are a call turn too:
           // its answer is read aloud like the rest of the call
-          const liveCallId = voiceCallId(action.botId);
+          const liveCallId = voiceCallId(action.botId, threadId);
           const voiceCall = action.voiceCall ?? (liveCallId ? { callId: liveCallId } : undefined);
           // on a call, words said or typed while the bot works join its turn
           const busyMode = voiceCall ? undefined : action.busyMode;
@@ -218,9 +218,6 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 });
               }
               const response = await respond();
-              if (response?.skillReceipt) {
-                rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: response.skillReceipt });
-              }
               if (response?.settlementPending && typeof response.message === "string") {
                 showError(new Error(response.message));
               }
@@ -288,13 +285,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                       ? { terminalDestination: action.terminalDestination }
                       : {}),
                   }),
-                }).then((reply) => {
-                  if (reply?.skillReceipt) rawDispatch({
-                    type: "cardSettled", threadId: action.threadId ?? host.threadId,
-                    requestId: card.requestId!, patch: reply.skillReceipt,
-                  });
-                  openCardAnswer(reply, dispatch);
-                });
+                }).then((reply) => { openCardAnswer(reply, dispatch); });
               }
               if (inRoom) return;
               // #4475: the card is settled where it lives (its own thread)

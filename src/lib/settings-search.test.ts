@@ -115,4 +115,89 @@ describe("applySettingsSearch", () => {
     focusSettingsSearchLabel(pane, "Desktop mascots");
     expect(pane.querySelector("[data-settings-search-hit]")?.getAttribute("data-settings-row")).toBe("mascots");
   });
+
+  it("keeps only the rows this bot has changed, even when the query is empty", () => {
+    const pane = page();
+    pane.querySelector("[data-settings-row='appIcon']")?.setAttribute("data-settings-changed", "");
+    const hit = applySettingsSearch(pane, "", { changedOnly: true });
+    expect(pane.hasAttribute("data-settings-filtering")).toBe(true);
+    expect(hit?.getAttribute("data-settings-row")).toBe("appIcon");
+    expect(pane.querySelector("[data-settings-row='font']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='mascots']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='fly']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(settingsSearchLabels(pane)).toEqual(["App icon"]);
+  });
+
+  it("hides a changed row that does not match the query, and shows nothing when this bot changed nothing", () => {
+    const pane = page();
+    pane.querySelector("[data-settings-row='appIcon']")?.setAttribute("data-settings-changed", "");
+    pane.querySelector("[data-settings-row='bark']")?.setAttribute("data-settings-changed", "nimbus");
+    expect(applySettingsSearch(pane, "font", { changedOnly: true })).toBeNull();
+    expect(pane.hasAttribute("data-settings-filtering")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='appIcon']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='font']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    const empty = page();
+    expect(applySettingsSearch(empty, "", { changedOnly: true })).toBeNull();
+    expect(empty.hasAttribute("data-settings-filtering")).toBe(true);
+    expect(empty.querySelectorAll("[data-settings-row]:not([data-settings-search-miss])")).toHaveLength(0);
+    expect(applySettingsSearch(empty, "  ")).toBeNull();
+    expect(empty.hasAttribute("data-settings-filtering")).toBe(false);
+  });
+
+  it("keeps every row this bot changed from the defaults, not a hand-marked row", () => {
+    const pane = page();
+    pane.querySelector("[data-settings-row='appIcon']")?.setAttribute("data-settings-row", "keepDesktopRunning");
+    pane.querySelector("[data-settings-row='keepDesktopRunning']")?.setAttribute("data-settings-changed", "");
+    pane.querySelector("[data-settings-row='font']")?.setAttribute("data-settings-row", "autoStartVps");
+    pane.querySelector("[data-settings-row='bark']")?.setAttribute("data-settings-row", "theme");
+    const hit = applySettingsSearch(pane, "", {
+      changedOnly: true,
+      bot: { autoStartVps: true, keepDesktopRunning: false },
+      defaults: {},
+    });
+    expect(hit?.getAttribute("data-settings-row")).toBe("autoStartVps");
+    expect(pane.querySelector("[data-settings-row='keepDesktopRunning']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='keepDesktopRunning']")?.hasAttribute("data-settings-changed")).toBe(false);
+    expect(pane.querySelector("[data-settings-row='theme']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+    expect(settingsSearchLabels(pane)).toEqual(["Interface font"]);
+  });
+
+  it("hides a derived change that does not match the query", () => {
+    const pane = page();
+    pane.querySelector("[data-settings-row='font']")?.setAttribute("data-settings-row", "autoStartVps");
+    pane.querySelector("[data-settings-row='appIcon']")?.setAttribute("data-settings-row", "keepDesktopRunning");
+    expect(applySettingsSearch(pane, "theme", {
+      changedOnly: true,
+      bot: { autoStartVps: true, keepDesktopRunning: true },
+      defaults: {},
+    })).toBeNull();
+    expect(pane.hasAttribute("data-settings-filtering")).toBe(true);
+    expect(pane.querySelector("[data-settings-row='autoStartVps']")?.hasAttribute("data-settings-search-miss")).toBe(true);
+  });
+});
+
+// Row ids name controls. Compare their actual fields, including individual nested values.
+it("compares each bot control with the same value in the template", () => {
+  const pane = document.createElement("div");
+  const ids = [
+    "botKeepWarm", "botNotifyMe", "botCollaboratorsCreateRoutines", "approvalLevel",
+    "askBeforeContact", "botThreads", "botPerPerson", "botFinishUntilRounds",
+    "botPayerMode", "botRecoveryEnabled", "botTurnLimit-roomPosts", "directTriggers.email", "botBackup.1",
+  ];
+  for (const id of ids) {
+    const row = document.createElement("div");
+    row.dataset.settingsRow = id;
+    pane.append(row);
+  }
+  const bot = {
+    cacheKeepWarm: false, notifications: false, collaboratorsCreateRoutines: false, approvalMode: "full",
+    approvePeerComms: true, maxConcurrentThreads: 3, maxParallelPerPerson: 2, finishUntilMaxRounds: 7,
+    turnPayer: "owner", automaticRecovery: { enabled: true }, turnLimits: { roomPosts: 3 },
+    directTriggers: { email: { on: true } }, fallback: [{ instanceId: "demo" }],
+  };
+  applySettingsSearch(pane, "", { changedOnly: true, bot });
+  expect(pane.querySelectorAll("[data-settings-search-match]")).toHaveLength(ids.length);
+  const defaults = { ...bot, turnLimits: { roomPosts: 3, roomsCreated: 1 }, automaticRecovery: { enabled: true, backup: {} } };
+  expect(applySettingsSearch(pane, "", { changedOnly: true, bot, defaults })).toBeNull();
+  expect(pane.querySelector("[data-settings-changed]")).toBeNull();
 });

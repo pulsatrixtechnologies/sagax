@@ -100,6 +100,8 @@ export const HARNESS_TOOL_NAME: Readonly<Record<string, string>> = {
   cursorAgent: "Cursor",
   vibeAgent: "Mistral Vibe",
   kiroAgent: "Kiro CLI",
+  minimaxCodeAgent: "MiniMax Code",
+  qoderAgent: "Qoder",
   commandCodeAgent: "Command Code",
 };
 

@@ -1,8 +1,8 @@
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Spied, not replaced: every call reaches the real filesystem, and a test fails a save where a real disk does, at the
-// rename that publishes the new file (#3663).
+// Spied, not replaced: every call reaches the real filesystem, and a test fails a save where a real disk does, at the per-save access check or
+// the atomic group file rename (#3663).
 vi.mock("node:fs", { spy: true });
 vi.resetModules();
 const fs = await import("node:fs");
@@ -14,12 +14,16 @@ const { BotsSaveError } = await import("./bots-save.ts");
 const { DATA_DIR } = await import("../config.ts");
 const { Store } = await import("../store.ts");
 type ModelSelection = import("../contracts.ts").ModelSelection;
-type BotRecord = import("../store.ts").BotRecord;
+const { REGISTRY_DB, registrySnapshot } = await import("./bot-registry.ts");
+vi.mocked(fs.accessSync).mockImplementation((path, mode) => {
+  if (failing && basename(String(path)) === failing.file) throw failing.failure();
+  return realFs.accessSync(path, mode);
+});
 
 const selection = (): ModelSelection => ({ instanceId: "claude", model: "claude-sonnet-5" });
 const locked = () => Object.assign(new Error("EPERM: operation not permitted, rename 'bots.json.tmp' -> 'bots.json'"), { code: "EPERM" });
 
-/** The file whose renames fail with `failure`, while set. */
+/** The file whose saves fail with `failure`, while set. */
 let failing: { file: string; failure: () => Error } | undefined;
 vi.mocked(fs.renameSync).mockImplementation((from, to) => {
   // By file name, not by a "/" suffix: a Windows path ends with "\bots.json" (#4106).
@@ -27,8 +31,8 @@ vi.mocked(fs.renameSync).mockImplementation((from, to) => {
   realFs.renameSync(from, to);
 });
 
-/** Every write of `file` made while `run` runs fails at its rename, as a held or read-only file does. */
-function failingSaves<T>(run: () => T, file = "bots.json", failure: () => Error = locked): T {
+/** Every write of `file` made while `run` runs fails at the access check or rename, as a held or read-only file does. */
+function failingSaves<T>(run: () => T, file = REGISTRY_DB, failure: () => Error = locked): T {
   failing = { file, failure };
   try {
     return run();
@@ -37,9 +41,9 @@ function failingSaves<T>(run: () => T, file = "bots.json", failure: () => Error 
   }
 }
 
-/** The deferred (bookkeeping) writes of bots.json started while `run` runs fail at their rename. */
+/** The deferred (bookkeeping) registry writes fail at the access check because the connection stays open. */
 async function failingDeferredSaves(run: () => void): Promise<void> {
-  failing = { file: "bots.json", failure: locked };
+  failing = { file: REGISTRY_DB, failure: locked };
   try {
     run();
     await flushOwnedFiles();
@@ -48,7 +52,7 @@ async function failingDeferredSaves(run: () => void): Promise<void> {
   }
 }
 
-const onDisk = (botId: string) => (JSON.parse(realFs.readFileSync(join(DATA_DIR, "bots.json"), "utf8")) as BotRecord[])
+const onDisk = (botId: string) => registrySnapshot(DATA_DIR)!
   .find((bot) => bot.id === botId);
 
 function storeWithTwoThreads() {
@@ -64,7 +68,7 @@ function storeWithTwoThreads() {
   return { store, bot, first, second, changes };
 }
 
-describe("bots.json save failures", () => {
+describe("bot registry save failures", () => {
   // This file's modules are its own (vi.resetModules above), so the shared
   // setup's afterEach closes another message database: close this one, or a
   // transcript written to the previous case's deleted file is lost when the

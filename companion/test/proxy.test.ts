@@ -364,6 +364,25 @@ describe("the sidecar in front of an unmodified harness", () => {
     }
   });
 
+  it("round-trips the paired iPad bot menu's unread and read actions", async () => {
+    const { id, threadId } = (await device("POST", "/api/bots")).body.bot;
+    // Re-fetch the list after each action. An optimistic dot on the iPad
+    // alone cannot prove the desktop sees the same thread as unread.
+    async function expectListed(unread: boolean) {
+      const list = await device("GET", "/api/bots");
+      expect(list.body.bots).toContainEqual(expect.objectContaining({
+        id, unread, tasks: expect.arrayContaining([expect.objectContaining({ threadId, unread })]),
+      }));
+    }
+    await expectListed(false);
+    const marked = await device("PATCH", `/api/bots/${id}`, { body: { unread: true } });
+    expect(marked.status).toBe(200);
+    await expectListed(true);
+    const read = await device("POST", `/api/bots/${id}/read`, { body: { threadId } });
+    expect(read.status).toBe(200);
+    await expectListed(false);
+  });
+
   it("files bots through only the narrow atomic organizer route", async () => {
     const listed = await device("GET", "/api/bots");
     const first = listed.body.bots[0];

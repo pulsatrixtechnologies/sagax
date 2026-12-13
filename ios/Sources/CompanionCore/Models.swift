@@ -65,7 +65,7 @@ public struct SkillRequestCardData: Codable, Hashable, Sendable {
     public var sha256: String?
     public var warnings: [String]
     public var createdAt: Int64
-    public var batch: [SkillBatchItem]? = nil
+
     /// A current client echoes this only after it can show the complete
     /// proposal. Legacy cards remain visible but deny-only.
     public var reviewedSha256: String? {
@@ -629,6 +629,7 @@ public struct PersonAttentionCard: Codable, Hashable, Sendable {
     /// "human", "question" or "failure"; an unknown kind reads as "human".
     public var kind: String
     public var items: [PersonAttentionItem]
+    public var choices: [String]? = nil
     public var botId: String
     public var botName: String
     public var threadId: String

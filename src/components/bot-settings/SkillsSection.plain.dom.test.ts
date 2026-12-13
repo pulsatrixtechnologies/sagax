@@ -164,21 +164,6 @@ describe("Skills on the profile page (plain)", () => {
     expectPlain(html);
   });
 
-  it("opens the mounted directory picker from Add", async () => {
-    await render();
-    const picker = container.querySelector<HTMLInputElement>('input[type="file"][webkitdirectory]');
-    expect(picker).toBeTruthy();
-    // The hidden upload controls must never open both native choosers.
-    const files = container.querySelector<HTMLInputElement>('input[type="file"]:not([webkitdirectory])')!;
-    const fileClick = vi.spyOn(files, "click").mockImplementation(() => {});
-    const clicked = vi.spyOn(picker!, "click").mockImplementation(() => {});
-    await act(async () => { container.querySelector<HTMLElement>("[data-bot-profile-add]")!.click(); });
-    await flush();
-    await act(async () => { document.querySelector<HTMLElement>('[data-bot-profile-add-item="folder"]')!.click(); });
-    expect(clicked).toHaveBeenCalledOnce();
-    expect(fileClick).not.toHaveBeenCalled();
-  });
-
   it("#3400: + Add opens described items (library, upload, command) that work with the arrows", async () => {
     await render();
     const section = container.querySelector("[data-skills-section]")!;
@@ -186,8 +171,7 @@ describe("Skills on the profile page (plain)", () => {
     await act(async () => { add.focus(); add.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
     await flush();
     const items = [...document.querySelectorAll<HTMLElement>("[data-bot-profile-add-item]")];
-    // Folder selection needs its own native picker alongside the existing file picker.
-    expect(items.map((item) => item.getAttribute("data-bot-profile-add-item"))).toEqual(["library", "upload", "folder", "command"]);
+    expect(items.map((item) => item.getAttribute("data-bot-profile-add-item"))).toEqual(["library", "upload", "command"]);
     for (const item of items) expect(item.querySelector("[data-bot-profile-add-description]")?.textContent?.trim()).toBeTruthy();
     expect(document.activeElement).toBe(items[0]);
     await act(async () => { items[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });

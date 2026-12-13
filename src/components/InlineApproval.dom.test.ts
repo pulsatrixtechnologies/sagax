@@ -104,6 +104,18 @@ it("holds a custom rule decision while the durable write is in flight", async ()
   expect(host.querySelector("[data-approval-actions]")).toBeNull();
 });
 
+it("keeps both inline decisions active when two threads reuse the request id", () => {
+  document.body.append(host);
+  root = createRoot(host);
+  const pending = pendingApprovals([held(Date.now() + 60_000)])[0]!;
+  flushSync(() => root.render(createElement("div", {}, ...["one", "two"].map((threadId) =>
+    createElement(InlineApproval, { key: threadId, pending, threadId, bot })))));
+  const choices = host.querySelectorAll<HTMLButtonElement>("[data-approval-actions] button:last-child");
+  expect(choices).toHaveLength(2);
+  for (const button of choices) flushSync(() => button.click());
+  expect(send.mock.calls.map(([action]) => action.threadId)).toEqual(["one", "two"]);
+});
+
 it("shares a decision with a task or routine head before the composer loads it", () => {
   const pending = pendingApprovals([{ ...held(Date.now() + 60_000), id: "head-approval" }])[0]!;
   const threadId = "report-thread";
@@ -115,21 +127,4 @@ it("shares a decision with a task or routine head before the composer loads it",
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
   flushSync(() => root.render(createElement(InlineApproval, { pending, threadId, bot })));
   expect(host.querySelector("[data-approval-actions]")).toBeNull();
-});
-
-it("reviews both actions and their sources and warnings before confirming the batch", () => {
-  const batch = (["create", "update"] as const).map((action, i) => ({
-    action, stagedId: String(i), name: "skill" + i, gist: "Notes", source: "folder" + i,
-    warnings: ["warning" + i], outcome: "waiting" as const,
-  }));
-  show({ id: "batch-review", role: "bot", kind: "options", at: 1, card: {
-    requestId: "batch-review", tool: "stage_skill", title: "Review", subtitle: "Notes", options: ["Allow", "Deny"],
-    skillRequest: { ...batch[0]!, version: 1, requestId: "batch-review", botId: bot.id, threadId: "report-thread",
-      createdAt: 1, batch, preview: "Notes", sha256: "a".repeat(64) },
-  } });
-  for (const [i, action] of ["Enable", "Update"].entries()) {
-    const row = host.querySelector(`[data-skill-batch-item="skill${i}"]`);
-    for (const part of [action, "folder" + i, "warning" + i, "Waiting"]) expect(row?.textContent).toContain(part);
-  }
-  expect(host.querySelector("[data-approval-actions]")?.textContent).toContain("Confirm");
 });

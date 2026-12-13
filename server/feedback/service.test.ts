@@ -59,6 +59,7 @@ function setup(options: { token?: string; language?: (person: string | null) => 
     writeFileSync(join(dataDir, "feedback", "reports.json"), JSON.stringify(options.records));
   }
   // the server's recent log: a test can add lines between two steps
+  const logReaders: (string | null)[] = [];
   const logs = ["2026-11-10T14:02:11.000Z warn [engines] Ada Lovelace hit a 502 at 10.0.0.4 on SRV-DC01"];
   const store = fakeStore();
   const calls: Array<{ method: string; url: string; body?: { title?: string; body?: string; labels?: string[] } }> = [];
@@ -76,7 +77,7 @@ function setup(options: { token?: string; language?: (person: string | null) => 
     store,
     config: () => ({ repo: "acme/app", source: options.token ? "file" : null, ...(options.token ? { token: options.token } : {}) }),
     names: () => NAMES,
-    serverLines: () => [...logs],
+    serverLines: person => { logReaders.push(person); return [...logs]; },
     spans: () => [{ name: "tool.read", ms: 120, ok: false }],
     serverVersion: () => "0.8.80",
     engine: () => ({ engine: "claude", model: "claude-test-model" }),
@@ -84,7 +85,7 @@ function setup(options: { token?: string; language?: (person: string | null) => 
     ...(options.language ? { language: options.language } : {}),
     ...(options.now ? { now: options.now } : {}),
   });
-  return { service, store, calls, dataDir, logs };
+  return { service, store, calls, dataDir, logs, logReaders };
 }
 
 const say = (service: ReturnType<typeof setup>["service"], text: string, threadId = "t-main", extra: Record<string, unknown> = {}) =>
@@ -105,7 +106,7 @@ function failedChat(store: ReturnType<typeof setup>["store"], ask = "Show the op
 
 describe("/feedback, with no Feedback bot (#3299)", () => {
   it("never creates a bot: the report is drafted, previewed and filed in the chat it is typed in", async () => {
-    const { service, store, calls } = setup({ token: "server-token" });
+    const { service, store, calls, logReaders } = setup({ token: "server-token" });
     failedChat(store);
     const app = { platform: "desktop" as const, appVersion: "0.8.80", os: "macOS 27.0", page: "chat", locale: "en" as const, clientLogs: ["console warn retry"] };
     expect(say(service, "/feedback the routine list never loads, I expected this week's routines", "t-main", { app })).not.toBeNull();
@@ -113,6 +114,7 @@ describe("/feedback, with no Feedback bot (#3299)", () => {
     const card = thread(store).at(-1)!;
     // the error and the words say what went wrong: no question, straight to the preview
     expect(card.feedback?.step).toBe("preview");
+    expect(logReaders).toEqual(["p1"]);
     expect(card.card?.options).toEqual(["Send", "Cancel"]);
     expect(say(service, "Send")).not.toBeNull();
     await service.flush();

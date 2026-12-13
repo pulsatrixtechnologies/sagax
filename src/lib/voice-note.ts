@@ -4,6 +4,7 @@
 // `<attached-file>` like any audio file. The words go through the same
 // speech to text as dictation (`/voice/transcribe`), in clips under that
 // route's size limit, and become the message's text for the bot.
+import type { VoiceNoteWord } from "./voice-note-timings";
 import { TARGET_RATE, encodeWav } from "./voice-mode/audio";
 import { VOICE_MODE_MAX_AUDIO_BYTES } from "../../shared/voice-mode";
 
@@ -62,12 +63,7 @@ export function transcriptionClips(samples: Int16Array, maxBytes = VOICE_MODE_MA
   return clips;
 }
 
-/** A word of a transcript with its place in the clip, in seconds. */
-export interface VoiceNoteWord {
-  text: string;
-  start: number;
-  end: number;
-}
+export type { VoiceNoteWord };
 
 /** The word playing at `time`, or -1. */
 export function wordIndexAt(words: readonly VoiceNoteWord[], time: number): number {

@@ -73,6 +73,11 @@ final class InputRequestTests: XCTestCase {
         let request = try message(row())
         XCTAssertEqual(InputRequestRules.drawnElsewhere([card, request]), ["ir1"])
         XCTAssertEqual(transcriptRows([card, request], detail: .full, showThreads: false).map(\.head.id), ["a1"])
+        var changed = card
+        changed.attention?.choices = ["First", "Second"]
+        XCTAssertTrue(InputRequestRules.drawnElsewhere([changed, request]).isEmpty)
+        let near = try message(row().replacingOccurrences(of: "Which account?", with: "Which account? "))
+        XCTAssertTrue(InputRequestRules.drawnElsewhere([card, near]).isEmpty)
         // the card marked handled leaves a still open input request drawn
         var handled = card
         handled.attention?.handledAt = 2_000

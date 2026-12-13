@@ -21,11 +21,12 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
       });
       windows.push(this);
     }
-    getBounds() { return this.options; }
-    setBounds(bounds) { Object.assign(this.options, bounds); }
     setAlwaysOnTop() {}
     setVisibleOnAllWorkspaces() {}
     show() { this.visible = true; }
+    blur() { this.focused = false; }
+    setBounds(bounds) { this.bounds = bounds; Object.assign(this.options, bounds); }
+    getBounds() { return this.bounds ?? this.options; }
     focus() { this.focused = true; }
     destroy() { this.closed = true; this.emit("closed"); }
     async loadURL() { this.webContents.emit("did-finish-load"); this.emit("ready-to-show"); }
@@ -34,8 +35,7 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
     log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
     permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
-    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }),
-      getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
+    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }), getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
     globalShortcut: {
       register(key, fn) { if (conflict) return false; keys.set(key, fn); return true; },
       unregister(key) { keys.delete(key); },
@@ -176,4 +176,46 @@ test("a relaunch reopens once and the floating card returns to bar dimensions", 
   bar.sync(roster, true);
   assert.equal(windows.length, 1);
   bar.dispose();
+});
+
+test("close and shortcut fold the same call, keep the controls live and release the keyboard", async () => {
+  const { keys, windows, emit, source, calls } = setup();
+  const toggle = async () => { keys.get("Alt+Space")(); await new Promise(resolve => setImmediate(resolve)); };
+  await toggle();
+  const win = windows[0];
+  const view = { selected: "a", voice: { call: { phase: "listening" } } };
+  emit("quick:snapshot", source, view);
+  emit("quick:input", win.webContents, { kind: "close" });
+  assert.equal(win.focused, false);
+  assert.equal(win.bounds.width, 216);
+  emit("quick:snapshot", source, view);
+  assert.equal(calls.at(-1)[1].voice.folded, true);
+  const mute = { kind: "call", botId: "a", action: "mute" };
+  emit("quick:input", win.webContents, mute);
+  assert.deepEqual(calls.at(-1), ["quick:action", mute]);
+  await toggle();
+  assert.equal(win.bounds.width, 728);
+  assert.equal(win.focused, true);
+  await toggle();
+  emit("quick:input", win.webContents, { kind: "expand" });
+  assert.equal(windows.length, 1);
+  assert.equal(calls.at(-1)[1].voice.folded, false);
+  await toggle();
+  emit("quick:snapshot", source, { selected: "a" });
+  assert.equal(win.closed, true);
+});
+
+test("a terminal failure restores the folded panel with the explanation and actions", () => {
+  const { keys, windows, emit, source, calls } = setup();
+  keys.get("Alt+Space")();
+  const win = windows[0];
+  emit("quick:snapshot", source, { voice: { call: { phase: "listening" } } });
+  emit("quick:input", win.webContents, { kind: "fold" });
+  const failure = { voice: { error: "Access denied", actions: ["add-key"] } };
+  emit("quick:snapshot", source, failure);
+  assert.equal(win.bounds.width, 728);
+  assert.ok(!win.closed);
+  assert.deepEqual(calls.at(-1), ["quick:view", failure]);
+  emit("quick:input", win.webContents, { kind: "voiceHelp", action: "add-key", botId: "a" });
+  assert.equal(calls.at(-1)[0], "quick:action");
 });

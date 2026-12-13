@@ -9,7 +9,16 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
 import { PermissionCard } from "./PermissionCard";
-import type { PermissionAction, QuickView } from "./protocol";
+import { QuickCall } from "./QuickCall";
+import { QuickMic } from "./QuickMic";
+import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
+
+const helpLabels = {
+  microphone: "osPermission.action.openSystemSettings",
+  "open-connections": "voiceMode.openXaiKey",
+  "add-key": "voiceMode.addOwnKey",
+  retry: "voiceMode.retry",
+} as const satisfies Record<VoiceHelp, string>;
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
@@ -26,9 +35,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
-  const { bots, answer, selected, app, locale, theme, permission } = view;
-  const card = Boolean(permission?.list);
+  const { bots, answer, selected, app, locale, theme, voice, permission } = view;
+  // A call takes the whole panel: the guide waits behind it and returns when the call ends.
+  const card = Boolean(permission?.list) && !voice?.call;
   const act = (action: PermissionAction) => input({ kind: "permission", action });
+  const active = Boolean(voice && voice.dictation.phase !== "idle");
+  useLayoutEffect(() => {
+    if (voice?.dictation.text !== undefined) setDraft(voice.dictation.text);
+  }, [voice?.dictation.text]);
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -40,11 +54,13 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, card]);
+  }, [input, card, voice?.folded]);
+  const inCall = Boolean(voice?.call);
   useLayoutEffect(() => {
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
+    else if (inCall && !voice?.folded) root.current?.focus();
     else field.current?.focus();
-  }, [selected, menu, card]);
+  }, [selected, menu, card, inCall, voice?.folded, active]);
   useLayoutEffect(() => {
     const box = transcript.current;
     if (box) box.scrollTop = box.scrollHeight;
@@ -56,6 +72,17 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const placeholder = answer ? t("quickBar.follow", { name: bot.name }) :
     t("quickBar.message", { name: bot.name }) + (bot.title ? " · " + bot.title : "");
   const color = mascotHex(bot.color);
+  const send = (value: string) => {
+    const text = value.trim();
+    if (!text) return;
+    input({ kind: "send", botId: selected, text });
+    setDraft("");
+    setMenu(false);
+    field.current?.focus();
+  };
+  if (voice?.call) return (
+    <QuickCall root={root} bot={bot} call={voice.call} voice={voice} input={input} />
+  );
   return (
     <div ref={root} className="mx-auto w-full max-w-[728px] p-6 text-ink" onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
@@ -63,7 +90,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
         else input({ kind: "close" });
       }
-      if (event.key === "Tab" && !event.shiftKey && event.target === field.current) {
+      if (!active && event.key === "Tab" && !event.shiftKey && event.target === field.current) {
         event.preventDefault();
         choose(bots[(index + 1) % bots.length]!.id);
       }
@@ -71,29 +98,32 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
       <form hidden={card} className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
         onSubmit={event => {
           event.preventDefault();
-          const text = draft.trim();
-          if (!text) return;
-          input({ kind: "send", botId: selected, text });
-          setDraft("");
-          setMenu(false);
-          field.current?.focus();
+          if (!active) send(draft);
         }}>
         <button type="button" className="grid size-[46px] place-items-center rounded-2xl hover:bg-ink/5"
-          aria-expanded={menu} aria-label={t("floatingBots.menu.switch")} onClick={() => setMenu(!menu)}>
+          disabled={active} aria-expanded={menu} aria-label={t("floatingBots.menu.switch")} onClick={() => setMenu(!menu)}>
           <BotAvatar bot={bot} size={34} state="idle" animated={false} />
         </button>
-        <input ref={field} value={draft} placeholder={placeholder} aria-label={placeholder}
+        <input ref={field} readOnly={active} value={draft} placeholder={placeholder} aria-label={placeholder}
           className="h-11 min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-ink-tertiary"
           style={{ caretColor: color }} autoComplete="off" onClick={() => setMenu(false)}
           onChange={e => { setDraft(e.target.value); setMenu(false); }} />
-        {/* Dictation and voice actions belong here when available. */}
-        {draft.trim() && <button type="submit" aria-label={t("floatingBots.send")}
+        {voice && <QuickMic key={selected} voice={voice} input={input} bot={bot} draft={draft} send={send} />}
+        {!active && draft.trim() && <button type="submit" aria-label={t("floatingBots.send")}
           className="grid size-10 place-items-center rounded-full" style={{ backgroundColor: color, color: accentInk(color) }}>
           <ArrowUp size={19} />
         </button>}
       </form>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
       <div hidden={card}>
+      {voice?.error && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
+        {voice.error}
+        {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
+          onClick={() => input({ kind: "voiceHelp", action, botId: selected })}
+          className="mt-2 mr-2 block rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink hover:brightness-110">
+          {t(helpLabels[action])}
+        </button>)}
+      </div>}
       {menu ? (
         <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
           {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
@@ -126,9 +156,9 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           onClick={() => act("pick")}>
           <Scan size={14} />{t("quickBar.pick")}{permission.needs && <span>{t("quickBar.needs")}</span>}
         </button>}
-        <span className="inline-flex items-center gap-1.5 px-2">
+        {!active && <span className="inline-flex items-center gap-1.5 px-2">
           <KeyCap>{t("desktopViewer.keyTab")}</KeyCap>{t("floatingBots.menu.switch")}
-        </span>
+        </span>}
         <button type="button" className="inline-flex h-6.5 items-center gap-1.5 rounded-full px-2 hover:bg-ink/5 hover:text-ink"
           onClick={() => input({ kind: "close" })}>
           <KeyCap>{t("desktopViewer.keyEscape")}</KeyCap>{t("common.close")}

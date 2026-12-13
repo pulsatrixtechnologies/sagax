@@ -5,13 +5,15 @@ import type { RoutineReadinessAnswer } from "../../shared/routine-readiness.ts";
  *
  * Registered in ROUTES after the auth gate. Never imports server/index.ts.
  */
+import { z } from "zod";
+import type { RoutineShares } from "../routines/routine-shares.ts";
 import type { IncomingMessage } from "node:http";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { RunAsChooser, RunAsPerson } from "../routines/routine-run-as.ts";
 import { runAsOptions } from "../routines/routine-run-as.ts";
 import {
-  redactRun,
+  redactRun, sharedRun,
   parseRoutineScopeQuery,
   routineRunClearable,
   routineRunsSeenAnswer,
@@ -39,6 +41,7 @@ export interface RoutinesHttpVisible {
 }
 
 export interface RoutinesHttpDeps {
+  shares?: RoutineShares;
   listRoutines(): Routine[];
   scheduleTimeZone?(routine: Routine): string | undefined;
   check?(routine: Routine): Promise<RoutineReadinessAnswer>;
@@ -125,6 +128,16 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       return PASS;
     }
 
+    const actor = auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() : undefined;
+    const ownerOf = (routine: Routine) => {
+      const bot = deps.bot(routine.botId);
+      return bot ? deps.botOwner(bot) : undefined;
+    };
+    const invited = (routine: Routine) => {
+      if (!actor || !deps.shares) return false;
+      const owner = ownerOf(routine);
+      return Boolean(owner && deps.shares.list(routine.id, owner).includes(actor));
+    };
     if (path === "/api/routines" && method === "GET") {
       const query = parseRoutineScopeQuery(url.searchParams);
       if ("error" in query) return json(res, 400, query);
@@ -143,17 +156,13 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         caller,
         deps.listRoutines(),
         runs,
-        deps.scopeDeps(auth, visible, viewerId),
+        {
+          ...deps.scopeDeps(auth, visible, viewerId),
+          invited,
+          // #3581: only the run window requests the full report alongside the clipped output.
+          fullReport: url.searchParams.get("run") ? deps.fullReport : undefined,
+        },
       );
-      // #3581: the single-run read (the run window) carries the whole report
-      // as `report`; the record's `output` keeps its 2,000 characters.
-      if (url.searchParams.get("run") && deps.fullReport) {
-        listing.runs = listing.runs.map((run) => {
-          if ("redacted" in run && run.redacted) return run;
-          const report = deps.fullReport!(run);
-          return report ? { ...run, report } : run;
-        });
-      }
       const listedBots = new Set(listing.routines.map((row) => row.bot.id));
       const folders = Object.fromEntries(Object.entries(deps.listFolders()).filter(([botId]) =>
         (visible.everything || visible.bot(botId)) && (listedBots.has(botId) || !deps.needsRun(auth, botId))));
@@ -204,11 +213,12 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
 
     let routineMatch = path.match(/^\/api\/routines\/([\w-]+)\/run$/);
     if (routineMatch && method === "POST") {
-      if (deps.needsRun(auth, deps.routineBotId(routineMatch[1]!))) {
+      const target = deps.listRoutines().find((candidate) => candidate.id === routineMatch![1]);
+      const shared = target && invited(target);
+      if (!shared && deps.needsRun(auth, deps.routineBotId(routineMatch[1]!))) {
         return json(res, 403, deps.needsRunBody);
       }
-      const target = deps.listRoutines().find((candidate) => candidate.id === routineMatch![1]);
-      if (target && !deps.mayRunNow(auth, target)) {
+      if (target && !shared && !deps.mayRunNow(auth, target)) {
         return json(res, 403, {
           error: "Only the bot's owner, the person this routine runs as or an admin can run it now.",
           code: "run_now_not_allowed",
@@ -217,6 +227,7 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       }
       const body = await readBody(req) as { action?: unknown; check?: unknown } | null;
       if (body?.action === "check" || body?.check === true) {
+        if (shared && (deps.needsRun(auth, target.botId) || !deps.mayRunNow(auth, target))) return json(res, 403, deps.needsRunBody);
         if (!target) return json(res, 404, { error: "no such routine" });
         if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });
         return json(res, 200, await deps.check(target));
@@ -241,7 +252,7 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
         ...(target ? deps.receiptFacts(target, run) : {}),
         standing: standing ?? undefined,
       });
-      return json(res, 201, { run, standing, message });
+      return json(res, 201, { run: shared ? sharedRun(run) : run, standing, message });
     }
 
     if (path === "/api/routines/run-as-options" && method === "GET") {
@@ -288,6 +299,24 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       });
     }
 
+    // Sharing changes only this routine. Never send a mixed patch to the scheduler.
+    const sharing = path.match(/^\/api\/routines\/([\w-]+)$/);
+    const patch = sharing && method === "PATCH" ? await readBody(req) : undefined;
+    if (sharing && ((method === "GET" && url.searchParams.has("sharing")) || (patch && typeof patch === "object" && "share" in patch))) {
+      const routine = deps.listRoutines().find(row => row.id === sharing[1]);
+      if (!actor || !routine || !deps.shares || ownerOf(routine) !== actor) return json(res, 403, deps.needsRunBody);
+      const people = deps.runAsPeople().filter(p => !p.disabled && !p.service && p.principalId !== actor);
+      if (method === "PATCH") {
+        const parsed = z.object({ share: z.object({ principalId: z.string(), grant: z.boolean() }).strict() }).strict().safeParse(patch);
+        if (!parsed.success) return json(res, 400, { error: "Invalid invitation" });
+        const { principalId, grant } = parsed.data.share;
+        if (grant && !people.some(p => p.principalId === principalId)) return json(res, 404, { error: "No such colleague" });
+        deps.shares.change(routine.id, actor, principalId, grant);
+      }
+      res.setHeader("cache-control", "no-store");
+      return json(res, 200, { people: people.map(({ principalId, name, avatarUrl }) => ({ principalId, name, avatarUrl })), invited: deps.shares.list(routine.id, actor) });
+    }
+
     const checkMatch = path.match(/^\/api\/routines\/([\w-]+)\/check$/);
     const detailMatch = path.match(/^\/api\/routines\/([\w-]+)$/);
     if ((checkMatch && method === "POST") || (detailMatch && method === "GET")) {
@@ -324,7 +353,7 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
 
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);
     if (routineMatch && method === "PATCH") {
-      const body = await readBody(req);
+      const body = patch;
       const done = await deps.patchAs(auth, req, routineMatch[1]!, body);
       // #4940: who changed what, for the routine's history
       const botId = deps.routineBotId(routineMatch[1]!);

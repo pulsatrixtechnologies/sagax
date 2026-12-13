@@ -5,8 +5,8 @@
 // Stored in localStorage under MODEL_FAVORITES_KEY, one of the keys that
 // follow the person to every device on an organization server
 // (shared/user-preferences.ts). On a solo server it stays on this device.
-// A favorite names an engine and a model id; one whose engine or model is
-// gone is kept (it comes back with them) and simply not shown.
+// A favorite names an engine and a model id. One whose model has left the
+// list stays in the menu, marked unavailable, and is not applied.
 //
 // #2050 (Settings > Models redesign): the stars also live beside the
 // person's model switches on the server (`favoriteModels` of GET/PUT

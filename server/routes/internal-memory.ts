@@ -21,7 +21,8 @@ import { redactSecretsInText } from "../redact.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
-import { WorkspacePathError, readWorkspaceSourceFile } from "../workspace/workspace-files.ts";
+import { authorizePrivateSkillRead } from "../skills/private-skill-read.ts";
+import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "../workspace/workspace-files.ts";
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
@@ -150,7 +151,7 @@ export interface InternalMemoryDeps {
   turnSpeaker(threadId: string): string | undefined;
   localPrincipalId(): string;
   skillsLibraryEnabled(): boolean;
-  personalSkillInputs(bot: InternalMemoryBot, person: string): Array<{ enabled?: boolean; shadowed?: boolean; name: string }>;
+  personalSkillInputs(bot: InternalMemoryBot, person: string): Array<{ enabled?: boolean; shadowed?: boolean; name: string; files?: string[] }>;
   resolvedLibrarySkill(bot: InternalMemoryBot, name: string): { name: string; file: string } | null;
   scopedPluginFolders(bot: InternalMemoryBot, person: string): Array<{ name: string; dir: string; scope: string }>;
   /** #4082: the plugin folders the turn of `threadId` reads: in the person's
@@ -542,6 +543,11 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       try {
         const person = readerPerson(capability.threadId);
         const asked = url?.searchParams.get("path") ?? "";
+        const shown = workspaceReadPath(asked);
+        const personalRoot = authorizePrivateSkillRead(sender.id, shown,
+          () => person && deps.skillsLibraryEnabled() ? deps.personalSkillInputs(sender, person) : [],
+          () => deps.personalSkillsRoot(person),
+        );
         const librarySkills = asked.startsWith("skill-library/") && deps.skillsLibraryEnabled()
           ? (() => {
             const name = /^skill-library\/([a-z0-9-]+)\/SKILL.md$/.exec(asked)?.[1];
@@ -553,8 +559,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           sender.id,
           asked,
           Number(url?.searchParams.get("offset") ?? 0),
-          deps.turnPluginFolders(sender, person, capability.threadId),
-          deps.skillsLibraryEnabled() && person ? deps.personalSkillsRoot(person) : undefined,
+          shown.startsWith("plugins/") ? deps.turnPluginFolders(sender, person, capability.threadId) : [],
+          personalRoot,
           librarySkills,
         );
         deps.markWorkspaceUse(sender.id, [read.path]);

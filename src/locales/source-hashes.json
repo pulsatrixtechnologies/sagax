@@ -16205,6 +16205,8 @@
       "outbound.call.event.resume": "0a17bc2b077bb20ec59cf64e6ed01107c7ab78a101721b30ae4925f011346d10",
       "outbound.call.recording": "80e8dd1a5a05f7071a7ff71bccab5ed94aef4ad940c86bee6d2034d458f3946c",
       "outbound.call.downloadRecording": "eccf5b255e9b56073fb9d6ecc82de5920c6eee395e1e80166998d9d1919e5eea",
+      "outbound.call.excluded": "304c11792457900d0cf6b65916fede264afe880f0be4017f3660dec28b6403f8",
+      "outbound.call.voicemailUnavailable": "9666554327e807179ea5c49fc2e1657f5c98a51933845bdb2a440873a075e4cd",
       "outbound.call.copyTranscript": "401584c4ad5b55b0fcfe9be3e7e37876ef1febf4362f79c646ee3372126d4fea",
       "outbound.call.more": "9368e9efe7165b87911402dd133fae6625db5b1858a8b82b10a268985b59fc1d",
       "outbound.call.close": "d9b1a0c86b742a3526d78c0429f28837e24dd6c5e8ea57d9d1df67b625c6f76a",

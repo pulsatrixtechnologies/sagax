@@ -527,6 +527,21 @@ describe("LiveCallController relay", () => {
     ]);
   });
 
+  it("reconnects after acknowledgement without running completed work again", async () => {
+    const t = await live();
+    const old = t.socket();
+    hear(t, "save", 100);
+    await delegate(t, "first", 300);
+    old.drop();
+    t.settings.voice = "marin";
+    const result = await t.controller.start({ auth: owner, ...BOT, client: "android", sdp: "offer", resumeVoice: "sol" });
+    t.socket().open();
+    old.receive({ type: "session.delegation.created", offset_ms: 300, delegation: { id: "first", target: "client" } });
+    await vi.advanceTimersByTimeAsync(DELEGATION_SETTLE_MS + 1);
+    expect(t.deps.send).toHaveBeenCalledTimes(1);
+    expect(result.call.voice).toBe("sol");
+  });
+
   it("gives the next call an id of its own", async () => {
     const t = await live();
     const first = t.controller.current()!.callId;

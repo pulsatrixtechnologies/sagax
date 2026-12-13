@@ -276,10 +276,15 @@ extension ChatView {
 
     // MARK: - Paste
 
-    /// "+" > Paste: the copied image(s) as attachments, a long text as a
+    /// "+" > Paste: original files or images as attachments, a long text as a
     /// chip, a short one into the field (Composer.tsx `handlePaste`).
     func pasteFromClipboard() {
         let board = UIPasteboard.general
+        let files = AttachmentSource.pasted(board.itemProviders)
+        if !files.isEmpty {
+            Task { await importFiles(files) }
+            return
+        }
         if board.hasImages {
             let images = board.images ?? []
             guard !images.isEmpty else {

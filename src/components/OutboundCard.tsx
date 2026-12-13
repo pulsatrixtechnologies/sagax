@@ -21,6 +21,7 @@ import { answerPurchase } from "@/lib/credential-vault";
 import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError, type Message } from "@/state/store";
+import { CallConversationCopy } from "./CallConversationCopy";
 import { useConfirm } from "./ConfirmProvider";
 import type { OutboundCallResult, OutboundCard as OutboundCardData } from "../../shared/wire";
 import {
@@ -175,6 +176,8 @@ function statusLine(card: OutboundCardData): string | null {
   if (card.kind === "call" && card.mode === "conversation") {
     // Live and ended cards carry their own status chrome (phase chip / result).
     if (isLiveConversationCall(card) || card.result) return null;
+    if (card.callRefusal === "organization") return t("outbound.call.excluded");
+    if (card.callRefusal === "recipient") return t("outbound.call.doNotCallAgain", { bot });
     if (card.status === "denied") return t("outbound.call.status.denied");
     if (card.status === "failed") return t("outbound.call.status.failed");
     return null;
@@ -199,7 +202,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
   const [error, setError] = useState("");
   // ÉFVP pilot: Call only after the person confirms the number on the card
   const [confirmed, setConfirmed] = useState(false);
-  const status = answered ?? card.status;
+  const status = conversation && card.status !== "pending" ? card.status : answered ?? card.status;
   const view = { ...card, status };
   const live = conversation && isLiveConversationCall(view);
   const ended = conversation && Boolean(card.result);
@@ -266,7 +269,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
       </header>
       <div className="space-y-2 px-3 py-3 text-[13px] text-ink">
         <p className="font-medium">{title}</p>
-        {conversation && <ConversationCallBody card={card} status={status} />}
+        {conversation && !card.callRefusal && <ConversationCallBody card={card} status={status} />}
         {conversation && status === "pending" && (
           <label className="flex items-center gap-2 text-[12.5px]">
             <input type="checkbox" data-outbound-confirm checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
@@ -323,6 +326,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
           </>
         )}
         {state && <p role="status" className="text-[12px] text-ink-secondary">{state}</p>}
+        {conversation && status === "failed" && card.conversationId && <CallConversationCopy id={card.conversationId} />}
         {card.via && status !== "pending" && !live && <p className="text-[12px] text-ink-secondary">{t("outbound.via", { name: card.via })}</p>}
         {/* #4304: a call that is over shows no leftover control error */}
         {error && !ended && card.phase !== "ended" && <p role="alert" className="text-[12px] text-danger">{error}</p>}
@@ -533,9 +537,11 @@ function ConversationCallCard({ card, live, status, error, onError, transcriptOp
       </header>
       {open && (
         <div className="border-t border-hairline/30 text-[13px] text-ink">
+          {live && card.voicemailUnavailable && <p role="status" className="px-3 text-[12px] text-warning">{t("outbound.call.voicemailUnavailable")}</p>}
           {live && <LiveConversationBody card={card} stream={stream} phase={phase} other={other} />}
           {result && (
             <div className="px-3 py-3">
+              {result.outcome === "failed" && card.conversationId && <CallConversationCopy id={card.conversationId} />}
               <EndedConversationBody card={card} result={result} lines={lines} other={other} transcriptOpen={transcriptOpen} />
             </div>
           )}
@@ -717,7 +723,8 @@ function ConversationCallBody({ card, status }: { card: OutboundCardData; status
   const [details, setDetails] = useState(false);
   const language = languageName(card.language);
   const meta = [card.maxMinutes ? t("outbound.call.maxMinutes", { minutes: String(card.maxMinutes) }) : "", language].filter(Boolean).join(" · ");
-  const hasDetails = Boolean(card.instructions?.trim() || card.voicemail?.trim());
+  const voicemail = card.voicemailUnavailable ? undefined : card.voicemail?.trim();
+  const hasDetails = Boolean(card.instructions?.trim() || voicemail);
   return (
     <>
       {card.from && <p className="text-[12px] text-ink-secondary">{t("outbound.call.from", { from: card.from })}</p>}
@@ -729,12 +736,13 @@ function ConversationCallBody({ card, status }: { card: OutboundCardData; status
         </div>
       )}
       {meta && <p data-outbound-meta className="text-[12px] text-ink-secondary">{meta}</p>}
+      {card.voicemailUnavailable && <p role="status" className="text-[12px] text-warning">{t("outbound.call.voicemailUnavailable")}</p>}
       {hasDetails && (
         <div>
           <button type="button" data-outbound-details aria-expanded={details} onClick={() => setDetails((open) => !open)}
             className="inline-flex items-center gap-1 rounded-md text-[12px] text-ink-secondary hover:text-ink">
             {details ? <ChevronDown size={13} aria-hidden="true" /> : <ChevronRight size={13} aria-hidden="true" />}
-            {t("outbound.call.details")}
+            {card.voicemailUnavailable ? t("outbound.call.instructions") : t("outbound.call.details")}
           </button>
           {details && (
             <div className="mt-1.5 space-y-2">
@@ -744,10 +752,10 @@ function ConversationCallBody({ card, status }: { card: OutboundCardData; status
                   <blockquote className="mt-1 whitespace-pre-wrap border-l-2 border-hairline/60 pl-2 text-[12.5px]">{card.instructions}</blockquote>
                 </div>
               )}
-              {card.voicemail?.trim() && (
+              {voicemail && (
                 <div>
                   <p className="text-[12px] text-ink-secondary">{t("outbound.call.voicemail")}</p>
-                  <blockquote className="mt-1 whitespace-pre-wrap border-l-2 border-hairline/60 pl-2 text-[12.5px]">{card.voicemail}</blockquote>
+                  <blockquote className="mt-1 whitespace-pre-wrap border-l-2 border-hairline/60 pl-2 text-[12.5px]">{voicemail}</blockquote>
                 </div>
               )}
             </div>

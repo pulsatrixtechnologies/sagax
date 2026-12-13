@@ -10,9 +10,9 @@ import { fileAttachmentFromFile, type FileAttachment } from "@/lib/composer-atta
 import { frameLevel } from "@/lib/composer-dictation";
 import { t } from "@/lib/i18n";
 import { toPcm16, encodeWav, TARGET_RATE } from "@/lib/voice-mode/audio";
-import { transcribeVoiceMode } from "@/lib/voice-mode/api";
+import { transcribeRecording } from "@/lib/voice-note-transcription";
 import { attachVoiceCapture, type CaptureContext, type CaptureSource, type VoiceCapture } from "@/lib/voice-mode/capture-worklet";
-import { transcriptionClips, voiceNoteFileName, waveformBars, VOICE_NOTE_MAX_SECONDS } from "@/lib/voice-note";
+import { voiceNoteFileName, waveformBars, VOICE_NOTE_MAX_SECONDS } from "@/lib/voice-note";
 
 export type VoiceNotePhase = "idle" | "recording" | "sending";
 
@@ -47,16 +47,6 @@ async function openRecording(onLevel: (level: number) => void, onWaiting?: () =>
     throw error;
   }
   return { frames, rate: context.sampleRate, stop: close };
-}
-
-/** The words of the recording, clip by clip; "" when speech to text failed. */
-async function transcribeRecording(samples: Int16Array, botId: string, threadId?: string): Promise<string> {
-  const parts: string[] = [];
-  for (const clip of transcriptionClips(samples)) {
-    const heard = await transcribeVoiceMode(botId, new Blob([clip.buffer as ArrayBuffer], { type: "audio/wav" }), "auto", threadId);
-    if (heard.trim()) parts.push(heard.trim());
-  }
-  return parts.join(" ");
 }
 
 export interface ReadyVoiceNote {
@@ -119,18 +109,22 @@ export function useVoiceNoteRecorder({
     try {
       const wav = encodeWav(samples);
       const file = new File([wav.buffer as ArrayBuffer], voiceNoteFileName(), { type: "audio/wav" });
-      const [attachment, transcript] = await Promise.all([
+      const [attachment, result] = await Promise.all([
         fileAttachmentFromFile(file),
         transcribe && botId
           ? transcribeRecording(samples, botId, threadId).catch(() => {
             // the clip still goes; the bot gets the file without its words
             setError(t("composer.voiceNote.noTranscript"));
-            return "";
+            return null;
           })
-          : Promise.resolve(""),
+          : Promise.resolve(null),
       ]);
       if (!attachment) throw new Error(t("composer.voiceNote.failed"));
-      if (!gone.current) readyRef.current({ attachment, transcript, durationMs });
+      if (!gone.current) readyRef.current({
+        attachment: result?.words.length ? { ...attachment, words: result.words } : attachment,
+        transcript: result?.text ?? "",
+        durationMs,
+      });
     } catch (failure) {
       if (!gone.current) setError(failure instanceof Error && failure.message ? failure.message : t("composer.voiceNote.failed"));
     } finally {

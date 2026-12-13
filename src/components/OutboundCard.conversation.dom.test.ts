@@ -314,3 +314,35 @@ describe("OutboundCard, live call card look (lot 2)", () => {
     expect([...rows].map((row) => row.textContent)).toEqual(["Rocket: Hello", "Marie: Hi"]);
   });
 });
+
+// A refusal is terminal, a voicemail warning still lets the person call.
+it("warns about voicemail before confirmation", () => {
+  const host = mount({ ...base, voicemailUnavailable: true });
+  expect(host.textContent).toContain("cannot leave a voicemail");
+  expect(host.querySelector("[data-outbound-confirm]")).toBeTruthy();
+});
+
+it.each([["organization", "Do Not Call"], ["recipient", "asked not to be called again"]] as const)("explains the %s refusal", (callRefusal, words) => {
+  const host = mount({ ...base, status: "denied", callRefusal });
+  expect(host.textContent).toContain(words);
+  expect(host.querySelector("[data-outbound-yes]")).toBeNull();
+});
+
+it.each(["failed", "done"] as const)("copies only the conversation ID after failure (%s)", async (status) => {
+  const write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  try {
+    const host = mount({ ...base, status, error: "provider details", conversationId: "thread-42",
+      ...(status === "done" ? { result: { outcome: "failed" as const, endedAt: 1, durationSec: 0, points: [], commitments: [] } } : {}) });
+    expect(host.textContent).not.toContain("provider details");
+    const button = Array.from(host.querySelectorAll("button")).find(b => b.textContent?.includes("Copy conversation ID"));
+    expect(button).toBeTruthy();
+    await act(async () => button!.click());
+    expect(write.mock.calls).toEqual([["thread-42"]]);
+  } finally { write.mockRestore(); }
+});
+
+it("keeps the warning visible when automatic approval skips review", () => {
+  const host = mount({ ...base, status: "approved", voicemailUnavailable: true });
+  expect(host.textContent).toContain("cannot leave a voicemail");
+  expect(host.querySelector("[data-outbound-confirm]")).toBeNull();
+});

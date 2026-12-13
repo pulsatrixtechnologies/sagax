@@ -30,6 +30,7 @@
 // with the person's content key, docs/content-encryption.md), never in
 // this file, and is dropped 30 days after the call. A callee who asks not
 // to be called again is on the person's own stop list for good.
+import { voicemailUnavailable } from "./call-preview.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -93,6 +94,8 @@ export interface OutboundCallRecord {
   messageId?: string;
   request: OutboundCallRequest;
   digest: string;
+  callRefusal?: OutboundCard["callRefusal"];
+  voicemailUnavailable?: boolean;
   status: CallStatus;
   createdAt: number;
   answeredAt?: number;
@@ -259,13 +262,33 @@ export class OutboundCalls {
       && row.botId === input.botId && row.threadId === input.threadId && row.digest === digest && (row.expiresAt ?? 0) > now);
   }
 
+  /** Update only the matching request. A refusal before review needs no
+   * saved approval record and does not consume a daily approval slot. */
+  refuse(input: Pick<OutboundCallRecord, "principalId" | "botId" | "threadId" | "request">, digest: string, callRefusal: NonNullable<OutboundCard["callRefusal"]>): OutboundCallRecord {
+    const existing = Object.values(this.load()).find(row => row.principalId === input.principalId
+      && row.botId === input.botId && row.threadId === input.threadId && row.digest === digest
+      && (this.live(row) || row.status === "approved"));
+    if (!existing) return { ...input, digest, id: `call_${randomBytes(8).toString("hex")}`, status: "denied", callRefusal, createdAt: this.now() };
+    existing.status = "denied";
+    existing.callRefusal = callRefusal;
+    existing.answeredAt = this.now();
+    this.save();
+    return existing;
+  }
+
   /** A new pending call, or the one already waiting for these same words. */
-  open(input: { principalId: string; botId: string; threadId: string; request: OutboundCallRequest; names?: { botName: string; personName: string } }): { record: OutboundCallRecord; already: boolean; replaced: OutboundCallRecord[] } {
+  open(input: { voicemailUnavailable?: boolean; principalId: string; botId: string; threadId: string; request: OutboundCallRequest; names?: { botName: string; personName: string } }): { record: OutboundCallRecord; already: boolean; replaced: OutboundCallRecord[] } {
     const records = this.load();
     const digest = digestOf(input.request, input.names);
     const waiting = Object.values(records).find((row) => this.live(row) && row.principalId === input.principalId
       && row.botId === input.botId && row.threadId === input.threadId && row.digest === digest);
-    if (waiting) return { record: waiting, already: true, replaced: [] };
+    if (waiting) {
+      if (Boolean(waiting.voicemailUnavailable) !== Boolean(input.voicemailUnavailable)) {
+        waiting.voicemailUnavailable = input.voicemailUnavailable;
+        this.save();
+      }
+      return { record: waiting, already: true, replaced: [] };
+    }
     // a newer ask from the same bot in the same conversation replaces an
     // older one, and a stale card is closed
     const replaced: OutboundCallRecord[] = [];
@@ -282,6 +305,7 @@ export class OutboundCalls {
     if (records[id]) throw new OutboundCallError("The call could not be saved.", "unavailable", 503);
     const record: OutboundCallRecord = {
       id, principalId: input.principalId, botId: input.botId, threadId: input.threadId,
+      ...(input.voicemailUnavailable ? { voicemailUnavailable: true } : {}),
       request: input.request, digest, status: "pending", createdAt: this.now(),
       ...(input.request.mode === "conversation" && input.names?.personName ? { personName: input.names.personName } : {}),
     };
@@ -461,7 +485,9 @@ export function callCard(row: OutboundCallRecord, botName: string, live?: Partia
       objective: row.request.purpose,
       ...(row.request.instructions ? { instructions: row.request.instructions } : {}),
       maxMinutes: row.request.maxMinutes ?? 5,
-      ...(row.request.voicemail ? { voicemail: row.request.voicemail } : {}),
+      ...(row.callRefusal ? { callRefusal: row.callRefusal } : {}),
+      ...(row.status === "failed" || row.result?.outcome === "failed" ? { conversationId: row.threadId } : {}),
+      ...(row.voicemailUnavailable ? { voicemailUnavailable: true } : row.request.voicemail ? { voicemail: row.request.voicemail } : {}),
       script: conversationDisclosure({ botName, personName: row.personName ?? "", language: row.request.language }),
       ...(placedLive ? {
         phase: live?.phase ?? "dialing",
@@ -671,10 +697,18 @@ async function placeConversation(
   request: OutboundCallRequest,
   settings: OutboundCallSettings,
 ): Promise<{ text: string; isError?: boolean }> {
-  if (settings.doNotCall.includes(request.to)) return { text: `${maskPhone(request.to)} is on the organization's do-not-call list. Nothing was placed; do not call it another way.`, isError: true };
-  if (deps.calls.stoppedFor(context.principalId, request.to)) return { text: `The person at ${maskPhone(request.to)} asked not to be called again. Nothing was placed; do not call them another way. Tell the person.`, isError: true };
-  if (!deps.voice) return { text: "Perspicax is not linked on this server: a call from the person's own line needs their Perspicax Voice line. Nothing was placed.", isError: true };
   const names = { botName: shortName(deps.names.botName), personName: shortName(deps.names.personName) };
+  const reason = settings.doNotCall.includes(request.to) ? "organization"
+    : deps.calls.stoppedFor(context.principalId, request.to) ? "recipient" : undefined;
+  if (reason) {
+    const row = deps.calls.refuse({ ...context, request }, digestOf(request, names), reason);
+    deps.card(row, row.messageId);
+    const text = reason === "organization"
+      ? `${maskPhone(request.to)} is on the organization's do-not-call list. Nothing was placed; do not call it another way.`
+      : `The person at ${maskPhone(request.to)} asked not to be called again. Nothing was placed; do not call them another way. Tell the person.`;
+    return { text, isError: true };
+  }
+  if (!deps.voice) return { text: "Perspicax is not linked on this server: a call from the person's own line needs their Perspicax Voice line. Nothing was placed.", isError: true };
   if (!names.personName) return { text: "Sagax cannot say on whose behalf this call is made. Nothing was placed.", isError: true };
   const approved = deps.calls.approvedFor({ ...context, request, names });
   if (approved && deps.calls.overLimit(context.principalId, "calls")) return { text: deps.calls.overLimit(context.principalId, "calls")!, isError: true };
@@ -697,7 +731,7 @@ async function placeConversation(
   // the dry run checks the person's own line; it needs a ref of the right shape
   const dry = await callVoice(deps, voiceCallArgs(request, { botName: names.botName, botId: context.botId, ref: `call_${"0".repeat(16)}`, dryRun: true }));
   if (!dry.ok || dry.isError) return { text: voiceRefusal(dry), isError: true };
-  const opened = deps.calls.open({ ...context, request, names });
+  const opened = deps.calls.open({ ...context, request, names, voicemailUnavailable: voicemailUnavailable(dry.value) });
   for (const old of opened.replaced) deps.card(old, old.messageId);
   // Auto may skip the per-call request card once consent is on file; the
   // person's Always call for this number approved it as it opened (#2091)
@@ -713,6 +747,10 @@ async function placeConversation(
     }
     const approved = deps.calls.approvedFor({ ...context, request, names });
     if (approved && deps.calls.claim(approved.id)) {
+      if (approved.voicemailUnavailable) {
+        const id = deps.card(approved, approved.messageId);
+        if (id && !approved.messageId) deps.calls.attachMessage(approved.id, id);
+      }
       const answer = await callVoice(deps, voiceCallArgs(request, { botName: names.botName, botId: context.botId, ref: approved.id, dryRun: false, takeOverTo: deps.takeOverTo }));
       const placed = answer.ok && !answer.isError && !/needs_confirmation/.test(shortError(answer.value, ""));
       const settled = deps.calls.settle(approved.id, placed ? placedOutcome(answer.value) : { error: placementError(answer) })!;

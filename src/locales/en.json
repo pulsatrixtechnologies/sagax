@@ -12366,6 +12366,8 @@
   "outbound.call.event.resume": "Back on the call",
   "outbound.call.recording": "Recording",
   "outbound.call.downloadRecording": "Download recording",
+  "outbound.call.excluded": "This number is on your organization's Do Not Call list.",
+  "outbound.call.voicemailUnavailable": "This call cannot leave a voicemail.",
   "outbound.call.copyTranscript": "Copy transcript",
   "outbound.call.more": "Call options",
   "outbound.call.close": "Close the call card",

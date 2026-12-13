@@ -13,6 +13,10 @@
 // that bot so it can diverge; other linked bots keep the shared bytes.
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import type { AnonymizeNames } from "../feedback/anonymize.ts";
+import { sharedLesson } from "./lesson-privacy.ts";
+import { LEARN_SOURCE_PREFIX } from "./skill-learn.ts";
+import { DATA_DIR } from "../config.ts";
 import { join } from "node:path";
 
 import {
@@ -63,7 +67,7 @@ function sha256Hex(text: string): string {
 const sortedUnique = (names: readonly string[]) => [...new Set(names)].sort();
 
 function readPrivateSkillMd(botId: string, name: string):
-  | { instructions: string; sha256: string; description: string; source: string; directory: string }
+  | { name: string; instructions: string; sha256: string; description: string; source: string; directory: string }
   | { error: string } {
   const copy = listMigratableSkills(botId).find((skill) => skill.name === name);
   if (!copy) return { error: `no private skill named "${name}"` };
@@ -76,6 +80,7 @@ function readPrivateSkillMd(botId: string, name: string):
     const instructions = readFileSync(join(copy.directory, "SKILL.md"), "utf8");
     if (sha256Hex(instructions) !== copy.sha256) return { error: "the stored SKILL.md changed after review" };
     return {
+      name,
       instructions,
       sha256: copy.sha256,
       description: copy.description,
@@ -120,17 +125,20 @@ function installSharedCopy(args: {
 function archiveAndDropPrivate(args: {
   botId: string;
   name: string;
+  sharedName: string;
   sha256: string;
   directory: string;
+  privateArchive: boolean;
   root: string;
 }): { error: string } | null {
   try {
     const pending = readPendingAssignments(args.root);
     writePendingAssignments({
       ...pending,
-      [args.botId]: sortedUnique([...(pending[args.botId] ?? []), args.name]),
+      [args.botId]: sortedUnique([...(pending[args.botId] ?? []), args.sharedName]),
     }, args.root);
-    archiveSkillDirectory(args.directory, libraryArchiveDirectory(args.root, args.botId, args.name), args.sha256);
+    archiveSkillDirectory(args.directory, libraryArchiveDirectory(
+      args.privateArchive ? join(DATA_DIR, "skill-state") : args.root, args.botId, args.name), args.sha256);
   } catch (error) {
     return { error: `could not move the private copy into the library: ${error instanceof Error ? error.message : String(error)}` };
   }
@@ -138,7 +146,7 @@ function archiveAndDropPrivate(args: {
   if ("error" in removed) return removed;
   try {
     const pending = readPendingAssignments(args.root);
-    const rest = (pending[args.botId] ?? []).filter((entry) => entry !== args.name);
+    const rest = (pending[args.botId] ?? []).filter((entry) => entry !== args.sharedName);
     if (rest.length) pending[args.botId] = rest;
     else delete pending[args.botId];
     writePendingAssignments(pending, args.root);
@@ -153,6 +161,7 @@ function archiveAndDropPrivate(args: {
  * skill of the same name on another bot still wins for that bot alone. */
 export function sharePrivateSkillToMe(args: {
   author: ShareBotRef;
+  privateNames?: () => AnonymizeNames;
   bots: readonly ShareBotRef[];
   name: string;
   /** principals/<pid>/capability-skills */
@@ -162,37 +171,42 @@ export function sharePrivateSkillToMe(args: {
 }): SkillShareResult | { error: string } {
   const privateCopy = readPrivateSkillMd(args.author.id, args.name);
   if ("error" in privateCopy) return privateCopy;
+  const learned = privateCopy.source.startsWith(LEARN_SOURCE_PREFIX);
+  const copy = learned ? sharedLesson(args.name, privateCopy.instructions, args.privateNames?.() ?? { bots: args.bots.map(bot => bot.name) }) : privateCopy;
+  if ("error" in copy) return copy;
   const installed = installSharedCopy({
-    name: args.name,
-    description: privateCopy.description,
-    instructions: privateCopy.instructions,
-    source: privateCopy.source,
+    name: copy.name,
+    description: copy.description,
+    instructions: copy.instructions,
+    source: copy.source,
     root: args.meRoot,
   });
   if ("error" in installed) return installed;
   const archived = archiveAndDropPrivate({
     botId: args.author.id,
     name: args.name,
+    sharedName: copy.name,
     sha256: privateCopy.sha256,
     directory: privateCopy.directory,
+    privateArchive: learned,
     root: args.meRoot,
   });
   if (archived) return archived;
-  args.reference(null, args.name);
+  args.reference(null, copy.name);
   const linked: SkillShareResult["linked"] = [];
   const skipped: SkillShareResult["skipped"] = [];
   for (const bot of args.bots) {
-    if (listSkills(bot.id).some((skill) => skill.name === args.name)) {
-      skipped.push({ botId: bot.id, name: bot.name, reason: `has its own skill named "${args.name}"` });
+    if (listSkills(bot.id).some((skill) => skill.name === copy.name)) {
+      skipped.push({ botId: bot.id, name: bot.name, reason: `has its own skill named "${copy.name}"` });
       continue;
     }
     linked.push({ botId: bot.id, name: bot.name });
   }
-  skillLibraryEvents.emit("invalidate", { kind: "share", scope: "me", name: args.name, botIds: linked.map((bot) => bot.botId) });
+  skillLibraryEvents.emit("invalidate", { kind: "share", scope: "me", name: copy.name, botIds: linked.map((bot) => bot.botId) });
   return {
     scope: "me",
     library: installed.library,
-    name: args.name,
+    name: copy.name,
     sha256: installed.sha256,
     linked,
     skipped,
@@ -204,6 +218,7 @@ export function sharePrivateSkillToMe(args: {
  * already have enforced skills.library (or solo computer owner). */
 export function sharePrivateSkillToOrganization(args: {
   author: ShareBotRef;
+  privateNames?: () => AnonymizeNames;
   bots: readonly ShareBotRef[];
   name: string;
   /** Bots that receive a link. Author is always included. */
@@ -214,19 +229,24 @@ export function sharePrivateSkillToOrganization(args: {
   const root = args.root ?? skillsLibraryRoot();
   const privateCopy = readPrivateSkillMd(args.author.id, args.name);
   if ("error" in privateCopy) return privateCopy;
+  const learned = privateCopy.source.startsWith(LEARN_SOURCE_PREFIX);
+  const copy = learned ? sharedLesson(args.name, privateCopy.instructions, args.privateNames?.() ?? { bots: args.bots.map(bot => bot.name) }) : privateCopy;
+  if ("error" in copy) return copy;
   const installed = installSharedCopy({
-    name: args.name,
-    description: privateCopy.description,
-    instructions: privateCopy.instructions,
-    source: privateCopy.source,
+    name: copy.name,
+    description: copy.description,
+    instructions: copy.instructions,
+    source: copy.source,
     root,
   });
   if ("error" in installed) return installed;
   const archived = archiveAndDropPrivate({
     botId: args.author.id,
     name: args.name,
+    sharedName: copy.name,
     sha256: privateCopy.sha256,
     directory: privateCopy.directory,
+    privateArchive: learned,
     root,
   });
   if (archived) return archived;
@@ -236,20 +256,20 @@ export function sharePrivateSkillToOrganization(args: {
   const skipped: SkillShareResult["skipped"] = [];
   for (const bot of args.bots) {
     if (!wanted.has(bot.id)) continue;
-    if (listSkills(bot.id).some((skill) => skill.name === args.name)) {
-      skipped.push({ botId: bot.id, name: bot.name, reason: `has its own skill named "${args.name}"` });
+    if (listSkills(bot.id).some((skill) => skill.name === copy.name)) {
+      skipped.push({ botId: bot.id, name: bot.name, reason: `has its own skill named "${copy.name}"` });
       continue;
     }
-    const next = sortedUnique([...(bot.assignedSkills ?? []), args.name]);
+    const next = sortedUnique([...(bot.assignedSkills ?? []), copy.name]);
     args.patchAssigned(bot.id, next);
     bot.assignedSkills = next;
     linked.push({ botId: bot.id, name: bot.name });
   }
-  skillLibraryEvents.emit("invalidate", { kind: "share", scope: "organization", name: args.name, botIds: linked.map((bot) => bot.botId) });
+  skillLibraryEvents.emit("invalidate", { kind: "share", scope: "organization", name: copy.name, botIds: linked.map((bot) => bot.botId) });
   return {
     scope: "organization",
     library: installed.library,
-    name: args.name,
+    name: copy.name,
     sha256: installed.sha256,
     linked,
     skipped,

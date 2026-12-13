@@ -2318,5 +2318,12 @@
   "routines.shareRuns": "Запрошені можуть переглядати запуски й запускати цю процедуру.",
   "providers.account.remaining": "Залишилось {percent}%",
   "providers.account.noBalance": "Залишок невідомий",
-  "chat.step.noProgress": "З’єднання є, але нових результатів немає"
+  "chat.step.noProgress": "З’єднання є, але нових результатів немає",
+  "botPanel.skills.uses": "Використань: {count}",
+  "botPanel.skills.workRules": "Правила роботи",
+  "botPanel.skills.editors": "Інші боти, які можуть редагувати ці навички",
+  "botPanel.skills.noPeers": "Жоден",
+  "botPanel.skills.myPeers": "Мої підключені боти",
+  "botPanel.skills.actions": "Дій на відповідь",
+  "botPanel.skills.unlimited": "Без обмежень"
 }

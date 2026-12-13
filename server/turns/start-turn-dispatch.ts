@@ -232,6 +232,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // #5089: a Heavy expert gets no shell, file or fetch tool of its own, as on an organization server
       ...(withholdHostToolsFor(state.instance) || (heavyExpert && state.instance.adapter?.capabilities?.withholdsHostTools === true) ? { withholdHostTools: true } : {}),
       ...turnCommandEnvironment(state.instance, state.bot.id, state.threadId),
+      maxReplyActions: state.bot.maxReplyActions,
       toolErrorCorrectiveRounds: toolErrorCorrectiveRoundsFor(cfg, process.env, { botEnabled: state.bot.loopGuard }),
       // Auto may leave their computer mid-turn: the engine's own traffic
       // goes through it only when the Workspace is fixed there.

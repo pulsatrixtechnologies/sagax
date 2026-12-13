@@ -32,7 +32,7 @@ type SkillsAnswer = { skills: unknown[]; staged: unknown[]; library: unknown[]; 
 let skillsAnswer: SkillsAnswer | null = null;
 const request = vi.fn(async (path: string, _init?: RequestInit) => {
   if (path.endsWith("/skill-upload")) return { items: [] };
-  if (path === `/api/bots/${bot.id}/skills` && skillsAnswer) return skillsAnswer;
+  if (path.split("?")[0] === `/api/bots/${bot.id}/skills` && skillsAnswer) return skillsAnswer;
   if (path === `/api/bots/${bot.id}/skills`) {
     return {
       skills: [
@@ -94,6 +94,30 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     await flush();
   };
+
+  it("reloads the open conversation's counts when switching threads on the same bot", async () => {
+    for (const [threadId, uses] of [["side/one", 3], ["side&two", 7]] as const) {
+      const path = `/api/bots/${bot.id}/skills?threadId=${encodeURIComponent(threadId)}`;
+      skillsAnswer = {
+        skills: [{ name: "report", description: "Report", source: "", enabled: true, warnings: [], uses }],
+        staged: [], library: [], assignedSkills: [],
+      };
+      await render({ bot: { ...bot, threadId } });
+      expect(request.mock.calls.map(([url]) => url)).toContain(path);
+      expect(container.querySelector('[data-skill-row="report"]')?.textContent).toContain(`Uses: ${uses}`);
+    }
+  });
+
+  it("shows the count on each skill, including skills never used", async () => {
+    skillsAnswer = {
+      skills: [0, 3].map(uses => ({ name: `report-${uses}`, description: "Report", source: "", enabled: true, warnings: [], uses })),
+      staged: [], library: [], assignedSkills: [],
+    };
+    await render();
+    for (const count of [0, 3]) {
+      expect(container.querySelector(`[data-skill-row="report-${count}"]`)?.textContent).toContain(`Uses: ${count}`);
+    }
+  });
 
   const drop = async (transfer: object) => {
     const event = new Event("drop", { bubbles: true, cancelable: true });

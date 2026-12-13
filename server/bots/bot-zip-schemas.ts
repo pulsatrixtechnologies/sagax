@@ -1,4 +1,5 @@
 // The shapes of the files inside a bot archive, read with zod on import.
+import type { BotWorkRules } from "../../shared/bot-work-rules.ts";
 import { z } from "zod";
 import { botRuntimeSettingsShape } from "./bot-runtime-settings.ts";
 import { isApprovalMode } from "../../shared/approval-mode.ts";
@@ -39,6 +40,8 @@ export const settingsSchema = z.object({
   teamMemorySharing: z.unknown().optional(),
   memoryUpkeep: z.boolean().optional(),
   skillLearning: z.boolean().optional(),
+  skillEditors: z.enum(["self", "primary", "peers"]).optional(),
+  maxReplyActions: z.number().int().positive().nullable().optional(),
   builtinPlugins: z.record(z.string(), z.boolean()).optional(),
   helperModel: z.boolean().optional(),
   /** #4329 lot 5: what runs the bot's model (a driver kind). */
@@ -113,5 +116,19 @@ export function importedVoiceSettings(settings: z.infer<typeof settingsSchema>) 
     ...(settings.voiceSpeed !== undefined ? { voiceSpeed: settings.voiceSpeed } : {}),
     ...(settings.callHistoryMessages !== undefined ? { callHistoryMessages: settings.callHistoryMessages } : {}),
     ...(settings.voiceLanguage !== undefined ? { voiceLanguage: settings.voiceLanguage } : {}),
+  };
+}
+
+export const workRulePolicy = {
+  skillLearning: "settings",
+  skillEditors: "settings",
+  maxReplyActions: "settings",
+} as const satisfies Record<keyof BotWorkRules, "settings">;
+
+export function importedWorkRules(settings: BotWorkRules): BotWorkRules {
+  return {
+    ...(settings.skillEditors !== undefined ? { skillEditors: settings.skillEditors } : {}),
+    ...(settings.maxReplyActions !== undefined ? { maxReplyActions: settings.maxReplyActions } : {}),
+    ...(settings.skillLearning !== undefined ? { skillLearning: settings.skillLearning } : {}),
   };
 }

@@ -17435,5 +17435,14 @@
   "routines.shareRuns": "Les personnes invitées peuvent voir les exécutions et lancer cette routine.",
   "providers.account.remaining": "{percent} % restant",
   "providers.account.noBalance": "Solde inconnu",
-  "chat.step.noProgress": "Connexion active, mais aucune nouvelle sortie"
+  "chat.step.noProgress": "Connexion active, mais aucune nouvelle sortie",
+  "botPanel.skills.uses": "Utilisations : {count}",
+  "botPanel.skills.lessonPrivacy": "Avant de partager une leçon, le bot retire les noms, les liens et les détails privés.",
+  "devPods.context.skillsUsed": "Compétences utilisées",
+  "botPanel.skills.workRules": "Règles de travail",
+  "botPanel.skills.editors": "Autres bots qui peuvent modifier ces compétences",
+  "botPanel.skills.noPeers": "Aucun",
+  "botPanel.skills.myPeers": "Mes bots connectés",
+  "botPanel.skills.actions": "Actions par réponse",
+  "botPanel.skills.unlimited": "Illimité"
 }

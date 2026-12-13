@@ -8,6 +8,7 @@ export const PERSONAL_PROVIDER_NAMES = {
 export type PersonalProvider = keyof typeof PERSONAL_PROVIDER_NAMES;
 export interface PersonalProviderModel { id: string; label: string }
 export interface PersonalProviderServer {
+  headerNames?: string[];
   instanceId: string;
   name: string;
   url: string;

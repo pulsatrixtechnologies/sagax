@@ -93,6 +93,11 @@ export const CustomAcpDriver: typeof base = {
   decodeConfig(raw) {
     const decoded = base.decodeConfig(raw);
     if (!decoded.cli.trim()) throw new Error(CONFIGURE_HINT);
+    const versionCommand = (raw as { versionCommand?: unknown }).versionCommand;
+    if (versionCommand !== undefined) {
+      if (typeof versionCommand !== "string" || !versionCommand.trim()) throw new Error("Invalid config.versionCommand");
+      decoded.versionCommand = versionCommand.trim();
+    }
     const models = customCatalog(raw);
     const effortLevels = customEffort(raw);
     return { ...decoded, ...(models ? { models } : {}), ...(effortLevels ? { effortLevels } : {}) };

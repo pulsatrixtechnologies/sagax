@@ -8,13 +8,21 @@ import { reduceRoutines } from "./reduce-routines";
 import { reduceGroups } from "./reduce-groups";
 import { reduceConfig } from "./reduce-config";
 import { reduceBots } from "./reduce-bots";
-import { reduceMessages } from "./reduce-messages";
+import { reduceMessages, syncSkillReceipt } from "./reduce-messages";
 import { reduceUi } from "./reduce-ui";
 import { reduceTasks } from "./reduce-tasks";
 
 export type ReduceFn = (state: AppState, action: Action) => AppState;
 
 function reduce(state: AppState, action: Action): AppState {
+  // A task can be off screen while its linked approval is visible.
+  // Deliver its receipt before buffering the task's own transcript frame.
+  if (action.type === "messagePatched" || action.type === "cardSettled") {
+    const card = action.type === "messagePatched" ? action.message.card : action.patch;
+    if (card?.answered && (card.skillRequest?.batch?.length ?? 0) > 1) {
+      state = syncSkillReceipt(state, card);
+    }
+  }
   if (action.type === "messageAdded" || action.type === "messagePatched" || action.type === "messageRemoved" || action.type === "threadActive" || action.type === "optimisticMessageRemoved") {
     const owner = state.bots.find((bot) => (bot.threadId !== action.threadId || bot.awaitingThreadSnapshot) && bot.tasks?.some((task) => task.threadId === action.threadId));
     if (owner) {

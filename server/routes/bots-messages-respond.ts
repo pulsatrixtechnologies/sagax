@@ -83,7 +83,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
       const refusal = commandRememberRefusal(auth, bot.threadId, String(body.requestId), behavior);
       if (refusal) return json(res, 403, { error: refusal });
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope);
+    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
       if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
@@ -259,7 +259,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
       const skipped = await deps.skipWaitingCard(threadId, requestId);
       return json(res, skipped.status, skipped.body);
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope);
+    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, threadId, requestId, async () => {
       if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;

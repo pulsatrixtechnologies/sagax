@@ -76,7 +76,11 @@ export function createOriginApprovals(deps: OriginApprovalsDeps) {
     if (message.kind !== "options" || !card?.requestId || card.approvalOrigin) return;
     const key = `${threadId}:${message.id}`;
     if (copying.has(key)) return;
-    const existing = card.approvalDestination;
+    // A settlement can be built from the original append result, before
+    // the relay persisted its backlink. Recover only the known live link.
+    const link = linked.get(key);
+    const existing = card.approvalDestination ?? (link && !open(card)
+      ? { threadId: link.threadId, messageId: link.messageId } : undefined);
     if (existing && open(card)) linked.set(key, { source: threadId, sourceMessageId: message.id, ...existing, requestId: `origin:${message.id}` });
     else if (!open(card)) linked.delete(key);
     const destination = existing?.threadId ?? (open(card) ? deps.rootFor(threadId, message) : undefined);

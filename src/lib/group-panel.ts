@@ -19,6 +19,13 @@ export type GroupPanelTab = (typeof GROUP_PANEL_TABS)[number];
  * is no tab: as on a bot, it is a section of Details (GroupComputerSection). */
 export const GROUP_PANEL_HIDDEN_TABS: ReadonlySet<GroupPanelTab> = new Set<GroupPanelTab>(["instructions", "memory", "computer"]);
 
+/** The room plan is a section of Details. Instructions stays hidden, and a
+ * new panel needs mockups the owner chose first. Opening a room already
+ * shows Details. */
+export function showsRoomPlan(tab: GroupPanelTab): boolean {
+  return tab === "details" && !GROUP_PANEL_HIDDEN_TABS.has(tab);
+}
+
 /** The tabs a group shows. Simple hides Computer, as on a bot; a group with
  * no bot of the viewer's that works somewhere has no computer to show. */
 export function visibleGroupPanelTabs(input: { advanced: boolean; hasComputer: boolean }): GroupPanelTab[] {

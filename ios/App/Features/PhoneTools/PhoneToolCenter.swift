@@ -45,8 +45,8 @@ final class PhoneToolCenter: ObservableObject {
 
     /// The stream is live: say what this phone can do, then look.
     func streamOpened(_ session: Session) {
-        guard !session.isDemo else { return }
         self.session = session
+        guard !session.isDemo else { return }
         Task { await register() }
         Task { await refresh() }
         Task { await showIntroOnce() }
@@ -78,7 +78,8 @@ final class PhoneToolCenter: ObservableObject {
         guard let session, UIApplication.shared.applicationState == .active else { return }
         var fetched: [PhoneToolRequest] = []
         await session.perform(quietly: true) { client in fetched = try await client.phoneToolRequests() }
-        let open = fetched.filter { !answered.contains($0.id) && !PhoneToolRules.isExpired($0) }
+        // decided the moment the server answered: who is signed in loads beside the card, never before it
+        let open = inbox.open(fetched, answered: answered, accountLoaded: session.account != nil, demo: session.isDemo, loadAccount: accountLoad)
         let ids = Set(open.map(\.id))
         // answered or expired elsewhere: the card goes
         if let current, !ids.contains(current.id) { close() }
@@ -86,9 +87,31 @@ final class PhoneToolCenter: ObservableObject {
         await next()
     }
 
+    private let inbox = PhoneToolInbox()
+
+    private var accountLoad: PhoneToolInbox.AccountLoad {
+        { [weak session] in await session?.loadAccount() }
+    }
+
+    private var timerOwner: String? {
+        guard let session else { return nil }
+        return PhoneTimers.owner(session.connection, principal: session.account?.principalId ?? session.viewer?.principalId, demo: session.isDemo)
+    }
+
+    /// A timer is filed under the signed-in person: this is the one place that waits to know who.
+    private func filingOwner(_ request: PhoneToolRequest) async -> String? {
+        if let session {
+            await inbox.accountKnown(before: request, accountLoaded: session.account != nil, demo: session.isDemo, loadAccount: accountLoad)
+        }
+        return timerOwner
+    }
+
     private func next() async {
         guard current == nil, !queue.isEmpty else { return }
-        let request = queue.removeFirst()
+        var request = queue.removeFirst()
+        if #available(iOS 26.0, *), request.tool == .alarms, let timerOwner {
+            request = PhoneTimerRunner.timers.card(request, connection: timerOwner)
+        }
         let offeredSet = Set(offered)
         let protected = session?.phoneCredentialTransportIsProtected ?? false
         // plain local Wi-Fi: no card, a refusal that says why (owner 2026-10-21)
@@ -149,7 +172,7 @@ final class PhoneToolCenter: ObservableObject {
         guard let tool = request.tool else { return }
         let content = UNMutableNotificationContent()
         content.title = request.botName.isEmpty ? String(localized: "A bot") : request.botName
-        content.body = String(localized: "Used \(PhoneToolWords.name(tool)) on this phone (always allowed).")
+        content.body = String(localized: "Used \(PhoneToolWords.runName(tool, request: request)) on this phone (always allowed).")
         content.userInfo = ["kind": "phone-tool", "threadId": request.threadId, "botId": request.botId]
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "sagax.phone-tool.\(request.id)", content: content, trigger: nil))
     }
@@ -183,7 +206,7 @@ final class PhoneToolCenter: ObservableObject {
         let answer: PhoneToolAnswer
         do {
             let result: WidgetJSON
-            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos) }
+            if let prepared { result = prepared } else { result = try await PhoneToolRunner.run(request, photos: photos, connection: filingOwner(request)) }
             answer = PhoneToolAnswer(decision: decision, result: result)
         } catch {
             answer = PhoneToolAnswer(decision: decision, error: error.localizedDescription)

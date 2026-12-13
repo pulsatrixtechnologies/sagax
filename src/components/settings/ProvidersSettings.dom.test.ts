@@ -912,6 +912,22 @@ describe("One provider's page (#4329 B3)", () => {
     expect(settings).not.toBeNull();
     expect(settings.dataset.localModels).toBe("on");
   });
+
+  it("keeps a local model on this computer's existing card and does not add a models panel", async () => {
+    fixture.instances = [instance("desk", "openai-compat", "Desk", {
+      models: { default: "nimbus-local", options: [{ id: "nimbus-local", label: "Nimbus Local", local: true }] },
+    })];
+    await page("computer");
+    expect(host.querySelector('[data-provider-page="computer"] [data-settings-card="providers.localModels"]')).not.toBeNull();
+    // Changed when main put the one Models card on this computer's page, for
+    // its tool tests ("reuses the Models card on computer and personal server
+    // pages"). This page used to hold no Models card, so this test asked for
+    // none. What it protects is unchanged: the summary choice adds no panel
+    // of its own. It rides that one card, once.
+    expect(host.querySelectorAll('[data-settings-group="provider-models"]')).toHaveLength(1);
+    expect(host.querySelectorAll("[data-summary-choice-heading]")).toHaveLength(1);
+    expect(host.querySelector('[data-settings-group="provider-models"] [data-summary-choice-heading]')).not.toBeNull();
+  });
   it("opens a key setup on Add key for a key engine with no key row of its own: Groq on a solo server (#4376 review)", async () => {
     // no personal key list to take it (the server's personal keys unreachable): the engine's own setup
     fixture.accountsDown = true;

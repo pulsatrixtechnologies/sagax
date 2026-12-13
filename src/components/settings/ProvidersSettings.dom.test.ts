@@ -66,6 +66,7 @@ const servedCatalog = () => {
 const answers = (path: string, init?: RequestInit): unknown => {
   const own = fixture.answer?.(path, init);
   if (own !== undefined) return own;
+  if (path === "/api/me/models/tool-tests") return {};
   if (path === "/api/me/models") {
     const body = JSON.parse(String(init?.body ?? "{}")) as { disabledModels?: string[]; harnessByProvider?: Record<string, string>; contextByProvider?: Record<string, number> };
     if (body.harnessByProvider) fixture.harnessByProvider = { ...fixture.harnessByProvider, ...body.harnessByProvider };
@@ -675,6 +676,55 @@ describe("One provider's page (#4329 B3)", () => {
     expect(advanced.hidden).toBe(false);
     expect(advanced.querySelector('[data-settings-row^="providers.whoPays."]')).not.toBeNull();
     expect(advanced.querySelector("[data-engine-advanced], [data-provider-copy-id]")).not.toBeNull();
+  });
+
+  it("reuses the Models card on computer and personal server pages and restores a dated success", async () => {
+    fixture.piServers = [{ id: "demo", name: "Demo", models: [{ id: "small" }], provider: "px-own-demo", configured: false }];
+    fixture.instances = [instance("pi", "piAgent", "Demo runner", { models: { default: "small", options: [
+      { id: "px-own-demo/small", label: "Small", custom: true, server: "Demo" },
+      { id: "desk::local", label: "Local", local: true },
+    ] } })];
+    fixture.answer = path => path === "/api/me/models/tool-tests" ? {
+      [JSON.stringify(["computer", "desk::local"])]: { outcome: "passed", at: Date.UTC(2025, 5, 10), word: "example" },
+    } : undefined;
+    await page("computer");
+    const local = host.querySelector('[data-provider-models="computer"]')!;
+    await click(local.querySelector("button[aria-expanded]"));
+    expect(local.textContent).toContain("Tools verified");
+    expect(local.textContent).toContain("2025");
+    expect(local.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    await page("pi-server:demo");
+    const server = host.querySelector('[data-provider-models="pi-server:demo"]')!;
+    await click(server.querySelector("button[aria-expanded]"));
+    expect(server.querySelectorAll("[data-tool-test]")).toHaveLength(1);
+    expect(server.textContent).not.toContain("Tools verified");
+    expect(apiCalls("POST")).toHaveLength(0);
+  });
+
+  it("runs only on click, leaves the switch on and shows the saved warning in the provider list", async () => {
+    fixture.instances = [instance("mistral", "mistral", "Mistral")];
+    const results: Record<string, unknown> = {};
+    fixture.answer = (path, init) => {
+      if (path !== "/api/me/models/tool-tests") return undefined;
+      if (init?.method === "POST") {
+        const { provider, model } = JSON.parse(String(init.body));
+        results[JSON.stringify([provider, model])] = { at: Date.now(), outcome: "unused", word: "sample" };
+      }
+      return { ...results };
+    };
+    await page("mistral");
+    const models = host.querySelector<HTMLElement>('[data-provider-models="mistral"]')!;
+    await click(models.querySelector("button[aria-expanded]"));
+    expect(models.querySelectorAll("[data-tool-test]")).toHaveLength(2);
+    expect(apiCalls("POST")).toHaveLength(0);
+    await click(models.querySelector("[data-tool-test]"));
+    expect(apiCalls("POST")).toHaveLength(1);
+    expect(models.textContent).toContain("sample");
+    expect(models.textContent).toContain("Retry");
+    expect(models.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+    expect(apiCalls("PUT")).toHaveLength(0);
+    await render();
+    expect(host.querySelector('[data-provider-summary="mistral"]')?.textContent).toContain("Tool test failed");
   });
 
   it("unfolds the models in place, one switch each, on the same state Active models reads (#4376)", async () => {

@@ -651,6 +651,7 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { allowedFallbackSelection, engineAllowed } from "../shared/org-allowed-engines.ts";
 import { offeredEngines } from "../shared/offered-engines.ts";
 import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitches } from "../shared/offered-models.ts";
+import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
 import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
@@ -30811,6 +30812,29 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
+ROUTES.push(createModelToolTests({
+  owner: auth => personSettingsPrincipal(IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : actorPrincipalId(auth)),
+  settings: personSettings, organization: IDENTITY.kind === "perspicax",
+  catalog: harnessCatalogFor, engine: id => registry.get(id), disabled: orgDisabledModels,
+  defaults: personHarnessDefaults,
+  account: (owner, threadId, driverKind, model, current, pool) => {
+    const payer = IDENTITY.kind === "perspicax" ? owner : "server";
+    return accountSwitch.choose({ payer, threadId, driverKind, model, current, pool, fresh: true })?.instanceId;
+  },
+  access: async (owner, thread, engine, model) => {
+    withholdHostToolsFor(engine);
+    const bot = { id: thread, ownerUserId: owner, modelSelection: { instanceId: engine.instanceId, model } };
+    return IDENTITY.kind === "perspicax"
+      ? orgTurnAccess(thread, bot, engine, { origin: "person", principalId: owner }, model)
+      : (await botOneShotAccess(bot, engine)).access;
+  },
+  run: (owner, model, driver, work) => withDesktopModelPerson(owner, () => {
+    if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(owner, model, driver);
+    return work();
+  }),
+  cleanup: thread => turnAccessByThread.delete(thread),
+}));
+
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),

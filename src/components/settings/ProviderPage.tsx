@@ -59,6 +59,7 @@ import { PersonalProviderKey, PersonalProviderServerForm, removePersonalKey, rem
 import { LocalModelsSettings } from "./LocalModelsSettings";
 import { PiServerDetail, removePiServer } from "./PiModelServers";
 import { BotsLinkAdvanced, BotsLinkSection, botsLinkOnPage, useBotsLink } from "./LinkedGrokBotSettings";
+import { useToolTests } from "./ModelToolTest";
 import { ProviderModels, activeModelProviders, useModelSwitches } from "./ModelSwitchesSettings";
 import { RunsWith, runsWithShown, useProviderRunsWith } from "../RunsWith";
 import { ContextSize, contextSizeShown, useProviderContextSizes } from "../ContextSize";
@@ -412,16 +413,20 @@ function ProviderContextSizeRow({ group }: { group: ProviderGroup }) {
  * page): the count line unfolds in place into one switch per model, a
  * search when the list is long; the same provider, rows and switches as
  * Settings > Models > Active models (ModelSwitchesSettings.tsx). */
-function ModelsSection({ group }: { group: ProviderGroup }) {
+function ModelsSection({ group, catalogId = group.id }: { group: ProviderGroup; catalogId?: string }) {
+  const { state } = useStore();
+  const toolTests = useToolTests();
   const instances = useOfferedInstances("settings");
   const { switches, toggle, busy, error, mayEdit, place } = useModelSwitches();
-  const provider = useMemo(() => activeModelProviders(instances, place).find((entry) => entry.id === group.id), [instances, place, group.id]);
+  const provider = useMemo(() => activeModelProviders(instances, place, undefined, true).find((entry) => entry.id === catalogId), [instances, place, catalogId]);
   if (!provider) return null;
   return (
     <SettingsGroup title={t("providers.page.modelsTitle")} groupId="provider-models">
       <ProviderContextSizeRow group={group} />
       <div data-provider-models={group.id}>
-        <ProviderModels provider={provider} switches={switches} mayEdit={mayEdit} onToggle={toggle} busy={busy} inPage />
+        <ProviderModels provider={provider} switches={switches} mayEdit={mayEdit} onToggle={toggle} busy={busy} inPage toolTests={toolTests}
+          assigned={model => (state.bots ?? []).filter(bot => model.engines.some(engine =>
+            bot.modelSelection?.instanceId === engine.instanceId && bot.modelSelection.model === engine.model)).map(bot => bot.name)} />
       </div>
       {error && <p role="alert" className="px-3.5 py-1.5 text-[12px] text-danger">{error}</p>}
     </SettingsGroup>
@@ -904,6 +909,7 @@ function ComputerPage({ group }: { group: ProviderGroup }) {
       <SettingsGroup groupId="provider-computer">
         <div className="px-3.5"><LocalModelsSettings bare /></div>
       </SettingsGroup>
+      <ModelsSection group={group} />
     </div>
   );
 }
@@ -925,6 +931,7 @@ function PiServerPage({ group, list }: { group: ProviderGroup; list: ProviderLis
             {body}
           </SettingsGroup>
         )} />
+      <ModelsSection group={group} catalogId={`server:${server.provider}`} />
     </div>
   );
 }

@@ -15146,6 +15146,8 @@ interface SseClient {
   /** Stops the heartbeat and leaves `sseClients` before ending the response;
    * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
   close: () => void;
+  /** Same leave, then destroys the response so a full write queue is freed. */
+  abort: () => void;
 }
 const sseClients = new Set<SseClient>();
 

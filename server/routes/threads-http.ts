@@ -83,6 +83,7 @@ export interface ThreadsHttpSseClient {
   viewer: unknown;
   seen: { bots: Set<string>; groups: Set<string> } | { bots: Set<string>; groups: Set<string> };
   close: () => void;
+  abort: () => void;
   sessionId?: string;
   approvalUserId?: string;
   identity?: () => unknown;
@@ -584,16 +585,21 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
     // data frame is visible to EventSource clients and resets their own
     // liveness watchdog. Heartbeats carry no id and never advance replay.
     // An expired session's stream ends at the next heartbeat.
-    close: openSseHeartbeat(res, {
-      everyMs: SSE_HEARTBEAT_MS,
-      live: () => !client.sessionId || sessions.isLive(client.sessionId),
-      onBeat: () => { if (presenceOf.ok) presence.touch(presenceOf.id, presenceOf.sessionId); },
-      onClose: () => {
-        sseClients.delete(client);
-        presenceClose?.();
-      },
-    }),
+    // Assigned just below: the lifecycle closes over this client.
+    close: () => undefined,
+    abort: () => undefined,
   };
+  const lifecycle = openSseHeartbeat(res, {
+    everyMs: SSE_HEARTBEAT_MS,
+    live: () => !client.sessionId || sessions.isLive(client.sessionId),
+    onBeat: () => { if (presenceOf.ok) presence.touch(presenceOf.id, presenceOf.sessionId); },
+    onClose: () => {
+      sseClients.delete(client);
+      presenceClose?.();
+    },
+  });
+  client.close = lifecycle;
+  client.abort = () => lifecycle.abort();
   if (auth.kind === "session") {
     client.sessionId = auth.session.id;
     client.approvalUserId = channelViewerId(auth) ?? "";

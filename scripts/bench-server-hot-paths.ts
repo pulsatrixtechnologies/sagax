@@ -33,6 +33,7 @@ type FakeClient = {
   res: { write(chunk: string): boolean; writableLength: number; once(event: "drain", listener: () => void): unknown };
   backpressured: boolean;
   close(): void;
+  abort(): void;
   writes: number;
   bytes: number;
 };
@@ -43,6 +44,7 @@ function fakeClient(): FakeClient {
     writes: 0,
     bytes: 0,
     close: () => undefined,
+    abort: () => undefined,
     res: {
       writableLength: 0,
       write: (chunk: string) => {

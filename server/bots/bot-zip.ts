@@ -41,7 +41,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { dirname, extname, join, relative, sep } from "node:path";
 import { z } from "zod";
-import { settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
+import { voiceFieldPolicy, importedVoiceSettings, settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
 
 import {
   BOT_ZIP_FORMAT,
@@ -155,9 +155,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   finishUntil: "settings",
   finishUntilMaxRounds: "settings",
   voice: "settings",
-  voiceNotes: "settings",
-  voiceSpeed: "settings",
-  voiceLanguage: "settings",
+  ...voiceFieldPolicy,
   emailDrafts: "settings",
   grokAccountConnectors: "settings",
   memeReplies: "settings",
@@ -911,9 +909,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       ...(settings.speakReplies !== undefined ? { speakReplies: settings.speakReplies } : {}),
       ...(settings.finishUntil ? { finishUntil: settings.finishUntil.replace(/[\r\n]+/g, " ").trim() } : {}),
       ...(settings.finishUntilMaxRounds !== undefined ? { finishUntilMaxRounds: settings.finishUntilMaxRounds } : {}),
-      ...(settings.voiceNotes !== undefined ? { voiceNotes: settings.voiceNotes } : {}),
-      ...(settings.voiceSpeed !== undefined ? { voiceSpeed: settings.voiceSpeed } : {}),
-      ...(settings.voiceLanguage !== undefined ? { voiceLanguage: settings.voiceLanguage } : {}),
+      ...importedVoiceSettings(settings),
       ...(settings.emailDrafts !== undefined ? { emailDrafts: settings.emailDrafts } : {}),
       ...(settings.grokAccountConnectors !== undefined ? { grokAccountConnectors: settings.grokAccountConnectors } : {}),
       ...(settings.memeReplies !== undefined ? { memeReplies: settings.memeReplies } : {}),

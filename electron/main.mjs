@@ -3,7 +3,7 @@ import "./legacy-env-boot.mjs";
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, Notification, Tray, WebContentsView, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess } from "electron";
 import { createRequire } from "node:module";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createCompanionKeepAwake } from "./companion-keep-awake.mjs";
+import { createCompanionKeepAwake, createKeepAwakeBlocker } from "./companion-keep-awake.mjs";
 import { runQuiet } from "./run-quiet.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -1115,8 +1115,8 @@ const { desktopUiOnly, isDesktopUiSender, isLocalSender: senderIsLocal, localOnl
 // The updater changes THIS app: only this app's own UI reads and drives it,
 // the local page or the bundle drawn on an organization server (bundled-ui.cjs).
 const updaterPageAllowed = (event) => isDesktopUiSender(event);
-
-const syncCompanionKeepAwake = createCompanionKeepAwake(powerSaveBlocker);
+const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
+const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
 // Keep this computer awake for scheduled routines (electron/routine-wake.mjs):
 // the scheduler lives in the local server, which cannot run while the Mac
@@ -1134,7 +1134,7 @@ const routineWake = createRoutineWakeHold({
       return false;
     }
   },
-  blocker: powerSaveBlocker,
+  blocker: keepAwakeBlocker,
   settings: () => routineWakeSettings(app.getPath("userData")),
   log: (line) => slog(line),
 });

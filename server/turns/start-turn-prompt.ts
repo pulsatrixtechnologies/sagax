@@ -3,7 +3,8 @@
 // Never imports server/index.ts.
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
-import { agentsListingEnv, toolPurposeLines } from "../drivers/agents-tool-cues.ts";
+import { agentsListingEnv } from "../drivers/agents-listing.ts";
+import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
@@ -333,20 +334,13 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.
     if (state.integrations.agents) {
-      const claudeTools = state.instance.config?.tools;
-      const toolSearch = state.instance.driverKind === "claudeAgent" && state.guestConfined !== true
-        && (claudeTools === undefined || claudeTools.includes("ToolSearch"));
-      const agents = state.compactPrompt?.agents;
       const listingEnv = agentsListingEnv({
         env: state.integrations.agents.env ?? {},
         driverKind: state.instance.driverKind,
-        compact: state.compactPrompt && agents
-          ? { core: agents.core === "used" ? "used" : "default", pinned: agents.pinned ?? [] }
-          : null,
-        knownUse: !state.compactPrompt && state.agentsKnownUse?.core === "used"
-          ? { pinned: state.agentsKnownUse.pinned ?? [] }
-          : null,
-        toolSearch,
+        compact: state.compactPrompt?.agents,
+        knownUse: state.agentsKnownUse,
+        guestConfined: state.guestConfined,
+        tools: state.instance.config?.tools,
       });
       const cues = toolPurposeLines(listingEnv);
       state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);

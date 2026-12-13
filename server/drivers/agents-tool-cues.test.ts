@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { COLD_PROMPT_TOTAL_BUDGET } from "../context/cold-prompt-budget.ts";
 import { WIDGET_PROMPT } from "../system-prompt.ts";
 import { availableTools, catalogProfileFromEnv, compactToolsFromEnv, withCompactNativeDeferral } from "./agents-catalog.ts";
-import { agentsListingEnv, PURPOSE_MAX_CHARS, toolCues, toolPurposeLines, type CueTool } from "./agents-tool-cues.ts";
+import { agentsListingEnv } from "./agents-listing.ts";
+import { PURPOSE_MAX_CHARS, toolCues, toolPurposeLines, type CueTool } from "./agents-tool-cues.ts";
 
 const named = (name: string, nameOnly: boolean, description = ""): CueTool => ({ name, description, nameOnly });
 
@@ -170,8 +171,7 @@ describe("a one-line purpose for a tool known only by name", () => {
       env: { SAGAX_BOT_ID: "wren" },
       driverKind: "claudeAgent",
       compact: { core: "used", pinned: ["propose_page"] },
-      knownUse: null,
-      toolSearch: true,
+      tools: ["ToolSearch"],
     });
     const lines = expectCovered(env, toolPurposeLines(env));
     expect(lines.has("propose_page")).toBe(false);

@@ -1,19 +1,7 @@
 // A one-line purpose for a tool the bot knows only by name. The full
 // description stays on a tool that is loaded whole, so a purpose is said
 // once. Tables stay tables. Nothing here points at a second chat.
-import { applyCatalogGroups, catalogGroupsOn } from "./agents-catalog-budget.ts";
-import { mergeByAction } from "./agents-merged.ts";
-import {
-  availableTools,
-  catalogProfileFromEnv,
-  compactListed,
-  compactToolsEnv,
-  compactToolsFromEnv,
-  knownUseFromEnv,
-  withCompactNativeDeferral,
-  withDeferredRareTools,
-  type CatalogProfile,
-} from "./agents-catalog.ts";
+import { selectAgentsListing } from "./agents-listing.ts";
 
 /** One purpose is one clause. The whole description stays on a loaded tool. */
 export const PURPOSE_MAX_CHARS = 180;
@@ -187,94 +175,11 @@ export function toolCues(tools: readonly CueTool[]): string {
   return lines.length ? HEADING + lines.join("") : "";
 }
 
-type ListedTool = {
-  name: string;
-  description?: string;
-  inputSchema?: Record<string, unknown>;
-  _meta?: Record<string, unknown>;
-};
-
-function mergeable(tools: readonly ListedTool[]): ListedTool[] {
-  return tools.map((tool) => ({
-    name: tool.name,
-    description: tool.description,
-    ...(tool.inputSchema ? { inputSchema: tool.inputSchema } : {}),
-    ...(tool._meta ? { _meta: tool._meta } : {}),
-  }));
-}
-
-/** The env the agents server is spawned with. Claude sets the compact list
- * and native deferral when it mounts; other engines set the compact list
- * only. A kept listing already on `env` is left as it is. */
-export function agentsListingEnv(input: {
-  env: Record<string, string | undefined>;
-  driverKind: string;
-  compact: { core: "default" | "used"; pinned: readonly string[] } | null;
-  knownUse: { pinned: readonly string[] } | null;
-  toolSearch: boolean;
-}): Record<string, string | undefined> {
-  const env = input.env;
-  if (input.driverKind === "claudeAgent") {
-    if (input.compact) {
-      return {
-        ...env,
-        SAGAX_COMPACT_TOOLS: compactToolsEnv(input.compact),
-        ...(input.toolSearch ? { SAGAX_DEFER_RARE_TOOLS: "1" } : {}),
-      };
-    }
-    if (input.toolSearch) {
-      return {
-        ...env,
-        SAGAX_DEFER_RARE_TOOLS: "1",
-        SAGAX_MERGED_TOOLS: "1",
-        ...(input.knownUse
-          ? { SAGAX_DEFER_KNOWN_USE: JSON.stringify({ core: "used", pinned: [...new Set(input.knownUse.pinned)].sort() }) }
-          : {}),
-      };
-    }
-    return { ...env, SAGAX_MERGED_TOOLS: "1" };
-  }
-  if (input.compact) return { ...env, SAGAX_COMPACT_TOOLS: compactToolsEnv(input.compact) };
-  return env;
-}
-
-/** Tools the turn's listing actually shows, with nameOnly when the description
- * waits for tool search. A pin is loaded whole. A name hidden behind search
- * is not listed here. */
-function listedForCues(env: NodeJS.ProcessEnv, profile: CatalogProfile, tools: readonly ListedTool[]): CueTool[] {
-  const compact = compactToolsFromEnv(env);
-  const bridge = env.SAGAX_CATALOG_BRIDGE === "1" && Boolean(compact);
-  const deferRare = env.SAGAX_DEFER_RARE_TOOLS === "1";
-  const native = Boolean(compact) && !bridge && deferRare;
-  const merge = env.SAGAX_MERGED_TOOLS === "1";
-  const groups = catalogGroupsOn(env) && !bridge && !compact;
-  let listed: readonly ListedTool[];
-  if (bridge && compact) {
-    listed = tools.filter((tool) => compactListed(tool.name, { core: "used", pinned: compact.pinned, coordinating: profile.coordinating }));
-  } else if (groups) {
-    // Behind a group the model does not see the name, so it gets no purpose.
-    listed = applyCatalogGroups(tools, env).map((tool) => ({ name: tool.name, description: tool.description }));
-  } else if (native && compact) {
-    listed = withCompactNativeDeferral(tools, { pinned: compact.pinned, coordinating: profile.coordinating });
-  } else if (compact) {
-    const whole = tools.filter((tool) => compactListed(tool.name, { ...compact, coordinating: profile.coordinating }));
-    listed = merge && compact.core === "kept" ? mergeByAction(mergeable(whole)) : whole;
-  } else if (deferRare) {
-    const marked = withDeferredRareTools(tools, { coordinating: profile.coordinating, knownUse: knownUseFromEnv(env) });
-    listed = merge ? mergeByAction(mergeable(marked)) : marked;
-  } else {
-    listed = merge ? mergeByAction(mergeable(tools)) : tools;
-  }
-  return listed.map((tool) => ({
+/** Only names deferred in the actual tools/list response need a purpose. */
+export function toolPurposeLines(env: NodeJS.ProcessEnv): string {
+  return toolCues(selectAgentsListing(env).listed.map(tool => ({
     name: tool.name,
     description: tool.description,
     nameOnly: tool._meta?.["anthropic/alwaysLoad"] === false,
-  }));
-}
-
-/** Purposes for the tools this turn lists by name only. Empty when every
- * tool is loaded with its description. */
-export function toolPurposeLines(env: NodeJS.ProcessEnv): string {
-  const profile = catalogProfileFromEnv(env);
-  return toolCues(listedForCues(env, profile, availableTools(profile)));
+  })));
 }

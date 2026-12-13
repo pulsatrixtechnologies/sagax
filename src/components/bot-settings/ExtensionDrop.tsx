@@ -184,8 +184,9 @@ function ExtensionModal({ review, busy, disabled, error, close, decline, add }: 
       </>}
     >
       <div className="flex flex-col gap-4 text-[13px] [overflow-wrap:anywhere]">
-        <div className="grid grid-cols-3 gap-3">
-          {counts.map(([count, label]) => <div key={label} className="rounded-xl bg-card px-3 py-2">
+        {/* Paths may break anywhere; a count's label keeps its words whole at phone width. */}
+        <div data-extension-counts="" className="grid grid-cols-3 gap-2 [overflow-wrap:normal] sm:gap-3">
+          {counts.map(([count, label]) => <div key={label} className="rounded-xl bg-card px-2 py-2 sm:px-3">
             <b className="block text-[24px] font-medium tabular-nums">{count}</b>
             <span className="text-ink-secondary">{label}</span>
           </div>)}
@@ -238,9 +239,11 @@ function ExtensionModal({ review, busy, disabled, error, close, decline, add }: 
 
 function SkillText({ text }: { text: string }) {
   const parsed = readSkillFrontmatter(text);
+  // The blank lines a file keeps around its instructions are not part of what the person reads.
+  const body = parsed?.body.replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
   return <>
-    <pre className="mb-2 whitespace-pre-wrap rounded-lg bg-inset p-3 font-sans leading-5">{parsed?.body || text}</pre>
-    {parsed?.body && <details className="mb-2">
+    <pre className="mb-2 whitespace-pre-wrap rounded-lg bg-inset p-3 font-sans leading-5">{body || text}</pre>
+    {parsed && body && <details className="mb-2">
       <summary className="cursor-pointer text-ink-secondary">{t("extension.metadata")}</summary>
       <code className="whitespace-pre-wrap">{text.slice(0, text.length - parsed.body.length)}</code>
     </details>}

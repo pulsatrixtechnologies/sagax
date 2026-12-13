@@ -230,7 +230,7 @@ describe("extension review in Skills", () => {
 
   // Include dependencies to reproduce the oversized review without weakening the small-folder checks.
   // Vary the document count separately so both pagination and the install limit stay covered.
-  async function drop(extra = 0, additionalSkills = 0) {
+  async function drop(extra = 0, additionalSkills = 0, text = (name: string) => "---\nlicense: example\n---\nInstructions for " + name) {
     render({ initialPill: "skills" });
     await flush();
     const file = (name: string) => ({ name, file: (done: (value: File) => void) => done(new File(["notes"], name)) });
@@ -244,7 +244,7 @@ describe("extension review in Skills", () => {
       ...Array.from({ length: additionalSkills }, (_, i) => folder("extra-" + i, file("SKILL.md"))),
       folder("commands", file("outline.md")), file("index.txt"), ...Array.from({ length: extra }, (_, i) => file("dep-" + i + ".js")));
     request.mockResolvedValueOnce({ items: ["draft", "edit"].map(name => ({
-      errors: [], skills: [{ name, description: name, text: "---\nlicense: example\n---\nInstructions for " + name, warnings: [] }],
+      errors: [], skills: [{ name, description: name, text: text(name), warnings: [] }],
     })) });
     const event = new Event("drop", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "dataTransfer", { value: { items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
@@ -298,6 +298,13 @@ describe("extension review in Skills", () => {
     await drop();
     expect(modal()?.querySelector("pre")?.textContent).toBe("Instructions for draft");
     expect(modal()?.textContent).toContain("license: example");
+  });
+
+  it("starts each skill's text at its first line when the file leaves blank lines around it", async () => {
+    await drop(0, 0, name => "---\nname: " + name + "\n---\n\n# " + name + "\n\n  1. Write first.\n\n");
+    expect(Array.from(modal()!.querySelectorAll("pre"), el => el.textContent)).toEqual(["# draft\n\n  1. Write first.", "# edit\n\n  1. Write first."]);
+    expect(modal()?.querySelector("details details code")?.textContent).toBe("---\nname: draft\n---\n");
+    expect(modal()?.querySelector("[data-extension-counts]")?.className).toContain("[overflow-wrap:normal]");
   });
 
   it("reads every batch, shows each text and the inventory, and declines without changing skills", async () => {

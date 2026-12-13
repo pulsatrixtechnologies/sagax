@@ -29,6 +29,12 @@
     "../shared/profil-fiche.test.ts",
     "../shared/bot-analytics.ts",
     "../shared/bot-analytics.test.ts",
+    // sending an approved draft later (D-20261213-034): the send contracts
+    // and the connector inventory, until a product module imports them
+    "../shared/scheduled-send.ts",
+    "../shared/scheduled-send.test.ts",
+    "../shared/scheduled-send-capabilities.ts",
+    "../shared/scheduled-send-capabilities.test.ts",
     // business features (business/LICENSE): their server modules and their
     // pure models, typechecked under the server's no-DOM lib
     "../business/server",

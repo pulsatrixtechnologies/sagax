@@ -837,6 +837,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         const page = deps.pages.get(revoke[1]!);
         if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
+        // The live text becomes one more version and the sockets close first.
+        if (deps.sessions) await deps.sessions.snapshotAndClose(page.id, deps.owner(auth) ?? "admin");
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
         const title = result.versions.at(-1)?.title;
@@ -926,6 +928,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
+      // The live text someone may still be typing becomes one more version
+      // through the session; then the page goes as before.
+      if (deps.sessions) await deps.sessions.snapshotAndClose(page.id, deps.owner(auth));
       deps.pages.remove(page.id);
       return json(res, 200, { ok: true });
     }
@@ -1023,7 +1028,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return answer(result);
     }
     if (method !== "POST") return PASS;
-    if (action === "revoke") return answer(deps.pages.revoke(page.id, by));
+    // Revoke snapshots the live text first when a session is open, closes
+    // the sockets, then revokes as before.
+    if (action === "revoke") {
+      if (deps.sessions) await deps.sessions.snapshotAndClose(page.id, by);
+      return answer(deps.pages.revoke(page.id, by));
+    }
     const body = await readBody(req) as Record<string, unknown> | null;
     const version = body && typeof body === "object" ? body.version : undefined;
     if (typeof version !== "number" || !Number.isSafeInteger(version)) return json(res, 400, { error: "version: the version number to act on.", code: "bad_version" });

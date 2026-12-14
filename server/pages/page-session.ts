@@ -160,6 +160,26 @@ export class PageSessions {
     });
   }
 
+  /** Revoke and delete go through here: when the live text differs from the
+   * latest version it becomes one more version through edit, then the sockets
+   * close. The caller's own step takes the live files and memory next. A
+   * failed snapshot does not stop the revoke or the delete; the text stays on
+   * disk. */
+  snapshotAndClose(pageId: string, by?: string): Promise<void> {
+    return this.enqueue(pageId, () => {
+      const room = this.rooms.get(pageId);
+      if (!room) return;
+      this.checkpoint(pageId, room, by);
+      const conns = room.conns.splice(0);
+      for (const conn of conns) conn.onClose();
+    });
+  }
+
+  /** Whether anyone is connected to this Page's live document. */
+  open(pageId: string): boolean {
+    return this.openCount(pageId) > 0;
+  }
+
   /** Open one connection. The caller already decided this person may edit. */
   join(pageId: string, input: { name: string; by?: string }): Promise<{ ok: true; joined: PageSessionJoin } | PageError> {
     return this.enqueue(pageId, () => {
@@ -318,7 +338,10 @@ export class PageSessions {
       this.compact(page, room);
       return;
     }
-    const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean, ...(by ? { by } : {}) });
+    // A revoke or a delete snapshots under the version's own title: the new
+    // version keeps the name readers and the list already show.
+    const title = latest.title || page.title || undefined;
+    const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean, ...(title ? { title } : {}), ...(by ? { by } : {}) });
     if (!edited.ok) return;
     if (clean !== text) {
       const doc = new Doc();

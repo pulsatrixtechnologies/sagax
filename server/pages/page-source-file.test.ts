@@ -357,6 +357,36 @@ describe("the bot's internal routes", () => {
     await joined.joined.leave();
   });
 
+  it("propose_page on a published keepUpdated Page while a session is open files a proposed version", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-3488-keep-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => 1_800_000_000_000);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    const made = pages.propose({ botId: BOT, threadId: "t-1", title: "R", kind: "html", content: "<h1>R</h1>", ownerId: "pr_owner" });
+    if (!made.ok) throw new Error(made.error);
+    pages.publish(made.page.id, { version: 1, access: "org", expiresAt: null });
+    expect(pages.setKeepUpdated(made.page.id, true, "pr_owner")).toMatchObject({ id: made.page.id });
+    const { propose } = harness(pages);
+    const joined = await sessions.join(made.page.id, { name: "Ada", by: "pr_owner" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 4, "Q"));
+    const result = await propose({ title: "R v2", kind: "html", content: "<h1>v2</h1>", pageId: made.page.id });
+    expect(result).toMatchObject({ ok: true, version: 2 });
+    // the bot's version waits for the person (review of #7910, finding 3)
+    expect(pages.content(made.page.id, 2)).toBe("<h1>v2</h1>");
+    expect(pages.get(made.page.id)!.versions[1]?.state).toBe("proposed");
+    expect(pages.get(made.page.id)!.currentVersion).toBe(1);
+    expect(sessions.text(made.page.id)).toBe("<h1>QR</h1>");
+    await joined.joined.leave();
+    // both writers left: the settlement of the text being typed is filed
+    for (let i = 0; i < 100; i += 1) {
+      if (pages.get(made.page.id)?.versions.some((version) => version.n === 3)) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    expect(pages.content(made.page.id, 3)).toBe("<h1>QR</h1>");
+  });
+
   it("propose_page with path refuses an escape and another bot's workspace", async () => {
     writeFileSync(join(workspaceDir(OTHER), "docs", "theirs.html"), "<p>theirs</p>");
     const pages = store();

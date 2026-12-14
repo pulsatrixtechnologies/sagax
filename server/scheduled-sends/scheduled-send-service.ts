@@ -142,7 +142,11 @@ function refusal<S extends ScheduledSendRefusal["status"], C extends ScheduledSe
 }
 
 function isOwnerRecord(send: StoredScheduledSend, actor: ScheduledSendActor): boolean {
-  return send.owner.trim().toLowerCase() === actor.person.trim().toLowerCase();
+  return samePerson(send.owner, actor.person);
+}
+
+function samePerson(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /** The record as the receipt reads it. */
@@ -180,7 +184,9 @@ export async function approveScheduledSend(
   store: ScheduledSendStore,
   input: ScheduledSendApproveInput,
   rules: ScheduledSendRules,
-  journal: (line: JournalLine) => void = () => undefined,
+  // the act joins the person's durable journal, the same one the record's own
+  // acts write to, so a rejection or a replacement is never lost to a callback
+  journal: (line: JournalLine) => void = (line) => store.note({ event: line.event, id: line.id, revision: line.revision, at: line.at, actor: line.actor, ...(line.reason !== undefined ? { reason: line.reason } : {}), ...(line.approvalId !== undefined ? { approvalId: line.approvalId } : {}) }),
 ): Promise<ScheduledSendResult> {
   const now = Date.now();
   // the draft's own reader reads the addresses and refuses a draft it
@@ -339,18 +345,21 @@ export function scheduledSendReceiptOfCard(store: ScheduledSendStore, message: M
 
 /** The journal of the person's sends: creation, approval, cancellation,
  * replacement, rejection and result, each with actor, time and opaque ids.
- * Bodies, addresses and preference text never enter it. */
+ * Bodies, addresses and preference text never enter it. A rejection has no
+ * record, so it is the person's when the row names them as its actor. */
 export function scheduledSendJournal(store: ScheduledSendStore, actor: ScheduledSendActor, limit = 500): JournalLine[] {
   const owned = new Set(store.list().filter((send) => isOwnerRecord(send, actor)).map((send) => send.id));
-  return store.journal(limit).filter((entry) => owned.has(entry.id)).map((entry) => journalLineOf({
-    event: entry.event as JournalLine["event"],
-    id: entry.id,
-    revision: entry.revision,
-    at: entry.at,
-    actor: entry.actor,
-    ...(entry.reason ? { reason: entry.reason } : {}),
-    ...(entry.approvalId ? { approvalId: entry.approvalId } : {}),
-  }));
+  return store.journal(limit)
+    .filter((entry) => owned.has(entry.id) || samePerson(entry.actor, actor.person))
+    .map((entry) => journalLineOf({
+      event: entry.event as JournalLine["event"],
+      id: entry.id,
+      revision: entry.revision,
+      at: entry.at,
+      actor: entry.actor,
+      ...(entry.reason ? { reason: entry.reason } : {}),
+      ...(entry.approvalId ? { approvalId: entry.approvalId } : {}),
+    }));
 }
 
 /** Recheck the rules just before the claim (lot 3 runs this): a rule that

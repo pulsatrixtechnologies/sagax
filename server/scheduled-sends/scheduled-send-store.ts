@@ -22,10 +22,10 @@
 // stays sealed.
 
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { appendLog, LogReader, noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, type ContentScope } from "../encryption/content-at-rest.ts";
+import { LogReader, noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, type ContentScope } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 import { JOURNAL_REASON_MAX, type JournalLine } from "../../shared/scheduled-send.ts";
@@ -288,9 +288,20 @@ export class ScheduledSendStore {
   private appendJournal(entry: ScheduledSendJournalEntry): void {
     const file = this.checked(join(this.root, "journal.ndjson"));
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // the app's own append for a sealed log: the migration waits for it
-    void appendLog(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 }).catch(() => undefined);
+    // the journal row is as durable as the record it belongs to: a synchronous
+    // append, on disk when it returns, so a read right after a write never
+    // misses the act (the record's own write is synchronous for the same
+    // reason). The migration still reads these plain rows.
+    appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
     noteAtRestWrite(file, this.scope);
+  }
+
+  /** Record one act that changes no record: a rejection at approval, a
+   * replacement. It joins the same durable journal as the record's own acts,
+   * so the person's journal holds every act on their sends, not only the ones
+   * that moved a record. */
+  note(entry: Omit<ScheduledSendJournalEntry, "at"> & { at?: number }): void {
+    this.appendJournal({ ...entry, at: entry.at ?? this.now() });
   }
 
   /** The journal rows of this person, oldest first, at most `limit` of the

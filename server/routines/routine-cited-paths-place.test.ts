@@ -7,6 +7,7 @@ import { citedPathsLook, createRoutineCitedPathWarnings, type Host } from "./rou
 // the bot (runOn "maus") and cites a script that exists in the person's
 // server environment, not on the server's own disk.
 const ADA = "pr_ada";
+const GRACE = "pr_grace";
 const SCRIPT = "/workspace/scripts/wren-report.sh";
 const routine = { botId: "nimbus", prompt: `Run ${SCRIPT} every morning.`, runOn: "maus" };
 
@@ -18,18 +19,26 @@ function setup(over: {
   sandbox?: boolean;
   present?: string[];
   cloudOnly?: boolean;
+  owner?: string;
+  runAs?: string;
 } = {}) {
   const execs: Array<{ principal: string; argv: string[]; botId: string }> = [];
   const present = new Set(over.present ?? [SCRIPT]);
+  const runAsPerson = over.runAs ?? ADA;
   const host: Host = {
     IDENTITY: { kind: over.organization === false ? "local" : "perspicax" },
     store: { bot: (id: string) => id === "nimbus" ? { id, computer: "cloud", computerOrder: ["cloud", "computers"], ...over.bot } : undefined },
     approvalHostOf: () => ({ kind: over.machine ? "machine" : "fleet" }),
-    effectiveRunAs: () => ADA,
+    // A routine's turn works in the bot owner's environment whatever its runAs
+    // says (server/sandbox/user-sandbox-routing.ts).
+    effectiveBotOwner: () => over.owner ?? ADA,
+    effectiveRunAs: () => runAsPerson,
     cloudOnlyBot: () => over.cloudOnly === true,
     desktopBridges: {
-      devices: () => [{ key: "tower", name: "Tower", kind: "computer", online: true, access: "always" }],
-      orderOf: () => ["computer:tower", "cloud"],
+      devices: (person: string) => person === (over.owner ?? ADA)
+        ? [{ key: "tower", name: "Tower", kind: "computer", online: true, access: "always" }]
+        : [{ key: "grace-machine", name: "Grace", kind: "computer", online: true, access: "always" }],
+      orderOf: (person: string) => person === (over.owner ?? ADA) ? ["computer:tower", "cloud"] : ["computer:grace-machine", "cloud"],
       localVmKeys: () => new Set<string>(),
     },
     userSandbox: over.sandbox === false ? null : {
@@ -103,6 +112,25 @@ describe("run_routine check looks where the routine will run (#7933)", () => {
     const cloudOnly = setup({ bot: { computer: "local", computerOrder: ["computers"] }, cloudOnly: true });
     expect(await cloudOnly.warnings(routine, ADA)).toEqual([]);
     expect(cloudOnly.execs).toHaveLength(1);
+  });
+
+  // #7933 review: the turn's real destination first. A routine that runs as
+  // someone other than its bot's owner still works in the owner's
+  // environment, so the path is looked for there, in that person's order,
+  // and a permitted runAs caller is the person it runs as and reads it.
+  it("a routine that runs as someone else has its paths read in the bot owner's environment", async () => {
+    const h = setup({ owner: ADA, runAs: GRACE });
+    const warnings = await h.warnings({ ...routine, runAs: GRACE }, GRACE);
+    expect(warnings).toEqual([]);
+    expect(h.execs).toHaveLength(1);
+    expect(h.execs[0]?.principal).toBe(ADA);
+  });
+
+  it("a delegated routine's script missing in the owner's environment is missing, not read from the caller's", async () => {
+    const h = setup({ owner: ADA, runAs: GRACE, present: [] });
+    const warnings = await h.warnings({ ...routine, runAs: GRACE }, GRACE);
+    expect(warnings).toEqual([expect.objectContaining({ code: "path_missing", path: SCRIPT })]);
+    expect(h.execs[0]?.principal).toBe(ADA);
   });
 
   it("a bot with its computer off, or a server with no environment, has no place to read", async () => {

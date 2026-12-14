@@ -1,11 +1,13 @@
 // Where run_routine's check looks for the paths a routine cites (#7933): the
 // place the routine will run, resolved as its page resolves it
 // (shared/routine-run-place.ts, the bot's own computer before the person's
-// order). On an organization server that is never this server's own disk:
-// the person's server environment when it is up (the check never wakes it),
-// else the check says it did not look. A solo server keeps its rule (#1996):
-// this machine for a run it starts here; a cloud run and a bot on its own
-// machine are said as not checked, each with its reason, never silence.
+// order), read in the environment the run really uses (#7933 review): a
+// routine's turn works in the bot owner's environment whatever its runAs
+// says. On an organization server that is never this server's own disk: the
+// owner's server environment when it is up (the check never wakes it), else
+// the check says it did not look. A solo server keeps its rule (#1996): this
+// machine for a run it starts here; a cloud run and a bot on its own machine
+// are said as not checked, each with its reason, never silence.
 import { routineRunPlace } from "../../shared/routine-run-place.ts";
 import { citedPathWarnings, type CitedPathWarning, type CitedPathsLook } from "./routine-cited-paths.ts";
 import { routinePlaceDevices } from "./routine-readiness-computers.ts";
@@ -20,10 +22,10 @@ const EXISTS_SH = 'for p in "$@"; do case "$p" in "~/"*) p="$HOME/${p#??}";; esa
 const ENVIRONMENT = "the server environment this routine runs in";
 
 /** Where the paths are looked for. `speaker`: the person the calling turn speaks for.
- * Null only when a solo server keeps its own disk, or the instructions cite
- * nothing. Every other place this check does not read is `unreachable` with
- * its reason: a machine-hosted bot, a personal cloud run or a failed lookup
- * answer "not checked", never silence. */
+ * Every place this check does not read is `unreachable` with its reason: a
+ * machine-hosted bot, a personal cloud run or a failed lookup answer "not
+ * checked", never silence. The one case left is a solo server keeping its own
+ * disk, which is `{ kind: "here" }`. */
 export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: string | undefined): CitedPathsLook {
   const bot = host.store.bot(routine.botId);
   if (!bot) return { kind: "unreachable", why: "the bot of this routine is not found here" };
@@ -31,8 +33,18 @@ export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: strin
   if (host.IDENTITY.kind !== "perspicax") return routine.runOn === "cloud"
     ? { kind: "unreachable", why: "this routine runs in the cloud, which the check does not read" }
     : { kind: "here" };
-  const principal = String(host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "").trim().toLowerCase();
+  // The turn's real destination (#7933 review): a routine's turn works in the
+  // bot owner's environment (server/sandbox/user-sandbox-routing.ts),
+  // whatever the routine's runAs says, and that is the environment the files
+  // it cites live in. The runAs person reads their own environment only
+  // when it is the one the run uses.
+  const owner = String(typeof host.effectiveBotOwner === "function" ? host.effectiveBotOwner(bot) ?? "" : "").trim().toLowerCase();
+  const runAs = String(host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "").trim().toLowerCase();
+  const principal = owner || runAs;
   if (!principal) return { kind: "unreachable", why: "nobody is known to run this routine" };
+  // The environment of the person it runs in, read only when the caller is
+  // that person: the speaker guard below holds for them alone.
+  const destination = owner && runAs && runAs !== owner ? runAs : principal;
   const sandbox = host.userSandbox;
   const used = routineRunPlace({
     runOn: routine.runOn === "cloud" || host.cloudOnlyBot?.(bot.id) ? "cloud" : routine.runOn,
@@ -45,8 +57,9 @@ export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: strin
   }).find((entry) => entry.used);
   if (!used || used.place === "off") return { kind: "unreachable", why: "this routine has no computer the check can read" };
   if (used.place !== "cloud") return { kind: "unreachable", why: "this routine runs on the person's own computer, which the check does not read" };
-  // Isolation between people: only the person it runs as has their environment read.
-  if (speaker?.trim().toLowerCase() !== principal) return { kind: "unreachable", why: "this routine runs in another person's server environment, which the check does not read" };
+  // Isolation between people: only the person the run runs in has their
+  // environment read. A caller who is not that person gets path_unchecked.
+  if (speaker?.trim().toLowerCase() !== destination) return { kind: "unreachable", why: "this routine runs in another person's server environment, which the check does not read" };
   return {
     kind: "remote",
     where: `in ${ENVIRONMENT}`,

@@ -297,6 +297,8 @@
   "sidebar.density.title": "Щільність бічної панелі",
   "sidebar.density.comfortable": "Простора",
   "sidebar.density.compact": "Компактна",
+  "sidebar.density.tight": "Мінімальна",
+  "sidebar.account.sidebarView": "Вигляд бічної панелі",
   "sidebar.density.iconsOnly": "Лише аватарки",
   "sidebar.new": "Нове",
   "sidebar.newOrShare": "Нове або поділитися",

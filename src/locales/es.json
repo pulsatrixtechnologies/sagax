@@ -177,6 +177,8 @@
   "sidebar.density.title": "Densidad de la barra lateral",
   "sidebar.density.comfortable": "Cómoda",
   "sidebar.density.compact": "Compacta",
+  "sidebar.density.tight": "Minimalista",
+  "sidebar.account.sidebarView": "Vista de la barra lateral",
   "sidebar.density.iconsOnly": "Solo avatares",
   "sidebar.new": "Nuevo",
   "sidebar.newOrShare": "Nuevo o compartir",

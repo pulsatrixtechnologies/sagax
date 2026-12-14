@@ -35,7 +35,7 @@ const fixture = vi.hoisted(() => ({
   setShowAllHistory: vi.fn(),
   setShowPermissions: vi.fn(),
   setShowRunCard: vi.fn(),
-  sidebarDensity: "comfortable" as "comfortable" | "compact" | "icons",
+  sidebarDensity: "comfortable" as "comfortable" | "compact" | "tight" | "icons",
   setSidebarDensity: vi.fn(),
   notificationSounds: true,
   nudgeSound: true,
@@ -286,6 +286,8 @@ describe("Settings → Appearance", () => {
   it.each([
     ["comfortable", "Comfortable"],
     ["compact", "Compact"],
+    // #7338: the tight list, the fourth value, reads "Minimal" in the pill
+    ["tight", "Minimal"],
     ["icons", "Avatars only"],
   ] as const)("shows the saved sidebar density (%s) in Appearance", (density, label) => {
     fixture.sidebarDensity = density;

@@ -129,6 +129,27 @@ describe("a person's scheduled send store", () => {
     expect(s.latestPerSource().map((row) => row.id).sort()).toEqual(["ss-1", "ss-4"]);
   });
 
+  it("keeps two writers of one store from both reporting success", () => {
+    // the condition of a conditional update spans the read, the check and
+    // the replacement: the second writer waits for the first and reads what
+    // it committed, so the conflicting update is refused, never both accepted
+    const dir = mkdtempSync(join(tmpdir(), "scheduled-send-writer-"));
+    dirs.push(dir);
+    const s = new ScheduledSendStore({ root: join(dir, "scheduled-sends"), now: () => clock });
+    s.create(record("ss-1"), "approved", "appr-1");
+    // a second act queued while the writer holds the record: it waits, and
+    // the act that holds the writer sees the record it must refuse
+    // the second writer's condition is checked against what the first
+    // committed: the first act holds the writer, the second waits for it,
+    // and then the record the first committed refuses the conflicting update
+    s.commit({ id: "ss-1", actor: "ada", state: "cancelled", expect: { state: "scheduled", revision: "r1abc123" }, cancelledAt: clock + 1000, event: "cancelled", reason: "first" });
+    const second = () => s.commit({ id: "ss-1", actor: "ada", state: "leaving", expect: { state: "scheduled", revision: "r1abc123" }, event: "claimed" });
+    expect(second).toThrow(ScheduledSendStoreError);
+    expect(s.read("ss-1")).toMatchObject({ state: "cancelled" });
+    // the conflicting update never landed: one act, one outcome
+    expect(s.journal().map((row) => row.event)).toEqual(["approved", "cancelled"]);
+  });
+
   it("seals the journal's rows and keeps reading them after a new act", () => {
     // the journal is a sealed log (the app's sealed-log facility): under the
     // person's key every row is sealed, and a row appended to a sealed

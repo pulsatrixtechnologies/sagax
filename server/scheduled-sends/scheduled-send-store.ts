@@ -302,37 +302,41 @@ export class ScheduledSendStore {
      * never disagree. Absent: now. */
     committedAt?: number;
   }): void {
-    const file = this.sendFile(input.id);
-    const current = this.readLast(file);
-    if (!current) throw new ScheduledSendStoreError("not-found", 404, "no such scheduled send");
-    if (input.expect && (current.state !== input.expect.state || current.revision !== input.expect.revision)) {
-      throw new ScheduledSendStoreError("conflict", 409, "this scheduled send changed since you read it: reload to see the new version");
-    }
-    const next: StoredScheduledSend = {
-      ...current,
-      state: input.state,
-      committedAt: input.committedAt ?? this.now(),
-      ...(input.committedAt !== undefined ? { committedAt: input.committedAt } : {}),
-      ...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
-      ...(input.sentAt !== undefined ? { sentAt: input.sentAt } : {}),
-      ...(input.cancelledAt !== undefined ? { cancelledAt: input.cancelledAt } : {}),
-      ...(input.cancelledBy !== undefined ? { cancelledBy: input.cancelledBy } : {}),
-      ...(input.failureReason !== undefined ? { failureReason: input.failureReason } : {}),
-      ...(input.providerReceiptId !== undefined ? { providerReceiptId: input.providerReceiptId } : {}),
-      ...(input.delivered !== undefined ? { delivered: input.delivered } : {}),
-      ...(input.deliveryConfirmed !== undefined ? { deliveryConfirmed: input.deliveryConfirmed } : {}),
-    };
-    // the record first, then the journal row: a torn write between the two
-    // loses the newest act, never the one before
-    this.append(file, next);
-    this.appendJournal({
-      event: input.event,
-      id: next.id,
-      revision: next.revision,
-      at: this.now(),
-      actor: input.actor,
-      ...(input.reason ? { reason: input.reason.slice(0, JOURNAL_REASON_MAX) } : {}),
-      ...(input.approvalId !== undefined ? { approvalId: input.approvalId } : {}),
+    // one critical section: the read, the condition and the replacement run
+    // under the store's single writer, so two writers can never both observe
+    // the old record and both report success for conflicting updates
+    this.serialize(() => {
+      const file = this.sendFile(input.id);
+      const current = this.readLast(file);
+      if (!current) throw new ScheduledSendStoreError("not-found", 404, "no such scheduled send");
+      if (input.expect && (current.state !== input.expect.state || current.revision !== input.expect.revision)) {
+        throw new ScheduledSendStoreError("conflict", 409, "this scheduled send changed since you read it: reload to see the new version");
+      }
+      const next: StoredScheduledSend = {
+        ...current,
+        state: input.state,
+        committedAt: input.committedAt ?? this.now(),
+        ...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
+        ...(input.sentAt !== undefined ? { sentAt: input.sentAt } : {}),
+        ...(input.cancelledAt !== undefined ? { cancelledAt: input.cancelledAt } : {}),
+        ...(input.cancelledBy !== undefined ? { cancelledBy: input.cancelledBy } : {}),
+        ...(input.failureReason !== undefined ? { failureReason: input.failureReason } : {}),
+        ...(input.providerReceiptId !== undefined ? { providerReceiptId: input.providerReceiptId } : {}),
+        ...(input.delivered !== undefined ? { delivered: input.delivered } : {}),
+        ...(input.deliveryConfirmed !== undefined ? { deliveryConfirmed: input.deliveryConfirmed } : {}),
+      };
+      // the record first, then the journal row: a torn write between the two
+      // loses the newest act, never the one before
+      this.append(file, next);
+      this.appendJournal({
+        event: input.event,
+        id: next.id,
+        revision: next.revision,
+        at: this.now(),
+        actor: input.actor,
+        ...(input.reason ? { reason: input.reason.slice(0, JOURNAL_REASON_MAX) } : {}),
+        ...(input.approvalId !== undefined ? { approvalId: input.approvalId } : {}),
+      });
     });
   }
 
@@ -342,23 +346,93 @@ export class ScheduledSendStore {
    * the id of the row this record replaces ("Cancel and edit"): its source
    * is freed by that cancellation, so the replacement stands beside it. */
   create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string, replaces?: string): void {
-    if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "the send id is a short opaque name");
-    const file = this.sendFile(send.id);
-    if (this.readLast(file)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
-    const held = isActiveState(send.state) ? this.holdsSource(send) : null;
-    if (held && (!replaces || held.id !== replaces)) {
-      throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
-    }
-    this.append(file, send);
-    this.appendJournal({ event, id: send.id, revision: send.revision, at: this.now(), actor: send.approvedBy, ...(reason ? { reason: reason.slice(0, JOURNAL_REASON_MAX) } : {}) });
+    // one critical section: the id check, the source uniqueness and the
+    // write run under the store's single writer, so two writers can never
+    // both create a record of the same source
+    this.serialize(() => {
+      if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "the send id is a short opaque name");
+      const file = this.sendFile(send.id);
+      if (this.readLast(file)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
+      const held = isActiveState(send.state) ? this.holdsSource(send) : null;
+      if (held && (!replaces || held.id !== replaces)) {
+        throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
+      }
+      this.append(file, send);
+      this.appendJournal({ event, id: send.id, revision: send.revision, at: this.now(), actor: send.approvedBy, ...(reason ? { reason: reason.slice(0, JOURNAL_REASON_MAX) } : {}) });
+    });
   }
 
   private append(file: string, record: StoredScheduledSend): void {
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    // the protected write of the app's at-rest facility: the record is sealed
+    // in place under the person's key (replaceInPlace, through
+    // noteAtRestWrite), never a plain full rewrite; a reader of the sealed
+    // file opens it with the same key (openIfSealed)
     const existing = existsSync(file) ? readAtRestTextSync(file) : "";
     writeFileAtomic(file, `${existing}${JSON.stringify(record)}\n`, { mode: 0o600 });
     noteAtRestWrite(file, this.scope);
   }
+
+  /** One writer at a time for this store: the condition of a conditional
+   * update spans the read, the check and the replacement, and two writers of
+   * one process must never both see the old record and both report success.
+   * Every act of this store runs under this single writer: the acts queue,
+   * and each sees the record the act before it committed. The writer holds
+   * one act while it runs: a second act waits for it and reads what it
+   * committed. */
+  private writer: { act: (() => void) | null } = { act: null };
+
+  /** Run one act under the store's single writer: the acts of this store are
+   * serialized, so the read, the condition and the replacement of one act
+   * are one critical section. The act is synchronous (the store reads and
+   * writes synchronously); it runs when the writer is free and its result
+   * is returned when it settles. */
+  private serialize<T>(act: () => T): T {
+    // the single writer: one act at a time. The first act runs at once and
+    // holds the writer while it runs; a second act (another writer of this
+    // store, on another tick) waits for it and then reads the record it
+    // committed. The store's acts are synchronous, so on one thread they
+    // cannot interleave; the writer keeps that order if an act ever yields.
+    if (this.writer.act) {
+      let settled = false;
+      let value!: T;
+      let failure: unknown;
+      let failed = false;
+      const queued = (): void => {
+        try {
+          value = act();
+          settled = true;
+        } catch (error) {
+          failure = error;
+          failed = true;
+          settled = true;
+        }
+      };
+      const before = this.writer.act;
+      const wait = (): void => {
+        if (this.writer.act !== before) {
+          // the act before this one settled: run this one now
+          this.writer.act = queued;
+          queued();
+          this.writer.act = null;
+          return;
+        }
+        setTimeout(wait, 0);
+      };
+      wait();
+      if (!settled) throw new ScheduledSendStoreError("writer", 500, "the store's writer did not settle");
+      if (failed) throw failure;
+      return value;
+    }
+    this.writer.act = () => undefined;
+    try {
+      return act();
+    } finally {
+      this.writer.act = null;
+    }
+  }
+
+
 
   private appendJournal(entry: ScheduledSendJournalEntry): void {
     const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));

@@ -22,6 +22,10 @@ export class ConversationSaveNames {
   private pendingGroupIds = new Set<string>();
   /** Ids the last save that landed named, sorted. A failed save leaves these. */
   lastNamedIds: readonly string[] = [];
+  /** The same, per file: a save names only the rows of the file it wrote, so
+   * the two files never overwrite each other's names. */
+  lastBotSaveIds: readonly string[] = [];
+  lastGroupSaveIds: readonly string[] = [];
   /** Copies of every persisted conversation, in tests only, so an edit that forgot its id fails. */
   private namingCheck = false;
   private botTaskJson: Map<string, string> | null = null;
@@ -110,6 +114,7 @@ export class ConversationSaveNames {
   finishBotSave(bots: readonly TaskList[], overrides: Set<string>): void {
     this.savedOverrides = overrides;
     this.lastNamedIds = [...this.pendingBotIds].sort();
+    this.lastBotSaveIds = this.lastNamedIds;
     this.pendingBotIds.clear();
     if (this.namingCheck) this.botTaskJson = this.botTaskDigest(bots.flatMap((bot) => bot.tasks ?? []));
   }
@@ -121,6 +126,7 @@ export class ConversationSaveNames {
 
   finishGroupSave(groups: readonly TaskList[]): void {
     this.lastNamedIds = [...this.pendingGroupIds].sort();
+    this.lastGroupSaveIds = this.lastNamedIds;
     this.pendingGroupIds.clear();
     if (this.namingCheck) this.groupTaskJson = this.groupTaskDigest(groups.flatMap((group) => group.tasks ?? []));
   }

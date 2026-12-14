@@ -64,7 +64,7 @@ The same bots and the same single conversation per bot are on every device.
 | In the car | Siri, calls and CarPlay, within Apple's CarPlay rules | [Sagax in the car](ios-carplay.md) |
 | Ubuntu 24.04, x86_64 | Desktop app, in beta | [Ubuntu desktop](linux-desktop.md) |
 | Android | Companion app to read and answer from the phone | Built from source: [android/](../android/) |
-| Server | For a server that stays on, or that several devices and people share | [One-line install with Docker](install.md), or `npm install -g @pulsatrixtechnologies/sagax` |
+| Server | For a server that stays on, or that several devices and people share | [One-line install with Docker](install.md), or from source |
 
 Sagax is available in ten languages: English, French, German, Spanish,
 Portuguese (Brazil), Japanese, Chinese (Simplified and Traditional), Hindi and
@@ -229,7 +229,7 @@ conversations and memory.
 
 ### Does Sagax run on Linux?
 
-The server runs on Linux with Docker or from npm. A desktop app for Ubuntu
+The server runs on Linux with Docker or from source. A desktop app for Ubuntu
 24.04 (x86_64) is in beta; see [Ubuntu desktop](linux-desktop.md).
 
 ### Is there a mobile app?

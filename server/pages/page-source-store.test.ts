@@ -5,7 +5,7 @@
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createArtifactStore, type ArtifactRun } from "../artifacts/artifacts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -118,7 +118,7 @@ describe("a page that refreshes itself", () => {
     expect(store.get(id)?.favorite).toBe(true);
   });
 
-  it("a deleted conversation keeps a pinned page with its bot and the rest with the conversation", () => {
+  it("a deleted conversation keeps a pinned page with its bot and the rest with the conversation", async () => {
     const { open } = setup();
     const { store } = open();
     const pinned = store.create("bot-a", "t1", { ...widget, favorite: true });
@@ -129,9 +129,12 @@ describe("a page that refreshes itself", () => {
     expect(store.get(plain.artifact.id)?.threadId).toBe("t1");
     expect(store.remove(plain.artifact.id, "bot-b")).toBe(false);
     expect(store.remove(plain.artifact.id, "bot-a")).toBe(true);
-    expect(store.get(plain.artifact.id)).toBeNull();
+    // the removal is the registry's one ordered delete (settle, then
+    // remove): the page goes once the order has run (review of #7910,
+    // finding 6; the old code removed it in the same tick)
+    await vi.waitFor(() => expect(store.get(plain.artifact.id)).toBeNull());
     expect(store.removeBot("bot-a")).toBe(1);
-    expect(store.all()).toEqual([]);
+    await vi.waitFor(() => expect(store.all()).toEqual([]));
   });
 
   it("is refreshed by the one refresher, which also runs the published pages' declared data in its pass", async () => {

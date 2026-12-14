@@ -5,7 +5,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createArtifactStore } from "../artifacts/artifacts.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -71,7 +71,7 @@ describe("one cap for every page of a person (D-20261210-034)", () => {
     expect(w.store.recordRun(made.artifact.id, { ok: true, value: { count: 1 } })?.data?.value).toEqual({ count: 1 });
   });
 
-  it("a moved store above the cap keeps every page: only a new one is refused, until the person is under the cap", () => {
+  it("a moved store above the cap keeps every page: only a new one is refused, until the person is under the cap", async () => {
     const w = world();
     // an artifacts.json from before: 60 for one person on one bot, more than both caps
     const file = join(w.dir, "artifacts.json");
@@ -92,10 +92,14 @@ describe("one cap for every page of a person (D-20261210-034)", () => {
     expect(store.update("bot-a", first.id, { html: "<p>still mine</p>" }).ok).toBe(true);
     expect(store.recordRun(first.id, { ok: true, value: { count: 2 } })?.data?.value).toEqual({ count: 2 });
     expect(store.list("bot-a")).toHaveLength(60);
-    // down to the cap: still full; one under it: room again
+    // down to the cap: still full; one under it: room again. The removal
+    // is the registry's one ordered delete (settle, then remove), so the
+    // room frees once the order has run (review of #7910, finding 6)
     for (const artifact of store.list("bot-a").slice(0, 10)) expect(store.remove(artifact.id)).toBe(true);
+    await vi.waitFor(() => expect(store.list("bot-a")).toHaveLength(50));
     expect(store.create("bot-b", "t-new", widget, PERSON)).toMatchObject({ ok: false, error: PER_OWNER });
     expect(store.remove(store.list("bot-a")[0]!.id)).toBe(true);
+    await vi.waitFor(() => expect(store.list("bot-a")).toHaveLength(49));
     expect(store.create("bot-b", "t-new", widget, PERSON).ok).toBe(true);
   });
 });

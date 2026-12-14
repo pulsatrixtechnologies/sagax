@@ -41,7 +41,7 @@ import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, replacePublishedVersion, sameOwner, sharedPagesFor } from "./page-reach.ts";
-import { ownerBytes, pageRoom } from "./page-room.ts";
+import { dropBot, ownerBytes, pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
@@ -270,6 +270,15 @@ export class PublishedPages {
     return structuredClone(this.load());
   }
 
+  /** The registry's index could not be read: a write through it fails with
+   * this code instead of an unreadable index becoming an empty one. The
+   * caller keeps the text it holds: the next settlement files it once the
+   * index reads again. */
+  private indexUnreadableRefusal(): PageError {
+    try { this.refuseUnreadable("index"); } catch { /* reported once */ }
+    return refuse(409, "index_unreadable", "Saved published pages could not be read. Repair published-pages.json before using them.");
+  }
+
   private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
     // only what an admin set is written: an index without it reads as the default
     writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...keptPagesPolicy(policy) }, null, 2), { mode: 0o600 });
@@ -365,7 +374,7 @@ export class PublishedPages {
     // shared state it kept while private, so nothing it received goes out
     if (!sharedBefore && pageSharedWithOthers(page) && page.state && (page.personalData === true || this.declaresPersonalData(page))) delete page.state;
     if (touch) page.updatedAt = now;
-    this.save(pages);
+    try { this.save(pages); } catch { return this.indexUnreadableRefusal(); }
     return page;
   }
 
@@ -481,7 +490,7 @@ export class PublishedPages {
       notePersonalData: (numbers) => this.notePersonalData(page, numbers),
     });
     page.updatedAt = now;
-    this.save(pages);
+    try { this.save(pages); } catch { return this.indexUnreadableRefusal(); }
     this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
     // a settlement after this write makes the typed text the current
     // version, so the version just filed is published until then (lot 2)
@@ -655,6 +664,12 @@ export class PublishedPages {
   async drop(id: string, by?: string): Promise<boolean> {
     await this.settle(id, by);
     return this.remove(id);
+  }
+
+  /** Every Page of one bot goes through drop() in this order, each settled
+   * before it is removed (page-room.ts). */
+  dropBotPages(botId: string): Promise<number> {
+    return dropBot(this, botId);
   }
 
   /** Tell the live document the editors list changed: every connection of a

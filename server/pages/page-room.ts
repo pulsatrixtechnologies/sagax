@@ -67,3 +67,22 @@ export function ownerBytes(pages: { list(ownerId: undefined): PageRecord[] }, ke
     .reduce((sum, page) => sum + page.versions.reduce((inner, version) => inner + version.bytes, 0) + keptBytes(page.id), 0);
 }
 
+/** One ordered deletion of the registry: settle, then remove. The registry
+ * (PublishedPages) answers drop() itself; anything else gets the two steps
+ * in this order, so every caller of every store runs the same operation
+ * (review of #7910, finding 6). */
+export function orderedDelete(registry: {
+  get(id: string): PageRecord | null;
+  remove(id: string): boolean;
+  /** One ordered deletion: settle, then remove (PublishedPages.drop). */
+  drop?(id: string, by?: string): Promise<boolean>;
+  /** Settle a Page's live document (PublishedPages.settle). */
+  settle?(id: string, by?: string): Promise<void>;
+}, id: string, owner?: string): Promise<boolean> {
+  if (registry.drop) return registry.drop(id, owner ?? registry.get(id)?.ownerId);
+  const page = registry.get(id);
+  const by = owner ?? page?.ownerId;
+  const settled = registry.settle ? registry.settle(id, by) : Promise.resolve();
+  return settled.then(() => registry.remove(id));
+}
+

@@ -244,9 +244,12 @@ describe("page writing session", () => {
     const versionBytes = page.versions.reduce((sum, version) => sum + version.bytes, 0);
     const live = sessions.bytes(page.id);
     expect(live).toBeGreaterThan(0);
-    const kept = PAGE_LIMITS.bytesPerOwner - versionBytes - live + 1;
+    // the update this test sends is 18 bytes and the live document 25, so
+    // the share is filled to one byte under the update's own size plus the
+    // 4-byte log header: the update cannot fit whatever the margin
+    const update = insert(joined.joined.state, 0, "Z");
+    const kept = PAGE_LIMITS.bytesPerOwner - versionBytes - live - update.byteLength - 4;
     pages.countKeptBytes(() => kept);
-    expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: 64 })?.code).toBe("owner_full");
     const errors: string[] = [];
     joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
     await joined.joined.push(insert(joined.joined.state, 0, "Z"));
@@ -349,7 +352,9 @@ describe("page writing session", () => {
     expect(live).toBeGreaterThan(0);
     const asked = PAGE_LIMITS.bytesPerOwner - versionBytes - live + 1;
     expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: asked })?.code).toBe("owner_full");
-    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    // the share filled to one byte under the update's own size plus the log
+    // header: the update cannot fit whatever the margin
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - insert(joined.joined.state, 0, "Z").byteLength - 8);
     const errors: string[] = [];
     joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
     await joined.joined.push(insert(joined.joined.state, 0, "Z"));

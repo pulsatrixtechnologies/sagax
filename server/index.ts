@@ -1373,7 +1373,6 @@ import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
 import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
 import { TemplateLinks } from "./template-links.ts";
-import { dropBot } from "./pages/page-room.ts";
 import { pageOwnerFor, PublishedPages } from "./pages/published-pages.ts";
 import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer, type PublishedPageRouteDeps } from "./routes/published-pages.ts";
 import { publicLinkReachable } from "./pages/page-slug.ts";
@@ -13022,10 +13021,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-// the live document checkpoints through the same cleaner as the routes' saves
-const pageSessionRedact = (text: string) => redactSecretsInText(text);
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { redact: pageSessionRedact });
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } = attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { redact: redactSecretsInText });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13133,9 +13129,8 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   isAdmin: (auth) => IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.manage") : computerOwner(auth),
   mayActOn: (auth, owner) => IDENTITY.kind !== "perspicax" || mayActOnPerson(auth, owner),
   audit: (auth, req, row) => appendAdminAction(DATA_DIR, { category: "security", ...row, actor: adminActorFor(auth, req) }),
-  // a person's own edit loses secret-shaped text, as a bot's proposal does;
-  // the live document checkpoints through the same cleaner
-  redact: pageSessionRedact,
+  // a person's own edit loses secret-shaped text, as a bot's proposal does
+  redact: redactSecretsInText,
   // annotations from the reader's bar: the signed-in reader, as a reading
   // link sees them (publishedPageViewer), and the names in a page's threads
   reader: (auth) => pageReaderFor(auth),
@@ -15055,9 +15050,7 @@ store.onChange((change) => {
       try { proactiveMetrics.forgetBot(change.botId); } catch { /* not ready yet */ }
       // #2700: its event subscriptions and the ones that fed its routines
       try { botEventSubscriptions.forgetBot(change.botId); } catch { /* not ready yet */ }
-      // its pages go one by one, settled first: the sockets close before
-      // any of their files drop (the same order as every other delete)
-      void dropBot(publishedPages, change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
+      void publishedPages.dropBotPages(change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
       try { artifactStore.removeBot(change.botId); }
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }
@@ -24137,9 +24130,7 @@ ROUTES.push(createBotTaskRoutes({
 }));
 const artifactThumbnails = createArtifactThumbnails((document, view) => widgetRenderer.captureDocument(document, view));
 const artifactRouteDeps: ArtifactRouteDeps = {
-  artifacts: () => artifactStore,
-  // a Page behind an artifact id is deleted in order: settle, then remove
-  pages: publishedPages,
+  artifacts: () => artifactStore, pages: publishedPages,
   thumbnail: (artifact, look) => artifactThumbnails.get(artifact, look),
   refreshNow: (artifact) => artifactRefresher.refreshNow(artifact.id),
   watch: (ids) => artifactRefresher.watch(ids),

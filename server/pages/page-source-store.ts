@@ -24,6 +24,7 @@ import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest
 import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactResult, type ArtifactRun, type ArtifactStore } from "../artifacts/artifacts.ts";
 import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type ArtifactVersionMark } from "../artifacts/artifact-versions.ts";
 import { pageSourceDigest } from "./page-source.ts";
+import { orderedDelete } from "./page-room.ts";
 import type { PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { pageDataChanged, pageVersionChanged, type PageChangedFrame } from "../../shared/page-changed.ts";
 import {
@@ -144,6 +145,29 @@ export function createPageSourceStore(options: {
   pages.onRemoved((id) => {
     if (kept.delete(id)) save();
   });
+  // removals and a bot's cleanup go through the registry's one ordered
+  // delete (page-room.ts): a Page's live text settles and its sockets close
+  // before its files drop, whoever asks for the deletion
+  const removeOne = (id: string, botId?: string): boolean => {
+    const current = one(id);
+    if (!current || (botId !== undefined && current.botId !== botId)) return false;
+    // the one ordered delete: settle, then remove. The index and the
+    // sidecar follow the removal's own listener; the frame goes with it
+    void orderedDelete(pages, id).then((removed) => { if (removed) tell(current.botId, id, true); });
+    return true;
+  };
+  const removeBotAll = (botId: string): number => {
+    const doomed = live().filter((page) => page.botId === botId);
+    void (async () => {
+      for (const page of doomed) if (pages.get(page.id)) await orderedDelete(pages, page.id);
+      if (doomed.length) {
+        for (const page of doomed) kept.delete(page.id);
+        save();
+        tell(botId);
+      }
+    })();
+    return doomed.length;
+  };
   const tell = (botId: string, id?: string, deleted = false) => {
     options.onChange?.({ kind: ARTIFACTS_FRAME, botId, ...(id ? { artifactId: id } : {}), ...(deleted ? { deleted: true } : {}) });
   };
@@ -283,25 +307,10 @@ export function createPageSourceStore(options: {
       return { ok: true, artifact: write({ ...current, html }, applyArtifactFields({ ...current, html }, fields, now())) };
     },
     remove(id, botId) {
-      const current = one(id);
-      if (!current || (botId !== undefined && current.botId !== botId)) return false;
-      if (!pages.remove(id)) return false;
-      if (kept.delete(id)) save();
-      tell(current.botId, id, true);
-      return true;
+      return removeOne(id, botId);
     },
     removeBot(botId) {
-      let removed = 0;
-      for (const page of live()) {
-        if (page.botId !== botId || !pages.remove(page.id)) continue;
-        kept.delete(page.id);
-        removed += 1;
-      }
-      if (removed) {
-        save();
-        tell(botId);
-      }
-      return removed;
+      return removeBotAll(botId);
     },
     detachThread(threadId) {
       if (!threadId) return 0;

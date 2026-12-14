@@ -714,6 +714,49 @@ describe("a writing session and a solo save", () => {
     expect(pages.content(page.id, 4)).toBe("W<!doct!yXpe html><html><body><h1>Rapport</h1></body></html>");
   });
 
+  it("a self-refreshing Page a person writes in files their text first, then the refresh's version", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-refresh-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => now);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    // the Page as the refresh store holds it: a source, its person's, private
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+    const widget = { title: "Tickets", html: "<div id=n></div>" };
+    const source = { kind: "tool" as const, tool: "cw_psa_query", args: { resource: "tickets" } };
+    const made = store.create("bot1", "t1", { ...widget, source, interval_seconds: 300 }, "pr_alice");
+    if (!made.ok) throw new Error("create");
+    const page = made.artifact;
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "W"));
+    const typed = "W" + widget.html;
+    expect(sessions.text(page.id)).toBe(typed);
+    // the store's write, as the refresher and the bot's edit drive it: the
+    // registry settles their text first, then files the refresh's document
+    const updated = store.update("bot1", page.id, { html: "<p>rafraîchi</p>" });
+    expect(updated.ok).toBe(true);
+    for (let i = 0; i < 200; i += 1) {
+      if ((pages.get(page.id)?.versions.length ?? 0) >= 3) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    // their text is filed before the refresh's document: one version each,
+    // in the order they were written (the settlement's n comes first)
+    const versions = pages.get(page.id)!.versions;
+    expect(versions.map((version) => version.n)).toEqual([1, 2, 2]);
+    expect(versions[1]?.state).toBe("proposed");
+    expect(versions[2]?.state).toBe("proposed");
+    // the settlement files their text; the refresh files after it
+    // the settlement files their text first: the first new version is the
+    // text, the refresh's version files after it
+    expect(pages.content(page.id, versions[1]!.n)).toBe(typed);
+    expect(versions[1]!.state).toBe("proposed");
+    expect(versions[2]!.sha256).not.toBe(versions[1]!.sha256);
+    // the room stays open and the carets keep the text being typed
+    expect(sessions.openCount(page.id)).toBe(1);
+    await joined.joined.leave();
+  });
+
   it("a bot's proposal with no session is as it always was, keepUpdated included", async () => {
     const { pages, sessions } = opened();
     const page = proposed(pages);

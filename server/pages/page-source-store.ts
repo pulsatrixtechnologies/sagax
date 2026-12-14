@@ -205,6 +205,14 @@ export function createPageSourceStore(options: {
   const roomFor = (current: Artifact, next: Artifact) =>
     artifactDocument(current) === artifactDocument(next) ? null : pages.room({ pageId: next.id, botId: next.botId, bytes: pageSourceDigest(next.html).bytes });
 
+  /** The settlement a write queues first: the session's queue runs it before
+   * the change()'s index read. A failure never stops the write (the text
+   * stays in the log). */
+  const settleWritingNow = (pageId: string): void => {
+    const live = (pages as { settleWriting?: (pageId: string) => Promise<void> }).settleWriting;
+    if (live) void live.call(pages, pageId).catch(() => undefined);
+  };
+
   /** Write the page's settings and, when its document changed, a new
    * version; keep its counter, run and data. One index write. While people
    * write, their text is settled into a version FIRST, so the refresh files
@@ -213,9 +221,10 @@ export function createPageSourceStore(options: {
   const write = (current: Artifact, next: Artifact, durable = true): Artifact => {
     const documentChanged = artifactDocument(current) !== artifactDocument(next);
     // while people write, their text is settled into a version FIRST: the
-    // refresh's document files after what they typed and nothing of theirs
-    // is lost (review of #7910, finding 7)
-    if (documentChanged) settleWritingNow(next.id);
+    // settlement is queued ahead of the change() below, which reads the
+    // index after it, so the refresh files after what they typed and
+    // nothing is lost (review of #7910, finding 7)
+    settleWritingNow(next.id);
     pages.change((all, content) => {
       const page = all.find((entry) => entry.id === next.id);
       if (!page) return;
@@ -251,13 +260,6 @@ export function createPageSourceStore(options: {
     tell(next.botId, next.id);
     if (documentChanged) options.onPageChanged?.(pageVersionChanged(next.id, next.rev, false));
     return one(next.id) ?? next;
-  };
-  /** The settlement a write runs first: queued ahead of the index read the
-   * change() below makes, so the text is filed before the refresh's version.
-   * A failure never stops the write (the text stays in the log). */
-  const settleWritingNow = (pageId: string): void => {
-    const live = (pages as { settleWriting?: (pageId: string) => Promise<void> }).settleWriting;
-    if (live) void (live.call(pages, pageId).catch(() => undefined));
   };
   /** A run or a resume: only what is kept beside the index changes. */
   const note = (next: Artifact, durable: boolean): Artifact => {
@@ -334,7 +336,7 @@ export function createPageSourceStore(options: {
         const current = asArtifact(page);
         if (!current) continue;
         const { threadId: _gone, ...rest } = { ...current, html: current.html };
-        write({ ...current, html: current.html }, { ...rest, updatedAt: now(), rev: current.rev + 1 });
+        void write({ ...current, html: current.html }, { ...rest, updatedAt: now(), rev: current.rev + 1 });
         detached += 1;
       }
       return detached;

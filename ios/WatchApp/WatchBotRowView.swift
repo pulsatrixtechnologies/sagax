@@ -121,7 +121,8 @@ private struct WatchPresence: View {
                     }
                     OwlMascotView(color: look.engine?.bodyColor ?? row.bot.color,
                                   skin: row.bot.resolvedMascotSkin, size: box,
-                                  state: row.pose, animated: live)
+                                  state: row.pose, animated: live,
+                                  keepsLook: row.state == .cardToAnswer)
                 } else {
                     MascotCharacterView(bot: row.bot, size: box)
                 }

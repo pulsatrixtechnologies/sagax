@@ -74,6 +74,7 @@ public struct OwlPoseTransition: Sendable {
 /// rig never jumps between two frames.
 public final class OwlMotion {
     private var base: OwlState = .idle
+    private var rest: OwlState?
     private var beat: (state: OwlState, until: Double?)?
     private var beatPending = false
     private var t0: Double?
@@ -104,9 +105,13 @@ public final class OwlMotion {
         if let lastRig { transition.begin(from: lastRig, at: now) }
     }
 
-    public func tick(now: Double, base newBase: OwlState, hop: Double, reduced: Bool) -> OwlMotionFrame {
-        if newBase != base {
+    /// - Parameter rest: a one-shot whose cause still stands (a card waits on
+    ///   the person). Between beats the owl keeps that state's still look, the
+    ///   wide eyes of an alert, over its breathing, instead of plain idle.
+    public func tick(now: Double, base newBase: OwlState, hop: Double, reduced: Bool, rest newRest: OwlState? = nil) -> OwlMotionFrame {
+        if newBase != base || newRest != rest {
             base = newBase
+            rest = newRest
             if beat == nil { beatPending = true }
         }
         if t0 == nil || beatPending {
@@ -135,6 +140,11 @@ public final class OwlMotion {
             // the next frame starts the base loop again from this pose
             lastRig = pose
             restart(at: now)
+        }
+        let look = beat == nil ? rest.map { OwlArt.stillPose($0, hop: hop) } : nil
+        if let look {
+            pose.eyeScale = max(pose.eyeScale, look.eyeScale)
+            pose.gaze = look.gaze ?? pose.gaze
         }
         pose = transition.apply(pose, now: now)
         lastRig = pose
@@ -165,7 +175,7 @@ public final class OwlMotion {
         if reduced {
             wingMove = nil
             var still = OwlPoseFrame()
-            still.eyeScale = state == .alert ? 1.15 : 1
+            still.eyeScale = max(state == .alert ? 1.15 : 1, look?.eyeScale ?? 1)
             gaze = OwlArt.gazeOffset(pose.gaze)
             return OwlMotionFrame(pose: still, pupil: gaze, lid: lid)
         }

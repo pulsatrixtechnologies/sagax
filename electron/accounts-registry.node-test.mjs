@@ -174,6 +174,35 @@ test("rename changes the alias only; sign out and forget keep the record for a v
   assert.equal(reg.signOutAccount(forgot.registry, added.id).ok, false, "a forgotten entry has no live session to revoke");
 });
 
+test("forgetting a signed-in account ends it: a late completion, selection and a later add all treat it as gone", () => {
+  const identity = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
+  let registry = reg.parseRegistry("");
+  const added = reg.addAccount(registry, { kind: "remote", serverId: "srv_east", alias: "Ada", identity }, () => "acc_a");
+  registry = { ...registry, accounts: [added.account], activeAccountId: added.id };
+  // Forgetting an account that is signed in: the session ends with it.
+  const forgotten = reg.forgetAccount(registry, added.id);
+  assert.equal(forgotten.ok, true);
+  const gone = forgotten.registry.accounts[0];
+  assert.equal(gone.lifecycle, "forgotten");
+  assert.equal(gone.state, "signed_out", "forgetting a signed-in account ends its session");
+  assert.equal(gone.generation, added.account.generation + 1, "the generation advances");
+  assert.equal(forgotten.registry.activeAccountId, null, "the selection leaves with it");
+  // A completion started before the forget lands on nothing: the record is
+  // absent from the live registry, so it mutates nothing.
+  const late = reg.applyCompletion(forgotten.registry, { accountId: added.id, generation: added.generation, mutate: (entry) => ({ ...entry, alias: "late" }) });
+  assert.equal(late.ok, false);
+  assert.equal(late.error, "unknown_account", "a forgotten record is absent: a late completion has nothing to change");
+  assert.equal(forgotten.registry.accounts[0].alias, "Ada", "the alias the late completion would have written never lands");
+  // Selection and rename skip it: it is absent from the live registry.
+  assert.equal(reg.selectAccount(forgotten.registry, added.id).error, "unknown_account");
+  assert.equal(reg.renameAccount(forgotten.registry, added.id, "other").error, "alias");
+  // The same membership can be added again: a forgotten record never answers.
+  const again = reg.addAccount(forgotten.registry, { kind: "remote", serverId: "srv_east", alias: "Ada", identity }, () => "acc_b");
+  assert.equal(again.created, true, "a forgotten entry never holds the membership");
+  assert.notEqual(again.id, added.id);
+  assert.equal(again.account.lifecycle, "active");
+});
+
 test("a completion after replacement mutates nothing (generation binding)", () => {
   const registry = reg.parseRegistry(JSON.stringify({ version: 1, accounts: [{ id: "a", kind: "remote", serverId: "s", alias: "A", state: "signed_in", lifecycle: "active", generation: 3 }], activeAccountId: null }));
   const applied = reg.applyCompletion(registry, { accountId: "a", generation: 3, mutate: (entry) => ({ ...entry, alias: "A2" }) });

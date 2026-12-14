@@ -303,11 +303,14 @@ function signOutAccount(registry, id) {
 
 /** Forget: the device association leaves the registry after its unsynced
  * work is protected (the caller's job); remote history and the local data
- * folder stay. */
+ * folder stay. The record ends with it: its session is over and its
+ * generation advances, so a completion started before the forget is stale,
+ * and selection, rename and Add all skip it as an absent record. */
 function forgetAccount(registry, id) {
   const target = findAccount(registry, id);
   if (!target) return { ok: false, error: "unknown_account" };
-  const accounts = registry.accounts.map((entry) => (entry === target ? { ...entry, lifecycle: "forgotten" } : entry));
+  const ended = { ...target, lifecycle: "forgotten", generation: target.generation + 1, ...(target.kind === "remote" ? { state: "signed_out" } : {}) };
+  const accounts = registry.accounts.map((entry) => (entry === target ? ended : entry));
   return { ok: true, registry: { ...registry, accounts, activeAccountId: registry.activeAccountId === id ? null : registry.activeAccountId } };
 }
 

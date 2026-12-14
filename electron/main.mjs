@@ -3856,6 +3856,8 @@ function mainPageWebPreferences() {
   };
 }
 
+let firstWindowPending = true;
+
 /**
  * Creates and initializes the primary Electron browser window and configures
  * its lifecycle hooks, context menus, and navigation guards.
@@ -3863,8 +3865,9 @@ function mainPageWebPreferences() {
  * @returns {void}
  */
 function createWindow({ deferNavigation = false } = {}) {
-  // Deferred organization navigation and later reopens are explicit requests.
-  const quietLogin = !deferNavigation && !openWindowForLink && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
+  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;

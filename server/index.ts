@@ -20,7 +20,7 @@ import { withRequiredComputer } from "../shared/routine-readiness.ts";
 import { stripRequesterAddress } from "../shared/relay-reply.ts";
 import { RequestLanguages, requestLanguage } from "./people/request-language.ts";
 import { missingCitedPaths } from "./routines/routine-cited-paths.ts";
-import { createRoutineCitedPathWarnings } from "./routines/routine-cited-paths-place.ts";
+import { createRoutineCitedPathWarnings, routineCitedPathsUncheckedWhy } from "./routines/routine-cited-paths-place.ts";
 import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
@@ -24380,6 +24380,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     check: (routine) => routines!.checkReadiness(routine),
     // #1996, #7933: cited paths are looked for where the routine will run.
     missingPaths: routineCitedPathWarnings,
+    // #7933 review: a check whose answers failed says why for every
+    // cited path, never silence.
+    uncheckedWhy: routineCitedPathsUncheckedWhy,
     inFlight: routineRunInFlight,
     inFlightRun: routineInFlightRun,
     // #4201: only a turn the person started with their own words

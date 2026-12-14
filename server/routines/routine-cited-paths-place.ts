@@ -4,7 +4,8 @@
 // order). On an organization server that is never this server's own disk:
 // the person's server environment when it is up (the check never wakes it),
 // else the check says it did not look. A solo server keeps its rule (#1996):
-// this machine, and nothing for a cloud run or a bot on another computer.
+// this machine for a run it starts here; a cloud run and a bot on its own
+// machine are said as not checked, each with its reason, never silence.
 import { routineRunPlace } from "../../shared/routine-run-place.ts";
 import { citedPathWarnings, type CitedPathWarning, type CitedPathsLook } from "./routine-cited-paths.ts";
 import { routinePlaceDevices } from "./routine-readiness-computers.ts";
@@ -18,11 +19,18 @@ interface CitedRoutine { botId: string; prompt: string; runOn?: string; runAs?: 
 const EXISTS_SH = 'for p in "$@"; do case "$p" in "~/"*) p="$HOME/${p#??}";; esac; if [ -e "$p" ]; then echo 1; else echo 0; fi; done';
 const ENVIRONMENT = "the server environment this routine runs in";
 
-/** Where the paths are looked for. `speaker`: the person the calling turn speaks for. */
-export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: string | undefined): CitedPathsLook | null {
+/** Where the paths are looked for. `speaker`: the person the calling turn speaks for.
+ * Null only when a solo server keeps its own disk, or the instructions cite
+ * nothing. Every other place this check does not read is `unreachable` with
+ * its reason: a machine-hosted bot, a personal cloud run or a failed lookup
+ * answer "not checked", never silence. */
+export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: string | undefined): CitedPathsLook {
   const bot = host.store.bot(routine.botId);
-  if (!bot || host.approvalHostOf(bot).kind === "machine") return null;
-  if (host.IDENTITY.kind !== "perspicax") return routine.runOn === "cloud" ? null : { kind: "here" };
+  if (!bot) return { kind: "unreachable", why: "the bot of this routine is not found here" };
+  if (host.approvalHostOf(bot).kind === "machine") return { kind: "unreachable", why: "the bot runs on its own machine, which the check does not read" };
+  if (host.IDENTITY.kind !== "perspicax") return routine.runOn === "cloud"
+    ? { kind: "unreachable", why: "this routine runs in the cloud, which the check does not read" }
+    : { kind: "here" };
   const principal = String(host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "").trim().toLowerCase();
   if (!principal) return { kind: "unreachable", why: "nobody is known to run this routine" };
   const sandbox = host.userSandbox;
@@ -56,6 +64,19 @@ export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: strin
 export function createRoutineCitedPathWarnings(getHost: () => Host) {
   return async function routineCitedPathWarnings(routine: CitedRoutine, speaker?: string): Promise<CitedPathWarning[]> {
     const look = citedPathsLook(getHost(), routine, speaker);
-    return look ? citedPathWarnings(routine.prompt, look) : [];
+    return citedPathWarnings(routine.prompt, look);
   };
+}
+
+/** #7933 review: why the internal route's check read nothing and cited no
+ * path (its answers threw). Same words the check itself uses for a place it
+ * cannot read, so the two failures are told alike. */
+export function routineCitedPathsUncheckedWhy(routine: CitedRoutine): string {
+  let look: CitedPathsLook;
+  try {
+    look = citedPathsLook({} as Host, routine, undefined);
+  } catch {
+    return "the check could not read the environment this routine runs in";
+  }
+  return look.kind === "unreachable" ? look.why : "the check could not read the environment this routine runs in";
 }

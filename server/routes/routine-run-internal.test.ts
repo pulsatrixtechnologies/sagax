@@ -4,7 +4,7 @@ import type { InternalRouteContext } from "./internal-route.ts";
 import { createRoutineRunInternalRoutes, routineRunInFlightRefusal, routineRunNowAllowed, routineRunReceipt } from "./routine-run-internal.ts";
 import { PASS } from "./table.ts";
 
-type R = { id: string; botId: string; runAs?: string; name?: string };
+type R = { id: string; botId: string; runAs?: string; name?: string; prompt?: string };
 const OWNER = "pr_owner";
 const RUN_AS = "pr_runas";
 const ADMIN = "pr_admin";
@@ -12,11 +12,11 @@ const STRANGER = "pr_stranger";
 
 /** An organization server whose rule is the one POST /api/routines/:id/run applies. */
 type Warning = { code: string; path: string; line: number; message: string };
-function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: (routine: R, speaker: string | undefined) => Warning[] | Promise<Warning[]> } = {}) {
+function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: (routine: R, speaker: string | undefined) => Warning[] | Promise<Warning[]>; uncheckedWhy?: string } = {}) {
   const runs: string[] = [];
   const startedBy: Array<string | undefined> = [];
   const audits: Array<{ routine: string; run: string; by: string | undefined }> = [];
-  const routines: R[] = [{ id: "r1", botId: "bot-1", runAs: RUN_AS, name: "Overdue invoices" }, { id: "r2", botId: "bot-other" }];
+  const routines: R[] = [{ id: "r1", botId: "bot-1", runAs: RUN_AS, name: "Overdue invoices", prompt: "Run /srv/wren/in.csv every morning." }, { id: "r2", botId: "bot-other" }];
   const route = createRoutineRunInternalRoutes<R, { id: string }>({
     ownsThread: (botId, threadId) => botId === "bot-1" && threadId === "t-1",
     routines: () => routines,
@@ -32,6 +32,7 @@ function setup(speaker: string | undefined, over: { organization?: boolean; inFl
     }),
     check: async () => ({ ok: true, checks: [], checkedAt: 123 }),
     ...(over.missingPaths ? { missingPaths: over.missingPaths } : {}),
+    uncheckedWhy: () => over.uncheckedWhy ?? "the check could not read the environment this routine runs in",
     inFlight: () => over.inFlight === true,
     runNow: (id, by) => { runs.push(id); startedBy.push(by); return { id: `run-${id}` }; },
     standing: () => ({ status: "queued", position: 2, queuedForBot: 3, reason: "Waits for a free slot on this bot" }),
@@ -58,7 +59,7 @@ describe("routine check through the internal bridge", () => {
   it("checks with run authorization, even while a run is already in flight", async () => {
     const h = setup(OWNER, { inFlight: true });
     const answer = await h.call({ routineId: "r1", action: "check" });
-    expect(answer.sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+    expect(answer.sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: expect.any(Array) } });
     expect(h.runs).toEqual([]); expect(h.audits).toEqual([]);
     const stranger = setup(STRANGER);
     expect((await stranger.call({ routineId: "r1", action: "check" })).sent[0]?.status).toBe(403);
@@ -72,8 +73,23 @@ describe("cited paths on the check (#1996)", () => {
     expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: [warning] } });
     expect((await h.call({ routineId: "r1" })).sent[0]?.status).toBe(201);
     expect(h.runs).toEqual(["r1"]);
+    // #7933 review: a lookup that threw no longer answers silence: the cited
+    // path is said as not checked with the reason.
     const broken = setup(OWNER, { missingPaths: () => { throw new Error("disk"); } });
-    expect((await broken.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+    expect((await broken.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({
+      status: 200,
+      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the check could not read the environment this routine runs in. The run still starts." }] },
+    });
+  });
+
+  // #7933 review: no answers while the check read no place is not silence:
+  // each cited path is said as not checked, with the reason.
+  it("a check that read no place answers each cited path as not checked with the reason", async () => {
+    const h = setup(OWNER, { missingPaths: () => [], uncheckedWhy: "the bot runs on its own machine, which the check does not read" });
+    expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({
+      status: 200,
+      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the bot runs on its own machine, which the check does not read. The run still starts." }] },
+    });
   });
 
   it("waits for a check that looks in another place, for the person the turn speaks for (#7933)", async () => {
@@ -82,8 +98,12 @@ describe("cited paths on the check (#1996)", () => {
     const h = setup(RUN_AS, { missingPaths: async (routine, speaker) => { asked.push({ routine: routine.id, speaker }); return [note]; } });
     expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: [note] } });
     expect(asked).toEqual([{ routine: "r1", speaker: RUN_AS }]);
-    const failing = setup(RUN_AS, { missingPaths: async () => { throw new Error("gone"); } });
-    expect((await failing.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+    // #7933 review: answers that threw say why for every cited path.
+    const failing = setup(RUN_AS, { missingPaths: async () => { throw new Error("gone"); }, uncheckedWhy: "the environment did not answer" });
+    expect((await failing.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({
+      status: 200,
+      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the environment did not answer. The run still starts." }] },
+    });
   });
 });
 

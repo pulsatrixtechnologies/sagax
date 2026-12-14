@@ -1,4 +1,5 @@
 import type { RoutineReadinessAnswer } from "../../shared/routine-readiness.ts";
+import { citedPaths } from "../routines/routine-cited-paths.ts";
 // POST /api/internal/routine-run: the run_routine tool starts one of the
 // calling bot's routines now. Behind the agents capability (see
 // internal-route.ts).
@@ -46,7 +47,16 @@ export interface RoutineRunInternalDeps<R extends { id: string; botId: string },
   /** #1996: the paths its instructions cite that cannot be found, as
    * warnings next to the check. Never changes ok, never blocks a run.
    * #7933: looked for where the routine will run, for the person this turn
-   * speaks for; a place that cannot be read is said, not called missing. */
+   * speaks for; a place that cannot be read is said, not called missing.
+   * #7933 review: a failed answer (it threw, or returned nothing while the
+   * check read no place) says why for every cited path
+   * (`path_unchecked`), never silence. `uncheckedWhy` answers "It was not
+   * checked: ". */
+  missingPaths?(routine: R, speaker: string | undefined): RoutineCheckWarning[] | Promise<RoutineCheckWarning[]>;
+  /** #7933 review: why a check that read nothing (its answers threw) left the
+   * cited paths unchecked. The instructions are read with citedPaths, so a
+   * broken answers function cannot silence them twice. */
+  uncheckedWhy?(routine: R): string;
   missingPaths?(routine: R, speaker: string | undefined): RoutineCheckWarning[] | Promise<RoutineCheckWarning[]>;
   inFlight(routineId: string): boolean;
   /** The run of this routine that is queued, running or waiting, if any:
@@ -138,7 +148,20 @@ export function createRoutineRunInternalRoutes<R extends { id: string; botId: st
       if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });
       const answer = await deps.check(target);
       let warnings: RoutineCheckWarning[] = [];
-      try { warnings = await deps.missingPaths?.(target, speaker) ?? []; } catch { warnings = []; }
+      let answers: RoutineCheckWarning[] | undefined;
+      try { answers = await deps.missingPaths?.(target, speaker); } catch { answers = undefined; }
+      if (answers === undefined || !answers.length) {
+        // No answers, or answers while the check read no place: every cited
+        // path is said as not checked with the reason, never silence. The
+        // instructions are read here, so no answers function can silence them.
+        const why = deps.uncheckedWhy?.(target) ?? "the check could not read the environment this routine runs in";
+        warnings = citedPaths(String((target as { prompt?: unknown }).prompt ?? "")).map(({ path, line }) => ({
+          code: "path_unchecked", path, line, message: `Line ${line} cites ${path}. It was not checked: ${why}. The run still starts.`,
+        }));
+        if (!warnings.length && !answers) return json(res, 200, answer);
+        return json(res, 200, { ...answer, warnings });
+      }
+      warnings = answers;
       return json(res, 200, warnings.length ? { ...answer, warnings } : answer);
     }
     if (deps.inFlight(target.id)) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createRoutineCitedPathWarnings, type Host } from "./routine-cited-paths-place.ts";
+import { citedPathsLook, createRoutineCitedPathWarnings, type Host } from "./routine-cited-paths-place.ts";
 
 // #7933, from the issue's steps: the person's default is their own computer
 // (first in their order, Always allow, connected); the bot runs on the
@@ -41,7 +41,7 @@ function setup(over: {
       },
     },
   };
-  return { warnings: createRoutineCitedPathWarnings(() => host), execs };
+  return { warnings: createRoutineCitedPathWarnings(() => host), execs, host };
 }
 
 describe("run_routine check looks where the routine will run (#7933)", () => {
@@ -115,8 +115,26 @@ describe("run_routine check looks where the routine will run (#7933)", () => {
     const solo = setup({ organization: false });
     expect(await solo.warnings(routine, undefined)).toEqual([expect.objectContaining({ code: "path_missing", path: SCRIPT })]);
     expect(solo.execs).toEqual([]);
-    expect(await solo.warnings({ ...routine, runOn: "cloud" }, undefined)).toEqual([]);
-    expect(await setup({ machine: true }).warnings(routine, ADA)).toEqual([]);
-    expect(await setup().warnings({ ...routine, botId: "gone" }, ADA)).toEqual([]);
+    expect(await solo.warnings({ ...routine, runOn: "cloud" }, undefined)).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(await setup({ machine: true }).warnings(routine, ADA)).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(await setup().warnings({ ...routine, botId: "gone" }, ADA)).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+  });
+
+  it("a machine-hosted bot, a personal cloud run and a failed lookup answer not checked with the reason, never silence", async () => {
+    const machine = await setup({ machine: true }).warnings(routine, ADA);
+    expect(machine).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(machine[0]?.message).toContain("its own machine");
+    const cloud = await setup({ organization: false }).warnings({ ...routine, runOn: "cloud" }, undefined);
+    expect(cloud).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(cloud[0]?.message).toContain("runs in the cloud");
+    const gone = await setup().warnings({ ...routine, botId: "gone" }, ADA);
+    expect(gone).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(gone[0]?.message).toContain("not found here");
+    // the same through the direct entry point: no case answers an empty list
+    for (const [over, run] of [[{ machine: true }, routine], [{ organization: false }, { ...routine, runOn: "cloud" }]] as const) {
+      const look = citedPathsLook(setup(over).host, run, ADA);
+      expect(look).toEqual(expect.objectContaining({ kind: "unreachable" }));
+      expect((look as { why?: string }).why).toBeTruthy();
+    }
   });
 });

@@ -117,11 +117,18 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
     if (entry.generation !== 1 && !(Number.isInteger(entry.generation) && entry.generation > 1)) continue;
     if (typeof entry.alias !== "string") continue;
     if (entry.kind === "remote") {
-      if (!isId(entry.serverId)) continue;
-      if (!REMOTE_STATES.has(entry.state ?? "signed_out")) continue;
+      if (!isId(entry.serverId) || !REMOTE_STATES.has(entry.state)) continue;
+      if (entry.lifecycle === "unassigned" || (entry.lifecycle === "active") !== (entry.state === "signed_in")) continue;
       if (entry.identity !== undefined && !cleanIdentity(entry.identity)) continue;
+      if (["active", "signed_out"].includes(entry.lifecycle) && !entry.identity) continue;
+      if (entry.lifecycle === "unverified" && !isId(entry.windowId)) continue;
+      if (entry.legacyIds !== undefined && (!Array.isArray(entry.legacyIds) || !entry.legacyIds.every(isId))) continue;
+      if (entry.lifecycle === "legacy_unverified" && (entry.identity || entry.legacyIds?.length !== 1 ||
+          derivedId("acc_legacy", entry.legacyIds[0]) !== entry.id || derivedId("srv", entry.legacyIds[0]) !== entry.serverId)) continue;
+    } else {
+      if (!isId(entry.profileId) || entry.state !== undefined || !["active", "unassigned", "forgotten"].includes(entry.lifecycle)) continue;
+      if (entry.identity !== undefined && (entry.lifecycle === "unassigned" || !isId(entry.identity?.principalId))) continue;
     }
-    if (entry.kind === "local" && !isId(entry.profileId)) continue;
     seen.add(entry.id);
     accounts.push({
       id: entry.id,
@@ -130,17 +137,19 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
       ...(entry.kind === "remote"
         ? {
             serverId: entry.serverId,
+            ...(entry.lifecycle === "unverified" ? { windowId: entry.windowId } : {}),
             ...(entry.legacyIds ? { legacyIds: entry.legacyIds } : {}),
             state: entry.state === "signed_in" ? "signed_in" : "signed_out",
             ...(entry.identity ? { identity: cleanIdentity(entry.identity) } : {}),
           }
-        : { profileId: entry.profileId }),
+        : { profileId: entry.profileId, ...(entry.identity ? { identity: { principalId: entry.identity.principalId } } : {}) }),
       lifecycle: entry.lifecycle,
       generation: entry.generation,
     });
   }
-  const activeAccountId = typeof value?.activeAccountId === "string" && seen.has(value.activeAccountId) ? value.activeAccountId : null;
-  return { version: value.version, accounts, activeAccountId };
+  const activeAccountId = findAccount({ accounts }, value.activeAccountId)?.id ?? null;
+  const damaged = accounts.length !== value.accounts?.length || activeAccountId !== (value.activeAccountId ?? null);
+  return { version: value.version, accounts, activeAccountId, ...(damaged ? { readOnly: true, reason: "damaged" } : {}) };
 }
 
 /** Serialize the registry, or null when the file it came from is read-only
@@ -169,57 +178,39 @@ function findByIdentity(registry, parts) {
   return registry.accounts.find((entry) => entry.kind === "remote" && entry.identity && entry.lifecycle !== "forgotten" && entry.lifecycle !== "unverified" && identityKey(entry.identity) === key) ?? null;
 }
 
-/** Add a verified membership as a new entry, even when it sits on a server
- * an entry already references. The sign-in return of an Add in progress
- * carries the record that started it (`provisional: { id, generation }`):
- * only that record is refreshed IN PLACE, the same record, advanced
- * generation. Everything else appends; an exact verified match (the same
- * deployment, organization and principal) is returned as it is. */
+/** A bound return may only complete its own pending Add. If the membership
+ * already exists, return the registry with that pending record retired. */
 function addAccount(registry, input, makeId = accountId) {
   const alias = cleanAlias(input?.alias, "");
   if (!alias) return { ok: false, error: "alias" };
   if (input?.kind === "local") {
     if (!isId(input?.profileId)) return { ok: false, error: "profile" };
-    const existing = registry.accounts.find((entry) => entry.kind === "local" && entry.profileId === input.profileId);
+    const existing = registry.accounts.find((entry) => entry.kind === "local" && entry.lifecycle !== "forgotten" && entry.profileId === input.profileId);
     if (existing) return { ok: true, id: existing.id, created: false, account: existing };
     const id = makeId();
-    return { ok: true, id, created: true, account: { id, kind: "local", alias, profileId: input.profileId, lifecycle: "active", generation: 1 } };
+    return { ok: true, id, created: true, account: { id, kind: "local", alias, profileId: input.profileId, lifecycle: "unassigned", generation: 1 } };
   }
   if (input?.kind !== "remote") return { ok: false, error: "kind" };
   if (!isId(input?.serverId)) return { ok: false, error: "server" };
   const identity = cleanIdentity(input?.identity);
   if (!identity) return { ok: false, error: "identity" };
-  const key = identityKey(identity);
-  // Only a live record answers an Add: a forgotten entry is absent, so the
-  // same membership can be added again.
-  const live = registry.accounts.filter((entry) => entry.kind === "remote" && entry.lifecycle !== "forgotten");
-  // A sign-in return is bound FIRST to the record that started it: its ID
-  // and the generation it started at. Only that record is refreshed: the
-  // same ID, the advanced generation, the verified identity, whatever
-  // identity any other record on that server already holds. A legacy entry
-  // with no owner is never one: the next sign-in on its server is a new
-  // record.
-  const binding = input?.provisional;
+  const binding = input.provisional;
+  const started = binding && findAccount(registry, binding.id);
   if (binding) {
-    const started = live.find((entry) => entry.id === binding.id);
     if (!started) return { ok: false, error: "unknown_account" };
     if (started.lifecycle !== "unverified") return { ok: false, error: "not_provisional" };
     if (binding.generation !== started.generation) return { ok: false, error: "stale_generation" };
-    const account = { ...started, identity, state: "signed_in", lifecycle: "active", generation: started.generation + 1, alias: started.alias || alias };
-    return { ok: true, id: account.id, created: false, account };
+    if (started.serverId !== input.serverId) return { ok: false, error: "server" };
+    if (!started.windowId || binding.windowId !== started.windowId) return { ok: false, error: "window" };
   }
-  const sameIdentity = live.find((entry) => entry.identity && identityKey(entry.identity) === key);
-  if (sameIdentity) return { ok: true, id: sameIdentity.id, created: false, account: sameIdentity };
-  // With no binding, the one provisional record of that server takes the
-  // return.
-  const provisioned = live.find(
-    (entry) =>
-      entry.lifecycle === "unverified" &&
-      entry.serverId === input.serverId &&
-      (!entry.identity || identityKey(entry.identity) === key),
-  );
-  if (provisioned) {
-    const account = { ...provisioned, identity, state: "signed_in", lifecycle: "active", generation: provisioned.generation + 1, alias: provisioned.alias || alias };
+  const existing = findByIdentity(registry, identity);
+  if (existing) {
+    const next = started ? discardProvisional(registry, started.id).registry : registry;
+    return { ok: true, id: existing.id, created: false, account: existing, registry: next };
+  }
+  if (started) {
+    const account = { ...started, identity, state: "signed_in", lifecycle: "active", generation: started.generation + 1, alias: started.alias || alias };
+    delete account.windowId;
     return { ok: true, id: account.id, created: false, account };
   }
   const id = makeId();
@@ -234,6 +225,7 @@ function addAccount(registry, input, makeId = accountId) {
 /** The provisional record Add creates before its sign-in or pairing return
  * comes back: unverified, separate from every verified entry. */
 function addProvisional(registry, input, makeId = accountId) {
+  if (!isId(input?.windowId)) return { ok: false, error: "window" };
   if (!isId(input?.serverId)) return { ok: false, error: "server" };
   const id = makeId();
   return {
@@ -245,6 +237,7 @@ function addProvisional(registry, input, makeId = accountId) {
       kind: "remote",
       alias: cleanAlias(input?.alias, ""),
       serverId: input.serverId,
+      windowId: input.windowId,
       ...(cleanIdentity(input?.identity) ? { identity: cleanIdentity(input.identity) } : {}),
       state: "signed_out",
       lifecycle: "unverified",
@@ -293,7 +286,8 @@ function reconnectAccount(registry, id, verify) {
   if (verify?.ok !== true) return { ok: false, error: "unverified" };
   const identity = cleanIdentity(verify?.identity);
   if (!identity) return { ok: false, error: "identity" };
-  if (identityKey(identity) !== identityKey(target.identity ?? {})) return { ok: false, error: "identity_changed" };
+  if (findByIdentity(registry, identity) !== target) return { ok: false, error: "identity_changed" };
+  if (verify.generation !== target.generation) return { ok: false, error: "stale_generation" };
   return {
     ok: true,
     registry: {
@@ -553,8 +547,7 @@ function legacyServerRecord(entry, id) {
 }
 
 /** A local profile becomes a local account record: its owner is the profile
- * on this computer, no principal needed. Its shape is one: no identity, no
- * state, the fields parseRegistry keeps. A profile with no verified principal
+ * on this computer. Only the verified local principal is optional. A profile with no verified principal
  * stays `unassigned`: its data stays in place and only evidence from its own
  * session verifies it. */
 function legacyLocalAccount(entry, ids, alias, owner) {
@@ -563,7 +556,7 @@ function legacyLocalAccount(entry, ids, alias, owner) {
     kind: "local",
     alias,
     profileId: ids.profileId,
-    ...(owner?.principalId ? { identity: { deploymentId: "", organizationId: "", principalId: owner.principalId } } : {}),
+    ...(owner?.principalId ? { identity: { principalId: owner.principalId } } : {}),
     lifecycle: owner?.principalId ? "active" : "unassigned",
     generation: 1,
   };

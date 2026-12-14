@@ -44,11 +44,12 @@ test("the versioned registry parses defensively and an unknown version is kept, 
   const emptyFile = reg.parseRegistry("");
   assert.equal(emptyFile.readOnly, undefined, "a missing file is empty, not damaged: the caller writes it");
   assert.ok(reg.serializeRegistry(emptyFile));
+  // The valid control needs a verified identity to distinguish it from damaged active records.
   const damaged = reg.parseRegistry(
     JSON.stringify({
       version: 1,
       accounts: [
-        { id: "a", kind: "remote", serverId: "s", alias: "A", state: "signed_in", lifecycle: "active", generation: 1 },
+        { id: "a", kind: "remote", serverId: "s", alias: "A", identity: membership("a"), state: "signed_in", lifecycle: "active", generation: 1 },
         { id: "a", kind: "remote", serverId: "s", alias: "dup", state: "signed_in", lifecycle: "active", generation: 1 },
         { id: "b", kind: "remote", serverId: "s", alias: "B", state: "signed_in", lifecycle: "bogus", generation: 1 },
         { id: "c", kind: "remote", alias: "no server", state: "signed_in", lifecycle: "active", generation: 1 },
@@ -81,14 +82,16 @@ test("reconnect: only the verified owner of that entry resumes; selection picks 
   assert.equal(out.registry.accounts[0].state, "signed_out");
   // The same owner, verified: the entry is active again, signed in, and the
   // generation advanced so a late result of the sign-out is stale.
-  const same = reg.reconnectAccount(out.registry, added.id, { ok: true, identity });
+  // Only a completion started at the current generation may resume it.
+  assert.equal(reg.reconnectAccount(out.registry, added.id, { ok: true, identity, generation: 1 }).error, "stale_generation");
+  const same = reg.reconnectAccount(out.registry, added.id, { ok: true, identity, generation: out.registry.accounts[0].generation });
   assert.equal(same.ok, true, same.error);
   assert.equal(same.registry.accounts[0].lifecycle, "active");
   assert.equal(same.registry.accounts[0].state, "signed_in");
   assert.equal(same.registry.accounts[0].generation, out.registry.accounts[0].generation + 1);
   assert.equal(reg.applyCompletion(same.registry, { accountId: added.id, generation: out.registry.accounts[0].generation, mutate: (entry) => ({ ...entry, alias: "late" }) }).error, "stale_generation");
   // An entry with no identity at all (a hand-edited record) cannot verify.
-  const faceless = reg.addProvisional(reg.parseRegistry(""), { serverId: "srv_east", alias: "Ada" });
+  const faceless = reg.addProvisional(reg.parseRegistry(""), { windowId: "main", serverId: "srv_east", alias: "Ada" });
   const withFaceless = { ...faceless, accounts: [faceless.account], activeAccountId: faceless.id };
   const refused = reg.reconnectAccount(withFaceless, faceless.id, { ok: true, identity });
   assert.equal(refused.error, "identity_changed", "an entry with no identity of its own resumes for no one");
@@ -120,17 +123,17 @@ test("two people on one server: a second membership is a separate entry, an exac
 test("a duplicate: a sign-in return refreshes the record that started it, and never another one", () => {
   const identity = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
   let registry = reg.parseRegistry("");
-  const first = reg.addProvisional(registry, { serverId: "srv_east", alias: "Ada" }, () => "acc_a");
+  const first = reg.addProvisional(registry, { windowId: "main", serverId: "srv_east", alias: "Ada" }, () => "acc_a");
   assert.equal(first.account.lifecycle, "unverified");
   assert.equal(first.account.generation, 1);
   // Two Adds in progress on one server. The return carries the record it
   // started at (its ID and its generation), not "the first one on that
   // server": it lands on acc_a even though acc_b is listed first.
-  const second = reg.addProvisional({ ...registry, accounts: [first.account] }, { serverId: "srv_east", alias: "Ada" }, () => "acc_b");
+  const second = reg.addProvisional({ ...registry, accounts: [first.account] }, { windowId: "main", serverId: "srv_east", alias: "Ada" }, () => "acc_b");
   registry = { ...registry, accounts: [second.account, first.account] };
   const filled = reg.addAccount(
     { ...registry, accounts: [{ ...second.account, identity }, first.account] },
-    { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: first.id, generation: 1 } },
+    { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { windowId: "main", id: first.id, generation: 1 } },
     () => "acc_fixture9",
   );
   assert.equal(filled.id, first.id, "the return updates the record it started at, not another one on the same server");
@@ -142,23 +145,22 @@ test("a duplicate: a sign-in return refreshes the record that started it, and ne
   assert.equal(reg.findAccount(withBoth, second.id).identity, undefined);
   // A return for a record that is no longer an Add in progress is refused;
   // one that carries the wrong generation of that record never touches it.
-  const settled = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: first.id, generation: 1 } });
+  const settled = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { windowId: "main", id: first.id, generation: 1 } });
   assert.equal(settled.error, "not_provisional");
   // The other Add in progress still waits: a return bound to it with the
   // wrong generation never touches it.
-  const wrongGeneration = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: second.id, generation: 3 } });
+  const wrongGeneration = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { windowId: "main", id: second.id, generation: 3 } });
   assert.equal(wrongGeneration.error, "stale_generation");
   assert.equal(wrongGeneration.registry, undefined, "a refused return changes nothing");
-  // Without the binding, the old rule still answers: the only provisional
-  // record on that server.
+  // Server affinity cannot prove which window initiated the return.
   const unbound = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per2" } });
-  assert.equal(unbound.id, second.id, "with no binding, the one provisional record of that server takes the return");
+  assert.notEqual(unbound.id, second.id, "an unbound Add leaves even a single provisional record alone");
   // The server condition still matters: an Add in progress on ANOTHER server
   // is not this return's record.
-  const west = reg.addProvisional(withBoth, { serverId: "srv_west", alias: "Cedar" }, () => "acc_west");
+  const west = reg.addProvisional(withBoth, { windowId: "main", serverId: "srv_west", alias: "Cedar" }, () => "acc_west");
   const twoServers = { ...withBoth, accounts: [...withBoth.accounts, west.account] };
   const elsewhere = reg.addAccount(twoServers, { kind: "remote", serverId: "srv_west", alias: "Cedar", identity: { deploymentId: "dep2", organizationId: "org1", principalId: "per3" } });
-  assert.equal(elsewhere.id, "acc_west", "an unbound return lands on the provisional record of its own server");
+  assert.notEqual(elsewhere.id, "acc_west", "an unbound return cannot take either server’s pending Add");
   assert.equal(reg.findAccount(twoServers, second.id).lifecycle, "unverified", "the Add in progress on the other server is untouched");
 });
 
@@ -211,7 +213,7 @@ test("forgetting a signed-in account ends it: a late completion, selection and a
 });
 
 test("a completion after replacement mutates nothing (generation binding)", () => {
-  const registry = reg.parseRegistry(JSON.stringify({ version: 1, accounts: [{ id: "a", kind: "remote", serverId: "s", alias: "A", state: "signed_in", lifecycle: "active", generation: 3 }], activeAccountId: null }));
+  const registry = reg.parseRegistry(JSON.stringify({ version: 1, accounts: [{ id: "a", kind: "remote", serverId: "s", alias: "A", identity: membership("a"), state: "signed_in", lifecycle: "active", generation: 3 }], activeAccountId: null }));
   const applied = reg.applyCompletion(registry, { accountId: "a", generation: 3, mutate: (entry) => ({ ...entry, alias: "A2" }) });
   assert.equal(applied.registry.accounts[0].alias, "A2");
   const stale = reg.applyCompletion(registry, { accountId: "a", generation: 2, mutate: (entry) => ({ ...entry, alias: "old" }) });
@@ -246,8 +248,7 @@ test("an interrupted write leaves the step pending; a retry runs exactly it and 
   assert.equal(reg.pendingSteps(finished).length, 0);
   const names = finished.steps.map((entry) => entry.name);
   assert.equal(new Set(names).size, names.length, "a retried step is never recorded twice");
-  // The unattributed local profile holds no account record: only the remote
-  // entry's step lands, once.
+  // Every local profile has its own account step, including unassigned profiles.
   const accounts = finished.steps.filter((entry) => entry.name.startsWith("account:"));
   assert.deepEqual(accounts.map((entry) => entry.name), ["account:acc_legacy_srv1", "account:acc_legacy_loc1", "account:acc_legacy_local"], "the interrupted step ran exactly once, and every profile holds its local record");
   assert.deepEqual(finished.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", "acc_legacy_loc1", "acc_legacy_local"]);
@@ -425,6 +426,8 @@ test("every local profile becomes a local account record; the selection maps to 
   const ownedCedar = owned.accounts.find((entry) => entry.id === "acc_legacy_loc1");
   assert.equal(ownedCedar.kind, "local", "evidence never turns a local record into a remote one");
   assert.equal(ownedCedar.profileId, "prof_loc1");
+  assert.equal(ownedCedar.identity.principalId, "per9");
+  assert.deepEqual(reg.parseRegistry(reg.serializeRegistry(owned)), owned, "reload preserves the verified local principal");
 });
 
 test("an interrupted migration retried after a rollback keeps the same records", () => {
@@ -524,7 +527,7 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   assert.equal(cancelled.error, "not_provisional");
   // Cancelling a sign-in that was never finished discards its record, never
   // the legacy one.
-  const opening = reg.addProvisional(after, { serverId: "srv_srv1", alias: "Ada" });
+  const opening = reg.addProvisional(after, { windowId: "main", serverId: "srv_srv1", alias: "Ada" });
   const withOpening = { ...after, accounts: [...after.accounts, opening.account] };
   const cancelledOpening = reg.discardProvisional(withOpening, opening.id);
   assert.equal(cancelledOpening.ok, true, cancelledOpening.error);
@@ -554,10 +557,10 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
 
 test("the pending write is on disk before the step runs: a step that ends the process leaves it pending", () => {
   const read = [];
-  const endsInside = (journal) => {
+  const endsInside = () => {
     // The step read the journal from disk: the pending write is already
     // there. Then the process ends without marking the step done.
-    read.push(reg.parseJournal(reg.serializeJournal(journal)));
+    read.push(reg.parseJournal(persisted));
     throw new Error("process ended");
   };
   let persisted = reg.serializeJournal(reg.freshJournal(LEGACY));
@@ -674,8 +677,8 @@ test("findByIdentity answers only a live record that holds a verified identity",
   registry = { ...registry, accounts: [added.account] };
   assert.equal(reg.findByIdentity(registry, identity).id, "acc_a");
   // A provisional record whose identity is only claimed is not a match.
-  const opening = reg.addProvisional(registry, { serverId: "s", alias: "Ada", identity }, () => "acc_b");
-  const claimed = { ...registry, accounts: [...registry.accounts, opening.account] };
+  const opening = reg.addProvisional(registry, { windowId: "main", serverId: "s", alias: "Ada", identity }, () => "acc_b");
+  const claimed = { ...registry, accounts: [opening.account, ...registry.accounts] };
   assert.equal(reg.findByIdentity(claimed, identity).id, "acc_a", "the claimed identity of an Add in progress answers nothing");
   // A forgotten record is absent.
   const forgotten = reg.forgetAccount(registry, "acc_a");
@@ -683,7 +686,7 @@ test("findByIdentity answers only a live record that holds a verified identity",
 });
 
 test("cancellation discards only the provisional record", () => {
-  const provisioned = reg.addProvisional(reg.parseRegistry(""), { serverId: "s", alias: "Ada" });
+  const provisioned = reg.addProvisional(reg.parseRegistry(""), { windowId: "main", serverId: "s", alias: "Ada" });
   const kept = reg.addAccount(reg.parseRegistry(""), { kind: "remote", serverId: "s", alias: "Nimbus", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } });
   const registry = { ...kept, accounts: [kept.account, provisioned.account], activeAccountId: provisioned.id };
   const discarded = reg.discardProvisional(registry, provisioned.id);
@@ -711,7 +714,7 @@ const endpoints = (ids, activeId) => require("./environments.cjs").parseEnvironm
 for (const owners of ["AABBCC", "AAA"]) {
   test(`every merged endpoint selects its original owner in ${owners}`, () => {
     const ids = [...owners].map((_, i) => String(i));
-    for (const activeId of ["3", ...ids].filter((id) => ids.includes(id))) {
+    for (const activeId of ids) {
       const journal = migrateLegacy({ legacy: endpoints(ids, activeId), remoteEvidence: (id) => membership(owners[id]) });
       const registry = reg.parseRegistry(reg.serializeRegistry(journal.registry));
       assert.equal(reg.findAccount(registry, registry.activeAccountId).identity.principalId, owners[activeId]);
@@ -753,4 +756,59 @@ test("a new login or a different saved session cannot claim a legacy record", ()
   const added = reg.addAccount(registry, { kind: "remote", serverId: "srv_srv1", alias: "New", identity });
   const after = { ...registry, accounts: [...registry.accounts, added.account] };
   assert.equal(reg.verifyLegacyAccount(after, { accountId, resolveSession: (legacyId) => ({ legacyId, identity }) }).ok, false);
+});
+
+const login = { kind: "remote", alias: "East", serverId: "east", identity: membership("A") };
+function pendingAdd() {
+  const empty = reg.parseRegistry("");
+  const provisional = { id: "pending", generation: 1, windowId: "primary" };
+  const started = reg.addProvisional(empty, { ...login, windowId: provisional.windowId }, () => provisional.id);
+  const registry = reg.parseRegistry(reg.serializeRegistry({ ...empty, accounts: [started.account] }));
+  return { registry, provisional };
+}
+
+for (const mismatch of ["server", "window"]) {
+  test(`a bound return rejects a different ${mismatch} after reload`, () => {
+    const { registry, provisional } = pendingAdd();
+    const input = { ...login, provisional };
+    assert.equal(reg.addAccount(registry, input).id, provisional.id);
+    if (mismatch === "server") input.serverId = "west";
+    else provisional.windowId = "secondary";
+    assert.equal(reg.addAccount(registry, input).ok, false);
+  });
+}
+
+test("a bound return resolves the verified membership and retires only its pending Add", () => {
+  const { registry, provisional } = pendingAdd();
+  registry.accounts.push(reg.addAccount(reg.parseRegistry(""), login, () => "verified").account);
+  const result = reg.addAccount(registry, { ...login, provisional });
+  assert.equal(result.id, "verified");
+  assert.deepEqual(result.registry.accounts.map((a) => a.id), ["verified"]);
+});
+
+test("unbound Add and reconnect cannot consume claims even with two pending Adds", () => {
+  const { registry } = pendingAdd();
+  const other = reg.addProvisional(registry, { serverId: "east", windowId: "secondary" });
+  registry.accounts.push(other.account);
+  assert.equal(reg.addAccount(registry, login).created, true);
+  assert.equal(reg.addAccount(registry, { ...login, identity: membership("B") }).created, true);
+  assert.equal(reg.reconnectAccount(registry, "pending", { ...login, ok: true, generation: 1 }).ok, false);
+});
+
+test("a forgotten local profile can be added again", () => {
+  const forgotten = reg.forgetAccount(migrateLegacy().registry, "acc_legacy_local");
+  const added = reg.addAccount(forgotten.registry, { kind: "local", profileId: "prof_default", alias: "Personal" });
+  assert.equal(added.created, true);
+  assert.notEqual(added.id, "acc_legacy_local");
+});
+
+test("inconsistent states and forgotten pointers cannot be restored", () => {
+  const empty = reg.parseRegistry("");
+  const account = reg.addAccount(empty, login).account;
+  const parse = (patch) => reg.parseRegistry({ ...empty, accounts: [{ ...account, ...patch }], activeAccountId: account.id });
+  for (const patch of [{ lifecycle: "forgotten" }, { state: "signed_out" }, { identity: undefined }, { lifecycle: "unassigned" }]) {
+    assert.equal(parse(patch).accounts.length, 0);
+    assert.equal(parse(patch).readOnly, true);
+  }
+  assert.equal(parse({ lifecycle: "forgotten", state: "signed_out" }).activeAccountId, null);
 });

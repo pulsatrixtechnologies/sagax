@@ -159,6 +159,25 @@ test("only the account page opens the guide and only its panel can authorize it"
   } finally { bar.dispose(); }
 });
 
+test("with both grants on, the entry starts the pick with the bar's own page and the Settings guide only shows the guide", () => {
+  const started = [];
+  const { emit, source, windows, calls, keys, bar } = setup("darwin", false, true, {
+    lists: [{ id: "accessibility", list: "accessibility" }], status: () => "granted",
+    canPick: true, pick: contents => started.push(contents), open: async () => {},
+  });
+  try {
+    keys.get("Alt+Space")();
+    emit("quick:snapshot", source, { selected: "a" });
+    assert.equal(calls.at(-1)[1].permission.canPick, true);
+    emit("quick:permissions", source);
+    assert.equal(calls.at(-1)[1].permission.state, "granted");
+    assert.deepEqual(started, []);
+    emit("quick:input", windows[0].webContents, { kind: "permission", action: "pick" });
+    assert.deepEqual(started, [windows[0].webContents]);
+    assert.equal(calls.at(-1)[1].permission.state, "entry");
+  } finally { bar.dispose(); }
+});
+
 test("a relaunch reopens once and the floating card returns to bar dimensions", () => {
   const { windows, emit, source, calls, bar, roster } = setup("darwin", false, true, {
     resume: true, lists: [{ id: "screen", list: "screen" }], status: () => "granted",
@@ -218,23 +237,4 @@ test("a terminal failure restores the folded panel with the explanation and acti
   assert.deepEqual(calls.at(-1), ["quick:view", failure]);
   emit("quick:input", win.webContents, { kind: "voiceHelp", action: "add-key", botId: "a" });
   assert.equal(calls.at(-1)[0], "quick:action");
-});
-
-test("with both grants on, the entry starts the pick with the bar's own page and the Settings guide only shows the guide", () => {
-  const started = [];
-  const { emit, source, windows, calls, keys, bar } = setup("darwin", false, true, {
-    lists: [{ id: "accessibility", list: "accessibility" }], status: () => "granted",
-    canPick: true, pick: contents => started.push(contents), open: async () => {},
-  });
-  try {
-    keys.get("Alt+Space")();
-    emit("quick:snapshot", source, { selected: "a" });
-    assert.equal(calls.at(-1)[1].permission.canPick, true);
-    emit("quick:permissions", source);
-    assert.equal(calls.at(-1)[1].permission.state, "granted");
-    assert.deepEqual(started, []);
-    emit("quick:input", windows[0].webContents, { kind: "permission", action: "pick" });
-    assert.deepEqual(started, [windows[0].webContents]);
-    assert.equal(calls.at(-1)[1].permission.state, "entry");
-  } finally { bar.dispose(); }
 });

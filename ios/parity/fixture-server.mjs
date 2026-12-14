@@ -178,7 +178,7 @@ function startServer(port, webhook) {
       // here, not inherited, so the flag has to be copied across.
       ...(process.env.SAGAX_PARITY_PLAN_USAGE === "1" ? { SAGAX_PARITY_PLAN_USAGE: "1" } : {}),
       ...(THREAD_TITLES ? { FAKE_CLAUDE_TEXT_FILE: join(home, "thread-title.txt") } : {}),
-      // No stub layer for the solo dataset: the open-source edition runs with
+      // No stub layer for the solo dataset: the source-available edition runs with
       // every feature on, the monthly budget included. PARITY_ORG=1 adds one
       // for its hosted-workspace bridge (org-fixture.mjs orgEnterpriseStub),
       // and a present layer alone decides, so that stub grants every feature.

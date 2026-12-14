@@ -27,7 +27,9 @@ This inventory records a `git blame` scan of the tracked text files of the
 repository, with whitespace changes ignored. It counts the lines attributed
 to commits in the earlier project's history. A binary file has no lines: it
 is listed when it is, byte for byte, a file of that history. The
-`third_party/` directory is left out.
+`third_party/` directory is left out. A path that the repository's term
+scan does not let this file print is not listed by itself: its file is
+counted in the entry of its closest directory ("files below").
 [`scripts/license-scope.mjs`](../scripts/license-scope.mjs) writes the list;
 the guard checks that every listed path exists and verifies the license
 texts. A fresh scan is needed to confirm which files still contain those

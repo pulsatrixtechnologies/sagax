@@ -13,6 +13,10 @@
 // byte for byte, a file of that history. third_party/ is left out, because
 // its components keep their own licenses.
 //
+// The inventory is a public file, read by the term scan like any other
+// (scripts/check-source-terms.mjs). A path that scan would refuse is not
+// printed: its file is counted in the entry of its closest directory.
+//
 //   node scripts/license-scope.mjs --json scan.json            scan (about 20 minutes), keep the result
 //   node scripts/license-scope.mjs --from scan.json --write    write the inventory from a kept result
 //   node scripts/license-scope.mjs --from scan.json --refresh <path>... --json scan.json --write
@@ -23,6 +27,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { loadAllowlist, scanEverywhere } from "./npm-package-terms.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -127,10 +132,36 @@ export function refresh(kept, paths, options = {}) {
 const count = (value) => value.toLocaleString("en-US");
 const group = (path) => (path.includes("/") ? `${path.slice(0, path.indexOf("/"))}/` : "(root files)");
 
+/** Whether the term scan of the repository lets the scope file print this path. */
+function termScan(root = ROOT) {
+  const allowlist = loadAllowlist(join(root, "scripts", "npm-package-allowlist.json"));
+  return (path) => scanEverywhere(path, allowlist, SCOPE_FILE).every((hit) => hit.allowedBy);
+}
+
+/**
+ * The entries as the scope file prints them: a file under its own path, and
+ * the files whose path may not be printed counted together under their
+ * closest directory that may (`files` is their number).
+ */
+export function printedEntries(entries, printable) {
+  const printed = new Map();
+  for (const entry of entries) {
+    let path = entry.path;
+    while (!printable(path)) {
+      const parent = path.replace(/\/$/, "");
+      path = parent.includes("/") ? `${parent.slice(0, parent.lastIndexOf("/"))}/` : "./";
+    }
+    const folded = path !== entry.path;
+    const at = printed.get(path) ?? { path, original: 0, total: 0, files: 0 };
+    printed.set(path, { path, original: at.original + (entry.original ?? 0), total: at.total + (entry.total ?? 0), files: folded ? at.files + 1 : 0 });
+  }
+  return [...printed.values()].sort((a, b) => byPath(a.path, b.path));
+}
+
 /** The inventory section of the scope file, between its two markers. */
-export function renderInventory(result) {
-  const text = [...result.text].sort((a, b) => byPath(a.path, b.path));
-  const binary = [...result.binary].sort(byPath);
+export function renderInventory(result, printable = termScan()) {
+  const text = printedEntries(result.text, printable);
+  const binary = printedEntries(result.binary.map((path) => ({ path })), printable);
   const groups = new Map();
   for (const entry of text) {
     const name = group(entry.path);
@@ -139,25 +170,29 @@ export function renderInventory(result) {
   }
   const names = [...groups.keys()].sort((a, b) => (a.startsWith("(") ? -1 : b.startsWith("(") ? 1 : byPath(a, b)));
   const sum = (entries, key) => entries.reduce((total, entry) => total + entry[key], 0);
+  const files = (entries) => entries.reduce((total, entry) => total + (entry.files || 1), 0);
+  const below = (entry) => (entry.files ? `${count(entry.files)} ${entry.files === 1 ? "file" : "files"} below` : "");
   const out = [
     INVENTORY_START,
     "",
-    `Scan of ${result.date}: ${count(text.length)} text files carry ${count(sum(text, "original"))} lines from the original project (line counts at that date), and ${count(binary.length)} binary files are, byte for byte, files of the original project.`,
+    `Scan of ${result.date}. Text files that carry lines from the original project: ${count(result.text.length)} (${count(sum(text, "original"))} lines, counted at that date). Binary files that are, byte for byte, files of the original project: ${count(result.binary.length)}.`,
     "",
     "| Directory | Files | Lines from the original project | Lines in those files |",
     "|---|---:|---:|---:|",
     ...names.map((name) => {
       const entries = groups.get(name);
-      return `| ${name.startsWith("(") ? name : `\`${name}\``} | ${count(entries.length)} | ${count(sum(entries, "original"))} | ${count(sum(entries, "total"))} |`;
+      return `| ${name.startsWith("(") ? name : `\`${name}\``} | ${count(files(entries))} | ${count(sum(entries, "original"))} | ${count(sum(entries, "total"))} |`;
     }),
   ];
   for (const name of names) {
     out.push("", `## ${name}`, "");
-    for (const entry of groups.get(name)) out.push(`- \`${entry.path}\` (${count(entry.original)} of ${count(entry.total)} lines)`);
+    for (const entry of groups.get(name)) {
+      out.push(`- \`${entry.path}\` (${entry.files ? `${below(entry)}, ` : ""}${count(entry.original)} of ${count(entry.total)} lines)`);
+    }
   }
   if (binary.length > 0) {
     out.push("", "## Binary files", "");
-    for (const path of binary) out.push(`- \`${path}\``);
+    for (const entry of binary) out.push(`- \`${entry.path}\`${entry.files ? ` (${below(entry)})` : ""}`);
   }
   out.push("", INVENTORY_END);
   return out.join("\n");

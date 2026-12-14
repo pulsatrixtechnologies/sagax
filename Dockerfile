@@ -188,12 +188,13 @@ COPY --from=build --chmod=0755 /src/dist-native/tailcat/linux/tailcat /usr/local
 COPY --from=build --chown=maus:maus /src/dist-server ./dist-server
 COPY --from=build --chown=maus:maus /src/dist ./dist
 # Licence terms and notices ship with the code (T3 Code, MIT: the bots' browser egress gate).
-# The core is Apache-2.0; business/ has its own license and permission (LICENSING.md).
+# PolyForm Noncommercial with the additional permission; the Apache-2.0 text
+# for the code that comes from the original project (LICENSING.md).
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
+COPY --from=build --chown=maus:maus /src/ADDITIONAL-PERMISSION.md ./licenses/
+COPY --from=build --chown=maus:maus /src/LICENSES/Apache-2.0.txt ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
 COPY --from=build /src/TRADEMARKS.md ./licenses/
-COPY --from=build --chown=maus:maus /src/business/LICENSE ./licenses/business-LICENSE
-COPY --from=build --chown=maus:maus /src/business/ADDITIONAL-PERMISSION.md ./licenses/business-ADDITIONAL-PERMISSION.md
 COPY --from=build --chown=maus:maus /src/third_party/t3-code/LICENSE ./licenses/t3-code-LICENSE.txt
 # Keep the baked-in browser outside both root's private home and /data,
 # which may be an existing mounted volume. Session state still lives in HOME.

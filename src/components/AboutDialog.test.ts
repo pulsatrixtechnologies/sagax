@@ -26,7 +26,7 @@ describe("AboutDialog links", () => {
     expect(source).toContain("AboutPrompt");
   });
 
-  it("keeps the About copyright line in sync with APP_LICENSE_FOOTER_EN (LICENSING.md: both licenses)", () => {
+  it("keeps the About copyright line in sync with APP_LICENSE_FOOTER_EN (LICENSING.md)", () => {
     expect(en["about.copyright"]).toBe(APP_LICENSE_FOOTER_EN);
   });
 });

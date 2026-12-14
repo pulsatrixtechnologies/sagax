@@ -1812,7 +1812,7 @@ describe("harness HTTP API", () => {
     expect(await statusWithHeaders({ origin: `http://[::1]:${PORT}` })).toBe(200);
   });
 
-  it("opens Installations on the open-source edition, still for admins only", async () => {
+  it("opens Installations on the source-available edition, still for admins only", async () => {
     // no enterprise layer: every feature on, and no license data anywhere
     const OPEN_SOURCE = ["admin", "billing", "budgets", "whitelabel"];
     expect((await api("GET", "/api/edition")).body).toMatchObject({ edition: "oss", features: OPEN_SOURCE });

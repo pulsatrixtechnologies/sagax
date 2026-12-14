@@ -72,27 +72,26 @@ asarUnpack:
   - electron/agent-sessions/**
 
 extraResources:
-  # Ship the app's own license terms (the core's Apache-2.0, business/'s
-  # PolyForm Noncommercial with its permission) and notices in every
-  # desktop distribution.
+  # Ship the app's own license terms (PolyForm Noncommercial with the
+  # additional permission; the Apache-2.0 text for the code that comes from
+  # the original project) and notices in every desktop distribution.
+  # LICENSING.md maps which part is under which license.
   - from: LICENSE
     to: licenses/Sagax-LICENSE.txt
+  - from: ADDITIONAL-PERMISSION.md
+    to: licenses/Sagax-ADDITIONAL-PERMISSION.md
+  - from: LICENSES/Apache-2.0.txt
+    to: licenses/Sagax-Apache-2.0.txt
   - from: NOTICE
     to: licenses/Sagax-NOTICE.txt
-  # The business features (business/) have their own license and additional
-  # permission; LICENSING.md maps which part is under which license.
-  - from: business/LICENSE
-    to: licenses/Sagax-business-LICENSE.txt
-  - from: business/ADDITIONAL-PERMISSION.md
-    to: licenses/Sagax-business-ADDITIONAL-PERMISSION.md
   - from: LICENSING.md
     to: licenses/Sagax-LICENSING.md
   - from: TRADEMARKS.md
     to: licenses/TRADEMARKS.md
   # cloudflared is distributed under Apache-2.0 as a separate executable;
-  # ship the Apache text (the repository's LICENSE) under its name so its
+  # ship the Apache text (LICENSES/Apache-2.0.txt) under its name so its
   # terms remain unambiguous.
-  - from: LICENSE
+  - from: LICENSES/Apache-2.0.txt
     to: licenses/cloudflared-LICENSE.txt
   - from: third_party/cloudflared/README.md
     to: licenses/cloudflared-README.md

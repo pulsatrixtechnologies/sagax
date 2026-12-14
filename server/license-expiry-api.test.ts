@@ -1,5 +1,5 @@
 // The edition through the running server. Without an enterprise layer, the
-// open-source edition: every feature on, no key, no countdown anywhere. With
+// source-available edition: every feature on, no key, no countdown anywhere. With
 // a stand-in layer whose key expires soon, or expired a few days ago, the
 // extension point still works: the countdown is read back from /api/edition
 // (admins only) and the startup log, while the config the app reads carries
@@ -53,14 +53,14 @@ describe("the edition and an enterprise layer's key expiry through the running s
     };
   };
 
-  it("runs the open-source edition with every feature on and no key when no layer is installed", async () => {
+  it("runs the source-available edition with every feature on and no key when no layer is installed", async () => {
     const server = await boot();
     const open = { edition: "oss", features: ["admin", "billing", "budgets", "whitelabel"] };
     expect(await server.edition()).toMatchObject(open);
     expect(await server.memberEdition()).toMatchObject(open);
     expect((await server.adminConfig()).edition).toEqual(open);
     expect((await server.memberConfig()).edition).toEqual(open);
-    expect(server.log()).toContain("Sagax open-source edition: admin, billing, budgets, whitelabel");
+    expect(server.log()).toContain("Sagax source-available edition: admin, billing, budgets, whitelabel");
     expect(server.log()).not.toContain("SAGAX_LICENSE_KEY expire");
   }, 90_000);
 

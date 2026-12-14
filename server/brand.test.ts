@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_BRAND, describeBrand, loadBrand } from "./brand.ts";
 
 const dirs: string[] = [];
-// What the gate answers: every feature on (the open-source edition, or a layer
+// What the gate answers: every feature on (the source-available edition, or a layer
 // granting whitelabel), or an enterprise layer that withholds it.
 const whitelabelOn = (feature: string) => feature === "whitelabel";
 const layerWithholds = () => false;
@@ -46,7 +46,7 @@ describe("brand.json", () => {
     expect(describeBrand(status)).toBe(`brand: Reliable Platform (from ${file})`);
   });
 
-  it("applies a valid file on the open-source edition, with no enterprise layer and no key", () => {
+  it("applies a valid file on the source-available edition, with no enterprise layer and no key", () => {
     const file = brandFile(JSON.stringify({ name: "Acme", accent: "#1D4ED8" }));
     const status = loadBrand({ file });
     expect(status).toEqual({ brand: { name: "Acme", accent: "#1D4ED8" }, source: "file", file });

@@ -6,7 +6,7 @@
 // equivalents too) plus the estimates booked for engines that report tokens
 // but no price (server/models/model-prices.ts). A turn on an unpriced model counts
 // nothing. Enforced whenever the `budgets` feature is on, which it always is
-// in the open-source edition (server/enterprise.ts); only an enterprise layer
+// in the source-available edition (server/enterprise.ts); only an enterprise layer
 // that withholds it leaves the setting inert.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

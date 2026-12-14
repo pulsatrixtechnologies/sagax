@@ -39,7 +39,7 @@ async function originGates(req: IncomingMessage, res: ServerResponse, url: URL, 
   if (host.PAGES_ORIGIN && host.handlePagesOriginRequest(host.publishedPageOptions(), req, res, path, method)) return true;
   // Unlike the legacy reachability probe, this attests the running
   // server's portal-membership capability, including the layer's live
-  // entitlement (never the open-source edition's own features).
+  // entitlement (never the source-available edition's own features).
   if (method === "GET" && path === "/api/health/hosted") {
     res.setHeader("cache-control", "no-store");
     const hosted = host.hostedWorkspaceConfiguration();

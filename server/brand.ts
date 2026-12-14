@@ -1,7 +1,7 @@
 // White-label as config: a brand.json next to the data dir renames and recolours
 // the product for one deployment. The file is customer data (it never lives in
 // this repo). Applying it is the `whitelabel` feature, always on in the
-// open-source edition; only an enterprise layer that withholds it leaves the
+// source-available edition; only an enterprise layer that withholds it leaves the
 // server reading the file, reporting what it found, and keeping the default
 // brand. Read on every request so an edit shows up on the next reload, no restart.
 import { existsSync, readFileSync } from "node:fs";

@@ -610,6 +610,39 @@ test("a legacy server's alias is the name shown today, and a step's error is a c
   assert.equal(typeof reg.runMigrationSteps, "function");
 });
 
+test("a hand-edited long legacy ID survives the reload, and a legacy ID that collides does not lose Personal", () => {
+  const longId = "l".repeat(64);
+  const collidingId = "default";
+  const legacy = {
+    environments: [
+      { id: longId, kind: "remote", name: "long.example", origin: "https://long.example" },
+      { id: "srv1", kind: "remote", name: "east.example", origin: "https://east.example", label: "East team" },
+      { id: collidingId, kind: "local", name: "Collide", dataDir: "/data/collide" },
+    ],
+    activeId: "srv1",
+  };
+  const journal = reg.runMigrationSteps({ journal: reg.freshJournal(legacy), steps: reg.migrationSteps({ legacy, personalDir: "/data/personal" }) });
+  assert.equal(journal.ok, true, journal.error);
+  const registry = reg.journalRegistry(journal.journal);
+  // The long legacy ID stays under the 64 limit: the record survives a read.
+  const longRecord = registry.accounts.find((entry) => entry.id.startsWith("acc_legacy_l"));
+  assert.ok(longRecord, "a long legacy ID gets its own record");
+  assert.ok(longRecord.id.length <= 64, "its ID stays under the limit");
+  assert.ok(longRecord.serverId.length <= 64, "and so does its server ID");
+  // A legacy entry whose ID is "default" collides with nothing: its own
+  // profile ID and its own record, and Personal keeps its own.
+  const collide = registry.accounts.find((entry) => entry.profileId === `prof_${collidingId}`);
+  assert.ok(collide, "a colliding legacy ID keeps its own profile and record");
+  assert.equal(collide.kind, "local");
+  const personal = registry.accounts.find((entry) => entry.profileId === reg.LEGACY_PROFILE_ID);
+  assert.ok(personal, "Personal keeps its own profile");
+  assert.equal(personal.alias, "This computer");
+  // Every record survives a reload: none is dropped for being too long.
+  const reloaded = reg.parseRegistry(reg.serializeRegistry(registry));
+  assert.deepEqual(reloaded.accounts.map((entry) => entry.id), registry.accounts.map((entry) => entry.id));
+  assert.equal(reloaded.accounts.length, registry.accounts.length, "no record is lost at the next read");
+});
+
 test("cancellation discards only the provisional record", () => {
   const provisioned = reg.addProvisional(reg.parseRegistry(""), { serverId: "s", alias: "Ada" });
   const kept = reg.addAccount(reg.parseRegistry(""), { kind: "remote", serverId: "s", alias: "Nimbus", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } });

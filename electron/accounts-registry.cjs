@@ -52,6 +52,17 @@ function isId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 64;
 }
 
+/** A deterministic ID from a legacy ID: the prefix plus the legacy ID, kept
+ * under the 64 limit (a legacy ID may be 64 characters). The prefix stays,
+ * so the record is still told apart from the legacy store's own IDs, and
+ * two legacy IDs that collide stay two records. */
+const MAX_ID = 64;
+
+function derivedId(prefix, legacyId) {
+  const full = `${prefix}_${legacyId}`;
+  return full.length <= MAX_ID ? full : `${prefix}_${String(legacyId).slice(0, MAX_ID - prefix.length - 1)}`;
+}
+
 function cleanIdentity(value) {
   if (!value || typeof value !== "object") return null;
   const deploymentId = typeof value.deploymentId === "string" ? value.deploymentId : null;
@@ -324,8 +335,8 @@ function forgetAccount(registry, id) {
 /** The record a legacy ID names: "local" is Personal, a saved entry's ID is
  * its own record. A record no live entry holds is nothing. */
 function recordForLegacyId(registry, id) {
-  if (id === LOCAL_ID) return findAccount(registry, `acc_legacy_${LEGACY_PERSONAL_ID}`);
-  return findAccount(registry, `acc_legacy_${id}`);
+  if (id === LOCAL_ID) return findAccount(registry, derivedId("acc_legacy", LEGACY_PERSONAL_ID));
+  return findAccount(registry, derivedId("acc_legacy", id));
 }
 
 /** Selection holds one account ID per window or tab. An ID no record holds
@@ -555,7 +566,7 @@ function legacyServerRecord(entry, id) {
  * session verifies it. */
 function legacyLocalAccount(entry, ids, alias, owner) {
   return {
-    id: `acc_legacy_${entry.id}`,
+    id: derivedId("acc_legacy", entry.id),
     kind: "local",
     alias,
     profileId: ids.profileId,
@@ -581,7 +592,7 @@ function legacyRemoteAccount(entry, ids, evidence) {
   const verified = evidence ? evidence(entry.id) : null;
   const identity = cleanIdentity(verified);
   return {
-    id: `acc_legacy_${entry.id}`,
+    id: derivedId("acc_legacy", entry.id),
     kind: "remote",
     alias: cleanAlias(legacyServerAlias(entry), ""),
     serverId: ids.serverId,
@@ -640,20 +651,23 @@ function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } =
   const servers = [];
   const profiles = [];
   const byLegacyId = new Map();
-  const idsFor = (entry) => (entry.kind === "local" ? { profileId: `prof_${entry.id}` } : { serverId: `srv_${entry.id}` });
+  const idsFor = (entry) => (entry.kind === "local" ? { profileId: derivedId("prof", entry.id) } : { serverId: derivedId("srv", entry.id) });
 
   for (const entry of legacy.environments) {
     const ids = idsFor(entry);
     if (entry.kind === "local") {
       if (!profiles.some((profile) => profile.profileId === ids.profileId)) {
-        const profile = { profileId: ids.profileId, name: entry.name, dataDir: entry.dataDir };
+        // Personal owns its profile ID: an entry that derives it keeps its
+        // folder under its own profile ID.
+        const profileId = ids.profileId === LEGACY_PROFILE_ID && entry.id !== LEGACY_PERSONAL_ID ? `${ids.profileId}_1` : ids.profileId;
+        const profile = { profileId, name: entry.name, dataDir: entry.dataDir };
         profiles.push(profile);
         // Every named folder holds a local account record. With no verified
         // principal it stays unassigned: its data stays in place and only
         // evidence from its own session verifies it. Never the next
         // sign-in's.
-        const owner = localEvidence ? localEvidence(ids.profileId) : null;
-        const account = legacyLocalAccount(entry, ids, entry.name, owner);
+        const owner = localEvidence ? localEvidence(profileId) : null;
+        const account = legacyLocalAccount(entry, { profileId }, entry.name, owner);
         accounts.push(account);
         byLegacyId.set(entry.id, account);
       }
@@ -690,9 +704,14 @@ function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } =
 
   // "This computer" (Personal) is its own profile, kept in place, mapped to
   // the caller's current folder. With no verified principal it stays
-  // unassigned until evidence from its own session links it.
+  // unassigned until evidence from its own session links it. Personal owns
+  // its profile ID: a saved entry that derives the same one (a hand-edited
+  // "default") keeps its folder under its own profile ID, and Personal's
+  // record is never that entry's.
   if (!profiles.some((profile) => profile.profileId === LEGACY_PROFILE_ID)) {
     profiles.push({ profileId: LEGACY_PROFILE_ID, name: "This computer", dataDir: personalDir ?? null });
+  }
+  {
     const owner = localEvidence ? localEvidence(LEGACY_PROFILE_ID) : null;
     const account = legacyLocalAccount({ id: LEGACY_PERSONAL_ID }, { profileId: LEGACY_PROFILE_ID }, "This computer", owner);
     accounts.push(account);

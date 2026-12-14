@@ -287,7 +287,7 @@ const MOODS: readonly AvatarMotion[] = ["idle", "thinking", "happy"];
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 const r4 = (n: number) => Math.round(n * 10000) / 10000 || 0;
 /** A matrix as the engine writes it (four places for the linear part, two for the shift). */
-const roundMatrix = (m: Matrix): Matrix => m.map((v, i) => (i < 4 ? r4(v) : r2(v))) as Matrix;
+export const roundMatrix = (m: Matrix): Matrix => m.map((v, i) => (i < 4 ? r4(v) : r2(v))) as Matrix;
 const roundMark = (mark: EyeMark): EyeMark => {
   // an eye between two shapes is an outline of its own (the engine's morph, 0.3): kept as it is
   if (mark.shape === "path") return mark;
@@ -492,13 +492,18 @@ export function paintShapes(parent: Element, shapes: readonly FrameShape[], ink:
       // Preserve the pill through a blink or a glance, including its actual
       // corner radius. Scaling an open pill flattens its rounded ends.
       const mark = shape.mark;
-      const rect = node.firstElementChild;
-      if (mark.shape === "pill" && rect) {
-        writeAttr(rect, "x", f2(mark.x));
-        writeAttr(rect, "y", f2(mark.y));
-        writeAttr(rect, "width", f2(mark.width));
-        writeAttr(rect, "height", f2(mark.height));
-        writeAttr(rect, "rx", f2(mark.radius));
+      const eye = node.firstElementChild;
+      if (mark.shape === "pill" && eye) {
+        writeAttr(eye, "x", f2(mark.x));
+        writeAttr(eye, "y", f2(mark.y));
+        writeAttr(eye, "width", f2(mark.width));
+        writeAttr(eye, "height", f2(mark.height));
+        writeAttr(eye, "rx", f2(mark.radius));
+      } else if (mark.shape !== "pill" && eye) {
+        // The structure key includes the eye shape. Keep its path through
+        // each glance so changing the outline never replaces a node (#7154).
+        writeAttr(eye, "d", mark.d);
+        if (mark.shape === "arc") writeAttr(eye, "stroke-width", f2(mark.strokeWidth));
       } else writeMarkup(node, eyeMarkup(mark, ink));
     }
   }

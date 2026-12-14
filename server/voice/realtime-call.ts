@@ -9,6 +9,11 @@ import { spokenConsent } from "../../shared/call-consent.ts";
 import { speakable } from "../tts/speech-text.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
 
+/** A keypad code spoken aloud or repeated by the bot must not enter the phone transcript. */
+export function maskPhoneDigits(text: string): string {
+  return text.replace(/(?:\p{Nd}[\s.-]*){5,}\p{Nd}/gu, "[digits masked]");
+}
+
 /** xAI's Voice Agent API. Tests point SAGAX_XAI_REALTIME_URL at a loopback fake. */
 export const XAI_REALTIME_URL = "wss://api.x.ai/v1/realtime";
 /** PCM16 mono at this rate both ways (the page resamples once). */
@@ -96,6 +101,11 @@ export interface RealtimeBridgeDeps {
   work(request: string, signal: AbortSignal): Promise<RealtimeWorkResult>;
   /** The person's decision on a card (allow once or deny). */
   respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean>;
+  /** A check of the line's own before a request reaches the bot (a phone
+   * line asks its own before each one). `run` false keeps the request from
+   * the bot; `say` is said in either case, word for word. Absent: every
+   * request runs, as in the app. */
+  check?(request: string, signal: AbortSignal): Promise<{ run: boolean; say?: string }>;
   /** The call's id (Message.callId on the lines it sends the bot). */
   callId?: string;
   voice?: string;
@@ -361,7 +371,7 @@ export class RealtimeCallBridge {
         const state = this.responses.get(id);
         const text = String(event.transcript ?? "").trim();
         if (!state || !text) return;
-        this.deps.sendText({ type: "transcript", who: "bot", id: id || randomUUID(), text, final: true, ...(state?.cancelled ? { interrupted: true } : {}) });
+        this.deps.sendText({ type: "transcript", who: "bot", id: id || randomUUID(), text: this.deps.check ? maskPhoneDigits(text) : text, final: true, ...(state?.cancelled ? { interrupted: true } : {}) });
         return;
       }
       case "response.done": {
@@ -406,6 +416,14 @@ export class RealtimeCallBridge {
     }
   }
 
+  /** Says a text no turn asked for, verbatim (a phone call's greeting). It
+   * stops like any reply when the person speaks. */
+  say(text: string): void {
+    if (this.closed || !this.readyOnce || !text.trim()) return;
+    this.pendingSpeech = { text: text.slice(0, MAX_OUTPUT_CHARS), utterance: this.utterance };
+    this.speakPending();
+  }
+
   /** Called when end_call settles in the chat engine. Let its goodbye play. */
   finishByBot(): void {
     this.endAfterSpeech = true;
@@ -414,6 +432,7 @@ export class RealtimeCallBridge {
 
   private acceptWords(id: string, text: string): void {
     if (this.heard.has(id)) return;
+    if (this.deps.check) text = maskPhoneDigits(text);
     this.heard.add(id);
     if (this.heard.size > 2_000) this.heard.delete(this.heard.values().next().value!);
     this.deps.sendText({ type: "transcript", who: "you", id, text, final: true });
@@ -425,6 +444,15 @@ export class RealtimeCallBridge {
     this.deps.sendText({ type: "working", busy: true });
     try {
       const heardCard = this.card;
+      // A card's answer is the person's word on a request that already
+      // passed the line's check; a new request passes it first.
+      // Without a check nothing is waited on: the turn starts at once.
+      if (!heardCard && this.deps.check) {
+        const checked = await this.deps.check(text, this.waits.signal);
+        if (this.closed) return;
+        if (checked.say && utterance === this.utterance) this.say(checked.say);
+        if (!checked.run) return;
+      }
       const result = heardCard ? await this.answerPermission(text) : await this.startTurn(text);
       if (this.closed) return;
       // The person moved on before this result: a card they never heard cannot be allowed later.

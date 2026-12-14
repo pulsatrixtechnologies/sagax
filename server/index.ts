@@ -34062,7 +34062,7 @@ const orgLink = createOrgLinkRoutes({
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
   // a phone line's voice: the app's own keys and chains for the person who owns it
-  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf),
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */

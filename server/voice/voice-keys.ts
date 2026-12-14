@@ -409,3 +409,8 @@ export function describeVoiceKey(candidate: VoiceKeyRef): string {
   const named = candidateProvider(candidate) === "xai" ? name : `${name} (${providerName(candidate)})`;
   return candidate.last4 ? `${named} ···${candidate.last4}` : named;
 }
+
+/** The socket of a phone call that speaks with its bot's own voice
+ * (server/voice/phone-call-voice.ts), on the organization link. One copy:
+ * the route, the upgrade gate and the bridge read it here. */
+export const CALL_VOICE_PATH = "/api/org/link/call-voice";

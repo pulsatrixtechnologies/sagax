@@ -11,7 +11,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import { json, readBody } from "../harness/http.ts";
 import { deleteGroupMemory, saveGroupMemory } from "../memory/group-memory.ts";
 import { personMemoryKey } from "../memory/team-memory-scope.ts";
-import { recordsForTurnBot } from "../person-memory/turn-records.ts";
+import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { dispatchRoutes, type RouteHandler } from "../routes/table.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
 import { wirePersonMemoryRecords } from "./personMemoryRecords.ts";
@@ -202,6 +202,22 @@ describe("the records a turn may open", () => {
     expect(asked({ origin: "peer", fromBotId: "bot-ada-hidden", principalId: "pr_bob" })).toBeNull();
     // in a room, what shows is decided fact by fact, whoever's bot speaks
     expect(asked({ origin: "peer", fromBotId: "bot-bob" }, "t-room-ada")).not.toBeNull();
+  });
+
+  it("a room's turn is her own only when she speaks: another member's turn still shows her records as chips", () => {
+    const { speakers } = host(true, rooms());
+    const owners = (speaker: { origin: string; fromBotId?: string; principalId?: string } | null, threadId = "t-room-ada") => {
+      if (speaker) speakers.set(threadId, speaker);
+      else speakers.delete(threadId);
+      return turnIsRecordsOwners("bot-ada", threadId);
+    };
+    expect(owners({ origin: "person", principalId: "pr_ada" })).toBe(true);
+    expect(owners({ origin: "person", principalId: "pr_bob" })).toBe(false);
+    expect(owners({ origin: "peer", fromBotId: "bot-bob" })).toBe(false);
+    expect(owners({ origin: "peer", fromBotId: "bot-ada-hidden" })).toBe(true);
+    expect(owners(null)).toBe(true);
+    // a direct conversation opens her records only on her own turn
+    expect(owners({ origin: "person", principalId: "pr_ada" }, "t-ada")).toBe(true);
   });
 
   it("on a personal server every conversation is its one person's", () => {

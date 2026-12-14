@@ -242,6 +242,55 @@ describe("what a reply leaned on", () => {
   });
 });
 
+describe("the viewer's own record is never a chip", () => {
+  /** Ada's store: her own record, a person record it links to (Ada herself,
+   * written as a contact), and Cleo, linked from nowhere. */
+  function own(): PersonRecords {
+    const store = filled();
+    const me = emptyRecord("me", "Ada Example");
+    me.header.links = ["people/ada-example"];
+    addFact(me, { date: "2026-12-03", source: "you", text: "Works from the north office", from: { source: "you" } });
+    store.save("people/me", serializeRecord(me), { actor: "person", via: "ui" });
+    const cleo = emptyRecord("person", "Cleo Supplier");
+    addFact(cleo, { date: "2026-12-04", source: "email", text: "Ships on Fridays", from: { source: "mail" } });
+    store.save("people/cleo-supplier", serializeRecord(cleo), { actor: "person", via: "ui" });
+    return store;
+  }
+  const read = (store: PersonRecords, id: string, threadId: string, extra: { roomId?: string; ownersTurn?: boolean } = {}) => handleMemoryRecord({
+    action: "read", records: store, confidential: false, memoryEnabled: true, threadId, botId: "bot-ada", body: { id }, ...extra,
+  });
+
+  it("a record the bot read answers it, and is not a chip when it is the person's own", () => {
+    const store = own();
+    const me = read(store, "people/me", "t-own-me");
+    expect(me.status).toBe(200);
+    expect(JSON.stringify(me.body)).toContain("Works from the north office");
+    const linked = read(store, "people/ada-example", "t-own-me");
+    expect(JSON.stringify(linked.body)).toContain("Approves purchases up to 5,000");
+    read(store, "people/cleo-supplier", "t-own-me");
+    expect(takeTurnLean("t-own-me")?.map((entry) => entry.id)).toEqual(["people/cleo-supplier"]);
+  });
+
+  it("the same title on a record the own record does not link to is still a chip", () => {
+    const store = own();
+    const me = store.read("people/me")!;
+    me.doc.header.links = [];
+    store.save("people/me", serializeRecord(me.doc), { actor: "person", via: "ui" });
+    read(store, "people/ada-example", "t-own-unlinked");
+    expect(takeTurnLean("t-own-unlinked")?.map((entry) => entry.id)).toEqual(["people/ada-example"]);
+  });
+
+  it("in a room, another member's turn still shows the records about the bot's person", () => {
+    const store = own();
+    // a room reads only the facts said there
+    addRecordFact(store, "people/ada-example", { text: "Leads the Monday review", date: "2026-12-13", readers: "room:r-1", meta: { actor: "bot", via: "tool" } });
+    read(store, "people/ada-example", "t-room-bob", { roomId: "r-1", ownersTurn: false });
+    read(store, "people/ada-example", "t-room-ada", { roomId: "r-1", ownersTurn: true });
+    expect(takeTurnLean("t-room-bob")?.map((entry) => entry.id)).toEqual(["people/ada-example"]);
+    expect(takeTurnLean("t-room-ada")).toBeNull();
+  });
+});
+
 describe("another person's bot", () => {
   it("gets nothing of this person's records", () => {
     const mine = filled();

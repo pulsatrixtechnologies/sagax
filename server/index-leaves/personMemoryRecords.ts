@@ -3,6 +3,7 @@
  * hold for them (About me, what their bots saved, their organization's
  * notes, their groups' memory, their Library) and their own bots' notes.
  * Everything here is read for one person, the one behind the request. */
+import { speakerPrincipal } from "../engines/engine-access.ts";
 import { consoleItems, consolePerson, consoleWriter, type ConsoleAccess } from "../person-memory/console-items.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts";
@@ -145,9 +146,25 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     const owner: MemoryOwner = !ownerId || ownerId === local ? { person: null } : { person: ownerId };
     return hub.ofOwner(owner)?.records ?? null;
   };
+  // Whose turn it is, for the chips under the answer (isViewersOwnRecord):
+  // the records' own person's, unless a room's turn on a server several
+  // people use is spoken by another member.
+  const ownersTurn = (bot: { id?: string; ownerUserId?: unknown }, threadId: string) => {
+    const host = getHost();
+    if (host.IDENTITY.kind !== "perspicax" || !host.store.groupByThread(threadId)) return true;
+    const speaker = host.turnSpeakers.get(threadId);
+    if (!speaker) return true;
+    const owner = key(host.effectiveBotOwner(bot)) || key(host.localPrincipalId());
+    const asking = speaker.origin === "peer" && speaker.fromBotId ? host.store.bot(speaker.fromBotId) : null;
+    const who = key(speakerPrincipal(speaker, owner, asking ? key(host.effectiveBotOwner(asking)) : undefined));
+    return !who || who === owner;
+  };
   registerTurnRecords((botId, threadId) => {
     const bot = getHost().store.bot(botId);
     return bot ? recordsForBot(bot, threadId) : null;
+  }, (botId, threadId) => {
+    const bot = getHost().store.bot(botId);
+    return bot ? ownersTurn(bot, threadId) : true;
   });
   return recordsForBot;
 }

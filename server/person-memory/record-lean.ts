@@ -15,6 +15,7 @@ import { memoryDate } from "../workspace/workspace.ts";
 import type { MemoryLeanEntry, MemoryLeanFact } from "../../shared/memory-lean.ts";
 import { factMayShow } from "./record-audience.ts";
 import {
+  OWN_RECORD_ID,
   addFact,
   cleanSourceWord,
   liveFacts,
@@ -108,8 +109,26 @@ function shownFacts(record: StoredRecord, words: readonly string[], options: Car
   }));
 }
 
+/** The person's own record ("About me"). */
+function isOwnRecord(record: { id: string; kind: string }): boolean {
+  return record.id === OWN_RECORD_ID || record.kind === "me";
+}
+
+/** The viewer's own record is never a chip under the answer: the person's
+ * own record, and a person record it links to. Matched by id and link only,
+ * never by a name: two people can share one. The store is the bot's own
+ * person's, so on another member's turn in a room none of these is the
+ * viewer's own, and each still shows. One rule for the block and the tool. */
+export function isViewersOwnRecord(records: PersonRecords, id: string, ownersTurn: boolean): boolean {
+  if (!ownersTurn) return false;
+  const record = records.read(id);
+  if (!record) return id === OWN_RECORD_ID;
+  if (isOwnRecord(record)) return true;
+  return record.kind === "person" && (records.read(OWN_RECORD_ID)?.doc.header.links.includes(record.id) ?? false);
+}
+
 function placeable(record: StoredRecord): boolean {
-  if (record.id === "people/me" || record.kind === "me") return false;
+  if (isOwnRecord(record)) return false;
   if (!PLACED.has(record.kind)) return false;
   if (record.kind === "promise" && (record.state === "done" || record.state === "dropped")) return false;
   return true;

@@ -1562,21 +1562,30 @@ Content-Type: application/json
   their computer and their own keys, as in the app. A person who is turned
   off (`payer_disabled`) gets no `providers`. The answer never waits on
   another provider past a short bound: then it is the xAI list alone.
-- When a call of that person can be taken by the Sagax server (the xAI
-  list serves them, or one of those other providers is one it reaches
-  itself: the person's computer, a declared speech server), the same `200`
-  also carries `bridge`: `{path, ticket, expires_in}`. `path` is
+- For every person who can act on the Sagax server (not one who is turned
+  off), the same `200` also carries `bridge`: `{path, ticket, expires_in}`,
+  whatever answered in `voice_keys` and `providers` (the socket decides what
+  a call speaks with, from its bot's settings). `path` is
   `/api/org/link/call-voice`; `ticket` opens it for that person, for
   `expires_in` seconds. An older console ignores `bridge`; a Sagax that
   omits it offers no bridge and the line speaks as before.
 - `GET /api/org/link/call-voice` is a WebSocket. Its credential is
   `Authorization: Bearer <ticket>`, never the link token (`401` without a
   valid ticket, `404` on a server that is not linked). The first frame is
-  `{"type":"start","bot":"<bot id>","language":"fr"|"en"}`; the answer is
-  `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw"}`
+  `{"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true}`;
+  the answer comes within a few seconds:
+  `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true}`
   or `{"type":"refused","code"}` then the close (`not_selected`: the bot's
   voice is not one this server speaks for; `voice_unreachable`: it does not
   answer now; `no_such_bot`; `person_unavailable`; `invalid_start`).
+  With `checks`, every request of the person is shown to the line before
+  the bot gets it, `{"type":"request","id","text"}`, and nothing of the
+  line's audio is heard until the line answers
+  `{"type":"request","id","run":true|false,"say":"..."}`: `run` false keeps
+  the request from the bot, `say` is said word for word. The line may have
+  words said at any time with `{"type":"say","text"}`. `ready` repeats
+  `checks` when the server keeps them; without `checks` in the start no
+  request is shown.
   `provider` is the bot's own: `computer`, `server:<id>`, or `xai` when the
   realtime vendor hears and speaks while the bot's own turn writes. After
   `ready`, binary frames are mu-law at 8 kHz both ways, and the text frames

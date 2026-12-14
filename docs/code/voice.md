@@ -311,10 +311,30 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   in `server/voice/voice-keys.ts`; `isVoiceSocketPath` lets it through the
   upgrade gate). Its credential is a short ticket (`offer`, two minutes,
   signed with a secret of this process) that the phone line's voice keys
-  answer carries as `bridge` when a call of that person can be taken here:
-  the xAI list serves them, or one of their other providers is a computer
-  or a declared server. The ticket names one person; the socket acts as
-  that person, on a bot the app's own `target` check lets them use.
+  answer carries as `bridge` for every person who can act here (none for a
+  person who is turned off). The offer does not read what answered a moment
+  before: a chain that came late or a computer asleep would hide the
+  bridge, and the socket decides anyway. The ticket names one person; the
+  socket acts as that person, on a bot the app's own `target` check lets
+  them use.
+- The socket is answered in time: a `ready` or a refusal within
+  `ANSWER_MS` of its `start`, under the wait of the service that owns the
+  line. A voice slow to show (sources that do not list, a greeting that
+  does not start) is refused `voice_unreachable` and noted, never left to
+  the line's own wait.
+- The line keeps its own checks. When its `start` says `checks`, `ready`
+  says it too, and every request of the person is shown to the line
+  (`{"type":"request","id","text"}`) before the bot gets it
+  (`RealtimeBridgeDeps.check`, asked in `runTurn` before `work`; a card's
+  spoken answer is not a new request). While the line has not answered, no
+  audio of the line is heard, one request at a time. The line answers
+  `{"type":"request","id","run","say"}`: `run` false keeps the request
+  from the bot, `say` is said word for word in either case; a line that
+  never answers (`CHECK_MS`) or that went away keeps the request. The line
+  may also have words said at any time (`{"type":"say","text"}`). What the
+  line checks is its own business (a code typed on its keypad before each
+  action, a call it passes to another bot): this server holds none of it.
+  A line that does not ask for checks gets none, as an in-app call.
 - The audio: mu-law at 8 kHz both ways on the socket
   (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
   across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the
@@ -344,11 +364,13 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   session, renewed while the call lasts, revoked when it ends.
 - A voice that cannot be reached is refused before any audio
   (`voice_unreachable`: the greeting's first audio is the proof), or ends
-  the socket later in the call. The line then answers as before, and the
-  person is told once per state in the thread's Events lens
-  (`providerFallbackNotice`), until that voice serves again. The realtime
-  vendor giving way is not told: the line's own voice is that same vendor,
-  on its own order.
+  the socket later in the call. The line then answers as before, and it is
+  noted once per state in the thread's Events lens (`tellOnce`), until that
+  voice serves again: the note says what this server saw (the call was left
+  to the line's own voice after that provider did not answer), with the
+  app's own sentence when nothing of that provider answers for the person
+  at all. The realtime vendor giving way is not noted: the line's own voice
+  is that same vendor, on its own order.
 - Not on the bridge: a public reception call (no bot), a conversation call
   the bot places with a third party (the other party is not the person), a
   call from another number listed on the line (the socket acts as the

@@ -43,7 +43,7 @@ function botNotes(host: Host, owner: MemoryOwner): BotNoteFile[] {
   return out;
 }
 
-export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (threadId: string, auth: RequestAuth) => Promise<ThreadFile[]>, access?: ConsoleAccess): void {
+export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (threadId: string, auth: RequestAuth) => Promise<ThreadFile[]>, access?: ConsoleAccess) {
   const mirror = access && consoleWriter(access);
   const consoleOwner = (owner: MemoryOwner, auth: RequestAuth) =>
     consolePerson(access, auth, { person: owner.person ?? key(getHost().localPrincipalId()) });
@@ -145,9 +145,9 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     const owner: MemoryOwner = !ownerId || ownerId === local ? { person: null } : { person: ownerId };
     return hub.ofOwner(owner)?.records ?? null;
   };
-  getHost().personRecordsForBot = recordsForBot;
   registerTurnRecords((botId, threadId) => {
     const bot = getHost().store.bot(botId);
     return bot ? recordsForBot(bot, threadId) : null;
   });
+  return recordsForBot;
 }

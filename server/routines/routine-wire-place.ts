@@ -14,10 +14,20 @@ export type Host = Record<string, any>;
  * keeps only the place a page may read. */
 export type RoutineWirePlace = Omit<RoutinePlaceEntry, "name"> & { name: null };
 
+/** The person a routine's turn works for: the bot owner, whose environment
+ * and order the turn uses whatever runAs says (server/sandbox/
+ * user-sandbox-routing.ts, server/turns/start-turn-prepare-admit.ts), else
+ * the person it runs as. Lower case, "" when nobody is known. */
+export function routineTurnPerson(host: Host, bot: unknown, routine: { botId?: string; runAs?: string }): string {
+  const owner = typeof host.effectiveBotOwner === "function" ? host.effectiveBotOwner(bot) ?? "" : "";
+  const runAs = typeof host.effectiveRunAs === "function" ? host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "" : "";
+  return String(owner || runAs).trim().toLowerCase();
+}
+
 export function routineWirePlace(host: Host, routine: { id?: string; botId?: string; runOn?: string; runAs?: string }): RoutineWirePlace | null {
   const bot = host.store?.bot?.(routine.botId);
   if (!bot) return null;
-  const principal = typeof host.effectiveRunAs === "function" ? host.effectiveRunAs(routine) ?? null : null;
+  const principal = routineTurnPerson(host, bot, routine) || null;
   const org = host.IDENTITY?.kind === "perspicax";
   const sandbox = Boolean(host.userSandbox);
   const cloudOnly = Boolean(org && sandbox && typeof host.cloudOnlyBot === "function" && host.cloudOnlyBot(bot.id));

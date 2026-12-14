@@ -117,20 +117,24 @@ describe("run_routine check looks where the routine will run (#7933)", () => {
   // #7933 review: the turn's real destination first. A routine that runs as
   // someone other than its bot's owner still works in the owner's
   // environment, so the path is looked for there, in that person's order,
-  // and a permitted runAs caller is the person it runs as and reads it.
+  // when the owner asks. The person it runs as never reads the owner's
+  // environment, and never their own in its place: not checked, with why.
   it("a routine that runs as someone else has its paths read in the bot owner's environment", async () => {
     const h = setup({ owner: ADA, runAs: GRACE });
-    const warnings = await h.warnings({ ...routine, runAs: GRACE }, GRACE);
-    expect(warnings).toEqual([]);
+    expect(await h.warnings({ ...routine, runAs: GRACE }, ADA)).toEqual([]);
     expect(h.execs).toHaveLength(1);
     expect(h.execs[0]?.principal).toBe(ADA);
+    const missing = setup({ owner: ADA, runAs: GRACE, present: [] });
+    expect(await missing.warnings({ ...routine, runAs: GRACE }, ADA)).toEqual([expect.objectContaining({ code: "path_missing", path: SCRIPT })]);
+    expect(missing.execs[0]?.principal).toBe(ADA);
   });
 
-  it("a delegated routine's script missing in the owner's environment is missing, not read from the caller's", async () => {
+  it("the person a routine runs as reads no environment for it: not checked, with the reason", async () => {
     const h = setup({ owner: ADA, runAs: GRACE, present: [] });
     const warnings = await h.warnings({ ...routine, runAs: GRACE }, GRACE);
-    expect(warnings).toEqual([expect.objectContaining({ code: "path_missing", path: SCRIPT })]);
-    expect(h.execs[0]?.principal).toBe(ADA);
+    expect(warnings).toEqual([expect.objectContaining({ code: "path_unchecked", path: SCRIPT })]);
+    expect(warnings[0]?.message).toContain("another person's server environment");
+    expect(h.execs).toEqual([]);
   });
 
   it("a bot with its computer off, or a server with no environment, has no place to read", async () => {

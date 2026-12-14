@@ -63,7 +63,9 @@ export type CitedPathsLook =
   | {
     kind: "remote";
     where: string;
-    /** Up right now. The check never starts or wakes a place. */
+    /** Up right now, read without starting it. The check asks before it
+     * looks and does not look at a place that is down; a place that stops
+     * between this answer and `exists` may be started by that command. */
     awake(): Promise<boolean>;
     /** One answer per path, in order. */
     exists(paths: readonly string[]): Promise<boolean[]>;

@@ -50,6 +50,17 @@ describe("the place a routine page reads, resolved on the server (#7933 review)"
     expect(routineWirePlace(setup({ order: null }), routine)).toMatchObject({ place: "this_computer" });
   });
 
+  // A routine's turn uses the bot owner's order and computers whatever its
+  // runAs says (server/turns/start-turn-prepare-admit.ts): the page reads the
+  // same person, not the one it runs as.
+  it("a routine that runs as someone else resolves with the bot owner's order", () => {
+    const host = setup({ bot: { computer: null, computerOrder: null } });
+    host.effectiveBotOwner = () => ADA;
+    host.effectiveRunAs = () => "pr_grace";
+    host.desktopBridges.orderOf = (person: string) => person === ADA ? ["cloud", "computer:tower"] : ["computer:tower", "cloud"];
+    expect(routineWirePlace(host, { ...routine, runAs: "pr_grace" })).toMatchObject({ place: "cloud", used: true });
+  });
+
   it("a failed resolution answers nothing, never throws", () => {
     const host = setup();
     host.desktopBridges.orderOf = () => { throw new Error("bridge gone"); };

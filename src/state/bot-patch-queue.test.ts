@@ -421,6 +421,67 @@ describe("bot patch queue", () => {
     expect(overlays).toEqual([{ computer: undefined }]);
   });
 
+  // The renderer smoke (team access) failed once on main: the Primary Bot's
+  // save was still in flight when a rename revoked the empty team, and the
+  // save's late answer put the revoked team back for good.
+  describe("a save whose answer comes after a newer stream frame", () => {
+    const saving = async () => {
+      const answer = deferredBot();
+      let shown: BotAnnouncement = bot({ managedSections: ["Empty delivery", "Engineering", "Research"] });
+      const queue = createBotPatchQueue<BotAnnouncement>({
+        send: async () => answer.promise,
+        reconcile: async () => null,
+        onAuthoritative: (authoritative, overlay) => { shown = { ...authoritative, ...overlay }; },
+        onError: vi.fn(),
+      });
+      // What foldLiveFrame does with a bot frame.
+      const frame = (streamed: BotAnnouncement) => {
+        queue.observe("bot-1", streamed);
+        shown = { ...streamed, ...queue.overlayFor("bot-1") };
+      };
+      queue.enqueue("bot-1", { managedSections: ["Empty delivery", "Research"] } as BotUpdatePatch, shown);
+      await vi.advanceTimersByTimeAsync(400);
+      const settle = async (bot: BotAnnouncement) => {
+        answer.resolve(bot);
+        await vi.runAllTicks();
+        await Promise.resolve();
+        await Promise.resolve();
+      };
+      return { frame, settle, shown: () => shown, queue };
+    };
+
+    it("keeps the frame sent after the save when the answer is read last", async () => {
+      const lane = await saving();
+      lane.frame(bot({ managedSections: ["Empty delivery", "Research"] }));
+      lane.frame(bot({ managedSections: ["Research"] }));
+      await lane.settle(bot({ managedSections: ["Empty delivery", "Research"] }));
+      expect(lane.shown().managedSections).toEqual(["Research"]);
+    });
+
+    it("takes the answer when every frame came before the save", async () => {
+      const lane = await saving();
+      lane.frame(bot({ managedSections: ["Empty delivery", "Engineering", "Research"], name: "Older" }));
+      await lane.settle(bot({ managedSections: ["Empty delivery", "Research"] }));
+      expect(lane.shown().managedSections).toEqual(["Empty delivery", "Research"]);
+      expect(lane.shown().name).toBe("Maus");
+    });
+
+    it("takes the answer when the save's own frame is the last one", async () => {
+      const lane = await saving();
+      lane.frame(bot({ managedSections: ["Empty delivery", "Research"] }));
+      await lane.settle(bot({ managedSections: ["Empty delivery", "Research"], title: "Answer" }));
+      expect(lane.shown()).toMatchObject({ managedSections: ["Empty delivery", "Research"], title: "Answer" });
+    });
+
+    it("forgets frames once the lane is idle", async () => {
+      const lane = await saving();
+      await lane.settle(bot({ managedSections: ["Empty delivery", "Research"] }));
+      lane.frame(bot({ managedSections: ["Research"] }));
+      expect(lane.shown().managedSections).toEqual(["Research"]);
+      expect(lane.queue.overlayFor("bot-1")).toEqual({});
+    });
+  });
+
   it("revive undoes a dispose, so StrictMode's dev probe cannot kill saving", async () => {
     // StrictMode mounts, runs the cleanup once against the same memoized
     // queue, and mounts again. dispose → revive must leave a working queue.

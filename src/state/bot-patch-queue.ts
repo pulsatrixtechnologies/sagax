@@ -138,6 +138,8 @@ interface BotPatchQueueEntry<B> {
   controller: AbortController | null;
   cancelled: boolean;
   idleWaiters: Array<(bot: B | null) => void>;
+  /** The bot as each live-stream frame said it while the request was in flight. */
+  streamed: B[];
 }
 
 export interface BotPatchQueueOptions<B> {
@@ -159,6 +161,10 @@ export interface BotPatchQueue<B> {
    * null means there was no queued write (or the lane was cancelled). */
   flush: (botId: string) => Promise<B | null>;
   overlayFor: (botId: string) => BotStatePatch;
+  /** A bot frame from the live stream, before any overlay. While a request is
+   * in flight the lane keeps it, so the request's answer never replaces a
+   * newer frame (see newerFrame). */
+  observe: (botId: string, bot: B) => void;
   cancel: (botId: string) => void;
   /** Undo a dispose. Exists for React StrictMode, whose dev-mode mount probe
    * runs the effect cleanup once against the SAME memoized queue — without
@@ -170,6 +176,23 @@ export interface BotPatchQueue<B> {
 const hasFields = (patch: BotUpdatePatch): boolean => Object.keys(patch).length > 0;
 const hasOwn = (value: object, key: PropertyKey): boolean =>
   Object.prototype.hasOwnProperty.call(value, key);
+
+/** The newest stream frame when it is newer than a request's answer, else
+ * undefined. The server announces a write on the stream before it answers
+ * (store change, then the HTTP reply), and the stream keeps its order: the
+ * first frame showing the answer's values for the written fields is at or
+ * before the write, so any frame after it is newer than the answer. Without
+ * that frame (not arrived yet, or written fields the stream does not show)
+ * the answer stands: the frames still to come fold after it. Fixes the
+ * renderer smoke failure where a team renamed during a save kept its old
+ * box checked: the late answer put the revoked team back (#7967). */
+const newerFrame = <B>(frames: B[], answer: B, written: string[]): B | undefined => {
+  if (!written.length) return undefined;
+  const field = (value: B, key: string) => JSON.stringify((value as Record<string, unknown>)[key]);
+  const sameAsAnswer = (frame: B) => written.every((key) => field(frame, key) === field(answer, key));
+  const first = frames.findIndex(sameAsAnswer);
+  return first !== -1 && first < frames.length - 1 ? { ...answer, ...frames.at(-1)! } : undefined;
+};
 
 const isAbortError = (error: unknown): boolean =>
   Boolean(error && typeof error === "object" && (error as { name?: unknown }).name === "AbortError");
@@ -222,12 +245,14 @@ export function createBotPatchQueue<B>(options: BotPatchQueueOptions<B>): BotPat
     const patch = entry.pending;
     entry.pending = {};
     entry.inFlight = patch;
+    entry.streamed = [];
     const controller = new AbortController();
     entry.controller = controller;
 
     try {
-      const bot = await options.send(entry.botId, patch, controller.signal, entry.fallback);
+      const answer = await options.send(entry.botId, patch, controller.signal, entry.fallback);
       if (disposed || entry.cancelled) return;
+      const bot = newerFrame(entry.streamed, answer, Object.keys(stateOverlay(patch))) ?? answer;
       entry.fallback = bot;
       options.onAuthoritative(bot, stateOverlay(entry.pending));
     } catch (caught) {
@@ -256,6 +281,7 @@ export function createBotPatchQueue<B>(options: BotPatchQueueOptions<B>): BotPat
     } finally {
       entry.controller = null;
       entry.inFlight = {};
+      entry.streamed = [];
       entry.running = false;
       if (!disposed && !entry.cancelled) {
         if (hasFields(entry.pending) && entry.timer === null) void drain(entry);
@@ -285,6 +311,7 @@ export function createBotPatchQueue<B>(options: BotPatchQueueOptions<B>): BotPat
         controller: null,
         cancelled: false,
         idleWaiters: [],
+        streamed: [],
       };
       entries.set(botId, entry);
       entry.pending = { ...entry.pending, ...patch };
@@ -339,6 +366,11 @@ export function createBotPatchQueue<B>(options: BotPatchQueueOptions<B>): BotPat
     overlayFor(botId) {
       const entry = entries.get(botId);
       return entry ? stateOverlay({ ...entry.inFlight, ...entry.pending }) : {};
+    },
+
+    observe(botId, bot) {
+      const entry = entries.get(botId);
+      if (entry?.running) entry.streamed.push(bot);
     },
 
     cancel(botId) {

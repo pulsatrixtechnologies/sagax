@@ -986,4 +986,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/pages\/[\w-]+\/threads\/[\w-]+\/replies\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+\/(?:source|export)$/ },
   { methods: ["DELETE"], path: /^\/api\/pages\/design-systems\/own-[a-z0-9-]+$/ },
+  // the person's scheduled sends, their own alone (server/index-leaves/scheduledSendRoutes.ts, D-20261213-034 lot 2)
+  { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
+  { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
+  { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
 ];

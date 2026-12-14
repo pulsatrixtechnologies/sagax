@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach } from "vitest";
-import { beginLocalSend, cancelLocalSend, claimInFlightSend, finishSend, resetSendCancel } from "./send-cancel";
+import { beginLocalSend, cancelLocalSend, claimInFlightSend, finishSend, resetSendCancel, sendLeftMessageBox } from "./send-cancel";
 
 describe("cancel a reply that has not left", () => {
   beforeEach(() => resetSendCancel());
@@ -19,5 +19,18 @@ describe("cancel a reply that has not left", () => {
   it("refuses a send it does not know", () => {
     expect(cancelLocalSend("gone")).toBe("already-sending");
     finishSend("s1");
+  });
+
+  // A chosen follow-up suggestion never touched the message box: its cancel
+  // must not put words back there, where a draft may be waiting.
+  it("knows which sends left the message box, through a cancel, until they finish", () => {
+    beginLocalSend("typed", true);
+    beginLocalSend("chosen");
+    expect(sendLeftMessageBox("typed")).toBe(true);
+    expect(sendLeftMessageBox("chosen")).toBe(false);
+    expect(cancelLocalSend("typed")).toBe("cancelled");
+    expect(sendLeftMessageBox("typed")).toBe(true);
+    finishSend("typed");
+    expect(sendLeftMessageBox("typed")).toBe(false);
   });
 });

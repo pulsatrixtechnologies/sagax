@@ -38,6 +38,7 @@ import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
 import type { CustomRuleCandidate, CustomRuleNotice } from "./custom-rules.ts";
 import type { OrgEngineMove } from "./offered-engines.ts";
 import type { EmailSendRequestCard } from "./email-draft-send.ts";
+import type { ScheduledSendReceipt } from "./scheduled-send.ts";
 import type { MemoryLeanEntry } from "./memory-lean.ts";
 import type { XPostRequest } from "./x-post.ts";
 import type { TurnDigest } from "./digest.ts";
@@ -1657,6 +1658,11 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** An email draft waiting for its Send approval
    * (server/mail/email-draft-send.ts). Status follows the send. */
   emailSendRequest?: EmailSendRequestCard;
+  /** Sending this draft later (D-20261213-034, lot 2): the schedule of the
+   * send this card approved, projected from the person's committed record
+   * (server/scheduled-sends/). Status follows the record: a lost UI update
+   * rebuilds it, and it never claims more than the record says. */
+  scheduledSend?: ScheduledSendReceipt;
 }
 
 export interface SecretRequestCardData {

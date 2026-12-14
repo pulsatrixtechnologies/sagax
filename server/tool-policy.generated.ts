@@ -883,6 +883,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)$","tier":"read","readOnly":true,"scope":"routines:read","defaultEnabled":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/routines\\/([\\w-]+)$","tier":"write","readOnly":false,"scope":"routines:write","defaultEnabled":true},
+  {"method":"POST","kind":"pattern","route":"^\\/api\\/scheduled-sends\\/([\\w-]+)\\/cancel$","tier":"write","readOnly":false,"scope":"scheduled-sends:write","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/security-keys\\/([A-Za-z0-9_-]{1,1400})$","tier":"admin","readOnly":false,"scope":"security-keys:admin","defaultEnabled":false,"destructive":true},
   {"method":"PATCH","kind":"pattern","route":"^\\/api\\/security-keys\\/([A-Za-z0-9_-]{1,1400})$","tier":"write","readOnly":false,"scope":"security-keys:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/security-keys\\/ceremony\\/([^/]+)(\\/page|\\/status)?$","tier":"admin","readOnly":true,"scope":"security-keys:admin","defaultEnabled":false},

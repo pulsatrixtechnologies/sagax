@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import test from "node:test";
+import { createPointing } from "./quick-bar-point.mjs";
+import { createReadChannel } from "./quick-bar-read-channel.mjs";
+
+const target = { kind: "privateBot", account: "a", viewer: "ada", botId: "wren", threadId: "home", revision: 1 };
+const snapshot = { bots: [{ id: "wren", name: "Wren" }], selected: "wren", locale: "en", app: "Example", answer: { lines: [] }, target };
+const found = { app: "Sheets", title: "Open tickets", text: "", role: "AXRow", frame: { x: 140, y: 260, width: 300, height: 40 } };
+
+function contents() {
+  const page = new EventEmitter();
+  page.mainFrame = {};
+  page.sent = [];
+  page.send = (...args) => page.sent.push(args);
+  page.isDestroyed = () => false;
+  page.setWindowOpenHandler = () => {};
+  return page;
+}
+
+function fixture(t, { platform = "darwin", answer = found } = {}) {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  const ipc = new EventEmitter();
+  const source = contents();
+  const state = { page: source, cursor: { x: 150, y: 270 }, reads: [], windows: [], secure: false };
+  class Win extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.webContents = contents();
+      this.calls = [];
+      this.bounds = { x: options.x, y: options.y, width: options.width, height: options.height };
+      state.windows.push(this);
+    }
+    static fromWebContents(page) { return state.panel?.webContents === page ? state.panel : null; }
+    getBounds() { return this.bounds; }
+    setBounds(bounds) { this.bounds = bounds; }
+    isDestroyed() { return this.calls.includes("destroy"); }
+    destroy() { this.calls.push("destroy"); this.emit("closed"); }
+    async loadURL(url) { this.url = url; }
+  }
+  for (const name of ["show", "hide", "focus", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
+    Win.prototype[name] = function (...args) { this.calls.push(args.length ? [name, ...args] : name); };
+  }
+  const worker = new EventEmitter();
+  worker.postMessage = request => {
+    state.reads.push(request);
+    queueMicrotask(() => worker.emit("message", state.answer === undefined ? JSON.stringify(answer) : state.answer));
+  };
+  worker.terminate = () => {};
+  const displays = [{ id: 1, bounds: { x: 100, y: 200, width: 800, height: 600 } }, { id: 2, bounds: { x: 900, y: 0, width: 400, height: 300 } }];
+  const start = createPointing({
+    platform, version: "27.1", BrowserWindow: Win, ipcMain: ipc, page: () => state.page,
+    url: () => "app://bar", preload: "preload.cjs", session: () => null,
+    screen: {
+      getCursorScreenPoint: () => ({ ...state.cursor }),
+      getDisplayNearestPoint: point => displays.find(d => point.x >= d.bounds.x && point.x < d.bounds.x + d.bounds.width) ?? displays[0],
+    },
+    load: () => ({ trusted: () => true, secure: () => state.secure }),
+    createChannel: () => createReadChannel(() => worker),
+  });
+  const panel = start && new Win({});
+  state.windows.length = 0;
+  state.panel = panel;
+  const emit = (channel, sender, data) => ipc.emit(channel, { sender, senderFrame: sender.mainFrame }, data);
+  const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
+  const tick = async () => { t.mock.timers.tick(50); await settle(); };
+  return { start, state, source, panel, emit, tick, settle, ipc };
+}
+
+test("there is no starter off the Mac", t => {
+  const { start, ipc } = fixture(t, { platform: "win32" });
+  assert.equal(start, undefined);
+  assert.equal(ipc.listenerCount("quick:input"), 0);
+});
+
+test("a press hides the bar, outlines what is under the pointer, and a click brings the bar back with the pick", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  // The overlay covers the pointer's screen above everything, is never shown before it is ready, and the bar hides.
+  assert.deepEqual([overlay.options.x, overlay.options.y, overlay.options.width, overlay.options.height], [100, 200, 800, 600]);
+  assert.equal(overlay.options.show, false);
+  assert.equal(overlay.options.webPreferences.preload, "preload.cjs");
+  assert.deepEqual(overlay.calls[0], ["setAlwaysOnTop", true, "screen-saver"]);
+  assert.equal(overlay.url, "app://bar");
+  assert.deepEqual(panel.calls, ["hide"]);
+  overlay.emit("ready-to-show");
+  overlay.webContents.emit("did-finish-load");
+  assert.deepEqual(overlay.webContents.sent.at(-1), ["quick:view", { bots: snapshot.bots, selected: "wren", locale: "en", app: "Example", theme: undefined, picking: { frame: undefined } }]);
+  await tick();
+  // The point read is the system's, and the outline is placed inside the overlay.
+  assert.deepEqual(state.reads, [["hover", 150, 270]]);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 } });
+  // A pointer that rests reads nothing more.
+  await tick();
+  assert.equal(state.reads.length, 1);
+  // A click is taken at the system's pointer, whatever the page says.
+  state.cursor = { x: 160, y: 280 };
+  emit("quick:input", source, { kind: "pickAt" });
+  emit("quick:input", panel.webContents, { kind: "pickAt" });
+  assert.equal(state.reads.length, 1);
+  emit("quick:input", overlay.webContents, { kind: "pickAt", x: 1, y: 1 });
+  await settle();
+  assert.deepEqual(state.reads.at(-1), ["element", 160, 280]);
+  const { revision, account, viewer, botId, threadId } = target;
+  assert.deepEqual(source.sent, [
+    ["quick:action", { kind: "picked", target: { account, viewer, botId, threadId, revision }, pick: { kind: "element", app: "Sheets", title: "Open tickets", text: "" } }],
+    ["quick:action", { kind: "pickEnd", reason: "picked" }],
+  ]);
+  assert.ok(overlay.isDestroyed());
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+  // Removing a chip comes from the bar only and goes to the page that owns it.
+  emit("quick:input", overlay.webContents, { kind: "unpick", id: "p1" });
+  emit("quick:input", panel.webContents, { kind: "unpick", id: 7 });
+  assert.equal(source.sent.length, 2);
+  emit("quick:input", panel.webContents, { kind: "unpick", id: "p1" });
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "unpick", id: "p1" }]);
+});
+
+test("Escape, a moved conversation and a closed bar each end the pick, and the pointer follows to another screen", async t => {
+  const { start, state, source, panel, emit, tick } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [first] = state.windows;
+  // A second press while picking opens nothing more.
+  start(panel.webContents);
+  assert.equal(state.windows.length, 1);
+  state.cursor = { x: 1000, y: 100 };
+  await tick();
+  assert.deepEqual(first.bounds, { x: 900, y: 0, width: 400, height: 300 });
+  emit("quick:input", first.webContents, { kind: "close" });
+  assert.deepEqual(source.sent, [["quick:action", { kind: "pickEnd", reason: "cancelled" }]]);
+  assert.ok(first.isDestroyed());
+  assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
+
+  start(panel.webContents);
+  emit("quick:snapshot", source, { ...snapshot, target: { ...target, revision: 2 } });
+  state.cursor = { x: 151, y: 271 };
+  await tick();
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "cancelled" }]);
+  assert.ok(state.windows[1].isDestroyed());
+
+  start(panel.webContents);
+  assert.equal(state.windows.length, 3);
+  panel.webContents.emit("destroyed");
+  assert.ok(state.windows[2].isDestroyed());
+});
+
+test("no private conversation, another page's word or a protected field never reads anything", async t => {
+  const { start, state, source, panel, emit, tick } = fixture(t);
+  // Nothing was said by the owning page: the press answers that picking is unavailable and the bar stays.
+  start(panel.webContents);
+  assert.equal(state.windows.length, 0);
+  assert.deepEqual(panel.calls, []);
+  assert.deepEqual(source.sent, [["quick:action", { kind: "pickEnd", reason: "unavailable" }]]);
+  // A page that is not the owning one cannot name a conversation.
+  const other = { mainFrame: {} };
+  emit("quick:snapshot", other, snapshot);
+  emit("quick:snapshot", { sender: source, mainFrame: {} }, snapshot);
+  start(panel.webContents);
+  assert.equal(state.windows.length, 0);
+  // The page moved on to another one: its last word no longer counts.
+  emit("quick:snapshot", source, snapshot);
+  state.page = contents();
+  start(panel.webContents);
+  assert.equal(state.windows.length, 0);
+  state.page = source;
+  // Protected keyboard input ends the pick with its own reason and reads nothing.
+  state.secure = true;
+  start(panel.webContents);
+  assert.equal(state.windows.length, 1);
+  await tick();
+  assert.deepEqual(state.reads, []);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "secure" }]);
+  assert.deepEqual(panel.calls.slice(-2), ["show", "focus"]);
+});
+
+test("an element with nothing to read ends the pick and says so", async t => {
+  const { start, state, source, panel, emit, settle } = fixture(t, { answer: { ...found, title: "" } });
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  emit("quick:input", state.windows[0].webContents, { kind: "pickAt" });
+  await settle();
+  assert.deepEqual(source.sent, [["quick:action", { kind: "pickEnd", reason: "unavailable" }]]);
+});

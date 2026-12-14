@@ -1083,6 +1083,7 @@ import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from 
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
 import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
+import { createPointing } from "./quick-bar-point.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
 import { installFetchGuard, installSessionBlock } from "./upstream-hosts.mjs";
@@ -4810,13 +4811,14 @@ let botRoster = [];
 function focusShell() {
   if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
+// The bar and the pick overlay are the same page, under the same preload, for the account in front.
+const quickBarPage = { BrowserWindow, screen, ipcMain, page: mainPage, session: detachedUiSessionIfNeeded,
+  url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs") };
 const quickBar = createQuickBar({
   permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
-    relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON }),
+    relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
   nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
-  platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,
-  url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs"),
+  platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });
 function botHotkeyConfig() {

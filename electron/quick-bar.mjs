@@ -98,7 +98,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       if (panel) {
         if (owner !== source) return;
         fold(false);
-        card.act("pick");
+        card.act("guide");
         panel.focus();
       } else toggle(undefined, "before");
     });

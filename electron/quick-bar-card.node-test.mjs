@@ -135,3 +135,20 @@ test("system permission explanations cover picking and bot control", () => {
   assert.match(config, /NSAccessibilityUsageDescription: .*select.*bot.*control/i);
   assert.match(config, /NSScreenCaptureUsageDescription: .*area.*bot.*see/i);
 });
+
+test("a press on the entry starts the pick with the bar's page once both grants are on, the Settings guide never does", t => {
+  const started = [];
+  const { act, view, grants } = setup(t, { canPick: true, pick: contents => started.push(contents) });
+  act("pick");
+  assert.equal(view().state, "before");
+  assert.deepEqual(started, []);
+  grants.add("accessibility");
+  grants.add("screen");
+  act("guide");
+  assert.equal(view().state, "granted");
+  assert.deepEqual(started, []);
+  act("pick");
+  assert.equal(view().state, "entry");
+  assert.equal(started.length, 1);
+  assert.equal(typeof started[0].startDrag, "function");
+});

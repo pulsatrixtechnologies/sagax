@@ -452,6 +452,8 @@ test("an interrupted migration retried after a rollback keeps the same records",
   assert.ok(finished.servers.some((entry) => entry.serverId === "srv_srv2"), "and its server record");
   const registry = reg.journalRegistry(finished);
   assert.ok(registry.accounts.some((entry) => entry.id === "acc_legacy_srv2"), "the finished registry holds it");
+  assert.equal(registry.activeAccountId, null, "an unverified entry selects nothing, before and after the second run");
+  assert.equal(finished.activeAccountId, null, "the selection step keeps the legacy active entry out of the registry until it verifies");
   // Deterministic: the same legacy content retried from scratch gives the
   // same records.
   const first = reg.runMigrationSteps({ journal: reg.freshJournal(LEGACY), steps: reg.migrationSteps({ legacy: LEGACY }) });

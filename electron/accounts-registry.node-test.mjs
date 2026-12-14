@@ -528,6 +528,15 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   assert.equal(verified.registry.accounts[0].identity.principalId, "per1");
   const wrongAccount = reg.verifyLegacyAccount(registry, { accountId: "other", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } });
   assert.equal(wrongAccount.error, "not_legacy");
+  // A record that already holds an identity, an Add in progress or a
+  // forgotten one is not a legacy entry: its own session verifies nothing.
+  const withIdentity = reg.addAccount(registry, { kind: "remote", serverId: "srv_west", alias: "Nimbus", identity: { deploymentId: "dep2", organizationId: "org1", principalId: "per2" } });
+  const mixed = { ...registry, accounts: [...registry.accounts, withIdentity.account] };
+  assert.equal(reg.verifyLegacyAccount(mixed, { accountId: withIdentity.id, identity: { deploymentId: "dep9", organizationId: "org1", principalId: "per9" } }).error, "not_legacy", "a verified record is never re-verified as a legacy one");
+  assert.equal(reg.verifyLegacyAccount(registry, { accountId: next.id, identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } }).error, "not_legacy", "a record of the new sign-in is not a legacy entry");
+  const ended = reg.forgetAccount(registry, "acc_legacy_srv1");
+  assert.equal(ended.registry.accounts[0].lifecycle, "forgotten");
+  assert.equal(reg.verifyLegacyAccount(ended.registry, { accountId: "acc_legacy_srv1", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } }).error, "not_legacy", "a forgotten legacy entry is absent");
 });
 
 test("the pending write is on disk before the step runs: a step that ends the process leaves it pending", () => {

@@ -600,9 +600,9 @@ function legacyRemoteAccount(entry, ids, evidence) {
 }
 
 /** The sign-in return of a LEGACY entry's own session verifies it: the
- * verified identity is matched to that entry alone. A sign-in elsewhere is
- * never enough, and an entry that already holds another identity is left as
- * it is. */
+ * verified identity is matched to that entry alone, and only while it still
+ * holds no identity of its own (a record that does, an Add in progress, a
+ * forgotten one answer `not_legacy`). A sign-in elsewhere is never enough. */
 function verifyLegacyAccount(registry, { accountId: id, identity }) {
   const target = findAccount(registry, id);
   if (!target || target.kind !== "remote" || target.lifecycle !== "legacy_unverified") return { ok: false, error: "not_legacy" };

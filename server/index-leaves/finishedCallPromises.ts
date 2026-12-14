@@ -59,12 +59,12 @@ export function createFinishedCallPromises(host: FinishedCallHost): FinishedCall
       for (let i = 0; i < pending.length;) {
         const call = pending[i]!;
         const person = call.principal === local ? null : call.principal;
-        // the call belongs to this bot's person, and only: the bot's owner
-        // is that person, or the local person when the call is their own
+        // the call belongs to this bot's person: its commitments name that
+        // person in the promise, and the right record is the person's own
+        // records, the same store a capture of this bot writes
         const owner = host.owner(bot).trim().toLowerCase();
-        if (owner !== (person ?? local)) { left.push(call); i += 1; continue; }
         const name = (person ? host.displayName(person) : host.profileName()) || "the Person";
-        const promises = callCommitments(call.result, host.day(call.at), name);
+        const promises = callCommitments(call.result, host.day(call.at), name, owner || undefined);
         pending.splice(i, 1);
         if (promises.length) out.push({ threadId: batch.threadId, promises });
       }

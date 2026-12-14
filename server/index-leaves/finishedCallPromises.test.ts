@@ -55,10 +55,12 @@ describe("the lot 4 upkeep deps", () => {
     expect(deps.callPromises([batch])).toEqual([]);
   });
 
-  it("a call whose person is not this bot's own waits for a conversation that takes it", () => {
+  it("a call of another person is named by their own, and filed in their records", () => {
     const deps = lotFourUpkeepDeps({ ...hostFor("someone-else"), records: () => null });
     deps.remember("someone-else", CALL);
-    expect(deps.callPromises([batch])).toEqual([]);
+    const taken = deps.callPromises([batch]);
+    expect(taken).toHaveLength(1);
+    expect(taken[0]!.promises[0]!.owed).toBe("the Person");
   });
 
   it("a call with no commitments is not remembered", () => {

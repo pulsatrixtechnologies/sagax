@@ -13,11 +13,12 @@
 // write is not acknowledged. An unreadable log refuses the session; the
 // Page's person clears only the live files and the versions keep serving.
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { applyUpdate, Doc, encodeStateAsUpdate, type Transaction } from "yjs";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { invertUpdate } from "./page-session-updates.ts";
 import { pageMayEdit, pageOwnedBy, type PageViewer } from "./published-page-access.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
 import type { PageError, PageRecord, PublishedPages } from "./published-pages.ts";
@@ -431,16 +432,20 @@ export class PageSessions {
     const text = trial.getText(PAGE_SESSION_TEXT).toString();
     trial.destroy();
     if (Buffer.byteLength(text) > PAGE_LIMITS.contentBytes) return refuse(400, "too_large", TOO_LARGE);
-    const full = this.deps.pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: 4 + update.byteLength });
-    if (full) return full;
     // the document first, like a save that is only stored once it is valid:
     // an update the merged document cannot take is refused, and its log
     // record (the last, already written) is cut again, so a replay of it
     // after a restart replays into nothing
     const cut = this.logBytes(page.id);
+    // the cap counts the log records too: 4 (the record's header) plus the
+    // update's own size. The bytes a previous record loses are counted with
+    // it, so a replacement never counts the same bytes twice
+    const full = this.deps.pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: 4 + update.byteLength });
+    if (full) return full;
     // the merged transaction is observed while it runs: an update applied
     // inside it (a bot's write, in the same turn of the queue) is undone
     // from this document, so the live document keeps the text being typed
+    const before = encodeStateAsUpdate(room.doc);
     let merged = false;
     const observe = (transaction: Transaction, doc: Doc) => {
       if (merged || transaction.origin !== pageId || !transaction.local) return;
@@ -458,6 +463,13 @@ export class PageSessions {
     room.doc.off("afterTransaction", observe);
     try { this.append(page.id, update); } catch {
       this.truncate(page.id, cut);
+      // the refusal undoes the merge as well: an update the log could not
+      // keep is not acknowledged, and the document stays what the log holds
+      const back = new Doc();
+      applyUpdate(back, before);
+      applyUpdate(back, invertUpdate(update, before));
+      room.doc.destroy();
+      room.doc = back;
       return refuse(409, "live_persist", PERSIST);
     }
     return null;
@@ -469,17 +481,21 @@ export class PageSessions {
 
   /** Cut the log back to `bytes`: an update cut from the document is cut
    * from the log with it. Best effort; a failed cut is a record the next
-   * read replays into nothing. */
+   * read replays into nothing.
+   *
+   * The write goes through the same durable atomic replace as the snapshot
+   * (writeFileAtomic): a log left behind is a record a replay would bring
+   * back into the document even after the refusal cut it out. */
   private truncate(pageId: string, bytes: number): void {
     try {
-      const fd = openSync(join(this.folder(pageId), "log"), "r+");
+      let log: Buffer;
       try {
-        if (bytes === 0) writeFileSync(fd, Buffer.alloc(0));
-        else ftruncateSync(fd, bytes);
-        fsyncSync(fd);
-      } finally {
-        closeSync(fd);
+        log = readFileSync(join(this.folder(pageId), "log"));
+      } catch {
+        log = Buffer.alloc(0);
       }
+      const cut = bytes === 0 ? Buffer.alloc(0) : log.subarray(0, Math.min(bytes, log.length));
+      this.writeLog(pageId, Buffer.from(cut));
     } catch { /* the previous log still loads */ }
   }
 

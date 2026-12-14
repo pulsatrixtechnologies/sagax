@@ -241,15 +241,17 @@ describe("page writing session", () => {
     // the person's share filled to just above the live document's bytes: an
     // update passes the log's own check but not the Page's room, so it is
     // refused and the text already stored stays
-    const versionBytes = page.versions.reduce((sum, version) => sum + version.bytes, 0);
     const live = sessions.bytes(page.id);
     expect(live).toBeGreaterThan(0);
-    // the update this test sends is 18 bytes and the live document 25, so
-    // the share is filled to one byte under the update's own size plus the
-    // 4-byte log header: the update cannot fit whatever the margin
+    // the share is filled to exactly the update's own size plus the 4-byte
+    // log header, and the room check says the update does not fit whatever
+    // the margin (pageRoom refuses on ">")
     const update = insert(joined.joined.state, 0, "Z");
+    const versionBytes = page.versions.reduce((sum, version) => sum + version.bytes, 0);
     const kept = PAGE_LIMITS.bytesPerOwner - versionBytes - live - update.byteLength - 4;
+    expect(update.byteLength).toBe(18);
     pages.countKeptBytes(() => kept);
+    expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: update.byteLength + 4 })).toMatchObject({ code: "owner_full" });
     const errors: string[] = [];
     joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
     await joined.joined.push(insert(joined.joined.state, 0, "Z"));

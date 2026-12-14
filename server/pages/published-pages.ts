@@ -270,13 +270,12 @@ export class PublishedPages {
     return structuredClone(this.load());
   }
 
-  /** The registry's index could not be read: a write through it fails with
-   * this code instead of an unreadable index becoming an empty one. The
-   * caller keeps the text it holds: the next settlement files it once the
-   * index reads again. */
-  private indexUnreadableRefusal(): PageError {
-    try { this.refuseUnreadable("index"); } catch { /* reported once */ }
-    return refuse(409, "index_unreadable", "Saved published pages could not be read. Repair published-pages.json before using them.");
+  /** The index's own copy: the cap reads it through this, so the cap
+   * counts the bytes this process just wrote (review of #7910: a version
+   * refused after a checkpoint reads back from the written index, and the
+   * refused update's cap check counts it too). */
+  private cached(): PageRecord[] {
+    return this.load();
   }
 
   private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
@@ -374,7 +373,7 @@ export class PublishedPages {
     // shared state it kept while private, so nothing it received goes out
     if (!sharedBefore && pageSharedWithOthers(page) && page.state && (page.personalData === true || this.declaresPersonalData(page))) delete page.state;
     if (touch) page.updatedAt = now;
-    try { this.save(pages); } catch { return this.indexUnreadableRefusal(); }
+    this.save(pages);
     return page;
   }
 
@@ -490,7 +489,7 @@ export class PublishedPages {
       notePersonalData: (numbers) => this.notePersonalData(page, numbers),
     });
     page.updatedAt = now;
-    try { this.save(pages); } catch { return this.indexUnreadableRefusal(); }
+    this.save(pages);
     this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
     // a settlement after this write makes the typed text the current
     // version, so the version just filed is published until then (lot 2)
@@ -1143,7 +1142,7 @@ export class PublishedPages {
 
   /** page-source-store.ts: the one cap (page-room.ts) for a page that refreshes itself. */
   room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): PageError | null {
-    const pages = this.snapshot();
+    const pages = this.cached();
     return pageRoom(pages, { page: input.pageId ? pages.find((entry) => entry.id === input.pageId) : undefined, ownerId: input.ownerId, botId: input.botId, bytes: input.bytes }, this.keptBytes);
   }
 

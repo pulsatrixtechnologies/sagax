@@ -8,13 +8,12 @@ import { useSyncExternalStore } from "react";
 
 import type { UsagePillPlacement } from "./usage-pill-preferences";
 import {
-  composerLayoutFromUi,
   getUiLayout,
   setUiLayout,
   subscribeUiLayout,
   resetUiLayoutStoreForTests,
 } from "./ui-layout/preference";
-import { COMPOSER_BAR_COMPONENT_IDS } from "./ui-layout/types";
+import { COMPOSER_BAR_COMPONENT_IDS, type ZoneLayout } from "./ui-layout/types";
 
 export const COMPOSER_BAR_ITEMS = COMPOSER_BAR_COMPONENT_IDS;
 export type ComposerBarItem = (typeof COMPOSER_BAR_ITEMS)[number];
@@ -155,25 +154,30 @@ let cachedComposerLayout: ComposerBarLayout = {
   left: DEFAULT_COMPOSER_BAR_LAYOUT.left,
 };
 
+/** The one reading of the message box's zone, saved or still a draft: the
+ * movable controls shown, in order, and how many of them sit left of the
+ * text. The chat and the Customize editor both draw from it, so the editor
+ * shows the chat (#7928). A split of 0 is a real side, every control right
+ * of the text: the chat used to read it as the default split and drew the
+ * first control left of the text, where the editor drew it on the right. */
+export function composerBarLayoutOfZone(zone: ZoneLayout): ComposerBarLayout {
+  const hidden = new Set(zone.hidden);
+  const shown = (id: string): id is ComposerBarItem => isItem(id) && !hidden.has(id);
+  const split = typeof zone.left === "number" && Number.isFinite(zone.left)
+    ? Math.max(0, Math.trunc(zone.left))
+    : DEFAULT_COMPOSER_BAR_LAYOUT.left;
+  return {
+    order: zone.order.filter(shown),
+    left: zone.order.slice(0, split).filter(shown).length,
+  };
+}
+
 function fromStore(): ComposerBarLayout {
   const ui = getUiLayout();
   if (ui === cachedFromUi) return cachedComposerLayout;
-  const { order, left } = composerLayoutFromUi(ui);
-  // Visible-only: drop ids that are hidden in uiLayout.
-  const hidden = new Set(ui.zones.composerBar.hidden);
-  const visible = order.filter((id): id is ComposerBarItem => isItem(id) && !hidden.has(id));
-  // Recount left against the visible list.
-  let visibleLeft = 0;
-  for (let i = 0; i < left; i++) {
-    const id = order[i];
-    if (id && isItem(id) && !hidden.has(id)) visibleLeft += 1;
-  }
-  const filled = visible.length ? visible : [...DEFAULT_COMPOSER_BAR_LAYOUT.order];
+  const { order, left } = composerBarLayoutOfZone(ui.zones.composerBar);
   cachedFromUi = ui;
-  cachedComposerLayout = {
-    order: Object.freeze(filled) as readonly ComposerBarItem[],
-    left: Math.max(0, Math.min(filled.length, visibleLeft || (hidden.size ? 0 : DEFAULT_COMPOSER_BAR_LAYOUT.left))),
-  };
+  cachedComposerLayout = { order: Object.freeze(order), left };
   return cachedComposerLayout;
 }
 

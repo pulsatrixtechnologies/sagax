@@ -111,20 +111,6 @@ export function setUsagePlacement(layout: UiLayoutV1, placement: UsagePlacement)
   return withZone(layout, "composerBar", { ...cloneZone(zone), usagePlacement: placement });
 }
 
-/** Visible composer items for slots (usage omitted from the bar when above/below). */
-export function composerVisibleOrder(zone: ZoneLayout): { left: string[]; right: string[] } {
-  const placement = zone.usagePlacement ?? "inBar";
-  const leftCount = zone.left ?? 0;
-  const visible = zone.order.filter((item) => item !== "usage" || placement === "inBar");
-  let count = 0;
-  for (let i = 0; i < leftCount; i++) {
-    const item = zone.order[i];
-    if (item && (item !== "usage" || placement === "inBar")) count += 1;
-  }
-  count = Math.max(0, Math.min(visible.length, count));
-  return { left: visible.slice(0, count), right: visible.slice(count) };
-}
-
 export function isComposerBarItem(id: string): id is (typeof COMPOSER_BAR_COMPONENT_IDS)[number] {
   return (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id);
 }

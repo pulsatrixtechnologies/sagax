@@ -2132,6 +2132,7 @@ import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
+import { createFinishedCallPromises, type FinishedCallHost } from "./index-leaves/finishedCallPromises.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -18054,6 +18055,23 @@ const sideJobs = createSideJobs({
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
 // suggestions and the nightly tidy-up, for bots with the switch on.
+const finishedCallPromises = lotFourUpkeepDeps(createFinishedCallPromises({
+  localPrincipal: () => localPrincipalId(),
+  bot: (id) => store.bot(id),
+  confidential: (threadId) => store.isConfidentialThread(threadId),
+  owner: (bot) => effectiveBotOwner(bot),
+  conversation: (bot, person) => conversationThreadFor(bot, person),
+  displayName: (person) => personDisplayName(principals.byId(person)),
+  profileName: () => cfg.profile?.name?.trim(),
+  day: (at) => memoryDate(new Date(at)),
+  now: () => Date.now(),
+} as FinishedCallHost, {
+  records: (botId) => {
+    const bot = store.bot(botId);
+    return bot && getLeafHost().personRecordsForBot ? getLeafHost().personRecordsForBot(bot) : null;
+  },
+})).callPromises;
+
 const memoryUpkeep = createMemoryUpkeep({
   bots: () => store.bots,
   bot: (id) => store.bot(id) ?? undefined,
@@ -18086,6 +18104,16 @@ const memoryUpkeep = createMemoryUpkeep({
     if (store.botByThread(threadId)?.id !== botId) return null;
     return captureTurnFor(threadId, turnId);
   },
+  // The person's records a capture fills (lot 4): the bot's own person's,
+  // the same store its turns read (server/person-memory/).
+  records: (botId) => {
+    const bot = store.bot(botId);
+    return bot && (getLeafHost() as Record<string, any>).personRecordsForBot ? (getLeafHost() as Record<string, any>).personRecordsForBot(bot) : null;
+  },
+  // A finished phone call's commitments become promises in the records.
+  // The call has no conversation of its own, so the next capture of the
+  // bot's own person's conversation reads them, once.
+  callPromises: finishedCallPromises,
   quietMs: () => captureQuietMs(cfg),
   tidyHour: () => tidyHour(cfg),
   log: (line) => console.log(line)
@@ -25620,7 +25648,12 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   owner: (id) => botMailOwner(id),
   triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
   ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  callResult: (input) => outbound.callResult(input),
+  callResult: (input) => {
+    const outcome = outbound.callResult(input);
+    // a finished call's commitments wait for the next capture (lot 4)
+    if (outcome === "applied" || outcome === "already") finishedCallPromises.remember(input.sub, input.result);
+    return outcome;
+  },
   callProgress: (input) => outbound.callProgress({
     sub: input.sub,
     ref: input.progress.ref,

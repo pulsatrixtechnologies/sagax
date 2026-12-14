@@ -21,6 +21,13 @@
 // Pure apart from the injected window and view factory, so node:test covers
 // every rule with fakes.
 
+/** Whether `url` is an account's front door (its origin, maybe with a
+ * slash): what a switch shows as the page already is. Any other address (a
+ * sign-in, a Settings page, a pairing link) is loaded in that page. */
+export function isAccountHome(url, origin) {
+  return url === origin || url === `${origin}/`;
+}
+
 /**
  * @param {{
  *   window: () => any,                    the main BrowserWindow (or null)

@@ -30,7 +30,7 @@ function mount() {
   return { input, voice, draw, button, click, connect, node };
 }
 let cleanup: () => void;
-afterEach(() => { cleanup?.(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup?.(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 it("taps to dictate, holds to stop, and keeps the words in the draft without sending", () => {
   const { input, voice, draw, button, node } = mount();
@@ -167,4 +167,48 @@ it("moves by the call bar's body, never by a chip or a slider, and the folded pi
   pointer(pill.firstElementChild!, "pointerdown", 600, 20);
   pointer(pill.firstElementChild!, "pointermove", 700, 90);
   expect(moves()).toHaveLength(2);
+});
+
+it("reports the height of the root on screen when a call starts and ends, after the bar was moved", () => {
+  // The fixture's observer keeps what it watches, so the test can ask which node is watched and change its height.
+  const watching = new Set<{ targets: Element[]; report: () => void }>();
+  vi.stubGlobal("ResizeObserver", class {
+    private entry = { targets: [] as Element[], report: () => this.report([], this as never) };
+    constructor(private report: ResizeObserverCallback) {}
+    observe(target: Element) { this.entry.targets.push(target); watching.add(this.entry); }
+    unobserve() {}
+    disconnect() { watching.delete(this.entry); }
+  });
+  const { node, input, voice, connect, draw, click } = mount();
+  const pointer = (type: string, x: number, y: number) => flushSync(() => {
+    node.firstElementChild!.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 1, screenX: x, screenY: y }));
+  });
+  // One entry per watched node, true when it is the root on screen.
+  const watched = () => [...watching].flatMap(entry => entry.targets).map(target => target === node.firstElementChild);
+  const grow = (height: number) => {
+    Object.defineProperty(node.firstElementChild!, "offsetHeight", { configurable: true, value: height });
+    for (const entry of watching) if (entry.targets.includes(node.firstElementChild!)) entry.report();
+  };
+  pointer("pointerdown", 400, 300);
+  pointer("pointermove", 450, 350);
+  pointer("pointerup", 450, 350);
+  expect(input.mock.calls.map(([action]) => action.kind)).toEqual(["grab", "move"]);
+  const bar = node.firstElementChild!;
+  expect(watched()).toEqual([true]);
+  // The call draws its own root: settings opened before any fold must still reach the shell, which holds the moved place.
+  connect().phase = "listening";
+  draw();
+  expect(node.firstElementChild).not.toBe(bar);
+  click("[data-voice-gear]");
+  expect(node.querySelector('[role="slider"]')).toBeTruthy();
+  expect(watched()).toEqual([true]);
+  grow(520);
+  expect(input).toHaveBeenLastCalledWith({ kind: "size", height: 520, card: false });
+  const call = node.firstElementChild!;
+  delete voice.call;
+  draw();
+  expect(node.firstElementChild).not.toBe(call);
+  expect(watched()).toEqual([true]);
+  grow(112);
+  expect(input).toHaveBeenLastCalledWith({ kind: "size", height: 112, card: false });
 });

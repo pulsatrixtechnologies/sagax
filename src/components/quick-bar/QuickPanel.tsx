@@ -86,13 +86,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     applyFloatingTheme(theme);
     if (activeLocale() !== locale) void loadLocale(locale).then(() => refresh(n => n + 1));
   }, [locale, theme]);
+  const inCall = Boolean(voice?.call);
+  // A call draws its own root, and so does its folded pill: watch the one on screen.
   useLayoutEffect(() => {
     const element = root.current!;
     const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, card, voice?.folded]);
-  const inCall = Boolean(voice?.call);
+  }, [input, card, inCall, voice?.folded]);
   useLayoutEffect(() => {
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
     else if (inCall && !voice?.folded) root.current?.focus();

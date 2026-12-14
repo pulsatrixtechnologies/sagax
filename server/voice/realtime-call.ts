@@ -96,6 +96,11 @@ export interface RealtimeBridgeDeps {
   work(request: string, signal: AbortSignal): Promise<RealtimeWorkResult>;
   /** The person's decision on a card (allow once or deny). */
   respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean>;
+  /** A check of the line's own before a request reaches the bot (a phone
+   * line asks its own before each one). `run` false keeps the request from
+   * the bot; `say` is said in either case, word for word. Absent: every
+   * request runs, as in the app. */
+  check?(request: string, signal: AbortSignal): Promise<{ run: boolean; say?: string }>;
   /** The call's id (Message.callId on the lines it sends the bot). */
   callId?: string;
   voice?: string;
@@ -433,6 +438,15 @@ export class RealtimeCallBridge {
     this.deps.sendText({ type: "working", busy: true });
     try {
       const heardCard = this.card;
+      // A card's answer is the person's word on a request that already
+      // passed the line's check; a new request passes it first.
+      // Without a check nothing is waited on: the turn starts at once.
+      if (!heardCard && this.deps.check) {
+        const checked = await this.deps.check(text, this.waits.signal);
+        if (this.closed) return;
+        if (checked.say && utterance === this.utterance) this.say(checked.say);
+        if (!checked.run) return;
+      }
       const result = heardCard ? await this.answerPermission(text) : await this.startTurn(text);
       if (this.closed) return;
       // The person moved on before this result: a card they never heard cannot be allowed later.

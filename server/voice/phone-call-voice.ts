@@ -23,27 +23,41 @@
 //     the line goes on as it does today;
 //   - a voice that cannot be reached is a refusal before any audio
 //     (`voice_unreachable`), or the end of the socket later in the call: the
-//     line then answers as it does today, never with silence, and the person
-//     is told once, where a voice that gave way is already told (the
-//     thread's Events lens), until that voice serves again;
+//     line then answers as it does today, never with silence, and it is
+//     noted once where a voice that gave way is already noted (the thread's
+//     Events lens), until that voice serves again;
+//   - the socket is answered in time (`ANSWER_MS`), a `ready` or a refusal:
+//     a voice slow to show is refused and noted, never left to the line's
+//     own wait;
+//   - the line keeps its own checks: when its `start` says `checks`, every
+//     request of the person is shown to the line before it reaches the bot
+//     (`request`), no audio of the line is heard while the line has not
+//     answered, and a request the line keeps never reaches the bot. What
+//     the line checks is its own business (a code on its keypad, a call it
+//     passes to another bot); its words are said as they come;
 //   - no key leaves: this server holds the address and the key, and only
 //     audio and the call's words cross the socket.
 //
 // The socket, after the upgrade:
-//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en"}   first, once
+//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true}   first, once
 //        binary frames                                            mu-law 8 kHz
+//        {"type":"request","id","run":true|false,"say":"..."}     the line's answer to a request
+//        {"type":"say","text":"..."}                              words of the line, said as they come
 //        {"type":"interrupt"} {"type":"hangup"} {"type":"ping"}
-//   out  {"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw"}
+//   out  {"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true}
 //        or {"type":"refused","code"} then the close
 //        binary frames                                            mu-law 8 kHz
+//        {"type":"request","id","text":"..."}                     a request, before it reaches the bot
 //        the call bridge's own frames: clear, transcript, ended, ...
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
-import { effectiveVoiceChoice, isCatalogVoiceProvider, type VoiceSttChoice } from "../../shared/voice-providers.ts";
+import { effectiveVoiceChoice, isCatalogVoiceProvider, voiceProviderLabel, type VoiceSttChoice } from "../../shared/voice-providers.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { personLanguageCode } from "../people/person-words.ts";
+import { catalogVoiceIn } from "../tts/catalog-voice-words.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
 import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
@@ -53,8 +67,7 @@ import { RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBridgeDeps, type
 import { CALL_VOICE_PATH, candidateProvider, retriesOnDefaultVoice, type VoiceKeyCandidate } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker, VoiceTarget } from "./voice-mode-types.ts";
 import { resolveVoiceKeys } from "./voice-mode.ts";
-import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type PhoneVoiceChain, type VoiceCandidate } from "./voice-provider-routing.ts";
-import { providerFallbackNotice } from "./voice-timing.ts";
+import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 
 export { CALL_VOICE_PATH };
 /** How long a ticket opens the socket: the time to hand it over, no more. */
@@ -62,6 +75,13 @@ export const CALL_VOICE_TICKET_MS = 120_000;
 /** The first frame and the first audio of the greeting must come this soon. */
 const START_MS = 3_000;
 const FIRST_AUDIO_MS = 5_000;
+/** The line is answered within this of its `start`, a `ready` or a refusal:
+ * under the wait of the service that owns the line, so a voice slow to show
+ * is refused and noted here, never guessed there from a silence. */
+export const ANSWER_MS = 7_000;
+/** The longest the line is waited on for one request: the time to type a
+ * code on a keypad, and no call held past it. */
+const CHECK_MS = 120_000;
 /** The call stays the thread's live call while it lasts (the app's own beat). */
 const HEARTBEAT_MS = 4 * 60_000;
 
@@ -80,6 +100,8 @@ export interface PhoneCallVoiceDeps {
   /** Tests: the waits, shortened. */
   startMs?: number;
   firstAudioMs?: number;
+  answerMs?: number;
+  checkMs?: number;
 }
 
 export interface CallVoiceOffer {
@@ -100,7 +122,8 @@ function greeting(botName: string, language: string | undefined): string {
 /** Who hears and speaks one call, from its bot's own settings. */
 type CallVoice =
   | { refused: "not_selected" }
-  | { refused: "voice_unreachable"; provider: string; label: string }
+  /** `label` left out: nothing to note (the line's own vendor did not answer) */
+  | { refused: "voice_unreachable"; provider: string; label?: string; words?: string }
   /** a provider this server reaches itself */
   | { engine: LocalVoiceEngine; provider: string; label: string; language?: string }
   /** the realtime vendor, on that person's credentials in the line's order */
@@ -115,11 +138,13 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
 
   const sign = (payload: string) => createHmac("sha256", secret).update(payload).digest("base64url");
 
-  /** A ticket for that person's line, when a call of theirs can be taken
-   * here: the realtime vendor serves them (`realtime`), or one of their
-   * other providers is one this server reaches itself; nothing otherwise. */
-  function offer(principalId: string, chains: readonly PhoneVoiceChain[] | undefined, realtime = false): CallVoiceOffer | undefined {
-    if (!deps.voice.realtime || !(realtime || chains?.some((chain) => isCatalogVoiceProvider(chain.provider)))) return undefined;
+  /** A ticket for that person's line, whenever they can act here. What a
+   * call of theirs speaks with is decided at the socket, from its bot's
+   * settings at that moment: the offer never guesses it from what answered
+   * a moment earlier (a computer asleep, a server slow to list), so a voice
+   * that does not answer is refused there and noted, not skipped here. */
+  function offer(principalId: string): CallVoiceOffer | undefined {
+    if (!deps.voice.realtime || deps.speakerOf(principalId).disabled) return undefined;
     const payload = Buffer.from(JSON.stringify({ p: principalId, e: now() + CALL_VOICE_TICKET_MS })).toString("base64url");
     return { path: CALL_VOICE_PATH, ticket: `${payload}.${sign(payload)}`, expires_in: Math.floor(CALL_VOICE_TICKET_MS / 1000) };
   }
@@ -137,6 +162,13 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     } catch {
       return null;
     }
+  }
+
+  /** The voice the bot's settings name did not show in time: refused, and
+   * noted when it is a provider this server reaches itself. */
+  function slowVoice(speaker: VoiceSpeaker, target: VoiceTarget): CallVoice {
+    const provider = effectiveVoiceChoice(cleanVoiceModeSettings(parsed(deps.voice.preference?.(speaker))), target.botId).tts;
+    return { refused: "voice_unreachable", provider, ...(isCatalogVoiceProvider(provider) ? { label: voiceProviderLabel(provider) } : {}) };
   }
 
   /** The bot's own speech and hearing, from the app's voice routing. */
@@ -174,8 +206,9 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
       hearing = own.sttKeys.filter((candidate) => candidateProvider(candidate) === provider);
     }
     hearing = hearing.filter((candidate) => voiceAdapter(deps.voice, candidate)?.transcribe);
-    const label = speech[0]?.providerLabel ?? (provider === "computer" ? "This computer" : provider);
-    if (!speech.length || !hearing.length) return { refused: "voice_unreachable", provider, label };
+    const label = speech[0]?.providerLabel ?? voiceProviderLabel(provider);
+    // nothing of that provider answers for this person now: the app's own sentence for it
+    if (!speech.length || !hearing.length) return { refused: "voice_unreachable", provider, label, words: catalogVoiceIn("unreachable", personLanguageCode(spoken)) };
     const voice = choice.voices[provider] || undefined;
     const usage = (candidate: VoiceCandidate, role: "tts" | "stt", input: number) => deps.voice.recordUsage({
       target, speaker, via: candidate.via, input, provider,
@@ -204,11 +237,13 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     return { engine, provider, label, ...(spoken ? { language: spoken } : {}) };
   }
 
-  /** Told once for one state: the voice of this bot gave way for this person. */
-  function tellOnce(key: string, threadId: string, label: string): void {
+  /** Noted once for one state, in the thread's Events lens: this bot's
+   * voice did not serve a phone call of this person. Only what this server
+   * saw: the line answers with its own voice, which this server does not see. */
+  function tellOnce(key: string, threadId: string, label: string, words?: string): void {
     if (told.has(key)) return;
     told.add(key);
-    deps.voice.notice?.(threadId, providerFallbackNotice("voice", [{ provider: label, failure: "down" }], "the line's realtime voice"));
+    deps.voice.notice?.(threadId, `Voice: a phone call was left to the phone line's own voice after ${label} (not reachable)${words ? `. ${words}` : ""}`);
   }
 
   /** GET CALL_VOICE_PATH: true when the ticket held and the socket was
@@ -231,20 +266,51 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   async function call(principalId: string, socket: import("node:stream").Duplex, head: Buffer): Promise<void> {
     let bridge: RealtimeCallBridge | null = null;
     let gone = false;
-    let started: ((frame: { bot?: unknown; language?: unknown } | null) => void) | null = null;
-    const first = new Promise<{ bot?: unknown; language?: unknown } | null>((resolve) => { started = resolve; });
+    let started: ((frame: StartFrame | null) => void) | null = null;
+    const first = new Promise<StartFrame | null>((resolve) => { started = resolve; });
     const up = createResampler(PHONE_SAMPLE_RATE, REALTIME_SAMPLE_RATE);
+    /** The requests shown to the line and not answered yet. While there is
+     * one, nothing of the line's audio is heard. */
+    const asked = new Map<string, (answer: LineAnswer) => void>();
     const line = webSocketSession(socket, {
-      onBinary: (data) => bridge?.audio(bytesOfPcm16(up(muLawToPcm16(new Uint8Array(data))))),
+      onBinary: (data) => { if (!asked.size) bridge?.audio(bytesOfPcm16(up(muLawToPcm16(new Uint8Array(data))))); },
       onText: (text) => {
         if (started) {
           const settle = started;
           started = null;
           settle(startFrame(text));
-        } else bridge?.pageMessage(text);
+          return;
+        }
+        const frame = lineFrame(text);
+        if (frame?.type === "request") asked.get(frame.id)?.(frame);
+        else if (frame?.type === "say") bridge?.say(frame.text);
+        else bridge?.pageMessage(text);
       },
-      onClose: () => { gone = true; started?.(null); bridge?.end("page"); },
+      onClose: () => { gone = true; started?.(null); for (const settle of asked.values()) settle({ run: false }); bridge?.end("page"); },
     });
+    /** One request at a time, in the order heard: the line has one keypad. */
+    let turn: Promise<unknown> = Promise.resolve();
+    const check = (request: string, signal: AbortSignal): Promise<LineAnswer> => {
+      const answer = turn.then(() => new Promise<LineAnswer>((resolve) => {
+        if (gone || signal.aborted) { resolve({ run: false }); return; }
+        const id = randomUUID();
+        const settle = (given: LineAnswer) => {
+          if (!asked.delete(id)) return;
+          clearTimeout(timer);
+          signal.removeEventListener("abort", ended);
+          resolve(given);
+        };
+        const ended = () => settle({ run: false });
+        // a line that never answers keeps the request: it is not run unchecked
+        const timer = setTimeout(ended, deps.checkMs ?? CHECK_MS);
+        timer.unref();
+        signal.addEventListener("abort", ended, { once: true });
+        asked.set(id, settle);
+        line.sendText(JSON.stringify({ type: "request", id, text: request }));
+      }));
+      turn = answer;
+      return answer;
+    };
     if (head.length) socket.unshift(head);
     const refuse = (code: string) => {
       log(`[call-voice] refused (${code})`);
@@ -255,6 +321,8 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     const start = await first;
     clearTimeout(timer);
     if (gone) return;
+    const deadline = Date.now() + (deps.answerMs ?? ANSWER_MS);
+    const checks = start?.checks === true;
     const botId = typeof start?.bot === "string" ? start.bot : "";
     if (!botId) { refuse("invalid_start"); return; }
     const speaker = deps.speakerOf(principalId);
@@ -264,11 +332,16 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     try {
       const target = deps.voice.target(person.auth, botId, undefined);
       if ("status" in target) { refuse("no_such_bot"); return; }
-      const asked = start?.language === "fr" || start?.language === "en" ? start.language : undefined;
-      const made = await engineFor(speaker, target, asked);
+      const language = start?.language === "fr" || start?.language === "en" ? start.language : undefined;
+      /** Each wait ends with the time the line is answered in, at the latest. */
+      const within = <T>(wait: Promise<T>, most = deps.firstAudioMs ?? FIRST_AUDIO_MS): Promise<T | null> => Promise.race([
+        wait,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, Math.min(most, deadline - Date.now()))).unref()),
+      ]);
+      const made = await within(engineFor(speaker, target, language), Infinity) ?? slowVoice(speaker, target);
       if (gone) return;
       if ("refused" in made) {
-        if (made.refused === "voice_unreachable") tellOnce(`${principalId}:${target.botId}:${made.provider}`, target.threadId, made.label);
+        if (made.refused === "voice_unreachable" && made.label) tellOnce(`${principalId}:${target.botId}:${made.provider}`, target.threadId, made.label, made.words);
         refuse(made.refused);
         return;
       }
@@ -312,16 +385,13 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
             person.release();
           },
           ...(made.language ? { language: made.language } : {}),
+          ...(checks ? { check } : {}),
           log,
           now,
           ...extra,
         });
         return { bridge: tried, take: () => { on = true; return held.splice(0); } };
       };
-      const within = <T>(wait: Promise<T>): Promise<T | null> => Promise.race([
-        wait,
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), deps.firstAudioMs ?? FIRST_AUDIO_MS).unref()),
-      ]);
       let taken: ReturnType<typeof attempt> | null = null;
       let greeted: { reader: ReadableStreamDefaultReader<Uint8Array>; head: { done: boolean; value?: Uint8Array }; resample: (input: Int16Array) => Int16Array } | null = null;
       if ("engine" in made) {
@@ -368,6 +438,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
             if (gone) { tried.bridge.end("page"); return; }
             if (opened) { taken = tried; break credentials; }
             tried.bridge.end("upstream");
+            if (Date.now() >= deadline) break credentials;
             if (!(name && retriesOnDefaultVoice(grokVoiceFailure(tried.bridge.lastError ?? ""), name))) break;
           }
         }
@@ -384,7 +455,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
       beat = setInterval(() => deps.voice.callSession?.start(target, callId, spoken, person.auth, true), HEARTBEAT_MS);
       beat.unref();
       log(`[call-voice] a phone call speaks with ${made.provider === "computer" ? "the person's computer" : made.provider === "xai" ? "the realtime voice, its bot's own turn writing" : "a declared server"}`);
-      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw" }));
+      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw", ...(checks ? { checks: true } : {}) }));
       for (const frame of early) line.sendText(JSON.stringify(frame));
       if (!greeted) {
         // the realtime voice says the greeting itself, as it says every reply
@@ -414,14 +485,33 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   return { offer, open, personOf };
 }
 
+interface StartFrame { bot?: unknown; language?: unknown; checks?: unknown }
+/** The line's answer to one request: whether the bot gets it, and the line's own words. */
+interface LineAnswer { run: boolean; say?: string }
+const SAY_MAX = 600;
+
 /** The first frame of the socket, when it is a start. */
-function startFrame(text: string): { bot?: unknown; language?: unknown } | null {
+function startFrame(text: string): StartFrame | null {
   try {
-    const frame = JSON.parse(text) as { type?: unknown; bot?: unknown; language?: unknown } | null;
+    const frame = JSON.parse(text) as ({ type?: unknown } & StartFrame) | null;
     return frame?.type === "start" ? frame : null;
   } catch {
     return null;
   }
+}
+
+/** A frame of the line's own, after the start: its answer to a request, or
+ * words it wants said. Anything else is the call bridge's. */
+function lineFrame(text: string): ({ type: "request"; id: string } & LineAnswer) | { type: "say"; text: string } | null {
+  type Raw = { type?: unknown; id?: unknown; run?: unknown; say?: unknown; text?: unknown } | null;
+  let frame: Raw;
+  try { frame = JSON.parse(text) as Raw; } catch { return null; }
+  if (frame?.type === "request" && typeof frame.id === "string") {
+    const say = typeof frame.say === "string" ? frame.say.trim().slice(0, SAY_MAX) : "";
+    return { type: "request", id: frame.id, run: frame.run === true, ...(say ? { say } : {}) };
+  }
+  if (frame?.type === "say" && typeof frame.text === "string" && frame.text.trim()) return { type: "say", text: frame.text.trim().slice(0, SAY_MAX) };
+  return null;
 }
 
 function parsed(preference: unknown): unknown {

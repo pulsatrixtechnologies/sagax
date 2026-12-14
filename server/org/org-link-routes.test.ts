@@ -703,7 +703,13 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     await new Promise((resolve) => setTimeout(resolve, 5));
   });
 
-  it("offers the audio bridge beside the same answer, only when a call of that person can be taken here", async () => {
+  // Changed with the bridge's offer (review of the audio bridge): the offer no longer depends on what
+  // answered at that moment. It read the chains, so a chain that came late, a declared server slow to
+  // list or a computer asleep hid the bridge and the call was answered by the line's own voice with no
+  // word. The socket decides from the bot's settings, refuses what it does not speak for and notes a
+  // voice that does not answer; the cases below that expected no bridge for "nothing to take" now
+  // expect one, and the person who is turned off still gets none.
+  it("offers the audio bridge beside the same answer, to every person who can act here", async () => {
     // the real ticket maker (server/voice/phone-call-voice.ts), with no socket behind it
     const voice = createPhoneCallVoice({ voice: { realtime: {} } as unknown as VoiceModeDeps, speakerOf: (principalId) => ({ principalId }), personAuth: () => null });
     const callVoice = { offer: voice.offer, open: async () => false };
@@ -722,11 +728,16 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     const realtime = (await (await start(world({ callVoice }))).call({ sub: "sub-ada", voice_keys: true })).body!;
     expect(voice.personOf(realtime.bridge.ticket)).toBe("pr_ada");
     expect({ ...realtime, bridge: undefined }).toEqual({ ...today, bridge: undefined });
-    // no xAI credential and a vendor's chain alone: nothing this server can take, no bridge
+    // no xAI credential and a vendor's chain alone: still offered, the socket refuses what it does not speak for
     const bare = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] });
     const vendor = (await (await start(bare)).call({ sub: "sub-ada", voice_keys: true })).body!;
     expect(vendor).toMatchObject({ voice_keys: [], cause: "no_credentials" });
-    expect(vendor).not.toHaveProperty("bridge");
+    expect(voice.personOf(vendor.bridge.ticket)).toBe("pr_ada");
+    // the chains came late, or their computer did not show in them: the bridge is offered all the same
+    const late = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChainsWaitMs: 20, voiceChains: () => new Promise(() => {}) });
+    expect(voice.personOf((await (await start(late)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
+    const asleep = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [] });
+    expect(voice.personOf((await (await start(asleep)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
     // their computer alone: the bridge, with no xAI credential at all
     const alone = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] }] });
     expect(voice.personOf((await (await start(alone)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");

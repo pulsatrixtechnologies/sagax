@@ -269,11 +269,11 @@ export interface OrgLinkRoutesOptions {
   voiceChainsWaitMs?: number;
   /** The audio bridge of a call of the person with their bot
    * (server/voice/phone-call-voice.ts): `offer` adds a ticket to the voice
-   * keys when the xAI list serves them (`realtime`) or one of the chains is
-   * a provider this server reaches itself, and `open` takes the socket that
+   * keys of every person who can act here (the socket decides what a call
+   * speaks with, from its bot's settings), and `open` takes the socket that
    * presents it. Absent: no bridge is offered. */
   callVoice?: {
-    offer(principalId: string, chains: readonly PhoneVoiceChain[] | undefined, realtime?: boolean): { path: string; ticket: string; expires_in: number } | undefined;
+    offer(principalId: string): { path: string; ticket: string; expires_in: number } | undefined;
     open(req: IncomingMessage, res: ServerResponse, ticket: string): Promise<boolean>;
   };
   /** #5200: the organization's own Grok account for one live use, or why
@@ -343,7 +343,10 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
         clearTimeout(timer);
       }
     }
-    const bridge = options.callVoice?.offer(principalId, providers, keys.length > 0);
+    // The bridge is offered to every person who can act here: what a call
+    // speaks with is decided at its socket, never from what answered above
+    // (a chain that came late or a computer asleep must not hide it).
+    const bridge = !resolved.ok && resolved.cause === "payer_disabled" ? undefined : options.callVoice?.offer(principalId);
     const named = keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`;
     const extra = providers?.filter((chain) => chain.provider !== "xai").map((chain) => `${chain.provider}: ${chain.voice_keys.map((entry) => entry.source).join(",")}`) ?? [];
     log(`org link: voice keys for a phone line (${[named, ...extra].join("; ")})`);

@@ -358,3 +358,58 @@ it("says a text no turn asked for, word for word, and it stops like any reply wh
   bridge.say("Too late.");
   expect(upstream.of("conversation.item.create")).toHaveLength(1);
 });
+
+it("a line's own check comes before a request reaches the bot, and a card's answer is not asked twice", async () => {
+  const order: string[] = [];
+  const answers: Array<(answer: { run: boolean; say?: string }) => void> = [];
+  const check = vi.fn((request: string) => new Promise<{ run: boolean; say?: string }>((resolve) => { order.push(`check ${request}`); answers.push(resolve); }));
+  const respond = vi.fn(async () => true);
+  let next!: (result: RealtimeWorkResult) => void;
+  const work = vi.fn(async (request: string): Promise<RealtimeWorkResult> => {
+    order.push(`work ${request}`);
+    return request === "Reply to Ada"
+      ? { kind: "card", card: { requestId: "q1", prompt: "I want to send an email. Allow once, or deny?" }, next: () => new Promise((resolve) => { next = resolve; }) }
+      : { kind: "answer", text: "Done." };
+  });
+  const { upstream } = setup({ check, work, respond });
+  const said = () => upstream.of("conversation.item.create").map((event) => event.item.content[0].text as string);
+  // the bot's turn does not start while the line has not answered
+  heard(upstream, "u1", "Close the ticket");
+  await flush();
+  expect(order).toEqual(["check Close the ticket"]);
+  expect(work).not.toHaveBeenCalled();
+  // the line lets it go, with its own words first: they are said, then the bot's answer
+  answers.shift()!({ run: true, say: "Thanks, that is confirmed." });
+  await flush();
+  expect(order).toEqual(["check Close the ticket", "work Close the ticket"]);
+  expect(said()).toEqual(["Thanks, that is confirmed."]);
+  upstream.emit({ type: "response.created", response: { id: "r1" } });
+  upstream.emit({ type: "response.done", response: { id: "r1", status: "completed" } });
+  expect(said()).toEqual(["Thanks, that is confirmed.", "Done."]);
+  upstream.emit({ type: "response.created", response: { id: "r2" } });
+  upstream.emit({ type: "response.done", response: { id: "r2", status: "completed" } });
+  // the line keeps a request: the bot never gets it, and the line's words are said instead
+  heard(upstream, "u2", "Delete everything");
+  await flush();
+  answers.shift()!({ run: false, say: "That was not confirmed." });
+  await flush();
+  expect(work).toHaveBeenCalledTimes(1);
+  expect(said().at(-1)).toBe("That was not confirmed.");
+  upstream.emit({ type: "response.created", response: { id: "r3" } });
+  upstream.emit({ type: "response.done", response: { id: "r3", status: "completed" } });
+  // a card: its request passed the check, and the person's yes is not a new request
+  heard(upstream, "u3", "Reply to Ada");
+  await flush();
+  answers.shift()!({ run: true });
+  await flush();
+  upstream.emit({ type: "response.created", response: { id: "ask" } });
+  upstream.emit({ type: "response.output_audio.delta", response_id: "ask", delta: pcm() });
+  upstream.emit({ type: "input_audio_buffer.speech_started" });
+  heard(upstream, "u4", "Allow once.");
+  await flush();
+  expect(respond).toHaveBeenCalledWith("q1", "allow");
+  expect(check).toHaveBeenCalledTimes(3);
+  next({ kind: "answer", text: "Sent." });
+  await flush();
+  expect(said().at(-1)).toBe("Sent.");
+});

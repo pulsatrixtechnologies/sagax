@@ -345,6 +345,10 @@ export function createPageSourceStore(options: {
       const current = one(id);
       if (!current) return null;
       const next = note(artifactAfterRun(current, run, now()), false);
+      // while people write, their text is settled into a version BEFORE the
+      // run's data lands: the typed text is not lost and the data waits for
+      // it (review of #7910, findings 3 and 7)
+      settleWritingNow(id);
       // new data: the person's open page and its readers read it again (never the
       // run itself: a run that kept no data tells nobody)
       if (next.data && next.data.at !== current.data?.at) {

@@ -716,6 +716,35 @@ describe("a writing session and a solo save", () => {
     expect(pages.content(page.id, 4)).toBe("W<!doct!yXpe html><html><body><h1>Rapport</h1></body></html>");
   });
 
+  it("a refresh run while a session is open settles the typed text before its data lands", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-refresh-run-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => now);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+    const widget = { title: "Tickets", html: "<div id=n></div>" };
+    const source = { kind: "tool" as const, tool: "cw_psa_query", args: { resource: "tickets" } };
+    const made = store.create("bot1", "t1", { ...widget, source, interval_seconds: 300 }, "pr_alice");
+    if (!made.ok) throw new Error("create");
+    const page = made.artifact;
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "W"));
+    const typed = "W" + widget.html;
+    // the refresher's result: its data lands while the person types
+    const next = store.recordRun(page.id, { ok: true, value: { count: 7 } });
+    expect(next?.data).toMatchObject({ value: { count: 7 } });
+    for (let i = 0; i < 200; i += 1) {
+      if (pages.content(page.id, 2) === typed) break;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    // the typed text is filed as a version, the room stays open
+    expect(pages.content(page.id, 2)).toBe(typed);
+    expect(sessions.openCount(page.id)).toBe(1);
+    await joined.joined.leave();
+  });
+
   it("a self-refreshing Page a person writes in files their text first, then the refresh's version", async () => {
     const dir = mkdtempSync(join(tmpdir(), "sagax-pages-refresh-"));
     dirs.push(dir);

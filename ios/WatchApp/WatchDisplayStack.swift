@@ -60,7 +60,7 @@ struct WatchDisplayStack: View {
 
             Spacer(minLength: 0)
 
-            NavigationLink(value: WatchDestination.hub) {
+            NavigationLink(value: WatchDestination.pages) {
                 Image(systemName: "square.grid.2x2")
                     .frame(width: 32, height: 32)
                     .contentShape(Rectangle())

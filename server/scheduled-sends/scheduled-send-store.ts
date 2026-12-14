@@ -424,6 +424,8 @@ export class ScheduledSendStore {
       if (failed) throw failure;
       return value;
     }
+    // the writer holds this act while it runs: a second act queued meanwhile
+    // waits (its setTimeout below) and reads what this one committed
     this.writer.act = () => undefined;
     try {
       return act();
@@ -431,8 +433,6 @@ export class ScheduledSendStore {
       this.writer.act = null;
     }
   }
-
-
 
   private appendJournal(entry: ScheduledSendJournalEntry): void {
     const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));

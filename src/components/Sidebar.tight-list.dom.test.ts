@@ -23,8 +23,10 @@ const { AppSidebar } = await import("./AppSidebar");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { setLocale } = await import("@/lib/i18n");
 const { setSidebarDensity } = await import("@/lib/sidebar-preferences");
-const { tightBubblePlace, tightRowState, tightTrailHasWords } = await import("./Sidebar.tsx-parts/SidebarTightRow");
+const { tightBubblePlace, tightRowState, tightTrailHasWords, tightUnreadDotPlace } = await import("./Sidebar.tsx-parts/SidebarTightRow");
+const { chooseThreadsView } = await import("@/lib/thread-preferences");
 type SidebarDensity = import("@/lib/sidebar-preferences").SidebarDensity;
+type Group = import("@/state/store").Group;
 setLocale("en");
 
 const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({
@@ -34,6 +36,11 @@ const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({
   tasks: [{ threadId: `t-${id}`, title: "General", createdAt: 1 }],
   ...extra,
 } as Bot);
+
+const room = (id: string, name: string, extra: Partial<Group> = {}): Group => ({
+  id, threadId: `t-${id}`, name, memberIds: [], defaultResponder: { kind: "everyone" },
+  bulletin: "", unread: false, createdAt: 1, messages: [], section: "Ops", ...extra,
+} as Group);
 
 let state: AppState;
 let root: Root;
@@ -56,6 +63,8 @@ const wrapper = (id: string) => row(id).parentElement!;
 const trail = (id: string) => row(id).querySelector<HTMLElement>("[data-sidebar-row-trail]");
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-sidebar-bot-row][role="button"]')].map((node) => node.dataset.sidebarBotRow);
 const bubble = () => document.querySelector<HTMLElement>("[data-sidebar-row-bubble]");
+const roomRow = (id: string) => host.querySelector<HTMLElement>(`[data-sidebar-group-row="${id}"]`)!;
+const unreadDot = (id: string) => wrapper(id).querySelector<HTMLElement>("[data-sidebar-unread-dot]");
 
 beforeEach(() => {
   vi.stubGlobal("fetch", () => new Promise(() => {}));
@@ -82,7 +91,8 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  await act(async () => { setSidebarDensity("comfortable"); });
+  // back to the defaults: threads in the chat header, hidden
+  await act(async () => { setSidebarDensity("comfortable"); chooseThreadsView("header"); chooseThreadsView("hidden"); });
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -145,6 +155,30 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(row("tide").className).toContain("focus-visible:ring-1");
   });
 
+  it("keeps the unread dot where the row's menu always shows (a touch screen, a narrow window's drawer), just before the menu", async () => {
+    await draw("tight");
+    // a tight row has no second line left to say "unread": the dot stays
+    expect(unreadDot("rune")!.className).not.toContain("max-drawer:opacity-0");
+    expect(unreadDot("rune")!.className).not.toContain("touch:opacity-0");
+    expect(unreadDot("rune")!.className).toContain("max-drawer:right-");
+    expect(unreadDot("rune")!.className).toContain("touch:right-");
+    // the name keeps clear of it there, and the pointer still trades it for the menu
+    expect(row("rune").querySelector<HTMLElement>("[data-sidebar-row-name]")!.className).not.toContain("max-drawer:mr-0");
+    expect(unreadDot("rune")!.className).toContain("group-hover:opacity-0");
+  });
+
+  it("lists a room's threads on the same short rows as a bot's", async () => {
+    await act(async () => { chooseThreadsView("sidebar"); });
+    const tasks = [{ threadId: "t-crew", title: "General", createdAt: 1 }, { threadId: "t-crew-2", title: "Launch", createdAt: 2 }] as Group["tasks"];
+    state = { ...state, selectedId: "crew", groups: [room("crew", "Crew", { tasks })] };
+    await draw("tight");
+    const toggle = roomRow("crew").parentElement!.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+    if (toggle.getAttribute("aria-expanded") !== "true") await act(async () => { toggle.click(); });
+    const threads = [...host.querySelectorAll<HTMLElement>('[data-sidebar-thread-row^="t-crew"]')];
+    expect(threads.map((thread) => thread.dataset.sidebarThreadRow).sort()).toEqual(["t-crew", "t-crew-2"]);
+    for (const thread of threads) expect(thread.className).toContain("min-h-7 py-1");
+  });
+
   it("keeps \"Waiting on a teammate\" a way to that teammate, on hover too", async () => {
     await draw("tight");
     expect(trail("sol")!.dataset.sidebarRowTrail).toBe("teammate");
@@ -158,6 +192,8 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(host.querySelector("[data-sidebar-tile-labels]")).toBeNull();
     const pinned = host.querySelector<HTMLElement>("[data-sidebar-pinned-rows]")!;
     expect(pinned.querySelector("[data-sidebar-section-header]")!.textContent).toContain("Pinned");
+    // 8px to the first team, the space between two teams (their 2px gap and 6px inset)
+    expect(pinned.className).toContain("pb-2");
     expect(rowIds().slice(0, 2)).toEqual(["nimbus", "pixel"]);
     expect(rowIds()).toEqual(["nimbus", "pixel", "ada", "orion", "quill", "rune", "sol", "tide"]);
     // the Primary Bot keeps its star, and a pinned line needs no pin glyph
@@ -200,6 +236,19 @@ describe("the tight list: one line per bot (#7338)", () => {
       await act(async () => { vi.advanceTimersByTime(1000); });
     }
   });
+
+  it("moves a room's last message to the bubble too", async () => {
+    state = { ...state, groups: [room("crew", "Crew", { messages: [{ id: "g1", role: "bot", kind: "text", text: "Ship it on Friday.", at: 2 }] as Group["messages"] })] };
+    await draw("tight");
+    expect(roomRow("crew").className).toContain("h-7");
+    // one line: the room's name, nothing drawn under it
+    expect(roomRow("crew").querySelector<HTMLElement>("[data-sidebar-row-name]")!.children.length).toBe(1);
+    vi.useFakeTimers();
+    // after the bots' bubbles above: this one may open at once (the list is being read) or after the rest
+    await act(async () => { roomRow("crew").parentElement!.dispatchEvent(new Event("pointerenter")); });
+    await act(async () => { vi.advanceTimersByTime(400); });
+    expect(bubble()!.querySelector("[role=tooltip]")!.textContent).toBe("CrewShip it on Friday.");
+  });
 });
 
 describe("the tight list's rules", () => {
@@ -218,6 +267,11 @@ describe("the tight list's rules", () => {
     expect(tightTrailHasWords(null)).toBe(false);
     expect(tightTrailHasWords("working")).toBe(false);
     for (const state of ["waiting", "teammate", "queued", "deleting"] as const) expect(tightTrailHasWords(state)).toBe(true);
+  });
+
+  it("seats the unread dot before the row's actions where they always show: the menu, or New thread and the menu", () => {
+    expect(tightUnreadDotPlace(false)).toBe("max-drawer:right-9 touch:right-9");
+    expect(tightUnreadDotPlace(true)).toBe("max-drawer:right-[64px] touch:right-[64px]");
   });
 
   it("places the bubble under the row, inside the window, and above a row at the window's bottom", () => {
@@ -255,6 +309,9 @@ describe("nothing changes in the three other densities (D-20261214-015)", () => 
     expect(row("quill").querySelector("[data-bot-role-tag]")!.textContent).toBe("·Minutes");
     expect(row("quill").textContent).toContain("Waiting for you: send the minutes?");
     expect(row("orion").querySelector("[data-sidebar-working] .sidebar-working-dots")).not.toBeNull();
+    // the unread dot gives way where the row's menu always shows, as before
+    expect(unreadDot("rune")!.className).toContain("max-drawer:opacity-0 touch:opacity-0");
+    expect(row("rune").querySelector<HTMLElement>("[data-sidebar-row-name]")!.className).toContain("max-drawer:mr-0 touch:mr-0");
   });
 
   it("compact keeps its rows, its tiles and a busy bot's line under the name", async () => {

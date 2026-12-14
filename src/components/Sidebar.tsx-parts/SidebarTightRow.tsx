@@ -46,6 +46,13 @@ export function tightActionRoom(newThread: boolean): string {
     : "group-hover:pr-9 group-focus-within:pr-9 max-drawer:pr-9 touch:pr-9";
 }
 
+/** The unread dot where the row's actions always show (a touch screen, the
+ * drawer of a narrow window): it stays, just before them. The other
+ * densities hide it there; a tight row has no second line left to say it. */
+export function tightUnreadDotPlace(newThread: boolean): string {
+  return newThread ? "max-drawer:right-[64px] touch:right-[64px]" : "max-drawer:right-9 touch:right-9";
+}
+
 /** What a tight row reports at the end of its line, most pressing first. */
 export type TightRowState = "deleting" | "working" | "waiting" | "teammate" | "queued" | null;
 
@@ -79,7 +86,7 @@ export function TightRowTrail({ state, teammate, beforeDot }: {
       className={cn(
         "ml-auto flex h-4 min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap text-[12px] leading-4 text-sidebar-ink-secondary",
         state === "teammate" ? "max-w-[60%] shrink" : "group-hover:hidden group-focus-within:hidden",
-        beforeDot && "mr-4 max-drawer:mr-0 touch:mr-0",
+        beforeDot && "mr-4",
       )}
     >
       {state === "deleting" && <><Loader2 size={12} className="shrink-0 animate-spin" />{t("sidebar.bot.deletingRow")}</>}
@@ -186,7 +193,8 @@ export function TightRowBubble({ name, role, line, unread = false }: { name: str
 }
 
 /** The pinned bots as the list's first lines (the tight list has no tiles):
- * a "Pinned" heading that folds like a team's, then one row per bot. */
+ * a "Pinned" heading that folds like a team's, then one row per bot. 8px to
+ * what follows, the space between two teams (their 2px gap and 6px inset). */
 export function SidebarPinnedRows({ bots, fold, renderBot }: {
   bots: Bot[];
   /** the sidebar's own fold state, the one its teams use */
@@ -198,7 +206,7 @@ export function SidebarPinnedRows({ bots, fold, renderBot }: {
   const collapsed = fold.sectionCollapsed(PINNED_SECTION_ID);
   const onToggle = fold.layoutInteractive ? () => fold.toggleSection(PINNED_SECTION_ID) : undefined;
   return (
-    <div data-sidebar-pinned-rows="" className="flex flex-col gap-0.5 pb-1.5">
+    <div data-sidebar-pinned-rows="" className="flex flex-col gap-0.5 pb-2">
       <SidebarSectionHeader tight name={name} count={bots.length} collapsed={collapsed} reorderable={false} dragging={false} onToggle={onToggle} />
       {!collapsed && (
         <div data-sidebar-nest role="group" aria-label={name} className="flex flex-col gap-0.5">

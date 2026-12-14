@@ -187,7 +187,7 @@ import { useSidebarSectionDnD } from "./Sidebar.tsx-parts/useSidebarSectionDnD";
 import { useSidebarBotActions } from "./Sidebar.tsx-parts/useSidebarBotActions";
 import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
-import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
+import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
 import { ThreadListMenu } from "./Sidebar.tsx-parts/ThreadListMenu";
@@ -421,6 +421,7 @@ export function GroupListItem({
       {/* the rail's only sign that the room is at work, like a bot's dot */}
       {density === "icons" && groupStatus && <StatusDot tone="success" testId="room-working-dot" className="absolute right-1.5 top-1.5" sizeClassName="size-3" />}
     </button>
+    {density === "tight" && !expanded && <TightRowBubble name={rowName} role="" line={groupPreview(group, state.bots, state.config, state.instances)} unread={Boolean(group.unread)} />}
     {!group.dm && density !== "icons" && hasThreadList && <button type="button" aria-label={t(expanded ? "task.collapseNamed" : "task.expandNamed", { name: rowName })} aria-expanded={expanded}
       onClick={() => setThreadsOpen((open) => !open)} className="absolute left-0.5 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded text-sidebar-ink-secondary outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60">
       <ChevronRight aria-hidden="true" size={12} className={cn("transition-transform", expanded && "rotate-90")} />
@@ -496,7 +497,7 @@ export function GroupThreadList({ group, selected, density = "comfortable", quer
   const locale = activeLocale();
   return <div className="mb-2 space-y-0.5" role="group" aria-label={t("task.namedList", { name: group.name })}>
     {visible.map((task) => <VirtualRow key={task.threadId} rowKey={`thread:${density}:${task.threadId}`} initiallyShown eager={task.threadId === group.threadId} estimate={SIDEBAR_THREAD_ROW_ESTIMATE}>
-      <SidebarThreadRow task={task} ownerId={group.id} current={selected && task.threadId === group.threadId} compact={density === "compact"}
+      <SidebarThreadRow task={task} ownerId={group.id} current={selected && task.threadId === group.threadId} compact={density === "compact" || density === "tight"}
         now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
     </VirtualRow>)}
     {!query && !showAll && listCount > visible.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: listCount })}</button>}
@@ -1776,7 +1777,7 @@ export function BotListItem({
         {teammateWait && <StatusDot tone="accent" testId="teammate-wait-dot" role="status" label={teammateWaitLine(bot)} className={activityDotPosition} sizeClassName={dotSize} />}
         {!teammateWait && !waiting && !working && queued && <StatusDot tone="queued" testId="queued-dot" role="status" label={t("task.queued")} className={activityDotPosition} sizeClassName={dotSize} />}
       </span>
-      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && "mr-4 group-hover:mr-0 group-focus-within:mr-0 max-drawer:mr-0 touch:mr-0")}>
+      <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">
             {bot.pinned && !tight && <Pin size={12} className="shrink-0 text-sidebar-ink-secondary" />}
@@ -1901,7 +1902,7 @@ export function BotListItem({
       </div>
       {tight && !renaming && !deleting && <TightRowBubble name={bot.name} role={title} line={tightLine} unread={unread} />}
       {trailingDot && (
-        <span data-sidebar-unread-dot aria-hidden="true" className="absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0" />
+        <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity group-hover:opacity-0 group-focus-within:opacity-0", tight ? tightUnreadDotPlace(showThreads) : "max-drawer:opacity-0 touch:opacity-0")} />
       )}
       {selection?.active && !renaming && (
         <span data-sidebar-select-mark aria-hidden="true" className={cn("pointer-events-none absolute top-1/2 flex size-[18px] -translate-y-1/2 items-center justify-center rounded-full border", iconOnly ? "right-1 top-3" : "right-3", selection.selected ? "border-accent bg-accent text-accent-ink" : "border-sidebar-ink-secondary/60")}>

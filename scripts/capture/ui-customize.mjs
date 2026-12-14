@@ -59,6 +59,10 @@ try {
       shots.push({ lang, scheme, skin, zone: "sidebar", customize: true, hidden: "search", name: "sidebar-hidden" });
       shots.push({ lang, scheme, skin, zone: "sidebar", customize: false, hidden: "", name: "sidebar-saved" });
       shots.push({ lang, scheme, skin, zone: "composerBar", customize: false, hidden: "", name: "composer-saved" });
+      // A saved message bar with every control right of the text: the chat
+      // and the editor draw the same line (#7928).
+      shots.push({ lang, scheme, skin, zone: "composerBar", customize: false, hidden: "", saved: { order: "model,usage,voice,plus", left: "0" }, name: "composer-all-right-chat" });
+      shots.push({ lang, scheme, skin, zone: "composerBar", customize: true, hidden: "", saved: { order: "model,usage,voice,plus", left: "0" }, name: "composer-all-right-editor" });
       shots.push({ lang, scheme, skin, zone: "conversationHeader", customize: true, hidden: "", name: "header-customize" });
       shots.push({ lang, scheme, skin, zone: "conversationHeader", customize: true, hidden: "title", name: "header-hidden" });
       shots.push({ lang, scheme, skin, zone: "conversationHeader", customize: false, hidden: "", name: "header-saved" });
@@ -77,6 +81,7 @@ try {
       zone: shot.zone,
       ...(shot.customize ? { customize: "1", jiggleFrame: "1", chrome: "1" } : { chrome: "0" }),
       ...(shot.hidden ? { hidden: shot.hidden } : {}),
+      ...shot.saved,
     });
     await page.goto(`${gallery}?${query}`, { waitUntil: "networkidle", timeout: 180_000 });
     await page.waitForSelector("[data-gallery-ui-customize]");

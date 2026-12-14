@@ -6,6 +6,8 @@ import { botShowsUnread } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer, type Session } from "./session";
+import { pickChips } from "./picks";
+import { pickTarget } from "./pickTarget";
 import { useQuickVoice } from "./useQuickVoice";
 import type { QuickAction, QuickMenu } from "./protocol";
 
@@ -15,6 +17,8 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
   const dispatch = useStoreDispatch();
   const [session, setSession] = useState<Session | null>(null);
   const live = useRef(session);
+  // Changes each time the bar turns to another conversation, even to one it had before.
+  const turn = useRef({ key: "", revision: 0 });
   function publish(next: Session | null) {
     live.current = next;
     setSession(next);
@@ -58,12 +62,17 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
       publish({ ...session, threadId: bot.threadId });
       return;
     }
+    const key = [session.viewer, session.botId, session.threadId].join("\n");
+    if (turn.current.key !== key) turn.current = { key, revision: turn.current.revision + 1 };
     bridge?.snapshot({
       bots: mine.map(({ id, name, color, title, mascotLook }) => ({ id, name, color, title, mascotLook })),
       voice, selected: bot.id, locale, app: brand().name, theme,
       answer: quickAnswer(bot, session, stream),
+      // The bar writes to the bot's own conversation, never to a room.
+      target: pickTarget(session, bots, viewer, location.origin, turn.current.revision, null, showThreads),
+      picks: pickChips(session.picks), pickNote: session.note,
     });
-  }, [bridge, bots, viewer, session, locale, stream, theme, voice]);
+  }, [bridge, bots, viewer, session, locale, stream, theme, voice, showThreads]);
   return null;
 }
 

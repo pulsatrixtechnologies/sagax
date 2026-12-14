@@ -575,6 +575,41 @@ test("the pending write is on disk before the step runs: a step that ends the pr
   assert.deepEqual(reg.pendingSteps(reg.parseJournal(persisted)), []);
 });
 
+test("a legacy server's alias is the name shown today, and a step's error is a code", () => {
+  const entry = { id: "srv9", kind: "remote", name: "host.example", origin: "https://host.example", orgName: "Acme Inc" };
+  const account = reg.legacyRemoteAccount(entry, { serverId: "srv_srv9" }, null);
+  assert.equal(account.alias, "Acme Inc", "the organization name the server announced, the name shown today");
+  const labelled = reg.legacyRemoteAccount({ ...entry, label: "Bureau" }, { serverId: "srv_srv9" }, null);
+  assert.equal(labelled.alias, "Bureau", "the person's label comes first");
+  const bare = reg.legacyRemoteAccount({ ...entry, orgName: undefined }, { serverId: "srv_srv9" }, null);
+  assert.equal(bare.alias, "host.example", "then the host");
+  const long = "x".repeat(80);
+  const trimmed = reg.legacyRemoteAccount({ ...entry, label: `  ${long}  ` }, { serverId: "srv_srv9" }, null);
+  assert.equal(trimmed.alias.length, 60, "the alias goes through the same length rule as every name");
+  assert.equal(trimmed.alias, long.slice(0, 60).trim());
+  // The name helper is the saved-environments module's, not a second copy.
+  const env = require("./environments.cjs");
+  assert.equal(reg.MAX_ALIAS, env.MAX_NAME);
+  // A step's error is stored as a code, never the message a path may ride in.
+  const journal = reg.recordStep(reg.freshJournal(LEGACY), "account:x", false, new Error("cannot write /data/some/where/file"));
+  assert.equal(journal.steps.at(-1).error, "threw", "the message never reaches the journal");
+  const coded = reg.recordStep(reg.freshJournal(LEGACY), "account:y", false, "disk_full");
+  assert.equal(coded.steps.at(-1).error, "disk_full");
+  const interrupted = reg.recordStep(reg.freshJournal(LEGACY), "account:z", false);
+  assert.equal(interrupted.steps.at(-1).error, "interrupted");
+  // A failed run reports its code too, and the journal keeps codes.
+  const failed = reg.runMigrationSteps({
+    journal: reg.freshJournal(LEGACY),
+    steps: [reg.migrationStep("account:bad", () => { throw new Error("cannot write /data/some/where/file"); })],
+  });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.journal.steps.at(-1).error, "threw");
+  assert.ok(!JSON.stringify(failed.journal).includes("/data/some/where"), "no folder path in the journal");
+  // One export per function: runMigrationSteps once, not under two names.
+  assert.equal(reg.migrate, undefined, "the second name for the same function is gone");
+  assert.equal(typeof reg.runMigrationSteps, "function");
+});
+
 test("cancellation discards only the provisional record", () => {
   const provisioned = reg.addProvisional(reg.parseRegistry(""), { serverId: "s", alias: "Ada" });
   const kept = reg.addAccount(reg.parseRegistry(""), { kind: "remote", serverId: "s", alias: "Nimbus", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } });

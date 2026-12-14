@@ -4,14 +4,14 @@
 //
 // A Server record holds a stable deployment identity and verified endpoints;
 // several accounts can reference it. An Account record holds an opaque random
-// ID, a server or profile reference, a display alias, a protected session
-// reference (kept in the existing protected store, never here), a lifecycle
-// state and a generation; its verified identity is the combination of
-// deployment, organization and principal IDs, never an origin, an alias, a
-// bot ID or a provider login. A Local profile record holds a stable profile
-// ID bound to a canonical folder reference; folder aliases are resolved
-// through `resolvePath` before matching. The active account ID is stored
-// separately, per window.
+// ID, a server or profile reference, a display alias, a lifecycle state and a
+// generation; its verified identity is the combination of deployment,
+// organization and principal IDs, never an origin, an alias, a bot ID or a
+// provider login. A local account record holds a stable profile ID; the
+// folder it is bound to lives in the profile record beside it. The protected
+// session reference stays in the existing protected store, never here. The
+// selected account ID is ONE field of the registry, shared by every window;
+// one per window or tab is planned, not built.
 //
 // Everything a person sees stays behind the existing registry
 // (environments.cjs): this module changes no screen and nothing a person
@@ -20,7 +20,6 @@ const crypto = require("node:crypto");
 
 const JOURNAL_SCHEMA = 1;
 const JOURNAL_VERSION = 1;
-const MAX_ALIAS = 60;
 const LEGACY_PROFILE_ID = "prof_default";
 
 /** Lifecycle states of an account record. `unverified` is provisional
@@ -45,10 +44,9 @@ function randomId(prefix) {
 
 const accountId = () => randomId("acc");
 
-function cleanAlias(value, fallback) {
-  const alias = typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, MAX_ALIAS) : "";
-  return alias || fallback || "";
-}
+// One name-cleaning rule for the whole app: the saved-environments module
+// owns it (cleanName, MAX_NAME), the registry never keeps a second copy.
+const { cleanName: cleanAlias, MAX_NAME: MAX_ALIAS } = require("./environments.cjs");
 
 function isId(value) {
   return typeof value === "string" && value.length > 0 && value.length <= 64;
@@ -352,12 +350,23 @@ function journalPathFor(registryFile) {
   return `${registryFile}.migration.json`;
 }
 
+/** A step's outcome. Its error is a CODE, never a message: a message may
+ * carry a folder path, and the journal is read by the retry and by a person
+ * looking at the file. A code is safe to store and to compare. */
+const STEP_ERROR_CODES = new Set(["interrupted", "threw", "disk_full", "read_only", "damaged", "newer_version", "unknown_schema", "journal"]);
+
+function stepErrorCode(error) {
+  if (error === undefined || error === null) return "interrupted";
+  const code = typeof error === "string" ? error : error?.code;
+  return typeof code === "string" && STEP_ERROR_CODES.has(code) ? code : "threw";
+}
+
 function cleanStep(entry) {
   if (!entry || typeof entry !== "object" || typeof entry.name !== "string" || !entry.name) return null;
   return {
     name: entry.name,
     ok: entry.ok === true,
-    ...(entry.error !== undefined ? { error: String(entry.error) } : {}),
+    ...(entry.error !== undefined ? { error: stepErrorCode(entry.error) } : {}),
     at: Number.isFinite(entry.at) ? entry.at : 0,
   };
 }
@@ -397,7 +406,6 @@ function parseJournal(raw) {
     ...(Array.isArray(value?.accounts) ? { accounts: value.accounts } : {}),
     ...(typeof value?.activeAccountId === "string" || value?.activeAccountId === null ? { activeAccountId: value.activeAccountId } : {}),
     ...(value?.registry && typeof value.registry === "object" ? { registry: value.registry } : {}),
-    ...(Array.isArray(value?.rollbackSteps) ? { rollbackSteps: value.rollbackSteps.filter(isId) } : {}),
     ...(Array.isArray(value?.laterWrites) ? { laterWrites: value.laterWrites.map(cleanLaterWrite).filter(Boolean) } : {}),
   };
 }
@@ -425,7 +433,7 @@ function serializeJournal(journal) {
  * the next retry runs exactly the pending steps. */
 function recordStep(journal, name, ok, error) {
   const step = { name: String(name), ok: ok === true, at: Date.now() };
-  if (!ok) step.error = error === undefined || error === null ? "interrupted" : String(error);
+  if (!ok) step.error = stepErrorCode(error);
   const others = journal.steps.filter((entry) => entry.name !== name);
   return { ...journal, steps: [...others, step] };
 }
@@ -474,7 +482,7 @@ function runMigrationSteps({ journal, steps, persist }) {
     try {
       step.run(current);
     } catch (error) {
-      current = recordStep(current, step.name, false, error?.message ?? error);
+      current = recordStep(current, step.name, false, error);
       if (persist) persist(current);
       return { ok: false, error: error?.message ?? String(error), journal: current, snapshot: current.registryBefore };
     }
@@ -557,6 +565,13 @@ function legacyLocalAccount(entry, ids, alias, owner) {
   };
 }
 
+/** The name a legacy server shows today: the person's label, then the
+ * organization name the server announced, then the host. The same rule the
+ * saved-environments menu draws (withServerName, workspaceMenuTemplate). */
+function legacyServerAlias(entry) {
+  return entry.label || entry.orgName || entry.name;
+}
+
 /** The account a legacy remote entry becomes. An origin, an alias or a bot
  * ID proves nothing: without evidence linking the entry to a verified
  * membership (deployment, organization, principal) the record stays
@@ -568,7 +583,7 @@ function legacyRemoteAccount(entry, ids, evidence) {
   return {
     id: `acc_legacy_${entry.id}`,
     kind: "remote",
-    alias: entry.label || entry.name,
+    alias: cleanAlias(legacyServerAlias(entry), ""),
     serverId: ids.serverId,
     ...(identity ? { identity } : {}),
     state: identity ? "signed_in" : "signed_out",
@@ -651,8 +666,9 @@ function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } =
     const account = legacyRemoteAccount(entry, ids, remoteEvidence ? (legacyId) => remoteEvidence(legacyId) : null);
     accounts.push(account);
     byLegacyId.set(entry.id, account);
-    // A provisional record with no evidence keeps no account record: its
-    // data stays intact under the legacy identity, unassigned.
+    // A remote entry with no evidence keeps a legacy record: its data stays
+    // intact under the legacy identity, unassigned, never the next
+    // sign-in's.
     if (!account.identity) byLegacyId.set(entry.id, null);
   }
   // Two saved endpoints whose evidence is the same verified membership are
@@ -756,7 +772,6 @@ module.exports = {
   journalRegistry,
   legacyRemoteAccount,
   legacyServerRecord,
-  migrate: runMigrationSteps,
   migrationStep,
   migrationSteps,
   parseJournal,

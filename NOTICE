@@ -1,21 +1,28 @@
 Sagax
 Copyright 2026 Pulsatrix Technologies inc.
-Licensed under the Apache License, Version 2.0 (see LICENSE), except the
-directories that carry their own LICENSE file, as LICENSING.md lists them.
+Licensed under the PolyForm Noncommercial License 1.0.0 (see LICENSE) with
+the Pulsatrix Additional Permission 1.0 (see ADDITIONAL-PERMISSION.md),
+except the code that comes from the original project named below and the
+third-party components, which keep their own licenses, as LICENSING.md
+lists them.
 See TRADEMARKS.md for the Sagax and Pulsatrix marks and fair descriptive use.
 
 This product includes software originally published as OpenMausBot:
 
 OpenMausBot
 Copyright 2026 Milind Soni and OpenMausBot contributors
-Licensed under the Apache License, Version 2.0 (see LICENSE).
+Licensed under the Apache License, Version 2.0 (see LICENSES/Apache-2.0.txt).
 
 OpenMausBot was relicensed from the MIT License to the Apache License,
 Version 2.0, with the consent of all contributors whose copyright was
 incorporated before the transition.
 
-Pulsatrix Technologies inc. modified and extended the work under the Apache
-License, Version 2.0, with directory exceptions listed in LICENSING.md.
+Pulsatrix Technologies inc. modified and extended the work. The code that
+comes from OpenMausBot stays under the Apache License, Version 2.0; the
+files that carry it are listed in LICENSES/Apache-2.0-SCOPE.md. The
+modifications and additions written by Pulsatrix Technologies inc. are under
+the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
+Permission 1.0 (Apache License 2.0, section 4).
 
 Prompt-cache keep-warm (server/cache-keepwarm.ts and
 server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,
@@ -127,7 +134,7 @@ The nudge sound (public/nudge.mp3, the same file as ios/App/nudge.mp3,
 ios/App/nudge.caf converted from it for notifications, and the copies of
 these files in built packages) is the owner's own copy of the classic
 instant-messenger "wizz" alert, supplied by the project owner for use in
-Sagax. It is not covered by the Apache License 2.0 grant.
+Sagax. It is not covered by the license grants of this repository.
 
 The Shapes bodies (shared/mascot-geometry.json, their copies in
 ios/Sources/CompanionCore/ShapeGeometryData.swift and ShapeStillArt.swift, and

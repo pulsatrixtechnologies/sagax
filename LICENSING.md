@@ -1,18 +1,20 @@
 # Licensing
 
-Sagax is owned by Pulsatrix Technologies inc. It has two parts with two
-licenses:
+Sagax is owned by Pulsatrix Technologies inc. It is source available.
+Everything written by Pulsatrix Technologies inc. is under the
+[PolyForm Noncommercial License 1.0.0](LICENSE) with the
+[Pulsatrix Additional Permission 1.0](ADDITIONAL-PERMISSION.md). Sagax is
+free for personal use, small organizations, nonprofits and public bodies,
+one person on their own, a test lab and a proof of concept. Other
+commercial use comes with a Perspicax plan. The license also has an app
+store distribution condition.
 
-- **The core** is open source under the [Apache License 2.0](LICENSE). It is
-  most of this repository: the desktop app, the server, the bots, the
-  engines, routines, memory, voice, the web app and the Android app.
-- **The business features and the Apple apps** are source available under
-  the [PolyForm Noncommercial License 1.0.0](business/LICENSE) with the
-  [Pulsatrix Additional Permission 1.0](business/ADDITIONAL-PERMISSION.md).
-  They are free for personal use, small organizations, nonprofits and public
-  bodies, one person on their own, a test lab and a proof of concept. Other
-  commercial use comes with a Perspicax plan. The license also has an app
-  store distribution condition.
+Two kinds of code keep another license:
+
+- **Code from the original project.** Sagax builds on an earlier open source
+  project under the Apache License 2.0. The code that comes from it stays
+  under that license.
+- **Third-party components** keep their own licenses.
 
 This page explains, in plain words, which part is under which license. The
 license files are the legal text; when this page and a license file
@@ -21,39 +23,26 @@ disagree, the license file wins. Attribution notices are in
 
 ## Which part is under which license
 
-The closest enclosing `LICENSE` file governs each directory. The root
-[LICENSE](LICENSE) covers the core and other paths without a more specific
-license. The original-project code and third-party components keep the
-licenses shown below. The additional permission applies only to material
-under the PolyForm license in `business/` and `ios/`. The Apache-licensed
-`ios/Widgets/` and `ios/ShareExtension/` directories each have their own
-`LICENSE` file and fall outside that permission.
-
 | Part | Where | License |
 |---|---|---|
-| The core | everything not listed below | Apache License 2.0 ([LICENSE](LICENSE)) |
-| Business features (tools for managed service providers and organizations) | [`business/`](business/) | PolyForm Noncommercial 1.0.0 ([business/LICENSE](business/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([business/ADDITIONAL-PERMISSION.md](business/ADDITIONAL-PERMISSION.md)) |
-| Apple apps: iPhone and iPad, Apple Watch, CarPlay and Siri, the notification extension | [`ios/`](ios/), with the Apache exceptions below | PolyForm Noncommercial 1.0.0 ([ios/LICENSE](ios/LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ios/ADDITIONAL-PERMISSION.md](ios/ADDITIONAL-PERMISSION.md)) |
-| iOS widgets and the share extension | [`ios/Widgets/`](ios/Widgets/), [`ios/ShareExtension/`](ios/ShareExtension/) | Apache License 2.0 ([Widgets license](ios/Widgets/LICENSE), [Share Extension license](ios/ShareExtension/LICENSE)) |
-| Parts of `ios/` files that come from the original project | the files listed in [ios/LICENSE-SCOPE.md](ios/LICENSE-SCOPE.md) | Apache License 2.0 for those parts |
-| Android app | [`android/`](android/) | Apache License 2.0 |
-| Third-party code | [`third_party/`](third_party/) and [NOTICE](NOTICE) | each component's own license |
+| Pulsatrix code: everything written by Pulsatrix Technologies inc. | everything not listed below | PolyForm Noncommercial 1.0.0 ([LICENSE](LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)) |
+| Code from the original project | the lines from it in the files listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md) | Apache License 2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)) |
+| Third-party components | [`third_party/`](third_party/) and [NOTICE](NOTICE) | each component's own license |
 
-## The core: Apache License 2.0
+The root [LICENSE](LICENSE) and
+[ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md) cover the whole
+repository. The `business/` and `ios/` directories carry their own copies
+of the same two texts.
 
-- **Any use is allowed, commercial use included.** You may use the core for
-  yourself or in and for a business, host it as a service, change it, and
-  share, bundle or sell it, under the terms of the Apache License 2.0.
-- **Keep the notices.** A copy you distribute, changed or not, carries the
-  license ([LICENSE](LICENSE)) and the attribution notices
-  ([NOTICE](NOTICE)), and the files you changed say so (section 4 of the
-  license).
-- **A core-only build uses Apache License 2.0 for all Sagax code.** This build
-  excludes `business/` and the parts of `ios/` under PolyForm Noncommercial.
-  The core never imports `business/`: a guard test checks it before
-  every merge, and a CI job deletes the folder and builds the core.
+In a file that carries lines from the original project, those lines keep
+the Apache License 2.0 and its notices, and the lines written by Pulsatrix
+Technologies inc. are under the Pulsatrix license. Apache License 2.0,
+section 4, lets Pulsatrix license its own modifications and the work as a
+whole under other terms while the original code keeps its license.
 
-## Business features and the Apple apps: free cases
+A copy already published under another license keeps that license.
+
+## Free cases
 
 The PolyForm Noncommercial License and the additional permission make these
 uses free:
@@ -70,14 +59,14 @@ uses free:
   production and serves no client.
 - **A proof of concept with your real data**, for 90 days.
 
-A small managed service provider under the threshold may use the business
-features as an internal tool to serve its clients, as long as no client gets
-a copy of the software, an account in it or access to its features.
+A small managed service provider under the threshold may use Sagax as an
+internal tool to serve its clients, as long as no client gets a copy of the
+software, an account in it or access to its features.
 
-## Business features and the Apple apps: what needs an agreement
+## What needs an agreement
 
-- **App store or public software marketplace distribution** of these parts
-  or a derivative of them requires prior written permission from
+- **App store or public software marketplace distribution** of Sagax or a
+  derivative of it requires prior written permission from
   Pulsatrix Technologies inc. This condition does not limit the
   Apache-licensed parts listed above.
 - **Other commercial use** needs a commercial license. A Perspicax plan
@@ -88,38 +77,33 @@ a copy of the software, an account in it or access to its features.
   partner agreement with Pulsatrix Technologies inc.
 
 There is no license key: nothing in the apps checks or blocks a use. The
-license applies by its text. These parts are "source available", not "open
+license applies by its text. Sagax is "source available", not "open
 source".
 
-## Since when
+## Code from the original project: Apache License 2.0
 
-- Every release up to and including Sagax 0.8.187, and every commit
-  published before the `business/` and `ios/` license files, is entirely
-  under the Apache License 2.0 and stays so: the Apache License grants are
-  perpetual and irrevocable.
-- The split in the table applies from the first release after 0.8.187.
-  Earlier copies keep the Apache License 2.0 they were published under.
-- The app store distribution condition applies starting with the release
-  after 0.8.188.
-- Sagax releases 0.4.0 to 0.8.27 were first published with the PolyForm
-  Noncommercial License 1.0.0 on the changes made by Pulsatrix Technologies
-  inc. Pulsatrix Technologies inc. also makes those releases available under
-  the Apache License 2.0.
+- **Any use of that code is allowed, commercial use included**, under the
+  terms of the Apache License 2.0. This covers the code that comes from the
+  original project, not Sagax as a whole.
+- **Keep the notices.** A copy you distribute, changed or not, carries the
+  license ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)) and the
+  attribution notices ([NOTICE](NOTICE)), and the files you changed say so
+  (section 4 of the license).
 
 ## Official builds
 
 There is one official build of each app. The desktop app, the server image
-and the npm package are built from the core and `business/`; the iPhone and
-iPad app is built from `ios/`. Each part keeps its own license. Each
-official build under the split must ship both license texts, the additional
-permission, this map, [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md).
+and the npm package are built from this repository, `business/` included;
+the iPhone and iPad app is built from `ios/`. Each official build must ship
+the license, the additional permission, the Apache License 2.0 text, this
+map, [NOTICE](NOTICE) and [TRADEMARKS.md](TRADEMARKS.md).
 
 ## Perspicax is a separate product
 
 Perspicax, which provides Sagax Business (the organization layer and its
 admin console), is a separate, proprietary commercial product of Pulsatrix
-Technologies inc. It is not part of this repository and neither license
-covers it.
+Technologies inc. It is not part of this repository and the licenses of
+this repository do not cover it.
 
 ## Where the code comes from
 
@@ -128,9 +112,9 @@ Sagax is based on an earlier open source project under the Apache License
 history of its license, its trademark notice and a summary of the changes
 made by Pulsatrix Technologies inc. are kept in [NOTICE](NOTICE). Its code
 stays under the Apache License 2.0 wherever it is in this repository:
-`business/` holds none of it, and the parts of `ios/` that still come from
-it are listed in [ios/LICENSE-SCOPE.md](ios/LICENSE-SCOPE.md). Apache 2.0
-section 6 does not grant trademark rights.
+`business/` holds none of it, and the files that still carry lines from it
+are listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md).
+Apache 2.0 section 6 does not grant trademark rights.
 
 The `enterprise/` directory of the original project is not part of this
 tree. Its source and its license check were never copied here; with the
@@ -138,12 +122,10 @@ directory absent, the server reports `{"edition":"oss"}`.
 
 ## Contributions
 
-Contributions to the core are accepted under the Apache License 2.0
-(section 5 of the license). Contributions to `business/` and `ios/` are
-accepted under the contributor agreement described in [CLA.md](CLA.md),
-which lets Pulsatrix Technologies inc. distribute them under that
-directory's license. Contributions from outside Pulsatrix Technologies inc.
-need the signed agreement before they are merged.
+Contributions are accepted under the contributor agreement described in
+[CLA.md](CLA.md), which lets Pulsatrix Technologies inc. distribute them
+under the repository's license. Contributions from outside Pulsatrix
+Technologies inc. need the signed agreement before they are merged.
 
 ## Third-party components
 
@@ -154,5 +136,5 @@ texts, source locations, and the SBOM are listed in [NOTICE](NOTICE) and
 ## Trademarks
 
 See [TRADEMARKS.md](TRADEMARKS.md) for the Sagax and Pulsatrix marks and
-fair descriptive use. Neither license grants the use of the Perspicax name
-or logo.
+fair descriptive use. No license of this repository grants the use of the
+Perspicax name or logo.

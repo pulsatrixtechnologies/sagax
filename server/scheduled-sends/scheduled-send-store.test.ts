@@ -3,10 +3,12 @@
 // store: it reads back what was committed, refuses a write whose record
 // changed since the caller read it, keeps the journal beside the record, and
 // holds one active revision per source draft.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+
+import { configureContentEncryption } from "../messages/message-db.ts";
 
 import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend } from "./scheduled-send-store.ts";
 
@@ -125,6 +127,34 @@ describe("a person's scheduled send store", () => {
     expect(s.holdsSource({ owner: "ada", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" })).toMatchObject({ id: "ss-1" });
     // and one newest record per source, readable
     expect(s.latestPerSource().map((row) => row.id).sort()).toEqual(["ss-1", "ss-4"]);
+  });
+
+  it("seals the journal's rows and keeps reading them after a new act", () => {
+    // the journal is a sealed log (the app's sealed-log facility): under the
+    // person's key every row is sealed, and a row appended to a sealed
+    // journal is sealed too, so the file never mixes plain and sealed bytes
+    configureContentEncryption({ mode: "on", autoMigrate: false });
+    const dir = mkdtempSync(join(tmpdir(), "scheduled-send-seal-"));
+    dirs.push(dir);
+    const root = join(dir, "scheduled-sends");
+    const s = new ScheduledSendStore({ root, seal: { scope: { owner: "ada" }, label: "ada" }, now: () => clock });
+    s.create(record("ss-1"), "approved", "appr-1");
+    s.commit({ id: "ss-1", actor: "ada", state: "cancelled", expect: { state: "scheduled", revision: "r1abc123" }, cancelledAt: clock + 1000, event: "cancelled", reason: "the person stopped it" });
+    const journalFile = join(root, "scheduled-send-journals", "journal.ndjson");
+    const raw = readFileSync(journalFile, "utf8");
+    expect(raw).not.toContain("the person stopped it");
+    expect(raw).not.toContain("appr-1");
+    // the rows read back, sealed or not
+    const journal = s.journal();
+    expect(journal.map((row) => row.event)).toEqual(["approved", "cancelled"]);
+    expect(journal[1]).toMatchObject({ actor: "ada" });
+    // every line of the file is either a sealed block line or sealed JSON:
+    // no plain row beside a sealed one
+    for (const line of raw.split("\n").filter(Boolean)) {
+      expect(line.startsWith('{"sb":"') || line.includes('"sealed":"')).toBe(true);
+    }
+    // and the folder holds only the journal: no stray plain file
+    expect(readdirSync(join(root, "scheduled-send-journals"))).toEqual(["journal.ndjson"]);
   });
 
   it("keeps a person's journal to their own sends", () => {

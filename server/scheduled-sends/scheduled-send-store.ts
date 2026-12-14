@@ -25,7 +25,7 @@ import { randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { LogReader, noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, type ContentScope } from "../encryption/content-at-rest.ts";
+import { LogReader, noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, registerSealedLog, sealLogLines, type ContentScope } from "../encryption/content-at-rest.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 import { JOURNAL_REASON_MAX, type JournalLine } from "../../shared/scheduled-send.ts";
@@ -120,6 +120,29 @@ function sameSource(send: StoredScheduledSend, source: { owner: string; botId: s
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
+/** The journal's own folder: every person's journal is a sealed log of the
+ * app's sealed-log facility (server/encryption/content-at-rest.ts), so a
+ * line appended to a sealed journal is sealed like the rest, and the whole
+ * file seals under the person's key afterwards. */
+const JOURNAL_DIR = "scheduled-send-journals";
+
+/** What a sealed journal's clear projection keeps: when and on which send,
+ * never the reason, the approval id or the body. */
+function journalProjection(record: Record<string, unknown>): Record<string, unknown> {
+  return { at: record.at, id: record.id, event: record.event };
+}
+
+/** The folder one person's journal is sealed under: its root, the app's
+ * sealed-log folder of the person. Idempotent: the same folder keeps one
+ * registration. */
+function registerJournalLog(root: string, scope: ContentScope): void {
+  registerSealedLog({
+    dir: join(root, JOURNAL_DIR),
+    scope: () => scope,
+    projection: journalProjection,
+  });
+}
+
 /** The store of one person's scheduled sends. */
 export class ScheduledSendStore {
   readonly root: string;
@@ -133,6 +156,7 @@ export class ScheduledSendStore {
     if (options.seal) {
       const context = `scheduled-sends/${options.seal.label}`;
       const scope = options.seal.scope;
+      registerJournalLog(this.root, scope);
       registerAtRestRoot({
         id: `scheduled-sends:${options.seal.label}`,
         dir: this.root,
@@ -143,7 +167,7 @@ export class ScheduledSendStore {
   }
 
   private contentFiles(): string[] {
-    const files = [join(this.root, "journal.ndjson"), join(this.root, ".state", "index.json")].filter((path) => existsSync(this.checked(path)));
+    const files = [join(this.root, JOURNAL_DIR, "journal.ndjson"), join(this.root, ".state", "index.json")].filter((path) => existsSync(this.checked(path)));
     const dir = join(this.root, "sends");
     try {
       if (!lstatSync(dir).isSymbolicLink()) {
@@ -337,13 +361,17 @@ export class ScheduledSendStore {
   }
 
   private appendJournal(entry: ScheduledSendJournalEntry): void {
-    const file = this.checked(join(this.root, "journal.ndjson"));
+    const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));
     mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
     // the journal row is as durable as the record it belongs to: a synchronous
     // append, on disk when it returns, so a read right after a write never
     // misses the act (the record's own write is synchronous for the same
-    // reason). The migration still reads these plain rows.
-    appendFileSync(file, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    // reason). The row goes through the app's sealed-log facility (one line
+    // per record, sealed in blocks under the person's key): a sealed journal
+    // stays sealed when a new act is appended, and the whole file seals at
+    // rest afterwards (noteAtRestWrite). The migration still reads plain rows.
+    const line = sealLogLines(file, [entry as unknown as Record<string, unknown>], [JSON.stringify(entry)]).join("\n");
+    appendFileSync(file, `${line}\n`, { mode: 0o600 });
     noteAtRestWrite(file, this.scope);
   }
 
@@ -358,7 +386,7 @@ export class ScheduledSendStore {
   /** The journal rows of this person, oldest first, at most `limit` of the
    * newest. */
   journal(limit = 500): ScheduledSendJournalEntry[] {
-    const file = this.checked(join(this.root, "journal.ndjson"));
+    const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));
     let text: string;
     try {
       text = readAtRestTextSync(file);

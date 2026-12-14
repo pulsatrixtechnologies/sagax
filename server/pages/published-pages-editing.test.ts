@@ -2,15 +2,17 @@
 // own edit as a new version, comments, the annotation mode of the app's
 // preview, the Presentation kind, and the organization's switch for public
 // links. The isolation rules of #646 hold for every new path.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { applyUpdate, Doc } from "yjs";
+
 import { json, readBody } from "../harness/http.ts";
-import { PageSessions } from "./page-session.ts";
+import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -539,11 +541,27 @@ describe("reader comments on a published page (Owner 2026-10-21)", () => {
 });
 
 describe("a writing session and a solo save", () => {
+  function insert(state: Uint8Array, index: number, text: string): Uint8Array {
+    const doc = new Doc();
+    const updates: Uint8Array[] = [];
+    doc.on("update", (update: Uint8Array) => updates.push(update));
+    applyUpdate(doc, state);
+    updates.length = 0;
+    doc.getText(PAGE_SESSION_TEXT).insert(index, text);
+    doc.destroy();
+    const update = updates[0];
+    if (!update) throw new Error("no update");
+    return update;
+  }
+
   function opened() {
     const dir = mkdtempSync(join(tmpdir(), "sagax-pages-r8-"));
     dirs.push(dir);
     const pages = new PublishedPages(dir, () => now);
     const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    // the wiring page-lifecycle.ts does in production: the registry settles
+    // through the live document before a revoke or a delete
+    pages.bindLive(sessions);
     return { dir, pages, sessions };
   }
 
@@ -588,5 +606,98 @@ describe("a writing session and a solo save", () => {
     expect(pages.content(page.id, 1)).toBe(HTML);
     await joined.joined.leave();
     expect(pages.get(page.id)!.versions).toHaveLength(1);
+  });
+
+  it("a bot's proposal while a session is open files a version and leaves the live document alone", async () => {
+    const { pages, sessions } = opened();
+    const page = proposed(pages);
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    const typed = "<!doQctype html><html><body><h1>Rapport</h1></body></html>";
+    await joined.joined.push(insert(joined.joined.state, 4, "Q"));
+    expect(sessions.text(page.id)).toBe(typed);
+    // propose_page, as the bot's card route calls it: a new proposed version
+    const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
+    expect(bot.ok && bot.version.n).toBe(2);
+    expect(pages.content(page.id, 2)).toBe("<h1>v2</h1>");
+    // the carets keep the text being typed, and no second version snaps it
+    expect(sessions.text(page.id)).toBe(typed);
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+    expect(pages.get(page.id)!.currentVersion).toBeNull();
+  });
+
+  it("a bot's proposal with no session is as it always was, keepUpdated included", async () => {
+    const { pages, sessions } = opened();
+    const page = proposed(pages);
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.leave();
+    expect(sessions.stored(page.id)).toBe(true);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    expect(pages.setKeepUpdated(page.id, true, "pr_alice")).toMatchObject({ id: page.id });
+    // with no session open the proposal is today's: the new version is the
+    // one readers get, the live document on disk stays and loads as it is
+    const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
+    expect(bot.ok && bot.version.state).toBe("published");
+    expect(pages.get(page.id)!.currentVersion).toBe(2);
+    // the live document stays on disk as it was: no session ran, so nothing
+    // settled it, and it loads again with the same text
+    expect(sessions.stored(page.id)).toBe(true);
+    const again = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(sessions.text(page.id)).toBe(HTML);
+    await again.joined.leave();
+  });
+
+  it("a revoke snapshots the live text, closes the sockets, then revokes", async () => {
+    const { dir, pages, sessions } = opened();
+    const page = proposed(pages);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    const handler = routes(pages, { sessions });
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    await joined.joined.push(insert(joined.joined.state, 0, "W"));
+    expect(sessions.text(page.id)).toBe("W" + HTML);
+    const revoked = await call(handler, alice, "POST", `/api/pages/${page.id}/revoke`);
+    expect(revoked.status).toBe(200);
+    expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
+    await closed;
+    // the unsaved text is version 2; the version files stay. A revoke keeps
+    // the Page: the live files stay on disk too, and the next writer's
+    // session loads them as they are.
+    expect(pages.content(page.id, 1)).toBe(HTML);
+    expect(pages.content(page.id, 2)).toBe("W" + HTML);
+    expect(pages.get(page.id)!.versions[1]).toMatchObject({ state: "proposed" });
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(sessions.stored(page.id)).toBe(true);
+  });
+
+  it("a revoke with no session open takes today's path: no new version", async () => {
+    const { pages, sessions } = opened();
+    const page = proposed(pages);
+    const handler = routes(pages, { sessions });
+    const revoked = await call(handler, alice, "POST", `/api/pages/${page.id}/revoke`);
+    expect(revoked.status).toBe(200);
+    expect(revoked.body!.page.status).toBe("revoked");
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+    expect(sessions.stored(page.id)).toBe(false);
+  });
+
+  it("a delete snapshots the live text first, then the page and its files go", async () => {
+    const { dir, pages, sessions } = opened();
+    const page = proposed(pages);
+    const handler = routes(pages, { sessions });
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    await joined.joined.push(insert(joined.joined.state, 0, "D"));
+    const deleted = await call(handler, alice, "DELETE", `/api/pages/${page.id}`);
+    expect(deleted.status).toBe(200);
+    await closed;
+    expect(pages.get(page.id)).toBeNull();
+    // the page's own files are gone, the live folder with them
+    expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
+    expect(existsSync(join(dir, "published-pages", page.id, "live"))).toBe(false);
   });
 });

@@ -39,7 +39,7 @@ export interface PageSourceRegistry {
   content(pageId: string, n: number): string | null;
   remove(id: string): boolean;
   onRemoved(listener: (pageId: string) => void): void;
-  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T;
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T | Promise<T>;
   /** The one cap of pages (page-room.ts, D-20261210-034): null when there is room. */
   room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): { status: 400 | 404 | 409; error: string } | null;
 }
@@ -206,9 +206,16 @@ export function createPageSourceStore(options: {
     artifactDocument(current) === artifactDocument(next) ? null : pages.room({ pageId: next.id, botId: next.botId, bytes: pageSourceDigest(next.html).bytes });
 
   /** Write the page's settings and, when its document changed, a new
-   * version; keep its counter, run and data. One index write. */
+   * version; keep its counter, run and data. One index write. While people
+   * write, their text is settled into a version FIRST, so the refresh files
+   * after what they typed and nothing of theirs is lost (review of #7910,
+   * finding 7: this is the store a refresh actually drives). */
   const write = (current: Artifact, next: Artifact, durable = true): Artifact => {
     const documentChanged = artifactDocument(current) !== artifactDocument(next);
+    // while people write, their text is settled into a version FIRST: the
+    // refresh's document files after what they typed and nothing of theirs
+    // is lost (review of #7910, finding 7)
+    if (documentChanged) settleWritingNow(next.id);
     pages.change((all, content) => {
       const page = all.find((entry) => entry.id === next.id);
       if (!page) return;
@@ -244,6 +251,13 @@ export function createPageSourceStore(options: {
     tell(next.botId, next.id);
     if (documentChanged) options.onPageChanged?.(pageVersionChanged(next.id, next.rev, false));
     return one(next.id) ?? next;
+  };
+  /** The settlement a write runs first: queued ahead of the index read the
+   * change() below makes, so the text is filed before the refresh's version.
+   * A failure never stops the write (the text stays in the log). */
+  const settleWritingNow = (pageId: string): void => {
+    const live = (pages as { settleWriting?: (pageId: string) => Promise<void> }).settleWriting;
+    if (live) void (live.call(pages, pageId).catch(() => undefined));
   };
   /** A run or a resume: only what is kept beside the index changes. */
   const note = (next: Artifact, durable: boolean): Artifact => {

@@ -506,6 +506,13 @@ export class PublishedPages {
     settleWritingLive(this.live, pageId);
   }
 
+  /** The settlement change() runs before a write: awaited, and a failure
+   * never turns the write into an error (the text stays in the log). */
+  private async settleWriting(pageId: string): Promise<void> {
+    try { await this.live?.settleWriting?.(pageId); } catch { /* the room keeps writing */ }
+  }
+
+
   /** The person's own edit: a new version they wrote, stored as proposed
    * (it waits for their Publish like any other), under the same caps. */
   edit(id: string, input: { kind: PageKind; content: string; title?: string; by?: string }): { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
@@ -1147,12 +1154,20 @@ export class PublishedPages {
   }
 
   /** page-source-store.ts: one change of the index and its contents (null drops one). */
-  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T {
+  async change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): Promise<T> {
+    // a page that refreshes itself writes through here: while people write,
+    // their text is settled into a version BEFORE the new document lands, so
+    // the refresh files what they typed and its own version comes after
+    // (review of #7910, finding 7: the refresh store drives the store)
+    const open = this.live?.openCount;
+    if (open) for (const entry of this.list(undefined)) if (open.call(this.live, entry.id) > 0) await this.settleWriting(entry.id);
     const pages = this.snapshot();
     const out = work(pages, (id, n, content) => (content === null ? this.dropContent(id, n) : this.writeContent(id, n, content)));
     this.save(pages);
     return out;
   }
+
+
 
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
     return pageSummary(page, { versions: pageVersions(page), path: (linkId) => this.path(linkId), now: this.clock }, origin, reachable);

@@ -9,13 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { applyUpdate, Doc } from "yjs";
 
 import { json, readBody } from "../harness/http.ts";
 import { createArtifactInternalRoutes } from "../routes/artifacts.ts";
 import type { InternalRouteContext } from "../routes/internal-route.ts";
 import { createPageSourceStore } from "./page-source-store.ts";
-import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
+import { insert } from "./page-session-updates.ts";
+import { PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -544,19 +544,6 @@ describe("reader comments on a published page (Owner 2026-10-21)", () => {
 });
 
 describe("a writing session and a solo save", () => {
-  function insert(state: Uint8Array, index: number, text: string): Uint8Array {
-    const doc = new Doc();
-    const updates: Uint8Array[] = [];
-    doc.on("update", (update: Uint8Array) => updates.push(update));
-    applyUpdate(doc, state);
-    updates.length = 0;
-    doc.getText(PAGE_SESSION_TEXT).insert(index, text);
-    doc.destroy();
-    const update = updates[0];
-    if (!update) throw new Error("no update");
-    return update;
-  }
-
   function opened() {
     const dir = mkdtempSync(join(tmpdir(), "sagax-pages-r8-"));
     dirs.push(dir);

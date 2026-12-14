@@ -17,6 +17,7 @@ import { attachPageLifecycle } from "./page-lifecycle.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { policyFor } from "../tools/tool-policy.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
+import { insert } from "./page-session-updates.ts";
 import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 
@@ -37,18 +38,7 @@ function opened(redact?: (text: string) => string) {
   return { dir, pages, sessions, page: made.page };
 }
 
-function insert(state: Uint8Array, index: number, text: string): Uint8Array {
-  const doc = new Doc();
-  const updates: Uint8Array[] = [];
-  doc.on("update", (update: Uint8Array) => updates.push(update));
-  applyUpdate(doc, state);
-  updates.length = 0;
-  doc.getText(PAGE_SESSION_TEXT).insert(index, text);
-  doc.destroy();
-  const update = updates[0];
-  if (!update) throw new Error("no update");
-  return update;
-}
+
 
 function auth(principalId?: string): RequestAuth {
   return {

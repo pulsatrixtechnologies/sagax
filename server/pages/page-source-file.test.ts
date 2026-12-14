@@ -18,22 +18,11 @@ import type { InternalRouteContext } from "../routes/internal-route.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { readWorkspaceSourceFile, readWorkspaceText } from "../workspace/workspace-files.ts";
-import { applyUpdate, Doc } from "yjs";
-import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
+import { insert } from "./page-session-updates.ts";
+import { PageSessions } from "./page-session.ts";
 import { PublishedPages, pageSourceDigest, pageSourceSlice } from "./published-pages.ts";
 
-function insert(state: Uint8Array, index: number, text: string): Uint8Array {
-  const doc = new Doc();
-  const updates: Uint8Array[] = [];
-  doc.on("update", (update: Uint8Array) => updates.push(update));
-  applyUpdate(doc, state);
-  updates.length = 0;
-  doc.getText(PAGE_SESSION_TEXT).insert(index, text);
-  doc.destroy();
-  const update = updates[0];
-  if (!update) throw new Error("no update");
-  return update;
-}
+
 
 // multi-byte characters (2, 3 and 4 bytes), CRLF line ends and a trailing newline
 const SOURCE = "﻿<!doctype html>\r\n<h1>Été 漢字 😀</h1>\r\n<p>ligne\tdeux é</p>\n".repeat(40);

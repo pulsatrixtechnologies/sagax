@@ -72,14 +72,33 @@ For the planned extension to several sign-ins per server and concurrent local
 profiles, see [Several accounts in one window](../plans/several-accounts.md).
 
 The versioned account records and the migration journal are
-`electron/accounts-registry.cjs` (tests: `electron/accounts-registry.node-test.mjs`):
-a versioned registry beside the saved-environments file holds server, account,
-local profile and selection records (an opaque random ID, a verified identity
-of deployment, organization and principal, a lifecycle state and a
-generation); the journal records each conversion step, retries an interrupted
-step, rolls back to the snapshot it keeps, and keeps a later write across a
-rollback. Legacy data with no evidence stays under the legacy identity and is
-never given to the next sign-in. Nothing a person sees uses it yet.
+`electron/accounts-registry.cjs` (tests: `electron/accounts-registry.node-test.mjs`).
+The module holds records and runs the conversion; it reads and writes no
+file itself. The caller passes the parsed saved-environments state and gets
+back records and a journal; `journalPathFor` only builds the journal's file
+name beside the registry file.
+
+The versioned registry holds account records and one `activeAccountId`, the
+selected account shared by every window (one per window or tab is planned,
+not built). An account record is an opaque random ID, a server or profile
+reference, a display alias, a lifecycle state and a generation. Its verified
+identity is the combination of deployment, organization and principal IDs,
+never an origin, an alias, a bot ID or a provider login. The protected
+session reference stays in the existing protected store, never here. A
+server record and a profile record exist only inside the journal during the
+conversion; the finished registry holds no server or profile record, and no
+account record holds a session reference.
+
+The journal records each conversion step: a step is written as pending
+before it runs and marked done after, an interrupted step retries
+idempotently, a failed run hands back the snapshot the journal recorded
+before its steps ran for the caller to reopen (there is no rollback of
+its own), and a write that lands after such a failure stays journaled on
+its account at a later epoch. A newer or a damaged registry or journal is
+read as read-only, so the caller leaves the file alone instead of
+overwriting it. Legacy data with no evidence stays under the legacy
+identity and is never given to the next sign-in. Nothing a person sees uses
+it yet.
 
 Decision: "passer du compte personnel à un serveur d'organisation, ou d'un
 serveur à un autre, ne doit JAMAIS déconnecter", instant like a chat app's

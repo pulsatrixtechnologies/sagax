@@ -1373,6 +1373,7 @@ import { meetingVoiceTranscriber } from "./meetings/meeting-voice.ts";
 import { parseEvalJson } from "./meetings/meet-scripts.ts";
 import { createTemplateLinkRoutes, handleTemplateLinkPublic } from "./routes/template-links.ts";
 import { TemplateLinks } from "./template-links.ts";
+import { dropBot } from "./pages/page-room.ts";
 import { pageOwnerFor, PublishedPages } from "./pages/published-pages.ts";
 import { createPublishedPageRoutes, handlePagesOriginRequest, type PageViewer, type PublishedPageRouteDeps } from "./routes/published-pages.ts";
 import { publicLinkReachable } from "./pages/page-slug.ts";
@@ -15056,7 +15057,7 @@ store.onChange((change) => {
       try { botEventSubscriptions.forgetBot(change.botId); } catch { /* not ready yet */ }
       // its pages go one by one, settled first: the sockets close before
       // any of their files drop (the same order as every other delete)
-      void publishedPages.dropBot(change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
+      void dropBot(publishedPages, change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
       try { artifactStore.removeBot(change.botId); }
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }

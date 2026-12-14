@@ -6,6 +6,7 @@ import { PageFiles } from "./page-files.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
 import { type PageSessionDeps, PageSessions } from "./page-session.ts";
 import { PageStore } from "./page-store.ts";
+import { dropConversationDrafts } from "./page-room.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
 export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: Omit<PageSessionDeps, "pages">) {
@@ -41,7 +42,7 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
 
   store.onChange((change) => {
     // every draft is dropped in order, settled first like any other delete
-    if (change.type === "threads.deleted") void publishedPages.dropConversationDrafts(change.threadIds).catch(() => { /* the drafts keep their files */ });
+    if (change.type === "threads.deleted") void dropConversationDrafts(publishedPages, change.threadIds).catch(() => { /* the drafts keep their files */ });
   });
   return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions };
 }

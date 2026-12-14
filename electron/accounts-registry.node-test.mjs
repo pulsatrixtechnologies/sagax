@@ -153,6 +153,13 @@ test("a duplicate: a sign-in return refreshes the record that started it, and ne
   // record on that server.
   const unbound = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per2" } });
   assert.equal(unbound.id, second.id, "with no binding, the one provisional record of that server takes the return");
+  // The server condition still matters: an Add in progress on ANOTHER server
+  // is not this return's record.
+  const west = reg.addProvisional(withBoth, { serverId: "srv_west", alias: "Cedar" }, () => "acc_west");
+  const twoServers = { ...withBoth, accounts: [...withBoth.accounts, west.account] };
+  const elsewhere = reg.addAccount(twoServers, { kind: "remote", serverId: "srv_west", alias: "Cedar", identity: { deploymentId: "dep2", organizationId: "org1", principalId: "per3" } });
+  assert.equal(elsewhere.id, "acc_west", "an unbound return lands on the provisional record of its own server");
+  assert.equal(reg.findAccount(twoServers, second.id).lifecycle, "unverified", "the Add in progress on the other server is untouched");
 });
 
 test("rename changes the alias only; sign out and forget keep the record for a verified reconnect", () => {

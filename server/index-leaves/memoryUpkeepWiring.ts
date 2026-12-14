@@ -38,6 +38,13 @@ function capturedCallHost(getHost: () => Host): CapturedCallHost {
     localPrincipal: () => getHost().localPrincipalId(),
     bot: (id) => getHost().store.bot(id),
     confidential: (threadId) => getHost().store.isConfidentialThread(threadId),
+    ownerPrincipal: (threadId) => {
+      const host = getHost();
+      const bot = host.store.botByThread(threadId);
+      const task = bot ? host.store.taskByThread(bot.id, threadId) : undefined;
+      const recorded = typeof task?.ownerPrincipalId === "string" ? task.ownerPrincipalId.trim() : "";
+      return recorded || (bot ? String(host.effectiveBotOwner(bot) ?? "") : "");
+    },
     displayName: (person) => getHost().personDisplayName(getHost().principals.byId(person)),
     profileName: () => getHost().cfg.profile?.name?.trim(),
     day: (at) => getHost().memoryDate(new Date(at)),

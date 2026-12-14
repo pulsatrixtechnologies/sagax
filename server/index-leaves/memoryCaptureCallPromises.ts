@@ -10,8 +10,11 @@ import type { PersonRecords } from "../person-memory/record-store.ts";
 
 export interface CapturedCallHost {
   localPrincipal(): string;
-  bot(id: string): { id: string } | undefined;
+  bot(id: string): { id: string; ownerUserId?: unknown } | undefined;
   confidential(threadId: string): boolean;
+  /** The person a thread belongs to (its owner principal), or "" when the
+   * thread names none. */
+  ownerPrincipal(threadId: string): string;
   displayName(person: string): string;
   profileName(): string | undefined;
   /** The day a call is dated in the person's own clock. */
@@ -62,6 +65,12 @@ export function createCapturedCallPromises(host: CapturedCallHost): CapturedCall
     for (const batch of batches) {
       const bot = ask("bot", batch.botId);
       if (!bot || ask("confidential", batch.threadId)) continue;
+      // The call's commitments go only to a capture of a conversation of the
+      // bot's own person: a thread another person owns belongs to their
+      // records, never to this bot's person's. The owner of the bot is the
+      // person; an id that is not a person's names none.
+      const owner = String(bot.ownerUserId ?? "").trim().toLowerCase();
+      if (owner && owner !== local && owner !== ask("ownerPrincipal", batch.threadId)) continue;
       for (let i = 0; i < pending.length;) {
         const call = pending[i]!;
         const person = call.principal === local ? null : call.principal;

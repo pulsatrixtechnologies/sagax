@@ -20,12 +20,22 @@ const CALL: CallResultBody = {
 
 const calls = (): CapturedCallHost => ({
   localPrincipal: () => "local-user",
-  bot: (id) => (id === "bot-1" ? { id: "bot-1" } : undefined),
+  bot: (id) => (id === "bot-1" ? { id: "bot-1", ownerUserId: "local-user" } : undefined),
   confidential: () => false,
+  ownerPrincipal: () => "local-user",
   displayName: (principal) => (principal === "someone-else" ? "Sam Lee" : "the Person"),
   profileName: () => undefined,
   day: () => "2026-12-13",
   now: () => 1_734_096_000_000,
+});
+
+/** A host where one member of a server several people use owns the bot, and
+ * the waiting conversation is a thread that member opened with it. */
+const memberHost = (): CapturedCallHost => ({
+  ...calls(),
+  localPrincipal: () => "operator-user",
+  bot: (id) => (id === "bot-1" ? { id: "bot-1", ownerUserId: "pr-ada" } : undefined),
+  ownerPrincipal: (threadId) => (threadId === "chat-with-bob" ? "pr-bob" : "pr-ada"),
 });
 
 const records = () => null;
@@ -63,6 +73,18 @@ describe("the lot 4 upkeep deps", () => {
     expect(taken).toHaveLength(1);
     expect(taken[0]!.promises[0]!.owed).toBe("Sam Lee");
     expect(taken[0]!.promises[0]!.owed).not.toContain("someone-else");
+  });
+
+  it("a call of a member's bot becomes promises only in a conversation that member owns", () => {
+    const deps = buildCaptureCallDeps(records, memberHost());
+    deps.remember("pr-ada", CALL);
+    // a thread another member opened with that bot: no promise there
+    const theirs = deps.callPromises([{ botId: "bot-1", threadId: "chat-with-bob", turns: [] } as unknown as CaptureBatch]);
+    expect(theirs).toEqual([]);
+    // the member's own conversation takes them, in their own name
+    const mine = deps.callPromises([{ botId: "bot-1", threadId: "chat-1", turns: [] } as unknown as CaptureBatch]);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.promises[0]!.owed).not.toContain("pr-ada");
   });
 
   it("a call with no commitments is not remembered", () => {

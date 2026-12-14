@@ -928,10 +928,9 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
-      // The live text someone may still be typing becomes one more version
-      // through the session; then the page goes as before.
-      await deps.pages.settle(page.id, deps.owner(auth));
-      deps.pages.remove(page.id);
+      // One ordered operation: the live text becomes one more version and
+      // the sockets close first; then the page and its files go.
+      await deps.pages.drop(page.id, deps.owner(auth));
       return json(res, 200, { ok: true });
     }
     // A library recipient sees only the live version, like the desktop's reading link.

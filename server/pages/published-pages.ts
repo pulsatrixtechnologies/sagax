@@ -706,6 +706,25 @@ export class PublishedPages {
     await this.live?.snapshotAndClose(id, by);
   }
 
+  /** A revoke and a delete run this: one ordered operation. The live text is
+   * settled first (a text left on disk with nobody connected too), then the
+   * Page goes through the one removal that tells its listeners, so every
+   * path (the routes, the bot's delete, a page that refreshes itself) drops
+   * its files only after the sockets have closed. */
+  async drop(id: string, by?: string): Promise<boolean> {
+    await this.settle(id, by);
+    return this.remove(id);
+  }
+
+  /** Every Page of one bot goes in this order, each settled before it is
+   * dropped (the bot's removal takes its pages with it). */
+  async dropBot(botId: string, by?: string): Promise<number> {
+    const pages = this.list(undefined).filter((page) => page.botId === botId);
+    let removed = 0;
+    for (const page of pages) if (await this.drop(page.id, by)) removed += 1;
+    return removed;
+  }
+
   /** Tell the live document the editors list changed: every connection of a
    * person who may no longer edit closes at once. */
   private accessChanged(id: string): void {
@@ -1169,6 +1188,9 @@ export class PublishedPages {
     }
   }
 
+  /** The Page's own removal. Settlement belongs to drop(), the one ordered
+   * deletion: every caller that deletes a Page goes through it, so the files
+   * never drop before the live document's listeners have forgotten it. */
   remove(id: string): boolean {
     const pages = this.snapshot();
     const kept = pages.filter((page) => page.id !== id);
@@ -1193,11 +1215,14 @@ export class PublishedPages {
     return out;
   }
 
-  removeConversationDrafts(threadIds: readonly string[]): void {
+  /** Conversation cleanup (#3413: drafts of deleted threads go). Every
+   * Page is dropped in order, settled first like any other deletion. */
+  async dropConversationDrafts(threadIds: readonly string[]): Promise<number> {
     const deleted = new Set(threadIds);
-    for (const page of this.load()) {
-      if (page.conversationOnly && deleted.has(page.threadId)) this.remove(page.id);
-    }
+    const drafts = this.list(undefined).filter((page) => page.conversationOnly && deleted.has(page.threadId));
+    let removed = 0;
+    for (const page of drafts) if (await this.drop(page.id)) removed += 1;
+    return removed;
   }
 
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {

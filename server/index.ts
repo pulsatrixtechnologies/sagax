@@ -15054,6 +15054,9 @@ store.onChange((change) => {
       try { proactiveMetrics.forgetBot(change.botId); } catch { /* not ready yet */ }
       // #2700: its event subscriptions and the ones that fed its routines
       try { botEventSubscriptions.forgetBot(change.botId); } catch { /* not ready yet */ }
+      // its pages go one by one, settled first: the sockets close before
+      // any of their files drop (the same order as every other delete)
+      void publishedPages.dropBot(change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
       try { artifactStore.removeBot(change.botId); }
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }
@@ -24134,6 +24137,8 @@ ROUTES.push(createBotTaskRoutes({
 const artifactThumbnails = createArtifactThumbnails((document, view) => widgetRenderer.captureDocument(document, view));
 const artifactRouteDeps: ArtifactRouteDeps = {
   artifacts: () => artifactStore,
+  // a Page behind an artifact id is deleted in order: settle, then remove
+  pages: publishedPages,
   thumbnail: (artifact, look) => artifactThumbnails.get(artifact, look),
   refreshNow: (artifact) => artifactRefresher.refreshNow(artifact.id),
   watch: (ids) => artifactRefresher.watch(ids),

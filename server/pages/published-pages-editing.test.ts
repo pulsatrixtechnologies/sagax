@@ -12,6 +12,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { applyUpdate, Doc } from "yjs";
 
 import { json, readBody } from "../harness/http.ts";
+import { createArtifactInternalRoutes } from "../routes/artifacts.ts";
+import type { InternalRouteContext } from "../routes/internal-route.ts";
+import { createPageSourceStore } from "./page-source-store.ts";
 import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
@@ -699,5 +702,66 @@ describe("a writing session and a solo save", () => {
     // the page's own files are gone, the live folder with them
     expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
     expect(existsSync(join(dir, "published-pages", page.id, "live"))).toBe(false);
+  });
+
+  it("every delete path settles first: the checkpoint, the close, then the files", async () => {
+    // the direct route
+    {
+      const { dir, pages, sessions } = opened();
+      const page = proposed(pages);
+      const handler = routes(pages, { sessions });
+      const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+      if (!joined.ok) throw new Error(joined.error);
+      const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+      await joined.joined.push(insert(joined.joined.state, 0, "D"));
+      const order: string[] = [];
+      pages.onVersion((pageId, version, published) => { if (pageId === page.id) order.push(`version:${version}${published ? ":published" : ""}`); });
+      const removed: string[] = [];
+      pages.onRemoved((pageId) => { removed.push(pageId); order.push("removed"); });
+      const deleted = await call(handler, alice, "DELETE", `/api/pages/${page.id}`);
+      expect(deleted.status).toBe(200);
+      await closed;
+      expect(order).toEqual(["version:2", "removed"]);
+      expect(removed).toEqual([page.id]);
+      expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
+    }
+    // the bot's delete_page, on a page that refreshes itself: the same
+    // order, and the version files of the settled text are gone with it
+    {
+      const { dir, pages } = opened();
+      const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+      pages.bindLive(sessions);
+      const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+      const handler2 = routes(pages, { sessions });
+      const saved = await createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
+      const sent: Array<{ status: number; body: any }> = [];
+      await saved({
+        res: {} as ServerResponse,
+        path: "/api/internal/artifacts",
+        method: "POST",
+        json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as InternalRouteContext["json"],
+        capability: { botId: "bot1", threadId: "t1", generation: "g" },
+        readBody: async () => ({ tool: "save_artifact", args: { title: "Tableau", html: "<p>Tableau</p>", source: { kind: "command", command: "x" }, interval_seconds: 60 } }),
+      });
+      const id = sent[0]!.body.artifact.id as string;
+      const order: string[] = [];
+      const removed: string[] = [];
+      pages.onVersion((pageId, version) => { if (pageId === id) order.push(`version:${version}`); });
+      pages.onRemoved((pageId) => { removed.push(pageId); order.push("removed"); });
+      const joined = await sessions.join(id, { name: "Ada", by: "pr_alice" });
+      if (!joined.ok) throw new Error(joined.error);
+      const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+      await joined.joined.push(insert(joined.joined.state, 0, "R"));
+      expect(sessions.text(id)).toBe("R<p>Tableau</p>");
+      const deleted = await call(handler2, alice, "DELETE", `/api/pages/${id}`);
+      expect(deleted.status).toBe(200);
+      await closed;
+      expect(pages.get(id)).toBeNull();
+      // the version holding the settled text went before the record did
+      expect(order[order.length - 1]).toBe("removed");
+      expect(order).toContain("version:2");
+      expect(removed).toEqual([id]);
+      expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+    }
   });
 });

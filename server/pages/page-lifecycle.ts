@@ -40,7 +40,8 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   });
 
   store.onChange((change) => {
-    if (change.type === "threads.deleted") publishedPages.removeConversationDrafts(change.threadIds);
+    // every draft is dropped in order, settled first like any other delete
+    if (change.type === "threads.deleted") void publishedPages.dropConversationDrafts(change.threadIds).catch(() => { /* the drafts keep their files */ });
   });
   return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions };
 }

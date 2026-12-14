@@ -521,6 +521,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -571,7 +572,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -5972,7 +5973,7 @@ bindLeafHost({
   get z() { return z; },
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
-  get IDENTITY() { return IDENTITY; },
+  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: contentEncryptionOn(), scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },
@@ -26485,9 +26486,8 @@ ROUTES.push(createSecurityKeyRoutes({
     actor: orgAuditActor(auth)
   })
 }));
-// 2026-10-16: an email draft's Send: an approval card, then the send on Allow
-// (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus }));
+// 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));

@@ -437,6 +437,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // published pages: a person's own pages only (server/routes/published-pages.ts
   // checks the owner on every call; a bot's shell never publishes)
   { methods: ["GET"], path: /^\/api\/pages$/ },
+  // page-session checks edit access on upgrade and ownership on reset.
+  { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },

@@ -2132,7 +2132,7 @@ import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
-import { createFinishedCallPromises, type FinishedCallHost } from "./index-leaves/finishedCallPromises.ts";
+import { lotFourUpkeepDeps, type FinishedCallHost } from "./index-leaves/finishedCallPromises.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -18055,7 +18055,10 @@ const sideJobs = createSideJobs({
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
 // suggestions and the nightly tidy-up, for bots with the switch on.
-const finishedCallPromises = lotFourUpkeepDeps(createFinishedCallPromises({
+// The lot 4 deps of the memory upkeep: the person's records a capture
+// fills, and the finished phone calls' commitments (remember reads them in
+// the telephony route, callPromises feeds a capture).
+const lotFour = lotFourUpkeepDeps({
   localPrincipal: () => localPrincipalId(),
   bot: (id) => store.bot(id),
   confidential: (threadId) => store.isConfidentialThread(threadId),
@@ -18070,7 +18073,7 @@ const finishedCallPromises = lotFourUpkeepDeps(createFinishedCallPromises({
     const bot = store.bot(botId);
     return bot && getLeafHost().personRecordsForBot ? getLeafHost().personRecordsForBot(bot) : null;
   },
-})).callPromises;
+});
 
 const memoryUpkeep = createMemoryUpkeep({
   bots: () => store.bots,
@@ -18113,7 +18116,7 @@ const memoryUpkeep = createMemoryUpkeep({
   // A finished phone call's commitments become promises in the records.
   // The call has no conversation of its own, so the next capture of the
   // bot's own person's conversation reads them, once.
-  callPromises: finishedCallPromises,
+  callPromises: lotFour.callPromises,
   quietMs: () => captureQuietMs(cfg),
   tidyHour: () => tidyHour(cfg),
   log: (line) => console.log(line)
@@ -25651,7 +25654,7 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   callResult: (input) => {
     const outcome = outbound.callResult(input);
     // a finished call's commitments wait for the next capture (lot 4)
-    if (outcome === "applied" || outcome === "already") finishedCallPromises.remember(input.sub, input.result);
+    if (outcome === "applied" || outcome === "already") lotFour.remember(input.sub, input.result);
     return outcome;
   },
   callProgress: (input) => outbound.callProgress({

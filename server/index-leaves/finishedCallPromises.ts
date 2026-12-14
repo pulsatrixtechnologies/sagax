@@ -21,12 +21,17 @@ export interface FinishedCallHost {
 }
 
 /** The upkeep deps of lot 4, built from the host: the person's records a
- * capture fills, and the finished phone calls' commitments. */
+ * capture fills, and the finished phone calls' commitments (remember feeds
+ * them from the telephony route, callPromises reads them in a capture). */
 export function lotFourUpkeepDeps(host: FinishedCallHost & {
   records(botId: string): unknown;
-}): { records: (botId: string) => unknown; callPromises: (batches: readonly CaptureBatch[]) => Array<{ threadId: string; promises: readonly CallPromise[] }> } {
+}): {
+  records: (botId: string) => unknown;
+  remember: (sub: string, result: CallResultBody) => void;
+  callPromises: (batches: readonly CaptureBatch[]) => Array<{ threadId: string; promises: readonly CallPromise[] }>;
+} {
   const promises = createFinishedCallPromises(host);
-  return { records: (botId) => host.records(botId), callPromises: (batches) => promises(batches) };
+  return { records: (botId) => host.records(botId), remember: promises.remember, callPromises: (batches) => promises(batches) };
 }
 
 export interface FinishedCallPromises {
@@ -54,9 +59,10 @@ export function createFinishedCallPromises(host: FinishedCallHost): FinishedCall
       for (let i = 0; i < pending.length;) {
         const call = pending[i]!;
         const person = call.principal === local ? null : call.principal;
-        if (person !== null && host.owner(bot).trim().toLowerCase() !== person) { left.push(call); i += 1; continue; }
-        const conversation = host.conversation(bot, person ?? undefined);
-        if (conversation && conversation !== batch.threadId) { left.push(call); i += 1; continue; }
+        // the call belongs to this bot's person, and only: the bot's owner
+        // is that person, or the local person when the call is their own
+        const owner = host.owner(bot).trim().toLowerCase();
+        if (owner !== (person ?? local)) { left.push(call); i += 1; continue; }
         const name = (person ? host.displayName(person) : host.profileName()) || "the Person";
         const promises = callCommitments(call.result, host.day(call.at), name);
         pending.splice(i, 1);

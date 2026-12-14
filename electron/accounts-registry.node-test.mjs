@@ -531,7 +531,11 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   assert.deepEqual(cancelledOpening.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", "acc_legacy_loc1", "acc_legacy_local", next.id]);
   // Only evidence from its OWN session verifies a legacy entry: the
   // sign-in return of that session, matched to the entry, never a new one.
-  const verified = reg.verifyLegacyAccount(registry, { accountId: "acc_legacy_srv1", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } });
+  // A bare triple cannot establish which saved session supplied it.
+  const verified = reg.verifyLegacyAccount(registry, { accountId: legacy.id, resolveSession: (legacyId) => {
+    assert.equal(legacyId, "srv1");
+    return { legacyId, identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } };
+  } });
   assert.equal(verified.ok, true, verified.error);
   assert.equal(verified.registry.accounts[0].lifecycle, "active");
   assert.equal(verified.registry.accounts[0].identity.principalId, "per1");
@@ -643,15 +647,17 @@ test("a hand-edited long legacy ID survives the reload, and a legacy ID that col
   assert.equal(journal.ok, true, journal.error);
   const registry = reg.journalRegistry(journal.journal);
   // The long legacy ID stays under the 64 limit: the record survives a read.
-  const longRecord = registry.accounts.find((entry) => entry.id.startsWith("acc_legacy_l"));
+  const longRecord = registry.accounts.find((entry) => entry.alias === "long.example");
   assert.ok(longRecord, "a long legacy ID gets its own record");
   assert.ok(longRecord.id.length <= 64, "its ID stays under the limit");
   assert.ok(longRecord.serverId.length <= 64, "and so does its server ID");
   // A legacy entry whose ID is "default" collides with nothing: its own
   // profile ID and its own record, and Personal keeps its own.
-  const collide = registry.accounts.find((entry) => entry.profileId === `prof_${collidingId}`);
+  const collide = registry.accounts.find((entry) => entry.id === `acc_legacy_${collidingId}`);
   assert.ok(collide, "a colliding legacy ID keeps its own profile and record");
+  // Looking up prof_default twice only exercised Personal.
   assert.equal(collide.kind, "local");
+  assert.notEqual(collide.profileId, reg.LEGACY_PROFILE_ID);
   const personal = registry.accounts.find((entry) => entry.profileId === reg.LEGACY_PROFILE_ID);
   assert.ok(personal, "Personal keeps its own profile");
   assert.equal(personal.alias, "This computer");
@@ -695,4 +701,56 @@ test("two servers: the same principal on two deployments stays two accounts", ()
   assert.equal(westAdded.created, true);
   assert.equal(reg.findByIdentity(both, identity).id, east.id);
   assert.equal(reg.findByIdentity({ ...both, accounts: [...both.accounts, westAdded.account] }, west).id, westAdded.id);
+});
+
+const membership = (principalId) => ({ deploymentId: "dep", organizationId: "org", principalId });
+const endpoints = (ids, activeId) => require("./environments.cjs").parseEnvironments({
+  version: 2, activeId, environments: ids.map((id, i) => ({ id, origin: `https://site${i}.example` })),
+});
+
+for (const owners of ["AABBCC", "AAA"]) {
+  test(`every merged endpoint selects its original owner in ${owners}`, () => {
+    const ids = [...owners].map((_, i) => String(i));
+    for (const activeId of ["3", ...ids].filter((id) => ids.includes(id))) {
+      const journal = migrateLegacy({ legacy: endpoints(ids, activeId), remoteEvidence: (id) => membership(owners[id]) });
+      const registry = reg.parseRegistry(reg.serializeRegistry(journal.registry));
+      assert.equal(reg.findAccount(registry, registry.activeAccountId).identity.principalId, owners[activeId]);
+      assert.equal(registry.accounts.filter((a) => a.kind === "remote").length, new Set(owners).size);
+      assert.equal(reg.selectAccount(registry, activeId).registry.activeAccountId, registry.activeAccountId);
+    }
+  });
+}
+
+test("each merged server retains its deployment", () => {
+  const journal = migrateLegacy({ legacy: endpoints(["1", "2"], "2"), remoteEvidence: () => membership("A") });
+  assert.deepEqual(journal.servers.map((s) => s.deploymentId), ["dep", "dep"]);
+});
+
+test("full legacy IDs distinguish owners even after reload and reordering", () => {
+  const ids = ["1", "2"].map((suffix) => "x".repeat(63) + suffix);
+  const run = () => migrateLegacy({ legacy: endpoints(ids, ids[1]), remoteEvidence: membership });
+  const journal = run();
+  const registry = reg.parseRegistry(reg.serializeRegistry(journal.registry));
+  assert.equal(reg.findAccount(registry, registry.activeAccountId).identity.principalId, ids[1]);
+  assert.equal(new Set(journal.servers.map((s) => s.serverId)).size, 2);
+  ids.reverse();
+  assert.equal(reg.findByIdentity(run().registry, membership(ids[0])).id, registry.activeAccountId);
+});
+
+test("Personal, default and default_1 retain three different folders", () => {
+  const environments = ["default", "default_1"].map((id) => ({ id, kind: "local", name: id, dataDir: "/data/" + id }));
+  const journal = migrateLegacy({ legacy: { environments, activeId: "default_1" } });
+  assert.equal(new Set(journal.profiles.map((p) => p.profileId)).size, 3);
+  assert.equal(reg.findAccount(journal.registry, journal.activeAccountId).alias, "default_1");
+});
+
+test("a new login or a different saved session cannot claim a legacy record", () => {
+  const registry = reg.parseRegistry(reg.serializeRegistry(migrateLegacy().registry));
+  const accountId = "acc_legacy_srv1";
+  const identity = membership("new");
+  assert.equal(reg.verifyLegacyAccount(registry, { accountId, identity }).ok, false);
+  assert.equal(reg.verifyLegacyAccount(registry, { accountId, resolveSession: () => ({ legacyId: "other", identity }) }).ok, false);
+  const added = reg.addAccount(registry, { kind: "remote", serverId: "srv_srv1", alias: "New", identity });
+  const after = { ...registry, accounts: [...registry.accounts, added.account] };
+  assert.equal(reg.verifyLegacyAccount(after, { accountId, resolveSession: (legacyId) => ({ legacyId, identity }) }).ok, false);
 });

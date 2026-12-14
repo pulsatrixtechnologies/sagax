@@ -60,7 +60,11 @@ const MAX_ID = 64;
 
 function derivedId(prefix, legacyId) {
   const full = `${prefix}_${legacyId}`;
-  return full.length <= MAX_ID ? full : `${prefix}_${String(legacyId).slice(0, MAX_ID - prefix.length - 1)}`;
+  // A dot cannot appear in a saved environment ID. Keep escaped names
+  // disjoint from all ordinary names, including default_1.
+  if (full === LEGACY_PROFILE_ID) return "prof.default";
+  if (full.length <= MAX_ID) return full;
+  return `${prefix}.${crypto.createHash("sha256").update(legacyId).digest("base64url")}`;
 }
 
 function cleanIdentity(value) {
@@ -126,6 +130,7 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
       ...(entry.kind === "remote"
         ? {
             serverId: entry.serverId,
+            ...(entry.legacyIds ? { legacyIds: entry.legacyIds } : {}),
             state: entry.state === "signed_in" ? "signed_in" : "signed_out",
             ...(entry.identity ? { identity: cleanIdentity(entry.identity) } : {}),
           }
@@ -325,20 +330,12 @@ function forgetAccount(registry, id) {
   return { ok: true, registry: { ...registry, accounts, activeAccountId: registry.activeAccountId === id ? null : registry.activeAccountId } };
 }
 
-/** Selection holds one account ID per window or tab. An ID no record holds
- * selects nothing (the caller restores the last available account or the
- * existing welcome screen). */
-/** The record a legacy ID names: "local" is Personal, a saved entry's ID is
- * its own record. A record no live entry holds is nothing. */
+/** Selection is shared. A merged endpoint still names its original owner. */
 function recordForLegacyId(registry, id) {
-  if (id === LOCAL_ID) return findAccount(registry, derivedId("acc_legacy", LEGACY_PERSONAL_ID));
-  return findAccount(registry, derivedId("acc_legacy", id));
+  const owner = registry.accounts.find((entry) => entry.lifecycle !== "forgotten" && entry.legacyIds?.includes(id));
+  return owner ?? findAccount(registry, derivedId("acc_legacy", id));
 }
 
-/** Selection holds one account ID per window or tab. An ID no record holds
- * selects nothing (the caller restores the last available account or the
- * existing welcome screen). A legacy ID ("local" for Personal, a saved
- * entry's ID for a named folder) selects the record that holds it. */
 function selectAccount(registry, id) {
   if (id !== null) {
     const target = findAccount(registry, id) ?? recordForLegacyId(registry, id);
@@ -592,6 +589,7 @@ function legacyRemoteAccount(entry, ids, evidence) {
     kind: "remote",
     alias: cleanAlias(legacyServerAlias(entry), ""),
     serverId: ids.serverId,
+    legacyIds: [entry.id],
     ...(identity ? { identity } : {}),
     state: identity ? "signed_in" : "signed_out",
     lifecycle: identity ? "active" : "legacy_unverified",
@@ -603,11 +601,17 @@ function legacyRemoteAccount(entry, ids, evidence) {
  * verified identity is matched to that entry alone, and only while it still
  * holds no identity of its own (a record that does, an Add in progress, a
  * forgotten one answer `not_legacy`). A sign-in elsewhere is never enough. */
-function verifyLegacyAccount(registry, { accountId: id, identity }) {
+function verifyLegacyAccount(registry, { accountId: id, resolveSession }) {
   const target = findAccount(registry, id);
   if (!target || target.kind !== "remote" || target.lifecycle !== "legacy_unverified") return { ok: false, error: "not_legacy" };
-  const verified = cleanIdentity(identity);
+  // Only the protected store's original-session lookup supplies evidence.
+  const legacyId = target.legacyIds?.[0];
+  if (!legacyId || typeof resolveSession !== "function") return { ok: false, error: "session" };
+  const session = resolveSession(legacyId);
+  if (session?.legacyId !== legacyId) return { ok: false, error: "session" };
+  const verified = cleanIdentity(session.identity);
   if (!verified) return { ok: false, error: "identity" };
+  if (findByIdentity(registry, verified)) return { ok: false, error: "duplicate" };
   const account = { ...target, identity: verified, state: "signed_in", lifecycle: "active", generation: target.generation + 1 };
   return { ok: true, registry: { ...registry, accounts: registry.accounts.map((entry) => (entry === target ? account : entry)) } };
 }
@@ -647,72 +651,45 @@ function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } =
   const servers = [];
   const profiles = [];
   const byLegacyId = new Map();
-  const idsFor = (entry) => (entry.kind === "local" ? { profileId: derivedId("prof", entry.id) } : { serverId: derivedId("srv", entry.id) });
-
-  for (const entry of legacy.environments) {
-    const ids = idsFor(entry);
-    if (entry.kind === "local") {
-      if (!profiles.some((profile) => profile.profileId === ids.profileId)) {
-        // Personal owns its profile ID: an entry that derives it keeps its
-        // folder under its own profile ID.
-        const profileId = ids.profileId === LEGACY_PROFILE_ID && entry.id !== LEGACY_PERSONAL_ID ? `${ids.profileId}_1` : ids.profileId;
-        const profile = { profileId, name: entry.name, dataDir: entry.dataDir };
-        profiles.push(profile);
-        // Every named folder holds a local account record. With no verified
-        // principal it stays unassigned: its data stays in place and only
-        // evidence from its own session verifies it. Never the next
-        // sign-in's.
-        const owner = localEvidence ? localEvidence(profileId) : null;
-        const account = legacyLocalAccount(entry, { profileId }, entry.name, owner);
-        accounts.push(account);
-        byLegacyId.set(entry.id, account);
-      }
-      continue;
-    }
-    if (!servers.some((server) => server.serverId === ids.serverId)) {
-      servers.push(legacyServerRecord(entry, ids.serverId));
-    }
-    // The evidence callback answers for one legacy entry: its ID.
-    const account = legacyRemoteAccount(entry, ids, remoteEvidence ? (legacyId) => remoteEvidence(legacyId) : null);
+  const memberships = new Map();
+  const used = new Set();
+  function reserve(id) {
+    if (used.has(id)) throw new Error("Duplicate migration ID");
+    used.add(id);
+    return id;
+  }
+  function addProfile(entry, profileId) {
+    profiles.push({ profileId: reserve(profileId), name: entry.name, dataDir: entry.dataDir });
+    const account = legacyLocalAccount(entry, { profileId }, entry.name, localEvidence?.(profileId));
+    reserve(account.id);
     accounts.push(account);
     byLegacyId.set(entry.id, account);
-    // A remote entry with no evidence keeps a legacy record: its data stays
-    // intact under the legacy identity, unassigned, never the next
-    // sign-in's.
-    if (!account.identity) byLegacyId.set(entry.id, null);
   }
-  // Two saved endpoints whose evidence is the same verified membership are
-  // one account: the first endpoint keeps the record, the second merges
-  // into it and keeps its own server record.
-  for (let index = 1; index < accounts.length; index += 1) {
-    const account = accounts[index];
-    if (account.kind !== "remote" || !account.identity) continue;
-    const key = identityKey(account.identity);
-    const holder = accounts.find((entry, earlier) => earlier < index && entry.kind === "remote" && entry.identity && identityKey(entry.identity) === key);
-    if (!holder) continue;
-    accounts.splice(index, 1);
-    byLegacyId.set(legacy.environments[index].id, holder);
-  }
-  for (const server of servers) {
-    const account = accounts.find((entry) => entry.kind === "remote" && entry.serverId === server.serverId && entry.identity);
-    if (account) server.deploymentId = account.identity.deploymentId;
-  }
-
-  // "This computer" (Personal) is its own profile, kept in place, mapped to
-  // the caller's current folder. With no verified principal it stays
-  // unassigned until evidence from its own session links it. Personal owns
-  // its profile ID: a saved entry that derives the same one (a hand-edited
-  // "default") keeps its folder under its own profile ID, and Personal's
-  // record is never that entry's.
-  if (!profiles.some((profile) => profile.profileId === LEGACY_PROFILE_ID)) {
-    profiles.push({ profileId: LEGACY_PROFILE_ID, name: "This computer", dataDir: personalDir ?? null });
-  }
-  {
-    const owner = localEvidence ? localEvidence(LEGACY_PROFILE_ID) : null;
-    const account = legacyLocalAccount({ id: LEGACY_PERSONAL_ID }, { profileId: LEGACY_PROFILE_ID }, "This computer", owner);
+  for (const entry of legacy.environments) {
+    if (entry.kind === "local") {
+      addProfile(entry, derivedId("prof", entry.id));
+      continue;
+    }
+    const serverId = reserve(derivedId("srv", entry.id));
+    const server = legacyServerRecord(entry, serverId);
+    servers.push(server);
+    const account = legacyRemoteAccount(entry, { serverId }, remoteEvidence);
+    reserve(account.id);
+    if (account.identity) {
+      server.deploymentId = account.identity.deploymentId;
+      const key = identityKey(account.identity);
+      const owner = memberships.get(key);
+      if (owner) {
+        owner.legacyIds.push(entry.id);
+        byLegacyId.set(entry.id, owner);
+        continue;
+      }
+      memberships.set(key, account);
+      byLegacyId.set(entry.id, account);
+    }
     accounts.push(account);
-    byLegacyId.set(LEGACY_PERSONAL_ID, account);
   }
+  addProfile({ id: LEGACY_PERSONAL_ID, name: "This computer", dataDir: personalDir ?? null }, LEGACY_PROFILE_ID);
 
   const target = byLegacyId.get(legacy.activeId) ?? null;
   const registry = { version: JOURNAL_VERSION, accounts, activeAccountId: target ? target.id : null };

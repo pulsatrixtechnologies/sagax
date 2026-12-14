@@ -10,8 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
+import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
 import { stateRulesOf } from "../../shared/page-state.ts";
 import { pageAppSample, PAGE_APP_SAMPLES } from "../../src/lib/page-app-samples.ts";
@@ -208,6 +210,42 @@ function published(pages: PublishedPages, access: "private" | "org" | "link" = "
   const { page } = proposed(pages, ownerId);
   pages.publish(page.id, { version: 1, access, expiresAt: null });
   return { id: page.id, path: pages.path(pages.get(page.id)!.linkId!) };
+}
+
+/** The registry with a live document beside its versions, wired the way
+ * page-lifecycle.ts wires it: the routes settle through it before a revoke
+ * or a delete. */
+function storeLive(): { pages: PublishedPages; sessions: PageSessions; dir: string } {
+  const { pages, dir } = store();
+  const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+  pages.bindLive(sessions);
+  return { pages, sessions, dir };
+}
+
+/** The routes as page-lifecycle.ts wires them: sessions behind them, and
+ * the settlement they run through the registry before a revoke or a delete. */
+function liveRoutes(pages: PublishedPages, sessions: PageSessions) {
+  return createPublishedPageRoutes({
+    pages,
+    sessions,
+    owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+    isPerson: (auth) => auth.kind === "session" && Boolean(auth.session.principalId),
+    origin: () => "https://sagax.example.com",
+    reachable: () => true,
+    now: () => now,
+  });
+}
+
+/** One open connection to a Page's live document, with the text it typed. */
+async function typing(sessions: PageSessions, pageId: string, text: string) {
+  const joined = await sessions.join(pageId, { name: "Ada", by: "pr_alice" });
+  if (!joined.ok) throw new Error(joined.error);
+  const doc = new Doc();
+  applyUpdate(doc, joined.joined.state);
+  doc.getText(PAGE_SESSION_TEXT).insert(doc.getText(PAGE_SESSION_TEXT).length, text);
+  await joined.joined.push(encodeStateAsUpdate(doc));
+  doc.destroy();
+  return joined;
 }
 
 /** The same, with a valid slug for the page's address (#6380). */
@@ -642,6 +680,60 @@ describe("revocation, expiry and versions", () => {
     expect(pages.get(id)).toBeNull();
     expect(existsSync(join(dir, "published-pages", id))).toBe(false);
     expect((await read(pages, path, null)).wrapper.status).toBe(404);
+  });
+
+  it("a revoke with a session open settles the live text into a version and closes the socket", async () => {
+    const { pages, sessions, dir } = storeLive();
+    const { id } = published(pages, "link", "pr_alice");
+    const joined = await typing(sessions, id, " en cours");
+    expect(sessions.text(id)).toBe(HTML + " en cours");
+    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    const revoked = await call(liveRoutes(pages, sessions), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+    expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
+    await closed;
+    // the text written up to that moment is version 2, a version like any
+    // other; the published one is demoted, the version files stay
+    expect(pages.content(id, 2)).toBe(HTML + " en cours");
+    expect(pages.get(id)!.versions[1]).toMatchObject({ n: 2, state: "proposed" });
+    expect(pages.get(id)!.versions[0]!.state).toBe("proposed");
+    expect(sessions.openCount(id)).toBe(0);
+    // a revoke keeps the Page, so its live files stay: the next writer's
+    // session loads the text it left
+    expect(existsSync(join(dir, "published-pages", id, "live", "snapshot"))).toBe(true);
+    const again = await sessions.join(id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(sessions.text(id)).toBe(HTML + " en cours");
+    await again.joined.leave();
+  });
+
+  it("a revoke with no session open takes today's path: no new version", async () => {
+    const { pages, sessions, dir } = storeLive();
+    const { id } = published(pages, "link", "pr_alice");
+    const joined = await typing(sessions, id, " x");
+    await joined.joined.leave();
+    // the writer's own leaving already settled what they wrote, the way
+    // lot 1 says: a revoke now finds the version count settled and adds none
+    expect(pages.content(id, 2)).toBe(HTML + " x");
+    const revoked = await call(liveRoutes(pages, sessions), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+    expect(revoked.body!.page.status).toBe("revoked");
+    // no session is open, nothing settles: the version count stays as it was
+    expect(pages.get(id)!.versions).toHaveLength(2);
+    expect(pages.content(id, 3)).toBeNull();
+    // the Page keeps its live files: the next writer's session loads them
+    expect(existsSync(join(dir, "published-pages", id, "live", "snapshot"))).toBe(true);
+  });
+
+  it("a delete with a session open takes the text with the page: no version is settled", async () => {
+    const { pages, sessions, dir } = storeLive();
+    const { id } = published(pages, "link", "pr_alice");
+    const joined = await typing(sessions, id, " en cours");
+    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    expect((await call(liveRoutes(pages, sessions), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
+    await closed;
+    expect(pages.get(id)).toBeNull();
+    // the page's files go with the page, the live document with them
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+    expect(sessions.openCount(id)).toBe(0);
   });
 });
 

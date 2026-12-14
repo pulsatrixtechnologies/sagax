@@ -154,6 +154,19 @@ describe("live node reuse", () => {
     expect(eyes()).toHaveLength(2);
   });
 
+  // #7154. The eyes over a skin follow the same pose without replacing
+  // their groups and invalidating styles throughout the page on each frame.
+  it("keeps the skin eye groups while the mascot moves", async () => {
+    await draw({ skin: "galaxy" });
+    const layer = host.querySelector("[data-shape-skin-face]")!.nextElementSibling!;
+    const first = layer.firstElementChild;
+    expect(first).toBeTruthy();
+    const before = layer.innerHTML;
+    tick(0.4);
+    expect(layer.innerHTML).not.toBe(before);
+    expect(layer.firstElementChild).toBe(first);
+  });
+
   it("keeps skin eyes over the face through a mood change and restores the still on stop", async () => {
     for (const mood of ["idle", "thinking"] as const) {
       await draw({ skin: "neon", mood });

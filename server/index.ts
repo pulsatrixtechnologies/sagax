@@ -345,7 +345,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createResearchLeaves } from "./index-leaves/researchLeaves.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -1325,6 +1325,7 @@ import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
 import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
+import { wirePersonMemoryRecords } from "./index-leaves/personMemoryRecords.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -2500,6 +2501,7 @@ import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 // #1388: shared host bag for index-leaves / runtime-events factories.
 // getHost runs per call (after module init), never at create*() time.
 let cliToolUpdates: ReturnType<typeof createHostCliToolUpdates> | undefined;
+let personRecordsForBot: ReturnType<typeof wirePersonMemoryRecords> | undefined;
 const leafHostBindings: Record<string, any> = Object.create(null);
 function getLeafHost(): Record<string, any> { return leafHostBindings; }
 // #2436: the whole leaf host is bound here, before the first top-level await
@@ -3748,6 +3750,7 @@ bindLeafHost({
   get computersRoutes() { return computersRoutes; },
   get confidentialBrowserSession() { return confidentialBrowserSession; },
   get configForViewer() { return configForViewer; },
+  get personRecordsForBot() { return personRecordsForBot; },
   get personAboutMe() { return personAboutMe; },
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
@@ -7667,7 +7670,6 @@ bindLeafHost({
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
-  get consoleMemoryMirror() { return consoleMemoryMirror; }, get libraryThreadFiles() { return libraryThreadFiles; }, // read by the research leaf when it wires the person's records
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {
@@ -24159,11 +24161,12 @@ function connectorSetupContext(...args: any[]) {
 }
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
-const researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal })); let internalBotChatRoute: InternalRouteHandler | undefined;
+let internalBotChatRoute: InternalRouteHandler | undefined;
 const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
+const personSearchRoutes = createPersonSearchRoutes(getLeafHost);
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24271,14 +24274,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   }),
   // sagax_approvals (server/routes/primary-approvals-internal.ts)
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
-  // sagax_web_search (server/routes/web-search-internal.ts): the person's own key
-  createWebSearchInternalRoutes({
-    config: (capability) => {
-      const scope = webSearchScopeForThread(capability.threadId);
-      return scope ? webSearchStore.config(scope) : null;
-    },
-    refuseAddress: webSearchAddressRefusal
-  }),
+  // sagax_web_search and start_research: one search step, the person's own
+  // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
+  ...personSearchRoutes.internal,
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -28285,6 +28283,7 @@ ROUTES.push(createPersonLibraryRoutes({
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
 }));
+personRecordsForBot = wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
 const moderationStore = createModerationStore(DATA_DIR);
@@ -30747,7 +30746,8 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
-ROUTES.push(...researchLeaves.person);
+// The person's own research runs (server/routes/research.ts): theirs, no admin right.
+ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,

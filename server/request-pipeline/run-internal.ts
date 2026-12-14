@@ -84,9 +84,6 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     json(res, 404, { error: "not found" });
     return true;
   }
-  // A request held with expect: 100-continue has not sent its body yet. The
-  // hold is released here: the body is read whole, once, and parsed from it.
-  const mintBody = await readBody(req);
   const parsed = z.object({
     botId: z.string().regex(/^[\w-]{1,128}$/),
     threadId: z.string().regex(/^[\w-]{1,128}$/),
@@ -99,7 +96,7 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     // the person whose request this turn is, as a real turn records it
     // (bot creation judges it, server/bots/bot-creation.ts)
     speakerPrincipalId: z.string().regex(/^[\w:.@-]{1,200}$/).optional()
-  }).strict().safeParse(mintBody);
+  }).strict().safeParse(await readBody(req));
   if (!parsed.success || !host.store.bot(parsed.data.botId)) {
     json(res, 400, { error: "invalid test capability" });
     return true;

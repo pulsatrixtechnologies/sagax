@@ -107,6 +107,9 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("help:read", "read", "sagax_help"),
   // the person's own search provider, with their key (server/web-search/)
   p("web:search", "read", "sagax_web_search"),
+  // the person's own research: a run and a private page of theirs, their
+  // own search provider (server/research/); never waits for an admin
+  p("research:start", "own", "start_research"),
   p("widgets:show", "own", "show_widget"),
   p("widgets:update", "own", "update_widget"),
   p("apps:show", "own", "show_html"),

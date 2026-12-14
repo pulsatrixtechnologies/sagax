@@ -1,29 +1,26 @@
 // Deep research (plan lot 2): starting a run, its search into the journal,
 // and its first private page. No model call and no read of a page live here
 // yet; those are lot 3. One path per thing: the run record is the store
-// (server/research/store.ts), the search is the same person's saved provider
-// the sagax_web_search tool uses (server/web-search/store.ts, providers.ts)
-// or the engine's own search (server/web-search/native.ts); a second list,
-// store or route is never made.
+// (server/research/store.ts), the search is the one step sagax_web_search
+// uses (server/web-search/person-search.ts) or the engine's own search
+// (server/web-search/native.ts); a second list, store or route is never made.
 import { wrapUntrusted } from "../../shared/safety-review.ts";
-import { RESEARCH_QUESTION_MAX } from "../../shared/research.ts";
-import { runWebSearch, type WebSearchConfig } from "../web-search/providers.ts";
-import { readyConfig } from "../web-search/store.ts";
-import { createResearchStore, researchScope, type ResearchRun, type ResearchScope } from "./store.ts";
+import { RESEARCH_QUESTION_MAX, RESEARCH_TOOL_NAME } from "../../shared/research.ts";
+import type { PersonSearchOutcome } from "../web-search/person-search.ts";
+import { formatWebSearchResults } from "../web-search/providers.ts";
+import { createResearchStore, type ResearchRun, type ResearchScope } from "./store.ts";
 
-/** The sentence a run that cannot search gets: the same one the internal
- * web search route answers (server/routes/web-search-internal.ts), so a
- * blocked run says it in the words Settings already uses. */
-export const RESEARCH_NO_SEARCH =
-  "No web search provider is set up for this person. They can add one in Settings > Models > Web search.";
+/** How many results the first search of a run keeps in its journal. */
+export const RESEARCH_SEARCH_RESULTS = 5;
 
-/** What this turn's engine can search with. A run uses one, never both: the
- * engine's own search when it has one (never billed as a provider call), else
- * the person's saved provider, else the sentence above. */
+/** What this turn can search with. A run uses one, never both: the engine's
+ * own search when it has one (never billed as a provider call), else the
+ * person's saved provider. */
 export interface ResearchSearcher {
   native: boolean;
-  /** The person's saved provider and key; null when there are none. */
-  config(): WebSearchConfig | null;
+  /** One search with the person's saved provider, behind the address refusal
+   * sagax_web_search applies. Not called when `native` is true. */
+  search(query: string): Promise<PersonSearchOutcome>;
 }
 
 export type ResearchPageProposal =
@@ -31,15 +28,13 @@ export type ResearchPageProposal =
   | { ok: false; status: number; error: string };
 
 /** What starting a research needs. The caller binds each to its own one
- * existing path: the store of runs, the web search store, the page store. */
+ * existing path: the store of runs, the web search step, the page store. */
 export interface ResearchStartDeps {
   dataDir: string;
-  /** Organization server: runs are kept under the person who started them. */
-  organization: boolean;
-  /** The person this conversation belongs to (threadOwner in
-   * server/threads/thread-privacy.ts): the run and its page are that
-   * person's. null when the conversation names nobody (a list is empty). */
-  person(botId: string, threadId: string): string | null;
+  /** Whose research this turn starts: the person who asked. The run, its page
+   * and the search key are all that person's. null when the turn names no
+   * person on an organization server. */
+  scope(): ResearchScope | null;
   /** Whether the conversation belongs to this bot. */
   ownsThread(botId: string, threadId: string): boolean;
   search(): ResearchSearcher;
@@ -55,19 +50,16 @@ export interface ResearchStartDeps {
   }): ResearchPageProposal;
 }
 
-export function researchQuestionOf(raw: unknown): string | null {
+function researchQuestionOf(raw: unknown): string | null {
   const question = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
   if (!question || question.length > RESEARCH_QUESTION_MAX) return null;
   return question;
 }
 
-function formatHits(query: string, hits: ReadonlyArray<{ title: string; address: string; excerpt: string }>): string {
-  if (!hits.length) return `No results for: ${query}`;
-  return hits.map((hit, index) => `${index + 1}. ${hit.title}\n   ${hit.address}\n   ${hit.excerpt}`).join("\n");
-}
-
-/** Start a research for the person of this conversation. Pure of side
- * effects beyond the store, the search and the page store. */
+/** Start a research for the person who asked. Pure of side effects beyond
+ * the store, the search and the page store. A run that cannot go on (no
+ * search, a refused address, a provider error, a page the store refuses) is
+ * left blocked, never running with nothing behind it. */
 export async function startResearch(
   deps: ResearchStartDeps,
   input: { botId: string; threadId: string; question?: unknown; runId?: unknown },
@@ -78,76 +70,62 @@ export async function startResearch(
   const question = researchQuestionOf(input.question);
   if (!question) return { ok: false, status: 400, error: `question: what the report is about, at most ${RESEARCH_QUESTION_MAX} characters.` };
 
-  // The run belongs to the person of this conversation: a member's own
-  // research on an organization server, the operator's on a one-person one.
-  // On an organization server the conversation must name a person; the run
-  // starts in their own file, and no other person reads it.
-  const person = deps.person(input.botId, input.threadId);
-  const scope = deps.organization ? researchScope(true, person) : { organization: false } as ResearchScope;
-  if (deps.organization && !scope) {
-    return { ok: false, status: 401, error: "This conversation names no person: a research belongs to the person who starts it." };
+  const scope = deps.scope();
+  if (!scope) {
+    return { ok: false, status: 401, error: "This turn names no person: a research belongs to the person who starts it." };
   }
-  const ownScope: ResearchScope = scope ?? { organization: false };
   const store = createResearchStore(deps.dataDir);
 
   const runId = typeof input.runId === "string" ? input.runId.trim() : "";
   let run: ResearchRun;
   if (runId) {
-    const existing = store.get(ownScope, runId);
+    const existing = store.get(scope, runId);
     if (!existing || existing.bot !== input.botId) {
-      return { ok: false, status: 404, error: "That research does not exist. start_research without page_id starts a new one." };
+      return { ok: false, status: 404, error: `That research does not exist. ${RESEARCH_TOOL_NAME} without research_id starts a new one.` };
     }
     // A further request on the same subject: the same journal, the same page.
-    run = store.save(ownScope, { ...existing, status: "running", question, pageId: existing.pageId });
+    run = store.save(scope, { ...existing, status: "running", question, pageId: existing.pageId });
   } else {
-    run = store.create(ownScope, { bot: input.botId, conversation: input.threadId, question });
+    run = store.create(scope, { bot: input.botId, conversation: input.threadId, question });
   }
+  const blocked = () => store.save(scope, { ...run, status: "blocked" });
 
   const searcher = deps.search();
-  // No search at all: blocked, the existing sentence, nothing else written.
+  let found = "";
   if (!searcher.native) {
-    const config = searcher.config();
-    if (!config || !readyConfig(config)) {
-      run = store.save(ownScope, { ...run, status: "blocked" });
-      return { ok: true, run, text: RESEARCH_NO_SEARCH };
+    const outcome = await searcher.search(question);
+    if (!outcome.ok) {
+      run = blocked();
+      // No provider: the sentence Settings already uses, as the tool's answer.
+      if (outcome.status === 404) return { ok: true, run, text: outcome.error };
+      return { ok: false, status: outcome.status, error: outcome.error };
     }
+    const results = outcome.results.map((result) => ({ title: result.title, address: result.url, excerpt: result.snippet }));
+    run = store.save(scope, { ...run, journal: [...run.journal, { kind: "search", query: question, results, done: true }] });
+    found = ` Its first search is kept in its journal. ${wrapUntrusted("web search", formatWebSearchResults(question, outcome.provider, outcome.results))}`;
   }
 
   // The first private page: one run keeps one page id, a later start on the
   // same run passes it back and never makes a second page (lot 3 adds versions).
-  const content = `# ${question}\n\n${
-    searcher.native
-      ? "_The research is running with the engine's own search. This first version keeps the question while the report is written._\n"
-      : "_The research is running. This first version keeps the question while the report is written._\n"
-  }`;
-  if (!searcher.native) {
-    const config = searcher.config()!;
-    const results = await runWebSearch(config, question, { count: 5 });
-    const hits = results.map((result) => ({ title: result.title, address: result.url, excerpt: result.snippet }));
-    run = store.save(ownScope, { ...run, journal: [...run.journal, { kind: "search", query: question, results: hits, done: true }] });
-  }
-
   const proposed = deps.propose({
     ownerId: run.person || undefined,
     botId: run.bot,
     threadId: run.conversation,
     pageId: run.pageId ?? undefined,
     title: `Research: ${question}`.slice(0, 120),
-    content,
+    content: `# ${question}\n\n_Research started. This first version holds the question only._\n`,
   });
-  if (!proposed.ok) return { ok: false, status: proposed.status, error: proposed.error };
-  run = store.save(ownScope, { ...run, pageId: proposed.pageId });
+  if (!proposed.ok) {
+    blocked();
+    return { ok: false, status: proposed.status, error: proposed.error };
+  }
+  run = store.save(scope, { ...run, pageId: proposed.pageId });
 
-  const hits = run.journal.findLast((step) => step.kind === "search");
-  const kept = hits && hits.kind === "search" ? hits.results.length : 0;
   return {
     ok: true,
     run,
-    text: `Research ${run.id} started as page ${run.pageId}, private to this person: it is on its card in this conversation and in the Library as any page.${
-      searcher.native
-        ? " The engine searches the web with its own search; the results stay in the run and the report is written from them."
-        : ` The first search is saved in the journal (${kept} result${kept === 1 ? "" : "s"}). ${wrapUntrusted("web search", formatHits(question, hits && hits.kind === "search" ? hits.results : []))}`
-    } The research continues from the journal after this turn ends.`,
+    text: `Research ${run.id} started. Its report is page ${run.pageId}, private to this person and in their Library as any page.${
+      searcher.native ? " This engine searches the web on its own, so no provider search ran." : found
+    }`,
   };
 }
-

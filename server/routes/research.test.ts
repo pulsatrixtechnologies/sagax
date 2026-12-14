@@ -1,8 +1,11 @@
 // The person's research routes (deep research lot 2) and start_research's
-// internal route: scope `client` (no admin), another member reads an empty
-// list, an administrator token with no person is refused, stop keeps the page
-// id, and a research with no search provider is blocked with the existing
-// sentence without writing a search step.
+// internal route, built as the server builds them (server/research/wiring.ts):
+// scope `client` (no admin), another member reads an empty list, an
+// administrator token with no person is refused, stop keeps the page id, a
+// research with no search provider is blocked with the existing sentence
+// without writing a search step, the search goes through the address refusal
+// sagax_web_search applies, and the run, its page and the key are the
+// asker's.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,9 +15,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import type { WebSearchConfig } from "../web-search/providers.ts";
+import { webSearchScope, type WebSearchScope } from "../web-search/store.ts";
 import { createResearchStore, researchScope } from "../research/store.ts";
+import { researchRoutes } from "../research/wiring.ts";
 import { createResearchRoutes, RESEARCH_ME_PATH } from "./research.ts";
-import { createResearchInternalRoutes, RESEARCH_INTERNAL_PATH } from "./research-internal.ts";
+import { RESEARCH_INTERNAL_PATH } from "./research-internal.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -84,16 +89,30 @@ describe("/api/me/research", () => {
 });
 
 describe("/api/internal/research", () => {
-  function internal(over: { person?: string | null; native?: boolean; config?: WebSearchConfig | null } = {}) {
+  const SEARXNG: WebSearchConfig = { provider: "searxng", baseUrl: "http://search.internal:8080" };
+
+  /** The internal route as the server wires it, on an organization server
+   * where Ada is the person who asked, over a fake provider and page store. */
+  function internal(over: { asker?: string | null; native?: boolean; config?: WebSearchConfig | null; refuse?: (url: string) => Promise<string | null> } = {}) {
     const dir = makeDataDir();
     const proposals: Array<Record<string, unknown>> = [];
-    const route = createResearchInternalRoutes({
+    const keysRead: WebSearchScope[] = [];
+    const fetched: string[] = [];
+    const refused: string[] = [];
+    const asker = over.asker === undefined ? "pr_ada" : over.asker;
+    const { internal: route } = researchRoutes({
       dataDir: () => dir,
       organization: () => true,
-      person: () => over.person === undefined ? "pr_ada" : over.person,
+      sessionPrincipal: () => null,
+      searchScope: () => webSearchScope(true, asker),
+      searchConfig: (scope) => { keysRead.push(scope); return over.config === undefined ? { provider: "brave", key: "k" } : over.config; },
+      ...(over.refuse ? { refuseAddress: async (url: string) => { refused.push(url); return over.refuse!(url); } } : {}),
+      fetch: async (url) => {
+        fetched.push(url);
+        return new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] }, results: [{ title: "T", url: "https://t.example/", content: "s" }] }), { status: 200 });
+      },
       ownsThread: () => true,
-      search: () => ({ native: over.native === true, config: () => (over.config === undefined ? { provider: "brave", key: "k" } : over.config) }),
-      propose: (input) => { proposals.push({ ...input }); return { ok: true, pageId: "page-x1y2z3", version: 1 }; },
+      proposePage: (input) => { proposals.push({ ...input }); return { ok: true, pageId: "page-x1y2z3", version: 1 }; },
     });
     const call = async (body: unknown) => {
       let status = 0;
@@ -101,27 +120,65 @@ describe("/api/internal/research", () => {
       await route({
         res: { headersSent: false, writableEnded: false } as never, path: RESEARCH_INTERNAL_PATH, method: "POST",
         json: ((_r: unknown, code: number, payload: unknown) => { status = code; sent = payload; }) as unknown as typeof json,
-        capability: { botId: "bot-a", threadId: "thread-a", generation: "g" },
+        // a room's thread: the room's or the bot's owner is not the asker
+        capability: { botId: "bot-of-bob", threadId: "thread-room", generation: "g", ...(over.native ? { nativeWebSearch: true } : {}) },
         readBody: async () => body as Record<string, unknown>,
       });
       return { status, body: sent as Record<string, unknown> };
     };
-    return { call, proposals, dir };
+    return { call, proposals, dir, keysRead, fetched, refused };
   }
+  const runsOf = (dir: string, person: string) => createResearchStore(dir).list(researchScope(true, person)!);
+
+  it("the run, its private page and the search key are the asker's, in a room too", async () => {
+    const h = internal();
+    const answer = await h.call({ question: "the river delta" });
+    expect(answer.status).toBe(201);
+    expect(answer.body).toMatchObject({ status: "running", pageId: "page-x1y2z3" });
+    expect(h.keysRead).toEqual([{ organization: true, principalId: "pr_ada" }]);
+    expect(h.proposals).toEqual([expect.objectContaining({ ownerId: "pr_ada", botId: "bot-of-bob", threadId: "thread-room" })]);
+    expect(runsOf(h.dir, "pr_ada")).toEqual([expect.objectContaining({ id: answer.body.researchId, person: "pr_ada", pageId: "page-x1y2z3" })]);
+    expect(runsOf(h.dir, "pr_bob")).toEqual([]);
+    expect(h.fetched).toHaveLength(1);
+  });
+
+  it("an address the server must not call is refused before any call, and the run is left blocked", async () => {
+    const refusal = "On an organization server, the SearXNG instance must be reachable on the public internet.";
+    const h = internal({ config: SEARXNG, refuse: async () => refusal });
+    const answer = await h.call({ question: "the river delta" });
+    expect(answer).toEqual({ status: 403, body: { error: refusal } });
+    expect(h.refused).toEqual(["http://search.internal:8080"]);
+    expect(h.fetched).toEqual([]);
+    expect(h.proposals).toEqual([]);
+    expect(runsOf(h.dir, "pr_ada")).toEqual([expect.objectContaining({ status: "blocked", pageId: null, journal: [] })]);
+    // an address the check lets through is searched
+    const open = internal({ config: SEARXNG, refuse: async () => null });
+    expect((await open.call({ question: "the river delta" })).status).toBe(201);
+    expect(open.fetched).toHaveLength(1);
+  });
 
   it("a run with no search provider is blocked with the existing sentence and no search step", async () => {
     const h = internal({ config: null });
     const answer = await h.call({ question: "the river delta" });
     expect(answer.status).toBe(201);
     expect(answer.body).toMatchObject({ status: "blocked" });
-    expect(String(answer.body.text)).toContain("No web search provider is set up for this person");
-    const run = createResearchStore(h.dir).get(researchScope(true, "pr_ada")!, String(answer.body.runId));
-    expect(run?.journal).toEqual([]);
+    expect(String(answer.body.text)).toBe("No web search provider is set up for this person. They can add one in Settings > Models > Web search.");
+    expect(runsOf(h.dir, "pr_ada")).toEqual([expect.objectContaining({ id: answer.body.researchId, journal: [] })]);
+    expect(h.fetched).toEqual([]);
   });
 
-  it("a conversation with no person is refused", async () => {
-    const h = internal({ person: null });
+  it("an engine with its own search never reads the person's key", async () => {
+    const h = internal({ native: true });
+    const answer = await h.call({ question: "the river delta" });
+    expect(answer.status).toBe(201);
+    expect(h.keysRead).toEqual([]);
+    expect(h.fetched).toEqual([]);
+  });
+
+  it("a turn with no person is refused and writes nothing", async () => {
+    const h = internal({ asker: null });
     expect((await h.call({ question: "x" })).status).toBe(401);
+    expect(h.proposals).toEqual([]);
   });
 
   it("a missing question is a 400", async () => {

@@ -1,106 +1,75 @@
 // The research wiring (deep research lot 2), kept out of the server root so
-// server/index.ts stays the size it is: one place builds the deps the internal
-// route and the person's routes take, each dep bound to the one existing path
-// it needs (the run store, the web search store, the page store).
-import { createResearchRoutes, type ResearchRouteDeps } from "../routes/research.ts";
-import { createResearchInternalRoutes, type ResearchInternalDeps } from "../routes/research-internal.ts";
-import type { InternalCapabilityView, InternalRouteHandler } from "../routes/internal-route.ts";
-import type { RouteHandler } from "../routes/table.ts";
+// server/index.ts stays the size it is: one place builds what the internal
+// route and the person's routes take, each bound to the one existing path it
+// needs (the run store, the web search step, the page store).
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { researchScope } from "./store.ts";
-import type { ResearchSearcher } from "./research.ts";
-import type { WebSearchScope, WebSearchStore } from "../web-search/store.ts";
+import { createResearchInternalRoutes, type ResearchInternalDeps } from "../routes/research-internal.ts";
+import { createResearchRoutes } from "../routes/research.ts";
+import type { InternalRouteHandler } from "../routes/internal-route.ts";
+import type { RouteHandler } from "../routes/table.ts";
+import { personWebSearch, type PersonSearchDeps } from "../web-search/person-search.ts";
+import type { WebSearchConfig } from "../web-search/providers.ts";
+import type { WebSearchScope } from "../web-search/store.ts";
+import { RESEARCH_SEARCH_RESULTS } from "./research.ts";
+import { researchScope, type ResearchScope } from "./store.ts";
 
-/** What only this server can give a research: its data folder, whether it is
- * an organization one, its conversation and page stores, and the person a
- * signed-in session is. */
-export interface ResearchHostDeps {
-  dataDir: string;
-  organization: boolean;
+/** What only the server can give a research. Each is read when a request
+ * comes in, never when the routes are built. */
+export interface ResearchWiringDeps {
+  dataDir(): string;
+  organization(): boolean;
+  /** The person a signed-in session is. */
   sessionPrincipal(auth: RequestAuth): string | null;
-}
-
-export interface ResearchWiringDeps extends ResearchHostDeps {
-  /** An organization server keeps a run under the person who started it. */
-  organization: boolean;
-  /** The person a conversation belongs to: its recorded owner, else the bot's
-   * owner. The same verdict the page store takes, so the run and its private
-   * page are that person's and no other person's. */
-  conversationPerson(botId: string, threadId: string): string | null;
+  /** Whose web search settings a turn on this conversation uses: the person
+   * who asked (the speaker, a routine's owner), the scope sagax_web_search
+   * reads the key with. null when the turn names no person. */
+  searchScope(threadId: string): WebSearchScope | null;
+  /** That person's saved provider, key included. */
+  searchConfig(scope: WebSearchScope): WebSearchConfig | null;
+  /** The address refusal sagax_web_search applies. */
+  refuseAddress?: PersonSearchDeps["refuseAddress"];
+  fetch?: PersonSearchDeps["fetch"];
   /** Whether this bot's conversation store holds this thread. */
   ownsThread(botId: string, threadId: string): boolean;
-  /** The web search scope of a conversation (the sealed store, one per person
-   * on an organization server). */
-  searchScope(threadId: string): WebSearchScope | null;
-  webSearchStore: WebSearchStore;
-  /** The private first version of the report, as a page. Only the internal
-   * route starts one, so only it needs this. */
-  proposePage: ResearchProposePage;
+  /** The page store propose_page uses. */
+  proposePage: ResearchInternalDeps["propose"];
 }
 
-/** Whose research a turn on this conversation makes: the person the page
- * store takes for it, its recorded person else the bot's owner. Null when the
- * conversation names nobody. The server root passes it in, because only it
- * holds the conversation store and the page store. */
-export type ResearchPerson = ResearchInternalDeps["person"];
-
-/** The report page: a new private version of the run's page, or its first.
- * The server root passes it in for the same reason. */
-export type ResearchProposePage = ResearchInternalDeps["propose"];
-
-/** How a research on a turn searches: the engine's own web search when the
- * turn's capability says so (never also billed as a provider search), else
- * this person's saved provider from the sealed store, the one sagax_web_search
- * uses with the same scope. */
-export function researchSearcherFor(deps: ResearchWiringDeps, capability: InternalCapabilityView): ResearchSearcher {
-  const scope = deps.searchScope(capability.threadId);
-  return { native: capability.nativeWebSearch === true, config: () => (scope ? deps.webSearchStore.config(scope) : null) };
+/** Whose run a turn starts: the person whose key its search uses, so the run
+ * file, its private page and the key are one person's. In a room that is the
+ * member who asked, never the room's or the bot's owner. */
+function researchScopeOfTurn(search: WebSearchScope | null): ResearchScope | null {
+  if (!search) return null;
+  return search.organization ? researchScope(true, search.principalId) : { organization: false };
 }
 
-/** The deps of POST /api/internal/research. */
-export function researchInternalDeps(deps: ResearchWiringDeps): ResearchInternalDeps {
+/** Both research routes of a server: the internal one, which starts a run,
+ * and the person's own, which reads, stops and drops theirs. */
+export function researchRoutes(deps: ResearchWiringDeps): { internal: InternalRouteHandler; person: RouteHandler } {
   return {
-    dataDir: () => deps.dataDir,
-    organization: () => deps.organization,
-    person: (botId, threadId) => deps.conversationPerson(botId, threadId),
-    ownsThread: (botId, threadId) => deps.ownsThread(botId, threadId),
-    search: (capability) => researchSearcherFor(deps, capability),
-    propose: deps.proposePage,
+    internal: createResearchInternalRoutes({
+      dataDir: deps.dataDir,
+      scope: (capability) => researchScopeOfTurn(deps.searchScope(capability.threadId)),
+      ownsThread: deps.ownsThread,
+      search: (capability) => ({
+        // the engine's own search, recorded on the capability when the turn
+        // was built: never also billed as a provider search
+        native: capability.nativeWebSearch === true,
+        search: (query) => {
+          const scope = deps.searchScope(capability.threadId);
+          return personWebSearch({
+            config: () => (scope ? deps.searchConfig(scope) : null),
+            ...(deps.refuseAddress ? { refuseAddress: deps.refuseAddress } : {}),
+            ...(deps.fetch ? { fetch: deps.fetch } : {}),
+          }, query, { count: RESEARCH_SEARCH_RESULTS });
+        },
+      }),
+      propose: deps.proposePage,
+    }),
+    // their runs, never another person's and never an administrator's list
+    person: createResearchRoutes({
+      dataDir: deps.dataDir,
+      scope: (auth) => researchScope(deps.organization(), deps.sessionPrincipal(auth)),
+    }),
   };
 }
-
-/** Both research routes of this server: the internal one, which starts a run,
- * and the person's own, which reads, stops and drops theirs. The server root
- * gives the host deps and the store deps it alone holds. */
-export function researchHostRoutes(
-  host: () => ResearchHostDeps,
-  stores: () => Omit<ResearchWiringDeps, keyof ResearchHostDeps>,
-): { internal: InternalRouteHandler; person: RouteHandler[] } {
-  const deps = { ...host(), ...stores() };
-  return { internal: researchInternalRoute(deps), person: [createResearchRoutes(researchRouteDeps(deps))] };
-}
-
-/** What the two research routes are on a server: built once, from the host
- * deps and the store deps that server gives. */
-export function researchRoutePair(host: () => ResearchHostDeps, stores: () => Omit<ResearchWiringDeps, keyof ResearchHostDeps>) {
-  return researchHostRoutes(host, stores);
-}
-
-/** The deps of the person's own research routes: their runs, never another
- * person's and never an administrator's list. */
-export function researchRouteDeps(deps: Omit<ResearchWiringDeps, "ownsThread" | "searchScope" | "webSearchStore" | "proposePage">): ResearchRouteDeps {
-  return {
-    dataDir: () => deps.dataDir,
-    scope: (auth) => researchScope(deps.organization, deps.sessionPrincipal(auth)),
-  };
-}
-
-/** The internal route, with the conversation's person and the report page
- * bound by the server root, which holds the conversation store and the page
- * store. Both are the one existing path each: pageOwnerFor for the person,
- * the page store propose_page already uses for the page. */
-export function researchInternalRoute(deps: ResearchWiringDeps): InternalRouteHandler {
-  return createResearchInternalRoutes(researchInternalDeps(deps));
-}
-
-export { createResearchRoutes };

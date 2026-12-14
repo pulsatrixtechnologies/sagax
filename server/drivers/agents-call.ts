@@ -156,14 +156,14 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
       return {
         text: missingFieldsError(RESEARCH_TOOL_NAME, ["question"], {
           hints: { question: "what the report is about, as the person asked it" },
-          input: "{ question: string; page_id?: string }",
+          input: "{ question: string; research_id?: string }",
         }),
         isError: true,
       };
     }
     const { ok, body } = await apiResponse("/api/internal/research", {
       method: "POST",
-      body: JSON.stringify({ question: args.question, ...(typeof args.page_id === "string" && args.page_id.trim() ? { page_id: args.page_id } : {}) }),
+      body: JSON.stringify({ question: args.question, ...(typeof args.research_id === "string" && args.research_id.trim() ? { research_id: args.research_id } : {}) }),
     });
     if (!ok) return { text: String(body.error ?? "The research could not be started."), isError: true };
     return { text: String(body.text ?? "") };

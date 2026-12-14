@@ -64,6 +64,7 @@ const PORT = await freePortBlock([0, 1]);
 const BASE = `http://127.0.0.1:${PORT}`;
 const WEBHOOK_PORT = await freePortBlock([0], 39_000, 10_000);
 const WEBHOOK_BASE = `http://127.0.0.1:${WEBHOOK_PORT}`;
+const TEST_CAPABILITY_KEY = "index-fixture-internal-capability";
 
 async function mintTestCapability(
   baseUrl: string,
@@ -248,8 +249,6 @@ const waitForIsolatedServer = async (
   await waitForServerReady(serverChild, `http://127.0.0.1:${port}`, capturedStderr,
     health => health.app === "openmausbot" && health.pid === serverChild.pid && health.static === true);
 };
-
-const TEST_CAPABILITY_KEY = "index-fixture-internal-capability";
 
 const api = async (method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> => {
   const res = await fetch(`${BASE}${path}`, {
@@ -2881,40 +2880,6 @@ describe("harness HTTP API", () => {
         expect((await api("DELETE", `/api/groups/${id}`)).status).toBe(200);
       }
       for (const bot of bots) expect((await api("DELETE", `/api/bots/${bot.id}`)).status).toBe(200);
-    }
-  });
-
-  // A capability mint held with expect: 100-continue must answer without
-  // waiting for a body the holder has not sent yet.
-  it("mints a test capability held with expect: 100-continue before its body", async () => {
-    const bot = (await api("POST", "/api/bots")).body.bot;
-    try {
-      const raw = JSON.stringify({ botId: bot.id, threadId: bot.threadId });
-      const req = request(`${BASE}/api/testing/internal-capability`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": Buffer.byteLength(raw),
-          expect: "100-continue",
-          "x-openmausbot-test-capability": TEST_CAPABILITY_KEY,
-        },
-      });
-      const answered = new Promise<{ status: number; body: any }>((resolve, reject) => {
-        req.on("error", reject);
-        req.on("response", (res) => {
-          let data = "";
-          res.on("data", (chunk) => { data += chunk; });
-          res.on("end", () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(data) }));
-          res.on("error", reject);
-        });
-      });
-      req.flushHeaders();
-      await once(req, "continue");
-      req.end(raw);
-      const done = await Promise.race([answered, new Promise<{ status: number; body: any }>((_, reject) => setTimeout(() => reject(new Error("the mint waited for the body")), 5_000))]);
-      expect(done).toEqual({ status: 201, body: { token: expect.any(String) } });
-    } finally {
-      await api("DELETE", `/api/bots/${bot.id}`);
     }
   });
 

@@ -25,9 +25,6 @@ function agentsIntegration(
   hostFiles = false,
   /** The turn's engine has no web search of its own (server/web-search/native.ts). */
   noNativeWebSearch = false,
-  /** The turn's engine searches the web on its own; recorded on the
-   * capability so start_research never runs the person's provider search too. */
-  hasNativeWebSearch = noNativeWebSearch === false,
   selectComputer = false,
 ) {
   const host = getHost();
@@ -49,7 +46,11 @@ function agentsIntegration(
     roomHandoffId,
     roomCoordination,
     ownThreadCreation,
-    nativeWebSearch: hasNativeWebSearch,
+    // start_research never also runs the person's provider search on an
+    // engine that searches the web on its own. A field of the capability,
+    // read from the parameter both callers already pass: never one more
+    // positional parameter, which shifted selectComputer once.
+    nativeWebSearch: !noNativeWebSearch,
     ...(hostDelivery ? { deliversSavedFiles: true } : {}),
     // The level the turn really runs at. Ask, Auto and Custom stay on the
     // folders they already had. A VM turn is refused again on the route.

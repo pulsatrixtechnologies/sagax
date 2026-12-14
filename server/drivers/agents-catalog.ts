@@ -409,6 +409,8 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "launch_cloud_agent", "list_cloud_agents", "get_cloud_agent", "cancel_cloud_agent", "archive_cloud_agent",
   "cloud_agent_follow_up", "cloud_agent_transcript", "find_cloud_agent_by_pr", "list_cloud_agent_artifacts",
   "list_pages", "delete_page", "claude_artifact",
+  // deep research lot 2: a kept report is asked for now and then
+  "start_research",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
   "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
   "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
@@ -657,7 +659,8 @@ function catalogTools(profile: CatalogProfile) {
     ...(profile.healthTools?.length && !profile.externalRuntime ? healthToolDefinitions(profile.healthTools) : []),
     ...(profile.webSearch === true && !profile.externalRuntime ? [WEB_SEARCH_TOOL_DEFINITION] : []),
     // start_research (deep research lot 2): on every engine, with or without
-    // a saved provider; the route answers the missing-search sentence.
+    // a saved provider (the route answers the missing-search sentence), in a
+    // room too, where the run and its private page are the asker's.
     ...(profile.externalRuntime ? [] : [RESEARCH_TOOL_DEFINITION]),
     ...(profile.openapiTools?.length && !profile.externalRuntime ? profile.openapiTools.map(openApiToolDefinition) : []),
     ...(profile.vaultHttp && !profile.externalRuntime ? [VAULT_HTTP_TOOL] : []),

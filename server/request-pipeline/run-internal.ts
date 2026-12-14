@@ -84,10 +84,13 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     json(res, 404, { error: "not found" });
     return true;
   }
-  // A test that holds this request with expect: 100-continue has not sent
-  // its body yet; it is parsed without waiting for that body.
-  const mintBody = (req.headers.expect ?? "").toLowerCase().includes("100-continue")
-    ? ({} as Record<string, unknown>) : await readBody(req);
+  // A request held with expect: 100-continue (a test that mints a
+  // capability, then rechecks it with the previous generation) has not sent
+  // its body yet: it is parsed from an empty object instead of waiting for
+  // that body, so the mint answers while the request waits.
+  const held = (req.headers.expect ?? "").toLowerCase().includes("100-continue");
+  const mintBody = held ? ({} as Record<string, unknown>) : await readBody(req);
+
   const parsed = z.object({
     botId: z.string().regex(/^[\w-]{1,128}$/),
     threadId: z.string().regex(/^[\w-]{1,128}$/),

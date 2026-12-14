@@ -3749,6 +3749,7 @@ bindLeafHost({
   get computersRoutes() { return computersRoutes; },
   get confidentialBrowserSession() { return confidentialBrowserSession; },
   get configForViewer() { return configForViewer; },
+  get libraryThreadFiles() { return libraryThreadFiles; },
   get personAboutMe() { return personAboutMe; },
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
@@ -24159,13 +24160,12 @@ function connectorSetupContext(...args: any[]) {
 }
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
-const researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal })); let internalBotChatRoute: InternalRouteHandler | undefined;
+let internalBotChatRoute: InternalRouteHandler | undefined;
 const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
-  researchLeaves.internal,
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
     person: (capability) => {
@@ -25379,7 +25379,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       title: group.name, body: summarize(text), audience,
     } satisfies Notification, alert !== false))
   }),
-const personRecordsForBot: ReturnType<typeof wirePersonMemoryRecords> = wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
+];
 /** The people a bot owner can reach with message_user (#2118): on an
  * organization server, the active people of the directory (never a service
  * account); on a solo server, the server's people still signed up. */
@@ -30748,7 +30748,8 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
-ROUTES.push(...researchLeaves.person);// Linked Grok (#2193): the person's own webhook URL and sealed key.
+const researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal })); ROUTES.push(...researchLeaves.person);
+// Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,
   store: grokBridgeStore,
@@ -34063,7 +34064,7 @@ const orgLink = createOrgLinkRoutes({
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
   // a phone line's voice: the app's own keys and chains for the person who owns it
-  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf),
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */

@@ -87,7 +87,6 @@ function readSidebar() {
   return {
     viewport: { width: innerWidth, height: innerHeight },
     density: aside?.getAttribute("data-sidebar-density") ?? null,
-    savedDensity: localStorage.getItem("openmausbot.sidebarDensity"),
     asideWidth: aside ? Math.round(aside.getBoundingClientRect().width) : null,
     rowHeights: [...new Set(rows.map((node) => Math.round(node.getBoundingClientRect().height)))],
     avatarWidths: [...new Set(rows.map((node) => Math.round(node.querySelector("[data-sidebar-row-avatar]")?.getBoundingClientRect().width ?? 0)))],

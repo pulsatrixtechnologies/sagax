@@ -12,7 +12,7 @@ import {
   launchVerificationServer,
   runControlOmb,
 } from "../scripts/control-omb.ts";
-import { installedChrome, UI_MUTATING } from "../scripts/testing/control-omb-ui.ts";
+import { installedChrome, UI_MUTATING, waitNetworkIdle } from "../scripts/testing/control-omb-ui.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 
 describe("control-omb command mapping", () => {
@@ -83,6 +83,36 @@ describe("control-omb command mapping", () => {
       // synchronous removal is fine here: nothing spawned inside the directory
       void removeTempDir(dir);
     }
+  });
+
+  it("asks for a quiet network again after an expired wait, each time as a fresh short wait", async () => {
+    const expired = new Error("agent-browser wait failed: Timed out after 5000ms waiting for load state 'networkidle'");
+    const calls: Array<{ args: string[]; timeoutMs: number }> = [];
+    const run = vi.fn(async (args: string[], timeoutMs: number) => {
+      calls.push({ args, timeoutMs });
+      if (calls.length < 3) throw expired;
+      return { state: "networkidle" };
+    });
+    await expect(waitNetworkIdle(run, 60_000)).resolves.toEqual({ state: "networkidle" });
+    expect(calls).toHaveLength(3);
+    for (const call of calls) {
+      expect(call.args).toEqual(["wait", "--load", "networkidle", "--timeout", "5000"]);
+      expect(call.timeoutMs).toBeGreaterThan(5_000);
+    }
+  });
+
+  it("reports the expired wait once the budget is spent, and any other failure at once", async () => {
+    const expired = new Error("agent-browser wait failed: Timed out after 1000ms waiting for load state 'networkidle'");
+    let now = 0;
+    const asked: string[] = [];
+    const spent = async (args: string[]): Promise<Record<string, unknown>> => { asked.push(args.at(-1)!); now += 1_000; throw expired; };
+    await expect(waitNetworkIdle(spent, 3_000, () => now)).rejects.toBe(expired);
+    expect(asked).toEqual(["3000", "2000", "1000"]);
+
+    const gone = new Error("agent-browser wait failed: Target closed");
+    const closed = vi.fn(async (): Promise<Record<string, unknown>> => { throw gone; });
+    await expect(waitNetworkIdle(closed, 60_000)).rejects.toBe(gone);
+    expect(closed).toHaveBeenCalledTimes(1);
   });
 
   it("runs directly under Node's strip-only TypeScript loader", () => {

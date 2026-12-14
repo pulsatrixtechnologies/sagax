@@ -139,6 +139,38 @@ export function agentBrowser(
   });
 }
 
+/** How long one network-idle attempt may take before the next one starts. */
+const IDLE_ATTEMPT_MS = 5_000;
+
+/** Wait until the page reports a quiet network, in short attempts.
+ *
+ * One `wait --load networkidle` that starts inside a burst of requests (the
+ * full app's first load on the preview is several hundred modules and API
+ * reads) never settles: it keeps counting requests whose end it missed, and
+ * only a new wait starts a new count. agent-browser 0.38.2 answered
+ * "networkidle" when that wait expired after 25 s, so every launch lost 25 s
+ * and nothing had been checked; 0.45.0 reports the expiry as the failure it
+ * is, and the launch died there. So each attempt is short and fresh, the
+ * first one that sees the page quiet is the answer, and the budget bounds
+ * them all. A failure that is not an expiry is reported at once. */
+export async function waitNetworkIdle(
+  run: (args: string[], timeoutMs: number) => Promise<Record<string, unknown>>,
+  budgetMs: number,
+  now: () => number = Date.now,
+): Promise<Record<string, unknown>> {
+  const deadline = now() + budgetMs;
+  for (;;) {
+    const attemptMs = Math.max(1_000, Math.min(IDLE_ATTEMPT_MS, deadline - now()));
+    try {
+      // The process timeout sits above the wait's own, so the wait reports its expiry itself.
+      return await run(["wait", "--load", "networkidle", "--timeout", String(attemptMs)], attemptMs + 10_000);
+    } catch (error) {
+      const expired = error instanceof Error && /Timed out after \d+ms/.test(error.message);
+      if (!expired || now() >= deadline) throw error;
+    }
+  }
+}
+
 /** Chrome for Testing that `agent-browser install` unpacked under the tools
  * directory, newest version first; null when it found a system browser instead. */
 export function installedChrome(toolsDir = UI_TOOLS_DIR, platform: NodeJS.Platform = process.platform): string | null {
@@ -312,7 +344,7 @@ async function waitSettle(handle: UiHandle, timeoutSeconds: number): Promise<Rec
     } else {
       renderer = { rendered: true, lastMessageId: null };
     }
-    const idle = await agentBrowser(handle.binary, env, ["wait", "--load", "networkidle"], Math.max(1_000, deadline - Date.now()));
+    const idle = await waitNetworkIdle((args, timeoutMs) => agentBrowser(handle.binary, env, args, timeoutMs), Math.max(1_000, deadline - Date.now()));
     browser = { state: idle.state ?? "networkidle" };
   } catch (error) {
     return { ok: false, ...state(), error: error instanceof Error ? error.message : String(error) };
@@ -488,7 +520,7 @@ export async function launchUi(
     opened = { binary, env };
     await agentBrowser(binary, env, ["open", preview.previewUrl], 120_000);
     checkpoint();
-    await agentBrowser(binary, env, ["wait", "--load", "networkidle"], 60_000);
+    await waitNetworkIdle((args, timeoutMs) => agentBrowser(binary, env, args, timeoutMs), 60_000);
     checkpoint();
     // The product default is Simple. These fixtures were written against the
     // full UI, so the session opts into Advanced once the page is listening.

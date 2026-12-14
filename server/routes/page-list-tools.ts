@@ -14,8 +14,9 @@ export interface BotPageRegistry {
   remove(id: string): boolean;
   /** Settle a Page's live document before it is deleted: the text someone
    * may still be typing becomes one more version, then the sockets close.
-   * Absent (no live document): the delete is as it always was. */
-  settle?(id: string, by?: string): Promise<void>;
+   * The registry (PublishedPages) always answers this; the optional form is
+   * only for a test double with no live document. */
+  settle(id: string, by?: string): Promise<void>;
 }
 
 /** The bot, and the person this conversation reaches: null on a one-person
@@ -73,7 +74,7 @@ export async function deleteBotPage(pages: BotPageRegistry | undefined, store: P
   if (page) {
     if (page.conversationOnly || !botReachesPage(page, reach)) return false;
     // The page's person, as every history entry of this page records.
-    await pages!.settle?.(page.id, page.ownerId).catch(() => undefined);
+    await pages!.settle(page.id, page.ownerId).catch(() => undefined);
     return page.selfRefresh ? store.remove(id, reach.botId) : pages!.remove(id);
   }
   const artifact = store.get(id);

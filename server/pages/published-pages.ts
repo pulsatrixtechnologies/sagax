@@ -77,6 +77,13 @@ const TICKET = /^(\d{10,16})\.([A-Za-z0-9_-]{1,200})\.([A-Za-z0-9_-]{32})$/;
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
 const CONTENT_CACHE_BYTES = 16 * 1024 * 1024;
 
+/** What a Page's live document owes the registry's writes (page-session.ts's
+ * PageSessions): the snapshot-and-close a revoke or a delete runs first.
+ * Structural, so this file keeps no import of the session module. */
+export interface PageLiveSettle {
+  snapshotAndClose(pageId: string, by?: string): Promise<void>;
+}
+
 /** The person a page proposed in this conversation belongs to. Pure. */
 export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefined, botOwnerPrincipalId: string): string {
   return threadOwner(task, botOwnerPrincipalId);
@@ -653,6 +660,22 @@ export class PublishedPages {
   /** Where the bytes a page keeps beside its versions are read from. */
   countKeptBytes(of: (pageId: string) => number): void {
     this.keptBytes = of;
+  }
+
+  /** The live document of a Page (page-session.ts), attached by
+   * page-lifecycle.ts: before a revoke or a delete, the routes settle the
+   * Page through it and then take today's path. With no session open it is
+   * the checkpoint of the last writer, which writes only what differs. */
+  private live?: PageLiveSettle;
+
+  bindLive(live: PageLiveSettle): void {
+    this.live = live;
+  }
+
+  /** Snapshot a Page's live text through the session, then close its sockets
+   * and its memory. A Page with no live document settles as nothing. */
+  async settle(id: string, by?: string): Promise<void> {
+    await this.live?.snapshotAndClose(id, by);
   }
 
   /** Every byte one person's pages keep: versions, store and files. */

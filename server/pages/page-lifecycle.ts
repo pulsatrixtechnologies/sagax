@@ -21,6 +21,7 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   // #3413 lot 5: the files a page's readers add, counted the same way
   const pageFiles = new PageFiles(join(dataDir, "page-files"));
   const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, redact: redactSecretsInText });
+  publishedPages.bindLive(pageSessions);
   publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId) + pageSessions.bytes(pageId));
   publishedPages.onRevoked((pageId) => {
     pageLinkApprovals.forgetPage(pageId);

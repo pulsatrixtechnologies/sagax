@@ -26489,10 +26489,8 @@ ROUTES.push(createSecurityKeyRoutes({
     actor: orgAuditActor(auth)
   })
 }));
-// 2026-10-16: an email draft's Send: an approval card, then the send on Allow
-// (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus }));
-ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2: the person's own scheduled sends
+// 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));

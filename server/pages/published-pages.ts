@@ -40,7 +40,7 @@ import type { DesignSystem } from "../../src/lib/design-systems.ts";
 import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
-import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
+import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, replacePublishedVersion, sameOwner, sharedPagesFor } from "./page-reach.ts";
 import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
@@ -85,6 +85,12 @@ export interface PageLiveSettle {
   /** Called after the editors list changed (page-session.ts): a person who
    * may no longer write leaves the live room at once. */
   refreshAccess?(pageId: string): void;
+  /** A bot's version landed while people write (page-session.ts): the live
+   * text becomes one more version; the room stays open. Resolves once the
+   * settlement has run. */
+  settleWriting?(pageId: string): Promise<void>;
+  /** How many connections a Page's live document has open. */
+  openCount?(pageId: string): number;
 }
 
 /** The person a page proposed in this conversation belongs to. Pure. */
@@ -510,6 +516,11 @@ export class PublishedPages {
     // D-20261210-034: the one cap, every page counted (page-room.ts)
     const full = pageRoom(pages, { page, ownerId: input.ownerId, botId: input.botId, bytes }, this.keptBytes);
     if (full) return full;
+    // lot 2: a bot's version on a Page that is published and set to stay
+    // current replaces the published one, whoever is writing and keepUpdated
+    // or not; the live document keeps the text being typed and files it
+    // after the write, so nothing is duplicated when they leave.
+    const writingNow = input.pageId !== undefined && replacePublishedVersion(page, input.author) && this.writing(input.pageId);
     if (!page) {
       page = {
         id: randomBytes(12).toString("base64url"),
@@ -545,21 +556,38 @@ export class PublishedPages {
     page.history.push(input.author ? { at: now, action: "edit", version: n, ...(input.by ? { by: input.by } : {}) } : { at: now, action: "propose", version: n });
     // The person already published this page and allowed it to stay current.
     // The new version replaces the published one. Access, audience, expiry
-    // and the link stay as the person left them.
+    // and the link stay as the person left them. While people write, the
+    // settlement files the text they type after this version, so the version
+    // readers get is what they wrote (lot 2).
     const inherited = nextActions.length ? inheritedActionConsent(page, nextActions, this.capabilities(page.id)?.actions ?? []) : undefined;
-    if (page.keepUpdated === true && page.status === "published" && page.currentVersion !== null && (!nextActions.length || inherited)) {
+    const keep = replacePublishedVersion(page, input.author) && input.pageId !== undefined && (!nextActions.length || inherited);
+    if (keep) {
       if (inherited) version.actionConsent = inherited;
+      const outgoing = page.versions.find((entry) => entry.state === "published" && entry.n !== version.n);
       for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
       version.state = "published";
-      const outgoing = page.currentVersion;
       page.currentVersion = version.n;
       page.history.push({ at: now, action: "keep", version: n });
-      this.notePersonalData(page, [outgoing, version.n]);
+      this.notePersonalData(page, [outgoing?.n ?? null, version.n]);
     }
     page.updatedAt = now;
     this.save(pages);
     this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
+    // a settlement after this write makes the typed text the current
+    // version, so the version just filed is published until then (lot 2)
+    if (keep && writingNow) this.settleLive(page.id);
     return { ok: true, page, version };
+  }
+
+  /** Whether a Page has a live document with someone connected. */
+  private writing(pageId: string): boolean {
+    return Boolean(this.live?.openCount?.(pageId));
+  }
+
+  /** Settle a Page's live document after a write, in the session's queue.
+   * A failure never turns the saved write into an error. */
+  private settleLive(pageId: string): void {
+    try { this.live?.settleWriting?.(pageId); } catch { /* the room keeps writing */ }
   }
 
   /** The person's own edit: a new version they wrote, stored as proposed

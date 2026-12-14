@@ -146,6 +146,20 @@ export class PageSessions {
     });
   }
 
+  /** A bot's proposal or a self-refresh while people write: the live text
+   * becomes one more version (it is what they are writing), the sockets
+   * stay open, and the published version waits for the person's action.
+   * The version the registry files for the bot is kept: the settlement
+   * finds the live text equal to the latest version and files nothing new. */
+  settleWriting(pageId: string): Promise<void> {
+    if (!PAGE_ID.test(pageId)) return Promise.resolve();
+    return this.enqueue(pageId, () => {
+      const room = this.rooms.get(pageId);
+      if (!room || room.conns.length === 0) return;
+      this.tryCheckpoint(pageId, room);
+    }).then(() => undefined);
+  }
+
   /** An editor was taken off the Page's list (or the list changed): every
    * connection of a person who may no longer edit settles and closes at
    * once; the people who stay keep writing. */

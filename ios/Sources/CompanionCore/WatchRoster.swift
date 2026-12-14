@@ -171,3 +171,25 @@ public enum WatchMore: Hashable, Sendable {
         return items + [.history, .waiting, .changeBot]
     }
 }
+
+/// Piecewise linear stops from the watch prototype's spring. The rise
+/// crosses a change of scroll container, so sample one clock throughout.
+public enum WatchRise {
+    public static let duration = 0.62
+    private static let stops: [(Double, Double)] = [
+        (0, 0), (0.0105, 0.009), (0.021, 0.035), (0.044, 0.141),
+        (0.129, 0.723), (0.167, 0.938), (0.186, 1.017), (0.205, 1.077),
+        (0.224, 1.121), (0.243, 1.149), (0.257, 1.159), (0.271, 1.163),
+        (0.285, 1.161), (0.299, 1.154), (0.328, 1.129), (0.396, 1.051),
+        (0.431, 1.017), (0.4705, 0.991), (0.51, 0.977), (0.538, 0.974),
+        (0.571, 0.975), (0.698, 0.997), (0.769, 1.003), (0.838, 1.004), (1, 1)
+    ]
+
+    public static func progress(_ elapsed: Double) -> Double {
+        let t = max(0, elapsed / duration)
+        for (a, b) in zip(stops, stops.dropFirst()) where t <= b.0 {
+            return a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0)
+        }
+        return 1
+    }
+}

@@ -50,6 +50,14 @@ final class WatchPresenceTests: XCTestCase {
         XCTAssertEqual(row?.spokenAt, 1000)
     }
 
+    func testRiseOvershootsThenSettlesAtTheHeader() {
+        XCTAssertEqual(WatchRise.progress(-0.1), 0)
+        XCTAssertEqual(WatchRise.progress(0.271 * 0.62), 1.163, accuracy: 0.001)
+        XCTAssertEqual(WatchRise.progress(0.538 * 0.62), 0.974, accuracy: 0.001)
+        XCTAssertEqual(WatchRise.progress(0.62), 1)
+        XCTAssertEqual(WatchRise.progress(1), 1)
+    }
+
     func testMoreKeepsEveryActionAndRespectsCallAvailability() {
         XCTAssertEqual(WatchMore.actions(callAvailable: true), [.listen, .call, .history, .waiting, .changeBot])
         XCTAssertEqual(WatchMore.actions(callAvailable: false), [.listen, .history, .waiting, .changeBot])

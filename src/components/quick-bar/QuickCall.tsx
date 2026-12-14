@@ -12,8 +12,9 @@ import { VoiceModeSettingsPanel, type VoiceModeList } from "../voice-mode/VoiceM
 import { KeyCap } from "../KeyCap";
 import type { Choice, QuickVoice } from "./protocol";
 
-export function QuickCall({ root, bot, call, voice, input }: {
+export function QuickCall({ root, grab, bot, call, voice, input }: {
   root: React.RefObject<HTMLDivElement | null>;
+  grab: React.HTMLAttributes<HTMLDivElement>;
   bot: Choice;
   call: FloatingCall;
   voice: QuickVoice;
@@ -51,7 +52,7 @@ export function QuickCall({ root, bot, call, voice, input }: {
   const write = panel === "transcript";
   const settings = panel === "settings";
   const ended = phase === "ended";
-  return <div ref={root} className="@container/callpill mx-auto w-full max-w-[728px] p-6 text-ink outline-none"
+  return <div ref={root} {...grab} className="@container/callpill mx-auto w-full max-w-[728px] p-6 text-ink outline-none"
     data-voice-phase={phase} tabIndex={-1} onKeyDown={event => {
       if (event.key === "Escape" && !event.nativeEvent.isComposing) escape();
     }}>
@@ -82,7 +83,7 @@ export function QuickCall({ root, bot, call, voice, input }: {
         </form>
       ) : <span role="status" className={muted || phase === "connecting" || ended || phase === "held"
         ? "text-sm text-ink-secondary" : "sr-only"}>{ended ? call.note : status}</span>} />
-    {settings && <div id={cardId} className="menu-edge mt-2 ml-auto max-h-[390px] w-full max-w-[420px] overflow-auto rounded-3xl bg-elevated p-4 shadow-xl">
+    {settings && <div id={cardId} className="menu-edge mt-2 ml-auto max-h-[390px] w-full max-w-[420px] cursor-auto overflow-auto rounded-3xl bg-elevated p-4 shadow-xl">
       <VoiceModeSettingsPanel bot={bot} settings={call.settings} voices={call.voices} voicesError={call.voicesError}
         open={list} onOpen={setList} previewing={call.previewing} call={call.callSettings} enrollment={call.enrollment}
         speeds={options.speeds} languages={options.languages} accent={accent}

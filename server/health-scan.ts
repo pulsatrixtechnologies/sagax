@@ -9,13 +9,14 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { writeFileAtomic } from "./atomic.ts";
+import { registryDoctorLine } from "./conversation-registry.ts";
 
 const TAIL_BYTES = 2_000_000;
 const FAILURE_STATUSES = new Set(["failed"]);
 
 export interface HealthGroup { key: string; count: number }
 export interface HealthNote { file: string; note: string }
-export interface HealthReport { scannedAt: string; groups: HealthGroup[]; notes: HealthNote[] }
+export interface HealthReport { scannedAt: string; groups: HealthGroup[]; notes: HealthNote[]; registry?: { present: boolean; version: number; rows: number; identity: string | null } }
 
 function pushGroup(groups: Map<string, number>, key: string, count = 1): void {
   const safe = key.replace(/[\r\n]/g, " ").slice(0, 80);
@@ -138,6 +139,7 @@ export function scanHealth(dataDir: string, now = new Date()): HealthReport {
     scannedAt: now.toISOString(),
     groups: [...groups.entries()].map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count || a.key.localeCompare(b.key)),
     notes: notes.map((note) => ({ file: note.file.slice(dataDir.length + 1) || note.file, note: note.note })),
+    registry: registryDoctorLine(dataDir),
   };
 }
 
@@ -155,6 +157,11 @@ export function formatHealthReport(report: HealthReport): string {
     lines.push("Failures:", "");
     for (const group of report.groups) lines.push(`- ${group.key} (${group.count})`);
     lines.push("");
+  }
+  // The doctor line of the conversation rows: what the rows file holds now.
+  if (report.registry) {
+    const { present, version, rows, identity } = report.registry;
+    lines.push("Conversation rows:", present ? `registry.db version ${version}, ${rows} row(s), copy of ${identity ? "recorded lists" : "no recorded lists"}` : "registry.db: no rows file", "");
   }
   if (report.notes.length) {
     lines.push("Skipped:", "");

@@ -3,7 +3,7 @@
 // nothing; a rebuild run twice gives the same rows; a crash between the JSON
 // rename and the row commit leaves rows the next start rebuilds; a
 // disposable file is rebuilt only while the version is below 2.
-import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
@@ -70,8 +70,6 @@ describe("conversation rows beside the JSON", () => {
     store.renameTask(bot.id, task.threadId, "Quarter plan");
     await settleStore(store);
     const second = rows();
-    console.log("SECOND:", JSON.stringify(second.map((r) => [r.thread_id, JSON.parse(r.record).title])));
-    console.log("FILE:", join(DATA_DIR, REGISTRY_FILE), "EXISTS:", existsSync(join(DATA_DIR, REGISTRY_FILE)));
     expect(second.find((entry) => entry.thread_id === task.threadId)!.record).toContain("Quarter plan");
     expect(savedRoster(DATA_DIR)).toContain("Quarter plan");
     expect(store.conversationRows.verifyStore(store.bots, store.groups)).toBe(true);

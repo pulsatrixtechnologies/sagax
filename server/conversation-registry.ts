@@ -300,7 +300,6 @@ export class ConversationRegistry {
   private writeRows(file: "bots" | "groups", changed: readonly string[], bots: readonly BotRecord[], groups: readonly RegistryGroup[]): void {
     const kind = file === "bots" ? "bot" : "group";
     const owners = ownersOf(bots, groups).filter((owner) => owner.kind === kind);
-    console.error(`DBG writeRows file=${file} owners=${JSON.stringify(owners.map((o) => [o.id, o.tasks.map((t) => t.threadId)]))} wanted=${JSON.stringify(changed)}`);
     const db = this.ensureSchema();
     const wanted = new Set(changed);
     const owned = new Set(owners.flatMap((owner) => owner.tasks.map((task) => task.threadId)));
@@ -311,7 +310,6 @@ export class ConversationRegistry {
         VALUES (?, ?, ?, ?, ?)
         ON CONFLICT(thread_id) DO UPDATE SET owner_kind = excluded.owner_kind, owner_id = excluded.owner_id, seq = excluded.seq, record = excluded.record`);
       for (const owner of owners) {
-        console.error(`DBG owner wanted=${JSON.stringify([...wanted])} tasks=${JSON.stringify(owner.tasks.map((t) => [t.threadId, JSON.stringify(t).slice(0, 40)]))}`);
         if (!owner.tasks.some((task) => wanted.has(task.threadId))) continue;
         owner.tasks.forEach((task, seq) => put.run(task.threadId, owner.kind, owner.id, seq, JSON.stringify(task)));
       }

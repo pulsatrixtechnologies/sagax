@@ -345,9 +345,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createResearchInternalRoutes } from "./routes/research-internal.ts";
-import { createResearchRoutes } from "./routes/research.ts";
-import { researchScope } from "./research/store.ts";
+import { createResearchLeaves } from "./index-leaves/researchLeaves.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -8820,7 +8818,7 @@ void reapOrphanEngineGroups(join(DATA_DIR, "engine-groups.json"), { log: (line) 
 const templateLinks = new TemplateLinks(DATA_DIR);
 /** Pages a bot proposed and the person published (server/pages/published-pages.ts):
  * on an organization server public links stay off until an admin turns them on. */
-const publishedPages = new PublishedPages(DATA_DIR, Date.now, () => IDENTITY.kind === "perspicax");
+const publishedPages = new PublishedPages(DATA_DIR, Date.now, () => IDENTITY.kind === "perspicax"), research = createResearchLeaves(getLeafHost, DATA_DIR, IDENTITY, sessionPrincipal);
 /** Who has a published page open, and its annotations as they change. */
 const pageLive = new PageLive();
 // An open page shows its new version at once (shared/page-changed.ts, D-20261210-026).
@@ -24167,6 +24165,7 @@ const personalRoutes = personalIntegrationDeps({
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
+  research.internal,
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
     person: (capability) => {
@@ -24280,30 +24279,6 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       return scope ? webSearchStore.config(scope) : null;
     },
     refuseAddress: webSearchAddressRefusal
-  }),
-  // start_research (server/routes/research-internal.ts, deep research lot 2):
-  // the run belongs to the person of this conversation; the search is the
-  // engine's own or this person's saved provider, never both.
-  createResearchInternalRoutes({
-    dataDir: () => DATA_DIR,
-    organization: () => IDENTITY.kind === "perspicax",
-    person: (botId, threadId) => researchPerson(botId, threadId),
-    ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
-    search: (capability) => researchSearcherFor(capability),
-    propose: ({ ownerId, botId, threadId, pageId, title, content }) => {
-      const proposed = publishedPages.propose({
-        ...(ownerId ? { ownerId } : {}),
-        ...(pageId ? { pageId } : {}),
-        botId,
-        threadId,
-        title,
-        kind: "markdown",
-        content,
-      });
-      return proposed.ok
-        ? { ok: true as const, pageId: proposed.page.id, version: proposed.version.n }
-        : { ok: false as const, status: proposed.status, error: proposed.error };
-    },
   }),
   createSendMemeInternalRoutes({
     config: (capability) => {
@@ -28904,23 +28879,6 @@ function creatingBotOwnerId(auth: RequestAuth): string {
 function effectiveBotOwner(bot: { ownerUserId?: unknown }): string {
   return resolveBotOwner(bot, localPrincipalId());
 }
-/** Whose research a turn on this conversation makes (deep research lot 2):
- * the same person the page store takes (pageOwnerFor, the thread's recorded
- * owner else the bot's owner), so the run and its private page are that
- * person's and no other person's. */
-function researchPerson(botId: string, threadId: string): string | null {
-  const owning = store.botByThread(threadId) ?? store.bot(botId);
-  if (!owning) return null;
-  return pageOwnerFor(store.taskByThread(owning.id, threadId), effectiveBotOwner(owning)) || null;
-}
-/** How a research on a turn searches: the engine's own web search when the
- * turn's capability says so (never also billed as a provider search), else
- * this person's saved provider from the sealed store (the one
- * sagax_web_search uses, the same scope). */
-function researchSearcherFor(capability: { botId: string; threadId: string; generation?: string; nativeWebSearch?: boolean }) {
-  const scope = webSearchScopeForThread(capability.threadId);
-  return { native: capability.nativeWebSearch === true, config: () => (scope ? webSearchStore.config(scope) : null) };
-}
 /** #3503: two bots of the same person (server/turns/bot-to-bot.ts). A bot of
  * another person never counts as one. */
 function sameBotOwner(botId: string, otherBotId: string): boolean {
@@ -30782,12 +30740,6 @@ ROUTES.push(createWebSearchRoutes({
   scope: (auth) => webSearchScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
   refuseAddress: webSearchAddressRefusal
 }));
-// The person's research runs (server/routes/research.ts, deep research lot
-// 2): their own, no admin right, an administrator token with no person refused.
-ROUTES.push(createResearchRoutes({
-  dataDir: () => DATA_DIR,
-  scope: (auth) => researchScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
-}));
 ROUTES.push(createMemesRoutes({
   store: memeStore,
   scope: (auth) => memeScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth)),
@@ -30797,7 +30749,7 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
-// Linked Grok (#2193): the person's own webhook URL and sealed key.
+ROUTES.push(...research.person);// Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,
   store: grokBridgeStore,

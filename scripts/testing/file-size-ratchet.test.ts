@@ -52,6 +52,11 @@ const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
+  // 2026-12-13: start_research and the person's research routes (deep
+  // research lot 2) build their routes and their stores in
+  // server/index-leaves/researchLeaves.ts, so server/index.ts keeps its size.
+  // The person's route allow list crosses 1,000 lines with its one new row.
+  "server/auth/client-allow.ts": 1004,
   "server/routines/routines.ts": 6056,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,

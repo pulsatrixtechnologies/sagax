@@ -5,7 +5,7 @@
 // as the bot's card route would.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import { launchVerificationServer } from "../../scripts/control-omb.ts";
 import { PublishedPages } from "./published-pages.ts";
@@ -32,8 +32,10 @@ it("deleting a task removes its conversation-only drafts and keeps other pages",
 
     const deleted = await fetch(`${url}/api/bots/${bot.id}/tasks/${bot.threadId}`, { method: "DELETE" });
     expect(deleted.status).toBe(200);
-    expect(pages.get(draft.page.id)).toBeNull();
-    expect(existsSync(join(dataDir, "published-pages", draft.page.id))).toBe(false);
+    // the conversation's drafts go through the registry's one ordered
+    // delete (settle, then remove): the page goes once the order has run
+    await vi.waitFor(() => expect(pages.get(draft.page.id)).toBeNull());
+    await vi.waitFor(() => expect(existsSync(join(dataDir, "published-pages", draft.page.id))).toBe(false));
     expect(pages.get(ordinary.page.id)).toMatchObject({ id: ordinary.page.id });
     expect(pages.get(other.page.id)).toMatchObject({ id: other.page.id });
   } finally {

@@ -36,7 +36,10 @@
  * [D-20261210-037]. &notice=perspicax is Perspicax unreachable in the sidebar
  * [D-20261210-038]. Neither adds to the bell.
  * [D-20261212-052] ?tray=three|one|none|closed|history|journal|ignored: the
- * Inbox tray open above the bell on that state (inbox-tray-scene.ts). */
+ * Inbox tray open above the bell on that state (inbox-tray-scene.ts).
+ * #7338: &density=tight is the tight list; ?cast=tight|tight-personal is its
+ * cast (tight-list-scene.ts): pinned bots, teams, bots at work, unread,
+ * waiting on the person. */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -58,6 +61,7 @@ import { foldLiveFrame } from "../state/store/fold-live-frame";
 import { useStoreSelector } from "../state/store-selector";
 import { publishLiveFrame } from "../lib/live-events";
 import { longConversation, moreBots, readScene, sceneTeamWork, startWorking } from "./app-shell-scene";
+import { readTightCast, tightListCast } from "./tight-list-scene";
 import type { ServerFrame } from "../../shared/wire";
 import { MASCOT_CHARACTERS, MASCOT_SHAPES, type MascotCharacter, type MascotLook, type MascotShape } from "../../shared/mascot-look";
 import { setAliveSeats } from "../components/shape-alive";
@@ -75,7 +79,7 @@ try {
   // the reference's sidebar width (SIDEBAR_DEFAULT_WIDTH, #4093)
   localStorage.setItem("omb-sidebar-width-v2", "280");
   const density = params.get("density");
-  if (density === "comfortable" || density === "compact" || density === "icons") localStorage.setItem("openmausbot.sidebarDensity", density);
+  if (density === "comfortable" || density === "compact" || density === "tight" || density === "icons") localStorage.setItem("openmausbot.sidebarDensity", density);
 } catch {
   // the defaults still render
 }
@@ -328,14 +332,16 @@ const stateTeam: Bot[] = params.get("states") === "1"
     mascotLook: { character: "shape", shape, ...look },
   } as Bot))
   : [];
+const tightCastKind = readTightCast(params);
+const tightCast = tightCastKind ? tightListCast(tightCastKind, fr, at, bot) : null;
 const start: AppState = {
   ...initialState,
   connected: true,
   hydrated: true,
-  selectedId: selectParam ?? "atlas",
+  selectedId: selectParam ?? tightCast?.selectedId ?? "atlas",
   config: { profile: { name: "Alex Gagnon" }, features: { skillAuthoring: true } } as AppState["config"],
-  bots: stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam],
-  sections: scene || shapeCount ? ["My team", "Ops"] : ["My team"],
+  bots: tightCast ? tightCast.bots : stateTeam.length ? stateTeam : shapeCount ? shapeTeam : [...team, ...(scene ? moreBots(fr, at) : []), ...hiddenTeam],
+  sections: tightCast ? tightCast.sections : scene || shapeCount ? ["My team", "Ops"] : ["My team"],
   // ?panel=1 opens the bot panel beside the chat, as App.tsx docks it (#2141).
   settingsOpen: params.get("panel") === "1" || Boolean(scene),
   // #3552: with ?limit= or ?blocked=, the bot's engine is the one the limit

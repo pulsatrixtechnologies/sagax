@@ -1,11 +1,11 @@
 // The live document of one Page: two writers merge, a third person is a
 // missing Page, and a full save does not replace an open session.
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyUpdate, Doc } from "yjs";
 import WebSocket from "ws";
 
@@ -17,6 +17,7 @@ import { attachPageLifecycle } from "./page-lifecycle.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { policyFor } from "../tools/tool-policy.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
+import { insert } from "../testing/page-live-updates.ts";
 import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 
@@ -32,22 +33,12 @@ function opened(redact?: (text: string) => string) {
   dirs.push(dir);
   const pages = new PublishedPages(dir, () => 1_800_000_000_000);
   const sessions = new PageSessions(join(dir, "published-pages"), { pages, ...(redact ? { redact } : {}) });
+  // as page-lifecycle.ts binds them: the registry tells the live document
+  // when the editors list changes, and settles it before a revoke or a delete
+  pages.bindLive(sessions);
   const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Note", kind: "html", content: "abcdef", ownerId: "pr_alice" });
   if (!made.ok) throw new Error(made.error);
   return { dir, pages, sessions, page: made.page };
-}
-
-function insert(state: Uint8Array, index: number, text: string): Uint8Array {
-  const doc = new Doc();
-  const updates: Uint8Array[] = [];
-  doc.on("update", (update: Uint8Array) => updates.push(update));
-  applyUpdate(doc, state);
-  updates.length = 0;
-  doc.getText(PAGE_SESSION_TEXT).insert(index, text);
-  doc.destroy();
-  const update = updates[0];
-  if (!update) throw new Error("no update");
-  return update;
 }
 
 function auth(principalId?: string): RequestAuth {
@@ -210,6 +201,208 @@ describe("page writing session", () => {
     expect(pages.content(page.id, 1)).toBe("abcdef");
     expect(pages.content(page.id, 2)).toBe("XabcdefY");
     expect(pages.get(page.id)!.versions[1]).toMatchObject({ kind: "html", author: "person" });
+  });
+
+  it("a writer taken off the editors list loses the connection at once, and the person keeps writing", async () => {
+    const { pages, sessions, page } = opened();
+    const { port } = await listen(pages, sessions);
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await connect(port, page.id, "pr_bo");
+    const owner = await connect(port, page.id, "pr_alice");
+    const closed = new Promise<void>((resolve) => bo.ws.on("close", () => resolve()));
+    bo.ws.send(insert(bo.state, 3, "!"));
+    await until(() => sessions.text(page.id) === "abc!def");
+    const answered = await call(pages, sessions, "pr_alice", "PATCH", `/api/pages/${page.id}`, { editors: ["pr_carol"] });
+    expect(answered.status).toBe(200);
+    await closed;
+    expect(bo.texts.some((frame) => frame.type === "error" && frame.code === "access_lost")).toBe(true);
+    // the person stays in the room, and sees Bo gone from the writers
+    expect(sessions.openCount(page.id)).toBe(1);
+    await until(() => owner.texts.some((frame) => frame.type === "writers" && !frame.writers?.some((writer) => writer.name === "Bo")));
+    // Bo does not come back in: the Page reads as missing
+    await expect(connect(port, page.id, "pr_bo")).rejects.toMatchObject({ status: 404 });
+    // what Bo wrote before stays for the person, who goes on writing
+    owner.ws.send(insert(owner.state, 0, "O"));
+    await until(() => sessions.text(page.id) === "Oabc!def");
+    owner.ws.close();
+    await until(() => pages.get(page.id)!.versions.length === 2);
+    expect(pages.content(page.id, 2)).toBe("Oabc!def");
+  });
+
+  it("an update and a join still queued when their writer is removed do not land", async () => {
+    const { pages, sessions, page } = opened();
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    if (!bo.ok) throw new Error(bo.error);
+    const told: string[] = [];
+    bo.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
+    // both are sent, then the person takes Bo off the list before their turn
+    const pushing = bo.joined.push(insert(bo.joined.state, 0, "B"));
+    const joining = sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    expect(pages.setEditors(page.id, [])).toMatchObject({ id: page.id });
+    await pushing;
+    expect(told).toEqual(["access_lost", "close"]);
+    expect(sessions.text(page.id)).toBe("abcdef");
+    expect(await joining).toMatchObject({ ok: false, status: 404 });
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+  });
+
+  it("the last writer removed leaves what was typed as a version", async () => {
+    const { pages, sessions, page } = opened();
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    if (!bo.ok) throw new Error(bo.error);
+    await bo.joined.push(insert(bo.joined.state, 6, "!"));
+    const closed = new Promise<void>((resolve) => bo.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    pages.setEditors(page.id, []);
+    await closed;
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.content(page.id, 2)).toBe("abcdef!");
+  });
+
+  it("a revoke closes every socket and keeps the editors list: a listed editor writes again after it", async () => {
+    const { pages, sessions, page } = opened();
+    const { port } = await listen(pages, sessions);
+    pages.setEditors(page.id, ["pr_bo"]);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    const bo = await connect(port, page.id, "pr_bo");
+    const owner = await connect(port, page.id, "pr_alice");
+    const closed = Promise.all([bo, owner].map((one) => new Promise<void>((resolve) => one.ws.on("close", () => resolve()))));
+    bo.ws.send(insert(bo.state, 6, "!"));
+    await until(() => sessions.text(page.id) === "abcdef!");
+    const revoked = await call(pages, sessions, "pr_alice", "POST", `/api/pages/${page.id}/revoke`);
+    expect(revoked.status).toBe(200);
+    await closed;
+    // the link is gone and the typed text is a version; who may write is unchanged
+    expect(pages.get(page.id)).toMatchObject({ status: "revoked", currentVersion: null, editors: ["pr_bo"] });
+    expect(pages.content(page.id, 2)).toBe("abcdef!");
+    const again = await connect(port, page.id, "pr_bo");
+    const doc = new Doc();
+    applyUpdate(doc, again.state);
+    expect(doc.getText(PAGE_SESSION_TEXT).toString()).toBe("abcdef!");
+    doc.destroy();
+    again.ws.close();
+    await until(() => sessions.openCount(page.id) === 0);
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+  });
+
+  it("a version the cap refuses when a Page is settled is answered: the sockets close, the text stays and the next session files it", async () => {
+    const { dir, pages, page } = opened();
+    const life = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false);
+    const sessions = life.pageSessions;
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    const told: string[] = [];
+    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
+    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+    // the person's share fills after the update landed: the text cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await sessions.snapshotAndClose(page.id, "pr_alice")).toMatchObject({ ok: false, status: 409, code: "owner_full" });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(told).toEqual(["close"]);
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+    // after a restart only the files are left, and they still hold the text;
+    // with room again, the next session files it before anything else
+    pages.countKeptBytes(() => 0);
+    const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+    const next = await restarted.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!next.ok) throw new Error(next.error);
+    expect(restarted.text(page.id)).toBe("Zabcdef");
+    expect(pages.content(page.id, 2)).toBe("Zabcdef");
+    await next.joined.leave();
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+  });
+
+  it("a solo save after a version was refused is refused with the same reason and keeps the typed text, for the page's person and for a listed editor", async () => {
+    for (const person of ["pr_alice", "pr_bo"]) {
+      const { dir, pages, page } = opened();
+      const sessions = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false).pageSessions;
+      pages.setEditors(page.id, ["pr_bo"]);
+      pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+      const joined = await sessions.join(page.id, { name: "Writer", by: person });
+      if (!joined.ok) throw new Error(joined.error);
+      await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+      // four bytes are left in the person's share: "Zabcdef" cannot become a
+      // version, and a three-byte save alone would fit
+      pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - 10);
+      const save = () => call(pages, sessions, person, "POST", `/api/pages/${page.id}/versions`, { kind: "html", content: "<p>" });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        // the link is revoked: the socket closes, the version is refused, the text stays in the live files
+        expect((await call(pages, sessions, "pr_alice", "POST", `/api/pages/${page.id}/revoke`)).status, person).toBe(200);
+        expect(sessions.openCount(page.id), person).toBe(0);
+        // the shorter save is not a way around it: accepted, it would drop the only copy of "Z"
+        expect(await save(), person).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(/^This save was not made: text typed earlier in this page could not be saved as a version first\. /) } });
+      } finally {
+        warn.mockRestore();
+      }
+      expect(pages.get(page.id)!.versions, person).toHaveLength(1);
+      expect(sessions.stored(page.id), person).toBe(true);
+      expect(sessions.text(page.id), person).toBe("Zabcdef");
+      // with room again the same save files what was typed first, then itself
+      pages.countKeptBytes(() => 0);
+      expect(await save(), person).toMatchObject({ status: 201, body: { version: 3 } });
+      expect(pages.content(page.id, 2), person).toBe("Zabcdef");
+      expect(pages.content(page.id, 3), person).toBe("<p>");
+      expect(sessions.stored(page.id), person).toBe(false);
+    }
+  });
+
+  it("a solo save never drops a log it cannot read: it is refused until the page's person clears it", async () => {
+    for (const person of ["pr_alice", "pr_bo"]) {
+      const { dir, pages, sessions, page } = opened();
+      pages.setEditors(page.id, ["pr_bo"]);
+      const joined = await sessions.join(page.id, { name: "Writer", by: person });
+      if (!joined.ok) throw new Error(joined.error);
+      await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+      // the process stops with "Z" in the log only, and the log is damaged on disk
+      const log = join(dir, "published-pages", page.id, "live", "log");
+      const damaged = Buffer.concat([readFileSync(log), Buffer.from([0, 0, 0, 0])]);
+      writeFileSync(log, damaged);
+      const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+      pages.bindLive(restarted);
+      const save = () => call(pages, restarted, person, "POST", `/api/pages/${page.id}/versions`, { kind: "html", content: "<p>" });
+      expect(await save(), person).toMatchObject({ status: 409, body: { code: "live_unreadable" } });
+      expect(pages.get(page.id)!.versions, person).toHaveLength(1);
+      expect(readFileSync(log).equals(damaged), person).toBe(true);
+      // clearing it is the page's person's own act, never an editor's; the save then goes through
+      expect((await call(pages, restarted, "pr_bo", "DELETE", `/api/pages/${page.id}/session`)).status, person).toBe(404);
+      expect(restarted.stored(page.id), person).toBe(true);
+      expect((await call(pages, restarted, "pr_alice", "DELETE", `/api/pages/${page.id}/session`)).status, person).toBe(200);
+      expect(await save(), person).toMatchObject({ status: 201, body: { version: 2 } });
+      expect(pages.content(page.id, 2), person).toBe("<p>");
+    }
+  });
+
+  it("the page's person is never stuck behind text that cannot be filed: with their share still full they clear the live document themselves, and the delete runs", async () => {
+    const { dir, pages, sessions, page } = opened();
+    const joined = await sessions.join(page.id, { name: "Writer", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+    // four bytes are left in the person's share: "Zabcdef" cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - 10);
+    const remove = () => call(pages, sessions, "pr_alice", "DELETE", `/api/pages/${page.id}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      // the answer names the way out and what it costs; "delete some first" alone would send them in a circle
+      expect(await remove()).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(/ Its person can clear the live document, which drops that text, then delete the page\.$/) } });
+    } finally {
+      warn.mockRestore();
+    }
+    expect(sessions.text(page.id)).toBe("Zabcdef");
+    // dropping the typed text is their own choice, made on their own page: no administrator, no room to free first
+    expect((await call(pages, sessions, "pr_alice", "DELETE", `/api/pages/${page.id}/session`)).status).toBe(200);
+    expect(sessions.stored(page.id)).toBe(false);
+    expect((await remove()).status).toBe(200);
+    expect(pages.get(page.id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
   });
 
   it("a third principal gets 404 and none of the document", async () => {

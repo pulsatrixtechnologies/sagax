@@ -1971,6 +1971,8 @@
   "sidebar.density.collapseAria": "Recolher a barra lateral para avatares",
   "sidebar.density.comfortable": "Confortável",
   "sidebar.density.compact": "Compacta",
+  "sidebar.density.tight": "Minimalista",
+  "sidebar.account.sidebarView": "Exibição da barra lateral",
   "sidebar.density.expand": "Expandir a barra lateral",
   "sidebar.density.iconsOnly": "Só avatares",
   "sidebar.density.title": "Densidade da barra lateral",

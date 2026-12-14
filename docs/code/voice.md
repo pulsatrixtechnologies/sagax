@@ -351,34 +351,58 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   before every sentence, and `ready` says `v` 2 back. The person's words
   are still shown to it, said to be words
   (`{"type":"request","id","text","about":"words"}`: it reads a call to pass
-  from them). Each operation the bot's turn is about to run is shown to it
-  before it runs (`{"type":"request","id","about":"action","kind","name","summary"}`,
-  never the person's words): an answer this server would give by itself to
-  a permission request of that conversation while the call is live
-  (`callLineHold` in `server/runtime-events/request-opened-present.ts`; kept
-  by the line, the request is refused and a decision row `call-line` is
-  written), and the person's spoken yes to a card
-  (`RealtimeBridgeDeps.checkCard`; kept, the card waits as it was). `kind` is
-  `read` when the app's own rules read the call as nothing but a read
-  (`callFacts`), `act` otherwise; what needs the line's check is the line's
-  own rule (`server/voice/call-line-check.ts`). Not shown: what this server
-  answers at every level for the bot's own things (its own tools, its own
-  files, a choice among the person's computers, a coordination lease). Not
-  seen: what an engine runs without asking this server (its own shell and
-  file tools at Full access). A line that does not say `v` 2 is shown the
-  words alone and checks each one, as before. Tests:
+  from them). Each operation of the work a request of the call started is
+  shown to it before it runs
+  (`{"type":"request","id","about":"action","kind","name","summary","request","sensitive"}`,
+  never the person's words), and its answer says when the person is
+  confirmed for that whole request (`covers`). `{"type":"request_done","request"}`
+  tells the line a request's turn is over.
+- The check belongs to the call and to the request, never to the
+  conversation (`server/voice/call-line-check.ts`, `turnCall`): the origin
+  of a request names the call it was said on and the line that asked
+  (`WorkOrigin.call`, `server/peers/peer-provenance.ts`), and work handed on
+  keeps it. A routine or a typed turn of the same conversation asks nothing.
+  Three places ask the line first: the answer this server gives by itself
+  to a permission request (`server/runtime-events/request-opened-present.ts`;
+  kept by the line, the request is refused and a decision row `call-line`
+  is written), the person's spoken yes to a card
+  (`RealtimeBridgeDeps.checkCard`), and a route of this server's own tools
+  (`server/request-pipeline/run-internal.ts`: handing work to another bot,
+  a routine, a memory, a setting; the tools' proxy names the tool and one
+  id per call, `shared/agent-tool-headers.ts`). Once the line is gone, only
+  the operations of a request it had confirmed still run.
+- A turn that works for such a call runs its engine at Ask
+  (`server/index-leaves/rulesHoldTurn.ts`), so the engine asks before each
+  operation it runs itself. `engineOperationsShown`
+  (`server/runtime/capabilities.ts`) says which engines show every
+  operation; a request that goes to any other engine is shown whole
+  (`about: request`) and checked by the line before the bot gets it, as
+  before. A line that does not say `v` 2 is shown the words alone and checks
+  each one, as before.
+- `kind` is `read` when the app's own rules read the call as nothing but a
+  read (`callFacts`), `act` otherwise. `sensitive` is said for a read only
+  where this server classes what is read: the public web (false), a file by
+  the sensitive path rule (`server/safety/sensitive-path.ts`). A read
+  nothing here classes says nothing, and the line checks it as an action.
+  What needs the line's check is the line's own rule. Not seen: what an
+  engine reads in its own launch folder with its own read tools. Tests:
   `server/voice/call-line-check.test.ts`,
   `server/runtime-events/request-opened-call-line.test.ts`,
+  `server/request-pipeline/run-internal.call-line.test.ts`,
+  `server/index-leaves/rulesHoldTurn.call-line.test.ts`,
   `server/voice/realtime-call.test.ts`, `server/voice/phone-call-voice.test.ts`.
-- The summary of such a call is written by the bot's own model. The line
-  asks on the same path and ticket with a first frame
-  `{"type":"summary","bot","instruction","text"}` and gets
+- The summary of such a call is written by the model the call ran on. The
+  line asks on the same path and ticket with a first frame
+  `{"type":"summary","bot","calls","instruction","text"}` (`calls`: the ids
+  of the call's parts, from each `ready.callId`) and gets
   `{"type":"summary","text"}` or `{"type":"refused","code"}`
-  (`server/voice/phone-call-summary.ts`): the bot's own engine and model
-  through the server's one-off call for a bot (`bookedOneShot`, usage booked
-  as `call-summary`), for a bot the ticket's person may use. An engine with
-  no such call, a model that gives nothing or does not answer within
-  `SUMMARY_MS` is a refusal (`no_summary`); no other model is asked.
+  (`server/voice/phone-call-summary.ts`). It is written only from what the
+  call kept when it started (its caller, its conversation, its engine and
+  model), signed in as a turn of the caller is, on an account the voice
+  rule allows (`voiceRuleServes`), usage booked as `call-summary`. No call
+  kept, an engine with no one-off text call, an account the rule does not
+  allow, a model that gives nothing or does not answer within `SUMMARY_MS`
+  is a refusal (`no_summary`); no other model is asked.
 - The audio: mu-law at 8 kHz both ways on the socket
   (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
   across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the

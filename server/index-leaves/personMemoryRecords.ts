@@ -6,6 +6,7 @@
 import { consoleItems, consolePerson, consoleWriter, type ConsoleAccess } from "../person-memory/console-items.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts";
+import { resolveMemoryPath } from "../memory/memory-store.ts";
 import { parseTopicHeader } from "../memory/memory-topics.ts";
 import { type PersonEntryInput, aboutMeItems, companyItems, groupItems, libraryItems, personEntryItems } from "../person-memory/legacy-items.ts";
 import { createPersonMemoryHub, memoryOwnerOf, type BotNoteFile, type MemoryOwner } from "../person-memory/memory-hub.ts";
@@ -62,6 +63,10 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     },
     notes: (owner) => botNotes(getHost(), owner),
     noteText: (owner, botId, path) => (ownBots(getHost(), owner).some((bot) => bot.id === botId) ? noteText(getHost(), botId, path) : ""),
+    noteFile: (owner, botId, path) => {
+      if (!ownBots(getHost(), owner).some((bot) => bot.id === botId)) throw new Error("no such note");
+      return resolveMemoryPath(botId, path);
+    },
     otherSources: (owner, auth) => consoleOwner(owner, auth) ? ["console"] : [],
     changed: (memory, auth, paths) => {
       const who = consoleOwner(memory.owner, auth);

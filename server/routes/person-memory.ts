@@ -9,6 +9,7 @@
 //   GET    /api/me/memory-records/search     ?q=     by words, in the records and the bots' notes
 //   GET    /api/me/memory-records/sources    the sources that exist today
 //   GET    /api/me/memory-records/changes    the journal, newest first
+//   POST   /api/me/memory-records/record-fact  one fact corrected or erased, once
 //   POST   /api/me/memory-records/undo       the last change (or the one named) taken back
 //   GET    /api/me/memory-records/migration  the copy of the earlier memory: counts per store
 //   POST   /api/me/memory-records/migration  { action: "run" | "undo" }
@@ -35,6 +36,7 @@ import {
   type RecordKind,
 } from "../person-memory/record-format.ts";
 import type { PersonMemoryChange } from "../person-memory/record-journal.ts";
+import { planRecordCorrection } from "../person-memory/record-corrections.ts";
 import { memorySources, renderSourcesFile } from "../person-memory/record-sources.ts";
 import { parseRecordId, searchWords, type StoredRecord } from "../person-memory/record-store.ts";
 import { memoryDate } from "../workspace/workspace.ts";
@@ -45,7 +47,7 @@ import { PASS, type RouteHandler } from "./table.ts";
  * notes each bot keeps for itself, listed where they are. */
 export const MEMORY_LIST_KINDS = [...RECORD_KINDS, "notes"] as const;
 export const NOTES_SOURCE = "sagax-notes";
-const PATHS = new Set(["", "/list", "/record", "/search", "/sources", "/changes", "/undo", "/migration"].map((suffix) => `/api/me/memory-records${suffix}`));
+const PATHS = new Set(["", "/list", "/record", "/record-fact", "/search", "/sources", "/changes", "/undo", "/migration"].map((suffix) => `/api/me/memory-records${suffix}`));
 const TITLE_MAX = 160;
 
 function summaryOf(record: StoredRecord) {
@@ -97,6 +99,13 @@ const createBody = z.object({
 });
 const saveBody = z.object({ id: z.string().min(1).max(200), text: z.string(), expectedHash: z.string().optional() });
 const undoBody = z.object({ id: z.string().min(1).max(80).optional() });
+const factBody = z.object({
+  id: z.string().trim().min(1).max(200),
+  mark: z.string().trim().max(20).optional(),
+  previous: z.string().max(4_000).optional(),
+  text: z.string().max(4_000).optional(),
+  erase: z.boolean().optional(),
+});
 const migrationBody = z.object({ action: z.enum(["run", "undo"]) });
 
 /** The text the person saved, as a record of this kind marked as theirs:
@@ -146,7 +155,7 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
     const { records, migration, owner } = memory;
     const notify = (change: PersonMemoryChange | null) => {
       if (!change) return;
-      deps.changed?.(memory, auth, change.files.map((file) => file.path));
+      deps.changed?.(memory, auth, change.files.map((file) => file.path).filter((file) => parseRecordId(file)));
       records.writeSourcesList(renderSourcesFile(memorySources(records.list())));
     };
     try {
@@ -196,6 +205,29 @@ export function createPersonMemoryRoutes(hub: PersonMemoryHub): RouteHandler {
         });
         notify(saved.change);
         return json(res, 200, { record: recordView(saved.record), change: saved.change ? changeView(saved.change) : null });
+      }
+      if (path === "/api/me/memory-records/record-fact" && method === "POST") {
+        const body = factBody.safeParse(await readBody(req));
+        if (!body.success) return json(res, 400, { error: "a correction needs the record and the fact" });
+        if (!body.data.erase && !body.data.text?.trim()) return json(res, 400, { error: "a correction needs the new wording" });
+        const ref = parseRecordId(body.data.id);
+        const current = ref ? records.read(ref.id) : null;
+        if (!ref || !current) return json(res, 404, { error: "no such record" });
+        const notes = deps.notes(owner).flatMap((note) => {
+          const id = `bot:${note.botId}|${note.path}`;
+          const text = records.noteBytes(id);
+          return text === null ? [] : [{ id, text }];
+        });
+        const planned = planRecordCorrection(current.text, { ...body.data, date: memoryDate() }, notes);
+        if (planned.missing) return json(res, 404, { error: "no such fact" });
+        if (!planned.changed) return json(res, 200, { changed: false, record: recordView(current) });
+        const change = records.apply([
+          { id: ref.id, text: planned.recordText, expectedHash: current.hash },
+          ...planned.notes.map((note) => ({ id: note.id, text: note.text, expectedHash: hashMemoryText(notes.find((item) => item.id === note.id)?.text ?? "") })),
+        ], { actor: "person", via: "ui", label: planned.label, ...(planned.summary ? { summary: planned.summary } : {}) });
+        notify(change);
+        const saved = records.read(ref.id);
+        return json(res, 200, { changed: true, record: saved ? recordView(saved) : null, change: change ? changeView(change) : null });
       }
       if (path === "/api/me/memory-records/record" && method === "DELETE") {
         const ref = parseRecordId(url.searchParams.get("id") ?? "");

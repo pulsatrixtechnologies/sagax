@@ -110,7 +110,8 @@ function RecordList({ records, notes, kind }: { records: MemoryRecord[]; notes: 
         return <CardRow key={record.id} rowId={record.id} icon={<Icon />}
           label={<span className="text-[14px] font-medium [overflow-wrap:anywhere]">{titleOf(record)}</span>}
           state={detail ? <span className="line-clamp-2 [overflow-wrap:anywhere]">{readableOr(detail, t(key))}</span> : undefined}
-          meta={!kind && t(key)} />;
+          meta={!kind && t(key)}
+          onOpen={() => dispatch({ type: "openMemoryRecord", id: record.id })} />;
       })}
       {notes.map((note) => {
         const id = `bot:${note.botId}|${note.path}`;
@@ -123,6 +124,7 @@ function RecordList({ records, notes, kind }: { records: MemoryRecord[]; notes: 
 }
 
 export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?: boolean) => void }) {
+  const dispatch = useStoreDispatch();
   useMemorySwitcherShortcut(() => onView("notes", true));
   const [text, setText] = useState("");
   const [kind, setKind] = useState<ListKind>();
@@ -179,7 +181,7 @@ export function MemoryOpening({ onView }: { onView: (view: MemoryView, switcher?
       <>
         {overview && !copying && !overview.me && !overview.kinds.some((item) => item.count) && <PageEmpty>{t("memoryManager.records.empty")}</PageEmpty>}
         <RecordTiles tiles={tiles} label={t("memoryManager.title")} onSelect={setKind} />
-        {overview?.me && <div><ProfileCardLink onClick={() => setKind("me")}>{t("memoryManager.records.me")}</ProfileCardLink></div>}
+        {overview?.me && <div><ProfileCardLink onClick={() => dispatch({ type: "openMemoryRecord", id: overview.me!.id })}>{t("memoryManager.records.me")}</ProfileCardLink></div>}
         {snapshot && (!copying || snapshot.sources.length > 0) && <Sources sources={snapshot.sources} />}
       </>
     );

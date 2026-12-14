@@ -144,7 +144,11 @@ it("searches by words and opens matching bot files in the existing note reader",
   await tick(250);
   expect(host.textContent).toContain("Travel time");
   expect(host.textContent).toContain("Cost estimate");
-  act(() => host.querySelector<HTMLButtonElement>("[data-card-row-open]")!.click());
+  const openOf = (id: string) => host.querySelector<HTMLButtonElement>(`[data-bot-profile-row="${id}"] [data-card-row-open]`)!;
+  act(() => openOf("Item 11").click());
+  expect(dispatch).toHaveBeenCalledWith({ type: "openMemoryRecord", id: "Item 11" });
+  dispatch.mockClear();
+  act(() => openOf("bot:b|note.md").click());
   expect(dispatch).toHaveBeenCalledWith({ type: "showProfile", view: "memory-note", noteId: "bot:b|note.md" });
 });
 

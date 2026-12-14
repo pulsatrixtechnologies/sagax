@@ -6,7 +6,7 @@ import { memoryPrincipal } from "../routes/me-memory-notes.ts";
 import type { LegacyItem } from "./legacy-items.ts";
 import type { MemoryOwner } from "./memory-hub.ts";
 import { RECORD_KINDS, type RecordKind } from "./record-format.ts";
-import type { PersonRecords } from "./record-store.ts";
+import { parseRecordId, type PersonRecords } from "./record-store.ts";
 
 export interface ConsoleAccess {
   issuer: string;
@@ -83,7 +83,9 @@ export async function consoleItems(client: ConsoleAccess["client"], principal: s
 export function consoleWriter(access: ConsoleAccess) {
   const queues = new Map<string, Promise<void>>();
   return (principal: string, records: PersonRecords, paths: string[]) => {
-    const changes = paths.map((path) => ({ path, record: records.read(path) }));
+    // A correction also names the bot note it struck. That path is not a
+    // record, and forgetting it would drop a key that was never copied.
+    const changes = paths.filter((path) => parseRecordId(path)).map((path) => ({ path, record: records.read(path) }));
     const next = (queues.get(principal) ?? Promise.resolve()).then(async () => {
       for (const { path, record } of changes) {
         if (!access.linked()) return;

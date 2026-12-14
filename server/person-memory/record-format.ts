@@ -62,6 +62,9 @@ export interface RecordHeader {
   edited: boolean;
   /** Who the record is shared with; empty while it is the person's alone. */
   shared: string[];
+  /** Fact identities the person erased or replaced. A later reading does not
+   * learn them again. Omitted from the file while empty. */
+  refused: string[];
   /** A promise: who owes whom, for when, and where it stands. */
   owes?: string;
   to?: string;
@@ -130,7 +133,7 @@ const SEP = " · ";
 const MARK = /^[0-9a-z]{4,12}$/;
 const MARKED = /^(.*?) · \^([0-9a-z]{4,12})(?: · replaced by \^([0-9a-z]{4,12}))?\s*$/;
 const HEADER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
-const LIST_FIELDS = new Set(["aliases", "tags", "links", "shared"]);
+const LIST_FIELDS = new Set(["aliases", "tags", "links", "shared", "refused"]);
 const TEXT_FIELDS = new Set(["kind", "title", "description", "edited", "owes", "to", "due", "state"]);
 
 function isRecordKind(value: string): value is RecordHeaderKind {
@@ -193,7 +196,7 @@ function writeList(items: readonly string[]): string {
 }
 
 export function emptyHeader(kind: RecordHeaderKind, title: string): RecordHeader {
-  return { kind, title: title.replace(/\s+/g, " ").trim(), aliases: [], tags: [], links: [], edited: false, shared: [], extra: [] };
+  return { kind, title: title.replace(/\s+/g, " ").trim(), aliases: [], tags: [], links: [], edited: false, shared: [], refused: [], extra: [] };
 }
 
 function parseHeader(block: string | null, fallbackKind: RecordHeaderKind, fallbackTitle: string): RecordHeader {
@@ -217,7 +220,8 @@ function parseHeader(block: string | null, fallbackKind: RecordHeaderKind, fallb
       if (key === "aliases") header.aliases = unique;
       else if (key === "tags") header.tags = unique;
       else if (key === "links") header.links = unique;
-      else header.shared = unique;
+      else if (key === "shared") header.shared = unique;
+      else header.refused = unique;
       continue;
     }
     const text = readValue(value);
@@ -252,7 +256,9 @@ function renderHeader(header: RecordHeader): string {
   if (header.to) lines.push(`to: ${writeValue(header.to, false)}`);
   if (header.due) lines.push(`due: ${header.due}`);
   if (header.state) lines.push(`state: ${header.state}`);
-  lines.push(`edited: ${header.edited ? "true" : "false"}`, `shared: ${writeList(header.shared)}`, ...header.extra);
+  lines.push(`edited: ${header.edited ? "true" : "false"}`, `shared: ${writeList(header.shared)}`);
+  if (header.refused.length) lines.push(`refused: ${writeList(header.refused)}`);
+  lines.push(...header.extra);
   return `---\n${lines.join("\n")}\n---\n`;
 }
 
@@ -487,6 +493,10 @@ export interface NewFact {
 
 const sameSource = (a: RecordSource, b: NewFact["from"]) => a.source === cleanField(b.source) && (a.item ?? "") === cleanField(b.item ?? "");
 
+function headerRefused(doc: RecordDoc, identity: string): boolean {
+  return doc.header.refused.includes(identity);
+}
+
 /** Adds a fact, or one more source line to the fact the record already
  * holds in other words (the one test of "the same fact", factIdentity).
  * Returns the fact's mark and whether the record changed. */
@@ -495,6 +505,11 @@ export function addFact(doc: RecordDoc, input: NewFact, occurrence?: string): { 
   if (!text || !isMemoryDate(input.date)) throw new Error("a fact needs a date and a text");
   const identity = factIdentity(text);
   const facts = recordFacts(doc);
+  // A wording the person struck or erased is not learned again, and a source
+  // line is not added back onto the struck fact (that would revive it).
+  if (!input.struck && !occurrence && (headerRefused(doc, identity) || facts.some((fact) => fact.struck && factIdentity(fact.text) === identity))) {
+    return { mark: "", added: false, changed: false };
+  }
   const existing = occurrence ? undefined : facts.find((fact) => fact.struck === Boolean(input.struck) && factIdentity(fact.text) === identity);
   const taken = new Set(facts.map((fact) => fact.mark).filter(Boolean));
   let mark = existing?.mark ?? "";

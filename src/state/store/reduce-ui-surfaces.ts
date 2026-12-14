@@ -182,6 +182,7 @@ export function reduceUiSurfaces(
         inspectorOpen: false,
         activityOpen: false,
         personPanelId: null,
+        memoryRecordId: null,
         artifactPanel: null,
         botWizard: null,
         activeView: "chat",
@@ -243,6 +244,6 @@ export function reduceUiSurfaces(
 
 /** The right panel's state, kept while the bot's profile page covers it. */
 export function profilePanelSnapshot(state: AppState): ProfilePanelSnapshot {
-  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, artifactPanel } = state;
-  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, artifactPanel };
+  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel } = state;
+  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel };
 }

@@ -101,6 +101,23 @@ function sameFile(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
+/** Whether a row still holds its source draft: scheduled or leaving. A
+ * settled row (cancelled, sent, failed) frees the source. */
+function isActiveState(state: StoredSendState): boolean {
+  return state === "scheduled" || state === "leaving";
+}
+
+/** The stable identity of one row's source: whose draft, from which bot,
+ * thread, message, with which draft identity. The content is NOT part of it:
+ * an edited body stays the same message. */
+function sourceKey(send: Pick<StoredScheduledSend, "owner" | "botId" | "threadId" | "messageId" | "draftKey">): string {
+  return JSON.stringify([send.owner.trim().toLowerCase(), send.botId, send.threadId, send.messageId, send.draftKey]);
+}
+
+function sameSource(send: StoredScheduledSend, source: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string }): boolean {
+  return sourceKey(send) === sourceKey(source);
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The store of one person's scheduled sends. */
@@ -174,6 +191,19 @@ export class ScheduledSendStore {
     return out.sort((a, b) => b.committedAt - a.committedAt || a.id.localeCompare(b.id));
   }
 
+  /** The newest record of every source draft this person holds: the
+   * uniqueness check reads the committed rows, never content a caller edited
+   * (an edited body must not look like another message). */
+  latestPerSource(): StoredScheduledSend[] {
+    const newest = new Map<string, StoredScheduledSend>();
+    for (const send of this.list()) {
+      const key = sourceKey(send);
+      const current = newest.get(key);
+      if (!current || send.committedAt > current.committedAt) newest.set(key, send);
+    }
+    return [...newest.values()];
+  }
+
   /** The last committed record of one send, or null. */
   read(id: string): StoredScheduledSend | null {
     try {
@@ -187,7 +217,15 @@ export class ScheduledSendStore {
   /** The active revision of one source draft key, or null: one active
    * revision per source draft (the send-later plan). */
   activeFor(draftKey: string): StoredScheduledSend | null {
-    return this.list().find((send) => sameFile(send.draftKey, draftKey) && (send.state === "scheduled" || send.state === "leaving")) ?? null;
+    return this.list().find((send) => sameFile(send.draftKey, draftKey) && isActiveState(send.state)) ?? null;
+  }
+
+  /** Whether one of the person's rows already holds this source draft
+   * (owner, bot, thread, message and draft identity), scheduled or leaving:
+   * the source uniqueness is checked here, against the committed records,
+   * never against content the caller may have edited. */
+  holdsSource(source: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string }): StoredScheduledSend | null {
+    return this.list().find((send) => sameSource(send, source)) ?? null;
   }
 
   private readLast(file: string): StoredScheduledSend | null {
@@ -235,6 +273,10 @@ export class ScheduledSendStore {
     event: JournalLine["event"];
     reason?: string;
     approvalId?: string;
+    /** When the act happened: the moment the caller derived it from (the
+     * approved instant), so a record's newest act and its newest revision
+     * never disagree. Absent: now. */
+    committedAt?: number;
   }): void {
     const file = this.sendFile(input.id);
     const current = this.readLast(file);
@@ -246,6 +288,7 @@ export class ScheduledSendStore {
       ...current,
       state: input.state,
       committedAt: this.now(),
+      ...(input.committedAt !== undefined ? { committedAt: input.committedAt } : {}),
       ...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
       ...(input.sentAt !== undefined ? { sentAt: input.sentAt } : {}),
       ...(input.cancelledAt !== undefined ? { cancelledAt: input.cancelledAt } : {}),
@@ -269,11 +312,16 @@ export class ScheduledSendStore {
     });
   }
 
-  /** Write a new record: its first row, and its journal row together. */
+  /** Write a new record: its first row, and its journal row together. The
+   * source is unique: no second active row of the same owner, bot, thread,
+   * message and draft identity, in storage, whatever its id. */
   create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string): void {
     if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "the send id is a short opaque name");
     const file = this.sendFile(send.id);
     if (this.readLast(file)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
+    if (isActiveState(send.state) && this.holdsSource(send)) {
+      throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
+    }
     this.append(file, send);
     this.appendJournal({ event, id: send.id, revision: send.revision, at: this.now(), actor: send.approvedBy, ...(reason ? { reason: reason.slice(0, JOURNAL_REASON_MAX) } : {}) });
   }

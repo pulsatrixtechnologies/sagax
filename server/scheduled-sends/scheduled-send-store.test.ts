@@ -110,6 +110,23 @@ describe("a person's scheduled send store", () => {
     expect(s.activeFor("draft-key-1")).toBeNull();
   });
 
+  it("refuses a second active row of the same source, under another id", () => {
+    // the source is stable: an edited body is the same message (the key of a
+    // row never reads the content), and Leaving still holds the source
+    const s = store();
+    s.create(record("ss-1", { owner: "ada", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" }), "approved", "appr-1");
+    const clone = record("ss-2", { owner: "ada", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" });
+    expect(() => s.create(clone, "approved", "appr-2")).toThrow(/already has a scheduled send/);
+    // Leaving still holds the source: a third row of the same source is refused too
+    s.commit({ id: "ss-1", actor: "ada", state: "leaving", expect: { state: "scheduled", revision: "r1abc123" }, event: "claimed" });
+    expect(() => s.create(record("ss-3", { owner: "ada", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" }), "approved", "appr-3")).toThrow(/already has a scheduled send/);
+    // the same message of another person is another source
+    expect(() => s.create(record("ss-4", { owner: "bob", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" }), "approved", "appr-4")).not.toThrow();
+    expect(s.holdsSource({ owner: "ada", botId: "bot-1", threadId: "t-1", messageId: "m-1", draftKey: "src-1" })).toMatchObject({ id: "ss-1" });
+    // and one newest record per source, readable
+    expect(s.latestPerSource().map((row) => row.id).sort()).toEqual(["ss-1", "ss-4"]);
+  });
+
   it("keeps a person's journal to their own sends", () => {
     const s = store();
     s.create(record("ss-1", { owner: "ada", draftKey: "k1" }), "approved", "appr-1");

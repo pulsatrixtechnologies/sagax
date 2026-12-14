@@ -14,10 +14,13 @@ import {
   approveScheduledSend,
   cancelScheduledSend,
   listScheduledSends,
+  recheckScheduledSendRules,
   scheduledSendJournal,
   scheduledSendReceipt,
   type ScheduledSendActor,
+  type ScheduledSendSavedAnswer,
 } from "./scheduled-send-service.ts";
+import { scheduledSendOperationOf } from "./scheduled-send-rules.ts";
 import { ScheduledSendStore } from "./scheduled-send-store.ts";
 
 const dirs: string[] = [];
@@ -143,11 +146,65 @@ describe("the organization's rules on the scheduled send", () => {
     if (unanswered.ok) return;
     expect(unanswered.refusal.code).toBe("rule-answer-required");
 
-    // answered, the approval stands and the answer is recorded on the record
+    // answered on the person's own durable record, the approval stands and
+    // the answer is recorded on the record
+    const ANSWERED_AT = Date.parse("2026-12-13T12:30:00.000Z");
+    const saved: ScheduledSendSavedAnswer = { person: "ada", ruleId: "rule-ask", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) };
     const answered = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", answeredRule: { ruleId: "rule-ask" },
-    }, { customRules: () => [ask], ownerRules: () => [] });
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: ANSWERED_AT, answeredRule: { ruleId: "rule-ask" },
+    }, { customRules: () => [ask], ownerRules: () => [], answered: () => saved });
     expect(answered.ok).toBe(true);
+    if (!answered.ok) return;
+    expect(answered.receipt.state).toBe("scheduled");
+
+    // a rule changed under the send: another rule asks now, the old answer
+    // does not cover it, and the schedule needs a fresh answer
+    const other: CustomRule = { id: "rule-other", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 1, org: true };
+    const recheck = recheckScheduledSendRules(store_, answered.id, ADA, { customRules: () => [ask, other], ownerRules: () => [] });
+    expect(recheck.ok).toBe(false);
+    if (recheck.ok) return;
+    expect(recheck.refusal.code).toBe("rule-answer-required");
+  });
+
+  it("refuses an answer to an Ask first rule that names another rule", async () => {
+    store_ = store();
+    const ask: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
+    const result = await approveScheduledSend(store_, {
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT, answeredRule: { ruleId: "rule-autre" },
+    }, {
+      customRules: () => [ask], ownerRules: () => [],
+      answered: () => ({ person: "ada", ruleId: "rule-autre", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.refusal.code).toBe("rule-answer-wrong");
+    // nothing was scheduled
+    expect(listScheduledSends(store_, ADA)).toHaveLength(0);
+  });
+
+  it("refuses an answer saved for another operation or another person", async () => {
+    store_ = store();
+    const ask: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
+    const base = { actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT, answeredRule: { ruleId: "rule-ask" } };
+    const otherOperation = await approveScheduledSend(store_, { ...base }, {
+      customRules: () => [ask], ownerRules: () => [],
+      answered: () => ({ person: "ada", ruleId: "rule-ask", behavior: "ask", operation: "other__send" }),
+    });
+    expect(otherOperation.ok).toBe(false);
+    if (otherOperation.ok) return;
+    expect(otherOperation.refusal.code).toBe("rule-answer-required");
+    const otherPerson = await approveScheduledSend(store_, { ...base }, {
+      customRules: () => [ask], ownerRules: () => [],
+      answered: () => ({ person: "bob", ruleId: "rule-ask", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
+    });
+    expect(otherPerson.ok).toBe(false);
+    if (otherPerson.ok) return;
+    expect(otherPerson.refusal.code).toBe("rule-answer-required");
+    // no answer read at all: the submitted rule id alone is not taken
+    const unsaved = await approveScheduledSend(store_, { ...base }, { customRules: () => [ask], ownerRules: () => [] });
+    expect(unsaved.ok).toBe(false);
+    if (unsaved.ok) return;
+    expect(unsaved.refusal.code).toBe("rule-answer-required");
   });
 });
 

@@ -33,7 +33,7 @@ import type { CustomRule, RuleProduct } from "../../shared/custom-rules.ts";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
 import type { Message } from "../store.ts";
 import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend } from "./scheduled-send-store.ts";
-import { scheduledSendRuleVerdict } from "./scheduled-send-rules.ts";
+import { scheduledSendOperationOf, scheduledSendRuleVerdict } from "./scheduled-send-rules.ts";
 
 /** The person's own: every operation runs for one person and reads only
  * their sends. */
@@ -90,6 +90,9 @@ export interface ScheduledSendRules {
   ownerRules(): OwnerRule[];
   /** The products this bot's servers declare, when known. */
   products?(): RuleProduct[];
+  /** The person's saved answer to an Ask first rule, read from their own
+   * durable approval record. Absent: a submitted answer alone is not taken. */
+  answered?(query: { person: string; ruleId: string; operation: string }): ScheduledSendSavedAnswer | null | undefined;
 }
 
 /** The answer the draft card's Allow carries: what the person approved on
@@ -98,9 +101,29 @@ export interface ScheduledSendApproval {
   /** The approval card this answer came from. */
   approvalId: string;
   /** The person's answer to an Ask first rule for this exact send, when
-   * the rules hold one: the approval covers it with that answer. */
+   * the rules hold one: the approval covers it only with that answer, read
+   * against the rule that decides and the operation approved. */
   answeredRule?: { ruleId: string };
 }
+
+/** The saved answer to an Ask first rule, read from the person's own
+ * durable approval record (the card's answer, kept where it was made). The
+ * service never trusts a rule id the caller repeats: it checks the answer
+ * against the rule that decides now, on the exact operation approved. */
+export interface ScheduledSendSavedAnswer {
+  /** The person's id; an answer of another person never covers their send. */
+  person: string;
+  /** The rule this answer answers. */
+  ruleId: string;
+  /** The behavior the rule holds where it was answered. */
+  behavior: string;
+  /** The operation the person approved the answer for. */
+  operation: string;
+}
+
+/** The person's saved answer to an Ask first rule, or null: the host wires
+ * the read of the person's own approval record here, one read per call. */
+export type ScheduledSendAnswerLookup = (query: { person: string; ruleId: string; operation: string }) => ScheduledSendSavedAnswer | null;
 
 /** What one answer on a draft card carries: the card's message and the
  * person answering it. */
@@ -293,13 +316,26 @@ export async function approveScheduledSend(
     return refusal(409, check.reason === "revision-changed" ? "stale-revision" : check.reason, "Review the send again: what you approved changed.");
   }
   // an Ask first rule keeps the person's answer for this exact action: the
-  // approval covers it only with that answer recorded on the revision
+  // approval covers it only with that answer recorded on the revision. The
+  // answer is checked against the rule that decides NOW, on the exact
+  // operation approved: an answer naming another rule, or given for another
+  // operation, is not this answer, and the send goes back for review.
   const answerRequired = !verdict.ok && verdict.code === "answer-required";
   const answer = answerRequired ? verdict.evidence.decided?.ruleId : undefined;
-  if (answerRequired && !input.answeredRule) {
-    const line = journalLineOf({ event: "rejected", id: revision.id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: "rule answer required", approvalId: input.approvalId });
-    journal(line);
-    return refusal(409, "rule-answer-required", "Your rules ask first for this send. Answer to approve it.");
+  const operation = scheduledSendOperationOf(input.connector);
+  if (answerRequired) {
+    const named = input.answeredRule?.ruleId;
+    if (!named || named !== answer) {
+      const line = journalLineOf({ event: "rejected", id: revision.id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: "rule answer required", approvalId: input.approvalId });
+      journal(line);
+      return refusal(409, named && named !== answer ? "rule-answer-wrong" : "rule-answer-required", named && named !== answer ? "That answer is for another rule: review this send again." : "Your rules ask first for this send. Answer to approve it.");
+    }
+    const saved = rules.answered?.({ person: input.actor.person, ruleId: named, operation });
+    if (!saved || !samePerson(saved.person, input.actor.person) || saved.ruleId !== named || saved.operation !== operation) {
+      const line = journalLineOf({ event: "rejected", id: revision.id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: "rule answer required", approvalId: input.approvalId });
+      journal(line);
+      return refusal(409, "rule-answer-required", "Your rules ask first for this send. Answer to approve it.");
+    }
   }
   // a repeated approval of the same revision returns the same id, whatever
   // state that revision reached: the same draft at the same time through the
@@ -454,8 +490,14 @@ export function recheckScheduledSendRules(store: ScheduledSendStore, id: string,
     return refusal(409, "rule-denied", "Your rules now refuse this send.");
   }
   if (!verdict.ok && verdict.code === "answer-required") {
-    const answered = (send.ruleEvidence ?? []).some((row) => row.ruleId === verdict.evidence.decided?.ruleId && row.decision === "answer");
-    if (!answered) return refusal(409, "rule-answer-required", "Your rules now ask first for this send: review and approve again.");
+    // the recorded answer must be the rule that asks NOW, and no other
+    // answer may remain: a rule changed under the send (another rule asks,
+    // the answer was for a rule that no longer decides) needs a fresh
+    // answer, never the old one trusted
+    const asked = verdict.evidence.decided?.ruleId;
+    const answered = asked !== undefined && (send.ruleEvidence ?? []).some((row) => row.ruleId === asked && row.decision === "answer");
+    const stale = (send.ruleEvidence ?? []).some((row) => row.decision === "answer" && row.ruleId !== asked);
+    if (!answered || stale) return refusal(409, "rule-answer-required", "Your rules now ask first for this send: review and approve again.");
   }
   return { ok: true, id: send.id, revision: send.revision, receipt: receiptOf(recordOf(send)), created: false };
 }

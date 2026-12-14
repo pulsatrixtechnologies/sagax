@@ -44,6 +44,7 @@ import {
   Laptop,
   Loader2,
   LogOut,
+  PanelLeft,
   Plus,
   RefreshCw,
   ScrollText,
@@ -90,6 +91,8 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAchievements } from "@/lib/achievements";
 import { useAccountMenuAbove } from "@/lib/account-menu-above";
+import { setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { watchSavedServers } from "@/lib/account-menu";
 import { openInboxTray } from "@/lib/inbox-tray";
 import { achievementTitleName } from "./achievements/MemberCard";
@@ -282,7 +285,7 @@ export interface ProfileMenuHandlers {
 
 /** The account menu (D-20261207-013; src/lib/account-menu.ts): Usage ›
  * alone, a hairline, My profile, Get Sagax on mobile, My apps, a hairline,
- * Settings, Help ›, a hairline, Switch organization › (a business session:
+ * Settings, Sidebar view › (#7338), Help ›, a hairline, Switch organization › (a business session:
  * Switch account ›), Sign out. A group with no row leaves no hairline. My
  * profile (#6129, #6476) opens every page that was under Tools ›. */
 export function profileMenuItems(input: {
@@ -324,6 +327,8 @@ export function profileMenuItems(input: {
   pagesActive?: boolean;
   /** My profile's row; `active` while one of its views is on screen. */
   myProfile: { active: boolean; onOpen: () => void };
+  /** Sidebar view ›: the densities of Settings > Appearance, two clicks from the list (#7338, D-20261214-014) */
+  sidebarView?: { density: SidebarDensity; onChoose: (density: SidebarDensity) => void };
 }): SidebarMenuItem[] {
   const usage: SidebarSubmenuEntry[] = [
     // M-20261125-084, #5406, D-20261208-033: the chat bar's own usage detail,
@@ -453,6 +458,14 @@ export function profileMenuItems(input: {
     ],
     [
       { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={18} />, onSelect: input.handlers.onSettings },
+      ...(input.sidebarView ? [{
+        key: "sidebar-view",
+        label: t("sidebar.account.sidebarView"),
+        icon: <PanelLeft size={18} />,
+        submenu: SIDEBAR_DENSITIES.map((density) => ({ key: density, label: sidebarDensityLabel(density), checked: density === input.sidebarView!.density, onSelect: () => input.sidebarView!.onChoose(density) })),
+        submenuWidth: 190,
+        onSelect: () => {},
+      }] : []),
       { key: "help", label: t("sidebar.account.help"), icon: <BookOpen size={18} />, submenu: help, onSelect: () => {} },
     ],
     lower,
@@ -591,6 +604,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ config: current.config, activeView: current.activeView, memoryManagerOpen: current.memoryManagerOpen, ownProfile: ownProfileShown(current) }), shallowEqual);
   const update = useUpdateItem();
+  const sidebarDensity = useSidebarDensity();
   // Settings > Appearance "Show the account menu above my name": the wide
   // foot keeps the menu open above the name (SidebarPopoverMenu `docked`)
   const menuAbove = useAccountMenuAbove();
@@ -704,6 +718,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     pagesActive: state.activeView === "pages",
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
     myProfile: { active: state.ownProfile, onOpen: () => dispatch({ type: "showProfile" }) },
+    sidebarView: { density: sidebarDensity, onChoose: setSidebarDensity },
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
     // banner below), so Help does not tell it a second time.

@@ -3,9 +3,13 @@ import { localChoice } from "./local-choice";
 
 export const keepAvatarOnFailure = localChoice("sagax.keepAvatarOnFailure.v1", ["on", "off"] as const, "off");
 
-export type SidebarDensity = "comfortable" | "compact" | "icons";
+/** "tight" is the tight list (#7338): one 28px line per bot, the role beside
+ * the name, the last message in the row's hover bubble. A fourth value: the
+ * three others draw as they did, and nobody lands on it without choosing it. */
+export type SidebarDensity = "comfortable" | "compact" | "tight" | "icons";
 
-export const SIDEBAR_DENSITIES: readonly SidebarDensity[] = ["comfortable", "compact", "icons"];
+/** In the order the choice lists them (Settings > Appearance, the account menu). */
+export const SIDEBAR_DENSITIES: readonly SidebarDensity[] = ["comfortable", "compact", "tight", "icons"];
 
 export const SIDEBAR_DENSITY_KEY = "openmausbot.sidebarDensity";
 export const SIDEBAR_WIDTH_KEY = "openmausbot.sidebarWidth";
@@ -22,6 +26,7 @@ export function parseSidebarDensity(value: string | null): SidebarDensity {
   switch (value) {
     case "comfortable":
     case "compact":
+    case "tight":
     case "icons":
       return value;
     default:

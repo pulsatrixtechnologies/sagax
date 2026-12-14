@@ -177,6 +177,8 @@
   "sidebar.density.title": "साइडबार का घनत्व",
   "sidebar.density.comfortable": "आरामदेह",
   "sidebar.density.compact": "सघन",
+  "sidebar.density.tight": "न्यूनतम",
+  "sidebar.account.sidebarView": "साइडबार का दृश्य",
   "sidebar.density.iconsOnly": "केवल अवतार",
   "sidebar.new": "नया",
   "sidebar.newOrShare": "नया या साझा करें",

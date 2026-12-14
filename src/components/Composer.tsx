@@ -1,5 +1,6 @@
 import { api } from "@/state/store";
 import { pinnedFreeTextQuestion } from "@/lib/pending-question";
+import { sendFirstFollowUp } from "@/lib/follow-up-composer";
 import { COMPOSER_ATTACH_EVENT } from "./Composer.tsx-parts/constants";
 import type { ComposerProps } from "./Composer.tsx-parts/types";
 
@@ -216,6 +217,8 @@ export function Composer({
     setCaret: focus.setCaret,
     parsesGoal: !group?.dm,
     acceptsPinnedAnswer,
+    // a box docked on a page covers the conversation: no choice is shown there
+    sendSuggestion: aboutPage ? undefined : () => sendFirstFollowUp(draftId, focus.inputRef.current),
   });
 
   return (

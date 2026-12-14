@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AppState, Bot, Group } from "@/state/store/model";
-import { composerImageTargetsSupport } from "./failed-send-retry";
+import type { FailedComposerSend } from "./drafts";
+import { buildFailedSendRetry, composerImageTargetsSupport } from "./failed-send-retry";
 
 // The gate reads the pinned row. An unmarked row still follows the engine.
 const engine = (instanceId: string, images: boolean) =>
@@ -50,5 +51,20 @@ describe("whether the bot that answers takes a picture", () => {
     // The viewer's own bot: the room's answer when it gave one, else unknown.
     expect(supports(room({ scout: false }), own)).toBe(false);
     expect(supports(room({}), own)).toBe(true);
+  });
+});
+
+// A retry sends again words that were typed in the message box: cancelling it
+// before it leaves puts them back there, as for the first send. A room send
+// has no such cancel, so it carries no mark.
+describe("a retry of a message typed in the message box", () => {
+  const failed = { id: "f1", sendId: "s1", text: "Check the report", requestText: "Check the report", threadId: "t1" } as FailedComposerSend;
+  const deps = { imageTargetsSupport: () => true, streamDown: () => false, isCurrentPerson: () => true, showRefusal: vi.fn(), onDeferred: vi.fn() };
+
+  it("says the words left the box, in a bot's conversation", () => {
+    expect(buildFailedSendRetry({ type: "send", botId: "bot-1" }, "draft-1", failed, deps))
+      .toMatchObject({ type: "send", botId: "bot-1", sendId: "s1", text: "Check the report", fromMessageBox: true });
+    expect(buildFailedSendRetry({ type: "sendGroup", groupId: "room-1" }, "draft-1", failed, deps))
+      .not.toHaveProperty("fromMessageBox");
   });
 });

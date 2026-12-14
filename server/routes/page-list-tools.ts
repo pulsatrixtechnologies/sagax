@@ -4,14 +4,16 @@
 // itself), never another person's and never another bot's. On a one-person
 // server every page of the bot is that person's. With nobody to name, the
 // list is empty and nothing is deleted.
-import type { ArtifactStore } from "../artifacts/artifacts.ts";
+import type { ArtifactRemoval, ArtifactStore } from "../artifacts/artifacts.ts";
 import type { PageRecord } from "../pages/page-record-types.ts";
 import { sameOwner } from "../pages/page-reach.ts";
 
 /** What these tools read of the page registry (server/pages/published-pages.ts). */
 export interface BotPageRegistry {
   list(ownerId: undefined): PageRecord[];
-  remove(id: string): boolean;
+  /** The registry's one ordered delete (PublishedPages.drop): a live
+   * document is settled first, then the page goes, or it says why it stays. */
+  drop(id: string, by?: string): ArtifactRemoval | Promise<ArtifactRemoval>;
 }
 
 /** The bot, and the person this conversation reaches: null on a one-person
@@ -60,13 +62,15 @@ export function botPages(pages: BotPageRegistry | undefined, store: Pick<Artifac
 
 /** Delete one of the bot's pages for this person. A page that refreshes
  * itself goes through its store (its kept data and live frame); any other
- * page through the registry, which drops its link and its contents. */
-export function deleteBotPage(pages: BotPageRegistry | undefined, store: Pick<ArtifactStore, "get" | "remove">, reach: PageReach, id: string): boolean {
+ * page through the registry, which drops its link and its contents. Both
+ * end in the registry's one ordered delete, and its answer is given back:
+ * true once the page is gone, false for no such page, or why it stays. */
+export async function deleteBotPage(pages: BotPageRegistry | undefined, store: Pick<ArtifactStore, "get" | "remove">, reach: PageReach, id: string): Promise<ArtifactRemoval> {
   if (!id) return false;
   const page = pages?.list(undefined).find((entry) => entry.id === id);
   if (page) {
     if (page.conversationOnly || !botReachesPage(page, reach)) return false;
-    return page.selfRefresh ? store.remove(id, reach.botId) : pages!.remove(id);
+    return page.selfRefresh ? store.remove(id, reach.botId) : pages!.drop(id);
   }
   const artifact = store.get(id);
   if (!artifact || !botReachesPage({ botId: artifact.botId, ...(artifact.ownerPrincipalId ? { ownerId: artifact.ownerPrincipalId } : {}) }, reach)) return false;

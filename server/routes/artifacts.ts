@@ -140,11 +140,13 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
       // a Page of the registry goes through its own ordered delete (settle,
       // then remove), as the bot's delete_page does; a plain artifact is
       // removed as it was
-      const registryPage = deps.pages?.list(undefined).find((entry) => entry.id === artifact.id);
-      if (registryPage && deps.pages) {
-        const pages = deps.pages;
-        await (pages.drop ? pages.drop(registryPage.id, registryPage.ownerId) : pages.settle?.(registryPage.id, registryPage.ownerId).then(() => pages.remove(registryPage.id)))
-          .catch(() => pages.remove(registryPage.id));
+      const registry = deps.pages;
+      const registryPage = registry && registry.list(undefined).find((entry) => entry.id === artifact.id);
+      if (registry && registryPage) {
+        // the registry always answers settle; drop when it has it
+        const settled = registry.settle(registryPage.id, registryPage.ownerId).catch(() => undefined);
+        const dropped = registry.drop ? registry.drop(registryPage.id, registryPage.ownerId) : settled.then(() => registry.remove(registryPage.id));
+        await dropped.catch(() => registry.remove(registryPage.id));
       } else {
         store.remove(artifact.id);
       }

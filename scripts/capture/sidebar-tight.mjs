@@ -9,7 +9,7 @@
  * organization and a personal account; each state alone, cut to the sidebar
  * (a bot at work, unread and waiting on the person, the pointer on a row with
  * its bubble, the keyboard focus, a long list scrolled with the unread
- * pill); the phone drawer at 390; the account menu's Sidebar view; and the
+ * pill); the drawer of a narrow window at 390 and at 400; the account menu's Sidebar view; and the
  * three other densities on the same cast, to compare with main. Next to the
  * PNGs, what the DOM says (capture.json): the density, the height of every
  * row, how many bots show without scrolling, page errors.
@@ -53,6 +53,7 @@ const states = themes.flatMap(({ theme, skin }) => [
   { name: `tight-focus-bubble-${theme}`, skin, ...WIDE, cast: "tight", density: "tight", focus: "colibri", rest: true, clip: cut("tisane", "capucine") },
   { name: `tight-long-${theme}`, skin, width: 1280, height: 400, cast: "tight", density: "tight", scroll: 120 },
   { name: `tight-390-${theme}-drawer`, skin, width: 390, height: 640, cast: "tight", density: "tight", openDrawer: true },
+  { name: `tight-400-${theme}-drawer`, skin, width: 400, height: 640, cast: "tight", density: "tight", openDrawer: true },
   { name: `tight-account-menu-${theme}`, skin, ...WIDE, cast: "tight", density: "tight", accountMenu: true },
 ]);
 const densities = themes.flatMap(({ theme, skin }) => ["comfortable", "compact", "icons"].flatMap((density) => [
@@ -96,6 +97,8 @@ function readSidebar() {
     pinnedTiles: aside?.querySelectorAll("[data-sidebar-tile-labels]").length ?? 0,
     trails: [...(aside?.querySelectorAll("[data-sidebar-row-trail]") ?? [])].map((node) => node.getAttribute("data-sidebar-row-trail")),
     unreadDots: aside?.querySelectorAll("[data-sidebar-unread-dot]").length ?? 0,
+    // the dots a person sees: in a drawer the three other densities hide them behind the row's menu
+    unreadDotsShown: [...(aside?.querySelectorAll("[data-sidebar-unread-dot]") ?? [])].filter((node) => getComputedStyle(node).opacity !== "0").length,
     unreadPill: aside?.querySelector("[data-sidebar-more-unread]")?.textContent ?? null,
     bubble: bubble ? bubble.textContent : null,
     horizontalOverflow: document.documentElement.scrollWidth > innerWidth,
@@ -122,8 +125,9 @@ try {
     page.on("pageerror", (error) => errors.push(String(error.message ?? error)));
     // an organization's window (parity: the foot names the organization) or a personal one
     const account = shot.cast === "tight" ? "&parity=1" : "";
-    await page.goto(`${base}?skin=${shot.skin}&lang=${lang}&density=${shot.density}&cast=${shot.cast}${account}`, { waitUntil: "networkidle" });
-    await page.waitForSelector("[data-composer-dock] textarea");
+    // a cold gallery bundles its dependencies on the first page, then reloads it
+    await page.goto(`${base}?skin=${shot.skin}&lang=${lang}&density=${shot.density}&cast=${shot.cast}${account}`, { waitUntil: "networkidle", timeout: 120_000 });
+    await page.waitForSelector("[data-composer-dock] textarea", { timeout: 120_000 });
     if (shot.openDrawer) {
       await page.click("[data-drawer-button]");
       await page.waitForSelector("[data-drawer-scrim]");
@@ -166,7 +170,7 @@ try {
     await page.screenshot({ path: join(outDir, note.file), fullPage: false, ...(clip ? { clip } : {}) });
     note.errors = errors;
     notes.push(note);
-    console.log(note.file, JSON.stringify({ density: note.dom.density, rows: note.dom.rowHeights, avatars: note.dom.avatarWidths, inView: note.dom.botsInView, pinnedRows: note.dom.pinnedRows, tiles: note.dom.pinnedTiles, trails: note.dom.trails, pill: note.dom.unreadPill, bubble: note.dom.bubble, errors: errors.length }));
+    console.log(note.file, JSON.stringify({ density: note.dom.density, rows: note.dom.rowHeights, avatars: note.dom.avatarWidths, inView: note.dom.botsInView, pinnedRows: note.dom.pinnedRows, tiles: note.dom.pinnedTiles, trails: note.dom.trails, dots: `${note.dom.unreadDotsShown}/${note.dom.unreadDots}`, pill: note.dom.unreadPill, bubble: note.dom.bubble, errors: errors.length }));
     await context.close();
   }
   await writeFile(join(outDir, onlyDensities ? "capture-densities.json" : "capture.json"), JSON.stringify(notes, null, 2) + "\n");

@@ -10,15 +10,30 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { WorkspaceBackupSummary } from "../../shared/workspace-backup.ts";
 import { resolveRequestAuth, type RequestAuth } from "../auth/request-auth.ts";
 import { SessionRegistry } from "../auth/sessions.ts";
+import { MAX_WORKSPACE_BACKUP_BYTES, MAX_WORKSPACE_BACKUP_UPLOAD_BYTES } from "../workspace-backup.ts";
 import { WorkspaceBackupMaintenance } from "./workspace-backup-maintenance.ts";
 
 const archive = vi.hoisted(() => ({ create: vi.fn(), stage: vi.fn(), commit: vi.fn(), remove: vi.fn() }));
+// Keep the worker boundary deterministic for session revocation and cancellation.
+vi.mock("./workspace-backup-transfer.ts", async original => ({
+  ...await original<typeof import("./workspace-backup-transfer.ts")>(),
+  stageWorkspaceBackupInWorker: archive.stage,
+}));
 vi.mock("../workspace-backup.ts", async (original) => ({
   ...await original<typeof import("../workspace-backup.ts")>(),
   createWorkspaceBackup: archive.create, stageWorkspaceBackup: archive.stage,
   commitPendingWorkspaceRestore: archive.commit, removeWorkspaceBackupJob: archive.remove,
 }));
-import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl } from "./workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl, isWorkspaceRestoreRoute } from "./workspace-backup-http.ts";
+
+it("distinguishes restore operations from backup exports", () => {
+  for (const suffix of ["upload", "uploads/part", "preview", "preview-jobs/job", "restore"]) {
+    expect(isWorkspaceRestoreRoute("/api/workspace-backup/" + suffix)).toBe(true);
+  }
+  for (const suffix of ["status", "export", "download/file", "restore-extra"]) {
+    expect(isWorkspaceRestoreRoute("/api/workspace-backup/" + suffix)).toBe(false);
+  }
+});
 
 const PASSWORD = "fixture password 123";
 let dataDir: string;
@@ -142,7 +157,7 @@ it("does not broaden maintenance exemptions beyond the three exact session route
 it("keeps a validated stage after rejecting a malformed or oversized upload", async () => {
   const uploaded = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" }).then((response) => response.json()) as { id: string };
   const preview = await post("/api/workspace-backup/preview", { id: uploaded.id, password: PASSWORD }).then((response) => response.json()) as { id: string };
-  for (const length of ["0", String(11 * 1024 ** 3)]) {
+  for (const length of ["0", String(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES + 1)]) {
     const status = await new Promise<number>((resolve, reject) => {
       const upload = request(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}`, "content-length": length }, signal: AbortSignal.timeout(5000) }, (response) => { response.resume(); resolve(response.statusCode!); });
       upload.on("error", reject);
@@ -195,4 +210,76 @@ it("says what the last restore asks to reconnect, by category and count only", a
   const handled = await routes({ method: "GET" } as IncomingMessage, res as unknown as ServerResponse, "/api/workspace-backup/status", { kind: "local" } as unknown as RequestAuth);
   expect(handled).toBe(true);
   expect(JSON.parse(body)).toMatchObject({ lastRestoreId: "11111111-1111-4111-8111-111111111111", lastRestoreReconnect: reconnect });
+});
+
+it("resumes a download from the first missing byte", async () => {
+  const { id } = await post("/api/workspace-backup/export", { password: PASSWORD }).then(r => r.json()) as { id: string };
+  const response = await fetch(`${url}/api/workspace-backup/download/${id}`, {
+    headers: { authorization: `Bearer ${admin.token}`, range: "bytes=8-" },
+  });
+  expect(response.status).toBe(206);
+  expect(await response.text()).toBe("encrypted bytes");
+});
+
+it("resumes without duplicating a part and scopes preview jobs to the sender", async () => {
+  const id = randomUUID();
+  const upload = `${url}/api/workspace-backup/uploads/${id}`;
+  const headers = { authorization: `Bearer ${admin.token}` };
+  const other = sessions.issue({ label: "Second fixture", scopes: ["admin", "client"] });
+  const foreign = { authorization: `Bearer ${other.token}` };
+  const put = (offset: number, body: string) => fetch(`${upload}?offset=${offset}&total=6`, { method: "PUT", headers, body });
+  expect(await (await put(0, "abc")).json()).toMatchObject({ received: 3, complete: false });
+  expect((await put(0, "abc")).status).toBe(409);
+  expect((await fetch(upload, { headers: foreign })).status).toBe(404);
+  expect(await (await fetch(upload, { headers })).json()).toMatchObject({ received: 3 });
+  expect(await (await put(3, "def")).json()).toMatchObject({ received: 6, complete: true });
+  const job = "/api/workspace-backup/preview-jobs/" + randomUUID();
+  const body = { id, password: PASSWORD };
+  expect((await post(job, body)).status).toBe(202);
+  expect((await post(job, body)).status).toBe(202);
+  expect((await fetch(url + job, { headers: foreign })).status).toBe(404);
+  expect(await (await fetch(url + job, { headers })).json()).toMatchObject({ state: "ready" });
+  expect(archive.stage).toHaveBeenCalledOnce();
+});
+
+it("restarts a stale range and rejects a range past the archive", async () => {
+  const { id } = await post("/api/workspace-backup/export", { password: PASSWORD }).then(r => r.json()) as { id: string };
+  const download = `${url}/api/workspace-backup/download/${id}`;
+  const get = (range: string, validator?: string) => fetch(download, {
+    headers: { authorization: `Bearer ${admin.token}`, range, ...(validator ? { "if-range": validator } : {}) },
+  });
+  const first = await get("bytes=0-6");
+  expect(first.status).toBe(206);
+  expect(await first.text()).toBe("fixture");
+  const etag = first.headers.get("etag");
+  expect(etag).toBeTruthy();
+  const next = await get("bytes=8-", etag!);
+  expect(next.status).toBe(206);
+  expect(await next.text()).toBe("encrypted bytes");
+  const stale = await get("bytes=8-", '"stale"');
+  expect(stale.status).toBe(200);
+  const full = await stale.text();
+  expect(full).toBe("fixture encrypted bytes");
+  const past = await get(`bytes=${full.length}-`);
+  expect(past.status).toBe(416);
+  expect(past.headers.get("content-range")).toBe(`bytes */${full.length}`);
+});
+
+it("removes a cancelled partial upload and refuses to preview incomplete bytes", async () => {
+  const id = randomUUID();
+  const upload = `${url}/api/workspace-backup/uploads/${id}`;
+  const headers = { authorization: `Bearer ${admin.token}` };
+  const part = await fetch(upload + "?offset=0&total=7", { method: "PUT", headers, body: "abc" });
+  expect(part.status).toBe(200);
+  expect((await post("/api/workspace-backup/preview-jobs/" + randomUUID(), { id, password: PASSWORD })).status).toBe(404);
+  expect(archive.stage).not.toHaveBeenCalled();
+  expect((await fetch(upload, { method: "DELETE", headers })).status).toBe(200);
+  expect((await fetch(upload, { headers })).status).toBe(404);
+  expect(readdirSync(join(dataDir, ".backups", "uploads"))).toEqual([]);
+});
+
+it("accepts 50 GiB of workspace data within a single GCM stream", () => {
+  expect(MAX_WORKSPACE_BACKUP_BYTES).toBe(50 * 1024 ** 3);
+  expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeGreaterThan(MAX_WORKSPACE_BACKUP_BYTES);
+  expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeLessThan((2 ** 32 - 2) * 16);
 });

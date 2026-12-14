@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { useComposerBottomSpaceStyle } from "@/lib/composer-bottom-space";
+import { clearChosenBrowserPage, useOpenBrowserPage } from "@/lib/open-browser-page";
 import { clearPageCiteDraft, usePageCiteDraft } from "@/lib/page-cite-draft";
 import { fixSendBlock } from "@/lib/send-state";
 import { effectivePlace } from "@/lib/place";
@@ -43,6 +44,19 @@ import { ComposerMicButton } from "../ComposerControls";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 
 type AnyProps = Record<string, any>;
+
+function composeMeme(pick: MemeAttachmentPick) {
+  const attachment = {
+    kind: "image" as const,
+    id: crypto.randomUUID(),
+    path: pick.path,
+    name: pick.name ?? "meme.gif",
+    size: 0,
+    mime: pick.mime,
+    ...(pick.meme ? { meme: pick.meme } : {}),
+  };
+  return composeMessage("", [attachment]);
+}
 
 /** Composes the composer chrome from the extracted hooks and presentational parts. */
 export function ComposerShell({
@@ -133,19 +147,13 @@ export function ComposerShell({
     ? t("composer.placeholder.page", { title: pageTitle.trim() })
     : t("composer.placeholder.bot", { name: group ? group.name : (bot?.name ?? "") });
   const pageCiteDraft = usePageCiteDraft(threadId);
+  const openBrowserPage = useOpenBrowserPage();
+  // A page chosen for this conversation does not follow the person into another one.
+  useEffect(() => { clearChosenBrowserPage(); }, [threadId]);
   const pageCite = group ? null : pageCiteDraft;
 
   const sendMeme = (pick: MemeAttachmentPick) => {
-    const attachment = {
-      kind: "image" as const,
-      id: crypto.randomUUID(),
-      path: pick.path,
-      name: pick.name ?? "meme.gif",
-      size: 0,
-      mime: pick.mime,
-      ...(pick.meme ? { meme: pick.meme } : {}),
-    };
-    const body = composeMessage("", [attachment]);
+    const body = composeMeme(pick);
     if (!body) return;
     const sendId = crypto.randomUUID();
     if (group) {
@@ -164,7 +172,8 @@ export function ComposerShell({
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const slots = composerBarSlots(layout, placement);
   const plusCluster = (
-    <ComposerPlusCluster
+    <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
+      draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
       locked={locked}
       bot={bot}
       group={group}
@@ -283,6 +292,12 @@ export function ComposerShell({
           approvalBotFor={approvalBotFor}
           onCancelTurn={interruptTurn}
         />
+        {!group && openBrowserPage.chosen && (
+          <div data-browser-page-chip="" className="mb-2 flex items-center gap-2 px-1">
+            <span className="min-w-0 truncate rounded-full border border-hairline/50 bg-inset px-2 py-0.5 text-[12px] text-ink">{t("composer.page.chip", { title: openBrowserPage.chosen.title })}</span>
+            <button type="button" className="text-[12px] text-ink-secondary hover:text-ink" onClick={clearChosenBrowserPage} aria-label={t("composer.page.remove")}>{t("composer.page.remove")}</button>
+          </div>
+        )}
         <ComposerAttachments
           items={attachments}
           onAdd={addAttachments}
@@ -300,7 +315,7 @@ export function ComposerShell({
         <QueuedComposerMessages
           items={queuedMessages}
           onSteer={canSteerQueued && (!group || roomSteers) ? steerQueued : undefined}
-          steerInterrupts={!group && !canSteer}
+          steerInterrupts={queue.steerInterrupts}
           held={Boolean(group) && busy && !roomSteers}
           steerMode={group ? "next" : "all"}
           steering={steering}

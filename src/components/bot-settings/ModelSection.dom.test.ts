@@ -400,3 +400,44 @@ describe("Bot > Model, Context size", () => {
     expect($('[data-settings-row="botModel.contextSize"]')).toBeNull();
   });
 });
+
+it("keeps both recovery settings unchanged when a backup cannot use the project folder", async () => {
+  fixture.instances[1]!.driverKind = "openai-compat";
+  await render(bot());
+  await pick($('[data-settings-row="botBackup.add"] [data-pill-select]'), "Backup engine");
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
+  expect(patched()).toEqual([]);
+  expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/project folder/);
+});
+
+it("refuses a backup missing a required tool even when both engines support files", async () => {
+  fixture.instances[0]!.capabilities = { dataMcp: true };
+  fixture.instances[1]!.capabilities = { dataMcp: false };
+  await render(bot());
+  await pick($('[data-settings-row="botBackup.add"] [data-pill-select]'), "Backup engine");
+  expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/tools/);
+  expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "updateBot" }));
+  expect(patched()).toEqual([]);
+});
+
+it.each([
+  ["codex", "openai-compat", "The backup is chat-only"],
+  ["openai-compat", "codex", "The primary engine is chat-only"],
+  ["codex", "codex", "The backup lacks tools or attachment support"],
+] as const)("explains incompatible saved backups in place: %s to %s", async (primary, backup, reason) => {
+  fixture.instances[0]!.driverKind = primary;
+  fixture.instances[1]!.driverKind = backup;
+  fixture.instances[2]!.driverKind = primary;
+  fixture.instances[0]!.capabilities = { dataMcp: true };
+  fixture.instances[2]!.capabilities = { dataMcp: true };
+  fixture.instances[1]!.capabilities = { dataMcp: false };
+  await render(bot({ fallback: [{ instanceId: "backup", model: "m" }, { instanceId: "spare", model: "s" }] }));
+  expect($('[data-settings-row="botBackup.1"]')?.textContent).toContain(reason);
+  expect($('[data-settings-row="botBackup.2"]')?.querySelector(".text-warning")).toBeNull();
+  expect(host.querySelectorAll("[data-backup-remove]")).toHaveLength(2);
+  // An incompatible saved row must still let the person change its model.
+  await pick($('[data-settings-row="botBackup.1"] [data-pill-select]'), "Second model");
+  expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateBot", botId: "bot-1", patch: {
+    fallback: [{ instanceId: "backup", model: "m2" }, { instanceId: "spare", model: "s" }],
+  } });
+});

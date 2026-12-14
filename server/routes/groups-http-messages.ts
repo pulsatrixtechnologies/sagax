@@ -93,6 +93,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (!ownsThread) {
     return json(res, 409, { error: "the channel switched tasks before it could receive the message" });
   }
+  deps.followUpPreference?.note(groupSpeaker, body.followUpSuggestions);
   // "stop" alone while this room thread works: POST /interrupt for that
   // thread (shared/stop-intent.ts), never a queued follow-up.
   if (isStopIntent(text) && groupThreadIsWorking(group.id, threadId)) {
@@ -124,7 +125,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   const via: "api" | undefined =
     auth.kind === "loopback" && !desktopManaged && !browserOrigin ? "api" : undefined;
   if (via) {
-    console.warn(`room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
+    console.warn(`thread=${threadId} room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
   }
   const receipt = await runSend(
     sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,

@@ -61,6 +61,7 @@ export interface RequestAuthResult {
   sessionId?: string;
   /** How the refused credential came: bearer, cookie or stream ticket. */
   via?: "bearer" | "cookie" | "ticket";
+  clearUnknownCookie?: true;
 }
 
 const LOOPBACK_SCOPES: readonly Scope[] = ["admin", "client"];
@@ -399,7 +400,7 @@ export const PERMISSION_ROUTES: ReadonlyArray<{ methods: readonly string[]; path
   { methods: ["PATCH", "DELETE"], path: /^\/api\/instances\/[\w.-]+$/, permission: "engines.manage" },
   { methods: ["PATCH"], path: /^\/api\/instances\/[\w.-]+\/icon$/, permission: "engines.manage" },
   { methods: ["GET"], path: /^\/api\/instances\/[\w.-]+\/auth\/status$/, permission: "engines.manage" },
-  { methods: ["POST"], path: /^\/api\/instances\/[\w.-]+\/(?:refresh-models|install|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out|claude-update)$/, permission: "engines.manage" },
+  { methods: ["POST"], path: /^\/api\/instances\/[\w.-]+\/(?:refresh-models|install|auth\/start|auth\/complete|auth\/cancel|auth\/sign-out|claude-update|cli-tool-update)$/, permission: "engines.manage" },
   // 2026-10-19: the four admin keys an admin may now give in Perspicax.
   // What changes admin rights stays admin scope (no row here): a backup
   // restore, the tool grants, the sign-in lists, attaching an interim
@@ -659,14 +660,21 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   // Remote viewer config and its WebSocket upgrade hand out a desktop's VNC
   // password and control. Native owners open the direct viewer instead.
   if (path.startsWith("/api/desktop-viewer/")) return true;
-  // A loopback GET of the Local VM status includes viewer_url, and that URL
-  // carries the VNC password. 127.0.0.1 is shared by every process on the
-  // machine, so this read needs the desktop owner header. The list and
-  // screenshot routes are not this path.
+  // A loopback GET of the Local VM status answers with viewer_url when the
+  // open is asked for (?viewer=open), and that URL carries the VNC password.
+  // 127.0.0.1 is shared by every process on the machine, so this read needs
+  // the desktop owner header. The list and screenshot routes are not this path.
   if (upper === "GET" && /^\/api\/(?:bots\/[\w-]+\/)?local-computer$/.test(path)) return true;
   // Hand out a stored webhook secret or address (port of upstream 14265e33c).
   // Sagax reveal is POST today; the GET address form stays gated if added.
   if (upper === "GET" && /^\/api\/webhooks\/[\w-]+\/(?:address|reveal)$/.test(path)) return true;
+  // The detailed MCP server list returns each server's address and arguments as saved, and a key is sometimes kept
+  // in them. A bot's own acts carry the desktop capability (performBotActRoute); the sign-in status
+  // and tool-name reads are not this path.
+  if (upper === "GET" && path === "/api/mcp/servers") return true;
+  // The installed plugins are the same servers, each with its address as saved. The catalog search beside it holds
+  // nothing a person saved; a person's own connections (/api/me/...) are read with their session, never loopback.
+  if (upper === "GET" && path === "/api/plugins/installed") return true;
   if (["GET", "HEAD", "OPTIONS"].includes(upper)) return false;
   // Agent integrations have their own high-entropy, per-boot authorization
   // and narrower route semantics. Pairing-code exchange is intentionally
@@ -748,6 +756,10 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     return { auth: { kind: "session", session, via, scopes: session.scopes }, status: 401, error: "" };
   }
 
+  const proxied = isProxied(req);
+  const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
+  const desktopOwner = loopback && options.loopbackMutationToken !== undefined &&
+    secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken);
   // A removed email member must not become the loopback owner merely because
   // their now-invalid cookie or bearer was presented to a local address.
   if (via) {
@@ -761,13 +773,16 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       status: 401,
       error: "unauthorized: this session has expired or was revoked; pair this device again",
       code: why.code,
+      // Still refuse this request. Only the packaged window can discard its
+      // unknown cookie after the usual restart retries, then ask again.
+      ...(desktopOwner && via === "cookie" && why.code === "session_unknown" && method === "GET" &&
+        path === "/api/auth/session" && options.url.searchParams.get("repairLocal") === "1" && isSameOrigin(req)
+        ? { clearUnknownCookie: true as const } : {}),
       ...("sessionId" in why && why.sessionId ? { sessionId: why.sessionId } : {}),
       via,
     };
   }
 
-  const proxied = isProxied(req);
-  const loopback = !proxied && isLoopbackHost(headerValue(req.headers.host)) && isAllowedOrigin(headerValue(req.headers.origin));
   if (loopback) {
     const companionToken = headerValue(req.headers["x-openmausbot-companion-auth"]);
     if (companionToken && options.loopbackMutationToken !== undefined) {
@@ -780,8 +795,6 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
       ) return deny(403, "forbidden: invalid companion request");
       return { auth: { kind: "loopback", scopes: LOOPBACK_SCOPES }, status: 401, error: "" };
     }
-    const desktopOwner = options.loopbackMutationToken !== undefined &&
-      secureTokenMatch(headerValue(req.headers[DESKTOP_OWNER_HEADER]), options.loopbackMutationToken);
     // A browser is never the owner by being here: a web page, or the Chrome a
     // bot drives, is a browser on this machine too (upstream).
     if (fromBrowser(req) && !desktopOwner && !options.trustLocalBrowser) return { auth: null, status: 401, error: BROWSER_SIGN_IN, code: "sign_in_required" };

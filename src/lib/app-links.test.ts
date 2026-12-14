@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { GROK_CONNECTORS_URL } from "../../shared/grok-cloud-connectors";
-import { openExternalLink } from "./app-links";
+import { openExternalLink, safeHttpUrl } from "./app-links";
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe("safeHttpUrl", () => {
+  it("answers only a web address, so a link the server hands the page cannot start anything else", () => {
+    expect(safeHttpUrl("https://example.com/key")).toBe("https://example.com/key");
+    expect(safeHttpUrl("http://127.0.0.1:4100/pages/demo/")).toBe("http://127.0.0.1:4100/pages/demo/");
+    for (const refused of ["javascript:alert(1)", "data:text/html,<p>demo</p>", "mailto:ada@example.com", "demo-app://run", "file:///tmp/demo", "//example.com", "not a url", "", null, undefined]) {
+      expect(safeHttpUrl(refused), String(refused)).toBeNull();
+    }
+  });
+});
 
 describe("openExternalLink (Manage on Grok, Connect cards)", () => {
   it("desktop: hands the link to the default browser through the bridge", async () => {
@@ -40,4 +50,13 @@ describe("openExternalLink (Manage on Grok, Connect cards)", () => {
     await expect(openExternalLink(GROK_CONNECTORS_URL)).rejects.toThrow(/could not be opened/);
     warn.mockRestore();
   });
+});
+
+it("checks browser destinations while retaining local pages, calls and mail", async () => {
+  const open = vi.fn();
+  vi.stubGlobal("window", { open, location: { href: "https://studio.example/chat" } });
+  for (const url of [" java\nscript:void(0)", "data:text/plain,note", "file:///draft", "https://alias@studio.example", "tel:abc", "/notes", "tel:555-0147", "mailto:desk@example.org"]) {
+    await openExternalLink(url);
+  }
+  expect(open.mock.calls.map(([url]) => url)).toEqual(["https://studio.example/notes", "tel:5550147", "mailto:desk@example.org"]);
 });

@@ -6,7 +6,8 @@
 // not listed: "Connect a provider" opens Settings > Providers.
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { Check, ChevronRight, Monitor, Search, Sparkles, Star } from "lucide-react";
-import { api, useStore, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
+import { api, type Bot, type InstanceInfo, type ModelSelection } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { canEditConfig } from "@/lib/viewer";
@@ -14,15 +15,16 @@ import { t } from "@/lib/i18n";
 import { filterModelSections, type ModelMenuRow, type ModelMenuSection } from "@/lib/model-menu";
 import { favoriteKey, toggleModelFavorite } from "@/lib/model-favorites";
 import { modelKey, modelOffer, type ModelSwitches } from "../../../shared/offered-models";
+import { speedMenu } from "../../../shared/accepted-choices";
 import { fastBaseOf, fastTwinOf, modelDefaultEffort, modelEffortLevels } from "../../../shared/model-capabilities";
 import { AUTO_OPTIMIZE_VALUES, autoOptimizeOf, type AutoOptimize } from "../../../shared/model-auto-optimize";
 import type { EffortLevel } from "../../../shared/wire";
 import { ActivityWindow, activityChip } from "../bot-settings/ActivityWindow";
 import { FIELD, Switch } from "../SettingsPrimitives";
 import { ShowMoreFold } from "../ShowMoreFold";
-import { EffortSegments } from "../ModelMenuSettings";
+import { AcceptedChoiceNote, EffortSegments } from "../ModelMenuSettings";
 import { SegmentedChoice } from "../SegmentedChoice";
-import { engineSections } from "../ModelMenu";
+import { engineSections } from "@/lib/model-menu";
 import { MODELS_SHOWN, switchableModels, toggledList } from "../settings/ModelSwitchesSettings";
 import { providerOfModel } from "../../../shared/model-provider";
 import { EffortRow } from "./EffortControls";
@@ -91,7 +93,7 @@ export function ModelManager({
   /** The picker's menu ref: its click-outside guard must see the window as inside. */
   frameRef?: React.Ref<HTMLDivElement>;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("config", "instances");
   const titleId = useId();
   const [engine, setEngine] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -127,8 +129,10 @@ export function ModelManager({
 
   const activeOptions = active?.models.options ?? [];
   const activeOption = activeOptions.find((option) => option.id === selection.model);
+  const modelAcceptsSpeed = Boolean(active && (fastBaseOf(activeOptions, selection.model) || fastTwinOf(activeOptions, selection.model)));
   const fastBase = active && !autoOn ? fastBaseOf(activeOptions, selection.model) : undefined;
   const fastTwin = active && !autoOn ? fastTwinOf(activeOptions, selection.model) : undefined;
+  const speed = speedMenu({ autoOn, modelAcceptsSpeed, savedFast: selection.fast?.model ?? null });
   const engineEfforts = active?.capabilities?.effortLevels;
   const efforts = active?.capabilities?.modelVariants ? [] : modelEffortLevels(activeOption, engineEfforts);
   const optimize = autoOptimizeOf(selection.autoOptimize);
@@ -238,26 +242,31 @@ export function ModelManager({
           {error && <p role="alert" className="px-1 text-[12px] text-danger">{error}</p>}
         </div>
 
-        {advanced && active && (fastBase || fastTwin || efforts.length > 0 || active.capabilities?.modelVariants) && (
+        {advanced && active && (speed.show || efforts.length > 0 || selection.effort || active.capabilities?.modelVariants) && (
           <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-t border-border px-5 py-3" data-model-manager-settings="">
             {active.capabilities?.modelVariants ? (
               <EffortRow bot={bot} threadId={threadId} updateBotDefault={Boolean(threadId)} compact
                 label={<span className="shrink-0 text-[12.5px] text-ink-secondary">{effortTitle}</span>} />
-            ) : efforts.length > 0 && (
+            ) : (efforts.length > 0 || selection.effort) && (
               <div className="flex flex-wrap items-center gap-2" data-model-settings-effort="">
                 <span className="text-[12.5px] text-ink-secondary">{effortTitle}</span>
                 <EffortSegments title={effortTitle} levels={efforts} disabled={busy}
-                  value={selection.effort && efforts.includes(selection.effort) ? selection.effort : undefined}
+                  value={selection.effort}
                   modelDefault={modelDefaultEffort(activeOption, engineEfforts)} onPick={setEffort} />
               </div>
             )}
-            {(fastBase || fastTwin) && (
-              <label className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
-                <span>{t("model.fastTag")}</span>
-                <Switch checked={Boolean(fastBase)} disabled={busy} data-model-settings-fast=""
-                  onClick={() => pick(active, (fastBase ?? fastTwin)!, true)} />
-              </label>
-            )}
+            {(() => {
+              if (!speed.show) return null;
+              return (
+                <label className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
+                  <span>{t("model.fastTag")}</span>
+                  <Switch checked={!speed.unavailable && Boolean(fastBase)} disabled={busy || speed.unavailable} data-model-settings-fast=""
+                    data-choice-unavailable={speed.unavailable ? "" : undefined}
+                    onClick={() => { if (!speed.unavailable) pick(active, (fastBase ?? fastTwin)!, true); }} />
+                  {speed.unavailable && !(selection.effort && !efforts.includes(selection.effort)) && <AcceptedChoiceNote />}
+                </label>
+              );
+            })()}
           </div>
         )}
       </section>

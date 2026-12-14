@@ -527,6 +527,21 @@ describe("LiveCallController relay", () => {
     ]);
   });
 
+  it("reconnects after acknowledgement without running completed work again", async () => {
+    const t = await live();
+    const old = t.socket();
+    hear(t, "save", 100);
+    await delegate(t, "first", 300);
+    old.drop();
+    t.settings.voice = "marin";
+    const result = await t.controller.start({ auth: owner, ...BOT, client: "android", sdp: "offer", resumeVoice: "sol" });
+    t.socket().open();
+    old.receive({ type: "session.delegation.created", offset_ms: 300, delegation: { id: "first", target: "client" } });
+    await vi.advanceTimersByTimeAsync(DELEGATION_SETTLE_MS + 1);
+    expect(t.deps.send).toHaveBeenCalledTimes(1);
+    expect(result.call.voice).toBe("sol");
+  });
+
   it("gives the next call an id of its own", async () => {
     const t = await live();
     const first = t.controller.current()!.callId;
@@ -763,6 +778,83 @@ describe("LiveCallController relay", () => {
       expect(last).toContain("0 steps");
       expect(last).not.toContain("run a command");
     });
+  });
+
+  function handoff(id: string): Message {
+    return { id: "row-" + id, role: "bot", kind: "activity", roomRequest: { id, phase: "result" },
+      from: { botId: "proof", name: "Proof", color: "blue" },
+      tool: { name: "Proof replied", ok: true, output: "The proof is ready." } } as Message;
+  }
+
+  it("reads the actual teammate result once without claiming the next unrelated answer", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    const result = handoff("review");
+    t.message(result);
+    t.message(result);
+    t.patch(result);
+    t.patch({ id: "other", text: "Unrelated", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["The proof is ready."]);
+  });
+
+  it("matches the return to the handoff even when a different person or a typed line intervenes", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    for (const id of ["spoken", "typed", "other"]) {
+      t.message({ id, role: "user", text: "Check", ...(id === "spoken" ? { via: "call" as const } :
+        id === "typed" ? { sendId: "draft" } : { sender: { id: "else", name: "Else" }, sendId: "other" }) });
+      t.message({ id: "sent-" + id, kind: "activity", tool: { name: "Sent", handoffId: id, ok: true } });
+      t.patch({ id: "ack-" + id, requestMessageId: id, text: "Checking", turnTerminal: true });
+    }
+    t.message(handoff("typed"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking"]);
+    t.settings.readTypedReplies = true;
+    t.message(handoff("typed"));
+    t.message(handoff("other"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toHaveLength(1);
+    t.settings.readTypedReplies = false;
+    t.message(handoff("spoken"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking", "The proof is ready."]);
+  });
+
+  it("speaks the bot's summary once after a teammate returns without a new prompt", async () => {
+    const t = await live();
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.message({ id: "job", role: "user", text: "Refresh" });
+    t.patch({ id: "other", requestMessageId: "job", text: "Scheduled report", turnTerminal: true });
+    const summary = { id: "summary", text: "The proof is ready.", turnTerminal: true };
+    t.patch(summary);
+    t.patch(summary);
+    t.patch({ ...summary, id: "unrelated" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toEqual([expect.objectContaining({ content: summary.text })]);
+  });
+
+  it("recognizes a returned result by the original spoken request after its first answer", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    hear(t, "Check the drawing", 100);
+    await delegate(t, "drawing", 300);
+    t.patch({ id: "ack", requestMessageId: "m1", text: "Checking.", turnTerminal: true });
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.patch({ id: "result", requestMessageId: "m1", text: "Approved.", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary").map(row => row.content)).toEqual(["Checking.", "Approved."]);
+  });
+
+  it("keeps the return of a muted typed exchange silent", async () => {
+    const t = await live();
+    t.settings.readTypedReplies = false;
+    t.message({ id: "note", role: "user", text: "Ask for a proof", sendId: "draft" });
+    t.patch({ id: "ack", requestMessageId: "note", text: "Checking", turnTerminal: true });
+    t.message({ id: "arrival", kind: "activity", roomRequest: { id: "review", phase: "result" } });
+    t.patch({ id: "summary", requestMessageId: "note", text: "Ready", turnTerminal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(t.socket().appends("commentary")).toEqual([]);
   });
 
   // A typed message goes to the bot, not to the voice. Mirroring it into the
@@ -1186,6 +1278,16 @@ describe("LiveCallController relay", () => {
 describe("LiveCallController record", () => {
   const recorded = (t: ReturnType<typeof setup>) => vi.mocked(t.deps.recordCall!).mock.calls.map(([input]) => input);
 
+  it("uses the same account for session history and the finished record", async () => {
+    const t = setup({ principal: () => "ada", personKey: () => "sender", recordCall: vi.fn() });
+    const { call } = await t.start();
+    expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ principalId: "ada", senderId: "sender" }));
+    const ending = t.controller.end(call.callId);
+    t.socket().receive({ type: "session.closed", reason: "close_requested" });
+    await ending;
+    expect(recorded(t)[0]?.record).toMatchObject({ principalId: "ada", callId: call.callId });
+  });
+
   it("records a call that went live once, with OpenAI's usage seconds and nothing said on it", async () => {
     const t = setup({ recordCall: vi.fn() });
     const { call } = await t.start();
@@ -1337,4 +1439,28 @@ describe("LiveCallController parallel requests (#4216)", () => {
     await vi.advanceTimersByTimeAsync(3 * 60_000);
     expect(t.controller.current()).toBeNull();
   });
+});
+
+// A paired session can identify the author even without a vault principal.
+it("forwards the sender to Live when no vault principal is available", async () => {
+  const t = setup({ principal: () => null, personKey: () => "person" });
+  const { call } = await t.start();
+  expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ senderId: "person" }));
+  const ending = t.controller.end(call.callId);
+  t.socket().receive({ type: "session.closed", reason: "close_requested" });
+  await ending;
+});
+
+// Reading earlier attributed messages must preserve live desktop readback.
+it("uses the desktop history key without requiring it on new typed lines", async () => {
+  const t = setup({ historySender: () => "person" });
+  await t.start();
+  expect(t.deps.createSession).toHaveBeenCalledWith(expect.objectContaining({ senderId: "person" }));
+  t.message({ id: "typed", role: "user", kind: "text", text: "my update", sendId: "update" });
+  await vi.advanceTimersByTimeAsync(0);
+  // Readback waits for the bot to finish so the voice cannot answer twice.
+  expect(t.socket().appends("commentary")).toEqual([]);
+  t.patch({ id: "answer", text: "Done.", requestMessageId: "typed", turnTerminal: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(t.socket().appends("commentary")).toEqual([expect.objectContaining({ content: expect.stringContaining("my update") })]);
 });

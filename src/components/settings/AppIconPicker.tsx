@@ -9,7 +9,7 @@ import { Check, Loader2, Upload } from "lucide-react";
 import { appIconLock, reportAchievement, useUnlocks } from "@/lib/achievements";
 import "@/components/achievements/achievements.css";
 import { BotAvatar } from "@/components/Avatar";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -38,7 +38,7 @@ export function appIconAvailable(): boolean {
 
 export function AppIconPicker() {
   const bridge = typeof window !== "undefined" ? window.ogb?.appIcon : undefined;
-  const { state } = useStore();
+  const state = useStoreFields("config", "bots");
   const [platform, setPlatform] = useState<string>(() => (typeof window !== "undefined" ? (window.ogb?.platform ?? "darwin") : "darwin"));
   const [current, setCurrent] = useState<string | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});

@@ -172,6 +172,7 @@ export function reduceUiSurfaces(
           // What the right panel showed before the page: put back when it
           // closes (#2271). A page reopened over itself keeps the first.
           panel: state.personaEditor?.panel ?? profilePanelSnapshot(state),
+          ...(action.fromTeamMap && state.activeView === "team-map" ? { returnToTeamMap: true } : {}),
         },
         // The profile page takes the main panel in place of the chat
         // (#2136): the right panel closes while it is open.
@@ -181,6 +182,7 @@ export function reduceUiSurfaces(
         inspectorOpen: false,
         activityOpen: false,
         personPanelId: null,
+        memoryRecordId: null,
         artifactPanel: null,
         botWizard: null,
         activeView: "chat",
@@ -199,7 +201,10 @@ export function reduceUiSurfaces(
         ? { ...state, personaEditor: { ...state.personaEditor, section: action.section } }
         : state;
     case "closePersonaEditor":
-      return state.personaEditor ? { ...state, ...state.personaEditor.panel, personaEditor: null } : state;
+      return state.personaEditor ? {
+        ...state, ...state.personaEditor.panel, personaEditor: null,
+        activeView: state.personaEditor.returnToTeamMap ? "team-map" : state.activeView,
+      } : state;
     case "toggleShortcuts": {
       const open = action.open ?? !state.shortcutsOpen;
       return {
@@ -239,6 +244,6 @@ export function reduceUiSurfaces(
 
 /** The right panel's state, kept while the bot's profile page covers it. */
 export function profilePanelSnapshot(state: AppState): ProfilePanelSnapshot {
-  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, artifactPanel } = state;
-  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, artifactPanel };
+  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel } = state;
+  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel };
 }

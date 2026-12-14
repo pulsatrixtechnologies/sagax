@@ -7,6 +7,7 @@ import {
   isPersistentQuestionCard,
 } from "../../shared/ask-question.ts";
 import { closeDeclinedQuestion, isQuestionDecline } from "../approvals/question-decline.ts";
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 import { personKey } from "../request-speaker.ts";
 import { resolveAndSendTerminal } from "../terminal/terminal-requests.ts";
@@ -76,11 +77,13 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, bot.threadId, String(body.requestId), behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedBot = supersededAnswerRefusal(store.messagesFor(bot.threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedBot) return json(res, 409, { error: replacedBot });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, bot.threadId, String(body.requestId), behavior);
       if (refusal) return json(res, 403, { error: refusal });
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope);
+    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
       if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
@@ -244,6 +247,8 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (ownerRefusal) return json(res, 403, { error: ownerRefusal });
     const refusal = cardAnswerRefusal(auth, threadId, requestId, behavior);
     if (refusal) return json(res, 403, { error: refusal });
+    const replacedThread = supersededAnswerRefusal(store.messagesFor(threadId).find((row: { card?: { requestId?: string } }) => row.card?.requestId === String(body.requestId))?.card);
+    if (replacedThread) return json(res, 409, { error: replacedThread });
     if (body.rememberCommand === true) {
       const refusal = commandRememberRefusal(auth, threadId, requestId, behavior);
       if (refusal) return json(res, 403, { error: refusal });
@@ -254,7 +259,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
       const skipped = await deps.skipWaitingCard(threadId, requestId);
       return json(res, skipped.status, skipped.body);
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope);
+    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, threadId, requestId, async () => {
       if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;

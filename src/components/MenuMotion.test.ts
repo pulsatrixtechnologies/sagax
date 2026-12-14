@@ -104,6 +104,32 @@ describe("menu motion", () => {
     expect(react.render(() => useMenuMotion(false))).toMatchObject({ shown: false, closing: false, exitProps: {} });
   });
 
+  // Model the active element at layout time, after React applied the exit props.
+  function closeWithFocus(inside: boolean) {
+    react.render(() => useMenuMotion(true));
+    class FocusTarget {
+      closest(selector: string) {
+        return inside && selector === '[inert][aria-hidden="true"]' ? this : null;
+      }
+      blur = vi.fn();
+    }
+    vi.stubGlobal("HTMLElement", FocusTarget);
+    const target = new FocusTarget();
+    vi.stubGlobal("document", { documentElement: document.documentElement, activeElement: target });
+    expect(react.render(() => useMenuMotion(false)).closing).toBe(true);
+    return target;
+  }
+
+  it("releases focus inside the closing surface before the exit timer runs", () => {
+    expect(closeWithFocus(true).blur).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves focus on a trigger that already took it back", () => {
+    const trigger = closeWithFocus(false);
+    vi.advanceTimersByTime(MENU_EXIT_MS);
+    expect(trigger.blur).not.toHaveBeenCalled();
+  });
+
   it("stays mounted through the reduced-motion fade", () => {
     // Reduced motion used to unmount on the close render, so the 120 ms fade
     // never painted. Both the system setting and the in-app switch now keep

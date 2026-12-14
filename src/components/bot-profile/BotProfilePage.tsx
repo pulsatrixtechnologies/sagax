@@ -57,8 +57,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { createPortal } from "react-dom";
 import { Repeat } from "lucide-react";
 
-import { openNotificationTarget, openRoutineRun, useStore, type Bot, type BotSettingsSection } from "@/state/store";
-import { shallowEqual, useStoreSelector } from "@/state/store-selector";
+import { openNotificationTarget, openRoutineRun, type Bot, type BotSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch, shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { botRoutineRuns } from "@/state/view-slices";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
@@ -94,12 +94,14 @@ import { mascotColorGroup } from "../../../shared/mascot-colors";
 import { botAvatarProfile } from "../../../shared/bot-avatar";
 import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
+import { botMorphOpener } from "@/lib/morph-transition";
 import { useOpenMotion } from "@/lib/open-motion";
 import { DescribedRow, SettingsSurfaceProvider, Switch } from "../SettingsPrimitives";
 import { useReducedMotion } from "../skin-fx/skin-fx";
 import { BotProfileBanner } from "./BotProfileBanner";
 import { MascotHeroSlotContext } from "../floating-bots/mascot-hero-slot";
 import { RulesSection } from "../bot-settings/RulesSection";
+import { ExtensionReviewProvider } from "../bot-settings/ExtensionDrop";
 import { SkillsSection } from "../bot-settings/SkillsSection";
 import type { ReviewEntry } from "./BotProfilePage.tsx-parts/ReviewCard";
 import { PermissionsSection, type PermissionsPart } from "../bot-settings/PermissionsSection";
@@ -142,7 +144,8 @@ export function pagePopoverOpen(root: ParentNode | null): boolean {
 
 /** The bot page. Every control writes the bot at once (#3397). */
 export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePageProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "config", "pluginsOpen", "groups", "routineRuns", "selectedId");
+  const dispatch = useStoreDispatch();
   const bot = state.bots.find((candidate) => candidate.id === propBot.id) ?? propBot;
   const advanced = useAdvancedMode();
   const uiCustomize = useUiCustomize();
@@ -644,10 +647,13 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     rootRef,
     pages,
     tabOf,
-    view: `${tab}/${page ?? ""}`,
+    view: tab,
+    page,
     onOpenCategory: openCategory,
     // the search filters the General tab (it holds the card) and marks the switch
     rootFor: (query) => (settingsSwitchSelector(query) ? '[data-bot-profile-panel="general"]' : null),
+    bot,
+    defaults: state.config?.newBotDefaults?.profile,
   });
 
   const tabs: readonly BotProfileTab[] = BOT_PROFILE_TABS.filter(tabShown);
@@ -714,11 +720,12 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     // and holds the focus, and the opener is whatever it took it from.
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const inModal = Boolean(active?.closest("[data-bot-page-modal]"));
-    const opener = active && !inModal && !root.contains(active) ? active : null;
+    const morphOpener = botMorphOpener(bot.id);
+    const opener = morphOpener ?? (active && !inModal && !root.contains(active) ? active : null);
     if (!root.contains(active) && !inModal) root.focus({ preventScroll: true });
     const onBodyKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      if (event.target !== document.body) return;
+      if (event.target !== document.body || root.inert) return;
       // Connect apps' window takes its own Escape
       if (connectAppsOpenRef.current) return;
       event.preventDefault();
@@ -760,6 +767,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
         Channels / Access look, a grey label over a borderless filled
         surface, whichever section component draws it. */}
     <SettingsSurfaceProvider surface="plain">
+    <ExtensionReviewProvider key={bot.id}>
     <main
       ref={rootRef}
       tabIndex={-1}
@@ -772,7 +780,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       data-bot-profile-subpage-current={page ?? undefined}
       data-bot-profile-modal-open={page || knowledgeModal || channel ? "" : undefined}
       data-bot-profile-picker-open={appearanceOpen ? "" : undefined}
-      {...openMotion}
+      {...(typeof document !== "undefined" && document.documentElement.dataset.morph ? {} : openMotion)}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing) return;
         // Connect apps' window takes its own Escape.
@@ -890,6 +898,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       {connectAppsOpen && (typeof document === "undefined" ? <PluginsPanel /> : createPortal(<PluginsPanel />, document.body))}
       {dialogs}
     </main>
+    </ExtensionReviewProvider>
     </SettingsSurfaceProvider>
     </MascotHeroSlotContext.Provider>
   );

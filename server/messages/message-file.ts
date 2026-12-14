@@ -385,7 +385,7 @@ export function messageAttachmentName(text: string, requested: string): string |
  * in order, with the same rules messageAttachmentName grants by: a tag that
  * shares its line with prose, or sits in a code block, is not an attachment. */
 export function messageAttachmentTags(text: string): Array<{ kind: "image" | "file"; path: string; name: string }> {
-  const tag = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?[\t ]*\/>$/;
+  const tag = /^<attached-(image|file)[\t ]+path="([^"\r\n]*)"(?:[\t ]+name="([^"\r\n]*)")?(?:[\t ]+timings="([0-9eE+.,[\]-]+)")?[\t ]*\/>$/;
   const found: Array<{ kind: "image" | "file"; path: string; name: string }> = [];
   walkMarkdown(fromMarkdown(text), (node) => {
     if (node.type !== "html" || !node.value || !node.position) return;
@@ -527,6 +527,9 @@ export function mimeFor(path: string): string {
     case ".vbs": return "text/x-vbs";
     case ".reg": return "text/x-reg";
     case ".kix": return "text/x-kix";
+    // A draw.io diagram stays a download: never previewed. A plain .xml has
+    // no type here, as before: only a diagram is named.
+    case ".drawio": return "application/x-drawio";
     // Archives are typed by name only and stay downloads: never previewed, never unpacked.
     default: return ARCHIVE_MIME_BY_EXTENSION[extname(path).toLowerCase()] ?? "application/octet-stream";
   }

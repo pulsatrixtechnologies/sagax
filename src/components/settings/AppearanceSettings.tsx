@@ -1,3 +1,4 @@
+import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
 // Settings > Appearance, laid out as the reference design's settings pages (0.5.6):
 // grey headings outside the cards, compact rows (label at the left, control
@@ -11,7 +12,8 @@ import { useState, useSyncExternalStore } from "react";
 import { ChevronDown } from "lucide-react";
 import { FLOATING_LIVELINESS, floatingBotPrefs, HOTKEY_CHOICES, hotkeyLabel, setFloatingBarkSound, setFloatingFlyAway, setFloatingHotkey, setFloatingLiveliness, subscribeFloatingBots, type FloatingLiveliness, type HotkeyChoice } from "@/lib/floating-bots";
 import { useCallSettings, writeCallSettings } from "@/lib/voice-mode/call-settings";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { shareBotFilesEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -364,7 +366,8 @@ function PersonalSwitchRow({ feature, checked, installation, rowId, label, descr
   feature: PersonalFeature; checked: boolean; installation: boolean;
   rowId: string; label: string; description: string; aria: string; failed: string;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const personalServed = useServerFeature("memberPersonSettings") !== "no";
   const personal = state.config?.personalSettings === true;
   const [saving, setSaving] = useState(false);
@@ -412,7 +415,7 @@ function PersonalSwitchRow({ feature, checked, installation, rowId, label, descr
 /** Show tool calls: each person's own display choice on an organization
  * server (#1098, 2026-10-28), elsewhere the installation's. */
 export function ToolCallsRow() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   return (
     <PersonalSwitchRow feature="showToolCalls" checked={showToolCallsEnabled(state.config)} installation rowId="toolCalls"
       label={t("settings.toolCalls.title")} description={t("settings.toolCalls.description")}
@@ -427,7 +430,7 @@ export function ToolCallsRow() {
  * other reader. The switch only mirrors the choice: the server rechecks it on
  * every download, never trusting what the interface drew. */
 export function ShareBotFilesRow() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   return (
     <PersonalSwitchRow feature="shareBotFiles" checked={shareBotFilesEnabled(state.config)} installation={false} rowId="shareBotFiles"
       label={t("settings.shareBotFiles.title")} description={t("settings.shareBotFiles.description")}
@@ -644,7 +647,7 @@ function BackgroundChooseRow() {
 
 function SidebarHiddenFold() {
   const [open, setOpen] = useState(false);
-  const { state } = useStore();
+  const state = useStoreFields("bots", "groups", "config");
   const hidden = useSidebarHidden();
   const people = useOrgPeople();
   const count = hiddenSidebarRows(hidden.items, { bots: state.bots, groups: state.groups, viewerId: viewerActorId(state.config), people }).length;
@@ -741,7 +744,7 @@ export function SidebarPeopleApartRow() {
  * General's card) and the mascots (General > Mascots): font, background
  * effects, app icon, conversations, the sidebar, accessibility. */
 export function AppearanceSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const remoteActive = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
   const editConfig = canEditConfig(state.config);
   // #1098: on an organization server Show tool calls is each person's own.
@@ -754,6 +757,7 @@ export function AppearanceSettings() {
   const botThreads = useSidebarBotThreads();
   const workThreads = usePersonWorkThreads();
   const streamReplies = useStreamReplies();
+  const followUps = followUpSuggestions.use() === "on";
   const replyBubbles = botReplyBubbles.use() === "on";
   const bubbleAccent = botBubbleAccent.use() === "1";
   return (
@@ -773,6 +777,7 @@ export function AppearanceSettings() {
         <UsagePillRows />
         <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
+        <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <ThreadsViewRow />
         <FreshTopicRow />

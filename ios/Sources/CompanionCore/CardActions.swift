@@ -190,6 +190,18 @@ public enum ApprovalRiskClassifier {
 
 // MARK: - The approval dock (PendingApproval.tsx)
 
+public struct SkillBatchItem: Codable, Hashable, Sendable {
+    public var name: String
+    public var action: String
+    public var source: String?
+    public var warnings: [String]?
+    public var outcome: String?
+}
+
+extension SkillRequestCardData {
+    var isBatch: Bool { (batch?.count ?? 0) > 1 }
+}
+
 /// One open permission ask on a thread: the dock shows them one at a time.
 public struct PendingApproval: Hashable, Sendable, Identifiable {
     public var message: Message
@@ -201,7 +213,7 @@ public struct PendingApproval: Hashable, Sendable, Identifiable {
     public var threadId: String? = nil
     public var parallelTitle: String? = nil
 
-    public var id: String { requestId }
+    public var id: String { threadId.map { "\($0):\(requestId)" } ?? requestId }
 
     public init(message: Message, card: OptionCard, requestId: String, tool: String, threadId: String? = nil, parallelTitle: String? = nil) {
         self.message = message
@@ -332,7 +344,7 @@ public enum ApprovalDockRules {
     /// Following the id keeps the same request in view when another one is
     /// answered and leaves the list.
     public static func stepperIndex(_ approvals: [PendingApproval], requestId: String?) -> Int {
-        guard let requestId, let index = approvals.firstIndex(where: { $0.requestId == requestId }) else { return 0 }
+        guard let requestId, let index = approvals.firstIndex(where: { $0.id == requestId }) else { return 0 }
         return index
     }
 
@@ -368,6 +380,8 @@ public enum ApprovalDockRules {
         actions.alwaysAllowCommand = !actions.alwaysAllowRule && canRememberCommand
         if teamSetup {
             actions.primary = .option(card.options.first ?? "")
+        } else if card.skillRequest?.isBatch == true {
+            actions.primary = .confirm
         } else if skill {
             actions.primary = card.skillRequest?.action == "update" ? .update : .enable
         } else if routine || profile || rule {
@@ -467,6 +481,7 @@ public enum ApprovalOutcome: Hashable, Sendable {
         case "delete": return .routineDeleted
         default: break
         }
+        if card.skillRequest?.isBatch == true { return .allowed }
         if let skill = card.skillRequest { return skill.action == "update" ? .skillUpdated : .skillEnabled }
         if card.profileRequest != nil { return .profileUpdated }
         if card.ruleRequest != nil { return .ruleUpdated }
@@ -905,10 +920,11 @@ public enum AllowRuleText {
 public enum ApprovalHeading: Hashable, Sendable {
     case wantsTo(ApprovalToolAction)
     case confirmRoutine, confirmPausedRoutine, confirmRoutineChange, enableSkill, updateSkill, confirmProfileChange, confirmRuleChange
-    case teamSetup(String)
+    case teamSetup(String), skillBatch(String)
 
     public static func of(_ card: OptionCard) -> ApprovalHeading {
         if card.teamSetupRequest != nil { return .teamSetup(card.title) }
+        if card.skillRequest?.isBatch == true { return .skillBatch(card.title) }
         if let skill = card.skillRequest { return skill.action == "update" ? .updateSkill : .enableSkill }
         if card.profileRequest != nil { return .confirmProfileChange }
         if card.ruleRequest != nil { return .confirmRuleChange }

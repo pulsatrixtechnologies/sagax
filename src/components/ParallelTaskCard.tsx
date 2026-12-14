@@ -17,7 +17,8 @@ import { ChevronRight, GitFork, Loader2, Square } from "lucide-react";
 
 import type { BotActivityStep } from "../../shared/bot-activity";
 import { liveParallelState, type ParallelTaskState } from "../../shared/parallel-tasks";
-import { openThread, useStore, type Message } from "@/state/store";
+import { openThread, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingQuestions } from "@/lib/pending-question";
 import { threadHeadPage } from "@/lib/thread-head-page";
 import { usePinnedHeld } from "@/lib/pinned-waiting";
@@ -86,7 +87,8 @@ function useInlineQuestions(threadId: string | undefined, enabled: boolean, vers
 const NO_STEPS: BotActivityStep[] = [];
 
 export function ParallelTaskCard({ message, botId }: { message: Message; botId: string }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups", "selectedId");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const ref = message.parallelTask;
   const owner = state.bots.find((candidate) => candidate.id === (message.threadRef?.botId ?? botId));

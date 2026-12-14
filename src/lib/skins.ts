@@ -182,6 +182,9 @@ export function installSkinAutoFollow(): () => void {
   return () => query?.removeEventListener?.("change", follow);
 }
 
+// Custom colours share a data attribute, so compare their full tint too.
+let painted: { root: HTMLElement; id: SkinId; tint: string | null } | undefined;
+
 /**
  * Point the document at a skin and remember it. Called once before the first
  * paint (main.tsx) and again on every change from the picker — a stamped
@@ -193,6 +196,17 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   // null clears it. A legacy skin is worn as its mapped base and colour.
   const keep = requestedTint === undefined ? readSkinTint() : requestedTint;
   const { skin: id, tint } = normalizeWorn(requested, keep);
+  const root = document.documentElement;
+  const kind = customKindOf(tint);
+  if (painted?.root === root && painted.id === id && painted.tint === tint
+    && root.dataset.skin === id && root.dataset.skinTint === (kind ?? tint ?? undefined)) {
+    try {
+      const store = getStore();
+      if (store?.getItem(KEY) === id && store.getItem(SKIN_TINT_KEY) === tint) return;
+    } catch {
+      // Retry persistence below when storage becomes available.
+    }
+  }
   // A structural skin brings a stylesheet layer that tokens cannot express.
   // It is fetched only when that skin is worn, and every rule in it is scoped
   // to the skin, so it stays inert after switching away. The colour tints are
@@ -204,9 +218,8 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   }
   // A custom tint (M-20261119-073): its whole look comes from the person's
   // colours, in a sheet of its own (custom-colours.ts), stamped as its kind.
-  const kind = customKindOf(tint);
   if (kind) void import("./custom-colours").then((m) => m.installCustomSheet(tint as string)).catch(() => undefined);
-  const root = document.documentElement;
+  painted = { root, id, tint };
   root.dataset.skin = id;
   if (tint) root.dataset.skinTint = kind ?? tint;
   else delete root.dataset.skinTint;

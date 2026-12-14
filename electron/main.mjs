@@ -3,7 +3,7 @@ import "./legacy-env-boot.mjs";
 import { app, autoUpdater as nativeAutoUpdater, BrowserWindow, Notification, Tray, WebContentsView, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, powerMonitor, powerSaveBlocker, safeStorage, screen, session, shell, systemPreferences, utilityProcess } from "electron";
 import { createRequire } from "node:module";
 import { randomBytes, randomUUID } from "node:crypto";
-import { createCompanionKeepAwake } from "./companion-keep-awake.mjs";
+import { createCompanionKeepAwake, createKeepAwakeBlocker } from "./companion-keep-awake.mjs";
 import { runQuiet } from "./run-quiet.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -34,17 +34,22 @@ import { createScreenCaptureToBot } from "./capture-screen-to-bot.mjs";
 import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
-import { installOpenAtLogin } from "./open-at-login.mjs";
+import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
+import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
 import { evictStartupCacheOnce } from "./startup-cache-eviction.mjs";
 import { activateExistingWindow, releaseSingleInstanceLock } from "./single-instance.mjs";
-import { authorizeDesktopServerBoot, bootFailureMessage, listeningSignal, pollServerIdentity, syncDesktopMutationToken, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
+import { authorizeDesktopServerBoot, bootFailureMessage, keepSlowBootChild, listeningSignal, pollServerIdentity, syncDesktopMutationToken, SERVER_BOOT_TIMEOUT_MS, SERVER_LISTENING_GRACE_MS } from "./server-boot-probe.mjs";
 import { createServerSupervisor } from "./server-supervisor.mjs";
 import { createBootUiHandler } from "./boot-ui.mjs";
 import { forwardBootUiRequest } from "./boot-ui-forward.mjs";
 import { createUiSnapshotStore } from "./ui-snapshot.mjs";
 import { serverChildLaunch } from "./server-child-launch.mjs";
+import { serverChildEnvironment } from "./server-child-environment.mjs";
+import { buildBootErrorPage } from "./boot-error-page.mjs";
+import { adoptWhenReady } from "./server-child-adoption.mjs";
+import { listUserDataNames, stopUtilityServer as stopServerChild, UTILITY_SERVER_STOP_TIMEOUT_MS } from "./utility-server-stop.mjs";
 import { packageUrlFromCommandLine, packageUrlFromDeepLink } from "./package-link.mjs";
 import { createOrganizationEntry, ORGANIZATION_DEEP_LINK, isOrganizationDeepLink, takeOrganizationDeepLink, organizationRestartIntent, withOrganizationRestartIntent, withoutOrganizationRestartIntent } from "./organization-entry.mjs";
 import { chatLinkFrom, chatLinkFromCommandLine as chatLinkInArgv } from "./chat-link.mjs";
@@ -60,7 +65,7 @@ import { createWindowNudger } from "./window-nudge.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
-import { createPageContexts } from "./page-contexts.mjs";
+import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
@@ -126,7 +131,7 @@ import { createLocalVm } from "./local-vm.mjs";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { setWindowsLeaseLanguageProvider } from "./windows-lease-permissions.mjs";
 import { defaultDataDir, fetchEnvironmentDescriptor, isAppLink, URL_SCHEME } from "./legacy-names.mjs";
-import { reviveAfterFailedSwitch, switchLocalEnvironment } from "./environment-switch.mjs";
+import { reviveAfterFailedSwitch, switchLocalEnvironment, waitForLease } from "./environment-switch.mjs";
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
@@ -852,7 +857,6 @@ let companyRestoreCommitting = false;
 let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
 const utilityServerExits = new WeakMap();
-const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
 const trustedApprovalMode = createTrustedApprovalModeCoordinator({ randomId: randomUUID });
 const desktopMutationToken = randomBytes(32).toString("base64url");
 // One id for this launch of the app, given to every server child it starts:
@@ -889,6 +893,10 @@ const machineWorker = createMachineWorker({
 const serverSupervisor = createServerSupervisor({
   restart: () => startServerOn(SERVER_PORT),
   stop: stopUtilityServer,
+  onPort(port) {
+    SERVER_PORT = port;
+    setLocalOrigin(rendererOrigin());
+  },
   onReady(proc) {
     serverProc = proc;
     serverReady = true;
@@ -952,45 +960,8 @@ function desktopDataDir() {
   return resolvedDesktopDataDir;
 }
 
-async function stopUtilityServer(proc, timeoutMs = UTILITY_SERVER_STOP_TIMEOUT_MS) {
-  if (!proc) return true;
-  const exited = utilityServerExits.get(proc);
-  if (!exited) return false;
-  const kill = () => {
-    try {
-      proc.kill();
-    } catch {
-      // The tracked exit promise below is still the authority. A throw can mean
-      // the process crossed the exit boundary immediately before kill().
-    }
-  };
-  const exitWithin = (ms) => {
-    let timer;
-    return Promise.race([
-      exited.then(() => true),
-      new Promise((resolve) => {
-        timer = setTimeout(() => resolve(false), ms);
-        timer.unref?.();
-      }),
-    ]).finally(() => clearTimeout(timer));
-  };
-  // The server's graceful stop (server/process/graceful-shutdown.ts): its
-  // turns drain and its deferred saves land. Windows has no SIGTERM, and
-  // kill() there ends the process at once, so it is asked over the parent
-  // port, and killed only when it did not stop in time (#4107, #3812).
-  let asked = false;
-  try {
-    proc.postMessage({ type: "sagax:graceful-stop" });
-    asked = true;
-  } catch {
-    // Already gone, or its port closed: kill() below.
-  }
-  const windowsAsked = asked && process.platform === "win32";
-  if (!windowsAsked) kill();
-  const stopped = await exitWithin(timeoutMs);
-  if (stopped || !windowsAsked) return stopped;
-  kill();
-  return exitWithin(timeoutMs);
+function stopUtilityServer(proc, options = {}) {
+  return stopServerChild(proc, utilityServerExits.get(proc), UTILITY_SERVER_STOP_TIMEOUT_MS, options);
 }
 let phoneSecretIdentity = null;
 let desktopRemoteAccess = null;
@@ -1111,6 +1082,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
+import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
 import { installFetchGuard, installSessionBlock } from "./upstream-hosts.mjs";
@@ -1145,8 +1117,8 @@ const { desktopUiOnly, isDesktopUiSender, isLocalSender: senderIsLocal, localOnl
 // The updater changes THIS app: only this app's own UI reads and drives it,
 // the local page or the bundle drawn on an organization server (bundled-ui.cjs).
 const updaterPageAllowed = (event) => isDesktopUiSender(event);
-
-const syncCompanionKeepAwake = createCompanionKeepAwake(powerSaveBlocker);
+const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
+const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
 // Keep this computer awake for scheduled routines (electron/routine-wake.mjs):
 // the scheduler lives in the local server, which cannot run while the Mac
@@ -1164,7 +1136,7 @@ const routineWake = createRoutineWakeHold({
       return false;
     }
   },
-  blocker: powerSaveBlocker,
+  blocker: keepAwakeBlocker,
   settings: () => routineWakeSettings(app.getPath("userData")),
   log: (line) => slog(line),
 });
@@ -1540,8 +1512,6 @@ let serverStartConflictOnly = false;
 
 
 
-
-
 /** Run one private cleanup request at most once and acknowledge only after
  * Chromium confirms its session data is gone. Duplicate retries join the
  * same promise; a retry whose success ACK was lost receives a cached ACK. */
@@ -1840,52 +1810,51 @@ function receivePhoneSecretSave(proc, rawMessage) {
   return true;
 }
 
+// The supervisor spends the pending claim before publishing the port.
+function adoptKeptChild(proc, port, listening) {
+  return adoptWhenReady({
+    proc, port, listening,
+    bootTimeoutMs: SERVER_LISTENING_GRACE_MS,
+    listeningGraceMs: SERVER_LISTENING_GRACE_MS,
+    capability: { token: desktopMutationToken, companionToken: companionMutationToken },
+    isCurrent: () => serverSupervisor.pendingChild() === proc,
+    isShuttingDown: () => desktopShutdownStarted,
+    adopt: serverSupervisor.adoptPending,
+    log: slog,
+    onChildReadable: () => localComputerGrant.attach(proc),
+  }).catch((error) => {
+    slog(`late server probe failed: ${error.message}`);
+    return "failed";
+  }).then((outcome) => {
+    if (outcome === "failed" && serverSupervisor.pendingChild() === proc) serverSupervisor.giveUp();
+    return outcome;
+  });
+}
+
 async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir())) {
   if (desktopShutdownStarted) return { proc: null, abort: true };
+  // Even a switch-claimed child still owns its port and data directory.
+  if (serverSupervisor.ownedChild()) return { proc: null, abort: true, pending: true };
   // A bootstrap beside index.js that turns on Node's compile cache for this
   // child, so a relaunch skips recompiling the server bundle.
   const { entry, compileCacheDir } = serverChildLaunch({
     resourcesPath: process.resourcesPath,
     userData: app.getPath("userData"),
   });
-  const childEnv = {
-    ...process.env,
-    // The desktop parent owns the durable data-directory lease. Each utility
-    // server gets only a private capability that validates that same live
-    // owner; fallback-port children must not race to replace the parent lease.
-    ...desktopDataDirLease.utilityServerLeaseEnvironment(),
-    SAGAX_DATA_DIR: dataDir,
-    // The app's language, for the first bot's greeting (#2803).
-    SAGAX_DESKTOP_LANGUAGE: recoveryLanguage(),
-    // A packaged utility child must never fall back to a descriptor inherited
-    // from the launching shell. It starts fail-closed until this exact main
-    // process sends the private in-memory connection after spawn.
-    SAGAX_DESKTOP_PARENT: "1",
-    SAGAX_DESKTOP_LAUNCH_ID: desktopLaunchId,
-    SAGAX_STATIC_DIR: path.join(process.resourcesPath, "ui"),
-    SAGAX_RESOURCES_PATH: process.resourcesPath,
-    SAGAX_SKILLS_DIR: path.join(process.resourcesPath, "skills"),
-    SAGAX_PORT: String(port),
-    // the server advertises this to remote clients so version skew is visible
-    SAGAX_APP_VERSION: app.getVersion(),
-    SAGAX_USER_DATA: app.getPath("userData"),
-    // "we could not read your keys" must not reach the UI as "you have none"
-    SAGAX_CREDENTIAL_STORE: credentialStoreUnavailable ? "unavailable" : "ok",
-    // one env var per stored workspace secret (xai/box/voice/OpenCode Go);
-    // the server prefers these over config.json, whose plaintext fields
-    // the boot migration has deleted
-    ...workspaceCredentialEnv(secureCredentials),
-    // The key of the server's encrypted MCP sign-in vault. It lives in
-    // credentials.bin; without it the server refuses to invent another.
-    ...(typeof secureCredentials.mcpOAuthKey === "string" && /^[0-9a-f]{64}$/.test(secureCredentials.mcpOAuthKey)
-      ? { SAGAX_MCP_OAUTH_KEY: secureCredentials.mcpOAuthKey }
-      : {}),
-  };
-  // After "Reset saved keys" the key above is new: the server moves aside the stores sealed with the dropped one.
-  delete childEnv.SAGAX_VAULT_KEY_RESET;
-  const credentialReset = lastCredentialReset(listUserDataNames());
-  if (credentialReset) childEnv.SAGAX_VAULT_KEY_RESET = credentialReset;
-  delete childEnv.SAGAX_BROWSER_CONNECTION;
+  const childEnv = serverChildEnvironment({
+    dataDir,
+    port,
+    resourcesPath: process.resourcesPath,
+    appVersion: app.getVersion(),
+    userData: app.getPath("userData"),
+    language: recoveryLanguage(),
+    credentialStoreStatus: credentialStoreUnavailable ? "unavailable" : "ok",
+    credentialEnv: workspaceCredentialEnv(secureCredentials),
+    mcpOAuthKey: secureCredentials.mcpOAuthKey,
+    leaseEnv: desktopDataDirLease.utilityServerLeaseEnvironment(),
+    launchId: desktopLaunchId,
+    vaultKeyReset: lastCredentialReset(listUserDataNames(CREDENTIALS_FILE)),
+  });
   // Set here or not at all, never inherited from the launching shell. The
   // bootstrap removes it before the server runs, so nothing the server
   // spawns sees it.
@@ -1979,48 +1948,64 @@ async function startServerOn(port, dataDir = runningDataDir ?? startupEnvironmen
   // Main's own time-boxed calls to the server (refreshSharedComputersAllowed)
   // wait for this, not for the open port.
   localServerAnswering = probe.then(() => undefined, () => undefined);
-  // The window signs in locally only once the child holds this app's mutation
-  // capability, so the boot confirms it before calling itself good
-  // (electron/server-boot-probe.mjs, authorizeDesktopServerBoot): the capability
-  // is re-sent the moment the child can read a message, and a refusal either
-  // fails the boot, where the health answer proved the child listens, or is
-  // logged, where the early listener opened the window while the server loads.
+  // Mutation capability and this computer's grant are re-sent once the child
+  // can read (electron/server-boot-probe.mjs): the spawn post races its
+  // listener. A refusal fails a health-ready boot, and is only logged when
+  // the early listener already opened the window.
   const answered = await Promise.race([portOpened, probe]);
   const identity = await authorizeDesktopServerBoot({
     proc, port, probe, identity: answered, log: (line) => slog(line),
     capability: { token: desktopMutationToken, companionToken: companionMutationToken },
-    isCurrent: () => serverSupervisor.isCurrent(proc),
+    isCurrent: () => serverSupervisor.isCurrent(proc) && !serverSupervisor.isClaimed(proc),
     shuttingDown: () => desktopShutdownStarted,
+    onChildReadable: () => localComputerGrant.attach(proc),
   });
+  if (serverSupervisor.isClaimed(proc)) return { proc: null, abort: true };
   if (identity.outcome === "ready" && serverSupervisor.isCurrent(proc)) return { proc };
   slog(bootFailureMessage(port, identity));
-  const stopped = await stopUtilityServer(proc);
-  if (!stopped) {
-    slog(`child on port ${port} did not exit after termination; refusing to start a sibling server`);
+  // #6833: a child that is only slow stays the owned server. Stopping it, or
+  // reporting recovery exhausted when the stop does not land, is the dialog
+  // "The bot server stopped" while the process later answers. A paused
+  // supervisor (an environment switch) still reaps the child it started.
+  const keep = keepSlowBootChild(identity, {
+    exited,
+    current: serverSupervisor.isCurrent(proc),
+    shuttingDown: desktopShutdownStarted,
+    paused: serverSupervisor.isPaused(),
+  });
+  // A never-ready child would process a queued graceful stop on startup.
+  if (!keep && (await stopUtilityServer(proc, { graceful: false }))) {
+    return { proc: null, reason: identity.outcome };
   }
-  return { proc: null, reason: stopped ? identity.outcome : "stuck-child", abort: !stopped };
+  const reason = keep ? identity.outcome : "stuck-child";
+  if (serverSupervisor.isPaused() || !serverSupervisor.holdPending(proc)) {
+    return { proc: null, reason, abort: true };
+  }
+  slog(`child on port ${port} is still running; waiting for its health answer`);
+  const adoption = adoptKeptChild(proc, port, listening);
+  return { proc: null, reason, abort: true, pending: true, adoption };
 }
 
 async function startServerPackaged() {
   startupPhase("starting the local server");
   const started = await startServerPackagedOnce();
+  if (started.pending) return started;
   startupPhase(started ? "local server ready" : "local server failed to start");
   return started;
 }
 
 async function startServerPackagedOnce() {
+  const lease = desktopDataDirLease;
   // two passes: a quit-and-reopen relaunch can race the dying instance's
   // server during teardown — one settle-and-retry covers it
   let everyPortForeignOwned = true;
   for (let attempt = 0; attempt < 2; attempt++) {
     let sawForeignOwner = false;
     for (const port of PACKAGED_SERVER_PORTS) {
-      if (desktopShutdownStarted) return false;
+      if (desktopShutdownStarted || serverSupervisor.isPaused() || lease !== desktopDataDirLease) return false;
       const started = await startServerOn(port);
-      if (started.proc) {
-        SERVER_PORT = port;
-        if (serverSupervisor.ready(started.proc)) return true;
-      }
+      if (started.proc && serverSupervisor.ready(started.proc, port)) return true;
+      if (started.pending) return started;
       if (started.abort) return false;
       // A child that exited or timed out is not evidence of a port conflict —
       // only "another process answered health checks" is.
@@ -2037,28 +2022,9 @@ async function startServerPackagedOnce() {
   return false;
 }
 
-// The page is built at failure time (not import time): the message depends on
-// how the boot failed, and the log path comes from LOG_DIR so Windows and
-// Linux users see their real location instead of a macOS guess. The link
-// opens the log through the window's setWindowOpenHandler, which routes to
-// the platform handler.
-function escapeHtml(value) {
-  return value.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-}
-
-function buildErrorPage({ allPortsOccupied }) {
-  const serverLogPath = path.join(LOG_DIR, "server.log");
-  const serverLogHref = pathToFileURL(serverLogPath).href;
-  const reason = allPortsOccupied
-    ? "Every Sagax port answered health checks from another process — likely a second copy of the app, or another program on ports 8799–28799. Quit that program, then quit and reopen Sagax."
-    : "The background server didn't come up in time — this is usually slow startup, not a port conflict. Quit and reopen Sagax.";
-  return (
-    "data:text/html;charset=utf-8," +
-    encodeURIComponent(
-      `<body style="margin:0;display:flex;align-items:center;justify-content:center;height:100vh;background:#070707;color:#fcfcfc;font:15px -apple-system,system-ui"><div style="text-align:center;max-width:360px"><div style="font-size:40px">🐭</div><h2 style="font-weight:600;margin:12px 0 6px">Couldn't start the bot server</h2><p style="color:#fcfcfc99;line-height:1.5">${escapeHtml(reason)} If it keeps happening, check <a target="_blank" rel="noopener" href="${serverLogHref}" style="color:#fcfcfc">${escapeHtml(serverLogPath)}</a>.</p></div></body>`,
-    )
-  );
-}
+// The page the window shows when the server never came up: the message and
+// the log link live in electron/boot-error-page.mjs (#6833: moved, unchanged).
+const buildErrorPage = ({ allPortsOccupied }) => buildBootErrorPage({ allPortsOccupied, serverLogPath: path.join(LOG_DIR, "server.log"), toHref: (value) => pathToFileURL(value).href });
 
 // How long one packaged-server child gets to answer /api/health before the
 // parent reaps it and tries the next port. Wall-clock, deliberately generous:
@@ -2361,7 +2327,6 @@ function desktopWorkspaceForEvent(event, create = false) {
   watchDesktopWorkspacePage(event.sender);
   return ensureDesktopWorkspace(owner);
 }
-
 
 ipcMain.on("screen:preview-intent", localOnlySync("screen:preview-intent", (event) => {
   event.returnValue = displayMediaGuard.begin(event.senderFrame);
@@ -2884,13 +2849,13 @@ function activeOrigin() {
   return activeEnvironment(environmentsState)?.origin ?? rendererOrigin();
 }
 
-
 // The artifact windows the Window menu names (set once they exist, below).
 let artifactWindowsMenu = { entries: () => [], show: () => false };
 
 function refreshApplicationMenu() {
   Menu.setApplicationMenu(
     buildApplicationMenu({
+      quickBarItem: usageTray.isShown() ? undefined : quickBar.entry(),
       artifactWindows: artifactWindowsMenu.entries(),
       onShowArtifactWindow: (artifactId) => artifactWindowsMenu.show(artifactId),
       environments: environmentsState.environments,
@@ -2902,6 +2867,9 @@ function refreshApplicationMenu() {
       onOpenSettings: () => {
         mainPage()?.send("app:open-settings");
       },
+      ...settingsFileMenuActions({ here: () => !desktopRemoteAccess && !activeEnvironment(environmentsState), file: () => path.join(runningDataDir ?? desktopDataDir(), "config.json"),
+        port: SERVER_PORT, token: () => desktopMutationToken, header: DESKTOP_MUTATION_HEADER, shell, fs, dialog, language: () => readDesktopLanguage(app.getPath("userData")) || "",
+      }),
       onOpenAbout: () => {
         mainPage()?.send("app:open-about");
       },
@@ -3020,13 +2988,6 @@ async function workspaceMenuAction(action) {
   }
 }
 
-/** Whether `url` is an account's front door (its origin, maybe with a
- * slash): what a switch shows as the page already is. Any other address (a
- * sign-in, a Settings page, a pairing link) is loaded in that page. */
-function isAccountHome(url, origin) {
-  return url === origin || url === `${origin}/`;
-}
-
 /**
  * Show `url`'s account in the main window. Each account keeps its own page
  * (electron/page-contexts.mjs): one already open is shown as it was left, at
@@ -3112,7 +3073,14 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
   // be un-paused by the first's finally mid-handoff.
   if (localSwitchInFlight) return { ok: false, error: "busy" };
   const previousDir = runningDataDir ?? startupEnvironmentDir(environmentsState, desktopDataDir());
-  let startedProc = null;
+  let targetStopTimedOut = false;
+  const stopChild = async () => {
+    const proc = serverSupervisor.ownedChild();
+    if (!proc) return;
+    if (!(await stopUtilityServer(proc, { graceful: proc === serverProc }))) {
+      throw new Error("the server child did not stop");
+    }
+  };
   let switchSucceeded = false;
   const failedSwitch = () => {
     // Orchestrator error strings are an open set ("locked", "unavailable",
@@ -3131,15 +3099,7 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
       targetId,
       port: SERVER_PORT,
       deps: {
-        stopChild: async () => {
-          // A child that will not die keeps writing to its folder after this
-          // process would hand that folder's lease away. Abort the switch
-          // with the lease still held — the same "stuck-child" refusal
-          // startServerOn applies to a sibling server. An absent or
-          // already-exited child is a successful stop.
-          const proc = serverProc;
-          if (proc && !(await stopUtilityServer(proc))) throw new Error("the server child did not stop");
-        },
+        stopChild,
         releaseLease: async () => {
           desktopDataDirLease?.release();
           desktopDataDirLease = null;
@@ -3155,16 +3115,19 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
         // a proc only once that child is ready, so no second poll is needed.
         startChild: async (port) => {
           const started = await startServerOn(port, targetDir);
-          if (!started.proc) return null;
-          startedProc = started.proc;
-          serverSupervisor.ready(started.proc);
-          return started.proc;
+          targetStopTimedOut = started.reason === "stuck-child";
+          return started.proc && serverSupervisor.ready(started.proc) ? started.proc : null;
         },
-        probeReady: async () => "ready",
+        probeReady: async () => serverProc ? "ready" : "exited",
         rollback: async () => {
-          // Owns the restart on every failure path: kill a survived child,
-          // hand the lease back, bring the old environment up.
-          if (startedProc) await stopUtilityServer(startedProc);
+          // startServerOn can return null with a live target. Its exit,
+          // never a probe result, permits handing the target lease back.
+          const target = serverSupervisor.ownedChild();
+          if (target) {
+            serverSupervisor.claimForStop(target);
+            if (targetStopTimedOut) throw new Error("the target child is still stopping");
+            await stopChild();
+          }
           try {
             desktopDataDirLease?.release();
           } catch (error) {
@@ -3209,7 +3172,12 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
     // and could not take the previous folder's back). Take that lease back
     // when none is held, then fork once more on the previous folder (the
     // registry never moved off it). Never on success.
-    if (!switchSucceeded && (!serverProc || !serverSupervisor.isCurrent(serverProc))) {
+    const revive = async () => {
+      if (desktopShutdownStarted || serverSupervisor.ownedChild()) return;
+      if (desktopDataDirLease && runningDataDir && runningDataDir !== previousDir) {
+        desktopDataDirLease.release();
+        desktopDataDirLease = null;
+      }
       slog(`environment switch to ${targetDir} left no server child; restarting the active environment`);
       await reviveAfterFailedSwitch({
         previousDir,
@@ -3225,6 +3193,20 @@ async function switchLocalEnvironmentTo(targetDir, targetId) {
           return revived.proc;
         },
       });
+    };
+    if (!switchSucceeded) {
+      const owned = serverSupervisor.ownedChild();
+      if (!owned) await revive().catch((error) => slog(`switch revive failed: ${error.message}`));
+      else if ((runningDataDir && runningDataDir !== previousDir) || owned !== serverProc) {
+        // A stuck child can exit after stop timed out. Keep its lease until
+        // then, and let a newer switch take precedence over this rollback.
+        const lease = desktopDataDirLease;
+        void utilityServerExits.get(owned).then(async () => {
+          if (localSwitchInFlight || lease !== desktopDataDirLease) return;
+          localSwitchInFlight = true;
+          try { await revive(); } finally { localSwitchInFlight = false; }
+        }).catch((error) => slog(`deferred rollback failed: ${error.message}`));
+      }
     }
     // Held through the revive, so a second switch cannot start while the
     // previous folder is being taken back.
@@ -3273,8 +3255,8 @@ async function openPersonalInServerMode() {
   localServerStart ??= (async () => {
     slog("server mode: Personal opened, starting this computer's server");
     const started = await startServerPackaged();
-    if (started) setLocalOrigin(rendererOrigin());
-    return started;
+    if (started.pending) return (await started.adoption) === "adopted";
+    return started === true;
   })().finally(() => { localServerStart = null; });
   const started = await localServerStart;
   if (!pageContexts) return;
@@ -3874,6 +3856,8 @@ function mainPageWebPreferences() {
   };
 }
 
+let firstWindowPending = true;
+
 /**
  * Creates and initializes the primary Electron browser window and configures
  * its lifecycle hooks, context menus, and navigation guards.
@@ -3881,9 +3865,13 @@ function mainPageWebPreferences() {
  * @returns {void}
  */
 function createWindow({ deferNavigation = false } = {}) {
+  // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
+  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
+  const stayHidden = hiddenForPageLink || quietLogin;
   const primary = screen.getPrimaryDisplay();
   const displays = [primary, ...screen.getAllDisplays().filter((display) => display.id !== primary.id)];
   const restored = resolveWindowState(readWindowState(), displays.map((display) => display.workArea));
@@ -3952,7 +3940,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // is ready (backgroundColor above avoids a white flash). Some Wayland
     // compositors never paint a hidden window, so a loaded page shows it too.
     const showWindow = () => {
-      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted || hiddenForPageLink) return;
+      if (win.isDestroyed() || win.isVisible() || desktopShutdownStarted || stayHidden) return;
       win.show();
     };
     win.once("ready-to-show", showWindow);
@@ -3962,7 +3950,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // process. Normal startup shows from desktop:skin almost immediately;
     // this is only the bounded recovery path.
     const skinSyncFallback = setTimeout(() => {
-      if (!win.isDestroyed() && !win.isVisible()) win.show();
+      if (!win.isDestroyed() && !win.isVisible() && !stayHidden) win.show();
     }, 5_000);
     skinSyncFallback.unref?.();
     const clearSkinSyncFallback = () => clearTimeout(skinSyncFallback);
@@ -4547,7 +4535,7 @@ const usageTray = createUsageTray({
   nativeImage,
   platform: process.platform,
   appName: DISPLAY_NAME,
-  onClick: () => openUsageDetail(),
+  onClick: tray => quickBar.click(tray),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4562,6 +4550,7 @@ function applyUsageTray() {
     on = true;
   }
   usageTray.setEnabled(on);
+  if (process.platform === "darwin") refreshApplicationMenu();
 }
 /** The icon's click: the window comes forward on the pill's accounts detail
  * (M-20261126-104), never Settings > Usage. */
@@ -4573,9 +4562,7 @@ function openUsageDetail() {
     opened?.once("did-finish-load", () => mainPage()?.send("app:open-usage-detail"));
     return;
   }
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.show();
-  mainWindow.focus();
+  focusShell();
   mainPage()?.send("app:open-usage-detail");
 }
 ipcMain.on("usage-tray:update", (event, values) => {
@@ -4818,21 +4805,20 @@ const mascotHotkey = createMascotHotkey({
   },
   log: (line) => slog(line),
 });
-// The Cmd+Shift+N bot shortcuts (electron/bot-roster.mjs,
-// createBotHotkeys in mascot-hotkey.mjs). The main page is the brain: it sends
-// the roster; a shortcut brings the window up and tells it which
-// bot to open.
+// The main page supplies the roster and opens the bot selected by shortcut.
 let botRoster = [];
-function openBotFromShell(botId) {
-  const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null;
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-  mainPage()?.send("desktop:open-bot", { botId: String(botId) });
+function focusShell() {
+  if (mainWindow && !mainWindow.isDestroyed()) bringMainWindowForward(mainWindow);
 }
-// Settings > Appearance > Desktop: the bots' global shortcuts on or off, and
-// which chord (kept with the other shell choices, desktop-shell-preferences.mjs).
+const quickBar = createQuickBar({
+  permissions: macCardOptions({ app, systemPreferences, status: osPermissionStatus, open: openPermissionPane,
+    relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON }),
+  nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
+  platform: process.platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
+  page: mainPage, focusMain: focusShell, session: detachedUiSessionIfNeeded,
+  url: () => `${detachedPageOrigin()}/?quick-bar=1`, preload: path.join(__dirname, "quick-bar-preload.cjs"),
+  usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
+});
 function botHotkeyConfig() {
   try {
     const kept = readShellPreferences(app.getPath("userData"));
@@ -4845,7 +4831,8 @@ function applyBotHotkeyConfig() {
   const config = botHotkeyConfig();
   botHotkeys.dispose();
   if (process.platform === "darwin") botHotkeys.sync(botRoster.length, config.enabled);
-  applyCaptureHotkey();
+  quickBar.syncKey(config.enabled);
+  applyCaptureHotkey(config);
 }
 // The bots' chord with 0: one picture of the screen under the pointer, put
 // in the open bot's composer by the page, never sent by itself
@@ -4856,8 +4843,7 @@ const captureHotkey = createCaptureHotkey({
   onPress: () => captureScreenToBot(),
   log: (line) => slog(line),
 });
-function applyCaptureHotkey() {
-  const config = botHotkeyConfig();
+function applyCaptureHotkey(config = botHotkeyConfig()) {
   captureHotkey.sync(captureAccelerator(process.platform, config.modifier), config.enabled);
 }
 const captureScreenToBot = createScreenCaptureToBot({
@@ -4874,12 +4860,15 @@ const botHotkeys = createBotHotkeys({
   slotFor: (slot) => slotAccelerator(slot, process.platform, botHotkeyConfig().modifier),
   onSlot: (slot) => {
     const bot = botRoster[slot - 1];
-    if (bot) openBotFromShell(bot.id);
+    if (!bot) return;
+    focusShell();
+    mainPage()?.send("desktop:open-bot", { botId: bot.id });
   },
   log: (line) => slog(line),
 });
 function clearBotRoster() {
   botRoster = [];
+  quickBar.sync(null);
   botHotkeys.sync(0);
 }
 /** This app's own UI on any account's page, on screen or hidden: Personal's
@@ -4893,23 +4882,25 @@ function fromOwnUiPage(event) {
 }
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
-function applyBotRoster(value) {
+function applyBotRoster(value, quick) {
   botRoster = normalizeRoster(value);
-  // the shortcuts exist on macOS only
-  if (process.platform === "darwin") botHotkeys.sync(botRoster.length, botHotkeyConfig().enabled);
+  if (process.platform !== "darwin") return;
+  const { enabled } = botHotkeyConfig();
+  quickBar.sync(quick, enabled);
+  botHotkeys.sync(botRoster.length, enabled);
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;
-  if (kept) applyBotRoster(kept.value);
+  if (kept) applyBotRoster(kept.value, kept.quick);
   else applyBotRoster([]);
 }
-ipcMain.on("desktop:bot-roster", (event, value) => {
+ipcMain.on("desktop:bot-roster", (event, value, quick) => {
   if (!isDesktopUiSender(event) && !fromOwnUiPage(event)) return;
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value });
+  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick });
   if (event.sender !== mainPage()) return;
-  applyBotRoster(value);
+  applyBotRoster(value, quick);
 });
 
 ipcMain.handle("floating-bots:hotkey", (event, config) => {
@@ -5667,10 +5658,6 @@ async function saveWorkspaceCredential(name, value, options) {
   );
 }
 
-function listUserDataNames() {
-  try { return fs.readdirSync(path.dirname(CREDENTIALS_FILE)); } catch { return []; }
-}
-
 // Saved keys this launch could not read, and the person's way out: move the unreadable file aside and restart.
 installCredentialStoreIpc({
   ipcMain,
@@ -5829,9 +5816,9 @@ app.whenReady().then(async () => {
       // Acquire before either plaintext credential migration reads or writes
       // config.json. The parent retains ownership across utility-child port
       // fallbacks and restarts for the entire desktop process lifetime.
-      desktopDataDirLease = acquireDataDirLease(bootDataDir, {
+      desktopDataDirLease = await waitForLease(() => acquireDataDirLease(bootDataDir, {
         legacyDataDir: path.join(app.getPath("home"), ".opengrokbot"),
-      });
+      }));
       runningDataDir = bootDataDir;
     } catch (error) {
       dialog.showErrorBox(
@@ -5990,7 +5977,8 @@ app.whenReady().then(async () => {
     slog("server mode: the local server is not started");
   } else if (app.isPackaged) {
     const booted = await startServerPackaged();
-    if (!booted && !desktopShutdownStarted && bootDataDir !== desktopDataDir()) {
+    const fallback = async () => {
+      if (desktopShutdownStarted || localSwitchInFlight || serverSupervisor.ownedChild()) return;
       // A named environment failed the whole port schedule: it may live on a
       // disk that went away mid-boot. Fall back to This computer once so the
       // app always comes up somewhere, and say what happened.
@@ -6003,9 +5991,7 @@ app.whenReady().then(async () => {
       }
       desktopDataDirLease = null;
       try {
-        desktopDataDirLease = acquireDataDirLease(desktopDataDir(), {
-          legacyDataDir: path.join(app.getPath("home"), ".opengrokbot"),
-        });
+        desktopDataDirLease = acquireDataDirLeaseFor(desktopDataDir());
         runningDataDir = desktopDataDir();
       } catch (error) {
         dialog.showErrorBox(
@@ -6016,17 +6002,29 @@ app.whenReady().then(async () => {
         return;
       }
       const retried = await startServerPackaged();
-      if (retried) {
+      if (retried === true || (retried.pending && (await retried.adoption) === "adopted")) {
         dialog.showErrorBox(
           "The environment was unhealthy",
           `Sagax could not start on ${bootDataDir} and came up on this computer's default data folder instead. Choose that environment again from the Server menu once it is available.`,
         );
-      } else {
+      } else if (retried === false && !desktopShutdownStarted) {
         dialog.showErrorBox(
           "Sagax could not start",
           `Sagax could not start on ${bootDataDir} or on this computer's default data folder. Check that both folders are readable, then start the app again.`,
         );
         app.quit();
+      }
+    };
+    if (bootDataDir !== desktopDataDir() && runningDataDir === bootDataDir) {
+      if (booted === false) await fallback();
+      else if (booted.pending) {
+        // Leave the window usable. A late adoption ends startup here. Only
+        // the original child's confirmed exit can trigger deferred fallback.
+        const lease = desktopDataDirLease;
+        const exited = utilityServerExits.get(serverSupervisor.ownedChild());
+        void Promise.all([booted.adoption, exited]).then(([outcome]) => {
+          if (outcome !== "adopted" && lease === desktopDataDirLease) return fallback();
+        }).catch((error) => slog(`boot fallback failed: ${error.message}`));
       }
     }
   }
@@ -6213,5 +6211,5 @@ function releaseDesktopDataDirLease() {
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
 // the global key goes with the app, whatever path the quit took
-app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); usageTray.dispose(); });
+app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

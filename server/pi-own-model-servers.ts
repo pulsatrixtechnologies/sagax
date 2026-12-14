@@ -14,10 +14,13 @@ import { dirname, join } from "node:path";
 import { writeFileAtomic } from "./atomic.ts";
 import { resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 import { chatCapable, LOCAL_MODELS_REFRESH_FRESH_MS, localModelLabels, localModelModalities } from "../shared/local-model-engines.ts";
+import { parseModelEffortFacts, type ModelEffortFacts } from "../shared/model-capabilities.ts";
 import { modelFactsFromPayload } from "./drivers/local-inject.ts";
+import { discoverModelCatalog, sharedModelPort } from "../electron/local-models.mjs";
 import { onThisNetwork } from "./drivers/openai-compat.ts";
 import {
   MODEL_SERVER_DEFAULT_MAX_TOKENS,
+  piEffortSettings,
   modelServerProvider,
   type ModelServer,
 } from "./drivers/pi-model-servers.ts";
@@ -31,7 +34,7 @@ export const MAX_OWN_SERVERS = 16;
 const MAX_MODELS = 256;
 const PROBE_TIMEOUT_MS = 8000;
 
-export interface OwnModel {
+export interface OwnModel extends ModelEffortFacts {
   id: string;
   /** What the server reported, when it did (vLLM max_model_len, LM Studio, oMLX). */
   contextWindow?: number;
@@ -47,6 +50,7 @@ export interface OwnModelServer {
   id: string;
   name: string;
   url: string;
+  local?: boolean;
   key?: string;
   models: OwnModel[];
   /** ISO time of the last successful test. */
@@ -58,6 +62,7 @@ export interface OwnModelServerView {
   id: string;
   name: string;
   url: string;
+  local?: boolean;
   configured: boolean;
   models: OwnModel[];
   checkedAt?: string;
@@ -108,7 +113,8 @@ function parseModels(raw: unknown): OwnModel[] {
     seen.add(id);
     const contextWindow = positiveInt(entry.contextWindow);
     const name = storedName(entry.name);
-    out.push({ id, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(input ? { input } : {}) });
+    const effort = parseModelEffortFacts(entry.effortLevels, entry.defaultEffort);
+    out.push({ id, ...effort, ...(name ? { name } : {}), ...(contextWindow ? { contextWindow } : {}), ...(input ? { input } : {}) });
     if (out.length >= MAX_MODELS) break;
   }
   return out;
@@ -122,6 +128,7 @@ function parseRecord(raw: unknown): OwnModelServer | null {
     id: row.id,
     name: row.name,
     url: row.url,
+    ...(row.local === true ? { local: true } : {}),
     ...(typeof row.key === "string" && row.key ? { key: row.key } : {}),
     models: parseModels(row.models),
     ...(typeof row.checkedAt === "string" ? { checkedAt: row.checkedAt } : {}),
@@ -205,11 +212,11 @@ export function ownServerProvider(id: string): string {
  * (`px-own-<id>/<model>`) at an address on this machine or network, by the
  * rule the chat engine reads for "Another server" (onThisNetwork): its turn
  * reads the whole request before its first token, as a local host's does. */
-export function ownServerOnThisNetwork(servers: readonly Pick<OwnModelServer, "id" | "url">[], model: string | null | undefined): boolean {
+export function ownServerOnThisNetwork(servers: readonly Pick<OwnModelServer, "id" | "url" | "local">[], model: string | null | undefined): boolean {
   const slash = typeof model === "string" ? model.indexOf("/") : -1;
   if (slash <= 0) return false;
   const provider = model!.slice(0, slash);
-  return servers.some((server) => ownServerProvider(server.id) === provider && onThisNetwork(server.url));
+  return servers.some((server) => ownServerProvider(server.id) === provider && (server.local === true || onThisNetwork(server.url)));
 }
 
 export function ownServerView(server: OwnModelServer): OwnModelServerView {
@@ -217,6 +224,7 @@ export function ownServerView(server: OwnModelServer): OwnModelServerView {
     id: server.id,
     name: server.name,
     url: server.url,
+    ...(server.local ? { local: true } : {}),
     configured: Boolean(server.key),
     models: server.models,
     ...(server.checkedAt ? { checkedAt: server.checkedAt } : {}),
@@ -245,7 +253,8 @@ export function ownModelServers(servers: readonly OwnModelServer[]): ModelServer
         label: labels.get(model.id) ?? model.id,
         ...(model.contextWindow ? { contextWindow: model.contextWindow } : {}),
         maxTokens: MODEL_SERVER_DEFAULT_MAX_TOKENS,
-        reasoning: true,
+        reasoning: model.effortLevels?.length !== 0,
+        ...piEffortSettings(model),
         input: model.input ?? (["text"] as const),
       })),
     };
@@ -276,11 +285,14 @@ export async function probeModelServer(url: string, key: string | undefined, fet
   const base = url.replace(/\/+$/, "");
   let response: Response;
   try {
-    response = await fetchImpl(`${base}/models`, {
+    const init: RequestInit = {
       headers: { accept: "application/json", ...(key ? { authorization: `Bearer ${key}` } : {}) },
       redirect: "error",
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
-    });
+    };
+    response = onThisNetwork(base) && sharedModelPort(base)
+      ? (await discoverModelCatalog(base, fetchImpl, init)).response
+      : await fetchImpl(`${base}/models`, init);
   } catch (error) {
     const name = (error as Error)?.name;
     return { ok: false, error: name === "TimeoutError" || name === "AbortError" ? "The server did not answer in time." : "The server could not be reached at this address." };
@@ -309,10 +321,9 @@ export async function probeModelServer(url: string, key: string | undefined, fet
     if (media && !media.chat) return null;
     const contextWindow = facts.get(entry.id)?.contextWindow
       ?? positiveInt(entry.max_model_len) ?? positiveInt(entry.context_window) ?? positiveInt(entry.max_context_length);
-    const name = facts.get(entry.id)?.name;
     return {
+      ...facts.get(entry.id),
       id: entry.id,
-      ...(name ? { name } : {}),
       ...(contextWindow ? { contextWindow } : {}),
       ...(media?.images ? { input: ["text", "image"] } : {}),
     };

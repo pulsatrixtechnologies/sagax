@@ -1,4 +1,5 @@
 // The shapes of the files inside a bot archive, read with zod on import.
+import type { BotWorkRules } from "../../shared/bot-work-rules.ts";
 import { z } from "zod";
 import { botRuntimeSettingsShape } from "./bot-runtime-settings.ts";
 import { isApprovalMode } from "../../shared/approval-mode.ts";
@@ -26,6 +27,7 @@ export const settingsSchema = z.object({
   voice: z.string().max(200).optional(),
   voiceNotes: z.boolean().optional(),
   voiceSpeed: z.number().finite().min(VOICE_MODE_MIN_SPEED).max(VOICE_MODE_MAX_SPEED).optional(),
+  callHistoryMessages: z.number().int().min(0).max(128).optional(),
   voiceLanguage: z.string().refine(isVoiceModeLanguage).optional(),
   emailDrafts: z.boolean().optional(),
   grokAccountConnectors: z.boolean().optional(),
@@ -38,6 +40,8 @@ export const settingsSchema = z.object({
   teamMemorySharing: z.unknown().optional(),
   memoryUpkeep: z.boolean().optional(),
   skillLearning: z.boolean().optional(),
+  skillEditors: z.enum(["self", "primary", "peers"]).optional(),
+  maxReplyActions: z.number().int().positive().nullable().optional(),
   builtinPlugins: z.record(z.string(), z.boolean()).optional(),
   helperModel: z.boolean().optional(),
   /** #4329 lot 5: what runs the bot's model (a driver kind). */
@@ -62,6 +66,7 @@ export const hostSchema = z.object({
   computerOrder: z.array(z.string().max(200)).max(40).optional(),
   cloudBackend: z.enum(["box", "vps"]).optional(),
   autoStartVps: z.boolean().optional(),
+  keepDesktopRunning: z.boolean().optional(),
   cwd: z.string().max(4_096).optional(),
   browser: z.boolean().optional(),
   browserProfile: z.string().max(200).optional(),
@@ -97,3 +102,33 @@ export const sharingSchema = z.object({
 });
 export const tasksSchema = z.object({ active: z.string().max(128).optional(), tasks: z.array(z.record(z.string(), z.unknown())).max(5_000) });
 export const threadSchema = z.object({ activeLeafId: z.string().max(128).nullable().optional(), messages: z.array(z.record(z.string(), z.unknown())).max(200_000) });
+
+export const voiceFieldPolicy = {
+  voiceNotes: "settings",
+  voiceSpeed: "settings",
+  callHistoryMessages: "settings",
+  voiceLanguage: "settings",
+} as const;
+
+export function importedVoiceSettings(settings: z.infer<typeof settingsSchema>) {
+  return {
+    ...(settings.voiceNotes !== undefined ? { voiceNotes: settings.voiceNotes } : {}),
+    ...(settings.voiceSpeed !== undefined ? { voiceSpeed: settings.voiceSpeed } : {}),
+    ...(settings.callHistoryMessages !== undefined ? { callHistoryMessages: settings.callHistoryMessages } : {}),
+    ...(settings.voiceLanguage !== undefined ? { voiceLanguage: settings.voiceLanguage } : {}),
+  };
+}
+
+export const workRulePolicy = {
+  skillLearning: "settings",
+  skillEditors: "settings",
+  maxReplyActions: "settings",
+} as const satisfies Record<keyof BotWorkRules, "settings">;
+
+export function importedWorkRules(settings: BotWorkRules): BotWorkRules {
+  return {
+    ...(settings.skillEditors !== undefined ? { skillEditors: settings.skillEditors } : {}),
+    ...(settings.maxReplyActions !== undefined ? { maxReplyActions: settings.maxReplyActions } : {}),
+    ...(settings.skillLearning !== undefined ? { skillLearning: settings.skillLearning } : {}),
+  };
+}

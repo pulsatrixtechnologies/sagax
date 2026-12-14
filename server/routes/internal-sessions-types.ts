@@ -14,6 +14,7 @@ export interface InternalSessionsBot extends RosterMember {
   threadId?: string;
   tasks?: Array<{ threadId: string }>;
   memoryEnabled?: boolean;
+  skillEditors?: "self" | "primary" | "peers";
   activity?: BotActivity;
   /** #5366: Full access may list every person-facing thread of reachable peers. */
   approvalMode?: string;
@@ -130,6 +131,16 @@ export interface InternalSessionsDeps {
     applied?: boolean;
     previous?: { preview: string; source: string };
     ownerRule?: { tool: string; scope: Record<string, string>; description: string };
+    batch?: Array<{
+      stagedId: string;
+      name: string;
+      action: "create" | "update";
+      gist: string;
+      sha256: string;
+      source?: string;
+      preview?: string;
+      warnings: string[];
+    }>;
   }): { requestId: string; summary: string };
   /** Apply a skill the bot staged for itself (skill_manage and automatic review). */
   applyOwnStagedSkill(

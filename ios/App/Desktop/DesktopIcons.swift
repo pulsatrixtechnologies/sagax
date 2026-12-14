@@ -8,13 +8,14 @@ import SwiftUI
 import CompanionCore
 
 enum DesktopIcon: String, CaseIterable {
-    case plus, panelLeftClose, panelLeftOpen, search, chevronRight, network, calendarDays, puzzle, library
-    case ellipsis, pin, pinOff, folderPlus, folderInput, bellDot, pencil, clipboardCopy, eyeOff, trash
+    case plus, panelLeftClose, panelLeftOpen, panelLeft, appWindow, search, chevronRight, network, calendarDays, puzzle, library
+    case ellipsis, pin, pinOff, folderPlus, folderInput, bellDot, bell, pencil, clipboardCopy, eyeOff, trash
+    case logOut
     case users, lock, share, smartphone, settings, keyboard, info, help, squarePen, star, arrowLeftRight, arrowUp, arrowDown, eye
     // the bot panel (I4b)
     case panelRight, squareTerminal, activity, calendarClock, fileText
     // the sidebar footer's gamertag (I2b)
-    case trophy, tabletSmartphone, archive, x, command, check
+    case trophy, archive, x, command, check
     // the sidebar foot's Capabilities button (SidebarFoot.tsx AppsGridIcon), the composer's Model row
     case appsGrid, brain
     // the account menu of 2026-10-28 (Usage ›, Help ›, Tools ›)
@@ -63,6 +64,8 @@ enum DesktopIcon: String, CaseIterable {
         case .externalLink: ["M15 3h6v6", "M10 14 21 3", "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"]
         case .panelLeftClose: [Self.rect(3, 3, 18, 18, 2), "M9 3v18", "m16 15-3-3 3-3"]
         case .panelLeftOpen: [Self.rect(3, 3, 18, 18, 2), "M9 3v18", "m14 9 3 3-3 3"]
+        case .panelLeft: [Self.rect(3, 3, 18, 18, 2), "M9 3v18"]
+        case .appWindow: [Self.rect(2, 4, 20, 16, 2), "M10 4v4", "M2 8h20", "M6 4v4"]
         case .search: ["m21 21-4.34-4.34", Self.circle(11, 11, 8)]
         case .chevronRight: ["m9 18 6-6-6-6"]
         case .network:
@@ -87,6 +90,9 @@ enum DesktopIcon: String, CaseIterable {
         case .folderInput:
             ["M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
              "M2 13h10", "m9 16 3-3-3-3"]
+        case .bell:
+            ["M10.268 21a2 2 0 0 0 3.464 0",
+             "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"]
         case .bellDot:
             ["M10.268 21a2 2 0 0 0 3.464 0",
              "M13.916 2.314A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.74 7.327A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673 9 9 0 0 1-.585-.665",
@@ -128,6 +134,7 @@ enum DesktopIcon: String, CaseIterable {
         case .star:
             ["M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"]
         case .arrowLeftRight: ["M8 3 4 7l4 4", "M4 7h16", "m16 21 4-4-4-4", "M20 17H4"]
+        case .logOut: ["M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4", "m16 17 5-5-5-5", "M21 12H9"]
         case .arrowUp: ["m5 12 7-7 7 7", "M12 19V5"]
         case .arrowDown: ["M12 5v14", "m19 12-7 7-7-7"]
         case .panelRight: [Self.rect(3, 3, 18, 18, 2), "M15 3v18"]
@@ -150,7 +157,6 @@ enum DesktopIcon: String, CaseIterable {
             "M6 18a4 4 0 0 1-2-7.464", "M6.003 5.125a4 4 0 0 0-2.526 5.77",
         ]
         case .archive: [Self.rect(2, 3, 20, 5, 1), "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8", "M10 12h4"]
-        case .tabletSmartphone: [Self.rect(3, 8, 10, 14, 2), "M5 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h-2.4", "M8 18h.01"]
         case .trophy: [
             "M10 14.66v1.626a2 2 0 0 1-.976 1.696A5 5 0 0 0 7 21.978",
             "M14 14.66v1.626a2 2 0 0 0 .976 1.696A5 5 0 0 1 17 21.978",
@@ -202,6 +208,8 @@ enum DesktopIcon: String, CaseIterable {
         case .plus: "plus"
         case .panelLeftClose: "sidebar.left"
         case .panelLeftOpen: "sidebar.left"
+        case .panelLeft: "sidebar.left"
+        case .appWindow: "macwindow"
         case .search: "magnifyingglass"
         case .monitor: "display"
         case .minus: "minus"
@@ -218,13 +226,13 @@ enum DesktopIcon: String, CaseIterable {
         case .folderPlus: "folder.badge.plus"
         case .folderInput: "folder"
         case .bellDot: "bell.badge"
+        case .bell: "bell"
         case .pencil: "pencil"
         case .clipboardCopy: "doc.on.clipboard"
         case .eyeOff: "eye.slash"
         case .eye: "eye"
         case .panelRight: "sidebar.right"
         case .trophy: "trophy"
-        case .tabletSmartphone: "ipad.and.iphone"
         case .archive: "archivebox"
         case .x: "xmark"
         case .command: "command"
@@ -252,6 +260,7 @@ enum DesktopIcon: String, CaseIterable {
         case .squarePen: "square.and.pencil"
         case .star: "star"
         case .arrowLeftRight: "arrow.left.arrow.right"
+        case .logOut: "rectangle.portrait.and.arrow.right"
         case .arrowUp: "arrow.up"
         case .arrowDown: "arrow.down"
         case .list: "list.bullet"

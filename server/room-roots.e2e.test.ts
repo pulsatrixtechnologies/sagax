@@ -1,3 +1,4 @@
+import { savedRoster } from "./testing/saved-roster.ts";
 // Every room member's turn a root of the job runtime (docs/runtime-contract.md
 // §10 PR 5), end to end: the real server, the scripted fake Claude
 // (server/testing/room-handoff-agent.ts) as the engine. A person's room
@@ -227,7 +228,7 @@ it("R2 a member's coordinate_bots reuses its turn's root, and a Chief's Full rea
   // Full on the Chief is the operator's grant, seeded on the stored record
   // while the server is down (as full-access-workflows.e2e seeds it).
   await f.restart("SIGTERM", {}, () => {
-    const stored = JSON.parse(readFileSync(join(f.dataDir, "bots.json"), "utf8"));
+    const stored = JSON.parse(savedRoster(f.dataDir));
     const chief = stored.find((candidate: any) => candidate.id === f.clive.id);
     chief.approvalMode = "full"; chief.autoApprove = false;
     writeFileSync(join(f.dataDir, "bots.json"), JSON.stringify(stored, null, 2));

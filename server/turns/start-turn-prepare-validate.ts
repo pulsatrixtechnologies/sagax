@@ -36,6 +36,7 @@ export function createPrepareValidateStartTurn(
     effectiveBotOwner,
     effortAcceptedByEngine,
     engineReference,
+    extractTurnImages,
     guestDrivenTurns,
     guestEngineRefusal,
     healBotEngine,
@@ -222,9 +223,27 @@ export function createPrepareValidateStartTurn(
   // The stored bot and thread keep Auto and their base model.
   state.autoTurn = null;
   state.autoContinuing = false;
+  // The pictures of the message this turn answers decide whether the bot's
+  // photo model runs it. A card's continuation answers the person's last
+  // message still; a warm-up or a compaction answers none.
+  state.turnPhotos = 0;
+  if (state.bot.imageModelSelection && !state.opts?.warmOnly && !state.opts?.compactOnly) {
+    const continues = Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation);
+    const asked = continues ? store.activePath(state.threadId).findLast((m: any) => m.role === "user" && m.kind === "text")?.text ?? "" : state.text;
+    state.turnPhotos = extractTurnImages(asked).images.length;
+  }
   /** The thread's own selection (Auto and its base) before the pick replaced it. */
   state.autoBaseSelection = state.bot.modelSelection;
-  if (state.bot.modelSelection.auto === true) {
+  // Realtime sends have no utterance ID and use the conversation engine.
+  // Only pinned calls with a brain fallback can predict their fast tier
+  // at warm-up. Auto warms the conversation until the first spoken line.
+  const callPick = state.opts?.callBrainFallback && (!state.opts.warmOnly || !state.autoBaseSelection.auto)
+    && !state.opts.accountRetry && !state.opts.autoSkip?.length
+    ? voicePickForTurn(state.bot, state.autoBaseSelection, resolveTurnSpeaker({ speaker: state.opts.speaker, sender: state.opts.sender, trigger: state.opts.trigger }), botmailConfined(state.threadId))
+    : null;
+  if (callPick) {
+    state.bot = { ...state.bot, modelSelection: callPick.selection };
+  } else if (state.bot.modelSelection.auto === true) {
     const autoPeerAsk = state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk);
     const autoSpeaker = resolveTurnSpeaker({
       speaker: state.opts?.speaker,
@@ -243,7 +262,8 @@ export function createPrepareValidateStartTurn(
       // A guest's turn on a Cloud home only goes to an engine that confines it.
       guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId),
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
-      ...(held ? { held } : {})
+      ...(held ? { held } : {}),
+      ...(state.turnPhotos ? { photos: state.turnPhotos } : {})
     });
     state.autoTurn = autoPick(state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration");
     // A live call keeps one model (server/voice/voice-call-auto-model.ts):
@@ -291,7 +311,22 @@ export function createPrepareValidateStartTurn(
   }
   // Sagax runs this turn on a fast model of its own pick, not on the
   // conversation's: a limit that refuses it is that model's (limit failover).
-  state.fastDetour = Boolean(wakePick);
+  // A bot on a model its owner picked: a message that carries pictures runs
+  // on the bot's photo model, for this turn only; the conversation keeps its
+  // model, which takes over when a limit refuses the photo model (the same
+  // detour as a wake's fast model). A call's fast pick is left as it is.
+  state.photoPick = null;
+  if (!callPick && !state.autoTurn && !wakePick && state.turnPhotos > 0 && !state.limitTakeover && !state.opts?.accountRetry && !state.opts?.peerLimitBackup) {
+    state.photoPick = autoPickForTurn.photoDetour?.(state.bot, state.autoBaseSelection, resolveTurnSpeaker({
+      speaker: state.opts?.speaker,
+      sender: state.opts?.sender ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.sender),
+      peerAsk: state.opts?.peerAsk ?? (state.opts?.editedMessageId ? undefined : state.opts?.userMessage?.peerAsk),
+      trigger: state.opts?.trigger,
+      automationSource: state.opts?.automationSource
+    }), cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId)) ?? null;
+    if (state.photoPick) state.bot = { ...state.bot, modelSelection: state.photoPick.selection };
+  }
+  state.fastDetour = Boolean(callPick || wakePick || state.photoPick);
   // Routines and legacy peer delivery already have their own completion
   // owners. Only ordinary chats opt into this scheduler; its child turns
   // carry an exact node id rather than inheriting a routine's lifetime.

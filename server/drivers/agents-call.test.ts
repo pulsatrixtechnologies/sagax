@@ -252,6 +252,18 @@ describe("add_mcp_server", () => {
     }]);
   });
 
+  // A successful route can omit text. Never report a restart for another action.
+  it.each([
+    ["clear_redirect", "Restored the default sign-in address for notes."],
+    ["from_spec", "Installed personal skill notes."],
+    ["restart", "Restarted MCP server notes."],
+  ])("reports %s when the route omits its message", async (action, expected) => {
+    const result = await callTool("add_mcp_server", { action, name: "notes", spec: "{}" }, context({
+      client: { api: async () => ({}), apiResponse: async () => ({ ok: true, status: 200, body: {} }) },
+    }));
+    expect(result.text).toBe(expected);
+  });
+
   it("action restart sends only the name and returns what the route says, keys untouched", async () => {
     const calls: Array<{ path: string; body: unknown }> = [];
     const said = "Restarted MCP server notes. Its saved keys stay. Test: it started, but it has no tools. This turn keeps talking to the old process; your next turn starts the new code.";
@@ -354,6 +366,17 @@ describe("memory_update", () => {
       const result = updateMemory(botId, { action: body.action, text: body.text, oldText: body.oldText }, { source: 'chat "Turn"' });
       return { ok: result.ok, status: result.ok ? 200 : result.code === "conflict" ? 409 : 400, body: result };
     },
+  });
+
+  it("explains which undated lines stayed when a dated note moved", async () => {
+    const bot = "bot-almanac";
+    const notes = Array.from({ length: MEMORY_MAX_LINES - 1 }, (_, i) => "- sketch " + i);
+    writeMemoryFile(bot, notes.join("\n") + "\n- 2025-03-04 · orchard\n");
+    const result = await callTool("memory_update", { action: "append", text: "harvest" }, context({ botId: bot, client: harness(bot) }));
+    expect(result.text).toContain("orchard\n" + notes.length + " lines have no date");
+    expect(result.text).toContain(notes.slice(0, 5).join("\n"));
+    expect(result.text).not.toContain("sketch 5");
+    expect(result.text).toContain("remove it and append it again");
   });
 
   it("saves every note in a turn on a full file, saying what moved to the archive, and never closes the tool", async () => {

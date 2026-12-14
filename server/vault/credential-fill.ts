@@ -423,7 +423,10 @@ export class SecretRedactor {
   private readonly sensitive = new Map<string, Set<string>>();
   private readonly now: () => number;
 
-  constructor(now: () => number = Date.now) {
+  private readonly onRemember?: (value: string) => void;
+
+  constructor(now: () => number = Date.now, onRemember?: (value: string) => void) {
+    this.onRemember = onRemember;
     this.now = now;
   }
 
@@ -432,6 +435,8 @@ export class SecretRedactor {
    * ordinary words and domains). */
   remember(session: string, value: string, options: { shortLived?: boolean; pieces?: boolean; caseless?: boolean; marker?: string } = {}): void {
     if (!value) return;
+    // Other tools can echo an observed field outside this browser session.
+    this.onRemember?.(value);
     let stored = this.sessions.get(session);
     if (!stored) this.sessions.set(session, stored = new Map());
     let markers = this.markers.get(session);

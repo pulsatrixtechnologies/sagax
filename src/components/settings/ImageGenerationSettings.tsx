@@ -8,7 +8,8 @@ import { cn } from "@/lib/cn";
 import { useState } from "react";
 import { Check, Loader2 } from "lucide-react";
 
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { normalizeImageGenerationUrl, type AvatarImageProvider } from "../../../shared/image-generation";
@@ -45,7 +46,8 @@ const BUTTON_CLASS = cn(PILL, "shrink-0");
 /** `keysLink`: the Keys list is on this page, so a missing key links to its
  * row (false in a remote window, where the list is not shown). */
 export function ImageGenerationSettings({ keysLink = true }: { keysLink?: boolean }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const imageGen = state.config?.imageGen;
   const savedProvider = imageGen?.provider ?? "openai";
   const [providerDraft, setProviderDraft] = useState<AvatarImageProvider | null>(null);

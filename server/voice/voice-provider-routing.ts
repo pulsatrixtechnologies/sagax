@@ -1,11 +1,11 @@
 import { vendorsForKeyUse } from "../../shared/provider-catalog.ts";
 import { autoSpeechProviders, isCatalogVoiceProvider, providerOrder, type EffectiveVoiceChoice, type VoiceProviderId } from "../../shared/voice-providers.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
-import { carryKey, type MediaProviderSource } from "../media/provider-sources.ts";
+import { carryKey, issuedKey, type MediaProviderSource } from "../media/provider-sources.ts";
 import { createOpenAiStt } from "../tts/openai-stt.ts";
 import { createOpenAiVoice } from "../tts/openai-voice.ts";
-import { candidateProvider, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
-import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode.ts";
+import { candidateProvider, voiceKeyAuth, type VoiceKeyAuth, type VoiceKeyCandidate, type VoiceKeys } from "./voice-keys.ts";
+import type { VoiceModeDeps, VoiceProviderAdapter, VoiceSpeaker } from "./voice-mode-types.ts";
 
 export interface VoiceCandidate extends VoiceKeyCandidate {
   adapter?: VoiceProviderAdapter;
@@ -46,7 +46,7 @@ export async function voiceProviderRoutes(
   speaker: VoiceSpeaker,
   choice: Pick<EffectiveVoiceChoice, "tts" | "stt">,
   resolved: VoiceKeys,
-  options: { list?: boolean; device?: DeviceAskContext },
+  options: { list?: boolean; device?: DeviceAskContext; signal?: AbortSignal },
 ) {
   const byProvider = new Map<VoiceProviderId, VoiceCandidate[]>();
   if (resolved.ok) byProvider.set("xai", resolved.keys);
@@ -73,7 +73,7 @@ export async function voiceProviderRoutes(
     if (enabled && deps.mediaSourcesFor && (options.list || isCatalogVoiceProvider(picked))) {
       // A status read lists the catalog: no computer grant is issued until a voice is used.
       const list = options.list === true;
-      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}) }).catch(() => []);
+      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}), ...(options.signal ? { signal: options.signal } : {}) }).catch(() => []);
       for (const source of sources) {
         const candidate = catalogVoiceCandidate(source, use, speaker);
         if (!candidate) continue;
@@ -108,6 +108,54 @@ export function callSpeechKeys(
   if (!keys.length || picked === "auto" || isCatalogVoiceProvider(picked)) return [...keys];
   const own = serving.get(picked);
   return own?.length ? [...own, ...keys.filter((candidate) => candidateProvider(candidate) !== picked)] : [...keys];
+}
+
+/** One provider's credentials on a phone line. `key` is left out for a
+ * computer and for a declared server: the server that holds their address
+ * is the one that reaches them, so their key has no use anywhere else. */
+export interface PhoneVoiceCredential {
+  source: string;
+  auth: VoiceKeyAuth;
+  key?: string;
+}
+
+/** One provider's chain for a phone line, in the voice route's order.
+ * The xAI chain is not here: the phone answer already lists it, and this
+ * list must not rebuild it. */
+export interface PhoneVoiceChain {
+  provider: string;
+  voice_keys: PhoneVoiceCredential[];
+}
+
+/** How long a phone answer waits on a declared speech server before it
+ * names the other providers without it. */
+export const PHONE_SOURCE_WAIT_MS = 1_500;
+
+/** The speech chains of every provider except xAI, from the same route the
+ * app uses (`voiceProviderRoutes` with `list`, so a computer grant is not
+ * issued). Who is served is that route's own rule and nothing more: a
+ * person who is turned off gets nothing, and a person the organization gave
+ * no xAI voice keeps their computer and their own keys, as in the app. A
+ * declared server that does not answer in time is left out alone. */
+export async function phoneVoiceChains(
+  deps: VoiceModeDeps,
+  speaker: VoiceSpeaker,
+  resolved: VoiceKeys,
+  waitMs = PHONE_SOURCE_WAIT_MS,
+): Promise<PhoneVoiceChain[]> {
+  const routes = await voiceProviderRoutes(deps, speaker, { tts: "auto", stt: "auto" }, resolved, { list: true, signal: AbortSignal.timeout(waitMs) });
+  const chains: PhoneVoiceChain[] = [];
+  for (const [provider, candidates] of routes.speech.serving) {
+    if (provider === "xai" || !candidates.length) continue;
+    chains.push({
+      provider,
+      voice_keys: candidates.map((candidate) => {
+        const key = isCatalogVoiceProvider(provider) ? "" : issuedKey(candidate);
+        return { source: candidate.source, auth: voiceKeyAuth(candidate), ...(key ? { key } : {}) };
+      }),
+    });
+  }
+  return chains;
 }
 
 /** At the spending cap, voice from a local source keeps working through the

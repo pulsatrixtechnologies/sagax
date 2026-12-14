@@ -4,7 +4,8 @@
 // propose) or in the new-bot draft editor (the bot does not exist yet).
 import { Lock } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { useBotEditor } from "./BotEditorContext";
 
 const sectionKey = (section?: string | null) => (section ?? "").trim();
@@ -24,7 +25,7 @@ function chiefCovers(bot: Bot, bots: ReadonlyArray<Bot>): boolean {
 
 export function ProposalStatus({ bot }: { bot: Bot }) {
   const { draft } = useBotEditor();
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   if (draft || !chiefCovers(bot, state.bots)) return null;
   // A small lock after the section title; the sentence is its tooltip.
   return (

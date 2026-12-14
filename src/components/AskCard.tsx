@@ -6,6 +6,7 @@
 // for things that are already done.
 import type { KeyboardEvent, ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { floatingAnswerSurfaceOpen } from "@/lib/composer-focus";
 import { Check, X } from "lucide-react";
 
 export function AskCard({
@@ -190,7 +191,20 @@ export const ASK_FIELD =
  * the conversation continues. */
 export function returnFocusToComposer(): void {
   if (typeof requestAnimationFrame !== "function") return;
+  // answered in the Inbox tray: the keyboard stays there, for the next request
+  if (floatingAnswerSurfaceOpen()) return;
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
+}
+
+/** A key pressed outside the card's own box: in a window a control of the
+ * card opened (a record reference's window is a React child of the card,
+ * drawn elsewhere), where the card's keys (a letter that picks, Enter that
+ * sends, Escape that folds, an arrow that walks) mean nothing
+ * (M-20261210-001). */
+export function keyFromElsewhere(event: KeyboardEvent<HTMLElement>): boolean {
+  const target = event.target as Node | null | undefined;
+  const box = event.currentTarget as Partial<HTMLElement> | null | undefined;
+  return Boolean(target) && typeof box?.contains === "function" && !box.contains(target!);
 }
 
 /** Arrow keys walk a row of choices the way they walk a radio group. Left
@@ -198,7 +212,7 @@ export function returnFocusToComposer(): void {
  * arrow pointing forward still moves forward. */
 export function moveChoiceFocus(event: KeyboardEvent<HTMLElement>): void {
   const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
-  if (!keys.includes(event.key)) return;
+  if (!keys.includes(event.key) || keyFromElsewhere(event)) return;
   // a field hung under a row (#4910) keeps its own arrows and Home / End
   if ((event.target as HTMLElement | undefined)?.closest?.("input, textarea, select")) return;
   const group = event.currentTarget;

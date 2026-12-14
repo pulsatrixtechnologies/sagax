@@ -4,7 +4,7 @@
 import { viewerActorId } from "@/lib/viewer";
 import { useEffect, useRef, useState } from "react";
 import { Plus } from "lucide-react";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { EMPTY_PERSONAL_SECTIONS, personalSectionNames, usePersonalSections, withPersonalSections } from "@/lib/personal-sections";
 import { ancestorsOf, parentOf, useSectionParents } from "@/lib/section-tree";
@@ -25,7 +25,8 @@ export function TeamDialog({ section, rename = false, onClose, onRenamed }: {
   onRenamed?: (oldName: string, newName: string) => void;
   onClose: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "groups", "sections", "botCreationPending");
+  const dispatch = useStoreDispatch();
   // #2045: on an organization server a team is one of the person's own
   // sidebar sections, filled with their own bots.
   const orgMode = usePerspicaxOrg() !== null;

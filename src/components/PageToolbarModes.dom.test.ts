@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// An open page: one expanding action button, and every mode shows how to
-// leave it (D-20261210-029).
+// An open page: one Options menu, and every mode shows how to
+// leave it (D-20261210-029). The mode's side panel has no close of its own
+// (M-20261212-007): Done in the bar and Escape end the mode.
 import { createElement } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -25,7 +26,7 @@ vi.mock("@/state/store", () => ({
     }
     return { page: summary };
   }),
-  useStore: () => ({ state: {}, dispatch: vi.fn() }),
+  useStore: () => ({ state: { bots: [] }, dispatch: vi.fn() }),
   ApiError: class ApiError extends Error {},
 }));
 
@@ -64,7 +65,7 @@ afterEach(() => {
 const flush = async () => { for (let i = 0; i < 8; i += 1) await act(async () => { await Promise.resolve(); }); };
 
 function render(props: Record<string, unknown> = {}) {
-  act(() => root!.render(createElement(PageSurface, { pageId: "abcdefgh12345678", onClose: () => {}, commentButton: true, ...props } as never)));
+  act(() => root!.render(createElement(PageSurface, { pageId: "abcdefgh12345678", onClose: () => {}, ...props } as never)));
 }
 
 const frameSrc = () => host.querySelector("iframe[data-page-viewer-frame]")?.getAttribute("src") ?? "";
@@ -81,20 +82,14 @@ function installInner(frame: HTMLIFrameElement) {
 
 const anchor = { kind: "text" as const, quote: "Harbor", prefix: "", suffix: "", path: "p", tag: "p" };
 const selectionPosts = (posted: unknown[]) => posted.filter((message) => (message as { type?: string }).type === PAGE_SELECTION_MESSAGE);
-const cluster = () => host.querySelector<HTMLElement>("[data-page-action-cluster]")!;
-const trayButtons = () => [...cluster().querySelector("[data-page-actions-tray]")!.querySelectorAll<HTMLButtonElement>("button")];
-
-function actionName(node: HTMLElement): string | null {
-  if (node.hasAttribute("data-page-chat-toggle")) return "chat";
-  if (node.hasAttribute("data-page-comments")) return "comments";
-  if (node.hasAttribute("data-page-pin-bar")) return "pin";
-  if (node.hasAttribute("data-page-more")) return "more";
-  if (node.hasAttribute("data-page-fullscreen")) return "fullscreen";
-  return null;
+const options = () => host.querySelector<HTMLButtonElement>("[data-page-more]")!;
+function openMenu() {
+  act(() => options().click());
+  return document.querySelector<HTMLElement>('[role="menu"]')!;
 }
 
 async function choose(selector: string) {
-  act(() => host.querySelector<HTMLButtonElement>("[data-page-more]")!.click());
+  openMenu();
   await flush();
   const item = document.querySelector<HTMLButtonElement>(selector);
   expect(item).not.toBeNull();
@@ -106,49 +101,100 @@ function expectMode(mode: string, label: string) {
   const status = host.querySelector("[data-page-mode]");
   expect(status?.getAttribute("data-page-mode")).toBe(mode);
   expect(host.querySelectorAll("[data-page-mode]")).toHaveLength(1);
-  expect(host.querySelector("[data-page-mode-name]")?.textContent).toBe(label);
+  // M-20261212-003 replaces both text pills with named icon buttons.
+  const active = host.querySelector("button[data-page-mode-name]");
+  expect(active?.getAttribute("aria-label")).toBe(label);
+  expect(active?.getAttribute("title")).toBe(label);
+  expect(active?.getAttribute("aria-pressed")).toBe("true");
+  expect(active?.querySelector("svg")).toBeTruthy();
+  // Announce the change outside the buttons so the bar stays icon-only.
+  expect(host.querySelector('[data-page-surface] > [role="status"]')?.textContent).toBe(label);
+  expect(status?.textContent).toBe("");
   const done = host.querySelector("[data-page-mode-done]");
-  expect(done?.textContent).toBe(t("pages.mode.done"));
+  expect(done?.querySelector("svg")).toBeTruthy();
+  expect(done?.getAttribute("title")).toBe(t("pages.mode.done"));
   expect(done?.getAttribute("aria-label")).toBe(t("pages.mode.leave", { name: label }));
 }
 
-describe("the open page's actions fold into one button", () => {
-  it("reveals every action in order, from a click or the keyboard, then folds after one", async () => {
-    render();
-    await flush();
-    expect(cluster().getAttribute("data-open")).toBe("false");
-    expect(trayButtons().map(actionName)).toEqual(["comments", "pin", "more", "fullscreen"]);
-    const share = host.querySelector("[data-page-share]");
-    expect(cluster().contains(share)).toBe(false);
-    expect(cluster().nextElementSibling).toBe(share);
-
-    const toggle = host.querySelector<HTMLButtonElement>("[data-page-actions]")!;
-    toggle.focus();
-    act(() => toggle.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    expect(cluster().getAttribute("data-open")).toBe("true");
-    expect(trayButtons().map(actionName)).toEqual(["comments", "pin", "more", "fullscreen"]);
-
-    const pin = host.querySelector<HTMLButtonElement>("[data-page-pin-bar]")!;
-    act(() => pin.click());
-    expect(cluster().getAttribute("data-open")).toBe("false");
-    expect(pin.getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("puts the chat toggle first when the conversation can sit beside the page", async () => {
+// D-20261211-020 replaces the expanding row of #7332. Share now belongs to the same menu as the other actions.
+describe("one Options menu and Close", () => {
+  it("offers every design page action once with an icon and a name", async () => {
     render({ chat: { open: false, onToggle: vi.fn() } });
     await flush();
-    expect(trayButtons().map(actionName)).toEqual(["chat", "comments", "pin", "more", "fullscreen"]);
+    expect([...host.querySelectorAll("[data-page-header] button")]).toEqual([host.querySelector("button[data-page-title]"), options(), host.querySelector("[data-page-close]")]);
+    expect(options().getAttribute("aria-label")).toBe(t("pages.actions"));
+    const menu = openMenu();
+    const actions = ["chat-toggle", "comments", "pin-bar", "fullscreen", "versions", "annotate", "present", "edit", "design-system", "share", "download-item", "decline", "customize"];
+    expect(menu.querySelectorAll("button")).toHaveLength(actions.length);
+    for (const action of actions) {
+      const row = menu.querySelector<HTMLButtonElement>(`[data-page-${action}]`)!;
+      expect(row.querySelector("svg"), action).not.toBeNull();
+      expect(row.textContent?.trim(), action).toBeTruthy();
+      expect(row.disabled).toBe(false);
+    }
+  });
+
+  it("hides unavailable actions for a conversation-only page with a single HTML version", async () => {
+    summary = { ...summary, conversationOnly: true, currentVersion: 1, versions: [version(1, "html")] };
+    render({ chat: { open: false, disabled: true, onToggle: vi.fn() } });
+    await flush();
+    const menu = openMenu();
+    expect(menu.querySelector("[data-page-chat-toggle], [data-page-versions], [data-page-design-system], [data-page-share], [data-page-decline], [data-page-source-refresh], [data-page-always-on-top], :disabled")).toBeNull();
+    expect(menu.querySelector("[data-page-download-item]")).not.toBeNull();
+  });
+
+  it("opens the existing Share dialog and closes the menu", async () => {
+    render();
+    await flush();
+    await choose("[data-page-share]");
+    expect(document.querySelector("[role=menu]")).toBeNull();
+    expect(host.querySelector("[data-page-share-popover]")).not.toBeNull();
+  });
+
+  it("remeasures Options on an ancestor scroll but keeps the menu height capped during its own scroll", async () => {
+    render();
+    await flush();
+    const menu = openMenu();
+    const measure = vi.spyOn(options(), "getBoundingClientRect");
+    menu.dispatchEvent(new Event("scroll"));
+    expect(measure).not.toHaveBeenCalled();
+    host.dispatchEvent(new Event("scroll"));
+    expect(measure).toHaveBeenCalled();
+    measure.mockRestore();
+  });
+
+  it("navigates the menu and returns focus without leaving Comments", async () => {
+    const onClose = vi.fn();
+    render({ onClose });
+    await flush();
+    await choose("[data-page-comments]");
+    expectMode("comments", t("pages.comments.title"));
+    const menu = openMenu();
+    const rows = menu.querySelectorAll("button");
+    expect(rows[0].getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(rows[0]);
+    const key = (key: string) => act(() => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+    key("ArrowDown");
+    expect(document.activeElement).toBe(rows[1]);
+    key("ArrowUp");
+    expect(document.activeElement).toBe(rows[0]);
+    key("Escape");
+    expect(document.activeElement).toBe(options());
+    expect(options().getAttribute("aria-expanded")).toBe("false");
+    expectMode("comments", t("pages.comments.title"));
+    act(() => host.querySelector<HTMLButtonElement>("[data-page-mode-done]")!.click());
+    expect(host.querySelector("[data-page-mode]")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
 
 describe("every mode shows its name and how to leave", () => {
-  it("shows a pill and Done for each mode, and only one mode at a time", async () => {
+  it("shows a mode icon and Done for each mode, and only one mode at a time", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();
 
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-comments]")!.click());
-    await flush();
+    await choose("[data-page-comments]");
     expectMode("comments", t("pages.comments.title"));
     expect(host.querySelector("[data-page-side]")?.getAttribute("data-page-side")).toBe("comments");
 
@@ -174,23 +220,39 @@ describe("every mode shows its name and how to leave", () => {
     expect(host.querySelector("[data-page-side]")).toBeNull();
     expect(t("pages.present")).not.toBe(t("pages.fullscreen"));
 
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.click());
-    await flush();
+    await choose("[data-page-fullscreen]");
     expect(host.querySelector("[data-page-mode]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.click());
-    await flush();
+    await choose("[data-page-fullscreen]");
     expectMode("fullscreen", t("pages.fullscreen"));
     expect(host.querySelector("[data-page-side]")).toBeNull();
+  });
+
+  // M-20261212-007: two X one under the other read as two ways to close. The
+  // page's bar ends the mode (Done, Escape); the panel's header keeps only
+  // the mode's icon, its name and its count.
+  it("holds no close of its own where the bar has Done; Escape still leaves the mode and the focus goes back to Options", async () => {
+    render();
+    await flush();
+    await choose("[data-page-comments]");
+    expectMode("comments", t("pages.comments.title"));
+    expect(host.querySelector("[data-page-mode-done]")).not.toBeNull();
+    const panel = host.querySelector<HTMLElement>("[data-page-side]")!;
+    expect(panel.querySelector("[data-page-side-close]")).toBeNull();
+    expect(panel.querySelector("[data-page-side-header] button")).toBeNull();
+    expect(document.activeElement).toBe(panel);
+    act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(host.querySelector("[data-page-side]")).toBeNull();
+    expect(host.querySelector("[data-page-mode-done]")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector("[data-page-more]"));
   });
 
   it("Escape leaves a mode field first, then Done and Escape leave the mode", async () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-comments]")!.click());
-    await flush();
+    await choose("[data-page-comments]");
     const field = host.querySelector<HTMLTextAreaElement>("[data-page-side] textarea")!;
     expect(field).not.toBeNull();
     field.focus();
@@ -204,8 +266,7 @@ describe("every mode shows its name and how to leave", () => {
     expect(host.querySelector("[data-page-side]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-comments]")!.click());
-    await flush();
+    await choose("[data-page-comments]");
     act(() => host.querySelector<HTMLButtonElement>("[data-page-mode-done]")!.click());
     expect(host.querySelector("[data-page-mode]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
@@ -223,8 +284,7 @@ describe("every mode shows its name and how to leave", () => {
     expect(host.querySelector("[data-page-mode]")).toBeNull();
     expect(onClose).not.toHaveBeenCalled();
 
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-fullscreen]")!.click());
-    await flush();
+    await choose("[data-page-fullscreen]");
     expectMode("fullscreen", t("pages.fullscreen"));
     act(() => host.querySelector<HTMLButtonElement>("[data-page-mode-done]")!.click());
     expect(host.querySelector("[data-page-mode]")).toBeNull();
@@ -253,8 +313,7 @@ describe("every mode shows its name and how to leave", () => {
     const onClose = vi.fn();
     render({ onClose });
     await flush();
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-comments]")!.click());
-    await flush();
+    await choose("[data-page-comments]");
     const frame = shownFrame();
     const { inner, wrapper } = installInner(frame);
     frame.focus();
@@ -284,8 +343,7 @@ describe("every mode shows its name and how to leave", () => {
         source: inner as never,
       }));
     });
-    act(() => host.querySelector<HTMLButtonElement>("[data-page-comments]")!.click());
-    await flush();
+    await choose("[data-page-comments]");
     act(() => host.querySelector<HTMLButtonElement>("[data-page-mode-done]")!.click());
     await flush();
     expect(shownFrame()).toBe(frame);

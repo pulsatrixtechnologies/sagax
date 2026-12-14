@@ -92,7 +92,9 @@ describe("lazyScreen", () => {
 
   // What Chromium does: the first import() fails, and every later one rejects
   // straight away from the module map without fetching again.
+  // The manual fallback is still required once the automatic retry was used.
   it("a chunk that keeps failing shows a reload notice for that screen only, and logs it", async () => {
+    sessionStorage.setItem("sagax.screenReloadAt", String(Date.now()));
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const warnings = vi.spyOn(console, "warn").mockImplementation(() => {});
     const reload = vi.spyOn(window.location, "reload").mockImplementation(() => {});
@@ -111,6 +113,7 @@ describe("lazyScreen", () => {
     expect(reload).not.toHaveBeenCalled();
     notice!.querySelector("button")!.click();
     expect(reload).toHaveBeenCalledTimes(1);
+    sessionStorage.removeItem("sagax.screenReloadAt");
   });
 
   it("logs a failed prefetch rather than dropping it silently", async () => {
@@ -176,7 +179,8 @@ describe("preloadScreens", () => {
     // PersonPanel, CommandPalette, OrgImport, StagedOrgImport, ArtifactsHost, ScreenPanel.
     // 2026-11-27: ArtifactSidePanel (#5448). 2026-12-02: MyProfileHost (#6130).
     // 2026-12-11: ArtifactSidePanel left, the page reader opens every page (D-20261211-001).
-    expect(preloads.length).toBe(31);
+    // 2026-12-13: MemoryRecordPanel joins the deferred screens, so the idle preload count is 32.
+    expect(preloads.length).toBe(32);
     const stop = preloadScreens();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     idle!();
@@ -260,10 +264,19 @@ describe("launch bundle", () => {
       "RemoteAgentSettingsPanel", "remote-desktop-panel", "RoutineCalendarPage",
       "RoutinesPage", "SettingsModal", "TeamMapPage", "TriggersPanel", "WorkspaceBackupSettings",
       "achievements/AchievementsScreen", "bot-catalog/BotCatalogModal", "code/CodePage", "code/RunView", "code/DiffView",
-      "approvals/ApprovalsPage", "approvals/ApprovalDetail", "approvals/ApprovalsHistory",
+      "approvals/InboxTray", "approvals/InboxTrayCard", "approvals/InboxTrayWaiting", "approvals/ApprovalsHistory",
       "settings/AppearanceSettings", "settings/CredentialsSettings", "settings/ProvidersSettings",
       "EnginesSettings",
     ].map((name) => `components/${name}.tsx`);
     expect(deferred.filter((file) => reached.has(file))).toEqual([]);
   });
+});
+
+// Speculative downloads compete with the first conversation on constrained connections.
+it.each([{ saveData: true }, { effectiveType: "2g" }, { effectiveType: "slow-2g" }])("skips idle downloads for %o", (connection) => {
+  vi.stubGlobal("navigator", { connection });
+  const idle = vi.fn();
+  vi.stubGlobal("requestIdleCallback", idle);
+  preloadScreens();
+  expect(idle).not.toHaveBeenCalled();
 });

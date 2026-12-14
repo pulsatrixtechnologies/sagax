@@ -57,13 +57,24 @@ describe("QuestionCard keys", () => {
     expect(host.textContent).toContain("2 of 2 answered");
   });
 
+  // D-20261206-088: D is Something else. It focuses the composer instead of
+  // opening a field, and a letter typed there does not pick a row.
   it("leaves letters alone while typing, or with a modifier held", () => {
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-tour", "composer");
+    const composer = document.createElement("textarea");
+    wrap.append(composer);
+    document.body.append(wrap);
     mount([plan, { ...plan, question: "Which region?" }]);
-    press(radios()[3]!, "d"); // D is "Other": it opens the field
-    const field = host.querySelector("textarea")!;
-    press(field, "a");
+    // #7297: only the fixture with a composer can promise a message box.
+    expect(host.querySelector('[data-ask-choice][aria-keyshortcuts="D"]')?.getAttribute("aria-label")).toContain("message box");
+    press(radios()[3]!, "d");
+    expect(host.querySelector("textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    press(composer, "a");
     press(radios()[0]!, "a", { metaKey: true });
     expect(checked()).toEqual(["false", "false", "false", "true"]);
+    wrap.remove();
   });
 
   it("toggles checkmarks on a multi-select", () => {
@@ -83,12 +94,12 @@ describe("QuestionCard keys", () => {
     expect(host.textContent).toContain("0 of 2 answered");
   });
 
-  // #3471: the one quiet X is a skip (the server closes it as skipped), the
-  // only labelled button on a waiting question
+  // #3471: the one quiet X is a skip (the server closes it as skipped).
   it("offers one X on a waiting question, and it skips", () => {
     mount([plan]);
-    const labelled = host.querySelectorAll('button[aria-label]');
-    expect(labelled).toHaveLength(1);
-    expect(labelled[0]!.hasAttribute("data-card-skip")).toBe(true);
+    const skips = host.querySelectorAll("button[data-card-skip]");
+    expect(skips).toHaveLength(1);
+    expect(skips[0]!.hasAttribute("aria-label")).toBe(true);
+    expect(radios()[3]!.getAttribute("aria-label")).toBe("Something else");
   });
 });

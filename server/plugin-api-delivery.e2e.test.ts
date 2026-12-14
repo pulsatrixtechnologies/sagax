@@ -25,7 +25,9 @@ function delivered(request: ChatRequest) {
 }
 
 function toolName(tools: ChatRequest["tools"], match: RegExp): string | undefined {
-  return tools?.find((tool) => match.test(tool.function.name) || match.test(tool.function.description ?? ""))?.function.name;
+  // D-20261212-088: workspace_read now points to skills_list in its
+  // description. Select the advertised function by name, never by prose.
+  return tools?.find((tool) => match.test(tool.function.name))?.function.name;
 }
 
 it("delivers plugin skills on an API turn with tools, preserves bytes across switch, and revokes on disable", async () => {
@@ -61,13 +63,13 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
       return;
     }
     if (scenario === "list") {
-      const name = toolName(request.tools, /skills_list/) ?? "agents_skills_list";
+      const name = toolName(request.tools, /skills_list$/)!;
       const call = { index: 0, id: "plugin-list", type: "function", function: { name, arguments: "{}" } };
       res.end(frame({ tool_calls: [call] }, "tool_calls") + "data: [DONE]\n\n");
       return;
     }
     if (scenario === "read") {
-      const name = toolName(request.tools, /workspace_read/) ?? "agents_workspace_read";
+      const name = toolName(request.tools, /workspace_read$/)!;
       const call = {
         index: 0,
         id: "plugin-read",
@@ -279,10 +281,11 @@ it("delivers plugin skills on an API turn with tools, preserves bytes across swi
       { driverKind: "grok", capabilities: { agentsMcp: true, customMcp: true } as any },
       { driverKind: "openai-compat", capabilities: { agentsMcp: true, customMcp: true } as any },
     )).toBeUndefined();
+    // Changed with #7604: the refusal now says "project folder" where it said "workspace".
     expect(recoveryCapabilityError(
       { driverKind: "grok", capabilities: { agentsMcp: true } as any },
       { driverKind: "claudeAgent", capabilities: { agentsMcp: true } as any },
-    )).toMatch(/workspace/i);
+    )).toMatch(/project folder/i);
 
     // Disable and integrity-style revoke: alias disappears.
     expect((await api("PATCH", "/api/me/plugins/packing@fixture", { enabled: false })).plugin?.enabled ?? false).toBe(false);

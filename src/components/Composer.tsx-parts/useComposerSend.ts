@@ -2,8 +2,10 @@ import { accountHoldGate, accountHoldKey } from "@/lib/account-hold-ui";
 import { sendBlockStops } from "@/lib/send-state";
 import { useCallback, useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { track } from "@/lib/analytics";
+import { clearChosenBrowserPage, questionKeepsItsWords, readChosenBrowserPage } from "@/lib/open-browser-page";
 import { currentOpenPage } from "@/lib/open-page";
 import { takePageCiteDraft } from "@/lib/page-cite-draft";
+import { takeQuestionOtherText } from "@/lib/question-other-take";
 import { type Action, type AppState, type Bot, type Group, type Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { consumeRetroCommand, retroSignal } from "@/lib/retro98";
@@ -289,6 +291,12 @@ export function useComposerSend({
       refocusInput();
       return;
     }
+    // Explicit card drafts take precedence over the generic pinned answer.
+    if (attachments.length === 0 && takeQuestionOtherText(inputRef.current, threadId, pinned.current, text)) {
+      setText("");
+      refocusInput();
+      return;
+    }
     // #3214: a question pinned over the box takes what the person types as
     // its answer, the same way as the card's own "other" row: the card
     // settles at once, and comes back unanswered with the words restored
@@ -362,6 +370,8 @@ export function useComposerSend({
       pageForContext,
       !group && bot ? { botId: bot.id } : undefined,
     );
+    // The open browser page rides beside the words. A goal is not a written question, so it leaves the page off.
+    const kept = questionKeepsItsWords(body, !group && effectiveChannelMode !== "goal" ? readChosenBrowserPage() : null);
     const sentDraft: ComposerDraftSnapshot = {
       draftId,
       revision: draftRevision(draftId),
@@ -374,7 +384,10 @@ export function useComposerSend({
       threadId,
       channelMode: group ? effectiveChannelMode : undefined,
     };
-    const onSent = () => forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
+    const onSent = () => {
+      forgetAttachmentUploads(sentDraft.attachments.map((attachment) => attachment.id));
+      if (kept.browserPage) clearChosenBrowserPage();
+    };
     // A refused send puts the words back and says why, in the box they came
     // back to (#5954: the only trace was a line at the top of the transcript,
     // gone in six seconds, while the person was looking at the composer).
@@ -405,13 +418,15 @@ export function useComposerSend({
       dispatch({
         type: "send",
         botId: bot.id,
-        text: body,
+        text: kept.text,
         sendId: sentDraft.sendId,
         replyToId: replyTo?.id,
         threadId,
         ...(effectiveChannelMode === "goal" ? { mode: "goal" as const } : {}),
         ...(busyMode ? { busyMode } : {}),
         dataContext,
+        ...(kept.browserPage ? { browserPage: kept.browserPage } : {}),
+        fromMessageBox: true,
         onSent,
         onError,
       });

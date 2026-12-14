@@ -61,7 +61,10 @@ async function start() {
   });
   child.stdout!.on("data", (c) => (log += c));
   child.stderr!.on("data", (c) => (log += c));
-  const deadline = Date.now() + 20_000;
+  // 35s, inside the 40s hook. A 20s wait expired while this server was still
+  // running its startup probes beside the rest of the pre-push gate. The
+  // health check itself is unchanged.
+  const deadline = Date.now() + 35_000;
   for (;;) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;

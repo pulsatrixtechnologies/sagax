@@ -15,6 +15,9 @@ import {
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
+export { unshadowedNativeSkills } from "./skill-visibility.ts";
+
+import { recordUses } from "./skill-usage.ts";
 import { parseSkillCommand } from "../../shared/skill-command.ts";
 import {
   DESCRIPTION_MAX,
@@ -178,11 +181,12 @@ export function readNativeSkillFile(skill: NativeSkill): string | null {
 }
 
 /** `/name` for a skill the engine loads by itself. */
-export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[]): string {
+export function expandNativeSkillCommand(text: string, skills: readonly NativeSkill[], botId?: string): string {
   if (!text.trimStart().startsWith("/")) return text;
   const command = parseSkillCommand(text, skills.map((skill) => skill.name));
   const skill = command && skills.find((candidate) => candidate.name === command.name);
-  if (!command || !skill) return text;
+  if (!command || !skill?.file.trim()) return text;
+  if (botId) recordUses(botId, [command.name], () => "native");
   const lead = `The user ran your ${command.name} skill with /${command.name}. Read ${JSON.stringify(skill.file)} with your file tools and follow it for this turn.`;
   return command.request
     ? `${lead} Where the skill says {input}, use the request.\n\nRequest: ${command.request}`

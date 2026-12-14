@@ -165,7 +165,7 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   targets), routine, profile and model proposals, skills (exact content),
   terminal offers (destination). Always deny only on engine tool cards
   (`shared/approval-rule-card.ts`).
-- Bulk (Approvals screen): `rule: "allow"` keeps each card's own rule;
+- Bulk (the Inbox tray): `rule: "allow"` keeps each card's own rule;
   a card needing a key or with no rule is skipped.
 - Every automatic answer writes a decision row `source: owner-rule` (or
   `admin-rule`) with the rule id.
@@ -724,7 +724,20 @@ every card. Covered by `src/components/ChatView.pinned-once.dom.test.ts`
 
 ## Today inbox
 
+The Inbox tray and the pinned card group repeated questions. Expand a
+group to see the individual requests. A move and its reverse stay separate
+because they ask for different actions.
+
+| Surface | Light theme | Dark theme |
+| --- | --- | --- |
+| Inbox tray | [Collapsed](../screenshots/waiting-card-groups/fr-light-tray-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-light-tray-open.png) | [Collapsed](../screenshots/waiting-card-groups/fr-dark-tray-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-dark-tray-open.png) |
+| Pinned card | [Collapsed](../screenshots/waiting-card-groups/fr-light-pinned-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-light-pinned-open.png) | [Collapsed](../screenshots/waiting-card-groups/fr-dark-pinned-closed.png) / [Expanded](../screenshots/waiting-card-groups/fr-dark-pinned-open.png) |
+
 `GET /api/approvals` lists the open requests the signed-in person can answer.
+On the desktop and the web the Inbox is a tray at the sidebar's bell
+(`src/components/approvals/InboxTray.tsx`, state in `src/lib/inbox-tray.ts`,
+list in `useInboxTrayList.ts`, keys in `useInboxTrayKeys.ts`): a new surface
+over these same routes, with no screen and no view of its own.
 Organization and Team use the existing responder and conversation verdicts.
 `?count=1` reads the same active queue without the card payloads.
 `POST /api/approvals/ignored` records or clears a personal dismissal for an

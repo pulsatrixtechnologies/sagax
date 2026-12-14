@@ -201,10 +201,17 @@ export class OwnedFile {
   /** A deferred write failed and none succeeded since: the streak is logged once. */
   private failing = false;
 
-  constructor(path: string, options: AtomicWriteOptions = {}) {
+  private readonly storage?: { read(): string; write(text: string): void; close?(): void };
+
+  constructor(path: string, options: AtomicWriteOptions = {}, storage?: OwnedFile["storage"]) {
+    this.storage = storage;
     this.path = path;
     this.options = options;
     this.own();
+  }
+
+  read(): string {
+    return this.storage ? this.storage.read() : readFileSync(this.path, "utf8");
   }
 
   loaded(text: string): void {
@@ -219,8 +226,11 @@ export class OwnedFile {
     this.writing = undefined;
     if (text === this.last) return false;
     try {
-      writeFileAtomic(this.path, text, this.options);
+      if (this.storage) this.storage.write(text);
+      else writeFileAtomic(this.path, text, this.options);
     } catch (error) {
+      // The rename may already have succeeded. Even a rollback to the last text must reach disk.
+      this.last = undefined;
       // The interrupted bookkeeping is no longer on its way to disk: the next deferred write carries it.
       if (interrupted && this.producer) {
         this.produce ??= this.producer;
@@ -277,6 +287,11 @@ export class OwnedFile {
     }
   }
 
+  close(): void {
+    this.flushSync();
+    this.storage?.close?.();
+  }
+
   private schedule(): void {
     if (this.timer || this.inFlight || !this.produce) return;
     this.timer = setTimeout(() => {
@@ -324,6 +339,11 @@ export class OwnedFile {
   }
 
   private async persist(text: string, generation: number): Promise<void> {
+    if (this.storage) {
+      this.storage.write(text);
+      this.last = text;
+      return;
+    }
     const tmp = `${this.path}.${process.pid}.${randomUUID()}.tmp`;
     this.tmp = tmp;
     let handle: Awaited<ReturnType<typeof open>> | undefined;
@@ -338,6 +358,8 @@ export class OwnedFile {
         return;
       }
       // Synchronous on purpose: no write on the loop can run between the check above and the rename.
+      // Invalidate before the rename, while this generation still owns the write.
+      this.last = undefined;
       renameWithRetry(tmp, this.path);
       this.last = text;
     } catch (error) {
@@ -362,6 +384,7 @@ export class OwnedFile {
     const previous = owners.get(this.path);
     if (previous === this) return;
     previous?.handOver();
+    previous?.storage?.close?.();
     owners.set(this.path, this);
   }
 
@@ -372,7 +395,7 @@ export class OwnedFile {
     if (!this.pending()) return;
     let disk: string | undefined;
     try {
-      disk = readFileSync(this.path, "utf8");
+      disk = this.read();
     } catch {
       disk = undefined;
     }
@@ -394,5 +417,5 @@ export async function flushOwnedFiles(): Promise<void> {
 
 /** Writes every owned file's waiting state now, on the loop: the last step before the process exits. */
 export function flushOwnedFilesSync(): void {
-  for (const file of owners.values()) file.flushSync();
+  for (const file of owners.values()) file.close();
 }

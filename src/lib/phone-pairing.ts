@@ -1,8 +1,7 @@
 // Phone pairing, as this window can do it, and the request that opens it.
-// The pairing lives on the Devices page (Settings > Computer > Devices,
+// The pairing lives on the Devices page (Settings > Permissions > Devices,
 // #6086): `phonePairingSettingsAction` opens that page with the phone flow
-// in view. The sidebar offers that flow in the desktop app on its own
-// computer (D-20261203-025). Pairing targets are:
+// in view. Pairing targets are:
 //
 // - this computer (the desktop app on its own computer): the phone flow of
 //   the Devices page, which pairs with this computer's companion;
@@ -25,23 +24,6 @@ export const phonePairingSettingsAction = (): Extract<Action, { type: "toggleApp
   section: "companion",
   phonePairing: true,
 });
-
-/** This window's target, from the bridges it has and the server it shows.
- * The desktop's phone bridge is only on the local app's own page, never a
- * remote server's (the preload withholds it there). */
-export function currentPhonePairingTarget(cloudHome: boolean): PhonePairingTarget {
-  // SAFETY: the preload's narrow bridge; `companion` is read for presence only.
-  const ogb = typeof window === "undefined" ? undefined : (window.ogb as { companion?: unknown; remoteClient?: { active?: boolean } } | undefined);
-  return phonePairingTarget({ companion: Boolean(ogb?.companion), remoteClient: ogb?.remoteClient?.active === true, cloudHome });
-}
-
-/** Where a phone pairs from this window. `companion`: this window has the
- * desktop's phone bridge (the local app, not a remote server's page);
- * `remoteClient`: this desktop is a client of another server, whose phones
- * pair there. `cloudHome` is ignored: Sagax has no personal Cloud home. */
-export function phonePairingTarget(input: { companion: boolean; remoteClient: boolean; cloudHome?: boolean }): PhonePairingTarget {
-  return input.companion && !input.remoteClient ? "computer" : "server";
-}
 
 /** What the Devices page's pairing would let this session do. */
 export interface PhonePairingAccess {

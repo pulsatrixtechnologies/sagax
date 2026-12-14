@@ -21,6 +21,7 @@ import * as ownWindows from "@/lib/record-own-windows";
 import { RECORD_WINDOW_CHANNEL, recordOwnWindowsKey, recordWindowId, recordWindowRequestKey, type OpenRecordOwnWindow, type RecordWindowOpenResult } from "@/lib/record-own-windows";
 import { BotEditorStore, initialState, type AppState, type useStore } from "@/state/store";
 import { ChatMarkdown } from "@/components/ChatMarkdown";
+import { REDUCED_FADE_MS } from "@/components/MenuMotion";
 import { RecordLink } from "@/components/RecordLink";
 import { loadMarkdownEditorCore } from "@/components/markdown/MarkdownEditor";
 import { markdownText, typeMarkdown } from "@/components/markdown/markdown-editor-test-utils";
@@ -153,8 +154,11 @@ describe("« Open in a window » in the record window's head", () => {
     expect(ownWindows.pendingRecordWindowRequest(PERSON)).toMatchObject({ record: TICKET_REF, label: "#481516", draftId: "bot:bot-1:t-1" });
     // until the new window shows the record, the one inside stays: never an empty screen
     expect(card()).not.toBeNull();
-    fromAnotherWindow({ type: "shown", windowId: WINDOW_ID });
-    await advance(200);
+    // Flush the async hand-off before advancing fake time. React starts the pinned
+    // window's reduced-motion fade only when it commits the close (D-20261206-089).
+    await act(async () => { fromAnotherWindow({ type: "shown", windowId: WINDOW_ID }); });
+    expect(card()?.getAttribute("aria-hidden")).toBe("true");
+    await advance(REDUCED_FADE_MS);
     expect(card()).toBeNull();
   });
 
@@ -230,6 +234,27 @@ describe("the record's own window", () => {
     return { close };
   }
   afterEach(() => { delete (window as { artifactWindowSelf?: unknown }).artifactWindowSelf; });
+
+  it("fades the desktop record in its own document without starting a card transition", async () => {
+    keepEntry();
+    const original = HTMLElement.prototype.animate;
+    const calls: HTMLElement[] = [];
+    const transition = vi.fn();
+    const previous = document.startViewTransition;
+    document.startViewTransition = transition;
+    HTMLElement.prototype.animate = function (this: HTMLElement, _frames, options) {
+      if (typeof options === "object" && options.duration === REDUCED_FADE_MS) calls.push(this);
+      return { finished: Promise.resolve() } as unknown as Animation;
+    };
+    try {
+      await renderView();
+      expect(calls).toContain(host.querySelector("[data-record-own-window]"));
+      expect(transition).not.toHaveBeenCalled();
+    } finally {
+      HTMLElement.prototype.animate = original;
+      document.startViewTransition = previous;
+    }
+  });
 
   it("draws the same record window filling it, with « Put back in the app » and no handle", async () => {
     keepEntry();

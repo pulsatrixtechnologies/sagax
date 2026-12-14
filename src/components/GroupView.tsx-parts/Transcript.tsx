@@ -2,7 +2,8 @@ import { memo, useCallback, useEffect, useMemo } from "react";
 import { pinnedJumpTarget, usePinnedHeld } from "@/lib/pinned-waiting";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { openThread, useStore, type Bot, type Group, type Message } from "@/state/store";
+import { openThread, type Bot, type Group, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "../Avatar";
 import { PersonAvatar } from "../MessageAuthor";
 import { withoutDeadThreadChips } from "@/lib/dead-thread-chips";
@@ -24,6 +25,7 @@ import { repeatedFailureIds } from "../../../shared/failure-dedup";
 import { groupActivityRuns, isHiddenStatusActivity, type ActivityTranscriptItem } from "@/lib/activity-runs";
 import { collapseBotExchanges, startsNewStretch, visibleEdge, type ExchangeRun } from "@/lib/bot-exchange";
 import { foldCollapsedEntry, voiceCallPlan, voiceCallVisibleSpan } from "@/lib/voice-call-transcript";
+import { transcriptRowKeys } from "@/lib/transcript-row-keys";
 import { VoiceCallCard } from "../VoiceCallCard";
 import { BotExchangeChip, TranscriptDate } from "../BotExchangeChip";
 import { GotoGroupChip } from "../GotoGroupChip";
@@ -89,7 +91,8 @@ export const Transcript = memo(function Transcript({
   reader?: string | null;
 }) {
   "use memo";
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "bots", "groups", "focusMessage", "selectedId", "routines", "instances");
+  const dispatch = useStoreDispatch();
   const reactionSelfKey = reactionSelfIds(state.config, reader).join("\n");
   const reactionSelf = useMemo(() => reactionSelfKey.split("\n").filter(Boolean), [reactionSelfKey]);
   const showToolCalls = showToolCallRows(state.config);
@@ -271,8 +274,8 @@ export const Transcript = memo(function Transcript({
         const key = item.kind === "exchange" ? `exchange:${item.run.id}` : `voice:${item.callId}`;
         return { first: edge.first, last: edge.last, author: { kind: "none" as const, key } };
       }
-      const first = item.kind === "run" ? item.messages[0] : item.message;
-      const last = item.kind === "run" ? item.messages.at(-1)! : item.message;
+      const first = item.kind === "run" || item.kind === "files" ? item.messages[0] : item.message;
+      const last = item.kind === "run" || item.kind === "files" ? item.messages.at(-1)! : item.message;
       return { first, last, author: roomAuthor(first, state.config, directory) };
     });
     const joinsAbove = entries.map((entry, i) => {
@@ -284,6 +287,8 @@ export const Transcript = memo(function Transcript({
   // The divider sits above the first drawn row from its message on; hidden
   // tool lines are not items here.
   const unreadIds = useMemo(() => unreadMessageIds(messages, unreadDividerId), [messages, unreadDividerId]);
+  // A send keeps one row from its optimistic stand-in to the server's copy (lib/transcript-row-keys).
+  const rowKeys = useMemo(() => transcriptRowKeys(messages), [messages]);
   // The New divider goes above the first item holding an unread message.
   const dividerIndex = useMemo(() => unreadIds
     ? items.findIndex((item) => roomItemMessages(item).some((row) => unreadIds.has(row.id)))
@@ -391,12 +396,13 @@ export const Transcript = memo(function Transcript({
             </div>
           );
         }
+        const message = item.kind === "files" ? item.messages[0]! : item.message;
         return (
           <RoomMessageItem
-            key={item.message.id}
-            message={item.message}
+            key={rowKeys.get(message.id) ?? message.id}
+            message={message}
             askedBy={item.kind === "message" ? item.askedBy : undefined}
-            accessPlace={accessPlaces.get(item.message.id)}
+            accessPlace={accessPlaces.get(message.id)}
             run={runs[i]!}
             newDay={newDay}
             divider={divider}
@@ -415,7 +421,7 @@ export const Transcript = memo(function Transcript({
             roomBusy={roomBusy}
             liveTools={liveTools}
             retryRoom={retryRoom}
-            stopGoalRun={item.message.id === activeGoalRunMessageId ? stopGoalRun : undefined}
+            stopGoalRun={message.id === activeGoalRunMessageId ? stopGoalRun : undefined}
             latestGoalRunMessageId={latestGoalRunMessageId}
             runGoalAgain={runGoalAgain}
             showToolCalls={showToolCalls}

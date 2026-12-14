@@ -1,5 +1,36 @@
 export type PlanDriver = "claude" | "codex" | "grok";
 
+export interface PlanAccount {
+  directPlan?: boolean;
+  id: string;
+  name: string;
+  driver: PlanDriver;
+  environment: Record<string, string | undefined>;
+  configDir?: string;
+  /** The engine instance this row signs in through (Connect). */
+  instanceId?: string;
+  /** Instances folded into this row (same login), `instanceId` first. */
+  instanceIds?: string[];
+  /** api-key: a key row, nothing is read or fetched. Default subscription. */
+  access?: "subscription" | "api-key";
+  /** Organization server: the person has no sign-in marker for this
+   * engine, so nothing is read and the row is signed-out. */
+  signedOut?: boolean;
+  /** Organization server: read only this account's environment, never the
+   * server's own HOME or its default keychain entry. */
+  isolated?: boolean;
+}
+
+export interface PlanInstance {
+  id: string;
+  driver: PlanDriver;
+  displayName: string | null;
+  environment: Record<string, string | undefined>;
+  configDir?: string;
+  apiKey: boolean;
+  chatgptPlan: boolean;
+}
+
 export interface PlanWindow {
   available: boolean;
   remainingPercent: number | null;
@@ -39,6 +70,7 @@ export interface PlanWindows {
 export type PlanRowState = "windows" | "no-windows" | "signed-out" | "error";
 
 export interface PlanProviderRow {
+  directPlan?: boolean;
   id: string;
   name: string;
   driver: string;
@@ -53,7 +85,7 @@ export interface PlanProviderRow {
   instanceId: string | null;
   /** Every engine instance this row stands for: `instanceId` first, then the
    * instances folded into it because they read the same login (a second
-   * Claude without its own config dir, the ChatGPT plan on the Codex login).
+   * Claude without its own config dir).
    * A bot on any of them shows this row's limits. Always set by baseRow;
    * optional for rows built elsewhere (tests, older history). */
   instanceIds?: string[];

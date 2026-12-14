@@ -14,9 +14,9 @@ import {
   type TouchEvent,
   type WheelEvent,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, shouldResumeBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, shouldResumeBottomFollow, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
-import { scrollMotion } from "@/lib/motion";
+import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
   TRANSCRIPT_WINDOW_SIZE,
   expandWindowStart,
@@ -26,7 +26,8 @@ import {
   tailWindowStart,
 } from "@/lib/transcript-window";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { readPlaceKept } from "@/lib/kept-read-place";
+import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
 export const AUTO_EXPAND_TOP_THRESHOLD = 250;
 
@@ -50,7 +51,7 @@ function nestedCanScrollUp(target: EventTarget | null, root: HTMLElement | null)
   return false;
 }
 
-export function useTranscriptViewport<T extends { id: string; role?: string }>({
+export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
   ownerId,
   threadId,
   messages,
@@ -145,7 +146,11 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   // steps of 24 rows, each step a long frame: it is gone.)
   const windowedMessages = fullWindow;
 
+  const liveText = useStreamSelector((stream) => (threadId ? stream.streaming[threadId] ?? "" : ""));
+  const smoothFollowRef = useRef(false);
+  smoothFollowRef.current = smoothBottomFollow(liveText, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
+    if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
     followRef.current = next;
     setFollow(next);
   }, []);
@@ -156,7 +161,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     const el = scrollRef.current;
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
-  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null);
+  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -176,7 +181,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     setBottomFollow(false);
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
   }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
-  useFocusMessage(threadId, messages.length > 0);
+  // A waiting card can arrive after the first page. Start the DOM retry
+  // window when that row arrives, even on a slow connection.
+  useFocusMessage(threadId, !!focusMessage && (focusMessage.consumed || messages.some(message => message.id === focusMessage.messageId)));
 
   // Sending a message re-arms follow: the person wants the reply in view, even
   // if an earlier stray gesture switched follow off. Declared before the pin
@@ -189,7 +196,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
     seenUserRow.current = { key: transcriptKey, id: lastUserRowId };
   } else if (lastUserRowId !== null && lastUserRowId !== seenUserRow.current.id) {
     seenUserRow.current.id = lastUserRowId;
-    if (transcriptShown) {
+    // An ask about the passage on screen is a send that must not pull the
+    // reader to the bottom, nor open the live tail over the rows they are reading.
+    if (transcriptShown && !readPlaceKept(lastUserRowId, lastRow?.sendId)) {
       if (transcriptWindow.end !== null) setTranscriptWindow({ key: transcriptKey, start: tailStart, end: null });
       if (!followRef.current) setBottomFollow(true);
     }
@@ -205,6 +214,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string }>({
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !followRef.current) return;
+    haltBottomChase(el);
     el.scrollTo({ top: el.scrollHeight });
     previousScrollTop.current = el.scrollTop;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list

@@ -25,7 +25,8 @@
 // leaves with it.
 import type { InboxApproval } from "../../shared/approvals-inbox.ts";
 import { inboxKey } from "../../shared/approvals-inbox.ts";
-import { isRoutineStatementAttention, type PersonAttentionCard } from "../../shared/person-attention.ts";
+import { isRoutineStatementAttention, sameInputQuestion, type PersonAttentionCard } from "../../shared/person-attention.ts";
+import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 
 export const ATTENTION_PREFIX = "attention:";
@@ -38,6 +39,7 @@ export interface TodayMessage {
   id: string;
   at: number;
   role?: string;
+  sendId?: string;
   kind?: string;
   attention?: PersonAttentionCard;
   inputRequest?: WireMessage["inputRequest"];
@@ -90,6 +92,12 @@ export interface TodayReader {
   message(threadId: string, messageId: string): TodayMessage | undefined;
 }
 
+// Card replies settle through the addressed handled request. Only ordinary
+// conversation messages can settle by time (also in personWroteAfter).
+function ordinaryReply(row: TodayMessage, at: number): boolean {
+  return row.role === "user" && row.at > at && !row.sendId?.startsWith(CARD_REPLY_PREFIX);
+}
+
 /** The reads of TodayReader made over whole transcripts (`deps.messages`):
  * the same answers, at the cost of every row of every conversation. */
 export function transcriptReader(deps: Pick<TodayDeps, "bots" | "threads" | "messages">): TodayReader {
@@ -107,7 +115,7 @@ export function transcriptReader(deps: Pick<TodayDeps, "bots" | "threads" | "mes
       return out;
     },
     asks: (threadId, from, to) => deps.messages(threadId).filter((row) => row.at >= from && row.at <= to && Boolean(row.inputRequest || row.attention)),
-    wroteAfter: (threadId, at) => deps.messages(threadId).some((row) => row.role === "user" && row.at > at),
+    wroteAfter: (threadId, at) => deps.messages(threadId).some((row) => ordinaryReply(row, at)),
     message: (threadId, messageId) => deps.messages(threadId).find((row) => row.id === messageId),
   };
 }
@@ -121,17 +129,19 @@ function mayWait(message: TodayMessage): boolean {
 
 /** An attention card is settled once handled, or once the person wrote
  * after it, in that conversation or in the thread the bot asked in (the
- * card's reply goes there): their words are the answer. */
+ * card's reply goes there). Routine reports need an explicit card action. */
 export function attentionSettled(message: TodayMessage, rows: readonly TodayMessage[], sourceRows: readonly TodayMessage[] = []): boolean {
   if (!message.attention) return true;
   if (message.attention.handledAt) return true;
-  return rows.some((row) => row.role === "user" && row.at > message.at) || sourceRows.some((row) => row.role === "user" && row.at > message.at);
+  if (message.attention.routineRunId) return false;
+  return [...rows, ...sourceRows].some((row) => ordinaryReply(row, message.at));
 }
 
 /** The same check through the reader: one indexed row per thread at most.
  * #4098: also what settles a routine's open items for its outcome. */
 export function attentionSettledBy(read: Pick<TodayReader, "wroteAfter">, threadId: string, message: TodayMessage): boolean {
   if (!message.attention || message.attention.handledAt) return true;
+  if (message.attention.routineRunId) return false;
   if (read.wroteAfter(threadId, message.at)) return true;
   const source = message.attention.threadId;
   return Boolean(source && source !== threadId && read.wroteAfter(source, message.at));
@@ -168,10 +178,6 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
     else waiting.set(threadId, [message]);
   }
   for (const list of waiting.values()) list.sort((a, b) => a.at - b.at);
-  // M-20261211-008: one question is one row. The same ask shown in two of
-  // the viewer's conversations (a requester's and the one the work started
-  // in) is listed once: the same bot, work thread and words (askKey).
-  const asked = new Map<string, number>();
   for (const bot of deps.bots()) {
     if (bot.hidden) continue;
     for (const task of deps.threads(bot.id)) {
@@ -190,10 +196,6 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
       if (!cards.length || !deps.isViewers(bot, task.threadId)) continue;
       for (const message of cards) {
         const card = message.attention ?? inputRequestAttention(message)!;
-        const ask = askKey(card);
-        const kept = ask === undefined ? undefined : asked.get(ask);
-        if (kept !== undefined && !preferredCopy(bot.id, message.at, out[kept]!, card.botId)) continue;
-        if (ask !== undefined && kept === undefined) asked.set(ask, out.length);
         const projected = deps.project(task.threadId, message);
         const row: InboxApproval = {
           key: inboxKey(task.threadId, `${ATTENTION_PREFIX}${message.id}`),
@@ -212,8 +214,7 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
           // an input request row reads as the same "needs you" card
           message: message.attention ? projected : withAttention(projected, card),
         };
-        if (kept !== undefined) out[kept] = row;
-        else out.push(row);
+        out.push(row);
       }
     }
   }
@@ -277,20 +278,6 @@ export function todayRows(deps: TodayDeps): InboxApproval[] {
   return out;
 }
 
-/** M-20261211-008: one ask, however many conversations show it: a question
- * of one bot about one work thread, in the same words. */
-function askKey(card: PersonAttentionCard): string | undefined {
-  if (card.kind !== "question" || !card.threadId) return undefined;
-  return [card.botId, card.threadId, ...card.items.map((item) => item.text.replace(/\s+/g, " ").trim())].join("\n");
-}
-
-/** M-20261211-008: which copy of one ask Today keeps: the one in the asking
- * bot's own conversation (the bot that needs the answer), else the newest. */
-function preferredCopy(botId: string, at: number, kept: InboxApproval, askingBotId: string): boolean {
-  if (kept.botId === askingBotId) return false;
-  return botId === askingBotId || at > kept.at;
-}
-
 /** A hand-off's question card and the parked work's input request of the
  * same ask come seconds apart: a card pairs with the nearest input request
  * of its work thread within this span (src/lib/pending-question.ts). */
@@ -310,7 +297,7 @@ export function pairedAsks(rows: readonly TodayMessage[]): { rowOf: Map<string, 
   const pairs: Array<{ card: TodayMessage; row: TodayMessage; gap: number }> = [];
   for (const card of cards) {
     for (const row of requests) {
-      if (row.inputRequest!.threadId !== card.attention!.threadId) continue;
+      if (!sameInputQuestion(card.attention!, row.inputRequest!)) continue;
       const gap = Math.abs(row.at - card.at);
       if (gap <= SAME_ASK_MS) pairs.push({ card, row, gap });
     }

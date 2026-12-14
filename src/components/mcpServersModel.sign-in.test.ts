@@ -23,6 +23,16 @@ describe("reserveConnectionPage", () => {
     expect(page.location.replace).toHaveBeenCalledWith("https://example.com/oauth");
   });
 
+  it("never navigates the reserved page to an address that is not a web page, and closes it", async () => {
+    for (const refused of ["javascript:alert(1)", "data:text/html,<p>demo</p>", "demo-app://run", "//example.com/oauth", ""]) {
+      const page = { closed: false, opener: {} as Window | null, location: { replace: vi.fn() }, close: vi.fn() };
+      vi.stubGlobal("window", { open: () => page });
+      await expect(reserveConnectionPage().open(refused), refused).resolves.toBe(false);
+      expect(page.location.replace, refused).not.toHaveBeenCalled();
+      expect(page.close, refused).toHaveBeenCalledOnce();
+    }
+  });
+
   it("reports a blocked page instead of opening one after the click", async () => {
     vi.stubGlobal("window", { open: () => null });
     const reserved = reserveConnectionPage();

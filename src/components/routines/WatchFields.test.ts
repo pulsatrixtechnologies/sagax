@@ -32,3 +32,13 @@ describe("routine watch draft (2026-10-26)", () => {
     expect(watchFromDraft({ ...base, condition: "exit_code" })).toEqual({ watch: { kind: "watch", source: { type: "tool", tool: "a__list" } } });
   });
 });
+
+it("keeps mailbox and calendar targets on the read, independent of the run identity", () => {
+  const saved = { kind: "watch", source: { type: "tool", tool: "outlook__list_calendar_events", args: { user_id: "Mira", calendar_id: "North", limit: 3 } } } as const;
+  const draft = draftFromWatch(saved);
+  expect(draft).toMatchObject({ mailbox: "Mira", calendar: "North" });
+  expect(watchFromDraft(draft)).toEqual({ watch: saved });
+  const result = watchFromDraft({ ...draft, mailbox: "Aster", calendar: "Garden" });
+  expect(result).toEqual({ watch: { ...saved, source: { ...saved.source, args: { user_id: "Aster", calendar_id: "Garden", limit: 3 } } } });
+  expect(watchFromDraft({ ...draft, tool: "tracker__list_items" })).toEqual({ watch: { kind: "watch", source: { type: "tool", tool: "tracker__list_items", args: { limit: 3 } } } });
+});

@@ -67,6 +67,35 @@ describe("the model lists", () => {
 });
 
 describe("Settings > Modes", () => {
+  it("chooses a title model separately from turn modes and restores the replying bot", () => {
+    const onSummaryChange = vi.fn();
+    const summaryModel = { instanceId: "codex", model: "plain" };
+    act(() => root.render(createElement(ModesSettingsView, {
+      value: {}, engines, favorites, onChange: change, onReset: reset, busy: false, error: null,
+      summaryModel, onSummaryChange,
+    })));
+    expect(shown(host, "data-title-model")).toBe("Plain · Codex");
+    pick(host, "data-title-model", "Replying bot’s model");
+    expect(onSummaryChange).toHaveBeenCalledWith(null);
+    pick(host, "data-title-model", "GPT-6 Astra · Codex");
+    expect(onSummaryChange).toHaveBeenLastCalledWith({ instanceId: "codex", model: "gpt-6-astra" });
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  // The title model is the one summary choice: its list is the server's
+  // writer list, model by model (shared/summary-choice.ts), never every model.
+  it("offers for titles only the models the server marks as summary writers", () => {
+    const marked: ModeEngine[] = [{ ...engines[0]!, canWrite: false }, { ...engines[1]!, summaryModels: ["plain"] }];
+    act(() => root.render(createElement(ModesSettingsView, {
+      value: {}, engines: marked, favorites, onChange: change, onReset: reset, busy: false, error: null,
+      summaryModel: null, onSummaryChange: vi.fn(),
+    })));
+    expect(list(host, "data-title-model").options.map((item) => item.textContent)).toEqual(["Replying bot’s model", "Plain · Codex"]);
+    close();
+    // the turn modes still offer every model
+    expect(list(row("fast"), "data-mode-model").options.map((item) => item.textContent)).toContain("GPT-6 Astra · Codex");
+  });
+
   it("lists Auto, Fast, Expert and Heavy, never Build; Auto has a sentence and no control", () => {
     mount();
     expect([...host.querySelectorAll<HTMLElement>("[data-mode-setting]")].map((node) => node.dataset.modeSetting)).toEqual(["auto", "fast", "expert", "heavy"]);

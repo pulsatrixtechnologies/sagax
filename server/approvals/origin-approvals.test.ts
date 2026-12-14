@@ -263,3 +263,34 @@ describe("background questions land in the bot's chat (#2901)", () => {
     expect(f.store.messagesFor("human")).toHaveLength(0);
   });
 });
+
+it("opens a helper's structured question once in the parent chat and resolves the original request", () => {
+  const { store, relay, request } = fixture();
+  const questions = [{ question: "Choose a garden", options: [{ label: "Fern" }, { label: "Iris" }] }];
+  const source = store.appendMessage("work", { role: "bot", kind: "options", card: {
+    title: "Garden", subtitle: "Choose a garden", requestType: "question", options: ["Fern", "Iris"], questionRequest: { version: 1, questions }, requestId: "garden",
+  } });
+  expect(store.messagesFor("human")).toHaveLength(1);
+  expect(store.messagesFor("human")[0]?.card?.questionRequest?.questions).toEqual(questions);
+  expect(relay.sourceFor("human", request())).toEqual({ threadId: "work", requestId: "garden" });
+  store.patchMessage("work", source.id, { card: { ...store.messagesFor("work")[0]!.card!, answered: "answer", answeredText: "Fern" } });
+  expect(store.messagesFor("human").map(row => row.card?.answeredText)).toEqual(["Fern"]);
+});
+
+it("updates a linked batch when another view settles from the original pre-link card", () => {
+  const { store } = fixture();
+  const original = store.appendMessage("work", { role: "bot", kind: "options", card: {
+    requestId: "r", title: "Review skills", options: ["Allow", "Deny"],
+    skillRequest: { threadId: "work", requestId: "r", batch: [{ outcome: "waiting" }, { outcome: "waiting" }] },
+  } } as Parameters<typeof store.appendMessage>[1]);
+  const batch = [{ outcome: "installed" }, { outcome: "failed" }] as const;
+  store.patchMessage("work", original.id, { card: { ...original.card!, answered: "allow",
+    skillRequest: { ...original.card!.skillRequest!, batch: batch.map((item, i) => ({
+      ...original.card!.skillRequest!.batch![i]!, ...item,
+    })) },
+  } });
+  expect(store.messagesFor("human")).toHaveLength(1);
+  expect(store.messagesFor("human")[0]?.card).toMatchObject({
+    requestId: "origin:" + original.id, answered: "allow", skillRequest: { batch },
+  });
+});

@@ -8,6 +8,9 @@
  * server/store.ts; the wire projection is typed so a new server field
  * fails compilation until it is either declared here or explicitly listed
  * as server-private. */
+import type { BotWorkRules } from "./bot-work-rules.ts";
+import type { WireTurnTiming } from "./wire-turn-timing.ts";
+export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
 export type { Surface } from "./surface.ts";
@@ -35,6 +38,8 @@ import type { CommandAllowlistCandidate } from "./command-allowlist.ts";
 import type { CustomRuleCandidate, CustomRuleNotice } from "./custom-rules.ts";
 import type { OrgEngineMove } from "./offered-engines.ts";
 import type { EmailSendRequestCard } from "./email-draft-send.ts";
+import type { ScheduledSendReceipt } from "./scheduled-send.ts";
+import type { MemoryLeanEntry } from "./memory-lean.ts";
 import type { XPostRequest } from "./x-post.ts";
 import type { TurnDigest } from "./digest.ts";
 import type { BotAvatarCrop, GroupPicture } from "./bot-avatar.ts";
@@ -61,7 +66,7 @@ import type { PlaceRow } from "./place-view.ts";
 import type { ModelRequestCardData } from "./model-request.ts";
 import type { RuleRequestCardData } from "./rule-request.ts";
 import type { SkillRequestCardData } from "./skill-request.ts";
-import type { QuestionRequestCardData } from "./ask-question.ts";
+import type { CardRecordTextsField, QuestionRequestCardData } from "./ask-question.ts";
 import type { RoutineRunCardData } from "./routine-run.ts";
 import type { WidgetPayload } from "./widget.ts";
 import type { AppPayload } from "./app.ts";
@@ -80,10 +85,10 @@ import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
 import type { WaitCardField, WaitLineField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
-
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
 import type { LiveCallState, LiveCallRecord } from "./wire-live.ts";
 import type { SendReceipt } from "./send-receipt.ts";
+import type { WireBotDesk } from "./wire-desk.ts";
 export type { LiveClient, LiveCallStatus, LiveEndReason, LiveCallState, LiveCallRecord, LiveSettings } from "./wire-live.ts";
 import type { WireAttachment } from "./wire-attachments.ts";
 import type { OutboundCard } from "./wire-outbound.ts";
@@ -224,25 +229,6 @@ export interface CacheKeepWarmStatus {
   stopped?: string;
 }
 
-/** The last turn of a conversation, in whole ms from the server's own marks
- * (server/turns/turn-trace.ts). Each field is there once its moment
- * happened. #4215: send to first word, where it went, and the total. */
-export interface WireTurnTiming {
-  /** the send arrived (or, when it did not wait for a warm-up, the person's
-   * message was stored) -> the turn was handed to the engine */
-  queueMs?: number;
-  /** handed to the engine -> the first answer text */
-  firstResponseMs?: number;
-  /** from the same start as queueMs -> the first answer text */
-  firstWordMs?: number;
-  /** handed to the engine -> the prompt reached it (an engine that says so) */
-  engineStartMs?: number;
-  /** whether that engine was already running (warm) or started (cold) */
-  engineStart?: "warm" | "cold";
-  /** from the same start as queueMs -> the turn ended */
-  totalMs?: number;
-}
-
 export interface WireTask {
   /** Outstanding handoffs, not an active provider turn. */
   waitingForTeammates?: boolean;
@@ -308,6 +294,10 @@ export interface WireTask {
    * in this thread, else its bot's (followsBotModel). The server stores none
    * for a thread that follows its bot, and always sends the effective one. */
   modelSelection?: ModelSelection;
+  /** Server-derived: a picture sent to this thread is read, by the model it
+   * runs on or by its bot's photo model (shared/picture-read.ts). For a
+   * client that holds no engine list. Absent on an older server. */
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Auto: the model the last turn here ran on, and why. Server-derived. */
   autoModel?: AutoModelRecord;
   /** #5014: the account of its provider the last turn here took by the
@@ -478,7 +468,7 @@ export interface WireBotConversation {
 export const helperModelAllowed = (bot: { helperModel?: unknown }): boolean =>
   bot.helperModel === undefined || bot.helperModel === true;
 
-export interface WireBot {
+export interface WireBot extends WireBotDesk, BotWorkRules {
   waitingForTeammates?: boolean;
   /** 2026-11-09: the teammates this bot's conversation waits on, named, with
    * what each of them still owes. Absent: none, or a server before this field. */
@@ -551,7 +541,9 @@ export interface WireBot {
   unread: boolean;
   /** The bot's model: every thread without a model of its own runs on it
    * and moves with it. Navigating tasks never changes this value. */
-  modelSelection: ModelSelection;
+  modelSelection: ModelSelection; /** Photos: a message that carries pictures runs on this model, which writes that turn's answer. Absent: the bot's own. */ imageModelSelection?: Pick<ModelSelection, "instanceId" | "model">;
+  /** Server-derived: a picture sent to this bot's conversation is read, by the model it runs on or by its photo model (shared/picture-read.ts); the same answer per thread on its tasks. Absent on an older server. */
+  picturesAccepted?: boolean; /** Server-derived, on a conversation under Auto: a message with pictures finds a model that reads them there (shared/picture-read.ts). The app's own picture test reads it. */ autoPictures?: boolean;
   /** Driver kind this bot runs with. Absent: the person's default. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts),
@@ -624,6 +616,7 @@ export interface WireBot {
   voice?: string;
   /** #2125: this bot's voice chat speed (0.7 to 1.5). Absent = 1x. */
   voiceSpeed?: number;
+  callHistoryMessages?: number;
   /** #2125: this bot's voice chat language code, or "auto". Absent = auto-detect. */
   voiceLanguage?: string;
   /** Whether this bot may send voice notes. Absent/true = allowed; false
@@ -716,11 +709,6 @@ export interface WireBot {
    * tidies nightly. On unless explicitly false; every change is journaled
    * and can be undone. */
   memoryUpkeep?: boolean;
-  /** Skill learning (Bot settings > Skills): after a failure or a
-   * correction while a skill is in play, the bot revises that skill; after a
-   * long task that went well, it proposes a new one (server/skills/skill-review.ts).
-   * On unless explicitly false. */
-  skillLearning?: boolean;
   /** false: the workspace's helper model never writes this bot's background
    * texts (server/side-jobs.ts). Absent or true: allowed. */
   helperModel?: boolean;
@@ -1271,8 +1259,10 @@ export interface WireMessage extends WaitLineField {
   /** Cleared only after verified settlement of the request and its dependencies, including across restarts. */
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
-  /** The last assistant text item from a settled provider turn. */
-  turnTerminal?: boolean;
+  turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
+  /** Records this reply leaned on. Absent when it leaned on none. */
+  memoryLean?: MemoryLeanEntry[];
   /** Set on the reply of a request whose computer steps were saved (`learned`)
    * or that was answered from saved steps with no AI (`replayed`). Clients
    * that do not know it ignore it. */
@@ -1309,7 +1299,7 @@ export interface WireMessage extends WaitLineField {
   /** group threads: which member said this (sender attribution). */
   from?: { botId: string; name: string; color: string };
   /** Set on a room message a bot pushed in with post_to_room. */
-  peerPost?: { unattended?: boolean };
+  peerPost?: { unattended?: boolean; scheduled?: boolean };
   /** A room reply whose speaker the decision model picked (an Auto room),
    * with how sure it was. Absent on every other message; clients that do
    * not know it ignore it. */
@@ -1427,7 +1417,7 @@ export function nextOpenThread<T extends OpenThreadCandidate>(tasks: readonly T[
   return [listed, open, own].map((candidates) => orderedThreadList(candidates)[0]).find((task) => task !== undefined);
 }
 
-export interface OptionCardData extends WaitCardField {
+export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** Server-linked view of a teammate's card in the human initiating chat.
    * Answers resolve to this original message before any permission checks. */
   approvalOrigin?: { threadId: string; messageId: string; requestId: string; allowKey?: string;
@@ -1442,8 +1432,8 @@ export interface OptionCardData extends WaitCardField {
   /** 2026-11-05 (visible roles): an "Agit comme" card at a role transition,
    * answered through POST /api/threads/:id/role-transition (never typed). */
   roleTransition?: RoleTransitionCard;
-  /** 2026-10-30: a proactive proposal (server/proactive/proactive-wake.ts): the bot
-   * offers to handle an event; the person's click answers it through
+  mascotProposal?: import("./mascot-proposal.ts").MascotProposal;
+  /** A proactive proposal: the bot offers to handle an event; the person's click answers it through
    * POST /api/bots/:id/proactive/:id (options[0] accepts, options[1]
    * declines), never as a typed message. */
   proactiveProposal?: { id: string };
@@ -1668,6 +1658,11 @@ export interface OptionCardData extends WaitCardField {
   /** An email draft waiting for its Send approval
    * (server/mail/email-draft-send.ts). Status follows the send. */
   emailSendRequest?: EmailSendRequestCard;
+  /** Sending this draft later (D-20261213-034, lot 2): the schedule of the
+   * send this card approved, projected from the person's committed record
+   * (server/scheduled-sends/). Status follows the record: a lost UI update
+   * rebuilds it, and it never claims more than the record says. */
+  scheduledSend?: ScheduledSendReceipt;
 }
 
 export interface SecretRequestCardData {
@@ -1866,8 +1861,8 @@ export interface WireGroup extends GroupPicture {
   working: boolean;
   /** Each bot in the room as every person in it sees it (name, label,
    * look), whoever owns it: never its settings or other threads. Computed
-   * at projection time (shared/bot-public-profile.ts). */
-  memberProfiles?: BotPublicProfile[];
+   * at projection time (shared/bot-public-profile.ts). */ memberProfiles?: BotPublicProfile[];
+  /** #7048: whether each member reads a picture, computed server-side from the model it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("./room-member-engines.ts").RoomMemberImageSupport;
   /** A direct-message channel's turn ceiling. Null on the wire means the
    * global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;

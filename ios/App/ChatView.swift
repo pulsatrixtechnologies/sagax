@@ -85,6 +85,7 @@ struct ChatView: View {
     @State var earlierConversationsOpen = false
     @State var showingComputer = false
     @State var showingPlus = false
+    @State var promptPins: [String] = []
     /// The bot panel, full screen, and the tab it opens on (`BotPanelDoor`).
     @State var showingPanel = false
     /// Development context pods (DevPodsView): Settings > Experimental's
@@ -162,6 +163,7 @@ struct ChatView: View {
     @State var openingFileName: String?
     @State var fileOpenError: String?
     @State var filePreview: FilePreviewItem?
+    @Namespace private var recordZoom
     /// #4572: the record a chip opened, shown as a card in a sheet.
     @State var recordSheet: RecordSheetItem?
     @State var fileDownloadTask: Task<Void, Never>?
@@ -372,6 +374,7 @@ struct ChatView: View {
         // whole chain as one opaque type made the optimizer abort ("Possible
         // non-terminating type substitution") when archiving Release.
         AnyView(screen)
+        .environment(\.recordZoomNamespace, recordZoom)
         .environment(\.chatLatency, session.chatLatency)
         .environment(\.inlineApprovalViewport, approvalViewport)
         .environment(\.inlineApprovalVisibility, session.account?.canWrite(in: threadId) == false ? nil : { id, visible in
@@ -399,6 +402,7 @@ struct ChatView: View {
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, { askAboutRecord($0) })
+                .modifier(CardZoomNavigation(sourceID: item.sourceMessageID, namespace: recordZoom))
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
@@ -932,7 +936,11 @@ struct ChatView: View {
                             name: current.name,
                             chat: current,
                             step: current.busy ? WorkingStepLine.current(messages) : nil,
-                            stop: current.busy ? workingLineStop(current) : nil
+                            stop: current.busy ? workingLineStop(current) : nil,
+                            // the Mac keeps the working line's room above the
+                            // message bar in a one-to-one conversation that
+                            // has messages, busy or not (ChatViewShell.tsx)
+                            presenceSlot: desktopChat != nil && current.isBot && !transcript.isEmpty ? DesktopChatMetrics.presenceSlot : 0
                         )
 
                         // The bottom of the conversation: 26.3 pt from the
@@ -953,7 +961,8 @@ struct ChatView: View {
                     // the desktop gutter is px-4 (16), the same as the phone's bubbleLeading
                     .padding(.horizontal, Theme.Chat.bubbleLeading)
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
-                    .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 40, alignment: .leading)
+                    // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
+                    .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
                     .frame(maxWidth: .infinity)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
@@ -1027,11 +1036,16 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    // the desktop's header floats over the transcript, unfaded
                     if desktopChat == nil {
                         ChatTopEdgeFade()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .ignoresSafeArea()
+                    } else if let desktop = desktopChatText, desktopRoom == nil {
+                        // ChatEdgeFade.tsx `top` (the owner 2026-11-06, #5137):
+                        // the header's 56 pt band is the chat's own ground, so
+                        // what scrolls under the pill is hidden, then 24 pt
+                        // fade it out over the transcript. [M-20261209-044]
+                        DesktopChatTopFade(ground: desktop.app)
                     }
                 }
                 .overlay(alignment: .top) { pinnedBanner }
@@ -1517,6 +1531,11 @@ struct ChatLiveTail: View {
     /// D-20261204-015: stops the running turn. The chat bar has no Stop; a
     /// phone or a tablet has no hover, so the line shows it at all times.
     var stop: WorkingLineStop? = nil
+    /// The desktop shell only: the room the Mac's dock keeps for the working
+    /// line above the message bar (`data-turn-presence-slot`, `min-h-7`), so
+    /// the last message rests in the same place whether a turn runs or not.
+    /// Left empty here while no line and no Stop stands in it. 0: no room.
+    var presenceSlot: CGFloat = 0
     /// Replies that finished streaming while this chat was open.
     @State private var finished = 0
 
@@ -1548,6 +1567,7 @@ struct ChatLiveTail: View {
                         }
                     }
                 streamingStop
+                emptyPresenceSlot
             }
             .padding(.top, ChatView.rowGap)
             .id(ChatView.liveBubbleId)
@@ -1557,14 +1577,22 @@ struct ChatLiveTail: View {
             VStack(alignment: .leading, spacing: 0) {
                 StreamingBubble(text: nil, reasoning: thinking, color: color)
                 streamingStop
+                emptyPresenceSlot
             }
             .padding(.top, ChatView.rowGap)
             .id(ChatView.liveBubbleId)
         case .working:
             workingLine
         case .nothing:
-            EmptyView()
+            if presenceSlot > 0 { Color.clear.frame(height: presenceSlot) }
         }
+    }
+
+    /// Under a streaming bubble the Stop stands where the line was; without
+    /// a Stop the room stays empty.
+    @ViewBuilder
+    private var emptyPresenceSlot: some View {
+        if presenceSlot > 0, stop == nil { Color.clear.frame(height: presenceSlot) }
     }
 
     /// The reference design's thinking line: the bot's own small mascot at

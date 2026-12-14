@@ -1355,8 +1355,12 @@ class Session(
     }
 
     private fun imageSupported(chat: Chat, capableInstances: Set<String>): Boolean = when (chat) {
-        is Chat.BotChat -> chat.bot.modelSelection.instanceId in capableInstances
+        // The computer's own answer for this conversation; its engine's
+        // flag only for an older computer that publishes none.
+        is Chat.BotChat -> PictureSupport.published(chat.bot)
+            ?: (chat.bot.modelSelection.instanceId in capableInstances)
         is Chat.RoomChat -> chat.room.memberIds.isNotEmpty() && chat.room.memberIds.all { id ->
+            PictureSupport.published(chat.room, id)?.let { return@all it }
             val bot = _state.value.bot(id) ?: return@all false
             bot.modelSelection.instanceId in capableInstances
         }
@@ -1751,9 +1755,9 @@ class Session(
      * `actionError`, which raises the global "Something went wrong" dialog
      * over a bar that has its own place for errors.
      */
-    suspend fun startLiveCall(botId: String, threadId: String, sdp: String): LiveCallStart =
+    suspend fun startLiveCall(botId: String, threadId: String, sdp: String, resumeVoice: String? = null): LiveCallStart =
         liveCallRequest { source ->
-            val answer = source.startLiveCall(botId, threadId, sdp)
+            val answer = source.startLiveCall(botId, threadId, sdp, resumeVoice)
             if (_connection.value?.id != source.connection.id) {
                 if (answer is LiveCallStart.Started) runCatching { source.endLiveCall(answer.call.callId) }
                 throw APIError.Transport("The computer changed while the call was starting.")

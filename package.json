@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.107",
   "baseVersion": "0.1.107",
-  "forkVersion": "0.8.203",
+  "forkVersion": "0.8.205",
   "description": "Pulsatrix Sagax: a local-first chat app for running a team of AI agents.",
   "homepage": "https://github.com/pulsatrixtechnologies/sagax",
   "repository": {
@@ -85,7 +85,7 @@
     "gen:settings-doc": "node --experimental-strip-types scripts/settings-actions/doc.ts",
     "soul-audit": "node --experimental-strip-types scripts/soul-audit.ts",
     "build:companion": "tsc -p companion/tsconfig.build.json && node scripts/mark-module-scope.mjs dist-companion",
-    "build:speech": "node electron/build-speech-helper.mjs && node electron/build-automation-helper.mjs",
+    "build:speech": "node electron/build-speech-helper.mjs && node electron/build-automation-helper.mjs && node electron/build-quick-bar.mjs",
     "build:cua": "node scripts/prepare-cua.mjs",
     "build:cua:win": "node scripts/prepare-cua-win.mjs",
     "smoke:cua-win": "node scripts/smoke-cua-win-embedded.mjs",
@@ -135,7 +135,7 @@
     "@resvg/resvg-js": "2.6.2",
     "@simplewebauthn/server": "14.1.0",
     "@tanstack/react-virtual": "^3.14.31",
-    "@trycua/cua-driver": "0.61.3",
+    "@trycua/cua-driver": "0.63.3",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-search": "^0.16.0",
     "@xterm/addon-web-links": "^0.12.0",
@@ -177,6 +177,7 @@
     "vega-embed": "7.4.0",
     "vega-lite": "6.5.0",
     "yaml": "^2.9.1",
+    "yjs": "13.6.33",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -204,6 +205,7 @@
     "oxlint": "1.96.0",
     "playwright": "1.65.1",
     "tailwindcss": "^4.3.5",
+    "terser": "5.51.3",
     "typebox": "1.4.7",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",

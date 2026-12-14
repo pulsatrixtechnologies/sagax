@@ -11,7 +11,7 @@ import type {
 } from "../../contracts.ts";
 import type { DeviceSignIn } from "../device-auth.ts";
 import type { LinkSignIn } from "../link-sign-in.ts";
-import type { LogSignal } from "./quiet-status.ts";
+import type { LogSignal, QuietConnection } from "./quiet-status.ts";
 import type { AcpQuestionRequest } from "./question-requests.ts";
 import type { AcpSteerSupport, AcpTurnSteering } from "./steer.ts";
 import type { TurnLatency, TurnToolWait } from "./turn-latency.ts";
@@ -28,6 +28,7 @@ export type AccountErrorCode = Extract<ProviderErrorCode,
 
 export interface AcpConfig {
   cli: string;
+  versionCommand?: string;
   fullAuto: boolean;
   /** Optional home for this instance's sessions. */
   workspace?: string;
@@ -122,7 +123,7 @@ export interface AcpConnection {
   send(obj: unknown): void;
   /** `timeoutMs` is a hard deadline from the request; `idleMs` is the prompt
    *  only (the one request that legitimately streams for minutes) and restarts
-   *  on every inbound line, so it trips solely on total silence. `idleMessage`
+   *  on useful text or tool progress. `idleMessage`
    *  becomes the rejection error. */
   request(
     method: string,
@@ -134,6 +135,7 @@ export interface AcpConnection {
   ): Promise<any>;
   /** when the child last wrote a line */
   readonly lastInboundAt: number;
+  readonly lastProgressAt: number;
   /** restart every idle deadline: proof of life from outside the wire */
   touch(): void;
   failAll(error: Error): void;
@@ -345,6 +347,8 @@ export interface AcpSupport {
   acceptsLoadedSession?(ctx: { turn: SendTurnInput; currentModelId?: string }): boolean;
   /** Some agents acknowledge a live load without applying new MCP credentials. */
   restartOnMcpChange?: boolean;
+  /** A resumed session keeps the app bearer it was opened with. One opened under an older bearer is rebuilt from history. */
+  freshSessionOnBearerChange?: boolean;
   builtinMcpHttp?: boolean;
   /** sendTurn honours warmOnly (voice accept or composer prewarm): the pooled
    * process is started and pays initialize, authenticate, session/load|new
@@ -355,6 +359,7 @@ export interface AcpSupport {
   steer?: AcpSteerSupport;
   /** Route workspace file access through ACP so edits retain approval cards. */
   clientFileSystem?: boolean;
+  sessionOutputRoot?(env: AcpSession["env"], sessionId: string): Promise<{ path: string; canonical: string } | undefined>;
   /** Sent as `clientCapabilities._meta` on initialize, where agents read vendor capabilities. */
   clientCapabilitiesMeta?: Record<string, unknown>;
   /** Do not retain stderr from providers that may place OAuth material there. */
@@ -435,6 +440,10 @@ export interface AcpSupport {
   limitFacts?(text: string, model?: string): { limit: "engine" | "model" };
   /** Compose the session/prompt text. Default prepends the persona. */
   buildPromptText?(turn: SendTurnInput): string;
+  /** Sent as the last text block of every session/prompt: guidance only this engine needs. */
+  promptNote?: string;
+  /** What an open connection of a quiet agent means; "unknown" for an agent whose own timers hold connections. */
+  quietConnection?: QuietConnection;
   /** The largest session/prompt text the agent takes whole (Grok moves a
    * larger one to a file on the server: drivers/acp/prompt-fit.ts). */
   promptByteLimit?: number;

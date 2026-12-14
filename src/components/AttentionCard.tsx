@@ -51,7 +51,7 @@ export function AttentionItems({ items }: { items: readonly PersonAttentionItem[
         return (
           <li key={`${item.ticketId ?? ""}-${index}`} data-attention-item={item.ticketId ?? index} className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <ChatMarkdown text={item.text} inert />
+              <ChatMarkdown text={item.text} inert="records" />
             </div>
             {item.ticketId && url ? (
               <a

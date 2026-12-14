@@ -1,7 +1,10 @@
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
-import { isLoopback } from "../engines/provider-key-check.ts";
+import { lmStudioV1Catalog, localHost } from "./local-inject.ts";
+import { discoverModelCatalog, sharedModelPort } from "../../electron/local-models.mjs";
+import { fetchLocalModel } from "./local-model-fetch.ts";
+import { hostOnThisNetwork, localServerAlias, normalizeEndpointBase } from "../../shared/desktop-local-models.ts";
 import { publishedContextWindow, serverPropsContextWindow } from "../pages/published-context-window.ts";
 import { refusedModelsStore } from "../models/refused-models.ts";
 import { createOpenAIChatRuntime } from "./openai-chat.ts";
@@ -17,7 +20,7 @@ import {
 } from "../../shared/azure-openai.ts";
 import { atWorkspaceServer, stripOpenAiEndpointSuffix } from "../../shared/openai-compat-url.ts";
 import { announcedModels, chatCapable, LOCAL_MODEL_STREAMS, localModelStreams, type AnnouncedModels, type LocalModelStream } from "../../shared/local-model-engines.ts";
-import { announcedModelEffortFacts, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
+import { announcedImageInput, announcedModelEffortFacts, localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { NATIVE_EFFORT_LEVELS } from "../../shared/ultracode-effort.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -47,8 +50,8 @@ const firstByteTimeoutMs = () => envTimeoutMs(process.env.SAGAX_OPENAI_COMPAT_FI
 /** Ollama, LM Studio or llama.cpp on this machine or a home or office network. */
 export function onThisNetwork(url: string): boolean {
   let host: string;
-  try { host = new URL(url).hostname.replace(/^\[|\]$/g, ""); } catch { return false; }
-  return isLoopback(host) || host.endsWith(".local") || /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host) || /^f[cd][0-9a-f]{2}:/i.test(host);
+  try { host = new URL(url).hostname; } catch { return false; }
+  return hostOnThisNetwork(host);
 }
 const DEFAULT_MODELS: ModelCatalog = {
   default: "meta-llama/llama-3.3-70b-instruct",
@@ -105,6 +108,38 @@ function issueForStatus(status: number, azure: boolean): ModelListIssue | undefi
   return undefined;
 }
 
+/** A local compatible list keeps its ids. A window only the native catalog
+ * names is copied by matching the model. A window the row already published
+ * stays, and a native catalog that does not answer leaves the list as it was. */
+async function fillNativeCatalogWindows(
+  options: ModelCatalog["options"],
+  apiUrl: string,
+  headers: Record<string, string>,
+  getModels: (url: string, init: RequestInit) => Promise<Response>,
+): Promise<void> {
+  if (!options.some((option) => !option.contextWindow)) return;
+  let origin: string;
+  try { origin = new URL(apiUrl).origin; } catch { return; }
+  try {
+    const response = await getModels(`${origin}/api/v1/models`, {
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return;
+    const native = lmStudioV1Catalog(await response.json());
+    if (!native) return;
+    for (let index = 0; index < options.length; index += 1) {
+      const option = options[index]!;
+      if (option.contextWindow) continue;
+      const window = native.windows.get(option.id);
+      if (window) options[index] = { ...option, contextWindow: window };
+    }
+  } catch {
+    // The compatible list stands. The published window and the server properties stay the fallback.
+  }
+}
+
 /** A fetch that never reached the host: a name that does not resolve is a
  * wrong address, anything else is the network. */
 function issueForError(error: unknown, azure: boolean): ModelListIssue {
@@ -121,6 +156,8 @@ export interface OpenAICompatConfig {
   /** "openai": seed and filter the catalog for OpenAI's own API. */
   catalog?: "openai";
   key?: string;
+  localEndpoint?: string;
+  local?: boolean;
   model?: string;
   provider?: string;
   managedModels?: string[];
@@ -141,6 +178,8 @@ function isOpenRouterUrl(url: string): boolean {
 
 function decodeConfig(raw: unknown): OpenAICompatConfig {
   const config = { ...((raw ?? {}) as Record<string, unknown>) };
+  if (config.local !== undefined && typeof config.local !== "boolean") throw new Error("local must be a boolean");
+  const localEndpoint = localServerAlias(config);
   // A variable saved under its old name (OMB_OPENAI_API_KEY) reads as the new one.
   if (typeof config.apiKeyEnv === "string") config.apiKeyEnv = currentEnvName(config.apiKeyEnv);
   if (config.tools !== undefined && typeof config.tools !== "boolean") throw new Error("tools must be a boolean");
@@ -168,6 +207,8 @@ function decodeConfig(raw: unknown): OpenAICompatConfig {
       ? config.apiKeyEnv
       : DEFAULT_KEY_ENV,
     ...(config.catalog === "openai" ? { catalog: "openai" as const } : {}),
+    ...(config.local === true ? { local: true } : {}),
+    ...(localEndpoint ? { localEndpoint } : {}),
     key: typeof config.key === "string" && config.key ? config.key : undefined,
     model: typeof config.model === "string" && config.model
       ? config.model
@@ -205,8 +246,15 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     // An instance that names its own key variable reads only that one: the
     // workspace key (OPENAI_COMPAT_API_KEY) belongs to the workspace's
     // endpoint and must not reach this instance's host.
+    const encoded = config.personal && !config.localEndpoint && input.environment.SAGAX_COMPAT_HEADERS;
+    const extra: Record<string, string> = encoded ? JSON.parse(encoded) : {};
     const ownKeyVariable = config.apiKeyEnv !== DEFAULT_KEY_ENV;
-    const apiKey =
+    const aliasKey = () => {
+      const host = config.localEndpoint && localHost(config.localEndpoint);
+      if (!host || host.baseUrl !== normalizeEndpointBase(config.url, true)?.replace("http://localhost:", "http://127.0.0.1:")) return "";
+      return host.apiKey || "local";
+    };
+    const apiKey = config.localEndpoint ? "" :
       config.key ??
       readEnvName(config.apiKeyEnv, input.environment) ??
       (ownKeyVariable ? undefined : input.environment[DEFAULT_KEY_ENV]) ??
@@ -241,6 +289,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
      * strict server refuses a field it does not know. OpenAI and Azure keep
      * their own table; the Anthropic transport carries no such field. */
     const announcedEfforts = new Map<string, ModelEffortFacts & { effortLevels: readonly EffortLevel[] }>();
+    /** What each listed model's row says about pictures; a model it says nothing about is absent. */
+    let imageInputs = new Map<string, boolean>();
     const readsAnnouncedEfforts = !openai && !azure && config.protocol !== "anthropic";
     let syncEffortLevels = (): void => {};
     /** Models OpenAI refused for a conversation (openai-chat.ts): they leave
@@ -252,7 +302,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       : option;
     // D-20261119-027: a server on this network is local. Modes and the default
     // engine pick never choose its rows; they stay in All models for a hand pick.
-    const localNetwork = onThisNetwork(config.url);
+    const localNetwork = config.local === true || onThisNetwork(config.url);
     // An address-based server owns its rows even on loopback. The picker
     // reserves `local` for models routed through an inject host or desktop bridge.
     const localRow = localNetwork ? { localNetwork: true as const, custom: true as const } : {};
@@ -286,7 +336,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       if (!azure) return;
       try {
         const response = await fetch(azure.deployments, {
-          headers: azureHeaders(apiKey),
+          headers: { ...extra, ...azureHeaders(apiKey) },
           signal: AbortSignal.timeout(8_000),
           redirect: "manual",
         });
@@ -317,10 +367,19 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       }
     };
 
-    const modelsHeaders = (): Record<string, string> =>
-      config.protocol === "anthropic"
-        ? { ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
-        : apiKey ? { authorization: `Bearer ${apiKey}` } : {};
+    const currentKey = config.localEndpoint ? aliasKey : () => apiKey;
+    const sharedPort = localNetwork && sharedModelPort(config.url);
+    const getModels = async (url: string, init: RequestInit) => {
+      const send: typeof fetch = config.localEndpoint ? (input, options) => fetchLocalModel(String(input), options ?? {}) : fetch;
+      if (sharedPort) return (await discoverModelCatalog(config.url, send, init)).response;
+      return send(url, init);
+    };
+    const modelsHeaders = (): Record<string, string> => {
+      const apiKey = currentKey();
+      return config.protocol === "anthropic"
+        ? { ...extra, ...(apiKey ? { "x-api-key": apiKey } : {}), "anthropic-version": "2023-06-01" }
+        : { ...extra, ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
+    };
     /** #5935: a server on this network with a typed model list still probes
      * /models so Providers can say Not responding; the typed list stays.
      * A server that answers at all answers: most local servers serve no
@@ -329,7 +388,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
      * fetch that never reached the host (below) is Not responding. */
     const probeReachability = async () => {
       try {
-        const response = await fetch(`${config.url}/models`, {
+        const response = await getModels(`${config.url}/models`, {
           headers: modelsHeaders(),
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
@@ -341,14 +400,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     };
     const fetchModels = async () => {
       if (config.managedModels) {
-        if (onThisNetwork(config.url) && (apiKey || config.allowNoKey)) await probeReachability();
+        if (localNetwork && (currentKey() || config.allowNoKey)) await probeReachability();
         return;
       }
-      if (!apiKey && !config.allowNoKey) return;
+      if (!currentKey() && !config.allowNoKey) return;
       if (azureWrongUrl) return;
       if (azure) return fetchDeployments();
       try {
-        const response = await fetch(`${config.url}/models`, {
+        const response = await getModels(`${config.url}/models`, {
           headers: modelsHeaders(),
           redirect: "error",
           signal: AbortSignal.timeout(8_000),
@@ -360,7 +419,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, false);
           return;
         }
-        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown };
+        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
         const json = await response.json() as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
@@ -388,12 +447,15 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         const seen = new Set<string>();
         const options: ModelCatalog["options"] = [];
         announcedEfforts.clear();
+        const listedImageInputs = new Map<string, boolean>();
         for (const row of rows) {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
           seen.add(id);
+          const sees = announcedImageInput(row);
+          if (sees !== undefined) listedImageInputs.set(id, sees);
           const published = publishedContextWindow(row);
-          const efforts = readsAnnouncedEfforts ? announcedModelEffortFacts(row) : {};
+          const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};
           if (efforts.effortLevels?.length) announcedEfforts.set(id, { ...efforts, effortLevels: efforts.effortLevels });
           options.push(withEffort({
             id,
@@ -406,17 +468,23 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
             ...(localNetwork ? localRow : config.catalog === "openai" || config.personal ? {} : { custom: true }),
           }));
         }
+        if (localNetwork && !sharedPort && !openai && !azure && config.protocol !== "anthropic") {
+          await fillNativeCatalogWindows(options, config.url, modelsHeaders(), getModels);
+        }
         // #6574: a llama.cpp build that lists no window for its one model says it in its properties.
-        if (localNetwork && options.length === 1 && !options[0]!.contextWindow) {
-          const window = await serverPropsContextWindow(config.url, modelsHeaders());
+        if (!config.localEndpoint && localNetwork && options.length === 1 && !options[0]!.contextWindow) {
+          const window = await serverPropsContextWindow(config.url, sharedPort ? {} : modelsHeaders());
           if (window) options[0] = { ...options[0]!, contextWindow: window };
         }
         // A successful image-only or speech-only catalog also recovers from an outage.
         issue = undefined;
         syncEffortLevels();
         if (!options.length) return;
+        imageInputs = listedImageInputs;
         if (config.model && !options.some((model) => model.id === config.model)) {
-          options.unshift({ id: config.model, label: config.model, custom: true, ...localRow });
+          // upstream #8241: a llama.cpp server that runs one model answers any name with it, at that model's window.
+          const window = rows.length === 1 && rows[0]!.owned_by === "llamacpp" ? options[0]!.contextWindow : undefined;
+          options.unshift({ id: config.model, label: config.model, ...(window ? { contextWindow: window } : {}), custom: true, ...localRow });
         }
         catalog = { default: config.model ?? options[0].id, options };
       } catch (error) {
@@ -424,7 +492,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
         issue = issueForError(error, false);
       }
     };
-    if (apiKey || config.allowNoKey) void fetchModels().catch(reportBackgroundError);
+    if (currentKey() || config.allowNoKey) void fetchModels().catch(reportBackgroundError);
     const listed = (): ModelCatalog => {
       if (!refused.size) return catalog;
       // Empty is fine: Auto and the host move to another engine (#1696).
@@ -450,12 +518,14 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const runtime = createOpenAIChatRuntime({
       input,
       driverKind: DRIVER_KIND,
-      apiKey,
+      apiKey: config.localEndpoint ? aliasKey : apiKey,
       apiUrl,
+      ...(sharedPort ? { fetchCatalog: getModels } : {}),
       allowNoKey: config.allowNoKey,
       ...(config.allowNoKey ? { authHeaders: (key: string): Record<string, string> => key ? (azure ? azureHeaders(key) : { authorization: `Bearer ${key}` }) : {} } : {}),
-      ...(config.protocol === "anthropic" ? { chatRequest: anthropicTransport(apiUrl) } : {}),
+      ...(config.protocol === "anthropic" ? { chatRequest: anthropicTransport(apiUrl, fetch, extra) } : {}),
       ...(azure ? { authHeaders: azureHeaders } : {}),
+      ...(encoded ? { requestHeaders: extra } : {}),
       tools: config.tools,
       nudgeAnnouncedAction: true,
       computerUse: true,
@@ -464,6 +534,9 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       warmSession: true,
       models,
       refreshModels: fetchModels,
+      // upstream #8158: a model its listing says reads text only gets the
+      // picture as a note; one the listing says nothing about still gets it.
+      imageInput: (model: string) => imageInputs.get(model) ?? true,
       // OpenAI's own API: /responses, where its newer models take tools
       // with reasoning, and a model it refuses gives way to another one.
       ...(openai ? {
@@ -506,7 +579,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       // model writes its end marker ("<|eos|>") as text; a local model's
       // reply ends on it (`stop`, at most four on the wire, #5932:
       // openai-chat-completion.ts).
-      ...(onThisNetwork(config.url) ? { localModel: true, localFirstByteTimeoutMs: firstByteTimeoutMs() } : {}),
+      ...(localNetwork ? { localModel: true, localFirstByteTimeoutMs: firstByteTimeoutMs() } : {}),
       reasoning: true,
       billing: "metered",
       includeUsageInCompleted: true,
@@ -535,7 +608,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       else if (readsAnnouncedEfforts) delete runtime.adapter.capabilities.effortLevels;
     };
     syncEffortLevels();
-    if (!openai && !azure && config.protocol !== "anthropic") {
+    if (!config.localEndpoint && !openai && !azure && config.protocol !== "anthropic") {
       runtime.mediaEndpoint = (use) => {
         const model = announced[use]?.[0];
         if (!model || issue) return undefined;

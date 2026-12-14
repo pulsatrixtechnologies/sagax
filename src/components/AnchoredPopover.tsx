@@ -122,7 +122,12 @@ export function AnchoredPopover({
     place();
     window.addEventListener("resize", place);
     // Capture: a scroll on any ancestor (not only the window) moves the trigger.
-    window.addEventListener("scroll", place, true);
+    const onScroll = (event: Event) => {
+      // Scrolling the popover leaves its anchor in place. Uncapping it
+      // to measure again would reset its scroll position.
+      if (event.target !== ref.current) place();
+    };
+    window.addEventListener("scroll", onScroll, true);
     let frame = 0;
     // Placement measures the menu without its height cap. Do that outside the
     // observer delivery so reapplying the cap cannot trigger a resize loop.
@@ -133,7 +138,7 @@ export function AnchoredPopover({
     if (resize && ref.current) resize.observe(ref.current);
     return () => {
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
       resize?.disconnect();
       cancelAnimationFrame(frame);
     };

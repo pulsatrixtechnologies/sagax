@@ -99,6 +99,16 @@ ratchet around `BUDGET_BASELINE` still catches accidental growth; raise the
 baseline on purpose when a tool lands, do not shorten descriptions only to
 squeeze under the old cap.
 
+Past a chat-completions provider's limit, `mountChatTools`
+(`server/drivers/chat-mcp-tools.ts`) lists the highest tiers and defers the
+rest behind `tool_search` and `tool_call`, so no server is left without its
+tools. A limit under two tools has room for neither a tool nor those two:
+the mount ends the turn with the reason ("The model's limit of 1 tool leaves
+this turn none of its 3 tools, and no room to search them") instead of
+running it with no tool. No shipped driver sets a limit
+that low (`PROVIDER_TOOL_LIMITS`, 128). Test:
+`server/drivers/chat-mcp-tools.test.ts`.
+
 Growth path: `SAGAX_CATALOG_GROUPS=1` lists the chat-turn core plus
 `list_tool_groups`, `load_tool_group` and `use_tool`
 (`server/drivers/agents-catalog-budget.ts`). Every other tool stays reachable
@@ -352,6 +362,12 @@ old connections. Keep the existing file/AAD compatibility tests.
   bot prompt entries and managed native links without changing that
   bot's stored switch; imposed org skills win. The per-capability index
   and its consolidated budget follow in lot 3.
+- For a private guide or companion file, `workspace_read` checks the turn's
+  current assignment, enabled state and package contents on the server.
+  A saved path stops working when access ends or its revision is retired.
+  The bot can read the guide while its computer is offline. Steps that use
+  that computer still require it. At the next environment sync, the server
+  checks the personal library marker and refreshes an older copy.
 - Validation: `capabilities-scopes.e2e.test.ts` drives the real HTTP routes
   for two bots and all three plugin scopes; personal-skills, plugin scope,
   install, receipt, integrity and native-link tests cover isolation.
@@ -1584,3 +1600,47 @@ Timeouts name their cause and keep an uncertain write result uncertain.
 A turn closing unfinished tool rows distinguishes a person stopping it from
 an engine cancellation, interruption or exit. Restart recovery keeps its own
 restart explanation. Native calls inside an engine keep that engine's timeout.
+
+## A command server left out for a slow start (2026-12-12)
+
+`server/mcp/mcp-health.ts` records when a start check ran out of time
+(`timeout` on the check). Such a server is left out like one that does not
+start, but when its recheck comes due the turn that finds it waits for the
+recheck, and that recheck waits `AFTER_TIMEOUT_START_MS` instead of the
+usual short wait (`server/host/mcp-servers-host.ts` passes it to the
+probe). Any other failure keeps the background recheck. Tests:
+`mcp-health.test.ts`, `mcp-servers-host.test.ts`.
+
+## The MCP revision offered, and what a refusing server said (2026-12-12)
+
+`RemoteMcpClient` (`server/mcp/mcp-http.ts`) offers revision 2025-11-25 and
+puts the revision the server answered on later requests, only when it is
+shaped like one. A refused request keeps the words of its JSON body
+(`responseDetail`, read by `server/mcp/remote-error-detail.ts` within 4 KB
+and one second). The connection test (`mcp-probe.ts`) and the tool proxy
+(`server/mcp-remote-proxy.ts`) show them after hiding every configured
+value (`configuredRemoteValues`: the address, header values, the key after
+an authorization scheme), then on one line and cut short. An answered
+status stays the verdict when time runs out while its body arrives. Tests:
+`mcp-http.test.ts`, `mcp-probe.test.ts`, `mcp-remote-proxy.test.ts`.
+
+## Tool result blocks for Pi (2026-12-12)
+
+`server/mcp/mcp-tool-content.ts` turns each block of a tools/call result
+into text or an image: an embedded document's text, an embedded image, a
+link's name and address, and a line that names what the model cannot take.
+`StdioMcp.callTool` keeps the blocks in the server's order when the text
+fits its bound; text cut short comes first, then the images. Tests:
+`stdio-mcp-client.test.ts`.
+
+## A library skill's rename is safe to interrupt (2026-12-12)
+
+`updateLibrarySkill` notes a rename in `<library>/rename-pending.json`
+(`server/skills/skill-rename-pending.ts`) before it touches anything, and
+copies the whole folder to the new name. `settleLibrarySkillRenames` moves
+the links (the bots' `assignedSkills`, a person's references) and clears
+the note; a rename the index never took is undone. The computer's library
+settles when `createBotsContentRoutes` is built and before each of its
+requests, a person's library in `PersonalSkills.list`. Tests:
+`skill-library-edit.test.ts`, `bots-content.test.ts`,
+`personal-skills.test.ts`.

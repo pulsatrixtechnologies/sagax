@@ -9,15 +9,19 @@
 // the server default, labelled; the Backup model picker stays editable and
 // "Customize" copies the chain into the bot without changing it.
 // "Advanced", a closed fold: the prompt cache.
+import { useState } from "react";
+import { recoveryCapabilityProblem } from "../../../shared/recovery-compatibility";
 import { ModelPicker } from "../ModelPicker";
-import { ChevronDown, ChevronUp, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronUp, Images, Sparkles, X } from "lucide-react";
 import { canEditBotField } from "@/lib/bot-capabilities";
 import { CompactRow, DescribedRow, FoldRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { engineLabel } from "@/lib/human-label";
 import { fallbackWithModel } from "../../../shared/handoff-model";
-import { currentTaskBot, useStore, visibleMessages, type Bot } from "@/state/store";
+import { engineOffersPictureModel, mainModelReadsPictures, modelReadsPictures, photoChoiceReadsPictures } from "../../../shared/picture-read";
+import { currentTaskBot, visibleMessages, type Bot, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { pendingApprovals } from "../PendingApproval";
 import { engineOfferContext, useOfferedInstances } from "@/lib/offered-instances";
 import { engineHidden, engineOffer } from "../../../shared/offered-engines";
@@ -33,7 +37,8 @@ import { ContextSize, contextSizeShown, useBotContextSizes } from "../ContextSiz
 type Backup = NonNullable<Bot["fallback"]>[number];
 
 export function ModelSection({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const { draft, bulk } = useBotEditor();
   const viewerLocal = viewerLocalBotSettings(state.config, bot);
   const override = useViewerBotOverride(bot.id, viewerLocal);
@@ -74,6 +79,7 @@ export function ModelSection({ bot }: { bot: Bot }) {
           />
           {!draft && turn.busy && <ModelLockLine bot={bot} lock={turn} />}
         </div>}
+        {!machine && !draft && !viewerLocal && <PhotoModelRow bot={bot} editable={canEditBotField(state.config, bot, "imageModelSelection")} />}
         {!machine && !draft && !viewerLocal && <BotContextSizeRow bot={bot} disabled={!canEditBotField(state.config, bot, "modelSelection")} />}
         {!machine && !draft && !viewerLocal && <BotRunsWithRow bot={bot} disabled={turn.busy || !canEditBotField(state.config, bot, "modelSelection")} />}
       </SettingsGroup>
@@ -90,6 +96,68 @@ export function ModelSection({ bot }: { bot: Bot }) {
           </SettingsGroup>
         </div>
       )}
+    </div>
+  );
+}
+
+/** "Photo model": the model that reads the photos a message carries and
+ * writes that turn's answer. The same model menu as the bot's model, in
+ * its pick-only form, over the engines that take pictures; a model known
+ * not to read pictures, including one the catalogue marked, is left out.
+ * Its first row goes back to the bot's
+ * own model. A saved model no engine offers now, or one that cannot read
+ * pictures, stays named. The warning says the bot's model reads the photos
+ * only when that model can. */
+export function PhotoModelRow({ bot, editable }: { bot: Bot; editable: boolean }) {
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
+  const plain = useSettingsSurface() === "plain";
+  const saved = bot.imageModelSelection ?? null;
+  // Every answer on this row is the shared picture test (shared/picture-read.ts):
+  // the engines offered, the rows offered, the saved choice, and the bot's own model.
+  const photoEngine = (instance: InstanceInfo) => engineOffersPictureModel(instance);
+  const reads = state.instances.filter(photoEngine);
+  const engine = saved ? state.instances.find((instance) => instance.instanceId === saved.instanceId) : undefined;
+  const row = saved ? engine?.models.options.find((option) => option.id === saved.model) : undefined;
+  const missing = Boolean(saved) && !photoChoiceReadsPictures(engine, saved);
+  const own = state.instances.find((instance) => instance.instanceId === bot.modelSelection.instanceId);
+  // The same answer paste, send and retry use. Under Auto it is the
+  // server's answer for this bot.
+  const ownReads = mainModelReadsPictures(own, bot.modelSelection, undefined, bot.autoPictures);
+  const name = saved ? row?.label ?? saved.model : t("botModel.photos.same");
+  const save = (imageModelSelection: { instanceId: string; model: string } | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { imageModelSelection } });
+  const label = (
+    <div className={cn(plain && "flex items-start gap-2")}>
+      {plain && <Images aria-hidden="true" className="mt-px size-5 shrink-0 text-ink-secondary" />}
+      <div className="min-w-0">
+        <div className="text-[13px] leading-[18px] text-ink">{t("botModel.photos.title")}</div>
+        <div className="mt-0.5 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.help")}</div>
+      </div>
+    </div>
+  );
+  return (
+    <div className="px-3.5 py-2.5" data-bot-photo-model={saved ? (missing ? "unavailable" : "chosen") : "same"}>
+      {editable && (reads.length > 0 || saved) ? (
+        <ModelPicker
+          contained
+          label={label}
+          choose={{
+            value: saved,
+            label: name,
+            keep: { label: t("botModel.photos.same"), onKeep: () => save(null) },
+            engine: photoEngine,
+            model: (option) => modelReadsPictures(option),
+            onPick: (pick) => { if (pick.instanceId) save({ instanceId: pick.instanceId, model: pick.model }); },
+          }}
+        />
+      ) : (
+        <>
+          {label}
+          <p className="mt-2 truncate text-[13px] leading-[18px] text-ink-secondary">{name}</p>
+        </>
+      )}
+      {missing && <p data-photo-model-unavailable="" role="status" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t(ownReads ? "botModel.photos.unavailable" : "botModel.photos.unavailableHeld")}</p>}
+      {!saved && reads.length === 0 && <p data-photo-model-none="" className="mt-2 text-[12px] leading-4 text-ink-secondary">{t("botModel.photos.none")}</p>}
     </div>
   );
 }
@@ -164,7 +232,7 @@ export function modelTurnLock(bot: Bot): ModelTurnLock {
 /** Says why the model is locked, with the way out: back to the selected
  * conversation, where the card waits (or the turn can be stopped). */
 function ModelLockLine({ bot, lock }: { bot: Bot; lock: ModelTurnLock }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const plain = useSettingsSurface() === "plain";
   const open = () => {
     dispatch({ type: "toggleSettings", open: false });
@@ -203,8 +271,11 @@ const swap = (chain: readonly Backup[], from: number, to: number): Backup[] => {
  * are some, so every change to the list also rewrites the single backup
  * as its first entry. Only the failed thread's model changes. */
 function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: boolean; canOrder: boolean }) {
-  const { state, dispatch } = useStore();
-  const { shown, save, saving, error } = useBotRuntimeSettings(bot);
+  const state = useStoreFields("config", "instances");
+  const dispatch = useStoreDispatch();
+  const { shown, save, saving, error: saveError } = useBotRuntimeSettings(bot);
+  const [problem, setProblem] = useState<ReturnType<typeof recoveryCapabilityProblem>>();
+  const error = problem ? t(`botModel.ifFails.${problem}`) : saveError;
   const offered = useOfferedInstances();
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
@@ -239,21 +310,27 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
   const nameOf = (instanceId: string) => engineLabel(state.instances.find((instance) => instance.instanceId === instanceId)?.displayName, instanceId);
 
   const commit = (next: Backup[]) => {
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: next } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(next, recovery.enabled) });
   };
+  const primary = state.instances.find(candidate => candidate.instanceId === bot.modelSelection.instanceId);
   const add = (instanceId: string) => {
     const instance = state.instances.find((candidate) => candidate.instanceId === instanceId);
     if (!instance || !instance.models.default.trim() || chain.length >= 5 || !available.includes(instance)) return;
+    const issue = primary && recoveryCapabilityProblem(primary, instance);
+    if (issue) return setProblem(issue);
     commit([...chain, { instanceId, model: instance.models.default }]);
   };
   const toggle = () => {
     if (saving) return;
+    setProblem(undefined);
     void save({ automaticRecovery: recoveryFor(chain, !recovery.enabled) });
   };
 
   const customize = () => {
     if (saving) return;
+    setProblem(undefined);
     dispatch({ type: "updateBot", botId: bot.id, patch: { fallback: chain } });
     if (canSwitch) void save({ automaticRecovery: recoveryFor(chain, recovery.enabled) });
   };
@@ -279,12 +356,15 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
             aria-label={switchLabel} onClick={toggle} />
         </DescribedRow>
         {chain.map((entry, index) => {
-          const models = state.instances.find((instance) => instance.instanceId === entry.instanceId)?.models.options ?? [];
+          const backup = state.instances.find(instance => instance.instanceId === entry.instanceId);
+          const issue = primary && backup && recoveryCapabilityProblem(primary, backup);
+          const models = backup?.models.options ?? [];
           const allowed = models.map((model) => model.id);
           const name = nameOf(entry.instanceId);
           const modelLabel = models.find((model) => model.id === entry.model)?.label ?? entry.model;
           return (
-            <CompactRow key={entry.instanceId} label={`${index + 1}. ${name}`} rowId={`botBackup.${index + 1}`}>
+            <DescribedRow key={entry.instanceId} label={`${index + 1}. ${name}`} rowId={`botBackup.${index + 1}`}
+              description={issue && <span className="text-warning">{t(`botModel.ifFails.${issue}`)}</span>}>
               {editable ? (
                 <>
                   <PillSelect
@@ -316,7 +396,7 @@ function IfItFailsCard({ bot, canSwitch, canOrder }: { bot: Bot; canSwitch: bool
               ) : (
                 <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{modelLabel}</span>
               )}
-            </CompactRow>
+            </DescribedRow>
           );
         })}
         {fromServer && (

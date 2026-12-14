@@ -1,9 +1,11 @@
-// The call's brain end to end in the server's own terms (D-20261207-027):
-// the send route hands it a spoken line, it writes the line, streams the
-// local model's answer through the same runtime frames every turn uses,
+// The call's brain end to end in the server's own terms (D-20261207-027,
+// #6841): the send route hands it a spoken line, it writes the line, streams
+// the local model's answer through the same runtime frames every turn uses,
 // writes the reply, the ledger row and the latency line; code goes beside
 // the call; anything else, and a model that is late or down, takes the
-// usual path. The model is a fake server on this machine.
+// usual path; on any server and on a bot of a chosen model, and with no
+// local model reachable, on the bot's own fast model. The model is a fake
+// server on this machine.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
@@ -36,6 +38,8 @@ function setup(over: Record<string, unknown> = {}, botOver: Record<string, unkno
   let busy = false;
   const host: Host = {
     IDENTITY: { kind: "solo" },
+    approvalModeFor: () => "ask",
+    botAtThreadCapacity: () => false,
     cfg: { profile: { name: "Grace Hopper" } },
     store: {
       appendMessage: (_thread: string, message: Record<string, unknown>) => {
@@ -45,7 +49,7 @@ function setup(over: Record<string, unknown> = {}, botOver: Record<string, unkno
       },
       activePath: () => rows,
       projectBotForTask: () => bot,
-      taskByThread: () => ({ threadId, title: "Chat" }),
+      taskByThread: (_bot: string, thread: string) => (thread === threadId ? { threadId, title: "Chat" } : undefined),
       groupByThread: () => null,
       setTaskAskedAt: vi.fn(),
       restoreAutoArchived: vi.fn(),
@@ -128,6 +132,105 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  it("answers on an organization server too, where it refused before (#6841)", async () => {
+    const t = setup({ IDENTITY: { kind: "perspicax" } });
+    const receipt = await t.say("how's the week looking");
+    expect(receipt).not.toBeNull();
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.replies()[0]).toMatchObject({ text: "Oh, nice. It went well, thanks.", turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini" } });
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("answers a bot of a chosen model, as it did on Auto (#6841)", async () => {
+    const t = setup({}, { modelSelection: { instanceId: "claude", model: "big" } });
+    const receipt = await t.say("how's the week looking");
+    expect(receipt).not.toBeNull();
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(t.replies()[0]).toMatchObject({ text: "Oh, nice. It went well, thanks.", turnRun: { instanceId: "compat-nimbus", model: "nimbus-mini" } });
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.errors).toEqual([]);
+  });
+
+  it("returns only the admitted message when no local model is reachable (#6841)", async () => {
+    const t = setup({ autoEnginesFor: () => [] }, { modelSelection: { instanceId: "claude", model: "big" } });
+    // A previous Auto record can be stale. Admission must select the fast
+    // tier for the current payer and own the only append, including sendId.
+    t.host.store.taskByThread = () => ({ autoModel: { instanceId: "other", model: "old" } });
+    const receipt = await t.say("how's the week looking");
+    expect(receipt?.message).toEqual({ id: "fallback" });
+    const options = t.host.startTurn.mock.calls[0][2];
+    expect(options).toMatchObject({
+      threadId: t.threadId, callBrainFallback: true, sendId: "send-1-00000000",
+      speaker: { origin: "person" }, voiceCall: { callId: CALL },
+    });
+    expect(options).not.toHaveProperty("userMessage");
+    expect(t.rows).toHaveLength(2);
+    expect(fake.requests).toHaveLength(0);
+    expect(t.host.bookTurnUsage).not.toHaveBeenCalled();
+    expect(t.busy()).toBe(false);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("releases the local answer when its endpoint disappears before the next line", async () => {
+    fake.options.firstPieceMs = 300;
+    const t = setup();
+    await t.say("how is Monday");
+    expect(t.busy()).toBe(true);
+    t.host.registry.get = () => undefined;
+    const next = await t.say("and Tuesday");
+    expect(next?.message.id).toBe("fallback");
+    expect(t.busy()).toBe(false);
+    expect(callBrainTurns.current(t.threadId)).toBeUndefined();
+  });
+
+  // #6841: fast admission must leave a second conversation to the same
+  // queue as a written message when the bot has no free thread slot.
+  it("defers a fast call to the send route at capacity without consuming the line", async () => {
+    const atCapacity = vi.fn(() => true);
+    const t = setup({ autoEnginesFor: () => [], botAtThreadCapacity: atCapacity });
+    expect(await t.say("hello")).toBeNull();
+    expect(atCapacity).toHaveBeenCalledWith(t.bot.id, t.threadId);
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  // Missing endpoints used to leave a gap between local and usual path logs.
+  it("traces the fast fallback with identifiers alone", async () => {
+    const t = setup({ autoEnginesFor: () => [] });
+    const log = vi.spyOn(console, "log");
+    try {
+      await t.say("private words");
+      expect(log).toHaveBeenCalledWith(`[call-brain] ${t.threadId} utt=utt-${threadCount}-1-000000: fast fallback (no direct local model)`);
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  // The organization gate applies even when a direct endpoint can answer.
+  it.each([true, false])("leaves disabled Full access to the organization send gate (local=%s)", async (local) => {
+    const t = setup({ IDENTITY: { kind: "perspicax" }, ...(!local && { autoEnginesFor: () => [] }),
+      approvalModeFor: () => "full", orgFullAccessPolicy: () => false });
+    expect(await t.say("hello")).toBeNull();
+    expect(t.host.startTurn).not.toHaveBeenCalled();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("propagates an admission refusal without consuming the sendId", async () => {
+    const t = setup({ autoEnginesFor: () => [] });
+    const start = createStartCallBrainTurn(() => t.host);
+    const input = { botId: t.bot.id, threadId: t.threadId, text: "hello", sendId: "retry-00000000",
+      voiceCall: { callId: CALL, utteranceId: "utt-retry-00000000" } };
+    const refused = Object.assign(new Error("provider changing"), { status: 409 });
+    t.host.startTurn.mockRejectedValueOnce(refused);
+    await expect(start(input)).rejects.toBe(refused);
+    expect(t.rows).toHaveLength(2);
+    expect(t.host.store.setTaskAskedAt).not.toHaveBeenCalled();
+    await expect(start(input)).resolves.toMatchObject({ ok: true, message: { id: "fallback" } });
+    expect(t.host.startTurn).toHaveBeenCalledTimes(2);
+    expect(t.errors).toEqual([]);
+  });
+
   it("keeps the effort the person chose for the bot (D-20261206-113)", async () => {
     const t = setup({}, { modelSelection: { instanceId: "claude", model: "big", auto: true, effort: "medium" } });
     await t.say("how's the week looking");
@@ -147,6 +250,8 @@ describe("startCallBrainTurn", () => {
     expect(t.host.startTurn).toHaveBeenCalledWith("b1", "qu'est-ce que j'ai à mon agenda cet après-midi", expect.objectContaining({
       threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
     }));
+    // Lookups keep the normal tool turn even when a fast tier is available.
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
     // what was said and kept: the one sentence, never the mark or the invention
     expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda."]);
     expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id, turnRun: { instanceId: "compat-nimbus" } });
@@ -223,29 +328,33 @@ describe("startCallBrainTurn", () => {
     expect(t.rows).toHaveLength(2);
   });
 
-  it.each([
-    ["a pinned model", {}, { modelSelection: { instanceId: "claude", model: "big" } }],
-    ["a busy conversation", { threadBusy: () => true }, {}],
-    ["an organization server", { IDENTITY: { kind: "perspicax" } }, {}],
-    ["no local model", { autoEnginesFor: () => [] }, {}],
-  ])("leaves the line to the usual path with %s", async (_name, over, botOver) => {
-    const t = setup(over, botOver);
+  it("leaves the line to the usual path when the conversation is busy", async () => {
+    const t = setup({ threadBusy: () => true });
     expect(await t.say("how's the week looking")).toBeNull();
     expect(t.rows).toHaveLength(2);
   });
 
-  it("gives the line to the usual model when the first word is late", async () => {
+  it("leaves the line to the usual path with no local model and nothing to fall back on", async () => {
+    // a bot of a chosen model whose conversation keeps no model of its own
+    const t = setup({ autoEnginesFor: () => [] }, { modelSelection: { instanceId: "", model: "" } });
+    expect(await t.say("how's the week looking")).toBeNull();
+    expect(t.rows).toHaveLength(2);
+  });
+
+  it("requests the fast tier through the usual turn when the first word is late", async () => {
     fake.options.firstPieceMs = 3_000;
     const t = setup();
     const receipt = await t.say("how's the week looking");
     await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled(), { timeout: 3_000 });
     expect(t.host.startTurn).toHaveBeenCalledWith("b1", "how's the week looking", expect.objectContaining({ threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }) }));
+    // A timeout also makes the local endpoint unavailable (D-20261208-044).
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(true);
     expect(t.replies()).toHaveLength(0);
     expect(t.streamed()).toBe("");
     await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
   });
 
-  it("gives the line to the usual model at once when the model server is down", async () => {
+  it("gives the line to the usual turn at once when the model server is down", async () => {
     await fake.close();
     const t = setup();
     const started = Date.now();
@@ -313,3 +422,29 @@ describe("startCallBrainTurn", () => {
     expect(await t.say("in Montreal I mean")).not.toBeNull();
   });
 });
+
+// Desktop speech can arrive without a sender label. Resolve the same person as Live.
+it("includes the desktop person's typed request and reply in the spoken turn", async () => {
+  const t = setup({ callHistorySender: () => "person", credentialVaultPrincipal: () => "local" });
+  t.rows[0]!.sender = { id: "person", name: "Ada" };
+  t.rows[1]!.requestMessageId = "m0";
+  const start = createStartCallBrainTurn(() => t.host);
+  await start({ botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
+    voiceCall: { callId: CALL, utteranceId: "utt-desktop-000000" } });
+  await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+  expect(fake.requests[0]!.messages!.slice(1).map(row => row.content))
+    .toEqual(["Morning Ada", "Morning! What can I do?", "continue"]);
+});
+
+// A personal server is one account: a paired device's own key is never the computer's.
+it.each([["solo", ["Morning Ada", "Morning! What can I do?", "continue"]], ["perspicax", ["continue"]]])(
+  "reads a paired device's typed line from the computer on a %s server", async (kind, heard) => {
+    const t = setup({ IDENTITY: { kind }, callHistorySender: () => "pr_operator", credentialVaultPrincipal: () => "local" });
+    t.rows[0]!.sender = { id: "p_phone", name: "Phone" };
+    t.rows[1]!.requestMessageId = "m0";
+    const start = createStartCallBrainTurn(() => t.host);
+    await start({ botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
+      voiceCall: { callId: CALL, utteranceId: "utt-paired-0000000" } });
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
+    expect(fake.requests[0]!.messages!.slice(1).map(row => row.content)).toEqual(heard);
+  });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowRightLeft } from "lucide-react";
 
 import type { Bot } from "@/state/store";
@@ -144,10 +144,13 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
 
   const mobile = size.w > 0 && size.w < (profile ? 560 : 640);
   const profileList = profile && mobile;
-  useEffect(() => {
+  // The return transition snapshots the fitted chart before ResizeObserver runs.
+  useLayoutEffect(() => {
     const element = outer.current;
     if (!element) return;
-    const observer = new ResizeObserver(() => { const box = element.getBoundingClientRect(); setSize({ w: Math.round(box.width), h: Math.round(box.height) }); });
+    const measure = () => { const box = element.getBoundingClientRect(); setSize({ w: Math.round(box.width), h: Math.round(box.height) }); };
+    const observer = new ResizeObserver(measure);
+    if (document.documentElement.dataset.morph === "close") measure();
     observer.observe(element);
     return () => observer.disconnect();
   }, [profileList]);
@@ -213,7 +216,7 @@ export function TeamMapOrgChart(props: TeamMapOrgChartProps) {
     setView({ scale, x: (vs.w - layout.width * scale) / 2, y: TOP_RESERVE + (contentH < availableH ? (availableH - contentH) / 2 : 0) });
   }, [vs.w, vs.h, layout.width, layout.height]);
   const sig = `${Math.round(layout.width)}x${Math.round(layout.height)}:${vs.w}x${vs.h}:${mobile}`;
-  useEffect(() => { if (!touched.current) fit(MIN_FIT_SCALE); }, [fit, sig]);
+  useLayoutEffect(() => { if (!touched.current) fit(MIN_FIT_SCALE); }, [fit, sig]);
   const fitButton = () => { touched.current = false; fit(0.3); };
   const zoom = (factor: number) => {
     touched.current = true;

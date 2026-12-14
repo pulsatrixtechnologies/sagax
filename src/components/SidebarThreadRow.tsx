@@ -1,3 +1,4 @@
+import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState } from "react";
 import { Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
 import type { BotProject, Task } from "@/state/store";
@@ -142,7 +143,7 @@ export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" |
  * show all folds settled threads, and a settled apart row folds too. An open
  * apart row keeps its own six. Search still lists a hidden thread.
  * settledView lists archived and closed threads without changing that default. */
-export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean, hideSettled = false, settledView = false): T[] {
+export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activeId: string, query = "", folders: BotProject[] = [], showAll = false, apart?: (task: T) => boolean, hideSettled = false, settledView = false, openLimit = 6): T[] {
   const needle = query.trim().toLowerCase();
   const matchesQuery = (task: T) => task.title.toLowerCase().includes(needle) || folders.some((folder) => folder.id === task.projectId && folder.name.toLowerCase().includes(needle));
   if (settledView) {
@@ -167,7 +168,7 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
     // its own six, or the list would only ever show the ones still running.
     const isApart = apart?.(task) === true;
     if ((Boolean(task.closedBy) && (!isApart || hideSettled)) || isSnoozed(task)) return demandsAttention(task, activeId);
-    return (isApart ? openApart++ : open++) < 6 || demandsAttention(task, activeId);
+    return (isApart ? openApart++ < 6 : open++ < openLimit) || demandsAttention(task, activeId);
   });
 }
 
@@ -200,19 +201,7 @@ export function useSnoozeExpiry(tasks: readonly Pick<Task, "snoozedUntil">[]): v
  * hidden, resynced the moment it becomes visible again, and cleared on
  * unmount — the same shape the computer inventory's refresh uses. */
 export function useRelativeNow(): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const sync = () => { if (document.visibilityState === "visible") setNow(Date.now()); };
-    const timer = window.setInterval(sync, 30_000);
-    // a window returning from hours hidden should not show a stale label
-    // while it waits for the next tick
-    document.addEventListener("visibilitychange", sync);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-  return now;
+  return useSharedClock(30_000);
 }
 /** Attention outranks recency within a bot: waiting-on-you needs the person
  * most, then working/busy, then a teammate wait, then queued, then unread.

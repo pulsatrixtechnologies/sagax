@@ -95,6 +95,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     row("quote-selection", ["⌘", "L"], ["Ctrl", "L"]),
     row("new-line", ["⇧", "Return"], ["Shift", "Enter"]),
     row("edit-last-message", ["↑"], ["↑"], true),
+    // the first follow-up choice under the latest reply, from an empty
+    // message box (D-20261214-002); the desktop's own, the iPad has no such key
+    row("send-suggestion", ["Tab"], ["Tab"]),
   ]),
   group("navigation", [
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),
@@ -102,6 +105,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   ]),
   group("panels", [
     row("toggle-screen-panel", ["⌘", "⇧", "B"], ["Ctrl", "Shift", "B"], true),
+    row("open-inbox", ["⌘", "⇧", "E"], ["Ctrl", "Shift", "E"]),
+    row("open-notices", ["⌘", "⇧", "Y"], ["Ctrl", "Shift", "Y"]),
     row("close-panel", ["Esc"], ["Esc"], true),
   ]),
   // the View menu's roles (electron/menu.mjs `viewMenu`)
@@ -122,29 +127,68 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 /** The app-wide chords added for parity with the reference design (2026-10-16). None was
  * bound before: ⌘B, ⌘I and ⌘L had no handler and no menu accelerator, ⌘⇧F
  * and ⌘⇧N were free (⌘F and ⌘N take only the unshifted chord). */
-export type AppShortcut = "toggle-sidebar" | "focus-composer" | "search-everything" | "quote-selection" | "new-group" | "toggle-screen-panel";
+export type AppShortcut = "toggle-sidebar" | "focus-composer" | "search-everything" | "quote-selection" | "new-group" | "toggle-screen-panel" | "open-inbox" | "open-notices";
+
+type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & {
+  code?: string;
+  repeat?: boolean;
+};
+
+/** The typed letter, or the physical E / Y key when the layout is not Latin. */
+function chordLetter(event: ChordEvent): string {
+  const key = event.key.length === 1 ? event.key.toLowerCase() : "";
+  if (/^[a-z]$/.test(key)) return key;
+  if (event.code === "KeyE") return "e";
+  if (event.code === "KeyY") return "y";
+  return key;
+}
 
 /** Which app-wide chord a key press is: ⌘ on macOS, Ctrl elsewhere (never
  * both, never with ⌥), so an input method's keys and another modifier's own
  * chords pass through. Works from inside the composer like ⌘K and ⌘N do. */
 export function appShortcutFor(
-  event: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented">,
+  event: ChordEvent,
   isMac: boolean = isMacPlatform(),
 ): AppShortcut | null {
   if (event.defaultPrevented || event.isComposing || event.altKey) return null;
   const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   if (!mod) return null;
-  const key = event.key.toLowerCase();
+  const key = chordLetter(event);
   if (event.shiftKey) {
     if (key === "f") return "search-everything";
     if (key === "n") return "new-group";
     if (key === "b") return "toggle-screen-panel";
+    if (event.repeat) return null;
+    if (key === "e") return "open-inbox";
+    if (key === "y") return "open-notices";
     return null;
   }
   if (key === "b") return "toggle-sidebar";
   if (key === "i") return "focus-composer";
   if (key === "l") return "quote-selection";
   return null;
+}
+
+export interface PanelKeyState {
+  settingsOpen: boolean;
+  dialogOpen: boolean;
+  noticesAvailable: boolean;
+  drawerOpen: boolean;
+}
+
+export type PanelKey = "close-drawer" | "open-inbox" | "open-notices";
+
+/** Inbox (⌘⇧E) and notices (⌘⇧Y). Nothing while Settings or a dialog is
+ * open, while a key is held, or for notices when none are on screen. A
+ * narrow window closes the bot list first. The inbox chord never opens notices. */
+export function openPanelShortcut(event: ChordEvent, state: PanelKeyState, isMac: boolean = isMacPlatform()): PanelKey | null {
+  if (event.repeat || event.defaultPrevented || event.isComposing || event.altKey) return null;
+  if (state.settingsOpen || state.dialogOpen) return null;
+  const chord = appShortcutFor(event, isMac);
+  if (chord !== "open-inbox" && chord !== "open-notices") return null;
+  if (chord === "open-notices" && !state.noticesAvailable) return null;
+  if (state.drawerOpen) return "close-drawer";
+  return chord;
 }
 
 type Keys = Pick<ShortcutItem, "macKeys" | "winKeys">;

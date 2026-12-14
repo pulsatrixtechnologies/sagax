@@ -10,7 +10,8 @@
 import { useMemo } from "react";
 import { Loader2, Maximize2, X } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { useSideTranscript } from "@/lib/use-side-transcript";
@@ -26,7 +27,7 @@ export default function ActivityConversation({ botId, threadId, title, onOpenInM
   /** Puts the view away (under a delegation card, where it opened in place). */
   onClose?: () => void;
 }) {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const bot = state.bots.find((candidate) => candidate.id === botId);
   const transcript = useSideTranscript(threadId);
   // The chat view reads a bot whose open thread is this one, with these

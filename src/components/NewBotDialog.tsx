@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Loader2, Plus, Trash2, Wand2, X } from "lucide-react";
 import { api, BotEditorStore, useStore, type Bot, type ConfigStatus, type ModelSelection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotCreationDraft, EMPTY_BOT_DEFAULTS } from "@/lib/bot-creation-draft";
 import { createConfiguredBot, preparedBotTemplate } from "@/lib/create-configured-bot";
 import { BOT_ROLES, roleProfilePatch } from "@/lib/bot-roles";
@@ -64,7 +65,8 @@ const sectionLabel = (id: Section) => t(`newBot.section.${id}` as LocaleKey);
 export function CompanionNewBotDialog({ onClose, onCreated, section, preserveSelection }: {
   onClose?: () => void; onCreated?: (bot: Bot) => void | Promise<void>; section?: string; preserveSelection?: boolean;
 } = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "botCreationPending");
+  const dispatch = useStoreDispatch();
   const dialog = useRef<HTMLDivElement>(null);
   const closeRef = useRef(() => {});
   closeRef.current = () => {
@@ -140,7 +142,7 @@ export function CompanionNewBotDialog({ onClose, onCreated, section, preserveSel
 /** Shown instead of New bot to a person who may only use the bots shared
  * with them (Perspicax `sagax_bots: use`): never an empty creation form. */
 export function BotsReadOnlyDialog({ onClose }: { onClose: () => void }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
@@ -188,7 +190,8 @@ export function newBotUsesServerModel(selection: ModelSelection | undefined, opt
  * are not theirs to read or change. A read-only person gets the notice,
  * never the form. Every route keeps the caller's `onClose`. */
 export function NewBotDialog(props: Parameters<typeof LocalNewBotDialog>[0] = {}) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const close = props.onClose ?? (() => dispatch({ type: "toggleNewBot", open: false }));
   if (viewerBotsReadOnly(state.config) || !viewerCanCreateBots(state.config)) return <BotsReadOnlyDialog onClose={close} />;
   const guestOfServer = state.config?.viewer?.operator === false;
@@ -462,7 +465,7 @@ export function DraftPage({ draft, defaultsMode, moreOpen, onToggleMore, onImpor
   draft: BotCreationDraft; defaultsMode: boolean; moreOpen: boolean; onToggleMore: () => void; onImported?: () => void;
 }) {
   const bot = draft.bot;
-  const { state } = useStore();
+  const state = useStoreFields("config", "sections", "bots", "groups");
   const derived = useBotSettingsDerived(bot);
   const [active, setActive] = useState<Section>("identity");
   // 2026-10-26: a member sets up every section of their own new bot;
@@ -546,7 +549,8 @@ const IMPORT_AGENT = "action:import-agent";
  * "Import from zip" makes the bot from its `.sagaxbot.zip` instead, then
  * New bot closes on the imported bot. Exported for tests. */
 export function StartingRole({ draft, defaultsMode, onImported }: { draft: BotCreationDraft; defaultsMode: boolean; onImported?: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const [zipOpen, setZipOpen] = useState(false);
   const [agentOpen, setAgentOpen] = useState(false);
   const [presets, setPresets] = useState<BotPreset[]>([]);
@@ -712,7 +716,7 @@ function DefaultsTitle({ summary }: { summary: string }) {
 }
 
 export function DefaultBotSettings() {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const [open, setOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const shareButtonRef = useRef<HTMLButtonElement>(null);

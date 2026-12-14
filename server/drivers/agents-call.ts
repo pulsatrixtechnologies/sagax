@@ -13,8 +13,7 @@
 import { readFileSync } from "node:fs";
 import { currentAgentToolName } from "../../shared/agent-tool-renames.ts";
 import { missingFieldsError, unknownToolError } from "../../shared/actionable-tool-error.ts";
-import { withoutRecordLinksIn } from "../../shared/record-cards.ts";
-import { appToolWordsLeave } from "../../shared/record-link-tools.ts";
+import { appToolArguments } from "../../shared/record-link-tools.ts";
 import { isOpenApiTool } from "../mcp/openapi-tools.ts";
 import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
@@ -100,7 +99,8 @@ export async function callTool(calledName: string, rawArgs: Json, context: ToolC
   // leave the app carries its label alone; a file, a skill, an artifact, a
   // memory note or code keeps its words exactly (shared/record-link-tools.ts,
   // the one list, an unlisted tool stripped).
-  const args = appToolWordsLeave(name, given) ? withoutRecordLinksIn(given) : given;
+  // M-20261210-001: a card's own prose keeps its links (ask_choice), drawn as chips on the card.
+  const args = appToolArguments(name, given);
   const { externalRuntime: EXTERNAL_RUNTIME } = context;
   const { apiResponse } = context.client;
 

@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync } from "node:fs";
+import { createWriteStream, existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
-import type { WorkspaceBackupReconnect } from "../../shared/workspace-backup.ts";
+import type { WorkspaceBackupPreviewStatus, WorkspaceBackupReconnect } from "../../shared/workspace-backup.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../../shared/workspace-backup-client.ts";
 import {
-  createWorkspaceBackup, stageWorkspaceBackup, commitPendingWorkspaceRestore,
+  createWorkspaceBackup, commitPendingWorkspaceRestore,
   MAX_WORKSPACE_BACKUP_UPLOAD_BYTES,
   removeWorkspaceBackupJob,
   type WorkspaceBackupSummary,
@@ -16,13 +16,31 @@ import {
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { ownSessionRequest } from "../routes/auth-http.ts";
 
+import { diskErrorText, freeBytes, NO_ROOM_TEXT, noRoomText, sendFile, stageWorkspaceBackupInWorker, UPLOAD_ROOM_FACTOR, uploadPartOf, writeUploadPart } from "./workspace-backup-transfer.ts";
+
 const PREFIX = "/api/workspace-backup";
 const MAX_UPLOAD_BYTES = MAX_WORKSPACE_BACKUP_UPLOAD_BYTES;
 const MAX_CLIENT_STATE_BYTES = 2 * 1024 ** 2;
 const EXPIRES_MS = 60 * 60_000;
+/** How long an upload in parts is kept after its last part while it is not whole: the page gives one up within minutes
+ * of its last part, and what is left of it is gigabytes nobody can use. */
+const UPLOAD_IDLE_MS = 15 * 60_000;
+/** An upload that took a part this lately is still under way: another from the same owner waits for it. One quiet for
+ * longer was left behind (a closed tab, a crash) or waits for its password to be typed again, and gives way as before. */
+const UPLOAD_ACTIVE_MS = 2 * 60_000;
+/** How often what has expired is removed, with any upload file nothing here holds. */
+const SWEEP_MS = 60_000;
 const passwordSchema = z.string().min(12, "Use a password of at least 12 characters.").max(1024);
 const failure = (message: string, status = 400) => Object.assign(new Error(message), { status });
-type Artifact = { owner: string; kind: "download" | "upload" | "staged"; path?: string; expires: number; summary?: WorkspaceBackupSummary };
+/** `uploading`: a backup file arriving in parts (`received` of `total` bytes so far); it is an `upload` once whole. */
+/** `writing`: a part is being written into its file; `opening`: the check is reading its file. While either goes on the
+ * file is not taken away under it: `gone` says to remove it when that ends, and `stop` ends a part's writing. */
+type Artifact = { owner: string; kind: "download" | "uploading" | "upload" | "staged"; path?: string; expires: number; summary?: WorkspaceBackupSummary; received?: number; total?: number; writing?: boolean; opening?: boolean; gone?: boolean; stop?: AbortController; active?: number };
+function backupError(error: unknown) {
+  return {
+    error: error instanceof z.ZodError ? error.issues[0]?.message ?? "Invalid backup request." : noRoomText(error) ?? diskErrorText(error) ?? (error instanceof Error ? error.message : "Backup failed."),
+  };
+}
 type RestoreResult = { id?: string; restored?: boolean; safetyCopyPath?: string; clientState?: Record<string, string>; summary?: { reconnect?: WorkspaceBackupReconnect } };
 
 /** Session-only controls remain usable while the workspace is locked. Their
@@ -40,6 +58,11 @@ export function isWorkspaceBackupRoute(path: string): boolean {
   return path.startsWith(`${PREFIX}/`);
 }
 
+/** An export delegate cannot upload, preview or restore a backup. */
+export function isWorkspaceRestoreRoute(path: string): boolean {
+  return /^\/api\/workspace-backup\/(?:uploads?|preview(?:-jobs)?|restore)(?:\/|$)/.test(path);
+}
+
 /** All routes remain admin-only in request-auth. Passwords and raw credential
  * metadata never appear in URLs, responses, logs, or event broadcasts. */
 export function createWorkspaceBackupRoutes(options: {
@@ -55,6 +78,7 @@ export function createWorkspaceBackupRoutes(options: {
 }) {
   // ponytail: one bounded set per server; transfers expire after an hour.
   const artifacts = new Map<string, Artifact>();
+  const previewJobs = new Map<string, WorkspaceBackupPreviewStatus>();
   let operating = false;
   const json = (res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json", "cache-control": "no-store" });
@@ -65,9 +89,18 @@ export function createWorkspaceBackupRoutes(options: {
     if (!options.authorized(req, auth)) throw failure("Your session changed. Reopen Backups and try again.", 403);
   };
   function remove(id: string, artifact: Artifact) {
-    if (artifact.path) { try { unlinkSync(artifact.path); } catch {} }
-    if (artifact.kind !== "upload") { try { removeWorkspaceBackupJob(options.dataDir, id); } catch { /* Recovery jobs are deliberately protected. */ } }
-    artifacts.delete(id);
+    if (artifacts.get(id) === artifact) artifacts.delete(id);
+    // A file being written or read is removed by whoever is doing that, once done (`settle`).
+    if (artifact.writing || artifact.opening) { artifact.gone = true; artifact.stop?.abort(); return; }
+    // Unless an upload begun since under the same id holds the file now.
+    if (artifact.path && ![...artifacts.values()].some((held) => held.path === artifact.path)) { try { unlinkSync(artifact.path); } catch {} }
+    if (artifact.kind !== "upload" && artifact.kind !== "uploading") { try { removeWorkspaceBackupJob(options.dataDir, id); } catch {} }
+  }
+  /** The writing or reading of an upload's file has ended: it is removed now if that was asked meanwhile. */
+  function settle(id: string, artifact: Artifact) {
+    artifact.writing = artifact.opening = false;
+    artifact.stop = undefined;
+    if (artifact.gone) remove(id, artifact);
   }
   // A crashed process has no in-memory transfer map. Reclaim only its old,
   // app-named jobs; never safety copies or pending/committed recovery state.
@@ -91,13 +124,32 @@ export function createWorkspaceBackupRoutes(options: {
   try { reclaimAbandoned(); } catch { /* Temporary-file cleanup must not prevent normal server startup. */ }
   function expire() {
     for (const [id, artifact] of artifacts) {
-      if (artifact.expires > Date.now()) continue;
+      if (artifact.expires > Date.now() || artifact.writing || artifact.opening) continue;
       remove(id, artifact);
     }
   }
+  setInterval(expire, SWEEP_MS).unref();
   function replacePrevious(auth: RequestAuth, kinds: Artifact["kind"][]) {
     expire();
     for (const [id, artifact] of artifacts) if (artifact.owner === owner(auth) && kinds.includes(artifact.kind)) remove(id, artifact);
+  }
+  /** Before an upload begins: one of the same owner's still under way (this computer's windows and the app itself are
+   * one owner) is not taken from under it, and the newcomer is told to wait. Any other of theirs gives way to it. */
+  function beginUpload(auth: RequestAuth) {
+    expire();
+    for (const artifact of artifacts.values()) {
+      if (artifact.owner !== owner(auth)) continue;
+      // Whole a moment ago is still under way: its check is about to be asked for.
+      const underWay = (artifact.kind === "uploading" || artifact.kind === "upload") && (artifact.writing || Date.now() - (artifact.active ?? 0) < UPLOAD_ACTIVE_MS);
+      if (underWay || artifact.opening) throw failure("Another backup is being uploaded here. Wait for it to finish, then try again.", 409);
+    }
+    replacePrevious(auth, ["uploading", "upload", "staged"]);
+    if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before uploading another.", 409);
+  }
+  /** Refuses an upload of `total` bytes the disk has no room to keep and open, before a byte of it is kept. */
+  function roomFor(directory: string, total: number) {
+    const free = freeBytes(directory);
+    if (free !== null && free < total * UPLOAD_ROOM_FACTOR) throw failure(NO_ROOM_TEXT, 413);
   }
   const get = (id: unknown, auth: RequestAuth, kind: Artifact["kind"]) => {
     expire();
@@ -111,6 +163,38 @@ export function createWorkspaceBackupRoutes(options: {
     if (operating) throw failure("Another backup operation is in progress. Wait for it to finish.", 409);
     operating = true;
     try { return await work(); } finally { operating = false; }
+  }
+  /** An uploaded backup, opened and checked; what `/preview` answers. */
+  async function stagePreview(req: IncomingMessage, auth: RequestAuth, body: { id: string; password: string }) {
+    const artifact = get(body.id, auth, "upload");
+    if (artifact.opening) throw failure("Another backup operation is in progress. Wait for it to finish.", 409);
+    let result: { id: string; summary: WorkspaceBackupSummary };
+    try {
+      result = await operate(() => { artifact.opening = true; return stageWorkspaceBackupInWorker(options.dataDir, artifact.path!, { password: body.password, currentAppVersion: options.appVersion }); });
+    } catch (error) {
+      // No room to open it: its file is not left holding what room there was.
+      if (noRoomText(error)) artifact.gone = true;
+      throw error;
+    } finally { settle(body.id, artifact); }
+    try {
+      check(req, auth);
+      // Cancelled while it was being opened.
+      if (artifacts.get(body.id) !== artifact) throw failure("This backup has expired or belongs to another session. Select the file again.", 404);
+    } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
+    try { unlinkSync(artifact.path!); } catch {}
+    artifacts.delete(body.id);
+    artifacts.set(result.id, { owner: owner(auth), kind: "staged", summary: result.summary, expires: Date.now() + EXPIRES_MS });
+    return { id: result.id, summary: result.summary };
+  }
+  /** Where uploads are written, made if it is not there. */
+  function uploadsFolder(): string {
+    const root = join(options.dataDir, ".backups");
+    mkdirSync(root, { recursive: true, mode: 0o700 });
+    if (lstatSync(root).isSymbolicLink()) throw failure("Backup storage must not be a symbolic link.");
+    const directory = join(root, "uploads");
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    if (lstatSync(directory).isSymbolicLink()) throw failure("Backup storage must not be a symbolic link.");
+    return directory;
   }
   return async (req: IncomingMessage, res: ServerResponse, path: string, auth: RequestAuth): Promise<boolean> => {
     if (!path.startsWith(`${PREFIX}/`)) return false;
@@ -155,31 +239,84 @@ export function createWorkspaceBackupRoutes(options: {
       const download = /^\/api\/workspace-backup\/download\/([\w-]+)$/.exec(path);
       if (method === "GET" && download) {
         const artifact = get(download[1], auth, "download");
-        const file = artifact.path!;
-        res.writeHead(200, {
-          "content-type": "application/octet-stream",
-          "content-length": statSync(file).size,
-          "content-disposition": `attachment; filename="Sagax-${artifact.summary!.createdAt.slice(0, 10)}.sagaxbackup"`,
-          "x-content-type-options": "nosniff",
-        });
-        await pipeline(createReadStream(file), res);
+        // A large backup takes longer to download than a file is kept: while it is being sent, and for as long again
+        // after (a download that was cut continues from where it stopped), it stays.
+        const held = () => { artifact.expires = Math.max(artifact.expires, Date.now() + EXPIRES_MS); };
+        held();
+        const holding = setInterval(held, 60_000);
+        holding.unref();
+        try {
+          await sendFile(req, res, artifact.path!, {
+            "content-type": "application/octet-stream",
+            "content-disposition": `attachment; filename="Sagax-${artifact.summary!.createdAt.slice(0, 10)}.sagaxbackup"`,
+            "x-content-type-options": "nosniff",
+          });
+        } finally { clearInterval(holding); }
+        return true;
+      }
+      const part = /^\/api\/workspace-backup\/uploads\/([\w-]+)$/.exec(path);
+      if (part && (method === "GET" || method === "PUT" || method === "DELETE")) {
+        const id = z.string().uuid().parse(part[1]).toLowerCase();
+        expire();
+        let artifact = artifacts.get(id);
+        if (artifact && (artifact.owner !== owner(auth) || (artifact.kind !== "uploading" && artifact.kind !== "upload"))) artifact = undefined;
+        const progress = (held: Artifact) => ({ id, received: held.received ?? 0, total: held.total ?? 0, complete: held.kind === "upload" });
+        if (method === "GET") {
+          if (!artifact) throw failure("This upload is no longer held. Select the file again.", 404);
+          json(res, 200, progress(artifact));
+          return true;
+        }
+        // Cancelled by whoever was sending it (a closed dialog, a failure it gave up on): nothing of it is kept.
+        if (method === "DELETE") {
+          if (artifact) remove(id, artifact);
+          json(res, 200, { id });
+          return true;
+        }
+        const { offset, total, length } = uploadPartOf(req, MAX_UPLOAD_BYTES);
+        if (!artifact) {
+          // Nothing of this session's under the id; one held for another session is never written over.
+          if (offset !== 0 || artifacts.has(id)) throw failure("This upload is no longer held. Select the file again.", 404);
+          beginUpload(auth);
+          const directory = uploadsFolder(), file = join(directory, `${randomUUID()}.sagaxbackup`);
+          roomFor(directory, total);
+          // What an upload under this id left before is not continued: it starts over.
+          writeFileSync(file, "", { flag: "wx", mode: 0o600 });
+          artifact = { owner: owner(auth), kind: "uploading", path: file, expires: Date.now() + UPLOAD_IDLE_MS, received: 0, total, active: Date.now() };
+          artifacts.set(id, artifact);
+        }
+        // A part sent again after its answer was lost, or sent out of turn: told where the upload stands.
+        if (artifact.kind === "upload" || artifact.total !== total || artifact.received !== offset || artifact.writing) {
+          req.resume();
+          json(res, artifact.kind === "upload" && artifact.total === total ? 200 : 409, { ...progress(artifact), ...(artifact.kind === "upload" ? {} : { error: "This part of the upload was not the next one." }) });
+          return true;
+        }
+        artifact.writing = true;
+        artifact.stop = new AbortController();
+        try {
+          await writeUploadPart(req, artifact.path!, offset, length, artifact.stop.signal);
+          check(req, auth);
+          if (artifact.gone) throw failure("This upload is no longer held. Select the file again.", 404);
+          artifact.received = offset + length;
+          artifact.active = Date.now();
+          if (artifact.received === total) artifact.kind = "upload";
+          artifact.expires = Date.now() + (artifact.kind === "upload" ? EXPIRES_MS : UPLOAD_IDLE_MS);
+        } catch (error) {
+          // Kept for another try only when the part just stopped arriving. A full disk, a file that is gone, a session
+          // that ended: sending it again cures none of them, and what was kept would hold the disk for nothing.
+          if (!(error as { cut?: boolean } | null)?.cut) artifact.gone = true;
+          throw error;
+        } finally { settle(id, artifact); }
+        json(res, 200, progress(artifact));
         return true;
       }
       if (method === "POST" && path === `${PREFIX}/upload`) {
         await operate(async () => {
           const length = Number(req.headers["content-length"]);
-          if (!Number.isSafeInteger(length) || length <= 0 || length > MAX_UPLOAD_BYTES) throw failure("Select a backup containing no more than 10 GB of workspace data.", 413);
-          replacePrevious(auth, ["upload", "staged"]);
-          if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before uploading another.", 409);
-          const root = join(options.dataDir, ".backups");
-          mkdirSync(root, { recursive: true, mode: 0o700 });
-          if (lstatSync(root).isSymbolicLink()) throw failure("Backup storage must not be a symbolic link.");
-          const directory = join(root, "uploads");
-          mkdirSync(directory, { recursive: true, mode: 0o700 });
-          if (lstatSync(directory).isSymbolicLink()) throw failure("Backup storage must not be a symbolic link.");
+          if (!Number.isSafeInteger(length) || length <= 0 || length > MAX_UPLOAD_BYTES) throw failure("Select a backup containing no more than 50 GB of workspace data.", 413);
+          beginUpload(auth);
+          const directory = uploadsFolder();
+          roomFor(directory, length);
           const id = randomUUID();
-          // The stored name is .sagaxbackup. The upload body is the archive
-          // itself, so a file the person picked as .ombbackup still imports.
           const file = join(directory, `${id}.sagaxbackup`);
           let bytes = 0;
           try {
@@ -198,13 +335,25 @@ export function createWorkspaceBackupRoutes(options: {
       }
       if (method === "POST" && path === `${PREFIX}/preview`) {
         const body = z.object({ id: z.string().uuid(), password: passwordSchema }).parse(await options.readBody(req));
-        const artifact = get(body.id, auth, "upload");
-        const result = await operate(() => stageWorkspaceBackup(options.dataDir, artifact.path!, { password: body.password, currentAppVersion: options.appVersion }));
-        try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
-        try { unlinkSync(artifact.path!); } catch {}
-        artifacts.delete(body.id);
-        artifacts.set(result.id, { owner: owner(auth), kind: "staged", summary: result.summary, expires: Date.now() + EXPIRES_MS });
-        json(res, 200, { id: result.id, summary: result.summary });
+        json(res, 200, await stagePreview(req, auth, body));
+        return true;
+      }
+      // The same, as a job asked after: opening a large backup takes longer than a request is left open on the way here.
+      const previewJob = /^\/api\/workspace-backup\/preview-jobs\/([\w-]+)$/.exec(path);
+      if (previewJob && (method === "GET" || method === "POST")) {
+        const key = `${owner(auth)}/${z.string().uuid().parse(previewJob[1]).toLowerCase()}`;
+        const body = method === "POST" ? z.object({ id: z.string().uuid(), password: passwordSchema }).parse(await options.readBody(req)) : null;
+        check(req, auth);
+        const existing = previewJobs.get(key);
+        if (existing) { json(res, body ? 202 : 200, existing); return true; }
+        if (!body) throw failure("This backup check is no longer available. Validate the backup again.", 404);
+        get(body.id, auth, "upload");
+        if (operating) throw failure("Another backup operation is in progress. Wait for it to finish.", 409);
+        const running = { state: "running" } as const;
+        previewJobs.set(key, running);
+        const finish = (status: WorkspaceBackupPreviewStatus) => { previewJobs.set(key, status); setTimeout(() => previewJobs.delete(key), EXPIRES_MS).unref(); };
+        void stagePreview(req, auth, body).then((staged) => finish({ state: "ready", ...staged }), (error: unknown) => finish({ state: "failed", ...backupError(error) }));
+        json(res, 202, running);
         return true;
       }
       if (method === "POST" && path === `${PREFIX}/restore`) {
@@ -226,9 +375,7 @@ export function createWorkspaceBackupRoutes(options: {
       json(res, 404, { error: "Unknown backup operation." });
     } catch (error) {
       if (res.headersSent) { res.destroy(); return true; }
-      json(res, error instanceof z.ZodError ? 400 : (error as { status?: number }).status ?? 400, {
-        error: error instanceof z.ZodError ? error.issues[0]?.message ?? "Invalid backup request." : error instanceof Error ? error.message : "Backup failed.",
-      });
+      json(res, error instanceof z.ZodError ? 400 : (error as { status?: number }).status ?? 400, backupError(error));
     }
     return true;
   };

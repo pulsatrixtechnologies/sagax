@@ -8,7 +8,9 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { mainConversation } from "@/lib/main-view";
 import { useCaptionChrome, useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import { activeLocale, loadLocale } from "@/lib/i18n";
-import { appShortcutFor, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { appShortcutFor, openPanelShortcut, shouldOpenKeyboardShortcuts } from "@/lib/keyboard-shortcuts";
+import { toggleInboxTray } from "@/lib/inbox-tray";
+import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { openCommandPalette } from "@/lib/command-palette-open";
@@ -38,6 +40,7 @@ export function useShellNavigation() {
     orgImportOpen: current.orgImportOpen,
     orgImportStaged: current.orgImportStaged,
     personPanelId: current.personPanelId,
+    memoryRecordId: current.memoryRecordId,
     artifactPanel: current.artifactPanel,
     personaEditor: current.personaEditor,
     pluginsOpen: current.pluginsOpen,
@@ -157,6 +160,29 @@ export function useShellNavigation() {
         setComposeOpen(true);
         return;
       }
+      const panel = openPanelShortcut(e, {
+        settingsOpen: state.settingsOpen || state.appSettingsOpen,
+        dialogOpen: document.querySelector("dialog[open], [role=dialog]") !== null,
+        noticesAvailable: document.querySelector("[data-sidebar-notice-stack], [data-sidebar-rail-notices]") !== null,
+        drawerOpen,
+      });
+      if (panel === "close-drawer") {
+        e.preventDefault();
+        setDrawerOpen(false);
+        return;
+      }
+      // Answer keys are active as soon as the tray opens, so the request
+      // has no focus flag. The tray takes the keyboard on every open.
+      if (panel === "open-inbox") {
+        e.preventDefault();
+        toggleInboxTray();
+        return;
+      }
+      if (panel === "open-notices") {
+        e.preventDefault();
+        focusNotices();
+        return;
+      }
 
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -185,7 +211,7 @@ export function useShellNavigation() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.selectedId, state.shortcutsOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
+  }, [getState, state.selectedId, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
 
   useEffect(() => {
     setComposeOpen(false);
@@ -205,7 +231,6 @@ export function useShellNavigation() {
   const [panelSlot, setPanelSlot] = useState<HTMLElement | null>(null);
   const botPanelOpen = !remoteClient && (state.settingsOpen || state.computerOpen) && panelBotId !== undefined;
   const mainIsCode = state.activeView === "code";
-  const mainIsApprovals = state.activeView === "approvals";
   const mainIsPages = state.activeView === "pages";
   const mainIsApps = state.activeView === "apps" || state.pluginsOpen;
   const archivedBots = useStoreSelector((current) => current.archivedBotsOpen ? current.bots.filter((bot) => bot.hidden) : [], shallowEqual);
@@ -276,7 +301,6 @@ export function useShellNavigation() {
     setPanelSlot,
     botPanelOpen,
     mainIsCode,
-    mainIsApprovals,
     mainIsPages,
     mainIsApps,
     archivedBots,

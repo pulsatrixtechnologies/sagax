@@ -48,6 +48,10 @@ extension ChatView {
             plusRows(actions)
             plusModelRow
         }
+        .task {
+            guard let client = session.settingsClient else { return }
+            promptPins = (try? await client.promptPins()) ?? []
+        }
     }
 
     /// The + menu's Model row (ComposerControls.tsx `ComposerModelRow`):
@@ -190,10 +194,11 @@ extension ChatView {
             subtitle: LocalizedStringKey(String(localized: "Or touch and hold the microphone")),
             disabled: !canAddAttachment || voiceNote.isActive
         ) { startVoiceNote(mode: .toggle) })
-        if session.surfaceGate.allows(.pasteAttachment), UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings {
+        if session.surfaceGate.allows(.pasteAttachment),
+            UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings || AttachmentSource.hasFiles(.general) {
             out.append(PlusAction(
                 id: "paste", systemImage: "doc.on.clipboard", title: "Paste",
-                subtitle: "Add the copied image or text", disabled: !canAddAttachment
+                subtitle: "Add the copied file, image or text", disabled: !canAddAttachment
             ) { pasteFromClipboard() })
         }
         out.append(PlusAction(
@@ -207,6 +212,24 @@ extension ChatView {
         ) {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { openCommandMenu() }
         })
+        let text = draft
+        if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let pinned = promptPins.contains(text)
+            out.append(PlusAction(id: "pin-prompt", systemImage: pinned ? "pin.slash" : "pin",
+                                  title: pinned ? "Unpin" : "Pin", subtitle: "") {
+                Task {
+                    guard let client = session.settingsClient else { return }
+                    do { promptPins = try await client.promptPins(text: text, pinned: !pinned) }
+                    catch { attachmentError = String(localized: "The change could not be saved.") }
+                }
+            })
+        }
+        for (index, pin) in promptPins.enumerated() where pin != text {
+            out.append(PlusAction(id: "prompt-\(index)", systemImage: "pin",
+                                  title: "\(pin)", subtitle: "") {
+                draft = draft.isEmpty ? pin : draft + "\n" + pin
+            })
+        }
         if session.surfaceGate.allows(.findInConversation) {
             out.append(PlusAction(
                 id: "find", systemImage: "magnifyingglass",

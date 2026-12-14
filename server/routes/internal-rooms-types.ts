@@ -81,6 +81,9 @@ export interface InternalRoomsStore {
   deleteTask(botId: string, threadId: string): void;
   patchTask(botId: string, threadId: string, patch: Record<string, unknown>): void;
   patchGroup(groupId: string, patch: Record<string, unknown>): InternalRoomsGroup | null | undefined;
+  activeGroupTask(groupId: string): { archivedAt?: number } | null | undefined;
+  createGroupTask(groupId: string): { threadId: string } | null | undefined;
+  titleGroupTaskFromFirstMessage(groupId: string, text: string, threadId?: string): unknown;
   patchBot(botId: string, patch: Record<string, unknown>): InternalRoomsBot | null | undefined;
   createBot(input: Record<string, unknown>, opts?: { seedMessages?: boolean; approvalMode?: string }): InternalRoomsBot;
   setTaskOpenedBy(botId: string, threadId: string, openedBy: Record<string, unknown>): void;
@@ -151,7 +154,7 @@ export interface InternalRoomsDeps {
   ): Promise<{ status: string; text?: string }>;
   mcpCallTimeoutMinutes(): number;
   externalCompletion(capability: InternalCapabilityView): { completionOwner?: "external" };
-  activeRoutineRunForThread(threadId: string): { id: string } | null;
+  activeRoutineRunForThread(threadId: string): { id: string; triggerSource?: string; manual?: boolean } | null;
   delegatedThisTurn(taskId: string): void;
   parentThreadModel(botId: string, parentThreadId: string): { modelSelection?: ModelSelection; approvalMode?: "ask" };
   privateThreads(): boolean;

@@ -14,7 +14,8 @@
 // RecordOwnWindowsHost is the main window's side, beside the artifacts' host:
 // it opens the kept records' windows again at start (D-20261209-042), forgets
 // one the person closed, and answers what a record's window asks.
-import { useEffect, useRef, useState } from "react";
+import { fadeOwnWindow } from "@/lib/morph-transition";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { OpenRecordCard, RecordLink, type RecordWindowOwnWindow } from "@/components/RecordLink";
 import { RecordSheetHoldContext, useRecordSheetHold } from "@/components/record-window/RecordSheet";
@@ -96,6 +97,8 @@ function OwnedRecordWindow({ windowId, personId }: { windowId: string; personId:
   // the skin chosen in the app's window, worn here at once
   useEffect(() => followSkinAcrossWindows(), []);
   const ready = Boolean(root && entry);
+  const frame = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { if (ready) fadeOwnWindow(frame.current); }, [ready]);
   useEffect(() => { if (ready) recordWindowReady(); }, [ready]);
   if (!root || !entry) return <MissingRecordWindow />;
   const stamp = entry.at;
@@ -123,7 +126,7 @@ function OwnedRecordWindow({ windowId, personId }: { windowId: string; personId:
   };
   return (
     <RecordSheetHoldContext.Provider value={sheetHold.hold}>
-      <main data-record-own-window={windowId} className="relative h-dvh min-h-0 overflow-hidden bg-app text-ink">
+      <main ref={frame} data-record-own-window={windowId} className="relative h-dvh min-h-0 overflow-hidden bg-app text-ink">
         <OpenRecordCard
           record={root.record}
           label={root.label}

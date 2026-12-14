@@ -4,6 +4,7 @@
 // (name, description, scan warnings, the files that are not imported) or
 // why it is refused. Nothing is added until the person confirms, and then
 // the skills arrive switched off, to be read and switched on in the list.
+import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { cn } from "@/lib/cn";
 import { Upload, X } from "lucide-react";
 import { useRef, useState, type MutableRefObject } from "react";
@@ -30,16 +31,22 @@ export interface UploadError {
 
 export interface UploadPreviewItem {
   file: string;
-  kind: "markdown" | "zip";
+  kind: "markdown" | "zip" | "folder";
   errors: UploadError[];
   ignored: string[];
   ignoredCount: number;
-  skills: Array<{ name: string; description: string; path: string; bytes: number; warnings: string[]; skippedFiles: string[]; skippedCount: number }>;
+  skills: Array<{ text?: string; name: string; description: string; path: string; bytes: number; warnings: string[]; skippedFiles: string[]; skippedCount: number; companionFiles?: string[] }>;
 }
 
-interface Picked {
-  name: string;
-  data: string;
+export type Picked =
+  | { name: string; data: string; files?: never }
+  | { name: string; files: Array<{ path: string; data: string }>; data?: never };
+
+export function sendSkillUpload(api: ReturnType<typeof useBotEditor>["request"], botId: string, mode: "preview" | "install", files: Picked[], extension = false) {
+  return api<{ items: UploadPreviewItem[]; installed?: string[]; errors?: string[] }>(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
+    method: "POST",
+    body: JSON.stringify({ mode, files, ...(extension ? { extension } : {}) }),
+  });
 }
 
 const ERROR_KEYS: Record<string, LocaleKey> = {
@@ -69,7 +76,7 @@ export function uploadSizeProblem(file: { name: string; size: number }): string 
   return file.size > (zip ? SKILL_ZIP_MAX_BYTES : SKILL_MD_MAX_BYTES) ? t("botPanel.skills.upload.tooBig", { file: file.name }) : null;
 }
 
-function base64(file: File): Promise<string> {
+export function base64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error ?? new Error(file.name));
@@ -111,7 +118,12 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
             <div key={skill.name} className="mt-1.5">
               <div className={plain ? "text-[14px] leading-5 text-ink" : "font-mono text-[12.5px] text-ink"}>{skill.name}</div>
               <div className={cn("line-clamp-2 text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[11.5px]")}>{skill.description}</div>
-              {skill.warnings.length > 0 && <div className={cn("mt-0.5 text-warning", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>{skill.warnings.join(" · ")}</div>}
+              {skill.warnings.length > 0 && <div className={cn("mt-0.5 text-warning", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>{skill.warnings.map(skillScanWarningText).join(" · ")}</div>}
+              {skill.companionFiles && skill.companionFiles.length > 0 && (
+                <div className={cn("mt-0.5 break-all text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[10.5px]")} data-skill-companions="">
+                  {t("botPanel.skills.upload.companions", { files: skill.companionFiles.join(", ") })}
+                </div>
+              )}
               {skill.skippedCount > 0 && (
                 <div className={cn("mt-0.5 break-all text-ink-secondary", plain ? "text-[12px] leading-4" : "text-[10.5px]")}>
                   {t("botPanel.skills.upload.skipped", { files: skill.skippedFiles.join(", ") + (skill.skippedCount > skill.skippedFiles.length ? ", …" : "") })}
@@ -135,22 +147,26 @@ export function SkillUploadPreview({ items, onRemove, disabled }: { items: Uploa
   );
 }
 
-export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = false, className }: {
+export function SkillUpload({ botId, disabled, onAdded, pickRef, dropRef, hideButton = false, className }: {
   botId: string;
   disabled?: boolean;
   onAdded: () => void;
+  dropRef?: MutableRefObject<((files: File[]) => void) | null>;
   /** #3400: opens the file picker from elsewhere (the Skills card's "+ Add"). */
-  pickRef?: MutableRefObject<(() => void) | null>;
+  pickRef?: MutableRefObject<((folder?: boolean) => void) | null>;
   /** #3400: no Upload pill and no help line here; only what the upload shows once files are picked. */
   hideButton?: boolean;
   className?: string;
 }) {
   const { request: api } = useBotEditor();
   const input = useRef<HTMLInputElement>(null);
-  if (pickRef) pickRef.current = () => input.current?.click();
+  const folderInput = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<Picked[]>([]);
   const [items, setItems] = useState<UploadPreviewItem[] | null>(null);
   const [phase, setPhase] = useState<"idle" | "reading" | "adding">("idle");
+  if (pickRef) pickRef.current = (folder = false) => {
+    if (!disabled && phase === "idle") (folder ? folderInput : input).current?.click();
+  };
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const plain = useSettingsSurface() === "plain";
@@ -163,10 +179,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
     setPhase("reading");
     try {
-      const result = (await api(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
-        method: "POST",
-        body: JSON.stringify({ mode: "preview", files }),
-      })) as { items: UploadPreviewItem[] };
+      const result = await sendSkillUpload(api, botId, "preview", files);
       setItems(result.items);
     } catch (cause) {
       setItems(null);
@@ -176,7 +189,7 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
   };
 
-  const choose = async (list: FileList | null) => {
+  const choose = async (list: FileList | File[] | null) => {
     setError("");
     setMessage("");
     const files = [...(list ?? [])];
@@ -201,14 +214,40 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
     }
   };
 
+  const chooseFolder = async (list: FileList | null) => {
+    setError("");
+    setMessage("");
+    const files = [...(list ?? [])];
+    if (folderInput.current) folderInput.current.value = "";
+    if (!files.length) return;
+    const folderFileMax = 2 * 1024 * 1024;
+    const tooBig = files.find((file) => file.size > folderFileMax);
+    const total = files.reduce((sum, file) => sum + file.size, 0);
+    if (tooBig || total > SKILL_UPLOAD_TOTAL_MAX_BYTES) {
+      setError(t("botPanel.skills.upload.tooBig", { file: (tooBig ?? files[0]).name }));
+      return;
+    }
+    const name = files[0]?.webkitRelativePath.split("/")[0] || "folder";
+    setPhase("reading");
+    try {
+      const packed = await Promise.all(files.map(async (file) => ({
+        path: file.webkitRelativePath.split("/").slice(1).join("/") || file.name,
+        data: await base64(file),
+      })));
+      await preview([{ name, files: packed }]);
+    } catch (cause) {
+      setPhase("idle");
+      setError(t("botPanel.skills.upload.error", { detail: readableError(cause) }));
+    }
+  };
+
+  if (dropRef) dropRef.current = disabled || phase !== "idle" ? null : choose;
+
   const add = async () => {
     setPhase("adding");
     setError("");
     try {
-      const result = (await api(`/api/bots/${encodeURIComponent(botId)}/skill-upload`, {
-        method: "POST",
-        body: JSON.stringify({ mode: "install", files: picked }),
-      })) as { installed?: string[] };
+      const result = await sendSkillUpload(api, botId, "install", picked);
       setMessage(t("botPanel.skills.upload.added", { count: String((result.installed ?? []).length) }));
       setPicked([]);
       setItems(null);
@@ -253,6 +292,29 @@ export function SkillUpload({ botId, disabled, onAdded, pickRef, hideButton = fa
           <Upload size={14} aria-hidden="true" />
           {phase === "reading" ? t("botPanel.skills.upload.reading") : t("botPanel.skills.upload.button")}
         </button>}
+        <input
+          ref={folderInput}
+          type="file"
+          multiple
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(event) => void chooseFolder(event.target.files)}
+          {...{ webkitdirectory: "", directory: "" }}
+        />
+        {!hideButton && (
+          <button
+            type="button"
+            data-skill-upload-folder=""
+            aria-label={t("botPanel.skills.upload.folder")}
+            disabled={disabled || phase !== "idle"}
+            onClick={() => folderInput.current?.click()}
+            className={cn(PILL, "shrink-0 gap-1.5")}
+          >
+            {t("botPanel.skills.upload.folder")}
+          </button>
+        )}
+        {!hideButton && <span className={plain ? "text-[12px]/snug text-ink-secondary" : "text-[11.5px]/snug text-ink-secondary"}>{t("botPanel.skills.upload.folderHelp")}</span>}
         {!hideButton && <span className={plain ? "text-[12px]/snug text-ink-secondary" : "text-[11.5px]/snug text-ink-secondary"}>{t("botPanel.skills.upload.help")}</span>}
         {hideButton && phase === "reading" && <span role="status" className="text-[12px] leading-4 text-ink-secondary">{t("botPanel.skills.upload.reading")}</span>}
       </div>

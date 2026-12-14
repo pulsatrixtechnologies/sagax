@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { DescribedRow, SettingsGroup, Switch, UnitField } from "./SettingsPrimitives";
 
@@ -46,7 +47,8 @@ export function threadCleanupSummary(retentionDays: number | null, capBytes: num
 }
 
 export function ThreadCleanupSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const confirmedRetentionDays = state.config?.threads?.eventLogRetentionDays ?? null;
   const confirmedCapBytes = state.config?.threads?.eventLogMaxBytes ?? null;
   // a draft is the field the user is typing in; null means follow the server

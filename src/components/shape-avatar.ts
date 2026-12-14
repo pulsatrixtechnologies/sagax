@@ -287,7 +287,7 @@ const MOODS: readonly AvatarMotion[] = ["idle", "thinking", "happy"];
 const r2 = (n: number) => Math.round(n * 100) / 100 || 0;
 const r4 = (n: number) => Math.round(n * 10000) / 10000 || 0;
 /** A matrix as the engine writes it (four places for the linear part, two for the shift). */
-const roundMatrix = (m: Matrix): Matrix => m.map((v, i) => (i < 4 ? r4(v) : r2(v))) as Matrix;
+export const roundMatrix = (m: Matrix): Matrix => m.map((v, i) => (i < 4 ? r4(v) : r2(v))) as Matrix;
 const roundMark = (mark: EyeMark): EyeMark => {
   // an eye between two shapes is an outline of its own (the engine's morph, 0.3): kept as it is
   if (mark.shape === "path") return mark;
@@ -414,13 +414,99 @@ export function shapesMarkup(shapes: readonly FrameShape[], ink: string, prefix 
       const id = `${prefix}${shape.key}`;
       out +=
         `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f2(x1)}" y1="${f2(y1)}" x2="${f2(x2)}" y2="${f2(y2)}">` +
-        stops.map((stop, i) => `<stop offset="${stops.length > 1 ? f2(i / (stops.length - 1)) : "0"}" stop-color="${stop}"/>`).join("") +
+        ribbonStops(stops) +
         `</linearGradient><path d="${shape.d}" fill="url(#${id})" transform="${matrixAttr(shape.matrix)}" data-shape-ribbon=""/>`;
       continue;
     }
     out += shape.kind === "slice" ? `<use href="#${prefix}${shape.path}" transform="${matrixAttr(shape.matrix)}"/>` : `<g transform="${matrixAttr(shape.matrix)}">${eyeMarkup(shape.mark, ink)}</g>`;
   }
   return out;
+}
+
+/** Last markup or attribute written on a node, so a live frame does not parse
+ * the same string again. Replacing a mascot's body every frame restyles the
+ * page; the slice key stays put across frames so the nodes can stay too. */
+const writtenMarkup = new WeakMap<Element, { html: string; first: ChildNode | null }>();
+const paintedStructure = new WeakMap<Element, { structure: string; first: ChildNode | null }>();
+
+function writeAttr(el: Element, name: string, value: string): void {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
+/** Assign innerHTML only when the markup changed. */
+export function writeMarkup(node: Element, html: string): void {
+  // React may have restored the still since our last write. Checking node
+  // identity also catches an empty eye group that has children again.
+  const last = writtenMarkup.get(node);
+  if (last?.html === html && last.first === node.firstChild) return;
+  node.innerHTML = html;
+  writtenMarkup.set(node, { html, first: node.firstChild });
+}
+
+function shapeStructure(shapes: readonly FrameShape[], ink: string, prefix: string): string {
+  return `${prefix}\0${ink}\0${shapes.map((shape) => {
+    if (shape.kind === "slice") return `s:${shape.key}:${shape.path}`;
+    if (shape.kind === "eye") return `e:${shape.key}:${shape.mark.shape}`;
+    return `r:${shape.key}`;
+  }).join("\n")}`;
+}
+
+function ribbonStops(stops: readonly string[]): string {
+  return stops.map((stop, i) => `<stop offset="${stops.length > 1 ? f2(i / (stops.length - 1)) : "0"}" stop-color="${stop}"/>`).join("");
+}
+
+/** Draw one frame onto the body group, keeping the nodes whose structure did
+ * not change and writing only the transforms (and an eye or a ribbon that
+ * actually changed). The first frame, and any frame whose slices, eyes or
+ * ribbons are not the same set, still builds the markup from shapesMarkup. */
+export function paintShapes(parent: Element, shapes: readonly FrameShape[], ink: string, prefix: string): void {
+  const structure = shapeStructure(shapes, ink, prefix);
+  const expected = shapes.reduce((count, shape) => count + (shape.kind === "ribbon" ? 2 : 1), 0);
+  const last = paintedStructure.get(parent);
+  if (last?.structure !== structure || last.first !== parent.firstChild || parent.childElementCount !== expected) {
+    parent.innerHTML = shapesMarkup(shapes, ink, prefix);
+    paintedStructure.set(parent, { structure, first: parent.firstChild });
+    return;
+  }
+  let index = 0;
+  for (const shape of shapes) {
+    if (shape.kind === "ribbon") {
+      const gradient = parent.children[index];
+      const path = parent.children[index + 1];
+      index += 2;
+      if (!gradient || !path) break;
+      const { x1, y1, x2, y2, stops } = shape.gradient;
+      writeAttr(gradient, "x1", f2(x1));
+      writeAttr(gradient, "y1", f2(y1));
+      writeAttr(gradient, "x2", f2(x2));
+      writeAttr(gradient, "y2", f2(y2));
+      writeMarkup(gradient, ribbonStops(stops));
+      writeAttr(path, "d", shape.d);
+      writeAttr(path, "transform", matrixAttr(shape.matrix));
+      continue;
+    }
+    const node = parent.children[index++];
+    if (!node) break;
+    writeAttr(node, "transform", matrixAttr(shape.matrix));
+    if (shape.kind === "eye") {
+      // Preserve the pill through a blink or a glance, including its actual
+      // corner radius. Scaling an open pill flattens its rounded ends.
+      const mark = shape.mark;
+      const eye = node.firstElementChild;
+      if (mark.shape === "pill" && eye) {
+        writeAttr(eye, "x", f2(mark.x));
+        writeAttr(eye, "y", f2(mark.y));
+        writeAttr(eye, "width", f2(mark.width));
+        writeAttr(eye, "height", f2(mark.height));
+        writeAttr(eye, "rx", f2(mark.radius));
+      } else if (mark.shape !== "pill" && eye) {
+        // The structure key includes the eye shape. Keep its path through
+        // each glance so changing the outline never replaces a node (#7154).
+        writeAttr(eye, "d", mark.d);
+        if (mark.shape === "arc") writeAttr(eye, "stroke-width", f2(mark.strokeWidth));
+      } else writeMarkup(node, eyeMarkup(mark, ink));
+    }
+  }
 }
 
 /** A still as a standalone SVG (renderAvatarSvg's markup, from a baked frame): no title or role, the host names the mascot. */

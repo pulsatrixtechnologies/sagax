@@ -6,7 +6,8 @@
 // chat, like the other docked panels.
 import { useEffect, useMemo } from "react";
 import { Loader2, Maximize2, X } from "lucide-react";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import {
@@ -33,7 +34,7 @@ const SIDE_BOUNDS = {
 
 export function SideThreadPanel() {
   const side = useSideThread();
-  const { state } = useStore();
+  const state = useStoreFields("bots", "activeView", "selectedId");
   const redundant = side ? sideThreadRedundant(side, state) : false;
   // The main chat opened this very thread, or it is gone: nothing to show.
   useEffect(() => {
@@ -45,7 +46,7 @@ export function SideThreadPanel() {
 }
 
 function SideThreadColumn({ bot, threadId }: { bot: Bot; threadId: string }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const panel = useDockedPanelWidth(SIDE_BOUNDS);
   const transcript = useSideTranscript(threadId);

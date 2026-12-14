@@ -1,13 +1,12 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions (files, routes, tests, history): `docs/code/<domain>.md`.
+Rules only. Code descriptions (files, routes, tests, findings, history): `docs/code/<domain>.md`.
 Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
 ## How to add to this file
 
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
-- Document code, routes, tests and findings in `docs/code/<domain>.md`.
 - No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
 - Replace superseded rules in place. Keep rules consistent.
 - `scripts/testing/agents-md.guard.test.ts` fails a PR that makes this file grow past its ceiling, adds a dated heading or adds a paragraph that is not a short rule.
@@ -55,8 +54,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Design
 
 - Keep the avatar when a step fails is a personal Appearance switch, off by default. When on, the sidebar keeps the avatar with a separate alert badge on desktop, web and native iOS (2026-12-03, #5964).
-
-- Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` (section 8 holds the appearance rules per surface) and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
+- Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto, the person's choice always holds. Any Effort level she clicks, even the "Recommended" one, is sent and used every turn, even under Auto. Until she clicks one, the Effort row shows no value and no level is checked: Auto decides turn by turn. Clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -149,7 +147,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
 - A desktop or web call with a selected computer or compatible speech server uses that source through the bot conversation, with one notice if the source is unreachable and the call switches to the realtime voice (2026-12-04, #6312).
 - Never show a message's content on the car's screen (2026-10-30).
-- CarPlay template changes wait for acknowledgment or visible stack changes. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #6008).
+- CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
 - Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`). Typing dots cover the push-to-talk wait.
@@ -192,6 +190,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Security and privacy
 
+- Logs and feedback hide room traces from nonmembers (2026-12-12, #7701).
 - Never display, log or copy a secret; secrets never ride in tool arguments, API answers or visible text.
 - A confidential thread stays with its owner and is never relayed; never line-filter or scrub another session's transcript (2026-10-16).
 - A person is signed out only when the session is revoked, the account disabled or after 30 days unused; never by a deploy, an update or a failed refresh (2026-10-20).
@@ -223,10 +222,10 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Apps
 
 - Every release has its notes in `docs/releases/X.Y.Z.md`, shown in the app before and after an update.
+- The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).
 - An app older than `MINIMUM_APP_VERSION` is asked to update by the server's answer to its send (`server/app-update-gate.ts`); never hold an app whose version cannot be read (2026-11-26, #5397).
 
 ## Where the descriptions live
 
 - `docs/code/chat.md`, `turns.md`, `approvals.md`, `routines.md`, `engines.md`, `capabilities.md`, `voice.md`, `people.md`, `peers.md`, `organization.md`, `bots.md`, `computers.md`, `security.md`, `pages.md`, `reach.md`, `perspicax.md`, `apps.md`, `repository.md`.
-- Appearance per surface: `docs/design/ux-reference-grokbot-cursor.md`, section 8.

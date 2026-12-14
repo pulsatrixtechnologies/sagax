@@ -9,6 +9,7 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { REDUCED_FADE_MS } from "./MenuMotion";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 
 let host: HTMLDivElement;
@@ -32,6 +33,8 @@ beforeEach(() => {
 afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
+  delete document.documentElement.dataset.reducedMotion;
+  vi.useRealTimers();
 });
 
 const menu = () => host.querySelector<HTMLElement>('[role="menu"]');
@@ -83,6 +86,15 @@ describe("a docked popover menu", () => {
 describe("the account menu opened from the name", () => {
   it("closes on a click elsewhere, and on Escape (#4854)", () => {
     flushSync(() => root.unmount());
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Only the floating menu fades under reduced motion. Check immediate
+    // dismissal separately from removal after the fade. [D-20261206-089]
+    const expectDismissed = () => {
+      expect(menu()?.hasAttribute("inert")).toBe(true);
+      expect(menu()?.getAttribute("aria-hidden")).toBe("true");
+      flushSync(() => vi.advanceTimersByTime(REDUCED_FADE_MS));
+      expect(menu()).toBeNull();
+    };
     root = createRoot(host);
     flushSync(() => root.render(createElement(SidebarPopoverMenu, {
       items, ariaLabel: "Account", renderTrigger: () => createElement("span", null, "Owner"),
@@ -91,10 +103,10 @@ describe("the account menu opened from the name", () => {
     flushSync(() => trigger.click());
     expect(host.querySelector('[role="menu"]')).not.toBeNull();
     flushSync(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
-    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expectDismissed();
     flushSync(() => trigger.click());
     expect(host.querySelector('[role="menu"]')).not.toBeNull();
     flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
-    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expectDismissed();
   });
 });

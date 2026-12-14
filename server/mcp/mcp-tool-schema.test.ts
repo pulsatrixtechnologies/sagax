@@ -4,6 +4,15 @@ import { createToolListNormalizer, fitToolList, fitToolListResult, providerSafeI
 import { createPageSchema, wideSchema } from "../testing/oversized-tool-schema.ts";
 import { schemaBytes, toolSchemaProfile } from "../tool-schema-profile.ts";
 
+it("supplies missing Gemini array items without replacing typed entries", () => {
+  const tags = { type: ["array", "null"] };
+  const counts = { type: "array", items: { type: "integer" } };
+  const inputSchema = { type: "object", properties: { tags, counts } };
+  const result = fitToolListResult({ tools: [{ inputSchema }] }, toolSchemaProfile("gemini"));
+  expect(result).toMatchObject({ tools: [{ inputSchema: { properties: { tags: { items: { type: "string" } }, counts } } }] });
+  expect(tags).not.toHaveProperty("items");
+});
+
 const MOONSHOT = toolSchemaProfile("moonshot")!;
 
 // Verbatim from `cua-driver describe browser_prepare`, cua-driver 0.22.1 —

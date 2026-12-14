@@ -3,7 +3,7 @@
 // its control. The label keeps its whole word (it never shrinks) and the pill
 // select gives way instead: every box from the row down to the pill's text may
 // shrink (min-width 0, no shrink-0) and the text ends with an ellipsis. One row
-// component draws Voice, Speed and Language, so the rule holds for all three.
+// component draws Voice and Language. Speed belongs inside Voice (M-20261212-004).
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,16 +32,19 @@ function render() {
   document.body.append(host);
   root = createRoot(host);
   const bot = { id: "osprey", name: "Osprey", voiceSpeed: 1, voiceLanguage: "auto" } as unknown as Bot;
-  act(() => root!.render(createElement(VoiceChatCard, { bot, onPatch: () => {} })));
+  const draw = (current: Bot) => root!.render(createElement(VoiceChatCard, {
+    bot: current, onPatch: (patch) => draw({ ...current, ...patch }),
+  }));
+  act(() => draw(bot));
   return host;
 }
 
 const classes = (element: Element) => new Set((element.getAttribute("class") ?? "").split(/\s+/).filter(Boolean));
 
 describe("Voice chat card rows (#4194)", () => {
-  it("draws the three rows with one row component", () => {
+  it("keeps the shared row layout for Voice and Language without duplicating Speed", () => {
     const rows = [...render().querySelectorAll("[data-voice-chat-row]")];
-    expect(rows.map((row) => row.getAttribute("aria-label"))).toHaveLength(3);
+    expect(rows.map((row) => row.querySelector("[data-voice-chat]")?.getAttribute("data-voice-chat"))).toEqual(["voice", "language"]);
   });
 
   it("never lets a row's label shrink or truncate", () => {
@@ -69,4 +72,71 @@ describe("Voice chat card rows (#4194)", () => {
       }
     }
   });
+});
+
+// The picker used to handle clicks on isolated dots only. Exercise the track
+// through the real popover, including re-renders while the pointer is down.
+it.each([
+  { provider: "xai", stops: [0.75, 1, 1.25, 1.5, 1.75, 2] },
+  { provider: "elevenlabs", stops: [0.7, 1, 1.2] },
+])("snaps clicks, drags and keys to $provider speeds inside Voice", async ({ provider, stops }) => {
+  vi.stubGlobal("fetch", async (url: string) => Response.json(url.includes("/status")
+    ? { available: true, tts: provider, providers: { tts: [provider], stt: [] } }
+    : { voices: [{ id: "luma", label: "Luma" }] }));
+  const card = render();
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  act(() => card.querySelector<HTMLButtonElement>('[data-voice-chat="voice"] button')!.click());
+  const slider = document.querySelector<HTMLElement>('[data-voice-choice-panel] [role="slider"]')!;
+  expect(slider.querySelectorAll("[data-voice-speed-stop]")).toHaveLength(stops.length);
+  slider.getBoundingClientRect = () => new DOMRect(0, 0, 224, 28);
+  const pointer = (type: string, clientX: number) => act(() => {
+    slider.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX, isPrimary: true, pointerId: 1, button: 0 }));
+  });
+  const check = (speed: number) => {
+    expect(slider.isConnected).toBe(true);
+    expect(slider.getAttribute("aria-valuenow")).toBe(String(speed));
+  };
+  const min = stops[0]!;
+  const max = stops[stops.length - 1]!;
+  for (const stop of stops) {
+    const x = 12 + 200 * (stop - min) / (max - min);
+    pointer("pointerdown", x);
+    pointer("pointerup", x);
+    check(stop);
+  }
+  pointer("pointerdown", 14);
+  check(min);
+  pointer("pointermove", 12 + 200 * (1 - min) / (max - min));
+  check(1);
+  pointer("pointermove", 300);
+  check(max);
+  pointer("pointerup", 300);
+  const key = (key: string) => act(() => {
+    slider.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+  key("Home");
+  check(min);
+  key("ArrowRight");
+  check(1);
+  key("End");
+  check(max);
+});
+
+it("previews a listed voice without selecting it or moving the default", async () => {
+  const preview = vi.fn();
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    if (url.includes("/status")) return Response.json({ available: true, tts: "elevenlabs", providers: { tts: ["elevenlabs"], stt: [] } });
+    if (url.includes("/voices")) return Response.json({ voices: [{ id: "luma", label: "Luma" }] });
+    preview(options.body);
+    return new Promise<Response>(() => {});
+  });
+  const card = render();
+  await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  act(() => card.querySelector<HTMLButtonElement>('[data-voice-chat="voice"] button')!.click());
+  const choices = document.querySelectorAll("[data-voice-card]");
+  expect(choices[0]?.getAttribute("data-voice-card")).toBe("");
+  const other = document.querySelector('[data-voice-card="luma"]')!;
+  await act(async () => other.querySelector<HTMLButtonElement>("button")!.click());
+  expect(preview).toHaveBeenCalledWith(expect.stringContaining("luma"));
+  expect(other.querySelector("[aria-pressed]")?.getAttribute("aria-pressed")).toBe("false");
 });

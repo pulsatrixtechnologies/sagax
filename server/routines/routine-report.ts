@@ -23,6 +23,7 @@ import {
   findStructure, meaningfulLine, routineSaysNothing, withoutRoutineMarkers,
   QUIET_MARKER_LINE, ROUTINE_NOTES_STATUS, ROUTINE_QUIET_MARKER, RUN_STATUS_NOTES_LINE, ROUTINE_SAME_PROBLEM_MARKER, ROUTINE_STATUS_MARKER, SAME_PROBLEM_LINE,
 } from "../../shared/routine-result.ts";
+import { questionCount } from "../../shared/card-rules.ts";
 import { fencedLines, personAttention, RUN_STATUS_PROBLEM_LINE, withoutStatementNeedsInput } from "../../shared/person-attention.ts";
 import { stripChatSpecialTokens } from "../../shared/chat-special-tokens.ts";
 import { chatPlace, routineRunSignal } from "../../shared/chat-relevance.ts";
@@ -215,11 +216,25 @@ export function routineProblemStreakNote(earlier: readonly RoutineStreakRun[], t
   return [head, "<earlier-problems>", ...records, "</earlier-problems>", ask].join("\n");
 }
 
+// Translate only the final control line. Questions and problem statuses
+// then take precedence exactly as they do for the plain marker.
+function normalizeQuietAnswer(text: string): string {
+  const start = text.lastIndexOf("\n") + 1;
+  if (!/^[\s`]*\{\s*"quiet"\s*:\s*true\s*\}[\s`]*$/.test(text.slice(start))) return text;
+  const lines = text.split("\n");
+  const fenced = fencedLines(lines);
+  if (fenced.at(-1)) return text;
+  const body = text.slice(0, start);
+  // A bare question before the object still needs an answer.
+  if (lines.some((line, at) => !fenced[at] && questionCount(line))) return body.trimEnd();
+  return body + ROUTINE_QUIET_MARKER;
+}
+
 function rawReportOutcome(output: string | undefined): RoutineReportOutcome {
   // 2026-11-06: a final message that was only a control token the model
   // wrote as text ("<|eos|>", six webhook runs in one evening) is no report:
   // the run is quiet, so no bubble, no unread and no notification.
-  const raw = stripChatSpecialTokens((output ?? "").trim()).trim();
+  const raw = normalizeQuietAnswer(stripChatSpecialTokens((output ?? "").trim()).trim());
   if (!raw) return { quiet: true, report: "" };
   // A run that says it failed or did part of its work is never quiet.
   const { declared, rest: text } = declaredStatus(raw);

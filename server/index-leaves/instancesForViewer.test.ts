@@ -138,3 +138,73 @@ describe("instancesForViewer reads the rows for its viewer (#5699)", () => {
     expect(readFor).toEqual(["pr_lea"]);
   });
 });
+
+it("shares a catalogue row that cannot read pictures with the menu and the composer", async () => {
+  const eye: { id: string; label: string; images?: boolean } = { id: "nimbus-eye", label: "Nimbus Eye" };
+  const quiet = { id: "acme-quiet", label: "Acme Quiet" };
+  const announced = { id: "nimbus-seen", label: "Nimbus Seen", images: true as const };
+  const host = {
+    IDENTITY: { kind: "solo" },
+    providerAccountOwner: () => null,
+    describeInstances: async () => [{
+      instanceId: "lens",
+      driverKind: "codex",
+      displayName: "Lens",
+      capabilities: { images: true },
+      models: { default: "nimbus-eye", options: [eye, quiet, announced] },
+    }],
+    refusedModelsFor: () => [],
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    overlayModelServers: (instances: unknown[]) => instances,
+    piModelServersForViewer: async () => [],
+    autoCatalogLookup: (_driver: string, id: string) => (id === "nimbus-eye" ? { vision: false } : undefined),
+  };
+  const [engine] = await createInstancesForViewer(() => host)(null);
+  const row = (id: string) => engine.models.options.find((option: { id: string; images?: boolean }) => option.id === id);
+  // a text-only main engine can paste a photo only when this flag says the photo row reads
+  expect(row("nimbus-eye").images).toBe(false);
+  expect(row("acme-quiet").images).toBeUndefined();
+  expect(row("nimbus-seen").images).toBe(true);
+  expect(eye.images).toBeUndefined();
+});
+
+it("overlays paired models on solo and hides a moved instance from new choices", async () => {
+  const rows = [{ instanceId: "compat-demo" }, { instanceId: "pi" }];
+  const overlay = vi.fn((instances: unknown[]) => instances);
+  const list = createInstancesForViewer(() => ({
+    IDENTITY: { kind: "solo" },
+    cfg: { instances: { "compat-demo": { config: { localEndpoint: "ownfixture" } } } },
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    providerAccountOwner: () => null, describeInstances: async () => rows, refusedModelsFor: () => [],
+    overlayModelServers: (instances: unknown[]) => instances, piModelServersForViewer: async () => [],
+    desktopLocalModels: { overlay },
+  }));
+  await list("ada");
+  expect(overlay).toHaveBeenCalledWith([rows[1]], "ada");
+});
+
+it("lists an update offer for a tool the person installed and does not start that update", async () => {
+  const start = vi.fn();
+  const host = {
+    IDENTITY: { kind: "solo" },
+    providerAccountOwner: () => null,
+    describeInstances: async () => [
+      { instanceId: "ada", displayName: "Ada tool" },
+      { instanceId: "nimbus", displayName: "Nimbus tool" },
+    ],
+    refusedModelsFor: () => [],
+    personalProviderInstances: { visible: () => true, get: () => undefined },
+    overlayModelServers: (instances: unknown[]) => instances,
+    piModelServersForViewer: async () => [],
+    desktopLocalModels: { overlay: (instances: unknown[]) => instances },
+    cliToolUpdates: {
+      prepare: async () => {},
+      offer: (id: string) => id === "ada" ? { state: "offered", current: "1.0.0", latest: "1.2.0" } : { state: "hidden" },
+      start,
+    },
+  };
+  const list = await createInstancesForViewer(() => host)(null);
+  expect(list.find((entry: { instanceId: string }) => entry.instanceId === "ada").cliToolUpdate).toEqual({ state: "offered", current: "1.0.0", latest: "1.2.0" });
+  expect(list.find((entry: { instanceId: string }) => entry.instanceId === "nimbus").cliToolUpdate).toBeUndefined();
+  expect(start).not.toHaveBeenCalled();
+});

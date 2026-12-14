@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { Check, ChevronDown, ChevronUp, Copy, Download, FileCode2, MoreHorizontal, WrapText, X } from "lucide-react";
 import { highlightFence, HIGHLIGHT_MAX_CHARS } from "./chat-code-highlight";
 import { useCopyFeedback } from "@/lib/copy-text";
+import { nearScreenNow, whenNearScreen } from "@/lib/on-screen";
 import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 import {
   countLines,
@@ -44,6 +45,70 @@ function rememberHighlight(key: string, html: string) {
 }
 
 const highlightKey = (lang: string, code: string) => `${lang}:${hash(code)}`;
+
+/** Colourings being made, by key: a block that asks for one already under way waits on it instead of tokenizing again. */
+const colouring = new Map<string, Promise<string>>();
+function colour(key: string, code: string, lang: string): Promise<string> {
+  const under = colouring.get(key);
+  if (under) return under;
+  const made = highlightFence(code, lang).then((html) => {
+    rememberHighlight(key, html);
+    return html;
+  }).finally(() => colouring.delete(key));
+  colouring.set(key, made);
+  return made;
+}
+
+/** Colourings waiting for the page to be idle, one per idle period, in the order their blocks mounted. */
+const idleColouring: Array<{ key: string; code: string; lang: string; done: (html: string) => void }> = [];
+let idleColouringRuns = false;
+/** A job is a tokenizing pass (and, the first time, a grammar): it starts only in an idle period this long, so it
+ * never holds up a frame of the scroll or a chat switch's answer. A shorter one waits for the next. */
+const IDLE_COLOURING_MIN_MS = 10;
+function nextIdleColouring() {
+  if (idleColouring.length === 0) {
+    idleColouringRuns = false;
+    return;
+  }
+  const run = (deadline?: IdleDeadline) => {
+    if (deadline && deadline.timeRemaining() < IDLE_COLOURING_MIN_MS) {
+      requestIdleCallback(run);
+      return;
+    }
+    const job = idleColouring.shift();
+    if (!job) {
+      idleColouringRuns = false;
+      return;
+    }
+    const cached = highlightCache.get(job.key);
+    if (cached) {
+      job.done(cached);
+      return nextIdleColouring();
+    }
+    // unknown language or shiki failed: the plain rows stay
+    void colour(job.key, job.code, job.lang).then(job.done, () => {}).finally(nextIdleColouring);
+  };
+  if (typeof requestIdleCallback === "function") requestIdleCallback(run);
+  else setTimeout(run, 50);
+}
+/**
+ * Colours a block that mounted away from the screen (a row drawn ahead of the scroll) while the page is idle, one
+ * block per idle period: scrolling a long chat then swaps in markup already made instead of loading the highlighter
+ * and tokenizing every block of the rows it brings, in one stretch. Returns the cancel, for a block that unmounts
+ * or comes near the screen first.
+ */
+function colourWhenIdle(key: string, code: string, lang: string, done: (html: string) => void): () => void {
+  const job = { key, code, lang, done };
+  idleColouring.push(job);
+  if (!idleColouringRuns) {
+    idleColouringRuns = true;
+    nextIdleColouring();
+  }
+  return () => {
+    const at = idleColouring.indexOf(job);
+    if (at >= 0) idleColouring.splice(at, 1);
+  };
+}
 
 // Code blocks longer than this fold behind a "Show all" button.
 export const CODE_COLLAPSE_LINES = 30;
@@ -124,8 +189,11 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
     return { __html: decorateCodeLines(html, marks) };
   }, [html, markKey]);
   const { state: copied, copy } = useCopyFeedback(code);
-  const [wrapLines, setWrapLines] = useState(false);
+  const lineCount = countLines(code);
+  const [wrapOverride, setWrapOverride] = useState<boolean>();
+  const wrapLines = wrapOverride ?? (lineCount === 1 && code.length > 80);
   const [expanded, setExpanded] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
   const foldBody = useRef<HTMLDivElement>(null);
   const foldTimer = useRef(0);
 
@@ -136,17 +204,30 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
     const cached = highlightCache.get(key);
     if (cached) return setHtml(cached);
     let alive = true;
-    highlightFence(code, lang || "text")
-      .then((out) => {
-        if (!alive) return;
-        rememberHighlight(key, out);
-        setHtml(out);
-      })
-      .catch(() => {
-        /* unknown language or shiki failed: the plain rows stay */
-      });
+    const show = (out: string) => {
+      if (alive) setHtml(out);
+    };
+    const colourNow = () => {
+      /* unknown language or shiki failed: the plain rows stay */
+      void colour(key, code, lang || "text").then(show, () => {});
+    };
+    // On screen or close to it: now. Mounted ahead of the scroll: while the page is idle, or the moment it comes near.
+    const block = frame.current;
+    if (!block || nearScreenNow(block)) {
+      colourNow();
+      return () => {
+        alive = false;
+      };
+    }
+    const cancelIdle = colourWhenIdle(key, code, lang || "text", show);
+    const cancelNear = whenNearScreen(block, () => {
+      cancelIdle();
+      colourNow();
+    });
     return () => {
       alive = false;
+      cancelIdle();
+      cancelNear();
     };
   }, [code, lang, highlightable]);
 
@@ -155,7 +236,6 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   };
 
   const displayLanguage = getLanguageDisplayName(lang);
-  const lineCount = countLines(code);
   const marks = useMemo(() => new Set(markKey ? markKey.split(",").map(Number) : []), [markKey]);
   const lines = lineCount === 0 ? [] : code.split(/\r\n|\r|\n/);
   // a long output folds to its first screenful
@@ -170,7 +250,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
   // Code reads left-to-right whatever language surrounds it, so the block pins
   // its own direction rather than inheriting the message's.
   return (
-    <div dir="ltr" data-code-block="" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
+    <div ref={frame} dir="ltr" data-code-block="" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
       <div className="@container/codeblock flex w-full min-w-0 flex-nowrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-2.5 py-1 text-xs">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {title ? (
@@ -195,7 +275,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
           <button
             type="button"
-            onClick={() => setWrapLines((w) => !w)}
+            onClick={() => setWrapOverride(!wrapLines)}
             className={cn(CODE_ACTION, wrapLines ? "bg-accent/15 font-medium text-accent" : "text-ink-secondary hover:bg-raised hover:text-ink")}
             title={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}
             aria-label={wrapLines ? t("chatMarkdown.wrapOff") : t("chatMarkdown.wrapOn")}

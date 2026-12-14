@@ -187,7 +187,7 @@ add({ id: "onboarding-tour", phase: "tour", note: "guided tour, first spotlight 
 // the main window
 add({ id: "main", phase: "main", skins: "all", note: "main window: sidebar (comfortable) + Ara's chat", open: async () => {} });
 add({ id: "main-compact", phase: "main", density: "compact", note: "sidebar density compact", open: async () => {} });
-add({ id: "main-collapsed", phase: "main", density: "icons", note: "sidebar collapsed to the 80 pt icon rail", open: async () => {} });
+add({ id: "main-collapsed", phase: "main", density: "icons", note: "sidebar collapsed to the 88 pt icon rail", open: async () => {} });
 add({ id: "main-threads", phase: "main", localStorage: { "omb-show-threads": "1" }, note: "Appearance > Show threads on: the sidebar's thread tree", open: async () => {} });
 add({ id: "sidebar-row-hover", phase: "main", keepPointer: true, note: "pointer over a sidebar row: its actions appear",
   open: async (ctx) => {
@@ -711,6 +711,79 @@ async function openProfileBlocks(ctx) {
 for (const [id, pending, open] of PROFILE_SURFACES) {
   add({ id, phase: "main", pending, noShell: id === "my-profile-blocks", open });
 }
+
+// An approval waits on the person: the bot's task is "waiting-on-you", which
+// draws the sidebar foot's notice stack and the pinned waiting card.
+async function waitOnPerson(ctx, name) {
+  await ctx.store(`
+    const b = s.bots.find((x) => x.name === ${jsLiteral(name)});
+    const tasks = (b.tasks && b.tasks.length ? b.tasks : [{ threadId: b.threadId }]).map((t, i) => i === 0 ? { ...t, activity: "waiting-on-you", busy: false, updatedAt: Date.now() } : t);
+    d({ type: "botPatched", bot: { id: b.id, tasks } });
+  `);
+  await ctx.sleep(600);
+}
+
+// L1 (the iPad looks like the Mac at a glance): surfaces added after the
+// December sidebar foot, rail and pinned waiting card (#4093, #7035).
+add({ id: "main-rail", phase: "main", density: "icons", note: "the icon rail (88 wide) with the account menu open from its avatar chip",
+  open: async (ctx) => { await ctx.click('[aria-label="Parity Person"]'); } });
+add({ id: "main-foot-notices", phase: "main", note: "sidebar foot with its notice stack (an approval waits on the person)",
+  open: async (ctx) => {
+    await inject(ctx, "Ara", [
+      { role: "user", kind: "text", text: "Pousse la sauvegarde." },
+      { role: "bot", kind: "options", card: { title: "Run a command?", subtitle: "git push origin main", options: ["Deny", "Always allow", "Allow once"], requestId: "parity-req-3", tool: "Bash", allowKey: "Bash:git", commandAllowlist: { command: "git push origin main", cwd: "/workspace/fixture", providerInstanceId: "claude" } } },
+    ]);
+    await waitOnPerson(ctx, "Ara");
+    if (!(await ctx.exists("[data-sidebar-notice-stack]"))) return { skip: "no notice reached the foot on this fixture (needs a waiting task)" };
+  } });
+add({ id: "chat-pinned-waiting", phase: "main", note: "the pinned waiting card floating over the content (#7035): an approval waits",
+  open: async (ctx) => {
+    await inject(ctx, "Ara", [
+      { role: "user", kind: "text", text: "Pousse la sauvegarde." },
+      { role: "bot", kind: "options", card: { title: "Run a command?", subtitle: "git push origin main", options: ["Deny", "Always allow", "Allow once"], requestId: "parity-req-4", tool: "Bash", allowKey: "Bash:git", commandAllowlist: { command: "git push origin main", cwd: "/workspace/fixture", providerInstanceId: "claude" } } },
+    ]);
+    await waitOnPerson(ctx, "Ara");
+  } });
+
+// L9: the account menu's usage rows, the message-bar pill, its detail, and
+// the weekly limit sentence. The fixture answers only when
+// SAGAX_PARITY_PLAN_USAGE=1, so the other captures stay as they are.
+add({ id: "usage-menu", phase: "main", note: "account menu with the Usage rows open",
+  open: async (ctx) => {
+    await ctx.click('[aria-label="Parity Person"]');
+    await ctx.click({ text: /^Usage$/ });
+    await ctx.waitFor(`Boolean(document.querySelector("[data-usage-detail], [data-usage-account]"))`, { timeoutMs: 15_000 });
+  } });
+add({ id: "usage-pill", phase: "main", note: "the usage pill in the message bar, detail closed",
+  open: async (ctx) => {
+    await ctx.waitFor(`Boolean(document.querySelector("[data-usage-pill]"))`, { timeoutMs: 15_000 });
+  } });
+// The transcript's New line is the unread cursor, not this surface. It
+// comes and goes with the clock, so the capture clears it and the shot
+// stays the usage detail.
+async function clearUnreadDivider(ctx) {
+  await ctx.eval(`(() => {
+    const bot = __parity.state().bots.find((b) => b.name === "Ara");
+    if (bot && bot.threadId) __parity.dispatch({ type: "unreadDividerDone", threadId: bot.threadId });
+    return true;
+  })()`);
+  await ctx.waitFor(`!document.querySelector("[data-unread-divider]")`, { timeoutMs: 3_000 }).catch(() => {});
+}
+
+add({ id: "usage-detail", phase: "main", note: "the usage detail over the message bar",
+  open: async (ctx) => {
+    await clearUnreadDivider(ctx);
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="usage"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+  } });
+add({ id: "limit-notice", phase: "main", note: "the usage detail, where a weekly limit sentence sits when the Mac draws one",
+  open: async (ctx) => {
+    await clearUnreadDivider(ctx);
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="usage"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+  } });
 
 export const NOT_CAPTURED = [
   { id: "floating-mascot", why: "desktop-only: a bot floated onto the macOS desktop is its own frameless always-on-top Electron window (electron/floating-bot-window.mjs); nothing is drawn in the main window" },

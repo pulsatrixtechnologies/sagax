@@ -17,6 +17,7 @@ vi.mock("@/lib/web-panel-preferences", () => ({
   useWebPanels: () => panels.list,
 }));
 
+import { morphSession, pageMorphId, resetMorph } from "@/lib/morph-transition";
 import { ChatHeaderBar } from "./ChatHeaderBar";
 import { ChatPinnedPages, PINNED_BAR_GAP_PX, PINNED_CHIP_GAP_PX, PINNED_TRIGGER_RESERVE_VAR, fitPinnedChips } from "./ChatPinnedPages";
 
@@ -95,6 +96,7 @@ beforeEach(() => {
   scene.overflow = OVERFLOW_W;
   scene.honorReserve = false;
   openPage.mockReset();
+  resetMorph();
   vi.stubGlobal("ResizeObserver", StandInResizeObserver);
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.hasAttribute("data-chat-header-bar")) return box(0, 0, scene.width, 52);
@@ -181,13 +183,19 @@ describe.each([1, 3, 8])("%i pinned pages", (count) => {
       expect(trigger?.tagName).toBe("BUTTON");
       expect(trigger?.getAttribute("aria-haspopup")).toBe("menu");
       act(() => { trigger!.click(); });
-      const items = [...host.querySelectorAll<HTMLElement>("[role='menuitem']")];
+      // The header clips inline menus. Follow the trigger to its portal so
+      // these checks still cover exactly the rows belonging to this +N.
+      const overflowMenu = document.getElementById(trigger!.getAttribute("aria-controls")!);
+      expect(overflowMenu?.getAttribute("role")).toBe("menu");
+      const items = [...overflowMenu!.querySelectorAll<HTMLElement>("[role='menuitem']")];
       expect(items.map((item) => item.textContent?.trim())).toEqual(hidden.map((panel) => panel.name));
       for (const item of items) {
         expect(item.tagName).toBe("BUTTON");
         expect(item.tabIndex).not.toBe(-1);
       }
       act(() => { items[0]!.click(); });
+      // The menu disappears on selection and cannot be a return target.
+      expect(morphSession(pageMorphId(hidden[0]!.page.pageId))).toBeNull();
       expect(openPage).toHaveBeenCalledWith({
         pageId: hidden[0]!.page.pageId,
         botId: hidden[0]!.page.botId,
@@ -235,6 +243,8 @@ describe("a visible chip", () => {
     render();
     const chip = host.querySelector<HTMLElement>("[data-chat-pinned-page]")!;
     act(() => { chip.click(); });
+    // Only a visible chip owns the in-app zoom and the return focus.
+    expect(morphSession(pageMorphId("galleryPin01Page"))?.opener).toBe(chip);
     expect(openPage).toHaveBeenCalledWith({
       pageId: "galleryPin01Page",
       botId: "bot-gallery",

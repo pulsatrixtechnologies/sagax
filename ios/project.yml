@@ -21,8 +21,8 @@ settings:
   base:
     DEVELOPMENT_TEAM: PP546MZVHZ
     CODE_SIGN_STYLE: Automatic
-    MARKETING_VERSION: "0.8.203"
-    CURRENT_PROJECT_VERSION: "249"
+    MARKETING_VERSION: "0.8.205"
+    CURRENT_PROJECT_VERSION: "250"
 
 packages:
   CompanionCore:
@@ -336,7 +336,7 @@ targets:
         NSHomeKitUsageDescription: >-
           When you allow it on your phone, Sagax reads the scenes and accessories in your home, or runs the one scene a bot asked for.
         NSAlarmKitUsageDescription: >-
-          When you allow it on your phone, Sagax reads your alarms or adds the one alarm a bot asked for.
+          With your permission, Sagax reads or adds alarms and starts or cancels timers at your request.
         NSPhotoLibraryUsageDescription: >-
           When you allow it on your phone, Sagax finds the photos a bot asked about in your library and sends only those, as you let it see all your photos or only the ones you choose.
         NSAppleMusicUsageDescription: >-
@@ -413,8 +413,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.share
-        MARKETING_VERSION: "0.8.203"
-        CURRENT_PROJECT_VERSION: "249"
+        MARKETING_VERSION: "0.8.205"
+        CURRENT_PROJECT_VERSION: "250"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -492,8 +492,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.notification
-        MARKETING_VERSION: "0.8.203"
-        CURRENT_PROJECT_VERSION: "249"
+        MARKETING_VERSION: "0.8.205"
+        CURRENT_PROJECT_VERSION: "250"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES
@@ -573,8 +573,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: ca.pulsatrix.sagax.widgets
-        MARKETING_VERSION: "0.8.203"
-        CURRENT_PROJECT_VERSION: "249"
+        MARKETING_VERSION: "0.8.205"
+        CURRENT_PROJECT_VERSION: "250"
         SWIFT_VERSION: "5.9"
         TARGETED_DEVICE_FAMILY: "1,2"
         APPLICATION_EXTENSION_API_ONLY: YES

@@ -594,3 +594,20 @@ describe("PATCH /api/bots/:id toolKeep, review", () => {
     }
   });
 });
+
+it("saves the person's work rules, clears the action limit and rejects invalid settings", async () => {
+  const run = async (body: Record<string, unknown>) => {
+    const env = new Proxy({ json: vi.fn(), res: {}, auth: { kind: "loopback" } } as Record<string, unknown>,
+      { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+    const state = { ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray), body, existingBot: bot } as BotPatchState;
+    const stopped = await buildBotPatchAccess(env as unknown as BotsMutateEnv, state);
+    return { stopped, patch: state.patch };
+  };
+  for (const maxReplyActions of [1, 4500, null]) {
+    const body = { maxReplyActions, skillEditors: "primary" };
+    expect(await run(body)).toMatchObject({ stopped: false, patch: body });
+  }
+  for (const body of [{ maxReplyActions: 0 }, { maxReplyActions: 1.5 }, { skillEditors: "stranger" }]) {
+    expect((await run(body)).stopped).toBe(true);
+  }
+});

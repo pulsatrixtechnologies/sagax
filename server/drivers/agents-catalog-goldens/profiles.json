@@ -1,7 +1,7 @@
 {
   "direct": {
-    "bytes": 105574,
-    "sha256": "fb9ff324884d3a3c4a2d7ceadd7365abb9c31d67140d0a050bc8c2e664fcc859",
+    "bytes": 105403,
+    "sha256": "a1301648cb1f1ac96caf9ab6baf9201be062661b7e0954b26498db6fac1c3541",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -70,6 +70,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -104,8 +106,8 @@
     ]
   },
   "direct+voice": {
-    "bytes": 106538,
-    "sha256": "1edb7d03f41930033a53c244755f77b9118824195c4828f5166cdc38840343e2",
+    "bytes": 106367,
+    "sha256": "214af8566a8ef2f476ba9a3712bd7a589c2fd14727b023c606697e382c440841",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -175,6 +177,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -209,8 +213,8 @@
     ]
   },
   "direct+shared": {
-    "bytes": 107468,
-    "sha256": "0a8f1ff960962c719714e0d65179a850ef1079b10a95ce3e0eb5cbd72bf3ea04",
+    "bytes": 107297,
+    "sha256": "d89c578e35c3707ab86e8b6fc3cfd967ff5f06fe7e61c30b35bf8f2eb87d2133",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -281,6 +285,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -315,8 +321,8 @@
     ]
   },
   "direct+shared+voice": {
-    "bytes": 108432,
-    "sha256": "222d81e80f3baff80e136c8cad413587e72f9617c3c7da85d53a437b8acc577c",
+    "bytes": 108261,
+    "sha256": "d00cc64d0a17675ba0cbb084eeeef43c1470904af467227278326d1e8fc9661f",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -388,6 +394,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -422,8 +430,8 @@
     ]
   },
   "direct+skills": {
-    "bytes": 106935,
-    "sha256": "7d898f7c4ca0072d7103e235ceaaf59e2ee0277f5001842d63fdd52ba1e47070",
+    "bytes": 106839,
+    "sha256": "1651f6f4660be467f4f1d0162281037bbfd4fb29156f19fd1b27bd6149e012e5",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -492,6 +500,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -527,8 +537,8 @@
     ]
   },
   "direct+skills+voice": {
-    "bytes": 107899,
-    "sha256": "d69fcbcf4c58938bd4ffbef75aebcefaa2e6cbefe0b11f8d5aed34076ffc7830",
+    "bytes": 107803,
+    "sha256": "10994dc6eb694db3b52d3c38301c1b6f80d1cee58571cde88f5102a5a4a7db47",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -598,6 +608,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -633,8 +645,8 @@
     ]
   },
   "direct+skills+shared": {
-    "bytes": 108829,
-    "sha256": "31b1eb6e24151f9ba546760e1467fbfa1f8f346e3108ac6781ba62bcd36cd93d",
+    "bytes": 108733,
+    "sha256": "7d9199311ea549d1cadd9a6b9fde333ff0280e0ca73363513aae5834e345af95",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -705,6 +717,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -740,8 +754,8 @@
     ]
   },
   "direct+skills+shared+voice": {
-    "bytes": 109793,
-    "sha256": "0cac1111a1e176fd32292cdb741aea1f3d7d6827730e327872375d3f3724eebe",
+    "bytes": 109697,
+    "sha256": "f31f155dbfd8d0e626358854a4dc8132052420f9bdcae2ae48340934df814579",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -813,6 +827,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -848,8 +864,8 @@
     ]
   },
   "room": {
-    "bytes": 101022,
-    "sha256": "da4533288a968f0cdb3ca450b81af3c07dfbcd120130914c78c37cce06b62462",
+    "bytes": 100851,
+    "sha256": "5720b205d5ff5c21ed23c4e99735d45ced8d76c15d635223c11524f9a169cc76",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -909,6 +925,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -942,8 +960,8 @@
     ]
   },
   "room+voice": {
-    "bytes": 101986,
-    "sha256": "d3f688f225f76aa9874ab59aef030350707e4eecf4f6f3fd8e47071231e6ba94",
+    "bytes": 101815,
+    "sha256": "23e3324d42a11b53807956b69e494a6328de3f1c200922aa344555ff352761a0",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1004,6 +1022,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1037,8 +1057,8 @@
     ]
   },
   "room+shared": {
-    "bytes": 102916,
-    "sha256": "544499d9f33906add486b6b7b447073f40b0148d7738f5dd4e38eec6d8b3eacc",
+    "bytes": 102745,
+    "sha256": "7418a39d5d569ad9ee5bc9fb1223198133419d1fb5d724bc3f14e67877f55b80",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1100,6 +1120,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1133,8 +1155,8 @@
     ]
   },
   "room+shared+voice": {
-    "bytes": 103880,
-    "sha256": "76cdb5883c51b39b6f5c77550eba56ffdc37a31100ce4f7328886a27f2952697",
+    "bytes": 103709,
+    "sha256": "bcb31ca23e1468f9f0a1f22040e5adb6fceaebbada8c526fb55847fb103b104a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1197,6 +1219,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1230,8 +1254,8 @@
     ]
   },
   "room+skills": {
-    "bytes": 102383,
-    "sha256": "2d5cf686ef9d00e70d6952cbf30a28bdf37bece695d0485e6371b3722f4addcc",
+    "bytes": 102287,
+    "sha256": "0808989fac9730332d35353e796fa2ee8916785e704882fdbf045728f2ad0b3e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1291,6 +1315,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1325,8 +1351,8 @@
     ]
   },
   "room+skills+voice": {
-    "bytes": 103347,
-    "sha256": "682bd2eabd1d5db63c0e19d66d7f3f89267ac696cb6471cf19046584d9c43f67",
+    "bytes": 103251,
+    "sha256": "8e652fb798d778e4184889b0271c1b9534808cac23151b3fa65f757ed3a1f6bd",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1387,6 +1413,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1421,8 +1449,8 @@
     ]
   },
   "room+skills+shared": {
-    "bytes": 104277,
-    "sha256": "c8e789a0924db8486e5e9339f5bf7911938c1a1f52f8084d539a26b10e960fd8",
+    "bytes": 104181,
+    "sha256": "96f5474780bb3b59525bf58f9a4ced8dc70ae6e7c1db24514a70804fc02b465e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1484,6 +1512,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1518,8 +1548,8 @@
     ]
   },
   "room+skills+shared+voice": {
-    "bytes": 105241,
-    "sha256": "a40d8806085552721befb126be40572401396a0165720b14e7c5cba9126d3a2d",
+    "bytes": 105145,
+    "sha256": "59ef210e9c0417378d0b76044f5bf8accda8469b343d4ee1f1d790dce528c57c",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1582,6 +1612,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1616,8 +1648,8 @@
     ]
   },
   "room+own-thread": {
-    "bytes": 102718,
-    "sha256": "3f1db59a528aa87a3000dce0dd9553262003be469ed03d91dbf32c06313b9243",
+    "bytes": 102547,
+    "sha256": "d43ae9969fde897332b1c18ce32b9ea3aeb907ebd48f3c57deaea323cd04cbf8",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1678,6 +1710,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1711,8 +1745,8 @@
     ]
   },
   "room+own-thread+voice": {
-    "bytes": 103682,
-    "sha256": "e364a70cf9f4ed652083d49fb36362bccbfd6a476d4faab0d2af049cfdb9db19",
+    "bytes": 103511,
+    "sha256": "7c84e38e8c8ba9dccd4289185567f0771288961a54d2231eedce79f6c4f18c58",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1774,6 +1808,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1807,8 +1843,8 @@
     ]
   },
   "room+own-thread+shared": {
-    "bytes": 104612,
-    "sha256": "0e98794afdbed256f0109a6768c159461749c5d54afdc29dc8a16bde60e287e5",
+    "bytes": 104441,
+    "sha256": "2a11a305a8004e3a9d4bddda5bf6deb15a463fdb1f5360737f978ef50f4847f2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1871,6 +1907,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -1904,8 +1942,8 @@
     ]
   },
   "room+own-thread+shared+voice": {
-    "bytes": 105576,
-    "sha256": "9eff9fdacd442f8e171a1dc5fd8143b10946900dabc4770fc97bf47b11dda395",
+    "bytes": 105405,
+    "sha256": "3f11bac64221598aa40e755eb3efd6f6e44283f27c2227edde60161af07c3376",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -1969,6 +2007,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2002,8 +2042,8 @@
     ]
   },
   "room+own-thread+skills": {
-    "bytes": 104079,
-    "sha256": "a5f4ea2ca2ae62c49229898683db0e4ce9e1bb5ef6f81501fe51daef3f47e713",
+    "bytes": 103983,
+    "sha256": "7e7f8e98307269f922e7db7b927f5c6536802a4c4955b9321b354842aecaa7e6",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2064,6 +2104,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2098,8 +2140,8 @@
     ]
   },
   "room+own-thread+skills+voice": {
-    "bytes": 105043,
-    "sha256": "2c7517170a335748a39f07623fc925014b53236876aff2c7fc30f87ec6b36e99",
+    "bytes": 104947,
+    "sha256": "9e7c5ba594893218100634ab35db08ae0a474efce9b07353ae036df0717ddbac",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2161,6 +2203,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2195,8 +2239,8 @@
     ]
   },
   "room+own-thread+skills+shared": {
-    "bytes": 105973,
-    "sha256": "cb1f7b415a4c01f27ebf9c86740319342078f657b2e599807c538144db0ae96f",
+    "bytes": 105877,
+    "sha256": "58494307c13c7a81a66e9fc20a8a734917da2e2125e863ee3d487289186340a8",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2259,6 +2303,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2293,8 +2339,8 @@
     ]
   },
   "room+own-thread+skills+shared+voice": {
-    "bytes": 106937,
-    "sha256": "1f369cdc31d5e35dfc2a63e01313d09d49e21fba790450a4b811b4ec91cc075d",
+    "bytes": 106841,
+    "sha256": "c0dac6e2758f0071a5797fdf385e94981ea01d866cefa2a24abd45ed9d4d27a4",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2358,6 +2404,8 @@
       "workspace_search",
       "retry_thread",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2392,8 +2440,8 @@
     ]
   },
   "direct+non-chief": {
-    "bytes": 94773,
-    "sha256": "ab4a50bb90a5716fc8fa3c19f46144acde28458348da9f6bba117bf8bd45cd6d",
+    "bytes": 94602,
+    "sha256": "538d9e3723509f632773c97d1cebdaa131b3fc011780bfb1040cb3e48100da97",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2453,6 +2501,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2487,8 +2537,8 @@
     ]
   },
   "direct+voice+non-chief": {
-    "bytes": 95737,
-    "sha256": "f8579069d746f710f46d6caedf76e493e8e0aa62069b2cf8769ea35d76c118f2",
+    "bytes": 95566,
+    "sha256": "48c081cfb00c7655d434d0827dfecae3f64b0c89a651e8705acc181b5ee0fac9",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2549,6 +2599,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2583,8 +2635,8 @@
     ]
   },
   "direct+shared+non-chief": {
-    "bytes": 96667,
-    "sha256": "d391dc6e66ed4ada8022a4caedb4591e55f6c747acab081b939f143d6d081d18",
+    "bytes": 96496,
+    "sha256": "17872c1332f8ea1abb0267c45095808f9954eee21f5944860c987990108e8551",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2646,6 +2698,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2680,8 +2734,8 @@
     ]
   },
   "direct+shared+voice+non-chief": {
-    "bytes": 97631,
-    "sha256": "83e6c1843e589f9405490edd86666856656ec584df5b3ae02d7dbcea72b2624b",
+    "bytes": 97460,
+    "sha256": "5d8f0b607d52377c24dd16806a22281d4ad4f2572573cec3bdeab7dd21941f3a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2744,6 +2798,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2778,8 +2834,8 @@
     ]
   },
   "direct+skills+non-chief": {
-    "bytes": 96134,
-    "sha256": "5494b09f50a6ef6c4c84356c77b8092abc3404c978939634cd7f081069076d45",
+    "bytes": 96038,
+    "sha256": "446d676219ce91a1335993eaf60db250ea104f2f399908460f5e94fb18dda3b9",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2839,6 +2895,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2874,8 +2932,8 @@
     ]
   },
   "direct+skills+voice+non-chief": {
-    "bytes": 97098,
-    "sha256": "cc5b32d813dd3c8236db7116b5a228a3c061e5481ba103055a4c61384a08cdef",
+    "bytes": 97002,
+    "sha256": "6905555e1640e183383f45d4aeacd40bddadb423f92a54fbd3d024bc28383850",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -2936,6 +2994,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -2971,8 +3031,8 @@
     ]
   },
   "direct+skills+shared+non-chief": {
-    "bytes": 98028,
-    "sha256": "334cbb0dba1dab9d9605ed81e29be385d846b19eab6978b8dfd8356c57618dec",
+    "bytes": 97932,
+    "sha256": "c8a277fdb1aafe6c2e824d36e62b52f61b469f36ba070b5177addbc16d10a327",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3034,6 +3094,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3069,8 +3131,8 @@
     ]
   },
   "direct+skills+shared+voice+non-chief": {
-    "bytes": 98992,
-    "sha256": "af16191d5f05439e0547d9e9946d7cbb618d4927520438f7ece857d7db55cd9a",
+    "bytes": 98896,
+    "sha256": "2c1e78cee9ee0cfbfd3fd4224b6da1f1720f4ef26090df828aeac4aeed4d53c9",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3133,6 +3195,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3168,8 +3232,8 @@
     ]
   },
   "room+non-chief": {
-    "bytes": 90215,
-    "sha256": "20ea91028e64ba78ca8c557fffa6446f232fc4d665fecd4989badc90c404769a",
+    "bytes": 90044,
+    "sha256": "772bc9ec7a1f91e8be072f148e09ee9b36451cc3c45077e83e0b9802a96e0b35",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3220,6 +3284,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3253,8 +3319,8 @@
     ]
   },
   "room+voice+non-chief": {
-    "bytes": 91179,
-    "sha256": "f57992a9ceb1a37fa83d60a0a6730fa59bbaf7589ee426ad418e15906a1d8271",
+    "bytes": 91008,
+    "sha256": "a4ab7cbc953d3ca91e4fed70c07c0999fbd010121f472a311066842fa97e326b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3306,6 +3372,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3339,8 +3407,8 @@
     ]
   },
   "room+shared+non-chief": {
-    "bytes": 92109,
-    "sha256": "9737c7fda5489d2ae94ca4cf4831c39955a989ec2591f4c61ae9db4451f51ffe",
+    "bytes": 91938,
+    "sha256": "848851f9fef0b6094254fbee50fa2e00edfe8deb807231a67c0ec9f77cf01938",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3393,6 +3461,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3426,8 +3496,8 @@
     ]
   },
   "room+shared+voice+non-chief": {
-    "bytes": 93073,
-    "sha256": "0e0d66adec772445a06e43bd895f89c3c44563cff83763620af076f6a55ec164",
+    "bytes": 92902,
+    "sha256": "838852227bea8d8a9d68c9b231da8fa9ce7922f96167eafe021a5346f10bc800",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3481,6 +3551,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3514,8 +3586,8 @@
     ]
   },
   "room+skills+non-chief": {
-    "bytes": 91576,
-    "sha256": "f6de0e80939912cc3ed54579d028835929fa3b42eb7fa592572932a07095e889",
+    "bytes": 91480,
+    "sha256": "f8e0ffb815ce02360dbb5ecad06eb7b808358a5fadb268b0b29081cb171f298a",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3566,6 +3638,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3600,8 +3674,8 @@
     ]
   },
   "room+skills+voice+non-chief": {
-    "bytes": 92540,
-    "sha256": "a955948340be5f25f477284961b25ac096d13c794d825cce95e421a7ce3f5762",
+    "bytes": 92444,
+    "sha256": "416005a59d0c77b2c9eae0fa683b80f4eb528df318f3f8c7fe83b7283960300b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3653,6 +3727,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3687,8 +3763,8 @@
     ]
   },
   "room+skills+shared+non-chief": {
-    "bytes": 93470,
-    "sha256": "bb5fab2308253ca9239c3321c2425869fe6bb2ac2323b39a051dd1b62307e599",
+    "bytes": 93374,
+    "sha256": "ae405dfe7887a26023e4f33f5141560ae85df4e7905ed2e47b18ccdb41a56514",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3741,6 +3817,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3775,8 +3853,8 @@
     ]
   },
   "room+skills+shared+voice+non-chief": {
-    "bytes": 94434,
-    "sha256": "316856cb82ac47c2dee1e6d52fc5333c836dc6288d7edf277c44836b412f9bd4",
+    "bytes": 94338,
+    "sha256": "c7dc50d4b368694dae6cbcd243bf74f0f55a7b7c5706b3d4f04f77311812779f",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3830,6 +3908,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3864,8 +3944,8 @@
     ]
   },
   "room+own-thread+non-chief": {
-    "bytes": 91911,
-    "sha256": "6a519e192ce9a8fd582df33c2247565a996a0430337bf0484b125e68740d33fe",
+    "bytes": 91740,
+    "sha256": "feee33f15759b186506040f33ac0fc43fc410b846d5dbf0289a22766ad729886",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -3917,6 +3997,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -3950,8 +4032,8 @@
     ]
   },
   "room+own-thread+voice+non-chief": {
-    "bytes": 92875,
-    "sha256": "699c61f98547caee822bf961d7a017c4fe9537fc635579a15f9d83d314733f3d",
+    "bytes": 92704,
+    "sha256": "96ed4ac70a112a7e145e079c13086d41dfce4ba64a56b06d0164abeaac0bf296",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4004,6 +4086,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4037,8 +4121,8 @@
     ]
   },
   "room+own-thread+shared+non-chief": {
-    "bytes": 93805,
-    "sha256": "83bcd6dd9ff7f383f0683df411e40f67f16b894ec8efec0c2a4ceb218debf462",
+    "bytes": 93634,
+    "sha256": "d4f3aa796f0f127afefccdea9f742bd5be02142cd26699c45f5ed7c0ef0d18f2",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4092,6 +4176,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4125,8 +4211,8 @@
     ]
   },
   "room+own-thread+shared+voice+non-chief": {
-    "bytes": 94769,
-    "sha256": "4fc619362b7a53eaaaa37e52bca8ea391afa35467481b14fb757a1dc1162701f",
+    "bytes": 94598,
+    "sha256": "6ca063776f190bc7c495aec69e2b807625afc91365146f30766abf2a1d219141",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4181,6 +4267,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4214,8 +4302,8 @@
     ]
   },
   "room+own-thread+skills+non-chief": {
-    "bytes": 93272,
-    "sha256": "46873558b1bcfcc4a7a8e14eeea2cbbd2a24975349aecbeca6a5430f44c65781",
+    "bytes": 93176,
+    "sha256": "1385463db1184696993f813172c8749bd7339883732abf7bab45ab1aaaefdc4e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4267,6 +4355,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4301,8 +4391,8 @@
     ]
   },
   "room+own-thread+skills+voice+non-chief": {
-    "bytes": 94236,
-    "sha256": "1edd94becece06cf95147d853a77bdc2e1dd3a3ad86a5ab2e39bcdf661e31bd4",
+    "bytes": 94140,
+    "sha256": "ab2cc5ce7e6ba985c14556b0d64091fe06501e1f1ba5b217a6c30f3585d9440e",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4355,6 +4445,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4389,8 +4481,8 @@
     ]
   },
   "room+own-thread+skills+shared+non-chief": {
-    "bytes": 95166,
-    "sha256": "2e600708cee6a9992727fa1c9140febef97ec6cb4ada9ac78fcb0b1d7510cba2",
+    "bytes": 95070,
+    "sha256": "e2499b62cf495f0d027a46114864adba7abbecce33e88152301bbfa7a56e491b",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4444,6 +4536,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",
@@ -4478,8 +4572,8 @@
     ]
   },
   "room+own-thread+skills+shared+voice+non-chief": {
-    "bytes": 96130,
-    "sha256": "ab8e0bd9ca2723ba83404910c28ff18eee06e5dd931d568c71d303b144bd35c2",
+    "bytes": 96034,
+    "sha256": "552cf7e48b617c4035a5788648c3fad14b70957bfb088ac70b6f573223b2f980",
     "tools": [
       "ask_choice",
       "tool_result_read",
@@ -4534,6 +4628,8 @@
       "workspace_read",
       "workspace_search",
       "memory_log",
+      "memory_record",
+      "memory_record_add",
       "skills_find",
       "session_search",
       "session_read",

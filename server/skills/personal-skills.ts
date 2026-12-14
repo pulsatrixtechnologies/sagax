@@ -1,12 +1,14 @@
-// A person's skills are one library, referenced by every one of their bots.
+// A person’s bots share one library. A skill can also be linked to a subset.
 // Only reviewed SKILL.md files leave it for that person's environment.
 import { join, posix } from "node:path";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { principalDir, type PersonCapabilities } from "../people/person-connections.ts";
-import { deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, updateLibrarySkill } from "./skill-library.ts";
+import { linked } from "./skill-visibility.ts";
+import { readSkillLibraryIndex, deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, settleLibrarySkillRenames, updateLibrarySkill } from "./skill-library.ts";
 import type { FetchedSkill } from "./skill-fetch.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { prepareSkillFolder } from "./skill-folder.ts";
+import { importPersonalSkillTexts } from "./personal-skill-import.ts";
 import {
   acceptLibrarySkillReview,
   afterLibrarySkillPersonSave,
@@ -31,14 +33,27 @@ export class PersonalSkills {
 
   root(person: string): string { return join(principalDir(this.dataDir, person), "capability-skills"); }
 
-  list(person: string) {
-    const references = new Set(this.capabilities.assignedSkills(person));
-    return listLibrarySkills(this.root(person)).map((skill) => ({ ...skill, enabled: skill.enabled && references.has(skill.name) }));
+  /** A rename of one of this person's skills that stopped before their references followed it is finished here, the
+   * next time their library is read: the reference to the old name becomes one to the new name. */
+  settleRenames(person: string): void {
+    settleLibrarySkillRenames((from, to) => {
+      const names = this.capabilities.assignedSkills(person);
+      if (names.includes(from)) this.capabilities.setAssignedSkills(person, [...new Set(names.map((name) => (name === from ? to : name)))]);
+    }, this.root(person));
   }
 
-  enabled(person: string) {
+  list(person: string, bot?: string) {
+    this.settleRenames(person);
     const references = new Set(this.capabilities.assignedSkills(person));
-    return this.list(person).filter((skill) => skill.enabled && references.has(skill.name));
+    const index = bot ? readSkillLibraryIndex(this.root(person)) : {};
+    return listLibrarySkills(this.root(person)).filter(skill => !bot || linked(index[skill.name], bot)).map((skill) => ({ ...skill, enabled: skill.enabled && references.has(skill.name) }));
+  }
+
+  enabled(person: string, bot?: string) {
+    // The list first: it settles a rename, which moves a reference.
+    const listed = this.list(person, bot);
+    const references = new Set(this.capabilities.assignedSkills(person));
+    return listed.filter((skill) => skill.enabled && references.has(skill.name));
   }
 
   reference(person: string, before: string | null, after: string | null): void {
@@ -48,8 +63,8 @@ export class PersonalSkills {
   }
 
   /** Verified references for explicit /name turns, read from the same file. */
-  commands(person: string, excludeNames?: ReadonlySet<string>) {
-    return this.enabled(person).flatMap((skill) => {
+  commands(person: string, excludeNames?: ReadonlySet<string>, bot?: string) {
+    return this.enabled(person, bot).flatMap((skill) => {
       if (excludeNames?.has(skill.name)) return [];
       const text = readLibrarySkillFile(skill.name, this.root(person));
       return text === null ? [] : [{ name: skill.name, file: join(this.root(person), "skills", skill.name, "SKILL.md"), text }];
@@ -58,7 +73,7 @@ export class PersonalSkills {
 
   /** Index only. A sandbox receives the same library under its own path. */
   prompt(person: string, organization: boolean, excludeNames?: ReadonlySet<string>): string {
-    const skills = this.enabled(person).filter((skill) => !excludeNames?.has(skill.name));
+    const skills = this.enabled(person).filter((skill) => !skill.disableModelInvocation && !excludeNames?.has(skill.name));
     if (!skills.length) return "";
     // Organization sandboxes always see POSIX /workspace/… paths (#4495): path.join
     // on Windows would turn that into backslashes the container never has.
@@ -115,17 +130,36 @@ export function createPersonalSkillRoutes(deps: {
     try {
       if (!name && method === "GET") {
         const bots = deps.bots(person);
+        const index = readSkillLibraryIndex(root);
         return json(res, 200, { skills: deps.skills.list(person).map((skill) => ({
           ...skill,
           ...deps.updateFields?.(skill),
           version: null,
-          // Links, not copies: every bot of this person that has not
-          // unshared into a private shadow still reads this Me skill.
-          assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots, personId: person }),
+          // A detached bot and a bot with a private shadow no longer use this copy.
+          assignedBots: botsUsingSharedSkill({ name: skill.name, scope: "me", bots: bots.filter(bot => linked(index[skill.name], bot.id)), personId: person }),
         })) });
       }
       if (!name && method === "POST") {
         const input = await body();
+        if (Array.isArray(input?.texts)) {
+          const existing = deps.skills.list(person).map((skill) => skill.name);
+          const outcome = importPersonalSkillTexts(input.texts, existing, (text, skillName) => {
+            const result = installLibrarySkill({
+              name: skillName,
+              instructions: text,
+              source: "local-import",
+              warnings: scanSkillText(text),
+              reviewState: "approved",
+              root,
+            });
+            if ("error" in result) return result;
+            deps.skills.reference(person, null, result.name);
+            afterLibrarySkillPersonSave(result.name, text, root);
+            return { name: result.name };
+          });
+          if (!outcome.installed.length) return json(res, 422, { installed: [], refused: outcome.refused });
+          return json(res, 201, outcome);
+        }
         // #4504: a skill of the person's own from GitHub: it reaches all of their bots
         if (typeof input?.source === "string" && deps.fetchSource) {
           if (!input.source.trim() || input.source.length > 2000) return json(res, 400, { error: "source must be a GitHub or skills.sh link, or owner/repo" });
@@ -210,6 +244,7 @@ export function createPersonalSkillRoutes(deps: {
       if ("error" in result) return json(res, result.status, { error: result.error });
       afterLibrarySkillPersonSave(result.skill.name, text, root, result.renamedFrom);
       deps.skills.reference(person, name, result.skill.name);
+      if (result.renamedFrom) deps.skills.settleRenames(person);
       return json(res, 200, { skill: result.skill });
     } catch (error) {
       const status = (error as { status?: number }).status ?? 500;

@@ -90,6 +90,8 @@ export const MATRIX_ROWS: readonly Row[] = [
   { kind: "customAcp", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   { kind: "vibeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   { kind: "kiroAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
+  { kind: "minimaxCodeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODES: "default,bypassPermissions", FAKE_ACP_MODE_ID: "permissionMode" } },
+  { kind: "qoderAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model", FAKE_ACP_MODES: "default,yolo", FAKE_ACP_MODE_ID: "mode" } },
   { kind: "commandCodeAgent", fake: "acp", model: "fake-model", environment: { FAKE_ACP_MODELS: "fake-model" } },
   // #3286: Qwen's model is a route of its settings file (written in the
   // matrix home below); Cline connects the servers of its own settings file,

@@ -6,7 +6,8 @@
 // and the section names the rest of the app imports.
 import { useEffect } from "react";
 
-import { useStore, type BotSettingsSection } from "@/state/store";
+import { type BotSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { BOT_SECTIONS } from "../bot-settings/sections";
@@ -17,6 +18,7 @@ import {
   type PersonaCategory,
   type PersonaGroup,
 } from "@/lib/persona-sections";
+import { closeBotMorph } from "@/lib/morph-transition";
 import { BotProfilePage } from "../bot-profile/BotProfilePage";
 
 export { PERSONA_CATEGORIES, PERSONA_GROUPS, isPersonaCategory, type PersonaCategory, type PersonaGroup };
@@ -36,17 +38,21 @@ export function personaGroupLabel(id: PersonaGroup): string {
 }
 
 export function PersonaEditorModal() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("personaEditor", "bots", "selectedId");
+  const dispatch = useStoreDispatch();
   const editor = state.personaEditor;
   const bot = editor ? state.bots.find((candidate) => candidate.id === editor.botId) : undefined;
   // A bot deleted while its profile is open closes the profile.
   const gone = editor !== null && bot === undefined;
   useEffect(() => { if (gone) dispatch({ type: "closePersonaEditor" }); }, [gone, dispatch]);
   if (!editor || !bot) return null;
-  // Closing lands on this bot's chat, whichever conversation was open before.
+  // The Team Map returns to its card. Other opens close into this bot's chat.
   const close = () => {
-    if (state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
-    else dispatch({ type: "select", id: bot.id });
+    const leave = () => {
+      if (editor.returnToTeamMap || state.selectedId === bot.id) dispatch({ type: "closePersonaEditor" });
+      else dispatch({ type: "select", id: bot.id });
+    };
+    closeBotMorph(bot.id, leave);
   };
   return <BotProfilePage key={bot.id} bot={bot} section={editor.section} onClose={close} />;
 }

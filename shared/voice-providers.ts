@@ -60,8 +60,8 @@ export interface VoiceTtsCallAnnouncement {
   languages: readonly string[] | null;
 }
 
-/** Speeds the hosted TTS providers announce (same steps as the reference). */
-export const VOICE_TTS_ANNOUNCED_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+/** Speeds the hosted TTS providers announce: six stops from 0.75x to 2x. */
+export const VOICE_TTS_ANNOUNCED_SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 /** Speeds ElevenLabs takes on a call (voice_settings.speed is 0.7–1.2). */
 export const VOICE_TTS_ELEVENLABS_SPEEDS = [0.7, 1, 1.2] as const;

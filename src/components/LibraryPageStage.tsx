@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 
 import type { LibraryPage } from "@/lib/library-page";
 import { EmbeddedLibraryPage } from "./EmbeddedLibraryPage";
-import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { PageSurface } from "./PageViewer";
 
 export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose(): void }) {
@@ -21,8 +21,8 @@ export function LibraryPageStage({ page, onClose }: { page: LibraryPage; onClose
 function LibraryPageSurface({ page, onClose }: { page: Exclude<LibraryPage, { kind: "reader" }>; onClose(): void }) {
   const opened = page.kind === "page" ? page : { pageId: page.artifactId, botId: page.botId, threadId: page.threadId ?? "", title: page.title };
   return (
-    <PageSurface key={opened.pageId} pageId={opened.pageId} initialTitle={opened.title} follow="quiet" onClose={onClose} focusClose commentButton
-      moreItems={(close) => <PageOpenWindowItem page={opened} close={close} />} />
+    <PageSurface key={opened.pageId} pageId={opened.pageId} initialTitle={opened.title} follow="quiet" onClose={onClose} focusClose
+      extraAction={pageOpenWindowAction(opened)} />
   );
 }
 

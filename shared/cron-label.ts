@@ -1,4 +1,4 @@
-import { describeCron, describeCronList, type CronLocale } from "./cron-describe.ts";
+import { describeCron, describeCronList, isPossibleCronDate, type CronLocale } from "./cron-describe.ts";
 import { plainTimeZone } from "./plain-time-zone.ts";
 import type { RoutineCronSchedule } from "./routine-schedule.ts";
 
@@ -26,7 +26,8 @@ export function cronIsDescribed(schedule: RoutineCronSchedule, locale: CronLocal
  * 12:30 PM and 4:30 PM Eastern time"; in French the zone is French too
  * ("heure de l’Est", #2805). */
 export function cronScheduleLabel(schedule: RoutineCronSchedule, locale: CronLocale = "en"): string {
-  return `${cronScheduleWords(schedule, locale)} ${plainTimeZone(schedule.timeZone, locale)}`;
+  const end = schedule.endDate ? (locale === "fr" ? " · Fin le " : " · Ends ") + schedule.endDate : "";
+  return `${cronScheduleWords(schedule, locale)} ${plainTimeZone(schedule.timeZone, locale)}${end}`;
 }
 
 /** Describe the expression in words (fr or en), without its zone; "Custom
@@ -34,6 +35,14 @@ export function cronScheduleLabel(schedule: RoutineCronSchedule, locale: CronLoc
  * second parser or source of scheduling truth. */
 export function cronScheduleWords(schedule: Pick<RoutineCronSchedule, "expression">, locale: CronLocale = "en"): string {
   const fr = locale === "fr";
+  const split = /^(.* 1-5); ([0-5]?\d) ([01]?\d|2[0-3]) \* \* 0,6$/.exec(schedule.expression);
+  if (split) {
+    const work = cronScheduleWords({ expression: split[1]! }, locale);
+    if (work === cronCustomLabel(locale)) return work;
+    const minute = split[2]!.padStart(2, "0");
+    return fr ? `${work} · Fin de semaine à ${Number(split[3])} h ${minute}`
+      : `${work} · Weekends at ${split[3]!.padStart(2, "0")}:${minute}`;
+  }
   // Several expressions (one per minute of a day) say their times together.
   if (schedule.expression.includes(";")) return describeCronList(schedule.expression, locale) ?? cronCustomLabel(locale);
   const [minute, hour, day, month, weekday] = schedule.expression.trim().split(/\s+/);
@@ -47,8 +56,13 @@ export function cronScheduleWords(schedule: Pick<RoutineCronSchedule, "expressio
     if (weekday === "*" && month === "*") {
       if (day === "*") label = fr ? `Tous les jours à ${time}` : `Every day at ${time}`;
       else if (day === "L") label = fr ? `Le dernier jour du mois à ${time}` : `Monthly on the last day at ${time}`;
-      else if (monthDay !== null) label = fr ? `Le ${monthDay === 1 ? "1er" : monthDay} du mois à ${time}` : `Monthly on day ${monthDay} at ${time}`;
+      // A day no month has ("30 9 32 * *") says no clear sentence: the same
+      // expression already falls back to the custom label through
+      // describeCron (its day field only takes 1 to 31), so the short form
+      // must not say "day 32" (#6173).
+      else if (monthDay !== null && monthDay >= 1 && monthDay <= 31) label = fr ? `Le ${monthDay === 1 ? "1er" : monthDay} du mois à ${time}` : `Monthly on day ${monthDay} at ${time}`;
     } else if (weekday === "*" && /^\d+$/.test(month ?? "") && monthDay !== null) {
+      if (!isPossibleCronDate(monthDay, Number(month))) return cronCustomLabel(locale);
       const name = MONTHS[locale][Number(month) - 1];
       if (name) label = fr ? `Chaque année, le ${monthDay === 1 ? "1er" : monthDay} ${name}, à ${time}` : `Yearly on ${name} ${monthDay} at ${time}`;
     } else if (day === "*" && month === "*") {

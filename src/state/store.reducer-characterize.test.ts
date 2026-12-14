@@ -114,8 +114,8 @@ describe("views with thin coverage", () => {
     });
   });
 
-  it("showApprovals and showRemoteSessions switch the active view", () => {
-    expect(reducer(base(), { type: "showApprovals" }).activeView).toBe("approvals");
+  // [D-20261212-052] the Inbox is a tray at the bell (src/lib/inbox-tray.ts): no view of the store
+  it("showRemoteSessions switches the active view", () => {
     expect(reducer(base(), { type: "showRemoteSessions" }).activeView).toBe("remote-sessions");
   });
 });

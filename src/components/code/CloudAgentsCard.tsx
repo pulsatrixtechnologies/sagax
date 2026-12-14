@@ -12,7 +12,8 @@ import { RunCard } from "./RunCard";
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuGlyph } from "@/components/menu-look";
 
 const POLL_ACTIVE_MS = 8_000;
@@ -117,7 +118,7 @@ function RowMenu({ record, botId }: { record: CloudAgentRecord; botId: string })
 }
 
 export function CloudAgentsCard({ records, botId, confidential = false }: { records: CloudAgentRecord[]; botId: string; confidential?: boolean }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   if (records.length === 0) return null;
   const open = (record: CloudAgentRecord) => {
     if (record.provider === "perspicax") dispatch({ type: "showCode", runId: record.externalId });

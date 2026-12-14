@@ -52,7 +52,11 @@ public enum InputRequestRules {
         guard !cards.isEmpty, !rows.isEmpty else { return [] }
         var pairs: [(card: Message, row: Message, gap: Double)] = []
         for card in cards {
-            for row in rows where row.inputRequest?.threadId == card.attention?.threadId {
+            guard let ask = card.attention, ask.items.count == 1, let item = ask.items.first,
+                  item.ticketId == nil, item.ticketUrl == nil, ask.choices?.isEmpty != false else { continue }
+            for row in rows {
+                guard let request = row.inputRequest, request.threadId == ask.threadId, request.botId == ask.botId,
+                      request.question.utf8.elementsEqual(item.text.utf8) else { continue }
                 let gap = abs(row.at - card.at)
                 if gap <= sameAskMs { pairs.append((card, row, gap)) }
             }

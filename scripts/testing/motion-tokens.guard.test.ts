@@ -72,8 +72,39 @@ function rawMotion(value: string): string[] {
   return found;
 }
 
-/** Every motion declaration of a stylesheet that is in scope, with what is raw in it. */
-function cssOffenders(css: string, file = "styles.css"): string[] {
+type MotionEntry = { property: string; value: string; from: number; to: number };
+
+// A shorthand resets all three longhands. Short lists repeat to match the names.
+function returnCurveOffenders(entries: MotionEntry[], file: string): string[] {
+  const out: string[] = [];
+  const standard = /var\(\s*--ease-standard\s*[,)]|cubic-bezier\(\s*0?\.2\s*,\s*0\s*,\s*0\s*,\s*1\s*\)/;
+  const check = (group: MotionEntry[]) => {
+    const last = (key: string) => group.findLast(({ property }) => property === "animation" || property === key);
+    const timing = last("animation-timing-function");
+    if (!timing || !standard.test(timing.value)) return;
+    const curves = motionList(timing.value);
+    const counts = motionList(last("animation-iteration-count")?.value ?? "1");
+    const directions = motionList(last("animation-direction")?.value ?? "normal");
+    const names = last("animation-name");
+    const size = names ? motionList(names.value).length : Math.max(curves.length, counts.length, directions.length);
+    for (let i = 0; i < size; i++) {
+      const count = counts[i % counts.length]!;
+      const direction = directions[i % directions.length]!;
+      const alternating = motionList(direction, " ").some((word) => word === "alternate" || word === "alternate-reverse");
+      if ((infiniteAnimation(count) || alternating) && standard.test(curves[i % curves.length]!)) {
+        out.push(`${file}:${timing.from} ${timing.property}: ${timing.value}`);
+      }
+    }
+  };
+  check(entries);
+  for (const entry of entries) {
+    if (entry.property.startsWith("--animate-")) check([{ ...entry, property: "animation" }]);
+  }
+  return out;
+}
+
+// Both guards use the same CSS blocks, but only the token check exempts character art.
+function cssOffenders(css: string, file = "styles.css", rule: "tokens" | "returns" = "tokens"): string[] {
   const art = new Set<number>();
   css.split("\n").forEach((line, index) => { if (line.includes("/* motion: art */")) art.add(index + 1); });
   // comments out, line numbers kept
@@ -91,7 +122,7 @@ function cssOffenders(css: string, file = "styles.css"): string[] {
   };
   const check = (block: Block) => {
     const chain = [...stack.map((parent) => parent.selector), block.selector].join(" ");
-    if (/@keyframes/.test(chain) || CHARACTER_SELECTORS.test(chain)) return;
+    if (/@keyframes/.test(chain) || (rule === "tokens" && CHARACTER_SELECTORS.test(chain))) return;
     const shared = file === "src/styles.css" && stack.length === 0 && block.selector === "@theme static";
     const entries = block.declarations.flatMap(({ text, from, to }) => {
       const colon = text.indexOf(":");
@@ -101,6 +132,12 @@ function cssOffenders(css: string, file = "styles.css"): string[] {
         from, to,
       }];
     });
+    if (rule === "returns") {
+      out.push(...returnCurveOffenders(entries.map((entry) => ({
+        ...entry, value: entry.value.replace(/\s*!important$/i, ""),
+      })), file));
+      return;
+    }
     const shorthandIndex = entries.findLastIndex(({ property }) => property === "animation");
     const iterationIndex = entries.findLastIndex(({ property }) => property === "animation-iteration-count");
     const shorthand = entries[shorthandIndex];
@@ -206,6 +243,18 @@ describe("one motion language: tokens only", () => {
     expect(cssOffenders(".a { animation: sweep 1100ms ease-out both; /* motion: art */ }\n")).toEqual([]);
     expect(classOffenders('className="transition-opacity duration-300 ease-out"', "x.tsx")).toEqual(["x.tsx:1 duration-300", "x.tsx:1 ease-out"]);
     expect(classOffenders('className="transition-opacity duration-ui ease-out-quint"', "x.tsx")).toEqual([]);
+  });
+});
+
+describe("return motion", () => {
+  it("keeps the one-way standard curve off infinite and alternating animations, including character art", () => {
+    const check = (css: string) => cssOffenders(css, "src/styles.css", "returns");
+    expect(check(".owl { animation: spin 1s linear infinite, pop 1s var(--ease-standard); }")).toEqual([]);
+    expect(check(".owl { animation: spin 1s linear infinite, pop 1s var(--ease-standard) alternate; }")).toHaveLength(1);
+    expect(check(".a { animation-direction: alternate-reverse; animation-timing-function: var(--ease-standard); }")).toHaveLength(1);
+    expect(check(".a { animation-name: pop, spin; animation-iteration-count: 1, infinite; animation-timing-function: var(--ease-standard); }")).toHaveLength(1);
+    expect(check("@theme { --animate-spin: spin 1s cubic-bezier(0.2, 0, 0, 1) infinite; }")).toHaveLength(1);
+    expect(check(readFileSync(join(SRC, "styles.css"), "utf8"))).toEqual([]);
   });
 });
 

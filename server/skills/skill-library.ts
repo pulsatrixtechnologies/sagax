@@ -6,7 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { mkdirSync, renameSync, rmSync } from "node:fs";
+import { cpSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -14,8 +14,9 @@ import { DATA_DIR } from "../config.ts";
 import { installationCapabilityBridge, type InstallationCapabilityBridge } from "../capabilities/installation-capability-bridge.ts";
 import { entryExistsWithoutFollowing, githubSkillOriginSchema, skillFolderDigest, skillFolderRecordSchema, writeSkillFolder } from "./skill-folder.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
-import { isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
+import { manualSkill, isSkillName, parseSkillMd, SKILL_FILE_MAX_BYTES } from "../../shared/skill-md.ts";
 import type { SkillPackageStamp } from "./skill-package-stamp.ts";
+import { beginSkillRename, endSkillRenames, pendingSkillRenames, type SkillRename } from "./skill-rename-pending.ts";
 
 export interface SkillManifest {
   id: string;
@@ -168,6 +169,8 @@ export function renderSkillInstructions(
 export type LibraryReviewState = "approved" | "disabled";
 
 export interface SkillLibraryEntry {
+  template?: boolean;
+  links?: { mode: "only" | "except"; bots: string[] };
   name: string;
   description: string;
   source: string;
@@ -193,6 +196,8 @@ export interface SkillLibraryEntry {
 /** A library skill projected the way per-bot `SkillListing` reads, so
  * assignment resolution composes the two without adapters. */
 export interface LibrarySkillListing {
+  disableModelInvocation?: true;
+  template?: boolean;
   name: string;
   description: string;
   enabled: boolean;
@@ -210,6 +215,8 @@ export interface LibrarySkillListing {
 }
 
 const skillLibraryEntrySchema = z.object({
+  template: z.boolean().optional(),
+  links: z.object({ mode: z.enum(["only", "except"]), bots: z.array(z.string()) }).optional(),
   name: z.string(),
   description: z.string(),
   source: z.string(),
@@ -327,14 +334,39 @@ function writeSkillLibraryIndex(root: string, index: Record<string, SkillLibrary
   writeFileAtomic(libraryIndexPath(root), `${JSON.stringify(index, null, 2)}\n`, { mode: 0o600 });
 }
 
+export function setPersonalLink(root: string, name: string, change: { bot: string; attach: boolean } | "all") {
+  const state = readSkillLibraryIndexState(root);
+  if ("error" in state) return state;
+  const entry = state.index[name];
+  if (!entry || !libraryContentMatches(root, entry)) {
+    return { error: change !== "all" && change.attach
+      ? "Cannot attach this skill because its library files are missing or have changed."
+      : "Missing or changed library skill." };
+  }
+  if (change === "all") {
+    delete entry.links;
+  } else {
+    const links = entry.links ?? { mode: "except", bots: [] };
+    const bots = new Set(links.bots);
+    if ((links.mode === "only") === change.attach) bots.add(change.bot);
+    else bots.delete(change.bot);
+    entry.links = { mode: links.mode, bots: [...bots].sort() };
+  }
+  writeSkillLibraryIndex(root, state.index);
+  skillLibraryEvents.emit("invalidate", { kind: "review-state", name });
+  return { ok: true };
+}
+
 function sha256Hex(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-function libraryContentMatches(root: string, entry: SkillLibraryEntry): boolean {
+function libraryContentMatches(root: string, entry: SkillLibraryEntry, flags?: { disableModelInvocation?: true }): boolean {
   try {
     const file = join(librarySkillDirectory(root, entry.name), "SKILL.md");
-    if (!existsSync(file) || sha256Hex(readFileSync(file, "utf8")) !== entry.sha256) return false;
+    const text = readFileSync(file, "utf8");
+    if (sha256Hex(text) !== entry.sha256) return false;
+    if (flags && manualSkill(text)) flags.disableModelInvocation = true;
     return !entry.filesSha256 || skillFolderDigest(librarySkillDirectory(root, entry.name), entry.files ?? []) === entry.filesSha256;
   } catch {
     return false;
@@ -342,8 +374,10 @@ function libraryContentMatches(root: string, entry: SkillLibraryEntry): boolean 
 }
 
 function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySkillListing {
-  const intact = libraryContentMatches(root, entry);
+  const flags: Pick<LibrarySkillListing, "disableModelInvocation"> = {};
+  const intact = libraryContentMatches(root, entry, flags);
   return {
+    ...flags,
     name: entry.name,
     description: entry.description,
     enabled: entry.reviewState === "approved" && intact,
@@ -351,6 +385,7 @@ function librarySkillListing(root: string, entry: SkillLibraryEntry): LibrarySki
     source: entry.source,
     sha256: entry.sha256,
     importedAt: entry.importedAt,
+    ...(entry.template ? { template: true } : {}),
     ...(entry.license ? { license: entry.license } : {}),
     ...(entry.compatibility ? { compatibility: entry.compatibility } : {}),
     tags: entry.tags ?? [],
@@ -374,6 +409,8 @@ export function listLibrarySkills(root: string = skillsLibraryRoot()): LibrarySk
  * with different bytes is refused, mirroring the per-bot import rule.
  * Every failure returns `{ error }` — callers fall back. */
 type LibrarySkillInstallInput = {
+  template?: boolean;
+  links?: SkillLibraryEntry["links"];
   name: string;
   description?: string;
   instructions: string;
@@ -418,6 +455,8 @@ function addLibrarySkillToIndex(root: string, index: Record<string, SkillLibrary
     sha256,
     importedAt: new Date().toISOString(),
     reviewState: input.reviewState ?? "disabled",
+    ...(input.template ? { template: true } : {}),
+    ...(input.links ? { links: input.links } : {}),
     ...(input.license ? { license: input.license } : {}),
     ...(input.compatibility ? { compatibility: input.compatibility } : {}),
     ...(tags?.length ? { tags } : {}),
@@ -583,8 +622,11 @@ export function librarySkillManagedByOrganization(name: string, root: string = s
 
 /** Replace a library skill's SKILL.md (Plugins > Manage > a skill > Save),
  * renaming it when the text names another skill. The review state stays:
- * the person who edits it is the one who reviews it. A rename moves the
- * folder; the caller moves the bots' assignments. */
+ * the person who edits it is the one who reviews it. A rename copies the
+ * whole folder to the new name and notes itself (skill-rename-pending.ts);
+ * whoever holds the links to the skill then moves them with
+ * settleLibrarySkillRenames, at once or, after an interruption, the next
+ * time the library is used. */
 export function updateLibrarySkill(
   name: string,
   input: { text: string; warnings: string[] },
@@ -618,14 +660,45 @@ export function updateLibrarySkill(
   if (!parsed.compatibility) delete next.compatibility;
   if (!parsed.tags?.length) delete next.tags;
   // Bytes first, index second (the index is the commit point).
-  mkdirSync(librarySkillDirectory(root, parsed.name), { recursive: true, mode: 0o700 });
-  writeFileAtomic(join(librarySkillDirectory(root, parsed.name), "SKILL.md"), input.text, { mode: 0o600 });
+  const directory = librarySkillDirectory(root, parsed.name);
+  if (renamed) {
+    beginSkillRename(root, { from: name, to: parsed.name });
+    // Nothing in the index has the new name, so a folder already there is a leftover. The new one starts as a copy of
+    // the whole folder: the files that came with the skill go with it, and the old name stays whole until the commit.
+    rmSync(directory, { recursive: true, force: true });
+    if (existsSync(librarySkillDirectory(root, name))) cpSync(librarySkillDirectory(root, name), directory, { recursive: true });
+  }
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  writeFileAtomic(join(directory, "SKILL.md"), input.text, { mode: 0o600 });
   if (renamed) delete index[name];
   index[parsed.name] = next;
   writeSkillLibraryIndex(root, index);
   if (renamed) rmSync(librarySkillDirectory(root, name), { recursive: true, force: true });
   skillLibraryEvents.emit("invalidate", { kind: "update", name: parsed.name, ...(renamed ? { previous: name } : {}) });
   return { skill: librarySkillListing(root, next), ...(renamed ? { renamedFrom: name } : {}) };
+}
+
+/** Settles the renames the library noted and nobody finished: `moveLinks` moves whatever names the skill (the bots
+ * assigned it, a person's references) from the old name to the new one, and must be safe to run twice. A rename the
+ * index holds is finished (its old folder goes, its links move); one that stopped before the index took the new name is
+ * undone (the copy goes, the links stay). The note is cleared only once every link has moved, so a failure here is
+ * tried again. Returns the renames it finished. */
+export function settleLibrarySkillRenames(moveLinks: (from: string, to: string) => void, root: string = skillsLibraryRoot()): SkillRename[] {
+  const pending = pendingSkillRenames(root);
+  if (!pending.length) return [];
+  const indexRead = readSkillLibraryIndexState(root);
+  if ("error" in indexRead) return [];
+  const { index } = indexRead;
+  const last = pending.at(-1)!;
+  const lastCommitted = !index[last.from] && !!index[last.to];
+  if (!lastCommitted && !index[last.to]) rmSync(librarySkillDirectory(root, last.to), { recursive: true, force: true });
+  const finished = lastCommitted ? pending : pending.slice(0, -1);
+  for (const rename of finished) {
+    if (!index[rename.from]) rmSync(librarySkillDirectory(root, rename.from), { recursive: true, force: true });
+    moveLinks(rename.from, rename.to);
+  }
+  endSkillRenames(root);
+  return finished;
 }
 
 /** #4504: update a library skill (the person's own or the installation's)

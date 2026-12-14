@@ -43,6 +43,7 @@ export const VAULT_SEALED_FILES: ReadonlySet<string> = new Set([
   "memes.enc",
   "bot-tailscale.enc",
   "pi-model-servers.enc",
+  "local-model-endpoint-keys.enc",
   "idp-revocations.enc",
   "grok-bridge-secrets.enc",
   "reach-me-secrets.enc",

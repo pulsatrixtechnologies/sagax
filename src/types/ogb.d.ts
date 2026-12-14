@@ -140,8 +140,6 @@ const __BUILD_DATE__: string;
     artifactWindowSelf?: {
       isAlwaysOnTop(): Promise<boolean>;
       setAlwaysOnTop(on: boolean): Promise<boolean>;
-      /** The cursor entered or left this window (#2336). */
-      onPointer?(cb: (inside: boolean) => void): () => void;
       fitContent(size: { width: number; height: number }): Promise<{ width: number; height: number } | null>;
       /** A record's own window: bring the app's window forward (M-20261210-006). */
       showMain?(): Promise<boolean>;
@@ -556,7 +554,12 @@ const __BUILD_DATE__: string;
       /** Inline reply from the OS banner: open that chat and send the text. */
       onNotificationReply?(cb: (id: string, reply: string, target?: { botId?: string; threadId?: string; groupId?: string; routineRunId?: string } | null) => void): () => void;
       /** The visible bots in shortcut order (electron/bot-roster.mjs). */
-      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>): void;
+      quickBar?: {
+        permissions?(): void;
+        subscribe(cb: (action: import("../components/quick-bar/protocol").QuickAction) => void): () => void;
+        snapshot(data: import("../components/quick-bar/protocol").QuickView | null): void;
+      };
+      setBotRoster?(roster: Array<{ id: string; name: string; color: string; working: boolean; unread: number }>, quick?: import("../components/quick-bar/protocol").QuickMenu): void;
       /** A bot chosen in the menu bar list or by its global shortcut. */
       onOpenBot?(cb: (botId: string) => void): () => void;
       /** A picture of the screen from the bots' chord with 0 (base64 PNG), or why there is none. */
@@ -722,6 +725,8 @@ export interface CompanionAccountState {
   email?: string;
   endpoint?: string;
   message?: string;
+  /** Set when the phone relay's sign-in ended and a new code is the way back. */
+  problem?: "sign_in";
 }
 
 export type AndroidUsbDevice = {

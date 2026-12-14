@@ -1,0 +1,224 @@
+// @vitest-environment happy-dom
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { QuickBar } from "./QuickPanel";
+import type { QuickView } from "./protocol";
+
+it("takes focus, cycles bots, sends once, shows the answer and returns to the bot", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  const hints = () => {
+    expect([...host.querySelectorAll("kbd")].map(key => key.textContent)).toEqual(["Tab", "Esc"]);
+    expect(host.textContent).toContain("Switch bot");
+    expect(host.textContent).toContain("Close");
+  };
+  try {
+    draw();
+    hints();
+    const field = host.querySelector("input")!;
+    expect(document.activeElement).toBe(field);
+    const key = (key: string) => field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    key("Tab");
+    expect(input).toHaveBeenCalledWith({ kind: "choose", botId: "b" });
+    view.selected = "b";
+    draw();
+    expect(field.placeholder).toContain("Finch");
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    hints();
+    flushSync(() => host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    expect(input.mock.calls.filter(([a]) => a.kind === "send")).toEqual([[{ kind: "send", botId: "b", text: "Hello" }]]);
+    view.answer = { busy: false, error: false, waiting: false, lines: [
+      { id: "1", text: "Hello", user: true }, { id: "2", text: "Welcome", user: false },
+    ] };
+    draw();
+    hints();
+    expect(host.querySelector('[role="log"]')?.textContent).toContain("Welcome");
+    host.querySelector<HTMLButtonElement>("header button")!.click();
+    expect(input).toHaveBeenCalledWith({ kind: "open", botId: "b" });
+    key("Escape");
+    expect(input).toHaveBeenCalledWith({ kind: "close" });
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("keeps Tab going round every bot when the pick entry is one of its stops", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "b", locale: "en", app: "Sagax",
+    permission: { state: "entry", canPick: true, needs: false, relaunch: false, drag: false, failed: false },
+  };
+  const tab = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    const field = host.querySelector("input")!;
+    tab(field);
+    const picker = document.activeElement!;
+    expect(picker.textContent).toContain("Pick from another app");
+    expect(input).not.toHaveBeenCalled();
+    tab(picker);
+    expect(input.mock.calls).toEqual([[{ kind: "choose", botId: "a" }]]);
+    expect(document.activeElement).toBe(field);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("keeps the draft through permission pages, refusal and retry, with no entry without a bridge capability", () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  const draw = (permission?: QuickView["permission"]) => {
+    view.permission = permission;
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  };
+  const click = (label: string, action: string) => {
+    const button = [...host.querySelectorAll("button")].find(b => b.textContent?.includes(label));
+    button!.click();
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action });
+  };
+  // The entry now follows canPick, so the fixture names it; every earlier step of the scenario is kept.
+  const base = { canPick: true, needs: true, relaunch: true, drag: true, failed: false };
+  try {
+    draw();
+    expect(host.textContent).not.toContain("Pick from another app");
+    const field = host.querySelector("input")!;
+    flushSync(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // Settings still opens the guide in builds that cannot pick, even after both grants.
+    for (const needs of [true, false]) {
+      draw({ ...base, state: "entry", canPick: false, needs });
+      expect(host.textContent).not.toContain("Pick from another app");
+    }
+    draw({ ...base, state: "entry" });
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
+    expect(document.activeElement?.textContent).toContain("Pick from another app");
+    click("Pick from another app", "pick");
+    draw({ ...base, state: "before" });
+    // The guide now explains when a bot can control the Mac, even if picking is available.
+    expect(host.textContent).toContain("see your screen and control this Mac when you ask");
+    click("Later", "dismiss");
+    click("Allow", "allow");
+    draw({ ...base, state: "accessibility", list: "deviceControl" });
+    expect(field.closest("[hidden]")).toBeTruthy();
+    expect(host.textContent).toContain("Device Control and Data Access");
+    host.querySelector("[draggable=true]")!.dispatchEvent(new Event("dragstart", { bubbles: true }));
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "drag" });
+    draw({ ...base, state: "screen", list: "screen", failed: true, drag: false });
+    expect(host.querySelector("[draggable=true]")).toBeNull();
+    expect(host.textContent).toContain("use +");
+    expect(host.querySelector('[role="alert"]')).toBeTruthy();
+    click("Open System Settings", "retry");
+    click("Relaunch Sagax", "relaunch");
+    draw({ ...base, state: "closed" });
+    expect(field.closest("[hidden]")).toBeNull();
+    expect(field.value).toBe("Draft");
+    click("Resume", "allow");
+    draw({ ...base, state: "granted", needs: false });
+    expect(host.textContent).not.toContain("needs permission");
+    click("Relaunch Sagax", "relaunch");
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("grabs the bar by its body only, keeps the keyboard in the field and reports the pointer until release", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }], selected: "a", locale: "en", app: "Sagax",
+    answer: { busy: false, error: false, waiting: false, lines: [{ id: "1", text: "Welcome", user: false }] },
+  };
+  const pointer = (target: Element, type: string, x: number, y: number, held = true, button = 0) => flushSync(() => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, button, buttons: held ? 1 << (button && 1) : 0, pointerId: 1, screenX: x, screenY: y }));
+  });
+  const press = (target: Element) => {
+    const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const moves = () => input.mock.calls.map(([action]) => action).filter(action => action.kind === "grab" || action.kind === "move");
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    const bar = host.firstElementChild as HTMLElement;
+    const form = host.querySelector("form")!;
+    const field = host.querySelector("input")!;
+    expect(bar.style.cursor).toBe("grab");
+    expect(host.querySelector('[role="log"]')!.className).toContain("cursor-auto");
+    // The field, the mascot's button and the answer's text take the press for themselves.
+    for (const own of [field, form.querySelector("button")!, host.querySelector('[role="log"]')!.firstElementChild!]) {
+      expect(press(own)).toBe(false);
+      pointer(own, "pointerdown", 10, 10);
+      pointer(own, "pointermove", 50, 50);
+      pointer(own, "pointerup", 50, 50, false);
+    }
+    pointer(form, "pointerdown", 10, 10, true, 2);
+    pointer(form, "pointermove", 50, 50, true, 2);
+    pointer(form, "pointerup", 50, 50, false, 2);
+    expect(moves()).toEqual([]);
+    // On the body the press moves no focus, and the shell hears that the pointer took the bar and moves.
+    expect(document.activeElement).toBe(field);
+    expect(press(form)).toBe(true);
+    expect(press(host.querySelector("header strong")!)).toBe(true);
+    // The bar keeps the pointer for itself, so it still hears it when the pointer runs ahead of the window.
+    const capture = bar.setPointerCapture = vi.fn();
+    pointer(form, "pointerdown", 400, 300);
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(bar.style.cursor).toBe("grabbing");
+    pointer(form, "pointermove", 460, 280);
+    pointer(form, "pointerup", 460, 280, false);
+    expect(bar.style.cursor).toBe("grab");
+    pointer(form, "pointermove", 500, 500, false);
+    // The page names no place: the shell reads the pointer itself.
+    expect(moves()).toEqual([{ kind: "grab" }, { kind: "move" }]);
+    expect(document.activeElement).toBe(field);
+    pointer(form, "pointerdown", 30, 30);
+    pointer(form, "pointercancel", 30, 30, false);
+    expect(bar.style.cursor).toBe("grab");
+    // A release the page never saw ends the hold at the next move, so the bar never follows a free pointer.
+    pointer(form, "pointerdown", 20, 20);
+    pointer(form, "pointermove", 90, 90, false);
+    await vi.waitFor(() => expect(bar.style.cursor).toBe("grab"));
+    expect(moves().map(action => action.kind)).toEqual(["grab", "move", "grab", "grab"]);
+    // A list that scrolls keeps the press, which may be on its scrollbar.
+    flushSync(() => form.querySelector("button")!.click());
+    const list = host.querySelector<HTMLElement>("[aria-pressed]")!.parentElement!;
+    expect(list.className).toContain("cursor-auto");
+    expect(press(list)).toBe(true);
+    list.style.overflowY = "auto";
+    expect(press(list)).toBe(false);
+    pointer(list, "pointerdown", 30, 30);
+    expect(moves()).toHaveLength(4);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

@@ -121,12 +121,14 @@ struct DesktopSidebar: View {
 
 // MARK: - Head
 
-/// The head (`SIDEBAR_TITLE_ROW`, `h-12 pr-4`): the round Search and New
-/// buttons, 36 pt circles 8 apart ending 16 pt from the edge. The desktop
+/// The head (`SIDEBAR_TITLE_ROW`, `h-(--app-topbar-height) pr-4`: 56 pt, the
+/// chat header's height, #5379): the round Collapse sidebar, Search and New
+/// buttons (Sidebar.tsx `headButtons`, #5017), 36 pt circles 8 apart ending
+/// 16 pt from the edge, so they sit on the chat header's line. The desktop
 /// draws no logo unless Settings > Appearance > Sidebar logo turns it on,
-/// and the iPad follows the same switch. There is no search field and no
-/// collapse button any more: the palette opens from the round button (⌘K)
-/// and the sidebar's edge collapses it (drag, double tap, ⌘\).
+/// and the iPad follows the same switch. There is no search field: the
+/// palette opens from the round button (⌘K); the sidebar also collapses by
+/// its edge (drag, double tap) and ⌘\. [M-20261209-044]
 struct DesktopSidebarHead: View {
     @Environment(\.desktopTheme) private var theme
     @AppStorage(SidebarLogoPreference.key) private var showSidebarLogo = SidebarLogoPreference.defaultEnabled
@@ -154,34 +156,35 @@ struct DesktopSidebarHead: View {
             } else {
                 Spacer(minLength: 16)
             }
+            DesktopCollapseButton()
+                .padding(.trailing, 8)
             DesktopSearchButton()
             DesktopNewButton()
                 .padding(.leading, 8)
                 // pr-4 (the title row) or pr-3 (the brand row), inside the 1 pt border
                 .padding(.trailing, brand ? 13 : 17)
         }
-        // SIDEBAR_TITLE_ROW h-12, SIDEBAR_HEAD_ROW h-14 under the brand
-        .frame(height: brand ? 56 : 48)
+        // SIDEBAR_TITLE_ROW and SIDEBAR_HEAD_ROW: both 56 (`--app-topbar-height`, h-14)
+        .frame(height: 56)
     }
 }
 
-/// The rail's head (`flex-col gap-2 px-2 pb-2 pt-1`): Search and New, the
-/// same 36 pt circles, one above the other.
+/// The rail's head: an 8 px spacer. Since M-20261130-140 the Mac's rail holds
+/// no control at the top: New and the apps button sit in its foot
+/// (Sidebar.tsx, `density === "icons"`), and Search is the palette's round
+/// button of the full sidebar.
 struct DesktopRailHead: View {
     var body: some View {
-        VStack(spacing: 8) {
-            DesktopSearchButton()
-            DesktopNewButton()
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        Color.clear.frame(height: 8)
     }
 }
 
-/// `SIDEBAR_HEAD_BUTTON` (`CIRCLE_BUTTON`): a 36 pt circle, 1 pt
-/// hairline-weak border on the elevated fill, a 16 pt icon at stroke 1.75
-/// in the secondary ink (the ink on hover).
+/// `SIDEBAR_HEAD_BUTTON` (`SIDEBAR_CIRCLE_BUTTON`): a 36 pt circle, 1 pt
+/// ring on the elevated fill, an 18 pt icon at stroke 1.75 (`CIRCLE_ICON`)
+/// in 90 % of the sidebar's ink (`--color-sidebar-circle-glyph`). A dark
+/// rail on a light skin (Pulsatrix Light's navy) sets its own values
+/// (`--sidebar-circle-*`, #4163): 7 % of the rail's ink over the rail, an
+/// 8 % ring, the glyph at 92 %; the content's white fill would hide it.
 struct DesktopHeadButton: View {
     @Environment(\.desktopTheme) private var theme
     let icon: DesktopIcon
@@ -190,19 +193,38 @@ struct DesktopHeadButton: View {
     let action: () -> Void
     @State private var hovering = false
 
+    private var darkRailOnLightSkin: Bool { theme.sidebarIsDark && !theme.dark }
+
     var body: some View {
         Button(action: action) {
-            DesktopIconView(icon: icon, size: 16, strokeWidth: 1.75)
-                .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
+            DesktopIconView(icon: icon, size: 18, strokeWidth: 1.75)
+                .foregroundStyle(theme.sidebarInk.opacity(hovering ? 1 : (darkRailOnLightSkin ? 0.92 : 0.9)))
                 .frame(width: 36, height: 36)
-                .background(hovering ? theme.elevatedHover : theme.elevated, in: Circle())
-                .overlay(Circle().strokeBorder(theme.hairlineWeak, lineWidth: 1))
+                .background(
+                    darkRailOnLightSkin
+                        ? theme.sidebarInk.opacity(hovering ? 0.13 : 0.07)
+                        : (hovering ? theme.elevatedHover : theme.elevated),
+                    in: Circle()
+                )
+                .overlay(Circle().strokeBorder(darkRailOnLightSkin ? theme.sidebarInk.opacity(0.08) : theme.hairlineWeak, lineWidth: 1))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(Text(label))
         .accessibilityIdentifier(id)
+    }
+}
+
+/// Collapse sidebar (Sidebar.tsx `collapseButton`, #5017): the wide
+/// sidebar's way to the rail; the rail's foot has the way back.
+struct DesktopCollapseButton: View {
+    @EnvironmentObject private var model: DesktopShellModel
+
+    var body: some View {
+        DesktopHeadButton(icon: .panelLeft, label: "Collapse sidebar", id: "desktop-sidebar-collapse") {
+            model.toggleCollapsed()
+        }
     }
 }
 
@@ -276,8 +298,10 @@ struct DesktopSidebarList: View {
                 }
                 .padding(.top, 4)
                 .padding(.bottom, 24)
-                .padding(.leading, 8)
-                .padding(.trailing, icons ? 9 : 13)
+                // `pl-3 pr-[13px]`, `px-2` on the rail (Sidebar.tsx), inside the
+                // 1 pt edge the Mac's 280 includes: rows are 254 wide
+                .padding(.leading, icons ? 8 : 12)
+                .padding(.trailing, icons ? 9 : 14)
                 .background(GeometryReader { inner in
                     let frame = inner.frame(in: .named("desktop-sidebar-list"))
                     Color.clear
@@ -399,7 +423,7 @@ struct DesktopSidebarSection: View {
                     .padding(.bottom, 2)
             }
             if !collapsed {
-                LazyVStack(alignment: .leading, spacing: icons ? 4 : 2) {
+                LazyVStack(alignment: .leading, spacing: 4) {
                     ForEach(section.rows, id: \.id) { chat in
                         DesktopSidebarRowGroup(chat: chat, preview: previews[chat.id] ?? "", sectionId: section.id)
                     }
@@ -458,21 +482,22 @@ struct DesktopSectionHeader: View {
         let header = Button {
             withAnimation(.snappy(duration: 0.2)) { prefs.toggleCollapsed(session, section.id) }
         } label: {
-            // SidebarSectionHeader.tsx: a 12 pt chevron (› folded, ⌄ open)
-            // at 80 %, 6 pt, the name 12/16 in the secondary ink, then the
-            // attention marks; no item count (#1664). h-[30px] px-2 pt-2 pb-1.5.
+            // SidebarSectionHeader.tsx (#4093): the name alone, 13/18 regular,
+            // sentence case; at the row end one 16 pt seat: the row count while
+            // folded, replaced by the chevron on hover or focus (a touch screen
+            // has no hover: the chevron stays, `touch:opacity-100`), after the
+            // attention marks. h-[30px] px-2 pt-2 pb-1.5.
             HStack(spacing: 6) {
-                DesktopIconView(icon: .chevronRight, size: 12, strokeWidth: 2)
-                    .rotationEffect(.degrees(collapsed ? 0 : 90))
-                    .opacity(0.8)
-                DesktopLineText(text: section.title, size: 12, weight: .regular,
-                             color: hovering ? theme.sidebarInk : theme.sidebarInkSecondary, lineHeight: 16)
-                if collapsed { attentionMarks }
+                DesktopLineText(text: section.title, size: 13, weight: .regular,
+                             color: hovering ? theme.sidebarInk : theme.sidebarInkSecondary, lineHeight: 18)
                 Spacer(minLength: 0)
+                if collapsed { attentionMarks }
+                DesktopIconView(icon: .chevronRight, size: 14, strokeWidth: 2)
+                    .rotationEffect(.degrees(collapsed ? 0 : 90))
+                    .frame(minWidth: 16, minHeight: 16)
             }
             .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
-            .padding(.leading, 12)
-            .padding(.trailing, 8)
+            .padding(.horizontal, 8)
             .padding(.top, 8)
             .padding(.bottom, 6)
             .frame(height: 30)
@@ -636,7 +661,7 @@ final class DesktopSidebarFlags: ObservableObject {
 /// opens the achievements; at the right a separate 36 pt round button with
 /// the apps grid opens Plugins. No places: Team map, Automations,
 /// Memory and Browse Bots are rows of the account menu. The rail keeps the
-/// pair button, the round Plugins button and the avatar, stacked.
+/// round Plugins button and the avatar, stacked.
 struct DesktopSidebarFooter: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
@@ -660,18 +685,17 @@ struct DesktopSidebarFooter: View {
                 .buttonStyle(DesktopHoverFill(radius: 8, fill: \.sidebarHover))
                 .accessibilityLabel(Text("Collapse or expand the sidebar"))
                 .accessibilityIdentifier("desktop-sidebar-expand")
-            }
-            if icons, DesktopSettingsSection.available(for: session.surfaceGate).contains(.companion) {
-                AnyView(DesktopRailPhoneButton())
-            }
-            if icons {
+                // the Mac's rail foot: expand, a bare New, the apps button, the avatar
+                AnyView(railNew)
                 if session.connection != nil { capabilitiesButton }
                 AnyView(railAccount)
             } else {
                 AnyView(account)
             }
         }
-        .padding(.horizontal, icons ? 8 : 10)
+        .padding(.leading, icons ? 8 : 10)
+        // the Mac's 1 px pane edge is inside the 280: its apps button ends at 269
+        .padding(.trailing, icons ? 8 : 11)
         .padding(.top, 4)
         .padding(.bottom, icons ? 12 : 16)
         // `data-tour="tools"` on the desktop's sidebar foot (Sidebar.tsx):
@@ -719,11 +743,11 @@ struct DesktopSidebarFooter: View {
                         .padding(.leading, 2)
                         .padding(.vertical, 5)
                         .frame(height: 46)
-                        // `open ? "ring-2 ring-accent/60"`: the open menu's
-                        // row wears the accent ring, rounded-full
-                        .overlay {
+                        // `open ? "bg-sidebar-hover"` (#4156): the open
+                        // menu's row wears the soft fill only, never an outline
+                        .background {
                             if model.menu?.kind == .profile {
-                                Capsule().strokeBorder(theme.accent.opacity(0.6), lineWidth: 2)
+                                Capsule().fill(theme.sidebarHover)
                             }
                         }
                         .contentShape(Rectangle())
@@ -733,8 +757,11 @@ struct DesktopSidebarFooter: View {
                     .accessibilityHint(Text("Opens the account menu"))
                     .accessibilityIdentifier("desktop-sidebar-account")
                     if let points, let snapshot = achievements.snapshot {
+                        // `-ml-1` on the Mac's gamertag: its box starts at 48 and
+                        // its trophy at 52, under the name's first letter less 4
+                        // (measured in the reference's boxes, 1366x1024, 2026-12-13)
                         DesktopGamertag(points: points, level: snapshot.level.level) { model.modal = .achievements }
-                            .padding(.leading, 42)
+                            .padding(.leading, 38)
                             .padding(.top, 23)
                     }
                 }
@@ -750,16 +777,55 @@ struct DesktopSidebarFooter: View {
         DesktopFootCapabilitiesButton { model.menu = nil; model.modal = .plugins }
     }
 
+    /// The rail's avatar chip opens the account menu, as on the Mac
+    /// (SidebarRailFoot): over the chip, 4 pt clear, on the chip's leading
+    /// edge (refs/desktop-1366x1024-168-main-rail.json: chip 25.5 to 61.5,
+    /// the menu's bottom 4 above it).
     private var railAccount: some View {
-        Button { model.modal = .settings } label: {
-            initialsCircle
-                .frame(width: 44, height: 40)
-                .contentShape(Rectangle())
+        GeometryReader { geometry in
+            Button {
+                let frame = geometry.frame(in: .named(desktopShellSpace))
+                model.menu = model.menu?.kind == .profile
+                    ? nil
+                    : DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: frame.midX - 18, y: frame.midY - 18 - 4), opensUp: true)
+            } label: {
+                initialsCircle
+                    .frame(width: 44, height: 40)
+                    .overlay {
+                        if model.menu?.kind == .profile { Circle().strokeBorder(theme.accent.opacity(0.6), lineWidth: 2).frame(width: 36, height: 36) }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DesktopSidebarRowButtonStyle())
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(DesktopSidebarRowButtonStyle())
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("App settings"))
+        .frame(height: 40)
+        .accessibilityLabel(Text(verbatim: displayName))
+        .accessibilityHint(Text("Opens the account menu"))
         .accessibilityIdentifier("desktop-sidebar-account")
+    }
+
+    /// The rail's bare New (no disc): a 20 pt plus on a 36 pt row; the
+    /// compose-to picker opens beside the rail.
+    private var railNew: some View {
+        GeometryReader { geometry in
+            Button {
+                let frame = geometry.frame(in: .named(desktopShellSpace))
+                model.menu = model.menu?.kind == .new
+                    ? nil
+                    : DesktopMenuRequest(kind: .new, anchor: CGPoint(x: frame.maxX + 8, y: frame.maxY), opensUp: true)
+            } label: {
+                DesktopIconView(icon: .plus, size: 20)
+                    .foregroundStyle(theme.sidebarInkSecondary)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(DesktopHoverFill(radius: 8, fill: \.sidebarHover))
+        }
+        .frame(height: 36)
+        .accessibilityLabel(Text("New"))
+        .accessibilityIdentifier("desktop-sidebar-new")
     }
 
     private var initialsCircle: some View {
@@ -803,32 +869,6 @@ struct DesktopFootCapabilitiesButton: View {
         .desktopTourAnchor("nav-apps")
         .accessibilityLabel(Text("Connections"))
         .accessibilityIdentifier("desktop-sidebar-capabilities")
-    }
-}
-
-/// The rail's phone button (`SidebarPhoneButton`): a 40 pt square, an 18 pt
-/// tablet-and-phone at stroke 1.8, opening Settings > Pair devices.
-struct DesktopRailPhoneButton: View {
-    @Environment(\.desktopTheme) private var theme
-    @EnvironmentObject private var model: DesktopShellModel
-    @State private var hovering = false
-
-    var body: some View {
-        Button {
-            model.settingsSection = .companion
-            model.modal = .settings
-        } label: {
-            DesktopIconView(icon: .tabletSmartphone, size: 18, strokeWidth: 1.8)
-                .foregroundStyle(hovering ? theme.sidebarInk : theme.sidebarInkSecondary)
-                .frame(width: 40, height: 40)
-                .background(hovering ? theme.sidebarHover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .frame(maxWidth: .infinity)
-        .accessibilityLabel(Text("Pair devices"))
-        .accessibilityIdentifier("desktop-sidebar-phone")
     }
 }
 

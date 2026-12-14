@@ -1,4 +1,4 @@
-/** Isolated gallery for screenshots of the Devices page (Settings > Computer >
+/** Isolated gallery for screenshots of the Devices page (Settings > Permissions >
  * Devices, #6086), not shipped: the page's one device list, the way to add a
  * device, remote access to this computer, and the row Settings > Computer keeps
  * where its own device list used to be. &skin=<id>, &lang=<code>, and
@@ -16,10 +16,9 @@
  * which each get a row of the same list rather than a list of their own. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { StoreProvider, useStore } from "../state/store";
+import { StoreProvider } from "../state/store";
 import { BotWorkplaceSettings, DevicesPageEntry } from "../components/settings/BotWorkplaceSettings";
 import { DevicesSettings } from "../components/settings/DevicesSettings";
-import { SidebarPhoneButton, phoneSettingsAction } from "../components/SidebarPhoneButton";
 import { SettingsGroup } from "../components/SettingsPrimitives";
 import type { AccountBridge, CompanionBridge, CompanionState, PhoneDevice } from "../components/PhoneSetupFlow";
 import type { DesktopBridgeStatus, MyDevice } from "../lib/desktop-bridge";
@@ -157,15 +156,11 @@ window.fetch = async (input, init) => {
 };
 
 function Gallery() {
-  const { dispatch } = useStore();
   return (
     <main className="min-h-screen bg-app p-6 text-ink" data-devices-gallery="">
       <div className="mx-auto flex max-w-[680px] flex-col gap-6">
         <div data-gallery-sample="devices" className="flex flex-col gap-4">
           <DevicesSettings />
-        </div>
-        <div data-gallery-sample="sidebar" className="w-fit rounded-lg bg-sidebar p-2">
-          <SidebarPhoneButton density="compact" onOpen={() => dispatch(phoneSettingsAction())} />
         </div>
         {/* The same block Settings > Computer draws, as the "before" capture
             shot it (src/gallery/settings-2e.html): its device list became the

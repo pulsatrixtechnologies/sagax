@@ -379,7 +379,7 @@ export function showNotification(
     hasReply: payload.hasReply,
     replyPlaceholder: "Reply",
     ...(icon ? { icon } : {}),
-    attention,
+    attention: frame.silent ? { ...attention, sound: false } : attention,
     open: () => {
       clearPendingForTarget(target);
       onOpen(target);

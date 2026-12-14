@@ -6,7 +6,7 @@
 import type { CallbackResult } from "../mcp/mcp-oauth.ts";
 import { PASS, type PreAuthRouteHandler } from "./table.ts";
 
-export const MCP_OAUTH_CALLBACK_PATH = "/api/mcp-oauth/callback";
+export { MCP_OAUTH_CALLBACK_PATH } from "../mcp/mcp-oauth-path.ts";
 
 export interface McpOAuthCallbackOwner {
   callback(query: URLSearchParams, signal: AbortSignal): Promise<CallbackResult>;

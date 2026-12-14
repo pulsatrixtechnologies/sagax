@@ -4,10 +4,11 @@
 // bot, right task, right branch — rather than just opening the chat.
 import { useEffect, useState } from "react";
 import { GitBranch, Wrench } from "lucide-react";
-import { api, useStore, formatTime } from "@/state/store";
+import { api, formatTime } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
 import { cn } from "@/lib/cn";
-import type { SearchHit } from "@/lib/search-hit";
+import { visibleSearchHits, type SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { readableError } from "@/lib/plain-error";
@@ -16,10 +17,12 @@ export const MIN_QUERY = 2;
 const DEBOUNCE_MS = 250;
 
 export function SearchResults({ query, onLanded }: { query: string; onLanded: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "groups");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
-  const [hits, setHits] = useState<SearchHit[] | null>(null);
+  const [results, setHits] = useState<SearchHit[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hits = results && visibleSearchHits(results, state);
   const q = query.trim();
 
   useEffect(() => {

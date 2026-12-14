@@ -101,3 +101,11 @@ export const TURN_CLOCK_LEAD = TURN_CLOCK_MARKER;
 export function hostTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 }
+
+/** Codex uses the first line as a session title. Keep the clock and its companion notes together. */
+export function withTrailingTurnClock(text: string): string {
+  if (!text.startsWith(TURN_CLOCK_MARKER)) return text;
+  const end = text.indexOf("\n\n");
+  if (end < 0 || end + 2 === text.length) return text;
+  return `${text.slice(end + 2)}\n\n${text.slice(0, end)}`;
+}

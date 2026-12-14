@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { AudioLines, PhoneOff } from "lucide-react";
 
-import { useStore } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 import { endCall, startCall, useOnCall } from "@/lib/call";
@@ -9,11 +9,11 @@ import { t } from "@/lib/i18n";
 import { callVoiceRoute, refreshVoiceMode, useVoiceModeCheck, type VoiceModeCheck } from "@/lib/voice-mode/api";
 import { useMenuMotion } from "../MenuMotion";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
-import { voiceAccessCardText } from "./VoiceModeBar";
+import { voiceAccessActions, voiceAccessCardText, type VoiceUnavailableAction } from "./voice-access-card";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "@/lib/voice-mode/settings";
 import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
 
-export type VoiceUnavailableAction = "open-connections" | "add-key" | "retry";
+export type { VoiceUnavailableAction } from "./voice-access-card";
 
 export interface VoiceUnavailableView {
   title: string;
@@ -38,15 +38,7 @@ export function voiceUnavailableView(check: VoiceModeCheck, options: { group?: b
   if (check.status.available) return { title, lines: [t("voiceMode.needsXaiKeyReason")], actions: ["open-connections"], cause: "realtime" };
   const refusal = check.status.refusal ?? { cause: "no_credentials" as const };
   const admin = refusal.admin === true;
-  const actions: VoiceUnavailableAction[] = [];
-  if (refusal.cause === "no_credentials") {
-    if (admin) actions.push("open-connections");
-    if (refusal.keysUrl) actions.push("add-key");
-  } else if (refusal.cause === "server_engine_not_allowed") {
-    if (refusal.keysUrl) actions.push("add-key");
-  } else if (refusal.cause === "perspicax_unreachable") {
-    actions.push("retry");
-  }
+  const actions = voiceAccessActions({ ...refusal, admin });
   return { title, lines: voiceAccessCardText({ cause: refusal.cause, admin, keysUrl: refusal.keysUrl }), actions, cause: refusal.cause };
 }
 
@@ -60,7 +52,7 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
   /** The open bot's color for the fill (src/lib/voice-cta.ts). */
   tone?: BotCtaColors | null;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const check = useVoiceModeCheck(botId ?? "");
   const active = useOnCall() === targetId;
   const settings = useVoiceModeSettings();

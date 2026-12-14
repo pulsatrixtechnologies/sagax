@@ -108,5 +108,14 @@ describe("resize handles", () => {
       expect(read("BotSettingsDialog.tsx")).toContain("useDockedPanelWidth(BOT_PANEL_BOUNDS)");
       for (const file of ["PersonPanel.tsx", "GroupPanel.tsx"]) expect(read(file)).toContain("useDockedPanelWidth()");
     });
+
+    it("keeps a record panel's width on its own key, with the same narrow cover", () => {
+      expect(shared).toMatch(/RECORD_PANEL_BOUNDS[^}]*key: "sagax-record-panel-width",\s*min: 308,[^}]*fallback: 640/);
+      expect(read("memory-record/MemoryRecordPanel.tsx")).toContain("useDockedPanelWidth(RECORD_PANEL_BOUNDS)");
+      const face = read("memory-record/RecordPanelFace.tsx");
+      expect(face).toContain("max-lg:absolute max-lg:inset-0");
+      expect(face).toContain("max-lg:w-auto!");
+      expect(face).toContain("<DockedPanelResizeHandle");
+    });
   });
 });

@@ -13,6 +13,9 @@ struct SagaxWidgets: WidgetBundle {
     var body: some Widget {
         // iOS 18 also draws the activity on the watch, in its own small layout
         BotActivityWidget()
+        if #available(iOS 26.0, *) {
+            PhoneTimerActivity()
+        }
         NeedsYouWidget()
         UpdatesDigestWidget()
         WorkingMonitorWidget()

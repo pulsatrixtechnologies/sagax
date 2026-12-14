@@ -1,3 +1,4 @@
+import { REGISTRY_DB } from "./bots/bot-registry.ts";
 // API smoke test: boots the real harness server (node server/index.ts)
 // against a throwaway home directory and exercises the HTTP surface the
 // app depends on. The config pins one deliberately-unknown driver so the
@@ -378,6 +379,42 @@ const readJsonFileWhenReady = async <T = unknown>(file: string, timeout = 5_000)
     }
   }, { timeout }).toBe(true);
   return parsed as T;
+};
+
+/** A generated title waits for the first reply. This harness hangs the turn
+ * until the release file exists, so the reply is let through only after the
+ * turn is already busy. Dropping that file earlier leaves the turn hung.
+ * Changed on purpose [D-20261206-089]. */
+const releaseHungTurn = async (busy: () => Promise<boolean>) => {
+  await readJsonFileWhenReady(fakeClaudeDump);
+  await expect.poll(busy, { timeout: 10_000, interval: 20 }).toBe(true);
+  writeFileSync(fakeClaudeRelease, "release");
+  try {
+    await expect.poll(async () => !(await busy()), { timeout: 10_000, interval: 20 }).toBe(true);
+  } finally {
+    rmSync(fakeClaudeRelease, { force: true });
+  }
+};
+
+/** A title is not asked while the reply is still held. The turn dump and a
+ * busy bot prove the turn started; a title asked then would already have
+ * written "Name the conversation". Memory upkeep may use the same dump.
+ * Changed on purpose [D-20261206-089]. */
+const expectNoTitleBeforeReply = async (busy: () => Promise<boolean>) => {
+  await readJsonFileWhenReady(fakeClaudeDump);
+  await expect.poll(busy, { timeout: 10_000, interval: 20 }).toBe(true);
+  const until = Date.now() + 1_000;
+  while (Date.now() < until) {
+    if (existsSync(oneShotTextDump)) {
+      try {
+        const seen = JSON.parse(readFileSync(oneShotTextDump, "utf8")) as { prompt?: unknown };
+        expect(String(seen.prompt ?? "")).not.toContain("Name the conversation");
+      } catch (error) {
+        if (!(error instanceof SyntaxError)) throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
 };
 
 const storedMessageCount = (threadId: string): number => {
@@ -2359,10 +2396,16 @@ describe("harness HTTP API", () => {
     expect(created.status).toBe(201);
     const bot = created.body.bot;
     try {
+      rmSync(oneShotTextDump, { force: true });
+      rmSync(fakeClaudeDump, { force: true });
       const sent = await api("POST", `/api/bots/${bot.id}/messages`, {
         text: "every login hangs after the session expires",
       });
       expect(sent.status).toBe(202);
+      const busy = async () => Boolean((await api("GET", "/api/bots?messages=0")).body.bots
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy);
+      await expectNoTitleBeforeReply(busy);
+      await releaseHungTurn(busy);
       // the snippet (the first message itself, under 48 chars) names the
       // row immediately; the generated title replaces it when it answers
       await expect.poll(async () => {
@@ -2389,8 +2432,13 @@ describe("harness HTTP API", () => {
     try {
       const firstMessage = "summarize the deploy notes";
       rmSync(oneShotTextDump, { force: true });
+      rmSync(fakeClaudeDump, { force: true });
       const sent = await api("POST", `/api/bots/${bot.id}/messages`, { text: firstMessage });
       expect(sent.status).toBe(202);
+      const busy = async () => Boolean((await api("GET", "/api/bots?messages=0")).body.bots
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy);
+      await expectNoTitleBeforeReply(busy);
+      await releaseHungTurn(busy);
       // the one-shot ran (its dump lands before the fake exits) and failed:
       // its reply file is missing, exactly a CLI that cannot run
       await expect.poll(() => existsSync(oneShotTextDump), { timeout: 5_000 }).toBe(true);
@@ -2429,10 +2477,16 @@ describe("harness HTTP API", () => {
       setup: { bulletin: "", defaultResponder: { kind: "member", botId: member.id } },
     })).body.group;
     try {
+      rmSync(oneShotTextDump, { force: true });
+      rmSync(fakeClaudeDump, { force: true });
       const sent = await api("POST", `/api/groups/${room.id}/messages`, {
         text: "every login hangs after the session expires",
       });
       expect(sent.status).toBe(202);
+      const busy = async () => Boolean((await api("GET", "/api/bots?messages=0")).body.groups
+        .find((candidate: { id: string }) => candidate.id === room.id)?.busyBotId);
+      await expectNoTitleBeforeReply(busy);
+      await releaseHungTurn(busy);
       // the snippet names the channel task immediately; the generated
       // title replaces it when the member's one-shot answers
       await expect.poll(async () => {
@@ -2477,8 +2531,13 @@ describe("harness HTTP API", () => {
       const { path: imagePath } = await uploaded.json() as { path: string };
       const text = `${firstMessage}\n\n<attached-image path="${imagePath}" name="tiny.png" />`;
       rmSync(oneShotTextDump, { force: true });
+      rmSync(fakeClaudeDump, { force: true });
       const sent = await api("POST", `/api/groups/${room.id}/messages`, { text });
       expect(sent.status).toBe(202);
+      const busy = async () => Boolean((await api("GET", "/api/bots?messages=0")).body.groups
+        .find((candidate: { id: string }) => candidate.id === room.id)?.busyBotId);
+      await expectNoTitleBeforeReply(busy);
+      await releaseHungTurn(busy);
       // the member's one-shot ran and failed; the snippet stays
       await expect.poll(() => existsSync(oneShotTextDump), { timeout: 5_000 }).toBe(true);
       const seen = JSON.parse(readFileSync(oneShotTextDump, "utf8"));
@@ -8296,7 +8355,7 @@ describe("harness HTTP API", () => {
 
   it("does not switch voice providers when per-agent voices cannot be cleared", async () => {
     let botId = "";
-    const botsPath = join(home, ".sagax", "bots.json");
+    const botsPath = join(home, ".sagax", REGISTRY_DB);
     const backupPath = `${botsPath}.voice-switch-test`;
     let blocked = false;
     try {
@@ -12709,11 +12768,11 @@ describe("bot memory API", () => {
 
   it("keeps mixed-request runtime revocations effective when profile persistence fails", async () => {
     const bot = (await api("POST", "/api/bots", { name: "Mixed profile safety" })).body.bot;
-    const botsFile = join(home, ".sagax", "bots.json");
-    let saved: string | undefined;
+    const botsFile = join(home, ".sagax", REGISTRY_DB);
+    let saved: Buffer | undefined;
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { soul: "old", browser: true, browserProfile: "guest" })).status).toBe(200);
-      saved = readFileSync(botsFile, "utf8");
+      saved = readFileSync(botsFile);
       rmSync(botsFile);
       mkdirSync(botsFile);
       const failed = await api("PATCH", `/api/bots/${bot.id}`, { soul: "new", browser: false, browserProfile: null });

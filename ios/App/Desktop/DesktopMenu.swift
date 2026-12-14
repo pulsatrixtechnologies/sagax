@@ -31,6 +31,8 @@ struct DesktopMenuEntry: Identifiable {
     var disabled = false
     /// A keycap hint at the trailing edge ("⌘ /").
     var shortcut: String?
+    /// A quiet figure at the trailing edge ("44%" beside Usage).
+    var value: String?
     /// `data-tour` id so the guided tour can point at this row.
     var tourAnchor: String?
     var kind: Kind
@@ -69,14 +71,14 @@ enum DesktopMenuStyle {
     var width: CGFloat {
         switch self {
         case .standard: 228
-        case .section: 220
+        case .section: 228 // min-w-[228px] on the menu family (menu-look.ts), DOM dump 10 of 2026-12-13
         case .profile: 228 // min-w-[228px] (SidebarProfileMenu.tsx), measured on 11
         case .new: 240
         }
     }
 
-    // the account menu: 32 pt a row with the 2 pt gap, as measured on 11
-    var rowHeight: CGFloat { 30 }
+    // `MENU_ROW_SHAPE` (menu-look.ts, #4157): every row of the menu family is 32 pt
+    var rowHeight: CGFloat { 32 }
     var iconSize: CGFloat {
         switch self {
         case .profile: 18
@@ -109,8 +111,20 @@ struct DesktopMenuPanel: View {
     /// A submenu to open at once (guided tour: Tools).
     var expandSubmenu: String? = nil
     var minimumRowHeight: CGFloat? = nil
+    /// The metrics this panel had before the Mac's menu family (13/18 rows of
+    /// 30 pt): My profile's toolbar menu, which the iPhone draws too, keeps
+    /// them so the phone shows what it showed [D-20261209-054].
+    var legacy = false
     let dismiss: () -> Void
     @State private var openSubmenuId: String?
+
+    private var rowHeight: CGFloat { legacy ? 30 : style.rowHeight }
+    /// `rounded-2xl` (16) on the surface and `rounded-[10px]` on a row; a
+    /// square skin (Hibou 98, radius 0) keeps its square corners.
+    private var surfaceRadius: CGFloat { legacy ? max(theme.radiusXl, 0) : (theme.radiusXl <= 0 ? 0 : 16) }
+    private var rowRadius: CGFloat { legacy ? 6 : (theme.radiusXl <= 0 ? 0 : 10) }
+    /// `--menu-hairline`: 10 % of the ink, 12 % on the light skins.
+    private var edge: Color { legacy ? theme.border : theme.ink.opacity(theme.dark ? 0.10 : 0.12) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -118,15 +132,17 @@ struct DesktopMenuPanel: View {
                 row(entry)
             }
         }
-        // p-1.5 inside the 1 pt border
+        // `MENU_SURFACE`: p-1.5 inside the 1 pt hairline (10 % of the ink,
+        // 12 % on the light skins), 16 pt corners, no shadow on the dark
+        // skins (`--menu-shadow: none`), three soft layers on the light ones
         .padding(7)
         .frame(width: style.width, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous))
+        .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous)
-                .strokeBorder(theme.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
+                .strokeBorder(edge, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: 16, y: 8)
+        .modifier(DesktopMenuShadow(legacy: legacy, radius: 16, y: 8))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("desktop-menu")
@@ -134,6 +150,11 @@ struct DesktopMenuPanel: View {
             if openSubmenuId == nil { openSubmenuId = expandSubmenu }
         }
         .onValueChange(of: expandSubmenu) { openSubmenuId = $0 }
+    }
+
+    @MainActor private func select(_ perform: @MainActor () -> Void) {
+        dismiss()
+        perform()
     }
 
     @ViewBuilder
@@ -148,14 +169,13 @@ struct DesktopMenuPanel: View {
                 .padding(.bottom, style.dividerHeight - 4.5)
         case let .action(perform):
             Button {
-                dismiss()
-                perform()
+                select(perform)
             } label: {
                 label(entry, chevron: false)
                     .frame(minHeight: minimumRowHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(DesktopMenuRowStyle(radius: 6))
+            .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
             .disabled(entry.disabled)
             .accessibilityIdentifier("desktop-menu.\(entry.id)")
             .modifier(DesktopMenuTourAnchor(entry.tourAnchor))
@@ -167,17 +187,32 @@ struct DesktopMenuPanel: View {
             } label: {
                 label(entry, chevron: true)
             }
-            .buttonStyle(DesktopMenuRowStyle(radius: 6))
+            .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
             .disabled(entry.disabled || children.isEmpty)
             .accessibilityIdentifier("desktop-menu.\(entry.id)")
             .modifier(DesktopMenuTourAnchor(entry.tourAnchor))
             .overlay(alignment: .topLeading) {
                 if openSubmenuId == entry.id {
-                    submenuFlyout(children)
+                    usageOrFlyout(entry, children)
                         .offset(x: style.width - 7, y: -7)
                 }
             }
             .zIndex(openSubmenuId == entry.id ? 1 : 0)
+        }
+    }
+
+    /// Usage draws the accounts table when a report has windows. With none,
+    /// the one-row flyout stays, so a menu captured without the fixture is
+    /// the same menu. The flyout view owns the shell, not this panel
+    /// (My profile's toolbar menu hosts the panel too).
+    @ViewBuilder
+    private func usageOrFlyout(_ entry: DesktopMenuEntry, _ children: [DesktopMenuEntry]) -> some View {
+        if entry.id == "usage" {
+            DesktopUsageMenuGate(fallback: AnyView(submenuFlyout(children))) {
+                if case let .action(perform) = children.first?.kind { select(perform) }
+            }
+        } else {
+            submenuFlyout(children)
         }
     }
 
@@ -186,12 +221,11 @@ struct DesktopMenuPanel: View {
             ForEach(children) { child in
                 if case let .action(perform) = child.kind {
                     Button {
-                        dismiss()
-                        perform()
+                        select(perform)
                     } label: {
                         label(child, chevron: false)
                     }
-                    .buttonStyle(DesktopMenuRowStyle(radius: 6))
+                    .buttonStyle(DesktopMenuRowStyle(radius: rowRadius))
                     .disabled(child.disabled)
                     .accessibilityIdentifier("desktop-menu.\(child.id)")
                     .modifier(DesktopMenuTourAnchor(child.tourAnchor))
@@ -200,12 +234,12 @@ struct DesktopMenuPanel: View {
         }
         .padding(7)
         .frame(width: style.width, alignment: .leading)
-        .background(theme.elevated, in: RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous))
+        .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: max(theme.radiusXl, 0), style: .continuous)
-                .strokeBorder(theme.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
+                .strokeBorder(edge, lineWidth: 1)
         )
-        .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: 12, y: 6)
+        .modifier(DesktopMenuShadow(legacy: legacy, radius: 12, y: 6))
     }
 
     private struct DesktopMenuTourAnchor: ViewModifier {
@@ -223,13 +257,26 @@ struct DesktopMenuPanel: View {
 
     private func label(_ entry: DesktopMenuEntry, chevron: Bool) -> some View {
         let tint = entry.danger ? theme.danger : theme.ink
-        return HStack(spacing: 8) {
+        // `MENU_ROW_SHAPE` and `.menu-glyph`: 14/20, a 16 pt glyph (stroke
+        // 1.5) in its 18 pt slot at 64 % of the ink (66 % on the light
+        // skins), 6 pt before the label [M-20261209-044]
+        let textSize: CGFloat = legacy ? 13 : 14, lineHeight: CGFloat = legacy ? 18 : 20
+        return HStack(spacing: legacy ? 8 : 6) {
             if let icon = entry.icon {
-                DesktopIconView(icon: icon, size: style.iconSize)
-                    .frame(width: style.iconBox, height: style.iconBox)
+                if legacy {
+                    DesktopIconView(icon: icon, size: style.iconSize)
+                        .frame(width: style.iconBox, height: style.iconBox)
+                } else {
+                    DesktopIconView(icon: icon, size: 16, strokeWidth: 1.5)
+                        .foregroundStyle(entry.danger ? theme.danger : theme.ink.opacity(theme.dark ? 0.64 : 0.66))
+                        .frame(width: 18, height: 18)
+                }
             }
-            DesktopLineText(text: entry.title, size: 13, color: tint, lineHeight: 18)
+            DesktopLineText(text: entry.title, size: textSize, color: tint, lineHeight: lineHeight)
             Spacer(minLength: 0)
+            if let value = entry.value {
+                DesktopLineText(text: value, size: textSize, color: theme.inkSecondary, lineHeight: lineHeight)
+            }
             if let shortcut = entry.shortcut {
                 DesktopLineText(text: shortcut, size: 11, color: theme.inkSecondary, lineHeight: 11)
                     .padding(.horizontal, 6)
@@ -237,16 +284,38 @@ struct DesktopMenuPanel: View {
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
             }
             if chevron {
-                DesktopIconView(icon: .chevronRight, size: 14)
-                    .foregroundStyle(theme.inkSecondary)
+                if legacy {
+                    DesktopIconView(icon: .chevronRight, size: 14)
+                        .foregroundStyle(theme.inkSecondary)
+                } else {
+                    DesktopIconView(icon: .chevronRight, size: 16, strokeWidth: 1.5)
+                        .foregroundStyle(theme.ink.opacity(0.54))
+                }
             }
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 8)
-        .frame(height: style.rowHeight)
+        .frame(height: rowHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(entry.disabled ? 0.4 : 1)
         .contentShape(Rectangle())
+    }
+}
+
+/// `--menu-shadow`: none on the dark skins, soft layers on the light ones;
+/// the panel's earlier shadow where it keeps its earlier metrics.
+struct DesktopMenuShadow: ViewModifier {
+    @Environment(\.desktopTheme) private var theme
+    let legacy: Bool
+    let radius: CGFloat
+    let y: CGFloat
+
+    func body(content: Content) -> some View {
+        if legacy {
+            content.shadow(color: .black.opacity(theme.dark ? 0.45 : 0.16), radius: radius, y: y)
+        } else {
+            content.shadow(color: theme.dark ? .clear : theme.ink.opacity(0.14), radius: 8, y: 3)
+        }
     }
 }
 
@@ -342,11 +411,21 @@ struct DesktopMenuLayer: View {
             }
         }
         .ignoresSafeArea()
+        // the Usage figure is read again each time the account menu opens
+        // (useAccountMenuData, SidebarProfileMenu.tsx)
+        .onValueChange(of: model.menu?.kind == .profile) { opened in
+            if opened { Task { await model.refreshAccountUsage(session) } }
+        }
     }
 
-    /// Kept 8 pt inside the window, as `BotContextMenu` clamps it.
+    /// Kept 8 pt inside the window, as `useMenuInWindow` (menu-look.tsx)
+    /// keeps it: a menu that would leave the bottom opens upward when that
+    /// side has more room, then every edge is clamped.
     static func origin(_ request: DesktopMenuRequest, size: CGSize, in bounds: CGSize) -> CGPoint {
-        let y = request.opensUp ? request.anchor.y - size.height : request.anchor.y
+        let roomBelow = bounds.height - request.anchor.y - 8
+        let roomAbove = request.anchor.y - 8
+        let flipsUp = request.opensUp || (size.height > roomBelow && roomAbove > roomBelow)
+        let y = flipsUp ? request.anchor.y - size.height : request.anchor.y
         return CGPoint(
             x: max(8, min(request.anchor.x, bounds.width - size.width - 8)),
             y: max(8, min(y, bounds.height - size.height - 8))
@@ -363,7 +442,8 @@ struct DesktopSidebarMenus {
     let model: DesktopShellModel
     let prefs: SidebarPrefsModel
 
-    private var gate: SurfaceGate { session.surfaceGate }
+    let gate: SurfaceGate
+    let templates: Bool
 
     func entries(for kind: DesktopMenuRequest.Kind) -> ([DesktopMenuEntry], DesktopMenuStyle) {
         switch kind {
@@ -412,9 +492,23 @@ struct DesktopSidebarMenus {
         }
         if gate.scope != .sidecar { out.append(.divider("d-new")) }
         out.append(pinBot(bot))
+        if let move = moveBot(bot) { out.append(move) }
+        // sidebar.bot.markUnread / markRead (Sidebar.tsx, #4639): under Move
+        // to; the bell wears its dot while the bot is read, as on the Mac.
+        // New window (the Mac's next row) is the chat header's, lot L17.
+        let unread = bot.unread == true
+        out.append(DesktopMenuEntry(
+            id: unread ? "mark-read" : "mark-unread",
+            title: unread ? String(localized: "Mark as Read") : String(localized: "Mark as Unread"),
+            icon: unread ? .bell : .bellDot, kind: .action {
+                if unread {
+                    Task { await session.markRead(.bot(bot)) }
+                } else {
+                    model.threadActions.markUnread(bot, session: session)
+                }
+            }))
         if gate.scope == .sidecar {
             // Sidecar keeps Pin (the reference design). Electron remoteClient omits it.
-            if let move = moveBot(bot) { out.append(move) }
             out.append(DesktopMenuEntry(id: "edit-profile", title: String(localized: "Edit profile"), icon: .pencil, kind: .action {
                 model.open(.bot(bot))
                 model.togglePanel()
@@ -422,7 +516,6 @@ struct DesktopSidebarMenus {
             out.append(copyId)
             return out
         }
-        if let move = moveBot(bot) { out.append(move) }
         // sidebar.select.start: the multi-select starts with this bot
         out.append(DesktopMenuEntry(id: "select", title: String(localized: "Select"), icon: .listChecks, kind: .action {
             model.selection.start(with: bot.id)
@@ -606,6 +699,20 @@ struct DesktopSidebarMenus {
         let actions = model.sectionActions
         let name = SidebarSectionID.userName(id)
         var out: [DesktopMenuEntry] = []
+        // Move up and Move down: a person's own sections (the org menu) and,
+        // since the Mac's TeamMenuItems takes them (SidebarOverlays.tsx,
+        // `teamMove`), a team's too. The order is the sidebar's saved one.
+        var moves: [DesktopMenuEntry] = []
+        if let name, layout.canMove(name, by: -1) {
+            moves.append(DesktopMenuEntry(id: "up", title: String(localized: "Move up"), icon: .arrowUp, kind: .action {
+                prefs.moveSection(session, name, by: -1)
+            }))
+        }
+        if let name, layout.canMove(name, by: 1) {
+            moves.append(DesktopMenuEntry(id: "down", title: String(localized: "Move down"), icon: .arrowDown, kind: .action {
+                prefs.moveSection(session, name, by: 1)
+            }))
+        }
         if layout.personal {
             out.append(DesktopMenuEntry(id: "new", title: String(localized: "New section…"), icon: .plus, kind: .action { actions.startNew() }))
             if let name {
@@ -617,24 +724,14 @@ struct DesktopSidebarMenus {
             out.append(DesktopMenuEntry(id: "add-bots", title: String(localized: "Add bots"), icon: .users, kind: .action {
                 actions.startEditingBots(name)
             }))
+            // TeamMenuItems: Add bots, Move up, Move down, then Rename.
+            // "Set for all bots in this team…" waits for its dialog (L10).
+            out += moves
             out.append(DesktopMenuEntry(id: "rename", title: String(localized: "Rename team"), icon: .pencil, kind: .action {
                 actions.startRename(name, personal: false)
             }))
             out.append(DesktopMenuEntry(id: "share", title: String(localized: "Share team…"), icon: .share, kind: .action {
                 model.sharingTeam = name
-            }))
-        }
-        // A team's menu is Add bots, Rename, Share, Delete (TeamMenuItems);
-        // a person's own sections also move up and down (the org menu).
-        var moves: [DesktopMenuEntry] = []
-        if let name, layout.personal, layout.canMove(name, by: -1) {
-            moves.append(DesktopMenuEntry(id: "up", title: String(localized: "Move up"), icon: .arrowUp, kind: .action {
-                prefs.moveSection(session, name, by: -1)
-            }))
-        }
-        if let name, layout.personal, layout.canMove(name, by: 1) {
-            moves.append(DesktopMenuEntry(id: "down", title: String(localized: "Move down"), icon: .arrowDown, kind: .action {
-                prefs.moveSection(session, name, by: 1)
             }))
         }
         let delete: DesktopMenuEntry?
@@ -650,7 +747,8 @@ struct DesktopSidebarMenus {
             delete = nil
         }
         if let delete { out.append(delete) }
-        if !moves.isEmpty {
+        // a person's own sections keep their moves under a line (the org menu)
+        if layout.personal, !moves.isEmpty {
             if !out.isEmpty { out.append(.divider("moves")) }
             out += moves
         }
@@ -659,67 +757,114 @@ struct DesktopSidebarMenus {
 
     // MARK: Account (SidebarProfileMenu)
 
-    /// SidebarProfileMenu.tsx `accountMenuItems` (2026-10-28): Usage ›,
-    /// Get Sagax on mobile, Help › (Keyboard shortcuts, Release notes,
-    /// About), Settings, Tools › (Automations, Memory, Team map,
-    /// Achievements, and Browse Bots while Templates is on), then the
-    /// archived bots. The desktop's update row and its account switching
-    /// are the Mac app's (the iPad updates through the App Store).
+    /// The Mac references are captured on the person's own computer (no
+    /// organization server), so their account menu has no Sign out. The
+    /// parity launch reaches the fixture through the server door only because
+    /// no Mac sits beside the simulator: it draws the menu in the reference's
+    /// state. DEBUG only; a real pairing is never read this way.
+    static var referenceIsLocalOwner: Bool {
+        #if DEBUG
+        return ParityLaunch.current?.iPadScreen != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// SidebarProfileMenu.tsx `accountMenuItems` (D-20261207-013), in the
+    /// Mac's order with a hairline before each later group that has rows:
+    ///   Usage ›  (the percent at the right)
+    ///   My profile, My apps          (Get Sagax on mobile stays out, as on the
+    ///                                 Mac, until a store link exists)
+    ///   Settings, Help ›
+    ///   Archived bots ›
+    ///   Switch account ›, Sign out
+    /// The Mac's update rows are the Mac app's (the iPad updates through the
+    /// App Store). The Inbox row PR #7057 adds on the Mac is pending until
+    /// that PR is on main. [M-20261209-044]
     func profile() -> [DesktopMenuEntry] {
-        var out: [DesktopMenuEntry] = []
+        var groups: [[DesktopMenuEntry]] = []
+        // group 1: Usage
         if DesktopSettingsSection.available(for: gate).contains(.usage) {
-            out.append(DesktopMenuEntry(id: "usage", title: String(localized: "Usage"), icon: .gauge, kind: .submenu([
+            let figure = model.accountUsageWindow.map { DesktopUsageCopy.windowFigure($0) }
+                ?? model.accountUsagePercent.map { "\($0)%" }
+            groups.append([DesktopMenuEntry(id: "usage", title: String(localized: "Usage"), icon: .gauge,
+                                            value: figure,
+                                            kind: .submenu([
                 DesktopMenuEntry(id: "view-usage", title: String(localized: "View usage"), kind: .action {
                     model.settingsSection = .usage
                     model.modal = .settings
                 }),
-            ])))
+            ]))])
         }
-        // The desktop's phone row: here it opens Pair devices, where another
-        // phone or iPad pairs with the same computer.
-        if DesktopSettingsSection.available(for: gate).contains(.companion) {
-            out.append(DesktopMenuEntry(id: "phone", title: String(localized: "Get Sagax on mobile"), icon: .smartphone, kind: .action {
-                model.settingsSection = .companion
-                model.modal = .settings
+        // group 2: My profile (it keeps the tour's anchor that Routines had), My apps
+        var mine = [DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, tourAnchor: "nav-automations", kind: .action {
+            model.show(.profile)
+        })]
+        if session.connection != nil {
+            mine.append(DesktopMenuEntry(id: "pages", title: String(localized: "My apps"), icon: .appWindow, kind: .action {
+                model.modal = .myApps
             }))
         }
-        out.append(DesktopMenuEntry(id: "help", title: String(localized: "Help"), icon: .bookOpen, kind: .submenu([
-            DesktopMenuEntry(id: "shortcuts", title: String(localized: "Keyboard shortcuts"), icon: .keyboard, shortcut: "⌘ /", kind: .action {
-                model.modal = .shortcuts
+        groups.append(mine)
+        var settings = [
+            DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
+                model.modal = .settings
             }),
-            DesktopMenuEntry(id: "releaseNotes", title: String(localized: "Release notes"), icon: .fileText, kind: .action {
-                model.modal = .releaseNotes
-            }),
-            DesktopMenuEntry(id: "about", title: String(localized: "About"), icon: .info, kind: .action {
-                model.modal = .about
-            }),
-        ])))
-        out.append(DesktopMenuEntry(id: "settings", title: String(localized: "Settings"), icon: .settings, kind: .action {
-            model.modal = .settings
-        }))
-        // My profile (#6129, #6476) where Tools was: Routines, Memory, Team map,
-        // Achievements and My computers are its views. It keeps the tour's
-        // anchor that Routines had, as on the desktop.
-        out.append(DesktopMenuEntry(id: "my-profile", title: String(localized: "My profile"), icon: .user, tourAnchor: "nav-automations", kind: .action {
-            model.show(.profile)
-        }))
-        // Browse Bots (Templates, Experimental features), until L15 moves it to Connect apps
-        if DesktopSidebarFlags.shared.features?.templates == true, gate.allows(.browseBots) {
-            out.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
+            DesktopMenuEntry(id: "help", title: String(localized: "Help"), icon: .bookOpen, kind: .submenu([
+                DesktopMenuEntry(id: "shortcuts", title: String(localized: "Keyboard shortcuts"), icon: .keyboard, shortcut: "⌘ /", kind: .action {
+                    model.modal = .shortcuts
+                }),
+                DesktopMenuEntry(id: "releaseNotes", title: String(localized: "Release notes"), icon: .fileText, kind: .action {
+                    model.modal = .releaseNotes
+                }),
+                DesktopMenuEntry(id: "about", title: String(localized: "About"), icon: .info, kind: .action {
+                    model.modal = .about
+                }),
+            ])),
+        ]
+        // Browse Bots (Templates, Experimental features): an iPad-only row the
+        // Mac moved to Connect apps (IPAD ONLY SH-111, kept until L10)
+        if templates, gate.allows(.browseBots) {
+            settings.append(DesktopMenuEntry(id: "templates", title: String(localized: "Browse Bots"), icon: .library, kind: .action {
                 model.modal = .templates
             }))
         }
-        // an admin restores every archived bot, a member their own (2026-10-26)
+        groups.append(settings)
+        // group 4: Archived bots (an admin restores every archived bot, a member their own, 2026-10-26)
         let archived = DesktopBotArchive.archived(session.state.bots).filter { gate.allows(.botOwnerExtras, bot: $0) }
         if !archived.isEmpty {
-            // Archived bots (the desktop's account place): each one restores.
             let children = archived.map { bot in
                 DesktopMenuEntry(id: "restore.\(bot.id)", title: String(localized: "Restore \(bot.name)"), kind: .action {
                     Task { await DesktopBotArchiving.set(bot, archived: false, session: session, model: model) }
                 })
             }
-            out.append(.divider("archived"))
-            out.append(DesktopMenuEntry(id: "archived", title: String(localized: "Archived bots"), icon: .archive, kind: .submenu(children)))
+            groups.append([DesktopMenuEntry(id: "archived", title: String(localized: "Archived bots"), icon: .archive, kind: .submenu(children))])
+        }
+        // group 5: Switch account ›, Sign out (the Mac's foot)
+        var foot: [DesktopMenuEntry] = []
+        if session.connections.count > 1 {
+            let targets = session.connections.map { connection in
+                DesktopMenuEntry(id: "switch.\(connection.id)", title: connection.name, icon: connection.id == session.connection?.id ? .check : nil, kind: .action {
+                    if connection.id != session.connection?.id { session.switchComputer(to: connection.id) }
+                })
+            }
+            foot.append(DesktopMenuEntry(id: "switch-account", title: String(localized: "Switch account"), icon: .arrowLeftRight, kind: .submenu(targets)))
+        }
+        // Sign out: an organization server only, as on the Mac (`signOut:
+        // lockedServer`). The row has its own catalog key: the phone's
+        // "Sign out" (My engines, Your connections) keeps its own French
+        // [D-20261209-054].
+        if gate.scope != .sidecar, !Self.referenceIsLocalOwner {
+            foot.append(DesktopMenuEntry(id: "sign-out", title: String(localized: "settings.serverMode.signOut"), icon: .logOut, kind: .action {
+                session.signOut()
+            }))
+        }
+        if !foot.isEmpty { groups.append(foot) }
+        // a hairline opens each later group that has rows
+        var out: [DesktopMenuEntry] = []
+        for (index, group) in groups.enumerated() where !group.isEmpty {
+            if !out.isEmpty { out.append(.divider("group\(index)")) }
+            out.append(contentsOf: group)
         }
         return out
     }
@@ -747,5 +892,13 @@ struct DesktopSidebarMenus {
             }))
         }
         return out
+    }
+}
+
+// Take the pairing and feature snapshot when the menu opens.
+extension DesktopSidebarMenus {
+    init(session: Session, model: DesktopShellModel, prefs: SidebarPrefsModel) {
+        self.init(session: session, model: model, prefs: prefs, gate: session.surfaceGate,
+                  templates: DesktopSidebarFlags.shared.features?.templates == true)
     }
 }

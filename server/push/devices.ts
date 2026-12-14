@@ -58,6 +58,7 @@ export interface PushDevice {
   /** Marketing model (e.g. "iPhone 16 Pro"); title in Manage devices. */
   deviceModel?: string;
   settings: DevicePushSettings;
+  mutedBots?: string[];
   registeredAt: number;
   updatedAt: number;
 }
@@ -69,6 +70,7 @@ export const registrationSchema = z.object({
    * production); absent: the server's SAGAX_APNS_ENVIRONMENT. */
   environment: z.enum(["sandbox", "production"]).optional(),
   appVersion: z.string().trim().max(40).default(""),
+  mutedBots: z.array(z.string().regex(/^[\w-]+$/)).optional(),
   deviceName: z.string().trim().max(80).default(""),
   /** Marketing model (e.g. "iPhone 16 Pro"); title beside the custom name. */
   deviceModel: z.string().trim().max(80).optional(),
@@ -77,6 +79,7 @@ export const registrationSchema = z.object({
     badge: z.boolean().optional(),
     nudgeSound: z.boolean().optional(),
     approvalChime: z.boolean().optional(),
+    routineReports: z.boolean().optional(),
   }).strict().optional(),
 }).strict();
 
@@ -96,7 +99,9 @@ const fileSchema = z.object({
       badge: z.boolean(),
       nudgeSound: z.boolean(),
       approvalChime: z.boolean().optional(),
+      routineReports: z.boolean().optional(),
     }),
+    mutedBots: z.array(z.string()).optional(),
     registeredAt: z.number(),
     updatedAt: z.number(),
   })),
@@ -197,6 +202,7 @@ export function createPushDeviceStore(dataDir: string, now: () => number = Date.
         deviceName: input.deviceName,
         ...(model ? { deviceModel: model } : {}),
         settings: { ...DEFAULT_DEVICE_SETTINGS, ...existing?.settings, ...input.settings },
+        ...((input.mutedBots ?? existing?.mutedBots) ? { mutedBots: [...new Set(input.mutedBots ?? existing?.mutedBots)] } : {}),
         registeredAt: existing?.registeredAt ?? at,
         updatedAt: at,
       };

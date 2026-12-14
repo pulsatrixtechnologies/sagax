@@ -125,7 +125,7 @@ const intervalWindow = z.object({
 });
 /** Unchanged from v1: once, daily, interval and cron. */
 export const packageRoutineScheduleSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("cron"), expression: requiredText(256), timeZone: requiredText(100) }).strict(),
+  z.object({ type: z.literal("cron"), expression: requiredText(256), timeZone: requiredText(100), endDate: z.iso.date().optional() }).strict(),
   z.object({ type: z.literal("once"), at: z.number().int() }),
   z.object({
     type: z.literal("daily"),

@@ -1,4 +1,6 @@
 import { ChevronRight } from "lucide-react";
+import { flushSync } from "react-dom";
+import { holdOnScreen } from "@/lib/hold-on-screen";
 import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 
 import { cn } from "@/lib/cn";
@@ -98,7 +100,11 @@ export function SidebarSectionHeader({
       {onToggle ? (
         <button
           type="button"
-          onClick={onToggle}
+          onClick={(event) => {
+            const restore = holdOnScreen(event.currentTarget);
+            flushSync(onToggle);
+            restore?.();
+          }}
           onKeyDown={onHeaderKeyDown}
           data-sidebar-section-header=""
           aria-expanded={!collapsed}

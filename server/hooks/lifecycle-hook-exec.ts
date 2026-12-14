@@ -26,6 +26,9 @@ export function spawnPcHook(run: HookRun, cwd: string, hookRoot?: string, platfo
       clearTimeout(timer);
       resolve({ stdout: Buffer.concat(out).toString("utf8").slice(0, 16_000), code: code ?? 1 });
     });
+    // A hook can exit without reading its input. The queued write can then
+    // fail with EPIPE on stdin itself. Let close report the hook's result.
+    child.stdin?.on("error", () => {});
     child.stdin?.end(run.stdin);
   });
 }

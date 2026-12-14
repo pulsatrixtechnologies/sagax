@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Headless captures of an open page's toolbar: the old icon row beside the
- * expanding button, collapsed, expanded, and each mode, light and dark,
- * English and French (gallery src/gallery/page-toolbar.html).
+ * Headless captures of an open page's toolbar: Options closed, open
+ * and each mode, light and dark,
+ * English and French (gallery src/gallery/page-viewer.html).
  *
  *   node scripts/capture/page-toolbar-modes.mjs [--out DIR] [--port N]
  *
@@ -43,7 +43,7 @@ const notes = [];
 const states = ["collapsed", "expanded", "comments", "annotate", "versions", "edit", "design", "fullscreen", "present"];
 try {
   const origin = `http://127.0.0.1:${port}`;
-  const gallery = `${origin}/src/gallery/page-toolbar.html`;
+  const gallery = `${origin}/src/gallery/page-viewer.html`;
   await waitForServer(gallery);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
@@ -54,28 +54,56 @@ try {
   for (const lang of ["en", "fr"]) {
     for (const [scheme, skin] of [["light", "daylight"], ["dark", "pulsatrix"]]) {
       for (const state of states) {
-        const page = await browser.newPage({ viewport: { width: 1280, height: 280 }, deviceScaleFactor: 2 });
+        const page = await browser.newPage({ viewport: { width: 1280, height: 844 }, deviceScaleFactor: 2 });
         page.setDefaultTimeout(60_000);
-        await page.goto(`${gallery}?skin=${skin}&lang=${lang}&state=${state}`, { waitUntil: "networkidle", timeout: 120_000 });
-        await page.waitForSelector("[data-gallery-toolbar]");
-        if (state === "expanded") await page.waitForSelector("[data-page-action-cluster][data-open=true]");
-        else if (state !== "collapsed") await page.waitForSelector(`[data-page-mode="${state}"]`);
+        await page.goto(`${gallery}?skin=${skin}&lang=${lang}&kind=design`, { waitUntil: "networkidle", timeout: 120_000 });
+        await page.waitForSelector("[data-page-viewer-frame]");
+        if (state !== "collapsed") {
+          await page.click("[data-page-more]");
+          await page.waitForSelector("[role=menu]");
+          if (state !== "expanded") {
+            await page.click(`[data-page-${state === "design" ? "design-system" : state}]`);
+            await page.waitForSelector(`[data-page-mode="${state}"]`);
+          }
+        }
         await page.waitForTimeout(200);
         const file = `${state}-${lang}-${scheme}.png`;
-        await page.locator("[data-gallery-toolbar]").screenshot({ path: join(outDir, file) });
+        await page.screenshot({ path: join(outDir, file) });
         notes.push({
           file,
           lang,
           scheme,
           state,
           ...(await page.evaluate(() => ({
-            before: document.querySelector("[data-gallery-before]")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-            now: document.querySelector("[data-gallery-now]")?.textContent?.replace(/\s+/g, " ").trim() ?? "",
-            open: document.querySelector("[data-page-action-cluster]")?.getAttribute("data-open") ?? "",
+            open: document.querySelector("[data-page-more]")?.getAttribute("aria-expanded") ?? "",
             mode: document.querySelector("[data-page-mode-name]")?.textContent ?? "",
             done: document.querySelector("[data-page-mode-done]")?.textContent ?? "",
           }))),
         });
+        if (state === "expanded") {
+          // Force overflow even with a published page's shorter action list.
+          await page.setViewportSize({ width: 1280, height: 320 });
+          const menu = page.getByRole("menu");
+          await page.waitForFunction(() => {
+            const box = document.querySelector('[role="menu"]');
+            return box && box.scrollHeight > box.clientHeight;
+          });
+          // Allow the placement observer to finish processing the viewport resize.
+          await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          for (const key of ["ArrowUp", "ArrowDown"]) {
+            await page.keyboard.press(key);
+            const visible = await menu.evaluate(async (box, last) => {
+              // Check after the scroll event and any resulting repositioning.
+              await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const rows = box.querySelectorAll("button:enabled");
+              const row = rows[last ? rows.length - 1 : 0];
+              const rect = row.getBoundingClientRect();
+              const bounds = box.getBoundingClientRect();
+              return row === document.activeElement && rect.top >= bounds.top && rect.bottom <= Math.min(bounds.bottom, innerHeight);
+            }, key === "ArrowUp");
+            if (!visible) throw new Error(`Short Options menu lost focus or clipped a row after ${key}`);
+          }
+        }
         await page.close();
       }
     }

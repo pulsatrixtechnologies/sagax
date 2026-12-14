@@ -64,8 +64,9 @@ export function createSendTurn(deps: SendTurnDeps) {
           displayName: support.displayName,
           model: () => modelLive.model,
           reportedModel: () => modelLive.reported,
-          state: () => session.sessionConfigResult,
-          store: (result) => { session.sessionConfigResult = result; },
+          // A re-established turn replaces the pooled session. These follow the live one.
+          state: () => sessionRef.current.sessionConfigResult,
+          store: (result) => { sessionRef.current.sessionConfigResult = result; },
           report: (model, variants) => emit({ ...base(threadId, turnId), type: "session.model-variants", model, variants }),
         });
         const receiveModelVariants = (result: any, replace = false) => modelControls.receive(result, replace);
@@ -144,7 +145,7 @@ export function createSendTurn(deps: SendTurnDeps) {
           accountModels: deps.getAccountModels(), models: deps.getModels(), pendingSplitReceipt: null, runtimeAcceptsImages: false,
           init: null, selectedModel: null, sessionId: "", rebuiltFromReplay: renewedFromChat,
           acknowledge, rejectStartup, startupAck, started, modelControls, modelLive,
-          sessions, active, freshNextTurn, sessionAllows, threadNotices, retiring, retireChild,
+          sessions, active, freshNextTurn, sessionAllows, sessionBearers: deps.sessionBearers, threadNotices, retiring, retireChild,
           closeSession, settle, emit, base, startQuietWatch, request, initialize, authenticateOnce,
           sessionInputs, launchSession, setAccountModels: deps.setAccountModels,
         };

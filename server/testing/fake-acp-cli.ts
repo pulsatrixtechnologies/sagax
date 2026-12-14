@@ -155,6 +155,7 @@
 //                   running; _x.ai/mcp/list reports each one `initializing`
 //                   until its tool list came back (then `connected`, or
 //                   `failed`), and sessionMcpResolved only once none is left.
+//   FAKE_DROID_HELP  file `exec --help` prints (the Droid model catalog); without it, nothing
 //   FAKE_ACP_DUMP   path to write {argv, env} as JSON, so a test can assert
 //                   argv shape (agent/stdio flags) and env hygiene
 //   Replays of grok 1.0.77 captures (fixtures/connectors/, issue #3343):
@@ -396,7 +397,7 @@ const configOptions = () => {
       options: variant.options,
     }] : []),
     ...(modes.length ? [{
-      id: "mode",
+      id: process.env.FAKE_ACP_MODE_ID || "mode",
       name: "Mode",
       category: "mode",
       type: "select",
@@ -470,6 +471,11 @@ const loadedSessionModel = (sessionId: unknown): string | undefined =>
   sessionModelStore && typeof sessionId === "string" ? storedSessionModels()[sessionId] : undefined;
 
 const argv = process.argv.slice(2);
+// `droid exec --help` (the Droid model catalog): prints the FAKE_DROID_HELP file, or nothing, and leaves no trace.
+if (argv[0] === "exec" && argv.includes("--help")) {
+  process.stdout.write(process.env.FAKE_DROID_HELP ? readFileSync(process.env.FAKE_DROID_HELP, "utf8") : "");
+  process.exit(0);
+}
 const dumpEnv = Object.fromEntries(
   [
     "PATH",
@@ -1532,7 +1538,7 @@ function handle(msg: any) {
         result(msg.id, { configOptions: configOptions() });
         break;
       }
-      if (configId === "mode" && modes.includes(value)) {
+      if (configId === (process.env.FAKE_ACP_MODE_ID || "mode") && modes.includes(value)) {
         const ackFile = process.env.FAKE_ACP_MODE_ACK_FILE;
         const ack = ackFile && existsSync(ackFile) ? readFileSync(ackFile, "utf8").trim() : "";
         if (ack === "error") {
@@ -1776,6 +1782,18 @@ function handle(msg: any) {
           }
           finish({ stopReason: "end_turn", _meta: { inputTokens: 10, outputTokens: 5 } });
         })();
+        return;
+      }
+      if (mode === "heartbeat-only" || mode === "slow-output") {
+        let ticks = 0;
+        const timer = setInterval(() => {
+          if (mode === "heartbeat-only") out({ jsonrpc: "2.0", method: "ping" });
+          else out({ jsonrpc: "2.0", method: "session/update", params: { update: { sessionUpdate: "agent_message_chunk", content: { text: "Fern " } } } });
+          if (++ticks === 12) {
+            clearInterval(timer);
+            complete();
+          }
+        }, 50);
         return;
       }
       if (mode === "quiet-then-answer") {

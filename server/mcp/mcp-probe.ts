@@ -1,16 +1,17 @@
 import { augmentedPath } from "../env-path.ts";
-import { maskValues } from "../../shared/redact.ts";
+import { maskValues, redactSecretsInText } from "../../shared/redact.ts";
 import {
   PROVIDER_CREDENTIAL_ENV,
   stripWorkspaceCredentialEnv,
 } from "../config.ts";
-import { createLineSplitter } from "./mcp-bridge.ts";
+import { createStdioFrameReader } from "./stdio-frame-reader.ts";
 import { MAX_REMOTE_MCP_BYTES, McpHttpError, McpRpcError, REMOTE_MCP_STARTUP_MS, RemoteMcpClient } from "./mcp-http.ts";
 import { discoverMcpAuth } from "./mcp-oauth-discovery.ts";
 import { isRemoteMcpServer, type StoredMcpServer, type StoredRemoteMcpServer, type StoredStdioMcpServer } from "./mcp-registry.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { planToolNames, type ToolNameProblem } from "./mcp-tool-names.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
+import { configuredRemoteValues } from "./remote-error-detail.ts";
 
 // Leaf module (no config.ts import) so mcp-oauth stays out of the
 // config > engine-api-keys > provider-keys > mcp-oauth > mcp-probe cycle.
@@ -113,6 +114,16 @@ function publicTools(raw: unknown[], secrets: Record<string, string>, serverName
   return { tools, ...(named.length > tools.length ? { total: named.length } : {}), ...(engineNames ? { engineNames } : {}) };
 }
 
+/** Characters of a server's own words about a refused request that the person reads. */
+const REMOTE_DETAIL_CHARS = 240;
+
+/** A server's own words about a refused request, for the person: nothing configured or secret-shaped left in them,
+ * hidden before they are put on one line and cut short, so no part of a key survives the cut. */
+function publicRemoteDetail(detail: string | undefined, server: StoredRemoteMcpServer): string | undefined {
+  if (!detail) return undefined;
+  const hidden = redactSecretsInText(maskValues(detail, configuredRemoteValues(server, [server.oauth?.clientSecret]), "[redacted]")).replace(/\s+/g, " ").trim();
+  return hidden.length > REMOTE_DETAIL_CHARS ? `${hidden.slice(0, REMOTE_DETAIL_CHARS - 1)}…` : hidden || undefined;
+}
 
 /** Which request the server refused with HTTP 401. */
 type RefusedAt = "connect" | "call";
@@ -230,24 +241,30 @@ async function probeRemoteMcpServer(
     return { ok: true, ...publicTools(tools, secrets, serverName) };
   } catch (error) {
     if (signal?.aborted) return { ok: false, error: publicProbeError("cancelled") };
-    if (timeout.signal.aborted) return { ok: false, error: publicProbeError("timeout"), reason: "timeout" };
     // A 401 that names an OAuth sign-in is not a wrong address or header:
     // the person has to sign in. A 401 or 403 without one refused the keys.
+    // An answered status is the verdict even when time ran out while its body was read.
     if (error instanceof McpHttpError && error.status === 401 && await asksForSignIn(server.url, error, "connect", signal)) {
       return { ok: false, auth: "required", error: SIGN_IN_REQUIRED };
     }
     if (error instanceof McpHttpError && error.kind === "status" && (error.status === 401 || error.status === 403)) {
       return { ok: false, error: `The server didn't accept the keys (HTTP ${error.status}). Check the header values.`, reason: "keys", status: error.status };
     }
+    if (error instanceof McpHttpError && error.kind === "status") {
+      const detail = publicRemoteDetail(error.responseDetail, server);
+      return {
+        ok: false,
+        error: detail ? `The server answered HTTP ${error.status}: ${detail}` : `The server answered HTTP ${error.status}. Check the address and headers.`,
+        ...(error.status !== undefined && error.status >= 500 ? { reason: "unreachable" as const } : {}),
+      };
+    }
+    if (timeout.signal.aborted) return { ok: false, error: publicProbeError("timeout"), reason: "timeout" };
     if (error instanceof McpRpcError && UNAUTHORIZED.test(error.detail)) {
       return { ok: false, error: "The server didn't accept the keys. Check the header values.", reason: "keys" };
     }
-    if (error instanceof McpHttpError && error.kind === "status") {
-      return {
-        ok: false,
-        error: `The server answered HTTP ${error.status}. Check the address and headers.`,
-        ...(error.status !== undefined && error.status >= 500 ? { reason: "unreachable" as const } : {}),
-      };
+    if (error instanceof McpRpcError) {
+      const detail = publicRemoteDetail(error.detail, server);
+      return { ok: false, error: detail ? `The server returned an MCP error: ${detail}` : "The server did not return a valid MCP tools list." };
     }
     if (error instanceof McpHttpError && error.kind === "protocol") {
       return { ok: false, error: "The server did not return a valid MCP tools list." };
@@ -307,7 +324,9 @@ function probeStdioMcpServer(
         finish({ ok: false, error: publicProbeError("closed") });
       }
     };
-    const splitter = createLineSplitter((line) => {
+    // #6093: the shared frame reader, so a frame carrying U+2028/U+2029 or
+    // cut across chunks stays whole here as everywhere else.
+    const onFrame = (line: string) => {
       if (settled || !line.trim()) return;
       let frame: unknown;
       try {
@@ -330,20 +349,24 @@ function probeStdioMcpServer(
         return;
       }
       finish({ ok: true, ...publicTools(result.tools, server.env, serverName) });
-    });
+    };
+    const frames = createStdioFrameReader({ onFrame, onClose: () => undefined });
 
     timer = setTimeout(() => {
       finish({ ok: false, error: publicProbeError("timeout"), reason: "timeout" });
     }, timeoutMs);
     signal?.addEventListener("abort", onAbort, { once: true });
     child.stdout.on("data", (chunk: Buffer) => {
+      if (settled) return;
       stdoutBytes += chunk.byteLength;
       if (stdoutBytes > MAX_STDOUT_BYTES) {
         finish({ ok: false, error: publicProbeError("protocol") });
         return;
       }
-      splitter.push(chunk);
+      frames.write(chunk);
     });
+    child.stdout.once("end", () => { if (!settled) frames.end(); });
+    child.stdout.once("error", () => finish({ ok: false, error: publicProbeError("closed") }));
     // Drain without retaining it. Child stderr often contains secrets or
     // arbitrary native logs and is not part of the MCP protocol.
     child.stderr.resume();

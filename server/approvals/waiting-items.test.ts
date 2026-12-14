@@ -102,6 +102,11 @@ const memberDeps: OrgMemberRouteDeps = {
   permissions: () => ({ admin: false, permissions: ["clients.botsRead", "clients.botsMessage"] }),
   perform: async (person, request) => {
     performed.push({ person, request });
+    // Persist what the answer route sends before it marks the target closed.
+    if (request.path.endsWith("/messages")) {
+      const { threadId, text, sendId } = request.body as { threadId: string; text: string; sendId: string };
+      (messages[threadId] ??= []).push({ id: "reply", role: "user", kind: "text", at: NOW, text, sendId });
+    }
     if (request.path.endsWith("/proactive/x1")) proposalOpen = false;
     return { status: 200, body: { ok: true } };
   },
@@ -227,6 +232,19 @@ describe("one source for what waits on the person (#3512)", () => {
     // the option cards keep the shape they always had, with the new fields beside
     expect(listed.find((row) => row.id === "req_q")).toMatchObject({ kind: "question", answerWith: "option", waitingKind: "question", skippable: true });
     expect(listed.find((row) => row.id === "req_perm")).toMatchObject({ kind: "permission", answerWith: "decision", waitingKind: "approval" });
+  });
+
+  it("serves the older card alone after a real answer through the member route", async () => {
+    const first = messages.conv![0]!;
+    messages.conv!.push({ ...first, id: "again", at: 1_001, attention: { ...first.attention!, sourceMessageId: "s2" } });
+    const marks = async () => (await pinned()).waiting.filter((item: { id: string }) =>
+      ["attention:m-needs", "attention:again"].includes(item.id)).map((item: { id: string; groupHead?: string }) => [item.id, item.groupHead]);
+    expect(await marks()).toEqual([["attention:m-needs", "attention:again"], ["attention:again", undefined]]);
+    const answer = await connector("POST", "approvals/attention:again", { threadId: "conv", text: "Yes" });
+    expect(answer.status).toBe(200);
+    expect(messages["work-a"]).toMatchObject([{ role: "user", text: "Yes" }]);
+    expect(settled).toEqual([{ messageId: "again", how: "answered" }]);
+    expect(await marks()).toEqual([["attention:m-needs", undefined]]);
   });
 
   it("answers an offer by option and a question in words by text, through the connector's answer route; each leaves every surface at once", async () => {

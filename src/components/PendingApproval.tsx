@@ -9,7 +9,8 @@
 // the primary action sits under your thumb.
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
-import { api, useStore, type Bot, type Message } from "@/state/store";
+import { api, type Bot, type Message } from "@/state/store";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
@@ -38,6 +39,7 @@ import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { readableError } from "@/lib/plain-error";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
 export { pendingApprovals, type Pending } from "./pending-approvals";
@@ -76,6 +78,8 @@ export function spokenApprovalPrompt(pending: Pending, requester: string): strin
   const isProfileRequest = isProfileApproval(pending);
   const isRuleRequest = isRuleApproval(pending);
   if (isSkillRequest) {
+    const batch = pending.message.card?.skillRequest?.batch;
+    if (batch?.length) return `${requester}: ${t("approval.skillBatch.title")} (${batch.map(item => item.name).join(", ")}). ${t("approval.action.confirm")}?`;
     const updating = pending.message.card?.skillRequest?.action === "update";
     const title = pending.message.card?.title.trim() || t(
       updating ? "approval.voice.defaultUpdateSkill" : "approval.voice.defaultEnableSkill",
@@ -167,8 +171,12 @@ export function readOnlyApprovals(approvals: Pending[]): Pending[] {
 /** Which of several pending approvals is on screen: the one picked by id,
  * else the oldest. Following the id (not a number) keeps the same request
  * in view when another one is answered and leaves the list. */
+function stepperKey(pending: Pending): string {
+  return pending.threadId === undefined ? pending.requestId : JSON.stringify([pending.threadId, pending.requestId]);
+}
+
 export function stepperIndex(approvals: Pending[], requestId: string | undefined): number {
-  const at = requestId ? approvals.findIndex((pending) => pending.requestId === requestId) : -1;
+  const at = requestId ? approvals.findIndex((pending) => stepperKey(pending) === requestId) : -1;
   return at >= 0 ? at : 0;
 }
 
@@ -200,6 +208,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  hostNamesAsker = false,
 }: {
   pending: Pending;
   count: number;
@@ -218,6 +227,9 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
    * card names the member bot that asks); the card says it whenever its
    * title does not */
   askerName?: string;
+  /** the host already names who asks on its own row (the Inbox tray's card):
+   * the card says it only when another bot asked */
+  hostNamesAsker?: boolean;
   /** The active locale. Not read here: it is the memo key, the same way the
    * transcript takes one. Every line in this panel comes from the catalog,
    * and nothing else about a pending approval changes with the language. */
@@ -252,13 +264,18 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // without a bot name never say who asks: one quiet line does, so a card
   // over a room's composer still names the bot it waits on.
   const inlineAction = view?.action;
-  const title = !view ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending) : !inline ? view.title
-    : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
-  const identity = inline ? titleName ?? askerName ?? pending.askedBy : undefined;
+  const batch = card?.skillRequest?.batch;
+  const title = batch?.length
+    ? t("approval.skillBatch.title")
+    : !view
+      ? inline && proposal && card ? approvalProposalTitle(card, titleName ?? askerName) : label(pending)
+      : !inline ? view.title
+        : inlineAction ? inlineAction[0]!.toLocaleUpperCase() + inlineAction.slice(1) : t("approval.aria.pending");
+  const identity = inline && !hostNamesAsker ? titleName ?? askerName ?? pending.askedBy : undefined;
   // an organization approval's asker is the member's bot the title names,
   // never the admin's own bot whose chat holds the card
   const asker = relayAsk?.by?.trim() || askerName?.trim() || bot?.name?.trim();
-  const askerLine = !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
+  const askerLine = !hostNamesAsker && !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
   const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
   const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
@@ -266,6 +283,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
   return (
+    <CardRecordWords copies={card?.recordTexts}>
     <div
       role="region"
       aria-label={
@@ -283,7 +301,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     >
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
-        title={<span aria-live="polite">{title}</span>}
+        title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={view?.summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
@@ -293,6 +311,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             {commandLine && (
               <code className={cn("min-w-0 font-mono text-[12px] text-ink-secondary", inline ? "whitespace-pre-wrap break-all" : "truncate")} title={commandLine} data-approval-command="">{inline ? commandLine : commandLine.replace(/\s+/g, " ")}</code>
             )}
+            {/* M-20261210-001: what runs is shown whole; a record it names is a chip beside it */}
+            {commandLine && <CardRecordRefs text={commandLine} className="flex flex-wrap items-center gap-1" />}
             {whoLine && (
               <span className="flex min-w-0 items-center gap-1.5" data-approval-asked-by={askedByLine ? pending.threadId : undefined} data-approval-asker={askerLine ? "" : undefined}>
                 <BotIcon size={12} aria-hidden="true" className="shrink-0" />
@@ -355,18 +375,18 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
                 </pre>
               )}
               {view && (view.args || pending.tool) && (
-                <TechnicalDetails key={pending.requestId} tool={view.tool ?? pending.tool} server={view.server} args={view.args} argsLabel={t("approval.aria.reviewDetails")} defaultOpen />
+                <TechnicalDetails key={stepperKey(pending)} tool={view.tool ?? pending.tool} server={view.server} args={view.args} argsLabel={t("approval.aria.reviewDetails")} defaultOpen />
               )}
             </>
           )}
         </div>
       )}
-      {inline && card?.skillRequest && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
+      {inline && card?.skillRequest && !batch?.length && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
       {proposal && (
         // #2946: a short summary in the interface font; the
         // complete text and a skill's SKILL.md behind one disclosure
         <ProposalBody
-          key={pending.requestId}
+          key={stepperKey(pending)}
           text={visibleText}
           skillRequest={card?.skillRequest}
           ariaLabel={
@@ -389,6 +409,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       )}
       {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
     </div>
+    </CardRecordWords>
   );
 });
 
@@ -427,19 +448,17 @@ export function PendingApprovalActions({
   /** who asked — "always allow" is remembered against them */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   onCancelTurn: () => void;
-  /** "inbox": the Approvals screen's large Yes / No, the same answers and
-   * the same remembered grants as the composer's row */
-  variant?: "composer" | "inbox" | "inline";
+  variant?: "composer" | "inline";
   canRemember?: boolean;
   active?: boolean;
-  /** told once an answer was sent (the Approvals screen shows what follows) */
+  /** told once an answer was sent (the Inbox tray shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
   answerAddress?: { threadId: string; requestId: string };
   ruleDecision?: { reserve: () => boolean; settle: () => void; release: () => void };
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
@@ -517,7 +536,7 @@ export function PendingApprovalActions({
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
   // waits for an organization admin; its owner can only stop the turn.
-  if (variant !== "inbox" && pending.message.card?.adminApproval && ownerOrAdmin !== true) {
+  if (pending.message.card?.adminApproval && ownerOrAdmin !== true) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 pb-3 pt-2">
         <button type="button" onClick={onCancelTurn} className={quiet}>
@@ -531,11 +550,12 @@ export function PendingApprovalActions({
       </div>
     );
   }
-  const allowLabel = isTeamSetup ? pending.message.card?.options[0] : isSkillRequest
+  const singleSkill = isSkillRequest && !pending.message.card?.skillRequest?.batch?.length;
+  const allowLabel = isTeamSetup ? pending.message.card?.options[0] : singleSkill
     ? pending.message.card?.skillRequest?.action === "update"
       ? t("approval.action.update")
       : t("approval.action.enable")
-    : isRoutineRequest || isProfileRequest || isRuleRequest
+    : isSkillRequest || isRoutineRequest || isProfileRequest || isRuleRequest
       ? t("approval.action.confirm")
       : t("approval.action.allowOnce");
   const denyLabel = isSuggestion ? t("approval.action.notNow") : isRoutineRequest || isProfileRequest || isRuleRequest || isTeamSetup ? t("approval.action.cancel") : t("approval.action.deny");
@@ -645,49 +665,6 @@ export function PendingApprovalActions({
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
-  if (variant === "inbox") {
-    // Yes and No side by side, as large as the panel allows: green allows
-    // exactly what the card shows, red declines it. The grants that last
-    // longer stay smaller underneath, so the big buttons only ever mean once.
-    const big = "flex min-h-14 flex-1 flex-col items-center justify-center rounded-2xl px-4 py-2.5 transition-[filter,transform] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-40";
-    return (
-      <div className="flex flex-col gap-3 px-5 pb-5 pt-3" data-approval-actions="inbox">
-        {appLine}
-        {riskHint}
-        <div className="flex gap-3">
-          <button
-            type="button"
-            data-decision="deny"
-            aria-keyshortcuts="N"
-            onClick={() => decide("deny")}
-            className={cn(big, "bg-danger text-danger-ink hover:brightness-110 focus-visible:ring-danger/60")}
-          >
-            <span className="flex items-center gap-2 text-[17px] font-semibold leading-6">
-              {t("approvals.no")}
-              <kbd className="rounded-md bg-black/15 px-1.5 text-[11px] font-medium leading-5">N</kbd>
-            </span>
-            <span className="text-[12px] leading-4 opacity-90">{denyLabel}</span>
-          </button>
-          <button
-            type="button"
-            data-decision="allow"
-            aria-keyshortcuts="Y"
-            onClick={() => decide("allow")}
-            disabled={isSkillRequest && !reviewedSha256}
-            className={cn(big, "bg-success hover:brightness-110 focus-visible:ring-success/60")}
-          >
-            <span className="flex items-center gap-2 text-[17px] font-semibold leading-6">
-              {t("approvals.yes")}
-              <kbd className="rounded-md bg-black/15 px-1.5 text-[11px] font-medium leading-5">Y</kbd>
-            </span>
-            <span className="text-[12px] leading-4 opacity-90">{allowLabel}</span>
-          </button>
-        </div>
-        {widening && <div className="flex flex-wrap items-center gap-2">{widening}</div>}
-        {ruleError}
-      </div>
-    );
-  }
   return (
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
@@ -695,6 +672,7 @@ export function PendingApprovalActions({
       <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
+          data-decision="deny"
           onClick={() => decide("deny")}
           ref={active && isTeamSetup ? focusTeamSetupDismiss : undefined}
           className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
@@ -704,6 +682,7 @@ export function PendingApprovalActions({
         {widening}
         <button
           type="button"
+          data-decision="allow"
           onClick={() => decide("allow")}
           disabled={isSkillRequest && !reviewedSha256}
           className={ASK_PRIMARY_BUTTON}
@@ -727,11 +706,10 @@ function AlwaysAllowRecipients({ bot, keys, className, onStart, onSaved, onFaile
   onSaved: () => void;
   onFailed?: () => void;
 }) {
-  const store = useStore();
-  const dispatch = store.dispatch;
+  const dispatch = useStoreDispatch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bots = store.state?.bots ?? [];
+  const bots = useStoreSelector(state => state?.bots) ?? [];
   const names = keys.map((key) => {
     const entry = parseRecipientEntry(key);
     if (!entry) return key;
@@ -830,6 +808,7 @@ export function PendingApprovalBox({
   onCancelTurn,
   locale,
   initialRequestId,
+  onActiveRequest,
 }: {
   approvals: Pending[];
   threadId: string;
@@ -837,27 +816,34 @@ export function PendingApprovalBox({
   onCancelTurn: () => void;
   locale?: string;
   initialRequestId?: string;
+  /** The request the stepper just showed. Called in the same click as the
+   * box's own state, so a host can follow without a later effect. */
+  onActiveRequest?: (requestId: string) => void;
 }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   const [requestId, setRequestId] = useState<string | undefined>(initialRequestId);
   const index = stepperIndex(approvals, requestId);
   const pending = approvals[index];
   if (!pending) return null;
-  const key = approvalSurfaceKey(pending.message);
+  const key = approvalSurfaceKey(pending.message, pending.threadId ?? threadId);
   // Task and routine heads use this box while their composer has no copy.
   // A stale click on this box yields as soon as that composer owns the card.
   const reserve = () => reserveApproval(key);
   const settle = () => settleApproval(key);
   const release = () => reopenApproval(key);
   const readOnly = readOnlyApprovals(approvals);
-  const go = (to: number) => setRequestId(approvals[to]?.requestId);
+  const go = (to: number) => {
+    const next = approvals[to] && stepperKey(approvals[to]);
+    setRequestId(next);
+    if (next !== undefined) onActiveRequest?.(next);
+  };
   return (
     // #3414: the compact surface every ask of the chat shares (AskCard)
     <div className="mb-2 overflow-hidden rounded-3xl menu-edge bg-composer">
       {/* locale: the panel is memoized and its other props do not
           change with the language (see MessagesList in ChatView) */}
       <PendingApprovalPanel
-        key={`${pending.requestId}-panel`}
+        key={stepperKey(pending)}
         pending={pending}
         count={approvals.length}
         index={index}
@@ -875,7 +861,7 @@ export function PendingApprovalBox({
               count: readOnly.length,
               onAllow: () => {
                 for (const each of readOnly) {
-                  const id = approvalSurfaceKey(each.message);
+                  const id = approvalSurfaceKey(each.message, each.threadId ?? threadId);
                   if (!reserveApproval(id)) continue;
                   settleApproval(id);
                   dispatch({ type: "decideRequest", threadId: each.threadId ?? threadId, requestId: each.message.card?.approvalOrigin?.requestId ?? each.requestId, behavior: "allow", onError: () => reopenApproval(id) });
@@ -885,7 +871,7 @@ export function PendingApprovalBox({
           : undefined}
       />
       <PendingApprovalActions
-        key={`${pending.requestId}-actions`}
+        key={`${key}-actions`}
         pending={pending}
         threadId={threadId}
         bot={botFor(pending)}

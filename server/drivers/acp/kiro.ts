@@ -63,7 +63,7 @@ const support: AcpSupport = {
   authFailure: "continue",
   // Its own answer (cli-sign-in.ts): a signed-out CLI is not shown as ready.
   isAuthenticated: (env, config) => kiroSignedIn(env, config.cli),
-  resolveModels: (env, config) => discoverAcpModels(env, config.cli, ["acp"], { passthrough: KIRO_DEFAULT, custom: true }),
+  resolveModels: (env, config) => discoverAcpModels(env, config.cli, ["acp"], { passthrough: KIRO_DEFAULT, custom: true, lateCatalogMs: 5_000 }),
   selectModel: { configId: "model", agentDefault: KIRO_DEFAULT.id, allowLegacy: true },
   // House convention for ACP harnesses: the persona rides in the prompt text.
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),

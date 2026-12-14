@@ -32,6 +32,10 @@ instance at it:
   works). You can also set it from the app: Settings → Engines → *Set CLI…* on
   the instance's row. An instance without a command shows up with exactly that
   hint instead of failing at first message.
+- **`config.versionCommand`** optionally supplies the complete installation check,
+  including arguments. For example, launch with `"cli": "iris acp"` and check with
+  `"versionCommand": "iris version"`. Without it, Sagax appends `--version` to the
+  launch command. The probe must exit successfully and print a version.
 - **Sign in first.** The driver has no auth flow of its own — run the CLI once
   in a terminal and log in there; Sagax spawns it with your login intact.
 - **Model choice stays inside the agent.** The picker shows a single
@@ -146,14 +150,14 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 
 | Engine | Driver | Installed as | Pinned | Licence |
 |---|---|---|---|---|
-| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.337 | Anthropic Commercial Terms |
+| Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.346 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
-| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.9.1 | MIT |
+| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.10.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.73.0 | Apache-2.0 |
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.0 | MIT |
-| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.29.9 | Apache-2.0 |
+| Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.30.0 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 1.32.3 | Factory proprietary |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.33.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |

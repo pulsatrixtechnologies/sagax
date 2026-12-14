@@ -100,6 +100,7 @@ async function handleEdit(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promi
     // words take the context the client sends now, if any.
     const dataContext = ownPageContext(parseDataContext(body.dataContext), bot.id, auth, bot.threadId) ?? (text === source.text ? source.dataContext : undefined);
     devPodsThreads.note(bot.threadId, parseDevPods(body.devPods));
+    deps.followUpPreference?.note(speakerFor(auth), body.followUpSuggestions);
     if (typeof body.singleStream === "boolean") noteStreamSend(bot.id, bot.threadId, body.singleStream);
     // On a Cloud home an edit is its author's line, so the owner's own edit
     // keeps their conversation theirs for lending (server/cloud-lending.ts).

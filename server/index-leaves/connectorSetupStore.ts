@@ -2,6 +2,7 @@
 /** connectorSetupStore (#1388). Pure move from server/index.ts.
  * #3344: the person's Grok reach comes from their connector registry
  * (server/connectors/registry.ts), known right after a restart. */
+import { settleConnectedNotices } from "../routines/routine-notices.ts";
 export type Host = Record<string, any>;
 
 /** The catalog ids (GROK_CLOUD_CONNECTORS) a registry account carries. */
@@ -17,7 +18,10 @@ function connectorSetupStore() {
     cards: (threadId: string) => host.store.messagesFor(threadId).flatMap((message) => message.connectorSetup ? [{ messageId: message.id, view: message.connectorSetup }] : []),
     proofs: () => host.connectorSetupProofs,
     botOf: (threadId: string) => host.store.botByThread(threadId)?.id,
-    patch: (threadId: string, messageId: string, view: ConnectorSetupView) => { host.store.patchMessage(threadId, messageId, { connectorSetup: view }); },
+    patch: (threadId: string, messageId: string, view: ConnectorSetupView) => {
+      host.store.patchMessage(threadId, messageId, { connectorSetup: view });
+      settleConnectedNotices(host.store, threadId, view);
+    },
     // the person's own Grok sign-ins, as their turns run them (engine-credentials.ts)
     grokReach: (principalId: string) => {
       // #2384: the person's first signed-in Grok account (an added one has its own folder)

@@ -16,7 +16,7 @@ import { setShowInspectorButton, useShowInspectorButton } from "@/lib/inspector-
 import { setShowRunCard, useShowRunCard } from "@/lib/run-card-preferences";
 import { setShowTurnTiming, useShowTurnTiming } from "@/lib/turn-timing-preferences";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
-import { useStore } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 
 import { ModelsDeveloperCards } from "../EnginesSettings";
 import { ClaudeCodeRows } from "../ClaudeCodeSwitches";
@@ -54,7 +54,7 @@ const SHOW_PER_BOT = false;
 const SHOW_CONTEXT_PODS = false;
 
 export function DeveloperSettings({ remoteActive }: { remoteActive: boolean }) {
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const editConfig = canEditConfig(state.config);
   const runCard = useShowRunCard();
   const inspector = useShowInspectorButton();

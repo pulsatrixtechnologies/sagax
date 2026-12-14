@@ -901,7 +901,7 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   the `files:` globs),
   `src/components/remote-session/MyDevicesList.dom.test.ts`,
   `src/lib/desktop-bridge.test.ts`.
-- The Devices page (2026-12-02, #6086): Settings > Computer > Devices
+- Settings > Permissions > Devices (#6086)
   (`src/components/settings/DevicesSettings.tsx`, the sub-page
   `computer.devices`) is the one place in Settings for the person's devices,
   in three parts, each a component:
@@ -935,14 +935,10 @@ it. Keep these rules, each covered by `server/desktop/desktop-bridge*.test.ts`,
   `SECTION_PLACE` and `SECTION_LABEL` send every old `companion` link to this
   page (`src/lib/settings-sections.ts`, `src/lib/settings-link.ts`), and a
   pairing request (`phonePairingSettingsAction`) opens it with the phone flow in
-  view. The sidebar phone button opens the same flow and shows pairing status
-  in the desktop app on its own computer (D-20261203-025). The page is also
-  reached from Settings > Computer and the settings search. Settings > Computer
-  keeps the row that opens the
-  page (`DevicesPageEntry` in
-  `src/components/settings/BotWorkplaceSettings.tsx`, and `YourComputerCard.tsx`
-  where the server hands out no bridge). The native iPad and iPhone apps keep
-  their own screens until their lot lands (#6199). Tests:
+  view. The desktop sidebar no longer polls for phone status (M-20261211-029).
+  Each paired device shows its online state or last activity in the list.
+  Settings search and the Computer page also link to Devices.
+  Tests:
   `src/components/settings/DevicesSettings.dom.test.ts` (the page mounted in
   each context), `src/components/remote-session/my-device-rows.test.ts`,
   `src/components/remote-session/MyDevicesList.paired.test.ts`,

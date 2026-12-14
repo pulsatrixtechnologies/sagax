@@ -10,8 +10,7 @@
 //     their own subscription login in ${DATA_DIR}/principals/<id>/<engine>
 //     (principal-engine-logins.ts). Never the server's own login, never the
 //     organization's key, never another person's directory.
-// One row per credential source: the ChatGPT plan instance reads the same
-// Codex login as Codex, so it folds into the Codex row. An API key has no
+// Direct ChatGPT plans have no CLI quota source. An API key has no
 // plan windows: it gets its own row only when a key is configured.
 //
 // Each row is in one state: windows, no-windows (API key, or a plan that
@@ -30,29 +29,11 @@ import { resolveClaudeConfigDir } from "../drivers/claude/config.ts";
 import { codexHome } from "../drivers/codex-identity.ts";
 import { harnessHome } from "../env-path.ts";
 import { claudeExtraLabel, claudeModelWindow, claudeScopedWeekly } from "./claude-usage-models.ts";
-import type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
+import type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
-export type { PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
+export type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
-export interface PlanAccount {
-  id: string;
-  name: string;
-  driver: PlanDriver;
-  environment: Record<string, string | undefined>;
-  configDir?: string;
-  /** The engine instance this row signs in through (Connect). */
-  instanceId?: string;
-  /** Instances folded into this row (same login), `instanceId` first. */
-  instanceIds?: string[];
-  /** api-key: a key row, nothing is read or fetched. Default subscription. */
-  access?: "subscription" | "api-key";
-  /** Organization server: the person has no sign-in marker for this
-   * engine, so nothing is read and the row is signed-out. */
-  signedOut?: boolean;
-  /** Organization server: read only this account's environment, never the
-   * server's own HOME or its default keychain entry. */
-  isolated?: boolean;
-}
+import { apiKeyRow, directPlanRow } from "./plan-account-rows.ts";
 
 export interface PlanCredential {
   token: string | null;
@@ -137,16 +118,6 @@ export interface PlanInstanceOptions {
   apiKeyConfigured?: (driver: PlanDriver, instanceId: string) => boolean;
 }
 
-interface PlanInstance {
-  id: string;
-  driver: PlanDriver;
-  displayName: string | null;
-  environment: Record<string, string | undefined>;
-  configDir?: string;
-  apiKey: boolean;
-  chatgptPlan: boolean;
-}
-
 function planInstances(instances: InstanceConfigMap): PlanInstance[] {
   const out: PlanInstance[] = [];
   for (const [id, entry] of Object.entries(instances)) {
@@ -179,18 +150,6 @@ function credentialSource(entry: PlanInstance): string {
   return `grok\u0000${env.GROK_HOME ?? ""}\u0000${env.HOME ?? ""}`;
 }
 
-function apiKeyRow(entry: PlanInstance): PlanAccount {
-  return {
-    id: entry.id,
-    name: `${PRODUCT_NAME[entry.driver]} (API key)`,
-    driver: entry.driver,
-    environment: {},
-    instanceId: entry.id,
-    instanceIds: [entry.id],
-    access: "api-key",
-  };
-}
-
 /** Solo: one row per login this computer's engines read (the default fleet
  * gives one Claude, one Codex, one Grok), plus an API-key row only for a
  * key that is configured. */
@@ -199,8 +158,9 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
   const seen = new Map<string, PlanAccount>();
   const keys: PlanAccount[] = [];
   for (const entry of planInstances(instances)) {
+    if (entry.chatgptPlan) { accounts.push(directPlanRow(entry)); continue; }
     if (entry.apiKey) {
-      if (options.apiKeyConfigured?.(entry.driver, entry.id)) keys.push(apiKeyRow(entry));
+      if (options.apiKeyConfigured?.(entry.driver, entry.id)) keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
       continue;
     }
     const source = credentialSource(entry);
@@ -210,7 +170,7 @@ export function planAccountsFromInstances(instances: InstanceConfigMap, options:
     if (folded) { folded.instanceIds!.push(entry.id); continue; }
     const account: PlanAccount = {
       id: entry.id,
-      name: entry.chatgptPlan || !entry.displayName ? PRODUCT_NAME[entry.driver] : entry.displayName,
+      name: entry.displayName || PRODUCT_NAME[entry.driver],
       driver: entry.driver,
       environment: entry.environment,
       instanceId: entry.id,
@@ -243,11 +203,12 @@ export function orgPlanAccounts(instances: InstanceConfigMap, options: OrgPlanOp
   const seen = new Map<string, PlanAccount>();
   const drivers = new Set<PlanDriver>();
   for (const entry of planInstances(instances)) {
+    if (entry.chatgptPlan) { accounts.push(directPlanRow(entry)); continue; }
     if (entry.apiKey) {
       if (!options.apiKeyConfigured?.(entry.driver, entry.id)) continue;
       const key = keys.find((candidate) => candidate.driver === entry.driver);
       if (key) key.instanceIds!.push(entry.id);
-      else keys.push(apiKeyRow(entry));
+      else keys.push(apiKeyRow(entry, PRODUCT_NAME[entry.driver]));
       continue;
     }
     const login = LOGIN_DRIVER[entry.driver];
@@ -769,7 +730,7 @@ function planUsageCacheKey(accounts: PlanAccount[]): string {
       .map(([name, value]) => `${name}=${value}`)
       .join("\n");
     return [
-      account.id, account.driver, account.name, account.configDir ?? "", environment,
+      account.id, account.driver, account.name, account.directPlan ? "direct" : "", account.configDir ?? "", environment,
       account.access ?? "subscription", account.instanceId ?? "", (account.instanceIds ?? []).join(","), account.signedOut ? "out" : "", account.isolated ? "isolated" : "",
     ].join("\u0000");
   }).join("\n");
@@ -994,6 +955,7 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
 }
 
 async function fetchProvider(account: PlanAccount, deps: PlanUsageDeps): Promise<PlanProviderRow> {
+  if (account.directPlan) return { ...baseRow(account), directPlan: true, plan: null, ok: true, error: null, state: "no-windows", failure: null };
   if (account.access === "api-key") return apiKeyResultRow(account);
   if (account.signedOut) return signedOutRow(account);
   let credential: PlanCredential;

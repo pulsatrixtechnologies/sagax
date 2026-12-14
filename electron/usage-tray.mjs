@@ -2,7 +2,7 @@
 // (#5407): two bars, the week and the short session window, every account
 // together. macOS shows the figure beside the icon; Windows cannot write
 // text beside a notification icon, so the figure and the short detail go in
-// the tooltip. A click opens the usage detail (main.mjs).
+// the tooltip. The shell handles the click, including the menu on Mac.
 //
 // The figures are not computed here: the page hands over one small value,
 // `{ week, session, text }` (src/lib/menu-bar-usage.ts), and this file only
@@ -287,7 +287,7 @@ export function createUsageTray({
         tray = new Tray(image(empty));
         tray.setIgnoreDoubleClickEvents?.(true);
         tray.on("click", () => {
-          onClick();
+          onClick(tray);
           ask();
         });
       } catch (error) {

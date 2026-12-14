@@ -120,6 +120,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       if (!directTurnClaimIsCurrent(state.bot.id, state.dispatchClaimId, state.threadId)) throw new DirectTurnSetupCancelled("turn stopped while the engine was read");
       if (!state.warmOnly) turnTrace(state.threadId, "engines-read");
     }
+    if (!state.warmOnly) turnTrace(state.threadId, "tools-start");
     // Perspicax token exchange, session open/verify and tools/list do not
     // need custom mount names. Start them beside
     // compaction, context selection and prompt build; await before mounts.
@@ -295,7 +296,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
       { inline: inlineSkill,
         overrides: (() => {
           state.person = IDENTITY.kind === "perspicax" ? orgSpeakerPrincipal(state.bot, state.speaker) : localPrincipalId();
-          return skillsLibraryEnabled(cfg) && state.person ? personalSkills.commands(state.person, new Set(personalSkillInputs(state.bot, state.person).filter((skill: any) => skill.shadowed).map((skill: any) => skill.name))) : [];
+          return skillsLibraryEnabled(cfg) && state.person ? personalSkills.commands(state.person, new Set(personalSkillInputs(state.bot, state.person).filter((skill: any) => skill.shadowed).map((skill: any) => skill.name)), state.bot.id) : [];
         })()
       },
     );
@@ -306,6 +307,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
         state.providerText,
         listNativeSkillsForTurn(state.bot, state.threadId, state.instance).filter((skill: { name: string }) =>
           !resolveBotSkills(state.bot.id, assignedForTurn).some((entry: { name: string; enabled: boolean }) => entry.name === skill.name && !entry.enabled)),
+        state.bot.id,
       );
     const repliedText = promptWithReply(
       state.skillAuthoring ? expandLearnTurnText(state.resolvedImages.text, skillCommandText) : skillCommandText,

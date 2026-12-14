@@ -31,6 +31,21 @@ describe("GET/PUT /api/me/models", () => {
     return { handler, saved, stars };
   };
 
+  it("sets and clears a title model for just the current person", async () => {
+    const choices = new Map<string, unknown>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => (auth as unknown as { who: string }).who,
+      mine: () => [], save: () => {}, favorites: () => [], saveFavorites: () => {},
+      summaryModel: { read: (owner) => choices.get(owner), save: (owner, value) => { choices.set(owner, value); } },
+    });
+    const summaryModel = { instanceId: "demo", model: "mini" };
+    expect((await call(handler, "PUT", { summaryModel }))?.body).toMatchObject({ summaryModel });
+    expect((await call(handler, "GET", undefined, { who: "p2" }))?.body).toMatchObject({ summaryModel: null });
+    expect((await call(handler, "PUT", { summaryModel: {} }))?.status).toBe(400);
+    expect((await call(handler, "GET"))?.body).toMatchObject({ summaryModel });
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
+  });
+
   it("reads both levels and saves the person's own list, cleaned", async () => {
     const { handler } = setup();
     expect(await call(handler, "GET")).toEqual({ status: 200, body: { org: ["claude/opus"], mine: [], favoriteModels: [] } });
@@ -152,5 +167,44 @@ describe("GET/PUT /api/me/models", () => {
     expect((await call(handler, "PUT", { modeModels: "fast" }))?.status).toBe(400);
     expect((await call(handler, "PUT", { modeModels: null }))?.body).toMatchObject({ modeModels: {} });
     expect((await call(handler, "GET"))?.body).toMatchObject({ modeModels: {} });
+  });
+
+  it("saves the summary model on the person's own list and refuses a choice that is not a model", async () => {
+    const kept = new Map<string, { instanceId: string; model: string } | null>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => ((auth as { who?: string }).who ?? null), mine: () => [], save: () => {},
+      favorites: () => [], saveFavorites: () => {},
+      summaryModel: {
+        read: (owner) => kept.get(owner) ?? null,
+        save: (owner, value) => { kept.set(owner, value); },
+      },
+    });
+    expect((await call(handler, "GET"))?.body).toMatchObject({ summaryModel: null });
+    const mine = { instanceId: "desk", model: "nimbus-local" };
+    expect((await call(handler, "PUT", { summaryModel: mine }))?.body).toMatchObject({ summaryModel: mine });
+    expect((await call(handler, "GET", undefined, { who: "p2" }))?.body).toMatchObject({ summaryModel: null });
+    expect((await call(handler, "PUT", { summaryModel: "nimbus-local" }))?.status).toBe(400);
+    expect(kept.get("p1")).toEqual(mine);
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
+    expect(kept.get("p1")).toBeNull();
+  });
+
+  it("refuses a summary model that is off the list or not assigned, and does not save it", async () => {
+    const kept = new Map<string, { instanceId: string; model: string } | null>();
+    const handler = createModelSwitchRoutes({
+      org: () => [], owner: (auth) => ((auth as { who?: string }).who ?? null), mine: () => [], save: () => {},
+      favorites: () => [], saveFavorites: () => {},
+      summaryModel: {
+        read: (owner) => kept.get(owner) ?? null,
+        refusal: (_owner, value) => value.model === "nimbus-paid" || value.instanceId === "missing" ? "Choose a model from the provider list." : null,
+        save: (owner, value) => { kept.set(owner, value); },
+      },
+    });
+    expect(await call(handler, "PUT", { summaryModel: { instanceId: "missing", model: "nimbus-paid" } })).toEqual({ status: 400, body: { error: "Choose a model from the provider list." } });
+    expect(kept.has("p1")).toBe(false);
+    const mine = { instanceId: "desk", model: "nimbus-local" };
+    expect((await call(handler, "PUT", { summaryModel: mine }))?.body).toMatchObject({ summaryModel: mine });
+    expect(kept.get("p1")).toEqual(mine);
+    expect((await call(handler, "PUT", { summaryModel: null }))?.body).toMatchObject({ summaryModel: null });
   });
 });

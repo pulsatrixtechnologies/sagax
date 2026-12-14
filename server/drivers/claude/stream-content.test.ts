@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as workspace from "../../workspace/workspace.ts";
+import { describe, expect, it, vi } from "vitest";
 
 import { emptyFailureNote, handleClaudeContent } from "./stream-content.ts";
 
@@ -47,10 +51,10 @@ describe("a failed tool call always carries words (2026-11-05)", () => {
 });
 
 /** Every event the handler emits for a tool_use then its tool_result. */
-function frames(toolName: string, input: Record<string, unknown>, result: Record<string, unknown>) {
+function frames(toolName: string, input: Record<string, unknown>, result: Record<string, unknown>, botId?: string) {
   const events: any[] = [];
   const ctx: any = {
-    session: { toolNames: new Map(), turn: { steps: [], pendingSteers: new Set() }, configDir: null },
+    session: { toolNames: new Map(), turn: { input: { botId }, steps: [], pendingSteers: new Set() }, configDir: null },
     threadId: "t1",
     emit: (event: unknown) => events.push(event),
     base: (threadId: string, turnId: string) => ({ eventId: "e", provider: "claude", threadId, turnId, createdAt: "now" }),
@@ -104,4 +108,43 @@ describe("#2018 claude.ai artifacts", () => {
     expect(card.text).toContain("Sagax probe");
     expect(card.text).not.toContain("/tmp/p.html");
   });
+});
+
+it("keeps a child's nested tool activity without importing its text, usage or pictures", () => {
+  const events: unknown[] = [];
+  const ctx = {
+    session: { toolNames: new Map(), turn: { steps: [] } },
+    emit: (event: unknown) => events.push(event),
+    base: () => ({}), currentTurnId: () => "trunk",
+    support: { extractMcpImages: () => [{ data: "sample" }] },
+  } as unknown as Parameters<typeof handleClaudeContent>[0];
+  const child = { parent_tool_use_id: "twig" };
+  handleClaudeContent(ctx, { ...child, type: "assistant", message: { usage: { output_tokens: 7 }, content: [
+    { type: "text", text: "draft" }, { type: "tool_use", id: "bud", name: "Inspect", input: {} },
+  ] } });
+  handleClaudeContent(ctx, { ...child, type: "user", message: { content: [
+    { type: "tool_result", tool_use_id: "bud", content: "found" },
+  ] } });
+  expect(events).toEqual([
+    expect.objectContaining({ type: "item.started", parentItemId: "twig", itemId: "bud" }),
+    expect.objectContaining({ type: "item.completed", itemType: "tool", itemId: "bud" }),
+  ]);
+});
+
+it("links the final subagent answer once, skipping child frames and held pages", () => {
+  const root = mkdtempSync(join(tmpdir(), "agent-answer-"));
+  const dir = vi.spyOn(workspace, "workspaceDir").mockReturnValue(root);
+  try {
+    const message = { content: [{ type: "tool_result", tool_use_id: "toolu_9", content: "Fern ".repeat(8000) }] };
+    const links = (name: string, parent_tool_use_id?: string) =>
+      frames(name, {}, { message, parent_tool_use_id }, "garden").filter(e => e.itemType === "assistant_text");
+    expect(links("Read", "parent")).toHaveLength(0);
+    expect(links("mcp__garden__query_result")).toHaveLength(0);
+    expect(links("mcp__garden__tool_result_read")).toHaveLength(0);
+    expect(links("Agent")).toMatchObject([{ text: expect.stringContaining("[result.txt]") }]);
+    expect(readdirSync(root)).toHaveLength(1);
+  } finally {
+    dir.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // The presence tail: the bot's activity line while it works, typing once the
 // thread's answer text streams, gone once the reply settles.
-import { act, createElement } from "react";
+import { act, createElement, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -67,6 +67,25 @@ describe("TurnPresence", () => {
     expect(host.querySelector(".turn-mascot-out")).not.toBeNull();
     act(() => void vi.advanceTimersByTime(280));
     expect(host.querySelector(".turn-presence")).toBeNull();
+  });
+
+  it("is drawn in the commit that makes it visible, not a frame later", () => {
+    // each render's markup, read in a layout effect: what the first paint after that render shows
+    const painted: boolean[] = [];
+    function Paints({ visible }: { visible: boolean }) {
+      useLayoutEffect(() => { painted.push(host.querySelector("[data-bot-activity]") !== null); });
+      return createElement(TurnPresence, { bot, visible, seed });
+    }
+    act(() => root.render(createElement(Paints, { visible: false })));
+    act(() => root.render(createElement(Paints, { visible: true })));
+    expect(painted).toEqual([false, true]);
+    expect(host.querySelector(".turn-mascot-in")).not.toBeNull();
+    // gone, then back before its fade ended: it enters again rather than staying on its way out
+    act(() => root.render(createElement(Paints, { visible: false })));
+    act(() => void vi.advanceTimersByTime(400));
+    act(() => root.render(createElement(Paints, { visible: true })));
+    expect(painted.at(-1)).toBe(true);
+    expect(host.querySelector(".turn-mascot-out")).toBeNull();
   });
 
   it("counts elapsed time from the turn's start and keeps ticking", () => {
@@ -171,4 +190,30 @@ describe("thinking shimmer box", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.bot-activity-wave > span \{ animation: none; \}/);
     expect(css).toContain(".thinking-sheen { display: none; }");
   });
+});
+
+it("times each startup step in the working line without replacing a tool or typing", () => {
+  vi.setSystemTime(10_000);
+  const spec = { phase: "chat.activity.thinking", since: 1000 };
+  render({ ...spec, timing: { wakeAt: 1000 } });
+  expect(phrase()).toBe("Waking up");
+  render({ ...spec, timing: { wakeAt: 1000, toolsAt: 4000 } });
+  expect(phrase()).toBe("Connecting tools");
+  expect(host.textContent).toContain("6s");
+  const timing = { wakeAt: 1000, toolsAt: 4000, launchingAt: 8000 };
+  render({ ...spec, timing });
+  expect(phrase()).toBe("Starting the engine");
+  expect(host.textContent).toContain("2s");
+  render({ ...spec, timing, phase: "step:read", phrases: ["Reading"] });
+  expect(phrase()).toBe("Reading");
+  render({ ...spec, timing, typing: true });
+  expect(phrase()).toBe("Typing…");
+});
+
+it("explains a heartbeat-only connection on the work line until output resumes", () => {
+  const at = Date.now() - 120_000;
+  render({ since: at, timing: { progressAt: at, stalledAt: at }, typing: true });
+  expect(host.textContent).toContain("Connected, but no new output");
+  render({ since: at, timing: { progressAt: Date.now() }, typing: true });
+  expect(host.textContent).not.toContain("Connected, but no new output");
 });

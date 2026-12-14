@@ -9,7 +9,8 @@ import type { OpenAIChatMessage } from "./openai-chat-message.ts";
 import type { TextGenerationOptions } from "../contracts.ts";
 import { type ChatToolDefinition } from "./chat-mcp-tools.ts";
 import { ChatProtocolError, ChatReasoningDetails, ChatToolCalls, object } from "./openai-chat-protocol.ts";
-import { refusesRequestSize, RequestTooLargeError } from "./chat-size-limit.ts";
+import { SseFrames, sseFrameData } from "./sse-frames.ts";
+import { refusesRequestSize, RequestTooLargeError, shareThatFits } from "./chat-size-limit.ts";
 import { noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { refusedResponsesOption, refusesModel, refusesResponsesEndpoint, responsesEffort, responsesInput, ResponsesReader, responsesTools } from "./openai-responses.ts";
@@ -178,6 +179,9 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
   const stops = options.localModel ? CHAT_STOP_SEQUENCES : [];
   const wireStops = stops.slice(0, MAX_STOP_SEQUENCES);
   const textStops = stops.slice(MAX_STOP_SEQUENCES);
+  /** A local model's reply its window cut off carries at most half a call. Nothing of it runs, and the
+   * turn asks again with a shorter prompt (chat-reply-room.ts) instead of ending on a malformed call. */
+  const cutOffLocally = (finishReason: string | null) => options.localModel === true && finishReason === "length";
 
   /** One reply through /responses, read into the chat runtime's shape. */
   const completeResponses = async (
@@ -214,8 +218,9 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       httpTrace("request-sent");
       const response = await fetch(`${options.apiUrl}/responses`, {
         method: "POST",
-        ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
+        ...(options.requestHeaders || messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
         headers: {
+          ...options.requestHeaders,
           ...auth(apiKey),
           "content-type": "application/json",
           ...(localBackground ? { "x-gate-priority": "background" } : {}),
@@ -228,7 +233,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         const body = await response.text().catch(() => "");
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         const option = refusedResponsesOption(response.status, body);
         if (option && ((option === "include" && reasons && !responsesRefused.include.has(model)) || (option === "reasoning" && level))) {
           throw new ResponsesOptionError(message, option);
@@ -246,12 +251,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (!response.body) throw new Error(options.noBodyError ?? `${options.httpErrorLabel} returned no response body`);
         const stream = response.body.getReader();
         const decoder = new TextDecoder();
-        let buffer = "";
+        // Whole events, never single lines: one JSON value may span several `data:` lines (sse-frames.ts).
+        const frames = new SseFrames(2_000_000);
         let firstSse = false;
-        const consume = (line: string) => {
-          if (!line.startsWith("data:")) return;
+        const consume = (frame: string) => {
+          const data = sseFrameData(frame);
+          if (data === undefined) return;
           if (!firstSse) { firstSse = true; httpTrace("first-sse-line"); }
-          const data = line.slice(5).trim();
           if (!data || data === "[DONE]") return;
           let event: unknown;
           try { event = JSON.parse(data); } catch { throw new ChatProtocolError("provider stream contained a malformed response event"); }
@@ -261,20 +267,13 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
           for (;;) {
             const { done, value } = await stream.read();
             if (done) {
-              buffer += decoder.decode();
-              const tail = buffer.trim();
-              if (tail) { try { consume(tail); } catch (error) { if (!reader.done) throw error; } }
+              for (const frame of frames.push(decoder.decode())) consume(frame);
+              // What the closed stream left unfinished is an incomplete event, bad only when the reply is not whole.
+              for (const frame of frames.end()) { try { consume(frame); } catch (error) { if (!reader.done) throw error; } }
               break;
             }
             idle.reset();
-            buffer += decoder.decode(value, { stream: true });
-            if (buffer.length > 2_000_000) throw new ChatProtocolError("provider stream frame exceeded the size limit");
-            let newline: number;
-            while ((newline = buffer.indexOf("\n")) !== -1) {
-              const line = buffer.slice(0, newline).trim();
-              buffer = buffer.slice(newline + 1);
-              consume(line);
-            }
+            for (const frame of frames.push(decoder.decode(value, { stream: true }))) consume(frame);
             if (reader.done) break;
           }
         } finally {
@@ -446,8 +445,9 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       httpTrace("chat-request-sent");
       const response = options.chatRequest ? await options.chatRequest(payload, apiKey, activeSignal) : await fetch(`${options.apiUrl}/chat/completions`, {
         method: "POST",
-        ...(messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
+        ...(options.requestHeaders || messages.some(message => Array.isArray(message.content) && message.content.some(part => part.type === "image_url")) ? { redirect: "error" as const } : {}),
         headers: {
+          ...options.requestHeaders,
           ...auth(apiKey),
           "content-type": "application/json",
           ...(conversationId ? options.conversationHeaders?.(conversationId) : {}),
@@ -469,7 +469,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (rejectsKey(response.status, body)) noteKeyRejected(options.apiUrl, apiKey);
         const message = `${options.httpErrorLabel} HTTP ${response.status}${body ? `: ${httpErrorDetail(body)}` : ""}`;
         // The provider refused the request's size before running anything (chat-size-limit.ts).
-        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload));
+        if (refusesRequestSize(response.status, body)) throw new RequestTooLargeError(message, Buffer.byteLength(payload), shareThatFits(body));
         if (rejectsToolsParameter(response.status, body)) throw new UnsupportedChatToolsError(message);
         const refusal = refusedToolCall(response.status, body);
         if (refusal) throw new RejectedToolCallError(message, refusal);
@@ -515,7 +515,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
             ? reasoning
             : "",
           usage: usageFrom(tokenUsage),
-          toolCalls: calls.finish(finishReason, false),
+          toolCalls: cutOffLocally(finishReason) ? [] : calls.finish(finishReason, false),
           finishReason,
           protocolReasoning: typeof reasoning === "string" ? reasoning : "",
           protocolReasoningDetails: details.blocks,
@@ -542,11 +542,12 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       const details = new ChatReasoningDetails();
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
-      let buffer = "";
-      const consumeDataLine = (line: string, atEof = false): boolean => {
-        if (!line.startsWith("data:")) return false;
+      // Whole events, never single lines: one JSON value may span several `data:` lines (sse-frames.ts).
+      const frames = new SseFrames(2_000_000);
+      const consumeDataLine = (frame: string, atEof = false): boolean => {
+        const data = sseFrameData(frame);
+        if (data === undefined) return false;
         if (!firstSse) { firstSse = true; httpTrace("first-sse-line"); }
-        const data = line.slice(5).trim();
         if (data === "[DONE]") return true;
         let chunk: CompletionJson;
         try {
@@ -568,7 +569,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         if (object(delta)) sawChoice = true;
         if (delta?.function_call) throw new ChatProtocolError("legacy function_call is unsupported; use structured tool_calls");
         calls.add(delta?.tool_calls, true);
-        details.add(delta?.reasoning_details);
+        details.add(delta?.reasoning_details, true);
         if (choice?.finish_reason) finishReason = choice.finish_reason;
         const reasoningPart = reasoningText(delta?.reasoning_content, delta?.reasoning);
         if (typeof reasoningPart === "string") protocolReasoning += reasoningPart;
@@ -593,28 +594,26 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
         readLoop: for (;;) {
           const { done, value } = await reader.read();
           if (done) {
-            buffer += decoder.decode();
-            const line = buffer.trim();
-            if (line && line !== "data: [DONE]") consumeDataLine(line, true);
+            let finished = frames.push(decoder.decode()).some((frame) => consumeDataLine(frame));
+            // A stream request answered with a plain JSON body is read below, from what no event took.
+            const rest = frames.tail.trim();
+            const held = frames.end();
+            // Only the last of what the closed stream left may be an incomplete frame (atEof).
+            finished ||= held.some((frame, index) => consumeDataLine(frame, index === held.length - 1));
             // MiniMax's api.minimax.io/v1 closes the connection after the
             // finish_reason chunk and never sends `[DONE]`.
-            if (buffer.trim() === "data: [DONE]" || finishReason || ended) break;
+            if (finished || finishReason || ended) break;
             if (!sawChoice) {
               let body: CompletionJson | undefined;
-              try { body = JSON.parse(buffer) as CompletionJson; } catch { body = undefined; }
+              try { body = JSON.parse(rest) as CompletionJson; } catch { body = undefined; }
               const bodyError = body ? completionError(body, "completion error") : null;
               if (bodyError) throw bodyError;
             }
             throw new StreamTruncatedError("Stream ended before completion");
           }
           resetIdleTimer();
-          buffer += decoder.decode(value, { stream: true });
-          if (buffer.length > 2_000_000) throw new ChatProtocolError("provider stream frame exceeded the size limit");
-          let newline: number;
-          while ((newline = buffer.indexOf("\n")) !== -1) {
-            const line = buffer.slice(0, newline).trim();
-            buffer = buffer.slice(newline + 1);
-            if (consumeDataLine(line)) break readLoop;
+          for (const frame of frames.push(decoder.decode(value, { stream: true }))) {
+            if (consumeDataLine(frame)) break readLoop;
           }
         }
       } finally {
@@ -623,7 +622,7 @@ export function createChatCompletions<Config>(options: RuntimeOptions<Config>, a
       activeSignal.throwIfAborted();
       if (!sawChoice) throw new ChatProtocolError("provider returned no streaming completion choice");
       if (ended) finishReason = "stop";
-      return { text, reasoning, usage, toolCalls: calls.finish(finishReason, malformedFrame), finishReason, protocolReasoning, protocolReasoningDetails: details.blocks };
+      return { text, reasoning, usage, toolCalls: cutOffLocally(finishReason) ? [] : calls.finish(finishReason, malformedFrame), finishReason, protocolReasoning, protocolReasoningDetails: details.blocks };
     } finally {
       if (idleTimer) clearTimeout(idleTimer);
     }

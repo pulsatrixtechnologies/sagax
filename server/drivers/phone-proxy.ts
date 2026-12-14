@@ -2,7 +2,7 @@
 // devices only: no emulators, wireless debugging, network ADB, or Tailscale.
 import { spawnChild } from "../process/spawn-helper.ts";
 import { accessSync, constants, existsSync } from "node:fs";
-import { createInterface } from "node:readline";
+import { attachStdioFrameReader } from "../mcp/stdio-frame-reader.ts";
 import { delimiter, join } from "node:path";
 import { homedir } from "node:os";
 
@@ -394,8 +394,7 @@ async function handle(message: Json, ensureClaim: () => Promise<ClaimOutcome>) {
 
 if (process.argv[1] && existsSync(process.argv[1]) && /phone-proxy\.(?:ts|js)$/.test(process.argv[1])) {
   const ensureClaim = createPhoneClaim();
-  const lines = createInterface({ input: process.stdin, terminal: false });
-  lines.on("line", (line) => {
+  attachStdioFrameReader(process.stdin, (line) => {
     try {
       const message = JSON.parse(line) as Json;
       void handle(message, ensureClaim).catch((error) => rpcError(message.id, -32603, error instanceof Error ? error.message : String(error)));

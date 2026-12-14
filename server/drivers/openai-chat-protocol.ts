@@ -8,8 +8,7 @@ export interface ChatToolCall {
   extra_content?: Record<string, unknown>;
 }
 
-/** Calls one model reply may carry (its index bound). The turn's own total is
- * MAX_TURN_TOOL_CALLS in openai-chat.ts. */
+/** Calls one model reply may carry (its index bound). The person's action setting applies across replies. */
 const MAX_REPLY_TOOL_CALLS = 32;
 const MAX_ARGUMENT_CHARS = 256_000;
 
@@ -28,11 +27,37 @@ export function object(value: unknown): Record<string, unknown> | undefined {
  * Upstream #4802. */
 export const MAX_REASONING_DETAIL_CHARS = 4_000_000;
 
+/** What names a streamed reasoning block: fragments of one block agree on each of these they carry. */
+const BLOCK_IDENTITY = ["index", "id", "format"] as const;
+
+/** The text field a streamed fragment of this block continues, when it has one. */
+const fragmentField = (block: Record<string, unknown>) =>
+  block.type === "reasoning.text" ? "text" : block.type === "reasoning.summary" ? "summary" : undefined;
+
+/** `previous` with a streamed fragment of the same block joined to it, or
+ * undefined when `block` starts another one: a different type or identity,
+ * an opaque block, or a previous block its signature already closed. */
+function joinedFragment(previous: Record<string, unknown> | undefined, block: Record<string, unknown>): Record<string, unknown> | undefined {
+  const field = fragmentField(block);
+  if (!field || !previous || previous.type !== block.type || previous.signature) return undefined;
+  if (![previous[field], block[field]].every((part) => part == null || typeof part === "string")) return undefined;
+  if (!BLOCK_IDENTITY.every((key) => previous[key] == null || block[key] == null || previous[key] === block[key])) return undefined;
+  const joined: Record<string, unknown> = { ...previous, ...block, [field]: `${previous[field] ?? ""}${block[field] ?? ""}` };
+  for (const key of [...BLOCK_IDENTITY, "signature"]) {
+    if (block[key] == null && previous[key] != null) joined[key] = previous[key];
+  }
+  return joined;
+}
+
+/** A completion's reasoning blocks, in the order and with the signatures the
+ * service gave: it checks them when they come back with a tool result. A
+ * stream sends a text or summary block a fragment at a time; those are put
+ * back together (upstream #8906). Opaque blocks stay as they came. */
 export class ChatReasoningDetails {
   readonly blocks: Record<string, unknown>[] = [];
   private chars = 0;
 
-  add(value: unknown): void {
+  add(value: unknown, streaming = false): void {
     if (value === undefined || value === null) return;
     if (!Array.isArray(value) || value.some((block) => !object(block))) {
       throw new ChatProtocolError("provider returned invalid reasoning details");
@@ -40,7 +65,11 @@ export class ChatReasoningDetails {
     this.chars += JSON.stringify(value).length;
     if (this.chars > MAX_REASONING_DETAIL_CHARS) throw new ChatProtocolError("provider reasoning details exceeded the size limit");
     // One push per block: spreading a huge array into push() can pass the engine's argument limit.
-    for (const block of value) this.blocks.push(block);
+    for (const block of value as Record<string, unknown>[]) {
+      const joined = streaming ? joinedFragment(this.blocks.at(-1), block) : undefined;
+      if (joined) this.blocks[this.blocks.length - 1] = joined;
+      else this.blocks.push(block);
+    }
   }
 }
 

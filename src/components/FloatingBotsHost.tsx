@@ -4,7 +4,7 @@
 // nothing and downloads nothing.
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
 import { floatingBots, forgetLegacyBotLooks, loadFloatingBots, readLegacyBotLooks, subscribeFloatingBots } from "@/lib/floating-bots";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { botMascotLook } from "../../shared/mascot-look";
 
 const FloatingBots = lazy(loadFloatingBots);
@@ -15,7 +15,8 @@ const FloatingBots = lazy(loadFloatingBots);
  * device remembered, then the device forgets it.
  */
 function useMoveLegacyLooks() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const loaded = state.bots.length > 0;
   useEffect(() => {
     if (!loaded) return;

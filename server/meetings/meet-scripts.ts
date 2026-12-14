@@ -84,6 +84,10 @@ export const CAPTURE_HOOK_SCRIPT = `(() => {
     if (previous && previous.state !== "inactive") previous.stop();
   };
   window.__sagaxMeet = {
+    hasAudio() {
+      scanElements();
+      return Array.from(state.tracks.values()).some(track => track.readyState === "live" && track.enabled);
+    },
     start(segmentMs) {
       if (state.recording) return true;
       const Context = window.AudioContext || window.webkitAudioContext;

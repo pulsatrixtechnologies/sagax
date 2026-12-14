@@ -25,10 +25,12 @@ vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdat
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 
 import { useInboxNotices } from "@/lib/inbox-notices";
-import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+import { InboxNoticesSource } from "./InboxNotices";
+// [D-20261212-052] the Inbox tray draws a notice as a row; open, it carries its words, its action and its close
+import { InboxNoticeItem } from "./InboxTrayRows";
 
 // [M-20261210-019] the notices are Inbox items now: the same closed memory, read in the Inbox
-const Inbox = () => createElement(InboxNoticesGroup, { notices: useInboxNotices() });
+const Inbox = () => createElement("div", null, useInboxNotices().map((notice) => createElement(InboxNoticeItem, { key: notice.id, notice, open: true, onOpen: () => {} })));
 
 const HOUR = 3_600_000;
 const reset = Date.now() + 5 * HOUR;

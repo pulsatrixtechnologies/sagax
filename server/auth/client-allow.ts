@@ -1,6 +1,6 @@
 // The route table of a `client` session (what it may call), kept apart from the
 // auth resolver in request-auth.ts.
-
+import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
@@ -437,6 +437,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // published pages: a person's own pages only (server/routes/published-pages.ts
   // checks the owner on every call; a bot's shell never publishes)
   { methods: ["GET"], path: /^\/api\/pages$/ },
+  // page-session checks edit access on upgrade and ownership on reset.
+  { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
@@ -526,15 +528,15 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks$/ },
   { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
-  // the folders of a conversation with a person's threads, its two people's
-  // (server/routes/group-folders.ts; a room has none)
-  // the folders of a bot's threads: the handler lets only the bot's owner
-  // (or an admin) organize them, never another person's bot
+  // Only the bot's owner or an admin organizes its folders. Conversation folders
+  // belong to both people in a direct chat (group-folders.ts). Rooms have none.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["PATCH"], path: /^\/api\/groups\/[\w-]+$/ }, // display fields only: see clientGroupPatchViolation
+  // Room members can read the plan. The handler checks visibility and posting rights before saving.
+  { methods: ["GET", "POST"], path: /^\/api\/groups\/[\w-]+\/plan$/ },
   // a group's shared memory: its people read, its owner edits (server/routes/group-memory.ts)
   { methods: ["GET", "PUT"], path: /^\/api\/groups\/[\w-]+\/memory$/ },
   // a direct conversation with another person of the organization (server/people/people-dms.ts)
@@ -690,19 +692,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/grants\/[\w-]{1,128}$/ },
   // A bot's login request card: the handler checks the card is the caller's.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:grant|dismiss|onepassword)$/ },
-  // The person's own memory sync token for the desktop's Settings > Memory
-  // (server/memory/perspicax-memory-sync-token.ts): the session's own sub only.
-  { methods: ["GET", "POST"], path: /^\/api\/me\/memory-sync-token$/, feature: "orgDirectory" },
-  // Memory manager (2026-11-02): sources catalog for every signed-in person;
-  // Perspicax note proxy is session + own identity only (handler).
-  { methods: ["GET"], path: /^\/api\/memory-manager\/sources$/ },
-  // #4460: a person's own team memory on an organization server (the
-  // handler answers the caller's own memory there; elsewhere it stays an
-  // admin's), and moving an entry to a tier of the organization console
-  { methods: ["GET", "POST"], path: /^\/api\/team-memory$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/team-memory\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/team-memory\/[\w-]+\/publish$/ },
-  { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory(?:\/(?:tree|entry|folder|bulk|tags|archived|trash(?:\/(?:undo|empty))?))?$/, feature: "orgDirectory" },
+  ...CLIENT_MEMORY_ROUTES,
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },
   // the one list of GitHub credentials (server/routes/github-credentials.ts):
@@ -798,9 +788,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // subscription logins only (server/usage/plan-usage.ts orgPlanAccounts). On a
   // solo server this path stays admin.
   { methods: ["GET"], path: /^\/api\/plan-usage(?:\/history)?$/, feature: "orgDirectory" },
-  // The server's engines and their models (Model providers, the model
-  // picker): a member's copy drops the server's own account, CLI paths and
-  // install details (memberInstanceView in server/index.ts). Changes stay admin.
+  // The server's engines and models: a member's copy drops the server account. Changes stay admin.
   { methods: ["GET"], path: /^\/api\/instances$/, feature: "orgDirectory" },
   // The caller's own server environment (user-sandbox): status and reset.
   { methods: ["GET"], path: /^\/api\/me\/server-environment$/, feature: "orgDirectory" },
@@ -808,16 +796,17 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/update$/, feature: "orgDirectory" },
   { methods: ["POST"], path: /^\/api\/me\/server-environment\/power$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/server-environment\/stats$/, feature: "orgDirectory" },
-  // The live view of the caller's own server environment desktop: the route
-  // builds the target from the session's principal (routes/desktop-viewer.ts).
+  // The caller's own server environment desktop (routes/desktop-viewer.ts).
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/sandbox\/me(?:\/websockify)?$/, feature: "orgDirectory" },
-  // 2026-10-26: the desktop of a bot's own VPS, for its owner who may run
-  // its computer; the target's `allows` decides (routes/desktop-viewer.ts).
+  // 2026-10-26: a bot's VPS desktop is its owner's; the target's allows decides.
   { methods: ["GET"], path: /^\/api\/desktop-viewer\/vps\/[\w-]+(?:\/websockify)?$/ },
+  // A bot's own per-bot Local VM screen. Shared, pool, run, stop and remove stay an administrator's.
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/local-computer$/, owner: "bot" },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/local-computer\/(?:start|screenshot|join)$/, owner: "bot" },
+  { methods: ["GET"], path: /^\/api\/desktop-viewer\/local\/bot-[a-f0-9]{64}(?:\/websockify)?$/ },
   { methods: ["POST"], path: /^\/api\/me\/engines\/[\w.-]+\/login\/(?:start|complete|cancel|sign-out)$/, feature: "orgDirectory" },
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/login\/status$/, feature: "orgDirectory" },
-  // #4376, #4415: the person names one of their accounts, or takes an added
-  // one off their own list (theirs alone; the organization's engine stays)
+  // #4376, #4415: the person names one of their accounts, or takes one off their own list.
   { methods: ["PUT"], path: /^\/api\/me\/engines\/[\w.-]+\/name$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/engines\/[\w.-]+$/, feature: "orgDirectory" },
   // #4918: where each of the person's own bots on that account goes if they
@@ -997,4 +986,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/pages\/[\w-]+\/threads\/[\w-]+\/replies\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+\/(?:source|export)$/ },
   { methods: ["DELETE"], path: /^\/api\/pages\/design-systems\/own-[a-z0-9-]+$/ },
+  // the person's scheduled sends, their own alone (server/index-leaves/scheduledSendRoutes.ts, D-20261213-034 lot 2)
+  { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
+  { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
+  { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
 ];

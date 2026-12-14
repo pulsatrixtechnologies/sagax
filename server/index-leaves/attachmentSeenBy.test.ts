@@ -45,7 +45,7 @@ function world() {
   };
   const routines: Array<{ id: string; attachments?: Array<{ path: string }> }> = [];
   host.threadsUsingAttachment = createThreadsUsingAttachment(() => host);
-  const seen = createAttachmentSeenBy(() => host) as (name: string, viewer: string) => boolean;
+  const seen = createAttachmentSeenBy(() => host) as (name: string, viewer: string, includeThreads?: boolean) => boolean;
   return { host, uses, seen, routines };
 }
 
@@ -153,4 +153,12 @@ describe("attachmentSeenBy", () => {
     expect(w.seen("team.pdf", "pr_ben")).toBe(true);
     expect(w.seen("team.pdf", "pr_cy")).toBe(false);
   });
+});
+
+it("can decide visible pictures before scanning conversation references", () => {
+  const { host, seen } = world();
+  host.threadsUsingAttachment = () => { throw new Error("unexpected conversation scan"); };
+  host.cfg.newBotDefaults = { profile: { avatarUrl: "/api/attachments/paper.jpg" } };
+  expect(seen("paper.jpg", "reader", false)).toBe(true);
+  expect(seen("other.jpg", "reader", false)).toBe(false);
 });

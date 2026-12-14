@@ -59,11 +59,14 @@ export interface RuntimeOptions<Config> {
    * pays for that turn. */
   apiKey: string | ((turn?: SendTurnInput) => string);
   apiUrl: string;
+  /** Keep warm probes on the same identity check as discovery. */
+  fetchCatalog?: (url: string, init: RequestInit) => Promise<Response>;
   allowNoKey?: boolean;
   /** Another wire protocol can reuse the same tool loop and transcript. */
   chatRequest?(payload: string, key: string, signal: AbortSignal): Promise<Response>;
   /** How the key is sent; default `Authorization: Bearer`. Azure takes
    * `api-key` on every route (shared/azure-openai.ts). */
+  requestHeaders?: Record<string, string>;
   authHeaders?: (apiKey: string) => Record<string, string>;
   models: () => ModelCatalog;
   requestBody(model: string, messages: OpenAIChatMessage[], stream: boolean): Record<string, unknown>;

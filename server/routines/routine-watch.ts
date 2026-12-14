@@ -49,7 +49,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { pcShell, scrubHookEnv } from "../hooks/lifecycle-hooks.ts";
 import { runRoutinePrecheck, type RoutinePrecheckVerdict } from "./routine-precheck.ts";
 import { prepareWatchPlace, type WatchExecResult, type WatchPlace, type WatchRoutine } from "./routine-watch-place.ts";
-import { resolveWatchSource, UnmappedWatchBuiltin, watchRepairHint } from "./watch-tool-resolution.ts";
+import { bindWatchTargets, type InspectWatchTool, resolveWatchSource, UnmappedWatchBuiltin, watchRepairHint } from "./watch-tool-resolution.ts";
 import { watchToolRefusal } from "./routine-watch-tools.ts";
 import { defang } from "../../shared/defang.ts";
 import { parseToolId } from "../../shared/approval-describe.ts";
@@ -793,7 +793,7 @@ export function decideWatch(
 export interface RoutineWatchDeps {
   place(routine: WatchRoutine): Promise<WatchPlace> | WatchPlace;
   keepSource?(routine: WatchRoutine, before: RoutineWatchPrecheck, after: RoutineWatchPrecheck): void;
-  listTools?(routine: WatchRoutine, requested: string, signal: AbortSignal): Promise<string[]>;
+  listTools?(routine: WatchRoutine, requested: string, signal: AbortSignal, inspect?: InspectWatchTool): Promise<string[]>;
   callTool(routine: WatchRoutine, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<{ isError: boolean; value: unknown } | { error: string }>;
   states: RoutineWatchStates;
   now(): number;
@@ -804,9 +804,11 @@ export interface RoutineWatchDeps {
 export async function resolvedWatchSource(deps: Pick<RoutineWatchDeps, "listTools">, routine: WatchRoutine, watch: BuiltWatchPrecheck, signal: AbortSignal) {
   const source = watch.source;
   if (source.type !== "tool" || !deps.listTools) return source;
-  const names = await deps.listTools(routine, source.tool, signal);
+  const schemas = new Map<string, Parameters<InspectWatchTool>[1]>();
+  const names = await deps.listTools(routine, source.tool, signal, (name, schema) => schemas.set(name, schema));
   signal.throwIfAborted();
-  return resolveWatchSource(watch, names);
+  const resolved = resolveWatchSource(watch, names);
+  return resolved.type === "tool" ? bindWatchTargets(resolved, schemas.get(resolved.tool)) : resolved;
 }
 
 /** One reading, no state change: shared by the scheduler and "Check now". */

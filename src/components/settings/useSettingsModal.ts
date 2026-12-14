@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { osPermissionsAvailable } from "@/lib/os-permissions";
 
+import { useStoreSelector } from "@/state/store-selector";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { servedPage } from "@/lib/desktop";
 import { navigate } from "@/lib/view-transitions";
@@ -13,7 +14,8 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { simpleHidesSettingsSection } from "@/lib/interface-visibility";
 import { applySettingsSearch, clearSettingsSearch, settingsSearchLabels } from "@/lib/settings-search";
 import { requestSettingsCard, takeRequestedSettingsCard } from "@/components/SettingsPrimitives";
-import { useStore, type AppSettingsSection } from "@/state/store";
+import { type AppSettingsSection } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useRetroSkin } from "../RetroChromeHost";
 import { useServerMode } from "../ServerModeSettings";
 import { workspacesAvailable } from "../WorkspacesSection";
@@ -34,7 +36,8 @@ import { resolveSubPage } from "./settings-sub-pages";
 import type { SettingsPageScope } from "../SettingsSubPage";
 
 export function useSettingsModal() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("appSettingsSection", "config", "appSettingsSubPage");
+  const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const retroSkin = useRetroSkin();
   const remoteActive = window.ogb?.remoteClient?.active === true;
@@ -53,6 +56,7 @@ export function useSettingsModal() {
     requestAbout();
   }, [dispatch]);
   const [query, setQuery] = useState("");
+  const [changedOnly, setChangedOnly] = useState(false);
   useEffect(() => window.ogb?.environments?.onOpenSettings?.(() => setQuery("")), []);
   useEffect(() => window.ogb?.onOpenAppSettings?.(() => setQuery("")), []);
   const q = query.trim().toLowerCase();
@@ -181,18 +185,24 @@ export function useSettingsModal() {
     if (nextVisibleSection) dispatch({ type: "toggleAppSettings", open: true, section: nextVisibleSection });
   }, [dispatch, nextVisibleSection]);
 
+  const bot = useStoreSelector((current) =>
+    current.selectedId ? current.bots?.find((candidate) => candidate.id === current.selectedId) : undefined,
+  );
+  const defaults = bot ? state.config?.newBotDefaults?.profile : undefined;
+
   // The open page hides the rows that do not match and scrolls to the first
   // one. A disclosure that opens later is filtered again, without jumping.
   useLayoutEffect(() => {
-    const pane = paneRef.current;
-    if (!pane || !q) {
+    // Sub-pages render their own pane in place of the main scroll container.
+    const pane = paneRef.current ?? dialogRef.current?.querySelector<HTMLElement>("[data-settings-pane]");
+    if (!pane || (!q && !changedOnly)) {
       if (pane) clearSettingsSearch(pane);
       setSearchLabels((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     let scroll = true;
     const apply = () => {
-      const hit = applySettingsSearch(pane, q);
+      const hit = applySettingsSearch(pane, q, { changedOnly, bot: bot ?? {}, defaults });
       const labels = settingsSearchLabels(pane);
       setSearchLabels((prev) => (prev.length === labels.length && prev.every((label, index) => label === labels[index]) ? prev : labels));
       if (scroll && hit) hit.scrollIntoView({ block: "center", inline: "nearest" });
@@ -205,7 +215,7 @@ export function useSettingsModal() {
       observer.disconnect();
       clearSettingsSearch(pane);
     };
-  }, [q, section, subPage]);
+  }, [q, section, subPage, changedOnly, bot, defaults]);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -274,6 +284,8 @@ export function useSettingsModal() {
     query,
     setQuery,
     q,
+    changedOnly,
+    setChangedOnly,
     editConfig,
     lockedServer,
     organization,

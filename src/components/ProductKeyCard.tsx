@@ -16,7 +16,8 @@ import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { loadPersonProduct, productKeyTargets, productStateLabel, productsUnavailable, type PersonProduct } from "@/lib/person-products";
-import { api, useStore, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { ProductKeyForm } from "./plugins/ProductKeyForm";
@@ -24,7 +25,7 @@ import { ProductKeyForm } from "./plugins/ProductKeyForm";
 export function ProductKeyCard({ botId, threadId, message }: { botId: string; threadId: string; message: Message }) {
   const secret = message.secret!;
   const asked = secret.product!;
-  const { state } = useStore();
+  const state = useStoreFields("config");
   const viewer = state.config?.viewer?.principalId?.trim().toLowerCase();
   const otherViewer = Boolean(asked.for && viewer && asked.for.trim().toLowerCase() !== viewer);
   const endpoint = `/api/bots/${encodeURIComponent(botId)}/secret-cards/${encodeURIComponent(message.id)}`;

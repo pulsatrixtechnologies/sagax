@@ -402,7 +402,7 @@ describe("the pinned card holds every kind and every topic (#3438)", () => {
     await flush();
     const calls = (globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls;
     const sent = calls.find(([url]) => String(url).includes("/api/bots/kiro/messages"));
-    expect(JSON.parse(String(sent![1].body))).toMatchObject({ text: "North first", threadId: "work-kiro" });
+    expect(JSON.parse(String(sent![1].body))).toMatchObject({ text: "North first", threadId: "work-kiro", sendId: expect.stringMatching(/^card-reply-/) });
     const handled = calls.find(([url]) => String(url).includes("/api/approvals/handled"));
     // #3543: settled as answered, so the work that got the words hears nothing more
     expect(JSON.parse(String(handled![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "handoff", answered: true, answer: "North first" });
@@ -453,6 +453,38 @@ describe("the pinned card skips every kind (#3471)", () => {
     // a later read of the same waiting list keeps it hidden (stillListed)
     await render([pending], []);
     expect(card()).toBeNull();
+  });
+
+  it("marks a report request done explicitly without sending an answer or skipping", async () => {
+    const report = { id: "digest", at: 5, role: "bot", kind: "text", from: { botId: "orla" },
+      attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: "run:one",
+        routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message;
+    await render([], [], [report]);
+    expect(calls().some(([url]) => String(url).includes("/api/approvals/handled"))).toBe(false);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-report-done]")!.click(); });
+    await flush();
+    const done = calls().find(([url]) => String(url).includes("/api/approvals/handled"));
+    expect(JSON.parse(String(done![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "digest" });
+  });
+
+  it("marks only the folded report handled and leaves the newer report open", async () => {
+    const report = (id: string, at: number) => ({ id, at, role: "bot", kind: "text", from: { botId: "orla" },
+      attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: id,
+        routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message);
+    await renderItems([served(report("older", 5), "earlier"), served(report("newer", 6), "earlier")]);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-waiting-group-toggle]")!.click(); });
+    const folded = host.querySelector("[data-waiting-folded]");
+    const done = folded?.querySelector<HTMLButtonElement>("[data-report-done]");
+    expect(done).toBeTruthy();
+    expect(folded?.querySelector("[data-card-skip]")).toBeNull();
+    await act(async () => { done!.click(); });
+    await flush();
+    const handled = () => calls().filter(([url]) => String(url).includes("/api/approvals/handled"))
+      .map(([, init]) => JSON.parse(String(init.body)));
+    expect(handled()).toEqual([{ botId: "orla", threadId: "earlier", messageId: "older" }]);
+    expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-report-done]")!.click(); });
+    expect(handled()[1]).toEqual({ botId: "orla", threadId: "earlier", messageId: "newer" });
   });
 
   it("skips a question in words a routine run left, through the card's skip", async () => {
@@ -551,49 +583,51 @@ describe("the pinned card draws the server's items (#3543)", () => {
   });
 });
 
-// #4468: an answer of their own on the pinned card sends from its field:
-// Enter and the arrow, with no tab switch, for one question and for a set.
+// #4468: an answer of their own on the pinned card. D-20261206-088: Something
+// else focuses the composer instead of opening a field on the card.
 describe("the pinned card sends an answer of their own (#4468)", () => {
-  const typeIn = async (value: string) => {
-    const field = host.querySelector<HTMLTextAreaElement>("[data-pinned-body=question] textarea")!;
-    await act(async () => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      setter.call(field, value);
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    return field;
-  };
-  const other = () => [...host.querySelectorAll<HTMLButtonElement>("[data-pinned-body=question] [data-ask-choice]")].find((row) => row.textContent?.trim().endsWith("Other"))!;
+  const other = () => [...host.querySelectorAll<HTMLButtonElement>("[data-pinned-body=question] [data-ask-choice]")].find((row) => row.textContent?.trim().endsWith("Something else"))!;
   const decided = () => dispatched.filter((action) => (action as { type?: string }).type === "decideRequest") as Array<{ message: string }>;
 
-  it("one question: Other, type, Enter sends", async () => {
+  // D-20261206-088: Something else focuses the composer. The card field is gone.
+  it("one question: Something else focuses the composer and opens no field", async () => {
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-tour", "composer");
+    const composer = document.createElement("textarea");
+    wrap.append(composer);
+    document.body.append(wrap);
     await render([], [ask("q1", 1, "Which plan?", ["Free", "Pro"])]);
     await act(async () => { other().click(); });
-    const field = await typeIn("Enterprise");
-    await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
-    expect(decided()).toHaveLength(1);
-    expect(decided()[0]!.message).toContain("Enterprise");
+    expect(host.querySelector("[data-pinned-body=question] textarea")).toBeNull();
+    expect(document.activeElement).toBe(composer);
+    expect(decided()).toHaveLength(0);
+    wrap.remove();
   });
 
-  it("a set: the arrow is live on the first question's own answer and moves on; the last answer sends", async () => {
+  it("a set: the composer answer moves on, and the last answer sends", async () => {
+    // #7297: the send belongs to a real composer in the card's pane.
+    const { takeQuestionOtherText } = await import("@/lib/question-other-take");
+    const wrap = document.createElement("div");
+    wrap.dataset.tour = "composer";
+    const input = document.createElement("textarea");
+    wrap.append(input);
+    document.body.append(wrap);
     const questions = [
       { question: "Which plan?", header: "Plan", options: [{ label: "Free" }, { label: "Pro" }] },
       { question: "Which region?", header: "Region", options: [{ label: "East" }, { label: "West" }] },
     ];
     await render([], [ask("q2", 1, "Which plan?", [], { questionRequest: { version: 1, questions } })]);
     await act(async () => { other().click(); });
-    const field = await typeIn("Enterprise");
-    const arrow = field.parentElement!.querySelector<HTMLButtonElement>("button")!;
-    expect(arrow.disabled).toBe(false);
-    await act(async () => { arrow.click(); });
+    expect(host.querySelector("[data-pinned-body=question] textarea")).toBeNull();
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "Enterprise")).toBe(true); });
     expect(decided()).toHaveLength(0);
     expect(host.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain("Region");
     await act(async () => { other().click(); });
-    const second = await typeIn("North");
-    await act(async () => { second.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    await act(async () => { expect(takeQuestionOtherText(input, "main", undefined, "North")).toBe(true); });
     expect(decided()).toHaveLength(1);
     expect(decided()[0]!.message).toContain("Enterprise");
     expect(decided()[0]!.message).toContain("North");
+    wrap.remove();
   });
 });
 
@@ -693,5 +727,40 @@ describe("the composer with inline approvals", () => {
     expect(host.querySelector("[data-approval-reminder]")).toBeNull();
     expect(host.querySelector("[data-approval-fallback]")).toBeNull();
     expect(host.querySelectorAll("[data-approval-actions]")).toHaveLength(1);
+  });
+});
+
+describe("alike waiting cards fold and stay open", () => {
+  it("folds a strict repeat under the newer one, and answering the visible card leaves the other", async () => {
+    // Reason: a rewording is a different question. A strict repeat still
+    // folds, and answering the visible card does not answer the folded one.
+    // Reason (seventh review of #7536): the repeat was written in capitals
+    // with spaces around, and this test told the two cards apart by their
+    // letter case. Text is compared as it is written now (an id "Ab" is not
+    // "ab"), so the repeat is the same text and the test counts how many
+    // times it is shown: once while the group is closed.
+    const text = "Approve the time sheet of week 46?";
+    const shown = () => (host.textContent ?? "").split(text).length - 1;
+    const older = ask("old", 1, text, ["Approve", "Skip"]);
+    const newer = ask("new", 2, text, ["Approve", "Skip"]);
+    await render([], [older, newer]);
+    expect(host.querySelector("[data-approval-stepper]")).toBeNull();
+    expect(shown()).toBe(1);
+    const toggle = host.querySelector<HTMLButtonElement>("[data-waiting-group-toggle]");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => { toggle!.click(); });
+    await flush();
+    expect(host.querySelector("[data-waiting-folded]")?.textContent).toContain("time sheet of week 46");
+    expect(shown()).toBe(2);
+    const visible = [...host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")]
+      .find((button) => !button.closest("[data-waiting-folded]") && button.textContent?.includes("Approve"));
+    expect(visible).toBeDefined();
+    await act(async () => { visible!.click(); });
+    await flush();
+    const answers = dispatched.filter((action) => (action as { type?: string }).type === "decideRequest");
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ requestId: "req-new", behavior: "answer" });
+    expect(host.textContent).toContain("time sheet of week 46");
+    expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
   });
 });

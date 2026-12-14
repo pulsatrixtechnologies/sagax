@@ -5,12 +5,14 @@ import {
   MIN_ROOM_TURN_TIMEOUT_MINUTES,
   parseRoomTurnTimeoutMinutes,
 } from "@/lib/room-turn-timeout";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { DescribedRow, UnitField } from "./SettingsPrimitives";
 
 export function RoomTurnTimeoutSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const confirmedMinutes = state.config?.rooms.turnTimeoutMinutes ?? 5;
   const [value, setValue] = useState(String(confirmedMinutes));
   const [dirty, setDirty] = useState(false);

@@ -19,7 +19,8 @@ import { useLiveCall } from "@/lib/voice-mode/live-call-store";
 import { subscribeCallLevels } from "@/lib/voice-mode/call-levels";
 import { mascotHex } from "@/lib/mascot";
 import { BotAvatar } from "./Avatar";
-import { useStore, type Bot } from "@/state/store";
+import type { Bot } from "@/state/store";
+import { useStoreSelector } from "@/state/store-selector";
 import { setCallBarFolded, useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import type { LiveCallState } from "../../shared/wire";
 
@@ -55,19 +56,21 @@ export function liveCallStartedAt(
  * screen. The bot's `threadId` is the thread its chat shows, so another
  * thread of the same bot counts as elsewhere too. */
 function useElsewhere(variant: LivePillVariant, currentBotId: string | null) {
-  const { state } = useStore();
   const media = useLiveMedia();
   const listening = useListening();
   const voice = useLiveCall();
   const onCall = useOnCall();
+  // By slice (the thread of the voice call's bot, then the bot the pill names): the pill stays up for a whole call.
+  const voiceThreadId = useStoreSelector((state) => (voice ? state.bots.find((b) => b.id === voice.botId)?.threadId : undefined) ?? "");
   const live = variant === "listening"
     ? (listening ? { botId: listening.botId, threadId: listening.threadId, startedAt: null as number | null } : null)
     : (isLiveCallRunning(media.phase) && media.threadId
       ? { botId: media.botId!, threadId: media.threadId, startedAt: media.startedAt }
       : (voice && onCall === voice.botId
-        ? { botId: voice.botId, threadId: state.bots.find((b) => b.id === voice.botId)?.threadId ?? "", startedAt: voice.startedAt }
+        ? { botId: voice.botId, threadId: voice.threadId ?? voiceThreadId, startedAt: voice.startedAt }
         : null));
-  const bot: Bot | undefined = live ? state.bots.find((candidate) => candidate.id === live.botId) : undefined;
+  const liveBotId = live?.botId;
+  const bot: Bot | undefined = useStoreSelector((state) => (liveBotId ? state.bots.find((candidate) => candidate.id === liveBotId) : undefined));
   const onScreen = Boolean(bot && live && bot.id === currentBotId && bot.threadId === live.threadId);
   return { media, listening, bot: onScreen ? undefined : bot, threadId: live?.threadId || null, startedAt: live?.startedAt ?? null };
 }
@@ -139,17 +142,17 @@ export function LiveCallRowPill({
   /** gallery / tests: freeze the clock start */
   forceStartedAt?: number;
 }) {
-  const { state } = useStore();
+  const liveCall = useStoreSelector((state) => state.liveCall);
+  const ownerName = useStoreSelector((state) => state.bots?.find((item) => item.id === botId)?.name ?? "");
   const media = useLiveMedia();
   const voice = useLiveCall();
   const onCall = useOnCall();
   const voiceRef = voice && onCall === voice.botId ? { botId: voice.botId, startedAt: voice.startedAt } : null;
-  const live = liveBadgeFor(botId, media, state.liveCall, onCall);
-  const started = forceStartedAt ?? liveCallStartedAt(botId, media, state.liveCall, voiceRef);
+  const live = liveBadgeFor(botId, media, liveCall, onCall);
+  const started = forceStartedAt ?? liveCallStartedAt(botId, media, liveCall, voiceRef);
   const time = useTickingElapsed(live || forceStartedAt !== undefined ? started : null, forceStartedAt !== undefined);
   if (!live && forceStartedAt === undefined) return null;
-  const owner = state.bots?.find((item) => item.id === botId);
-  const label = t("call.visual.withTime", { name: owner?.name ?? "", time });
+  const label = t("call.visual.withTime", { name: ownerName, time });
   // A span, not a button: the sidebar row is already role=button, and its
   // own click opens this call. A button here would nest inside that row.
   return (
@@ -169,11 +172,11 @@ export function LiveCallRowPill({
 export function CallReducedPill({ bot, forceTime }: { bot: Bot; forceTime?: string }) {
   const folded = useCallBarFolded();
   const onCall = useOnCall() === bot.id;
-  const { state } = useStore();
+  const liveCall = useStoreSelector((state) => state.liveCall);
   const media = useLiveMedia();
   const voice = useLiveCall();
   const voiceRef = voice && onCall && voice.botId === bot.id ? { botId: voice.botId, startedAt: voice.startedAt } : null;
-  const started = liveCallStartedAt(bot.id, media, state.liveCall, voiceRef);
+  const started = liveCallStartedAt(bot.id, media, liveCall, voiceRef);
   const ticking = useTickingElapsed(onCall && forceTime === undefined ? started : null, forceTime !== undefined);
   const time = forceTime ?? ticking;
   if (!onCall || !folded) return null;

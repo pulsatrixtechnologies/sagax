@@ -1178,6 +1178,21 @@ reports to a Primary Bot, written before its delivery rules. `detail` is the
 cause the person reads in the thread (redacted, at most 300 characters),
 never a message; a routine failure carries `routineId`.
 
+Room incidents recorded under D-20261212-007 are visible only to the
+report recipients who can still read the room. An administrator needs
+both conditions too. The role alone grants no room membership or access
+to another person's report. Older room rows without a recorded audience
+are visible only to current room readers, even if the row names the bot
+owner. A missing or unrecognized thread is hidden. Overview still counts
+failures by reason.
+For other incidents each row records the person whose conversation the
+thread is (the bot's owner for a thread that records no one). A member
+under the `own-bot` grant reads the rows of their own bots whose person is
+them: a run that failed in the conversation of a person the bot is shared
+with is not listed, title and thread id included (D-20261210-003). A private row
+written before 2026-12-10 records no person and is listed to administrators
+only. An administrator reads every confirmed private row.
+
 ## Settings
 
 | Method and path | Role | What |
@@ -1310,7 +1325,7 @@ no call of a member is ever signed above their own role:
 
 | Grant kind | Routes | Answered |
 |---|---|---|
-| `own-bot` | `GET bots`, `GET bots/{id}`, `bots/{id}/avatar`, `bots/{id}/package`, `bots/{id}/capabilities`, `files/{bot}/roots\|list\|stat\|read\|download`, `POST bots`, `POST bots/{id}/clone\|archive\|restore\|model\|stop\|delete`, `GET usage`, `GET incidents`, `GET logs`, `GET audit?target=<bot>` | the person's own bots only (not one shared with them); a new bot or a copy stays theirs (another owner `403`); usage rows, incidents and log lines of their own bots; the activity of one bot of theirs (`target` required) |
+| `own-bot` | `GET bots`, `GET bots/{id}`, `bots/{id}/avatar`, `bots/{id}/package`, `bots/{id}/capabilities`, `files/{bot}/roots\|list\|stat\|read\|download`, `POST bots`, `POST bots/{id}/clone\|archive\|restore\|model\|stop\|delete`, `GET usage`, `GET incidents`, `GET logs`, `GET audit?target=<bot>` | the person's own bots only (not one shared with them); a new bot or a copy stays theirs (another owner `403`); usage rows, incidents (of their own conversations) and log lines of their own bots; the activity of one bot of theirs (`target` required) |
 | `own-routine` | `GET routines`, `POST routines`, `GET routines/{id}`, `GET routines/{id}/runs`, `POST routines/{id}/run\|pause` | the routines of the person's own bots; a new one on their own bot only |
 
 The transfer, `bots/bulk`, `bots/import` and every other route take no
@@ -1531,9 +1546,52 @@ Content-Type: application/json
   the organization's: the root the official Grok client sends its own voice
   to; the chat proxy serves no voice route) or `api-key` (`api.x.ai`, Bearer
   only).
+- When another provider also serves that person, the same `200` adds
+  `providers`: an array of `{provider, voice_keys}` in the app's own
+  per-provider order. The xAI entry's `voice_keys` are the list above. Each
+  other entry is that provider's own chain (`source`, `auth`, and `key` for
+  a vendor's key). A computer and a declared server are named with no
+  `key`: the Sagax server reaches them itself, so no grant is issued and no
+  key leaves without its address. An older console ignores `providers`. A Sagax that
+  omits it is the xAI list alone. `voice_keys` itself stays the xAI chain.
 - No key serves that person: `200` with an empty `voice_keys` and `cause`, the
   app's own refusal cause (`no_credentials`, `server_engine_not_allowed`,
-  `payer_disabled`, `perspicax_unreachable`).
+  `payer_disabled`, `perspicax_unreachable`). `providers` may still name
+  another provider when the cause is `no_credentials`,
+  `server_engine_not_allowed` or `perspicax_unreachable`: the person keeps
+  their computer and their own keys, as in the app. A person who is turned
+  off (`payer_disabled`) gets no `providers`. The answer never waits on
+  another provider past a short bound: then it is the xAI list alone.
+- For every person who can act on the Sagax server (not one who is turned
+  off), the same `200` also carries `bridge`: `{path, ticket, expires_in}`,
+  whatever answered in `voice_keys` and `providers` (the socket decides what
+  a call speaks with, from its bot's settings). `path` is
+  `/api/org/link/call-voice`; `ticket` opens it for that person, for
+  `expires_in` seconds. An older console ignores `bridge`; a Sagax that
+  omits it offers no bridge and the line speaks as before.
+- `GET /api/org/link/call-voice` is a WebSocket. Its credential is
+  `Authorization: Bearer <ticket>`, never the link token (`401` without a
+  valid ticket, `404` on a server that is not linked). The first frame is
+  `{"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true}`;
+  the answer comes within a few seconds:
+  `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true}`
+  or `{"type":"refused","code"}` then the close (`not_selected`: the bot's
+  voice is not one this server speaks for; `voice_unreachable`: it does not
+  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`).
+  With `checks`, every request of the person is shown to the line before
+  the bot gets it, `{"type":"request","id","text"}`, and nothing of the
+  line's audio is heard until the line answers
+  `{"type":"request","id","run":true|false,"say":"..."}`: `run` false keeps
+  the request from the bot, `say` is said word for word. The line may have
+  words said at any time with `{"type":"say","text"}`. `ready` repeats
+  `checks: true`. A start without that flag is refused before opening
+  the voice so the line can answer on its own.
+  `provider` is the bot's own: `computer`, `server:<id>`, or `xai` when the
+  realtime vendor hears and speaks while the bot's own turn writes. After
+  `ready`, binary frames are mu-law at 8 kHz both ways, and the text frames
+  are the call's own (`clear`, `transcript`, `ended`; `interrupt`, `hangup`
+  and `ping` from the line). No key and no address of the provider crosses
+  the socket.
 - The rights are the app's: the organization's key only for a person it was
   given to, nothing for a person turned off. Only the keys of the person `sub`
   names, never another person's.

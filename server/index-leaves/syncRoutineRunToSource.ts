@@ -10,6 +10,7 @@ import { routineReportsByStreak, routineRunRowInEveryChat, routineRunRowOutOfCha
 import { redactSecretsInText } from "../redact.ts";
 import { routineRunWidget } from "../routines/routine-run-widget.ts";
 import { signalKeys } from "../proactive/signal-ledger.ts";
+import { settleQuietNotices } from "../routines/routine-notices.ts";
 export type Host = Record<string, any>;
 
 /** #3990: one log line per routine run row written, updated or taken back. */
@@ -282,6 +283,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   }
   const source = target;
   const sourceThreadId = source.threadId;
+  settleQuietNotices(host.store, sourceThreadId, run);
   // #4233: the items only the person can do of a completed run (a routine's
   // or a wake's) are keyed cards in the bot's conversations with the person,
   // one per item: the same item of the next run replaces its card, an item
@@ -302,7 +304,9 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
       reportableUnread = reportable;
     }
   }
-  const existing = host.store.messagesFor(sourceThreadId).find(
+  const rows = host.store.messagesFor(sourceThreadId);
+  // A newer report cannot settle a question for the person.
+  const existing = rows.find(
     (message) => message.kind === "routine.run" && message.routineRun?.runId === run.id,
   );
   const zone = routineRunZone(host, run);

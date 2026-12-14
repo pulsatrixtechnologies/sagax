@@ -20,6 +20,7 @@ type BotPatchBody = {
   notifications: boolean;
   cloudBackend: CloudBackend;
   autoStartVps: boolean;
+  keepDesktopRunning: boolean;
   color: MausColor;
   mascotExpression: string | null;
   mascotSkin: MascotSkinId | null;
@@ -56,12 +57,16 @@ type BotPatchBody = {
   browserProfile: string | null;
   memoryUpkeep: boolean;
   skillLearning: boolean;
+  skillEditors: "self" | "primary" | "peers";
+  maxReplyActions: number | null;
   builtinPlugins: Record<string, boolean>;
   products: Record<string, boolean>;
   teamMemorySharing: "shared" | "private";
   mcpServers: string[] | null;
   mcpAccounts: Record<string, string> | null;
   modelSelection: ModelSelection;
+  /** The model that reads a message's pictures and writes that turn's answer, or null for the bot's own. */
+  imageModelSelection: { instanceId: string; model: string } | null;
   /** #4329 lot 6: what runs the bot ("Runs with"), a driver kind; the
    * server moves the bot's model to that engine. */
   harness: string;

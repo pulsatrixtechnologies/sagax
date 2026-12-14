@@ -23,6 +23,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
@@ -249,7 +250,8 @@ export function ChatViewHeader({
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
-        centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]" : undefined}
+        centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
+          : conversationHeader === "title" ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
@@ -258,7 +260,7 @@ export function ChatViewHeader({
       >
         <div
           data-chathead-controls
-          className="flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:flex-wrap @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end"
+          className="flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end"
           // The caption buttons sit over the header's right end; drop this
           // icon row 16px (visual only — the header keeps its height) so the
           // buttons clear the 26px overlay while the rest of the layout stays.
@@ -266,6 +268,9 @@ export function ChatViewHeader({
         >
           {onThisCall ? <CallReducedPill bot={bot} /> : null}
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
+          {/* M-20261211-006: during a call the call bar owns the header, so
+              the share pill waits until the call ends. */}
+          {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>

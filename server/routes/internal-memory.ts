@@ -21,10 +21,13 @@ import { redactSecretsInText } from "../redact.ts";
 import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts";
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
-import { WorkspacePathError, readWorkspaceSourceFile } from "../workspace/workspace-files.ts";
+import { authorizePrivateSkillRead } from "../skills/private-skill-read.ts";
+import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "../workspace/workspace-files.ts";
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
+import { recordsForTurnBot } from "../person-memory/turn-records.ts";
+import { handleMemoryRecord } from "./internal-memory-records.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
 
@@ -150,7 +153,7 @@ export interface InternalMemoryDeps {
   turnSpeaker(threadId: string): string | undefined;
   localPrincipalId(): string;
   skillsLibraryEnabled(): boolean;
-  personalSkillInputs(bot: InternalMemoryBot, person: string): Array<{ enabled?: boolean; shadowed?: boolean; name: string }>;
+  personalSkillInputs(bot: InternalMemoryBot, person: string): Array<{ enabled?: boolean; shadowed?: boolean; name: string; files?: string[] }>;
   resolvedLibrarySkill(bot: InternalMemoryBot, name: string): { name: string; file: string } | null;
   scopedPluginFolders(bot: InternalMemoryBot, person: string): Array<{ name: string; dir: string; scope: string }>;
   /** #4082: the plugin folders the turn of `threadId` reads: in the person's
@@ -542,6 +545,11 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       try {
         const person = readerPerson(capability.threadId);
         const asked = url?.searchParams.get("path") ?? "";
+        const shown = workspaceReadPath(asked);
+        const personalRoot = authorizePrivateSkillRead(sender.id, shown,
+          () => person && deps.skillsLibraryEnabled() ? deps.personalSkillInputs(sender, person) : [],
+          () => deps.personalSkillsRoot(person),
+        );
         const librarySkills = asked.startsWith("skill-library/") && deps.skillsLibraryEnabled()
           ? (() => {
             const name = /^skill-library\/([a-z0-9-]+)\/SKILL.md$/.exec(asked)?.[1];
@@ -553,8 +561,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
           sender.id,
           asked,
           Number(url?.searchParams.get("offset") ?? 0),
-          deps.turnPluginFolders(sender, person, capability.threadId),
-          deps.skillsLibraryEnabled() && person ? deps.personalSkillsRoot(person) : undefined,
+          shown.startsWith("plugins/") ? deps.turnPluginFolders(sender, person, capability.threadId) : [],
+          personalRoot,
           librarySkills,
         );
         deps.markWorkspaceUse(sender.id, [read.path]);
@@ -629,6 +637,33 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       });
       return json(res, 201, { status: "saved", entryId: entry.id, summary, ...(saved.replaced ? { replaced: true } : {}) });
     }
+    if (method === "POST" && (path === "/api/internal/memory/record" || path === "/api/internal/memory/record/add")) {
+      return answerMemoryRecord(deps, ctx, sender, path.endsWith("/add") ? "add" : "read");
+    }
     return PASS;
   };
+}
+
+/** POST /api/internal/memory/record and /record/add. */
+async function answerMemoryRecord(
+  deps: InternalMemoryDeps,
+  ctx: InternalRouteContext,
+  sender: InternalMemoryBot,
+  action: "read" | "add",
+): Promise<void> {
+  const { res, json, capability, readBody } = ctx;
+  const body = (await readBody()) ?? {};
+  const threadId = capability.threadId;
+  const room = deps.groupByThread(threadId);
+  const result = handleMemoryRecord({
+    action,
+    records: recordsForTurnBot(sender.id, threadId),
+    confidential: deps.isConfidentialThread(threadId),
+    memoryEnabled: sender.memoryEnabled !== false,
+    ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
+    threadId,
+    botId: sender.id,
+    body,
+  });
+  json(res, result.status, result.body);
 }

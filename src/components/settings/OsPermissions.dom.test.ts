@@ -7,6 +7,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { PermissionCard } from "../quick-bar/PermissionCard";
 import { setLocale } from "@/lib/i18n";
 import { parsePermissionLink } from "@/lib/os-permissions";
 import { OsPermissionBanner, OsPermissionChatButton, OsPermissionsSection, ScreenPermissionActions } from "./OsPermissions";
@@ -158,4 +159,30 @@ describe("Settings > Permissions outside the desktop app", () => {
     await render(createElement(OsPermissionsSection));
     expect(host.querySelector("[data-os-permissions-unavailable]")?.textContent).toContain("desktop app");
   });
+});
+
+it("reopens the bar permission guide without asking the OS from Settings", async () => {
+  const permissions = vi.fn();
+  const permAct = vi.fn();
+  (window as { ogb?: unknown }).ogb = {
+    permAll: vi.fn().mockResolvedValue(answer([])), permAct, quickBar: { permissions },
+  };
+  await render(createElement(OsPermissionsSection));
+  const entry = button('[data-settings-card="osPermissions"] > button');
+  // Settings opens the guide even when picking is unavailable, so name the supported action.
+  expect(entry.textContent).toBe("Computer control");
+  entry.click();
+  expect(permissions).toHaveBeenCalledOnce();
+  expect(permAct).not.toHaveBeenCalled();
+
+  const copy = [entry.textContent];
+  for (const state of ["before", "accessibility", "screen", "closed", "granted"] as const) {
+    const list = state === "accessibility" || state === "screen" ? state : undefined;
+    await render(createElement(PermissionCard, {
+      app: "Sagax", act: vi.fn(),
+      view: { state, list, canPick: false, needs: state !== "granted", drag: true, failed: false, relaunch: false },
+    }));
+    copy.push(host.textContent);
+  }
+  expect(copy.join(" ")).not.toMatch(/\b(pick|point|select|frame)\w*\b|another app/i);
 });

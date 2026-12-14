@@ -6,7 +6,7 @@
 // gets a screen that says what to do rather than a bot that can't answer.
 import { ArrowUpRight, KeyRound, Loader2, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { useStore } from "@/state/store";
+import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
 import { EngineGroupLabel } from "@/components/EngineGroupLabel";
 import { EngineSetup, installCommandFor } from "@/components/EngineSetup";
 import { InstanceProviderMark } from "@/components/ProviderIcons";
@@ -16,7 +16,9 @@ import { t } from "@/lib/i18n";
 import { brand } from "../lib/brand";
 
 export function NoEngines() {
-  const { state, dispatch, refreshInstances } = useStore();
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
+  const { refreshInstances } = useStoreCommands();
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const [rechecking, setRechecking] = useState(false);
   const recheck = async () => {

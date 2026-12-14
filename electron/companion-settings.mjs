@@ -117,8 +117,6 @@ export function readPairedDevices(file = companionDevicesFile()) {
   }
 }
 
-export const countPairedPhones = (file) => readPairedDevices(file)?.length ?? null;
-
 export function hasTailnetAddress(interfaces = os.networkInterfaces()) {
   return Object.entries(interfaces).some(([name, entries]) =>
     (entries ?? []).length > 0 && (/^tailscale/i.test(name) || (entries ?? []).some((entry) => /^fd7a:115c:a1e0:/i.test(entry?.address ?? ""))));

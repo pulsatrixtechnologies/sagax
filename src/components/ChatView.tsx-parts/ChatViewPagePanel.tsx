@@ -5,9 +5,10 @@ import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { PageBotStatus, pageBotStatusLine } from "../PageComposerParts";
 import { PageSurface } from "../PageViewer";
-import { PageOpenWindowItem } from "../PageOpenWindowItem";
+import { pageOpenWindowAction } from "../PageOpenWindowItem";
 import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
+import { keepReadPlace } from "@/lib/kept-read-place";
 import type { PageContextRef } from "../../../shared/data-context";
 import { PAGE_CHAT_SURFACE_DEFAULT, type PageChatSurface } from "@/lib/page-chat-layout";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
@@ -23,7 +24,9 @@ import { NewConversationInstead } from "./NewConversationInstead";
  * page chip and the passage show in the chat at once (a busy bot queues it). */
 export function pageAskSend(botId: string, text: string, page: PageContextRef): Action {
   const dataContext = withPageContext(undefined, text, { ...page, botId }, { botId });
-  return { type: "send", botId, text, sendId: crypto.randomUUID(), ...(dataContext ? { dataContext } : {}) };
+  const sendId = crypto.randomUUID();
+  keepReadPlace(sendId);
+  return { type: "send", botId, text, sendId, ...(dataContext ? { dataContext } : {}) };
 }
 
 /** The in-place ask is offered only over this bot's own conversation, where
@@ -155,13 +158,12 @@ export function ChatViewPagePanel({
         {...(latestPageVersion !== undefined ? { latestVersion: latestPageVersion } : {})}
         onClose={onClose}
         focusClose={Boolean(openPage.onReturn)}
-        commentButton={Boolean(openPage.onReturn)}
         onChange={(next) => renameOpenPage(next.id, next.title)}
         className="h-full min-h-0 [container-type:size]"
         scrollEndInset={waitingOverlay.height}
-        moreItems={(close) => <PageOpenWindowItem page={openPage} close={close} />}
+        extraAction={pageOpenWindowAction(openPage)}
         // The optional side transcript (the reference's canvas chat pane) is
-        // the top bar's chat toggle (#4099); the page still covers the chat
+        // the conversation toggle in Options; the page still covers the chat
         // by default, and on a narrow host it can only cover it, so the
         // toggle is not drawn there (PageSurface hides it while disabled).
         chat={{

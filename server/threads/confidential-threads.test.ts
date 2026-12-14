@@ -80,6 +80,13 @@ describe("leak 1: memory, daily log and shared writes", () => {
     expect(confidentialInternalRefusal("/api/internal/routine-requests", "POST")!.error).toMatch(/no routine/);
   });
 
+  it("refuses a record read and a record fact from a confidential thread", () => {
+    for (const path of ["/api/internal/memory/record", "/api/internal/memory/record/add"]) {
+      expect(confidentialInternalRefusal(path, "POST"), path).toMatchObject({ code: "confidential_thread" });
+      expect(confidentialInternalRefusal(path, "GET"), path).toBeNull();
+    }
+  });
+
   it("Perspicax memory: team and org refused, the person's own tier asks first, reads pass", () => {
     expect(perspicaxMemoryVerdict("memory_write", { scope: "org" })).toBe("refuse");
     expect(perspicaxMemoryVerdict("memory_write", { scope: "team:abc" })).toBe("refuse");

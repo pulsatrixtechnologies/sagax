@@ -81,6 +81,8 @@ function richBot(fx: ReturnType<typeof fixture>) {
   store.patchBot(bot.id, {
     avatarUrl: avatar, avatarCrop: "circle", mascotLook: { character: "owl" } as BotRecord["mascotLook"],
     modelSelection: { instanceId: "fixture", model: "fixture-model", effort: "high" }, approvalMode: "auto", autoApprove: true,
+    // Zero disables call history and must survive import alongside the bot's reading speed.
+    callHistoryMessages: 0, voiceSpeed: 1.25,
     alwaysAllow: ["Bash"], computer: "local", browser: true, cwd: tmpdir(), mcpServers: ["docs"], speakReplies: true, voice: "alloy", voiceNotes: false,
     memoryUpkeep: false, notifications: false,
     playbooks: [{ key: "digest", name: "Digest", summary: "Weekly digest", triggers: ["digest"], instructions: "Summarize." }],
@@ -349,6 +351,18 @@ describe("bot zip: team memory sharing", () => {
       if (inspected.kind === "zip") inspected.reader.close();
     }
   };
+
+  it("round trips skill editing and both explicit and cleared action totals", async () => {
+    const fx = fixture({ organization: true });
+    const source = fx.store.createBot({ name: "Planner" }, { seedMessages: false });
+    for (const maxReplyActions of [12, null]) {
+      const settings = { skillEditors: "peers" as const, maxReplyActions };
+      fx.store.patchBot(source.id, settings);
+      const { exported, copy } = await roundTrip(fx, source.id, false);
+      expect(exported).toMatchObject(settings);
+      expect(copy).toMatchObject(settings);
+    }
+  });
 
   it("an invalid stored value exports as private, and import and duplication succeed", async () => {
     const fx = fixture({ organization: true });

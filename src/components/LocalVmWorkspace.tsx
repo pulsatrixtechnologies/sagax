@@ -15,12 +15,14 @@ import {
   type RefObject,
 } from "react";
 import { t } from "@/lib/i18n";
-import { api, useStore, type Action, type Bot } from "@/state/store";
+import { api, type Action, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
 import { cn } from "@/lib/cn";
 import { parseComputerHelp, transitionComputerControlLease } from "@/lib/computer-control";
 import {
   initialLocalVmWorkspaceSlots,
+  localVmViewerPath,
   nativeViewOverlayIntersects,
   readyLocalVmViewerUrl,
   reconcileLocalVmWorkspaceSlots,
@@ -243,7 +245,8 @@ interface LocalVmPaneProps {
   onOpenComputer(botId: string): void;
 }
 
-function LocalVmPane({
+/** Exported for its test. */
+export function LocalVmPane({
   index,
   bot,
   bots,
@@ -320,7 +323,8 @@ function LocalVmPane({
         return;
       }
       try {
-        const raw = await api(`/api/bots/${botId}/local-computer`, {
+        // The person picked this screen: the one read that asks for its address (routine reads come without it).
+        const raw = await api(localVmViewerPath(botId), {
           signal: controller.signal,
         });
         if (!alive) return;
@@ -387,10 +391,15 @@ function LocalVmPane({
   useEffect(() => {
     if (!botId) return;
     const controller = new AbortController();
-    const timer = window.setInterval(() => void refreshStatus(controller.signal), 30_000);
+    const poll = () => {
+      if (document.visibilityState !== "hidden") void refreshStatus(controller.signal);
+    };
+    const timer = window.setInterval(poll, 30_000);
+    document.addEventListener("visibilitychange", poll);
     return () => {
       controller.abort();
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
     };
   }, [botId, refreshStatus]);
 
@@ -544,7 +553,8 @@ export function LocalVmWorkspace({
   onClose,
   onOpenComputer,
 }: LocalVmWorkspaceProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "computerControl");
+  const dispatch = useStoreDispatch();
   const { dragProps } = useCaptionChrome();
   const eligibleBots = useMemo(
     () => state.bots.filter((bot) => bot.computer === "vm" && !bot.hidden),

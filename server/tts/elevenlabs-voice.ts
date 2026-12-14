@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 
 import { elevenLabsProviderApi } from "../included-services.ts";
+import { alignedElevenLabsAudio, timingUnsupported } from "./provider-alignment.ts";
 import type { Audio, Voice } from "./elevenlabs.ts";
 import type { SynthesizeOptions } from "./grok.ts";
 
@@ -80,7 +81,7 @@ export function createElevenLabsVoice(options: ElevenLabsVoiceOptions = {}) {
   /** each key's voices, a while: the default voice and the settings' list */
   const voices = new Map<string, { at: number; list: OwnVoice[] }>();
 
-  async function request(path: string, init: RequestInit, key: string): Promise<Response> {
+  async function request(path: string, init: RequestInit, key: string, optionalEndpoint = false): Promise<Response> {
     let response: Response;
     try {
       response = await doFetch(`${api(key)}${path}`, { ...init, headers: { ...(init.headers as Record<string, string>), "xi-api-key": key }, redirect: "error" });
@@ -92,6 +93,7 @@ export function createElevenLabsVoice(options: ElevenLabsVoiceOptions = {}) {
       if (error instanceof Error && error.name === "AbortError") throw error;
       throw new Error("Could not reach ElevenLabs voice. Check your connection.");
     }
+    if (optionalEndpoint && timingUnsupported(response.status)) return response;
     if (!response.ok) {
       const body = await response.text().catch(() => "");
       throw new Error(elevenLabsRefusal(response.status, body));
@@ -148,12 +150,22 @@ export function createElevenLabsVoice(options: ElevenLabsVoiceOptions = {}) {
     },
     async synthesize(text: string, voice: string | undefined, key: string, opts: SynthesizeOptions = {}): Promise<Audio> {
       const id = await voiceOrDefault(voice, key);
-      const response = await request(`/text-to-speech/${encodeURIComponent(id)}/stream?output_format=mp3_44100_64`, {
+      const endpoint = `/text-to-speech/${encodeURIComponent(id)}`;
+      const init = {
         method: "POST",
         headers: { "content-type": "application/json", accept: "audio/mpeg" },
         body: body(text, opts),
         signal: AbortSignal.timeout(60_000),
-      }, key);
+      };
+      if (opts.alignment) {
+        const timed = await request(`${endpoint}/with-timestamps?output_format=mp3_44100_64`, {
+          ...init, headers: { ...init.headers, accept: "application/json" },
+        }, key, true);
+        if (timed.ok) return alignedElevenLabsAudio(timed, text);
+        // Some compatible relays serve audio only. Use the same voice and credential.
+        await timed.body?.cancel().catch(() => {});
+      }
+      const response = await request(`${endpoint}/stream?output_format=mp3_44100_64`, init, key);
       const bytes = new Uint8Array(await response.arrayBuffer().catch(() => new ArrayBuffer(0)));
       if (!bytes.byteLength) throw new Error("ElevenLabs returned empty audio. Try again.");
       return { bytes, mime: "audio/mpeg" };

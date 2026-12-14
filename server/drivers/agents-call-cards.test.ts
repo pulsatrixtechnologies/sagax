@@ -49,7 +49,8 @@ describe("the widget tools in the catalog", () => {
     expect(show.description).toContain('presentation:"suggestions"');
     expect(show.description).toContain("a tap sends the label immediately");
     expect(show.description).toContain("In rooms: text only, or a saved routine.");
-    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("Show follow-up choices as text in the room.");
+    // Automatic reply suggestions use the trailer. Explicit choice widgets still work.
+    expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("Show requested choices as text in the room.");
     expect(ROOM_WIDGET_DESCRIPTIONS.get("show_widget")).toContain("In rooms: suggestions as text");
     const update = tools.get("update_widget")!;
     expect(update.inputSchema).toEqual({

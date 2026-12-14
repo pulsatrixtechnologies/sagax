@@ -10,16 +10,18 @@ import { t } from "@/lib/i18n";
 import { skillImportLines } from "@/lib/skill-import";
 import type { SkillImportSummary } from "../../../shared/skill-import";
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
+import { BookOpen, FolderOpen, GraduationCap, Library, Link, SquareSlash, Upload } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "./BotEditorContext";
 import { skillAuthoringEnabled, skillsLibraryEnabled } from "@/lib/feature-flags";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { DescribedRow, PILL, PLAIN_CARD, PLAIN_FIELD, Switch, SwitchRow, useSettingsSurface } from "../SettingsPrimitives";
+import { DescribedRow, PILL, PLAIN_CARD, PLAIN_FIELD, PillSelect, Switch, SwitchRow, useSettingsSurface } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
 import { PaneEmpty, PaneSection } from "./PaneSection";
 import { OrgSkillsCard } from "./OrgSkillsCard";
+import { ExtensionDrop, ExtensionPendingRow } from "./ExtensionDrop";
 import { SkillUpload } from "./SkillUpload";
 import { WriteCommandCard } from "./WriteCommandCard";
 import type { ManagedSkill } from "./SkillsSection.tsx-parts/types";
@@ -27,6 +29,8 @@ import { renderPlainSkillRow } from "./SkillsSection.tsx-parts/plainParts";
 import { AddMenu, type AddMenuItem } from "../bot-profile/BotProfilePage.tsx-parts/AddMenu";
 import { renderClassicSkillRow, renderClassicTop } from "./SkillsSection.tsx-parts/classicParts";
 import { useSkillRows } from "./SkillsSection.tsx-parts/useSkillRows";
+import { SkillFilter } from "./SkillsSection.tsx-parts/SkillFilter";
+import { filterPool, poolKey, poolLabel } from "./SkillsSection.tsx-parts/pool";
 import { ShowMoreFold } from "../ShowMoreFold";
 
 export { SkillReviewDialog } from "./SkillsSection.tsx-parts/reviewDialog";
@@ -42,6 +46,7 @@ export const skillStaysInView = (skill: ManagedSkill, added: ReadonlySet<string>
 export type { ManagedSkill };
 /** Library entries this bot has not been assigned yet (flag on only). */
 interface LibraryPoolSkill {
+  personal?: boolean;
   name: string;
   description: string;
 }
@@ -60,11 +65,12 @@ interface StagedSkillSummary {
  * the Simple bot panel share: switching a skill off writes at once; switching
  * one on fetches its integrity-checked text and waits for an explicit review
  * (`reviewing` + `enableReviewed`) before it can reach the bot's prompt. */
-export function useManagedSkills(bot: Bot) {
+export function useManagedSkills(bot: Bot, libraryOn = true) {
   const confirm = useConfirm();
   const { request: api } = useBotEditor();
   const [skills, setSkills] = useState<ManagedSkill[]>([]);
   const [assignedSkills, setAssignedSkills] = useState<string[]>([]);
+  const [remaining, setRemaining] = useState<number>();
   const [libraryPool, setLibraryPool] = useState<LibraryPoolSkill[]>([]);
   const [addFromLibrary, setAddFromLibrary] = useState("");
   const [staged, setStaged] = useState<StagedSkillSummary[]>([]);
@@ -77,13 +83,17 @@ export function useManagedSkills(bot: Bot) {
 
   const refresh = async (cancelled?: () => boolean) => {
     try {
-      const result = (await api(`/api/bots/${bot.id}/skills`)) as {
+      // The places left when the library is off, and the open conversation's use counts.
+      const query = [libraryOn ? "" : "overview=1", bot.threadId ? `threadId=${encodeURIComponent(bot.threadId)}` : ""].filter(Boolean).join("&");
+      const result = (await api(`/api/bots/${bot.id}/skills${query && `?${query}`}`)) as {
+        remaining?: number;
         skills?: ManagedSkill[];
         staged?: StagedSkillSummary[];
         library?: LibraryPoolSkill[];
         assignedSkills?: string[];
       };
       if (cancelled?.()) return;
+      setRemaining(result.remaining);
       setSkills(result.skills ?? []);
       setStaged(result.staged ?? []);
       setLibraryPool(result.library ?? []);
@@ -105,7 +115,7 @@ export function useManagedSkills(bot: Bot) {
     return () => {
       cancelled = true;
     };
-  }, [bot.id]);
+  }, [bot.id, bot.threadId]);
 
   const putAssignments = async (name: string, remove = false) => {
     const listing = (await api(`/api/bots/${bot.id}/skills`)) as { assignedSkills?: string[] };
@@ -125,7 +135,12 @@ export function useManagedSkills(bot: Bot) {
     setWorking(name);
     setError("");
     try {
-      await putAssignments(name);
+      if (name.startsWith("me:")) {
+        await api(`/api/bots/${bot.id}/skills/${encodeURIComponent(name.slice(3))}`, {
+          method: "PATCH", body: JSON.stringify({ personalLink: "attach" }),
+        });
+        await refresh();
+      } else await putAssignments(name);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("botPanel.skills.assignError"));
     } finally {
@@ -277,7 +292,7 @@ export function useManagedSkills(bot: Bot) {
     skills, staged, loading, working, setWorking, error, setError, reviewing, setReviewing, refresh, toggle, enableReviewed,
     share, unshare, deciding, decideError, decideStaged, assignedSkills,
     // the shared skills library (features.skillsLibrary): what this bot can still add, and assignment changes
-    libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, putAssignments, addToBot,
+    remaining, libraryPool, addFromLibrary, setAddFromLibrary, assignmentBusy, putAssignments, addToBot,
   };
 }
 
@@ -288,19 +303,20 @@ export function SkillsSection({ bot, focus }: {
   focus?: "command";
 }) {
   const { request: api } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const featureEnabled = skillAuthoringEnabled(state.config);
   const libraryOn = skillsLibraryEnabled(state.config);
   // A read-only person is capped at use, so a skill change is 403. The list
   // stays. Team or section manage is not on the viewer, so those writes stay
   // visible and the server still refuses a person who lacks them.
   const skillWrites = !viewerBotsReadOnly(state.config);
-  const managed = useManagedSkills(bot);
+  const managed = useManagedSkills(bot, libraryOn);
   const {
     skills, staged, loading, working, error, setError, refresh, assignedSkills,
     libraryPool, addFromLibrary, setAddFromLibrary, addToBot,
   } = managed;
-  const pickFiles = useRef<(() => void) | null>(null);
+  const pickFiles = useRef<((folder?: boolean) => void) | null>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   // "+ Add" > From the library or Import from a link unfolds its rows in the card
   const [adding, setAdding] = useState<"library" | "import" | null>(null);
@@ -358,7 +374,7 @@ export function SkillsSection({ bot, focus }: {
         rowId="skillLearning"
         icon={<GraduationCap strokeWidth={1.5} />}
         label={t("botPanel.skills.learning")}
-        help={t("botPanel.skills.learningHelp")}
+        help={t("botPanel.skills.learningHelp") + " " + t("botPanel.skills.lessonPrivacy")}
         description={skillWrites ? undefined : t(learningOn ? "settings.card.on" : "settings.card.off")}
       >
         {skillWrites ? (
@@ -368,7 +384,7 @@ export function SkillsSection({ bot, focus }: {
     ) : (
       <SwitchRow
         label={t("botPanel.skills.learning")}
-        help={t("botPanel.skills.learningHelp")}
+        help={t("botPanel.skills.learningHelp") + " " + t("botPanel.skills.lessonPrivacy")}
         checked={learningOn}
         disabled={!skillWrites}
         onChange={setLearning}
@@ -399,8 +415,55 @@ export function SkillsSection({ bot, focus }: {
 
   const help = <>{featureEnabled ? t("skills.learned.hintOn") : t("skills.learned.hintOff")} {t("botPanel.skills.whenRelevant")}.</>;
 
+  const [query, setQuery] = useState("");
+  useEffect(() => setQuery(""), [bot.id]);
+  const visible = filterPool(skills, query);
+  const pool = filterPool(libraryPool, query);
+  const filter = !loading && <SkillFilter remaining={managed.remaining} query={query} onChange={setQuery}
+    searchable={Boolean(skills.length || libraryPool.length)} empty={Boolean(query.trim() && !visible.length && (!(plain ? adding === "library" : libraryOn) || !pool.length))} />;
+
+  const [limit, setLimit] = useState("");
+  useEffect(() => setLimit(String(bot.maxReplyActions ?? "")), [bot.id, bot.maxReplyActions]);
   const tail = (
     <>
+      {skillWrites && (
+        <PaneSection title={t("botPanel.skills.workRules")} plain={plain}>
+          <div className={plain ? PLAIN_CARD : ""}>
+            <div className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
+              {t("botPanel.skills.editors")}
+              <PillSelect
+                ariaLabel={t("botPanel.skills.editors")}
+                value={bot.skillEditors ?? "self"}
+                options={[
+                  { value: "self", label: t("botPanel.skills.noPeers") },
+                  { value: "primary", label: t("botPanel.permissions.primary") },
+                  { value: "peers", label: t("botPanel.skills.myPeers") },
+                ]}
+                onChange={skillEditors => dispatch({ type: "updateBot", botId: bot.id, patch: { skillEditors } })}
+              />
+            </div>
+            <label className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
+              {t("botPanel.skills.actions")}
+              <span className="w-32">
+                <input type="number" min={1} step={1} className={PLAIN_FIELD}
+                  placeholder={t("botPanel.skills.unlimited")} value={limit}
+                  onChange={event => setLimit(event.currentTarget.value)}
+                  onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                  onBlur={event => {
+                    const field = event.currentTarget;
+                    const value = field.value === "" ? null : field.valueAsNumber;
+                    if (!field.validity.valid || (value !== null && !Number.isSafeInteger(value))) {
+                      setLimit(String(bot.maxReplyActions ?? ""));
+                    } else if (value !== (bot.maxReplyActions ?? null)) {
+                      dispatch({ type: "updateBot", botId: bot.id, patch: { maxReplyActions: value } });
+                    }
+                  }}
+                />
+              </span>
+            </label>
+          </div>
+        </PaneSection>
+      )}
       {skillWrites && <WriteCommandCard bot={bot} taken={skills.map((skill) => skill.name)} onSaved={() => void refresh()} />}
 
       {skillWrites && <OrgSkillsCard bot={bot} onAdded={() => void refresh()} />}
@@ -429,6 +492,10 @@ export function SkillsSection({ bot, focus }: {
         onChoose: () => pickFiles.current?.(),
       },
       {
+        id: "folder", icon: <FolderOpen />, title: t("botPanel.skills.upload.folder"), description: t("botPanel.skills.upload.folderHelp"),
+        onChoose: () => pickFiles.current?.(true),
+      },
+      {
         id: "command", icon: <SquareSlash />, title: t("botProfile.skills.addCommand"), description: t("botProfile.skills.addCommandDescription"),
         onChoose: () => {
           const field = tailRef.current?.querySelector<HTMLElement>("[data-write-command] input");
@@ -447,27 +514,28 @@ export function SkillsSection({ bot, focus }: {
     return (
       <>
         <PaneSection title={t("botSettings.nav.skills")} help={help} action={empty ? undefined : add("")} plain data-skills-section="">
-          <div className={PLAIN_CARD} data-settings-surface="">
+          <ExtensionDrop key={bot.id} botId={bot.id} refresh={refresh} card pickRef={pickFiles} disabled={!skillWrites || Boolean(working)}>
             {learning && <div data-skill-learning="">{learning}</div>}
+            {filter}
             {adding === "library" && skillWrites && libraryPool.length > 0 && (
               <div data-skills-library="" className="flex flex-col">
                 <div className="flex items-center gap-3 px-4 pb-1 pt-2.5">
                   <span className="min-w-0 flex-1 text-[12px] leading-4 text-ink-secondary">{t("botProfile.skills.addLibrary")}</span>
                   <button type="button" onClick={() => setAdding(null)} className={cn(PILL, "shrink-0")}>{t("common.cancel")}</button>
                 </div>
-                {libraryPool.map((entry) => (
-                  <div key={entry.name} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5" data-skills-library-item={entry.name}>
+                {pool.map((entry) => (
+                  <div key={poolKey(entry)} className="flex min-h-[56px] items-center gap-3 px-4 py-2.5" data-skills-library-item={entry.name}>
                     <BookOpen aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" />
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate text-[14px] leading-5 text-ink">{entry.name}</span>
+                      <span className="truncate text-[14px] leading-5 text-ink">{poolLabel(entry)}</span>
                       {entry.description && <span className="line-clamp-2 text-[12px] leading-4 text-ink-secondary">{entry.description}</span>}
                     </span>
                     <button
                       type="button"
                       data-skills-add={entry.name}
                       disabled={Boolean(working)}
-                      onClick={() => void addToBot(entry.name).then(() => setAdding(null))}
-                      aria-label={`${t("common.add")} ${entry.name}`}
+                      onClick={() => void addToBot(poolKey(entry)).then(() => setAdding(null))}
+                      aria-label={`${t("common.add")} ${poolLabel(entry)}`}
                       className={cn(PILL, "shrink-0")}
                     >
                       {t("common.add")}
@@ -501,9 +569,7 @@ export function SkillsSection({ bot, focus }: {
                 {importMessage && <div className="text-[12px] text-ink-secondary">{importMessage}</div>}
               </div>
             )}
-            {skillWrites && (
-              <SkillUpload botId={bot.id} disabled={Boolean(working)} onAdded={() => void refresh()} pickRef={pickFiles} hideButton className="px-4 py-2.5" />
-            )}
+            {skillWrites && <ExtensionPendingRow />}
             {loading ? (
               <p className="px-4 py-2.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.loading")}</p>
             ) : skills.length === 0 ? (
@@ -517,7 +583,7 @@ export function SkillsSection({ bot, focus }: {
               </div>
             ) : (
               <ShowMoreFold
-                items={skills}
+                items={visible}
                 shown={SKILLS_SHOWN}
                 keep={(skill) => skillStaysInView(skill, addedSkills)}
                 render={(skill) => renderPlainSkillRow(rowActions, skill)}
@@ -528,7 +594,7 @@ export function SkillsSection({ bot, focus }: {
               <p className="px-4 py-2.5 text-[12px] leading-4 text-ink-secondary">{t("botPanel.skills.allAssigned")}</p>
             )}
             {error && <p role="alert" className="px-4 py-2.5 text-[12px] text-danger">{error}</p>}
-          </div>
+          </ExtensionDrop>
         </PaneSection>
         <div ref={tailRef} className="contents">{tail}</div>
       </>
@@ -539,8 +605,9 @@ export function SkillsSection({ bot, focus }: {
     <div className="flex flex-col gap-5">
       <PaneSection title={t("botPanel.skills.title")} help={help}>
 
+        {filter}
         {renderClassicTop({
-          skillWrites, libraryOn, libraryPool, addFromLibrary, setAddFromLibrary, working, addToBot,
+          skillWrites, libraryOn, libraryPool: pool, addFromLibrary, setAddFromLibrary, working, addToBot,
           dispatch, source, setSource, importing, importMessage, importSkill,
         })}
 
@@ -558,7 +625,7 @@ export function SkillsSection({ bot, focus }: {
           <div className="mt-3"><PaneEmpty>{t("botPanel.skills.empty")}</PaneEmpty></div>
         ) : (
           <div className="-mx-3.5 mt-3 divide-y divide-hairline/40 border-t border-hairline/40">
-            {skills.map((skill) => renderClassicSkillRow(rowActions, skill))}
+            {visible.map((skill) => renderClassicSkillRow(rowActions, skill))}
           </div>
         )}
         {staged.length > 0 && (

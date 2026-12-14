@@ -10,6 +10,8 @@ import type { BotUpdatePatch } from "../bot-patch-queue";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
+import { threadConversation } from "../../../shared/picture-read";
+import type { EngineDiagnostic } from "../../../shared/engine-cli-reason";
 import type { ModelListIssue } from "../../../shared/azure-openai";
 import type { TurnDigest } from "../../../shared/digest";
 import type { MessageReaction } from "../../../shared/reactions";
@@ -37,6 +39,7 @@ import type { GraphConnectorOption } from "../../../shared/trigger-sources";
 import type { OrgImportDocument } from "../../../shared/org-import";
 import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/unread-divider";
 import type { ComputerStart } from "@/lib/computer-start";
+import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
 import { singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
@@ -77,7 +80,7 @@ export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
-export interface Message extends Pick<import("../../../shared/wire").WireMessage, "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery"> {
+export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
@@ -262,8 +265,8 @@ export interface Group extends GroupPicture {
   /** True for the whole orchestrated run, including hand-offs between members. */
   working?: boolean;
   /** Every bot in the room as each person in it sees it, whoever owns it
-   * (shared/bot-public-profile.ts): read through groupMemberBots. */
-  memberProfiles?: BotPublicProfile[];
+   * (shared/bot-public-profile.ts): read through groupMemberBots. */ memberProfiles?: BotPublicProfile[];
+  /** #7048: whether each member reads a picture, computed server-side from the model it runs on (shared/room-member-engines.ts); only the boolean goes on the wire. */ memberImageSupport?: import("../../../shared/room-member-engines").RoomMemberImageSupport;
   /** the room's shared desk — where member turns run their shell tools,
    * overriding each member's own folder; absent = each member's own */
   cwd?: string;
@@ -384,7 +387,7 @@ export interface Task {
   cwd?: string | null;
   /** The model this thread runs on: its own when a person picked one here,
    * else its bot's (followsBotModel). */
-  modelSelection?: ModelSelection;
+  modelSelection?: ModelSelection; /** Server-derived, under Auto: a message with pictures finds a model that reads them (shared/picture-read.ts). */ autoPictures?: boolean;
   /** Auto: the model the last turn here ran on, and why. Server-derived. */
   autoModel?: AutoModelRecord;
   /** #5014: the account its provider's strategy took for the last turn, and why. */
@@ -558,7 +561,7 @@ export interface Bot {
   /** The selected thread's turn-start anchor (epoch ms) while busy, else null;
    * fed to the Thinking timer so elapsed time survives thread switches. */
   turnStartedAt?: number | null;
-  modelSelection: ModelSelection;
+  modelSelection: ModelSelection; /** Photos: the model that reads a message's pictures and writes that turn's answer; null while a clear is on its way. */ imageModelSelection?: { instanceId: string; model: string } | null; /** Server-derived, under Auto: a message with pictures finds a model that reads them (shared/picture-read.ts). */ autoPictures?: boolean;
   /** Driver kind this bot runs with. Absent: no choice of its own. */
   harness?: string;
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
@@ -577,6 +580,8 @@ export interface Bot {
   cloudBackend?: CloudBackend;
   /** Allow Auto to prepare/start the managed VPS container. Off by default. */
   autoStartVps?: boolean;
+  /** This bot's own desk stays on. Absent or false: stop after 10 minutes. */
+  keepDesktopRunning?: boolean;
   /** where new tasks run their shell tools; absent = the private bot workspace */
   cwd?: string;
   /** Server-derived: the folder the tools use when cwd is unset, in the
@@ -608,6 +613,7 @@ export interface Bot {
   voice?: string;
   /** #2125: voice chat speed; absent = 1x */
   voiceSpeed?: number;
+  callHistoryMessages?: number;
   /** #2125: voice chat language code or "auto"; absent = auto-detect */
   voiceLanguage?: string;
   /** whether this bot may send voice notes (on unless switched off) */
@@ -672,6 +678,8 @@ export interface Bot {
   /** Skill learning (Bot settings > Skills): revise skills after a failure
    * or correction, propose one after a long task. On unless false. */
   skillLearning?: boolean;
+  skillEditors?: "self" | "primary" | "peers";
+  maxReplyActions?: number | null;
   /** Built-in plugins this bot switched (shared/builtin-plugins.ts): absent
    * or true on, false off. */
   builtinPlugins?: Record<string, boolean>;
@@ -751,10 +759,13 @@ export function threadApprovalModes(bot: Pick<Bot, "approvalMode" | "autoApprove
 export function currentTaskBot(bot: Bot, threadId = bot.threadId): Bot {
   const task = bot.tasks?.find((candidate) => candidate.threadId === threadId);
   if (!task) return bot;
+  // the model this thread runs on and the server's Auto answer for it (shared/picture-read.ts)
+  const conversation = threadConversation(bot, threadId);
   return {
     ...bot,
     threadId,
-    modelSelection: task.modelSelection ?? bot.modelSelection,
+    modelSelection: conversation.modelSelection,
+    autoPictures: conversation.autoPictures,
     // the bot's level, live, unless this thread holds an exception (#1169)
     ...threadApprovalFields(bot, task),
     activity: task.activity ?? bot.activity,
@@ -891,7 +902,7 @@ export interface ConfigStatus {
   openrouter?: { configured: boolean };
   openaiCompat?: { configured: boolean; url?: string; model?: string };
   /** 2026-10-30: the named OpenAI-compatible servers (never their keys). */
-  openaiCompatServers?: Array<{ instanceId: string; name: string; url: string; configured: boolean }>;
+  openaiCompatServers?: Array<{ local?: boolean; instanceId: string; name: string; url: string; configured: boolean }>;
   /** Capabilities lot 4: changes when the organization's declarations do
    * (Plugins reads its capabilities again). */
   orgCapabilities?: { revision: string };
@@ -942,7 +953,7 @@ export interface ConfigStatus {
     baseUrl?: string;
     model?: string;
     /** Fish Audio speech model; present only while Fish is the provider. */
-    fishModel?: "s2.1-pro" | "s2.1-pro-free";
+    fishModel?: import("../../../shared/fish-models").FishTtsModel;
     /** ElevenLabs voice comes with Cloud Pro; no key is saved. */
     included?: boolean;
     /** Which voice keys are saved, whatever the engine (2026-10-14). Grok
@@ -1184,9 +1195,8 @@ export interface InstanceInfo {
   /** The enrolled organisation's desktop policy does not allow bots to run on
    * this instance: shown, but disabled, with the server's reason. */
   policy?: { organizationName: string; reason: string };
-  snapshot: {
+  snapshot: EngineDiagnostic & {
     state: "available" | "unavailable";
-    reason?: string;
     authenticated?: boolean;
     chatgptPlan?: boolean;
     authenticationUnavailableReason?: string;
@@ -1211,17 +1221,12 @@ export interface InstanceInfo {
     /** #3085: a pi row the person's (or the organization's) key pays for. */
     keyPaid?: boolean;
     /** Per-model reasoning levels and default (shared/model-capabilities.ts). */
-    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel }> };
-  capabilities?: {
-    computerMcp?: boolean;
-    agentsMcp?: boolean;
-    browserMcp?: boolean;
-    images?: boolean;
+    effortLevels?: EffortLevel[]; defaultEffort?: EffortLevel; /** False when this model is known not to read pictures. Absent: the server did not say. */ images?: boolean }> };
+  capabilities?: import("../../../shared/recovery-compatibility").RecoveryCapabilities & {
     effortLevels?: readonly EffortLevel[];
     modelVariants?: boolean;
-    /** the engine keeps a live session and takes a message mid-turn */
     queueing?: boolean;
-    localComputerMcp?: boolean;
+    steerImages?: boolean;
     /** This engine can answer a bounded review prompt without changing the
      * bot's active conversation. */
     approvalReview?: boolean;
@@ -1239,6 +1244,8 @@ export interface InstanceInfo {
   cli?: string;
   /** Driver's default binary name (e.g. "claude"). */
   cliDefault?: string;
+  /** A newer release of a command-line tool this person installed. A click updates it. */
+  cliToolUpdate?: { state: "offered"; current: string; latest: string };
   /** Absolute paths of every default binary found on PATH, PATH order. */
   cliCandidates?: string[];
   /** Server-owned Claude profile; a saved directory does not prove sign-in. */
@@ -1302,7 +1309,7 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "approvals" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1335,11 +1342,11 @@ export interface AppState {
    * null: the panel is the main chat's. One panel at a time; it clears when
    * the panel closes. */
   panelOwner: PanelOwner | null;
-  /** The person whose details fill the right panel (principal id), or null.
-   * Shares the right slot with bot settings, the computer and app settings. */
+  /** The person whose details fill the right panel (principal id), or null. */
   personPanelId: string | null;
-  /** Artifact open in the shared right docked panel (beside the chat), or null.
-   * Mutually exclusive with settings, computer, person, inspector and activity. */
+  /** A memory record open in the right panel, or null. One record at a time. */
+  memoryRecordId: string | null;
+  /** Artifact open in the shared right docked panel, or null. */
   artifactPanel: { botId: string; artifactId: string; title: string } | null;
   /** True while Capabilities (Connect apps) is open as its centred modal
    * (activeView "apps"). Kept in sync with activeView for callers that
@@ -1414,7 +1421,7 @@ export interface AppState {
   /** The persona editor (src/components/persona/PersonaEditorModal.tsx): one
    * bot's whole profile in a modal shaped like Achievements, opened from the
    * mascot's menu in the bot panel. Null when closed. */
-  personaEditor: { botId: string; section: BotSettingsSection; panel?: ProfilePanelSnapshot } | null;
+  personaEditor: { botId: string; section: BotSettingsSection; panel?: ProfilePanelSnapshot; returnToTeamMap?: boolean } | null;
   /** A settings sub-page pushed inside the section (src/components/
    * SettingsSubPage.tsx), e.g. General > About me; null shows the section.
    * Any toggleAppSettings that names none (another section, closing) clears it. */
@@ -1637,8 +1644,6 @@ export type Action =
   | ProfileAction
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
-  /** The Approvals screen (src/components/approvals/ApprovalsPage.tsx). */
-  | { type: "showApprovals" }
   | { type: "showRemoteSessions" | "showPublishedPages" }
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
@@ -1779,7 +1784,7 @@ export type Action =
    * change back, so the client has no action for it. */
   | { type: "makeTaskConfidential"; botId: string; threadId: string; onDone?: () => void; onError?: (message: string) => void }
   /** `whole`: the whole thread, not its newest page (a search hit can be older). */
-  | { type: "switchTask"; botId: string; threadId: string; whole?: true }
+  | { type: "switchTask"; botId: string; threadId: string; whole?: true; cardId?: string }
   | { type: "switchTaskFailed"; botId: string; threadId: string }
   /** A cached page of the thread a switch is opening, drawn until its snapshot lands. */
   | { type: "previewThread"; botId: string; threadId: string; page: Pick<ThreadPage<Message>, "messages" | "hasMore" | "activeLeafId"> }
@@ -1854,6 +1859,7 @@ export type Action =
   | { type: "openCodingChat"; target: import("../../lib/coding-chat").CodingChatTarget }
   | { type: "closeCodingChat" }
   | { type: "openPersonPanel"; personId: string | null }
+  | { type: "openMemoryRecord"; id: string | null }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
   /** Open a bot's panel on Details with one activity item shown
@@ -1879,7 +1885,7 @@ export type Action =
   | { type: "restoreBotPanel"; botId?: string }
   | { type: "toggleInspector"; open?: boolean }
   | { type: "toggleActivity"; open?: boolean }
-  | { type: "focusMessage"; threadId: string; messageId: string; matchText?: string; segment?: true }
+  | FocusMessageAction
   /** Draw a fresh topic over `threadId` (null: show that topic again). */
   /** `keepAsked` on a clear: a New chat the person asked for stays (only a
    * draft coming back put there goes). */
@@ -1895,7 +1901,7 @@ export type Action =
   | { type: "toggleAppSettings"; open?: boolean; section?: AppSettingsSection; subPage?: string; phonePairing?: boolean; inProfile?: boolean }
   | { type: "openBotCatalog"; section?: "templates"; installUrl?: string }
   | { type: "closeBotCatalog" }
-  | { type: "openPersonaEditor"; botId: string; section?: BotSettingsSection }
+  | { type: "openPersonaEditor"; botId: string; section?: BotSettingsSection; fromTeamMap?: boolean }
   | { type: "personaEditorSection"; section: BotSettingsSection }
   | { type: "closePersonaEditor" }
   | { type: "toggleShortcuts"; open?: boolean }
@@ -2088,17 +2094,9 @@ export function openNotificationTarget(
   // One conversation: openBotThread is the gate (an earlier segment scrolls
   // the conversation back, a thread outside the stream opens beside it). A
   // notification always opens the topic it is about, never a fresh one.
-  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown);
+  if (known && target.threadId) openBotThread(dispatch, bot, target.threadId, threadsShown, target.cardId);
   else openBot(dispatch, bot, threadsShown, { landing: false });
   focusNotificationCard(dispatch, target, known ? undefined : bot.threadId);
-}
-
-/** #2909: a question, approval or needs-you notification opens the chat ON
- * its card: the conversation scrolls to the message that holds it. */
-function focusNotificationCard(dispatch: (action: Action) => void, target: NotificationTarget, fallbackThreadId?: string): void {
-  const threadId = target.threadId || fallbackThreadId;
-  if (!target.cardId || !threadId) return;
-  dispatch({ type: "focusMessage", threadId, messageId: target.cardId });
 }
 
 /** Threads hidden: whether `threadId` opens beside the one conversation
@@ -2247,6 +2245,7 @@ export function openBotThread(
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
   threadId: string,
   threadsShown: boolean,
+  cardId?: string,
 ) {
   // THE gate with one conversation (shared/single-stream.ts): every way
   // into one of a bot's threads (a notification, a chip, a link, a search
@@ -2293,7 +2292,7 @@ export function openBotThread(
     }
   }
   if (threadsShown || threadId === bot.threadId) dispatch({ type: "select", id: bot.id });
-  dispatch({ type: "switchTask", botId: bot.id, threadId });
+  dispatch({ type: "switchTask", botId: bot.id, threadId, ...(cardId ? { cardId } : {}) });
   // A thread opened by name is shown, never a fresh topic over it.
   dispatch({ type: "freshTopic", botId: bot.id, threadId: null });
 }
@@ -2500,15 +2499,15 @@ export function peopleDmReadTarget(group: Partial<Pick<Group, "threadId" | "task
  * a person's or a bot's panel open, selecting a direct conversation with a
  * person shows that person, and selecting a bot or a group shows its own
  * panel. With no panel open, nothing opens. */
-export function panelFollowsSelection(state: Pick<AppState, "personPanelId" | "settingsOpen" | "groups" | "config">, id: string): Partial<Pick<AppState, "personPanelId" | "settingsOpen">> {
+export function panelFollowsSelection(state: Pick<AppState, "personPanelId" | "settingsOpen" | "groups" | "config">, id: string): Partial<Pick<AppState, "personPanelId" | "settingsOpen" | "memoryRecordId">> {
   if (!state.personPanelId && !state.settingsOpen) return {};
   const group = state.groups.find((candidate) => candidate.id === id);
   if (group?.peopleDm) {
     const me = state.config?.viewer?.principalId?.trim().toLowerCase();
     const other = (group.humanIds ?? []).find((human) => human.trim().toLowerCase() !== me);
-    return other ? { personPanelId: other, settingsOpen: false } : {};
+    return other ? { personPanelId: other, settingsOpen: false, memoryRecordId: null } : {};
   }
-  return state.personPanelId ? { personPanelId: null, settingsOpen: !group?.dm } : {};
+  return state.personPanelId ? { personPanelId: null, settingsOpen: !group?.dm, memoryRecordId: null } : {};
 }
 
 /** Drop the way-back once the remembered conversation is the one on screen. */
@@ -2546,7 +2545,7 @@ export function closeBotCatalog(): Action {
 /** What the Computer section's screen window shows (#4208). */
 export type ComputerWindowView = "screen" | "browser" | "teach";
 
-export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "artifactPanel">;
+export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
 
 export type PanelOwner =
   | { leafId: string; botId: string; groupId?: undefined }
@@ -2603,6 +2602,7 @@ export const initialState: AppState = {
   settingsOpen: false,
   panelOwner: null,
   personPanelId: null,
+  memoryRecordId: null,
   artifactPanel: null,
   pluginsOpen: false,
   pluginsSurface: "apps",

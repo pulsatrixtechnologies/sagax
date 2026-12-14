@@ -31,6 +31,8 @@ import { foldMoreLabel } from "./ShowMoreFold";
 export interface GalleryFile extends TranscriptFileAttachment {
   /** The file came from a rendered Markdown link rather than a user upload. */
   linked?: boolean;
+  /** The message that carried this file, when one card groups several. */
+  message?: MessageAttachmentContext;
 }
 
 type MarkdownNode = {
@@ -169,6 +171,23 @@ export function splitMessageAttachments(attachments: readonly MessageAttachmentE
         images.push(attachment.path);
       }
     }
+  }
+  return { images, files };
+}
+
+/** One gallery for the files a bot sent as separate messages of one reply.
+ * Each file keeps the message that carried it, so the file route stays exact. */
+export function groupedAttachmentPack(
+  messages: readonly { id: string; attachments?: readonly MessageAttachmentEntry[] }[],
+  threadId: string,
+): { images: Array<string | TranscriptImageAttachment>; files: GalleryFile[] } {
+  const images: Array<string | TranscriptImageAttachment> = [];
+  const files: GalleryFile[] = [];
+  for (const message of messages) {
+    const split = splitMessageAttachments(message.attachments);
+    const context = { threadId, messageId: message.id };
+    images.push(...split.images);
+    for (const file of split.files) files.push({ ...file, message: context });
   }
   return { images, files };
 }
@@ -450,7 +469,7 @@ function AudioAttachment({ file, message }: { file: GalleryFile; message: Messag
     if (src && !error) {
       return (
         <div className="w-72 max-w-full text-left" data-voice-note-attachment="">
-          <VoiceNoteBubble attachment={{ kind: "audio", path: file.path, mime: "audio/wav" }} src={src} autoPlay />
+          <VoiceNoteBubble attachment={{ kind: "audio", path: file.path, mime: "audio/wav" }} src={src} words={file.words} autoPlay />
         </div>
       );
     }
@@ -686,17 +705,17 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
         {videos.length > 0 && message && (
           <div className={cn("grid w-[min(34rem,70vw)] max-w-full gap-2", videos.length === 1 ? "grid-cols-1" : "grid-cols-2")}>
             {videos.map((item) => item.kind === "video" && (
-              <VideoAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
+              <VideoAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={item.file.message ?? message} />
             ))}
           </div>
         )}
         {(rest.length > 0 || (hidden > 0 && !moreTile)) && (
           <div className={cn("flex max-w-full flex-wrap items-start gap-1.5", align === "end" && "justify-end")}>
             {rest.map((item) => item.kind === "audio" && message
-              ? <AudioAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
+              ? <AudioAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={item.file.message ?? message} />
               : item.kind === "pdf" && message && delivery?.status === "ready"
-                ? <PdfAttachment key={item.key} file={item.file} message={message} compact />
-                : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={message} compact />)}
+                ? <PdfAttachment key={item.key} file={item.file} message={item.file.message ?? message} compact />
+                : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={item.file.message ?? message} compact />)}
             {hidden > 0 && !moreTile && (
               <button type="button" onClick={() => setExpanded(!expanded)} aria-expanded={expanded} className="inline-flex h-7 items-center rounded-full px-2.5 text-[13px] leading-none text-ink-secondary transition-colors hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
                 {expanded ? t("attach.showLess") : t("attach.moreCount", { count: hidden })}
@@ -730,7 +749,7 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
               )}
             </div>
           ) : item.kind === "video" && message ? (
-            <VideoAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
+            <VideoAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={item.file.message ?? message} />
           ) : null)}
           {moreTile && <MoreTile count={hidden} onClick={showMore} className="max-h-72 w-full" />}
         </div>
@@ -738,10 +757,10 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
       {documents.length > 0 && (
         <div className="flex flex-col items-start gap-1.5">
           {documents.map((item) => item.kind === "audio" && message
-            ? <AudioAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
+            ? <AudioAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={item.file.message ?? message} />
             : item.kind === "pdf" && message
-              ? <PdfAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={message} />
-              : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={message} className="max-w-none rounded-xl border-hairline/25 bg-transparent" />)}
+              ? <PdfAttachment key={`${message.threadId}:${message.messageId}:${item.key}`} file={item.file} message={item.file.message ?? message} />
+              : (item.kind === "file" || item.kind === "pdf") && <AttachedFileChip key={item.key} file={item.file} linked={item.file.linked} message={item.file.message ?? message} className="max-w-none rounded-xl border-hairline/25 bg-transparent" />)}
         </div>
       )}
       {hidden > 0 && !moreTile && (

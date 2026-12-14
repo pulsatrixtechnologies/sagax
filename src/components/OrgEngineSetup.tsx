@@ -34,7 +34,7 @@ import {
   usePersonEngineReadiness,
   type PersonEngineReadiness,
 } from "@/lib/org-engine-readiness";
-import { useStore } from "@/state/store";
+import { useStoreCommands } from "@/state/store-selector";
 import { PrimaryButton } from "./onboarding/beats/shared";
 
 /** "Contact your admin", with their names when the directory has them. */
@@ -44,7 +44,7 @@ export function contactAdminText(adminNames: readonly string[]): string {
 }
 
 function useRecheck() {
-  const { refreshInstances } = useStore();
+  const { refreshInstances } = useStoreCommands();
   const [checking, setChecking] = useState(false);
   const recheck = useCallback(async () => {
     setChecking(true);

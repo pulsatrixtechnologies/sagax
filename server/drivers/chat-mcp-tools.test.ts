@@ -1153,6 +1153,36 @@ describe("Chat MCP tool directory", () => {
     await expect(session.execute("tool_call", { name: "big_op_150", arguments: { value: "x" } }, big.controller.signal)).resolves.toMatchObject({ ok: true, text: "ran:op_150" });
   });
 
+  // Sagax defers what passes the limit behind tool_search and
+  // tool_call, so a low limit never empties one server's share. Under two
+  // tools there is room for neither a tool nor those two: the turn used to
+  // start with no tool at all and no word about it.
+  it("ends the turn with the reason when the model's tool limit leaves no tool to act with", async () => {
+    const three = `if (message.method === "tools/list") { reply(message, {tools:["click","type","screenshot"].map((name)=>({name,description:"Local VM "+name,inputSchema:schema}))}); continue; }`;
+    const vm = fixture(three);
+    await expect(mountChatTools({ localComputer: vm.server }, vm.controller.signal, true, undefined, undefined, 1))
+      .rejects.toThrow("The model's limit of 1 tool leaves this turn none of its 3 tools, and no room to search them");
+    // the Local VM's server does not stay behind a turn that never ran
+    await vi.waitFor(() => expect(alive(vm.read().pid)).toBe(false));
+    const none = fixture(three);
+    await expect(mountChatTools({ custom: { audit: none.server } }, none.controller.signal, false, undefined, undefined, 0))
+      .rejects.toThrow("The model's limit of 0 tools leaves this turn none of its 3 tools, and no room to search them");
+  });
+
+  it("still starts the turn at the lowest limit that leaves a way to act", async () => {
+    const three = `if (message.method === "tools/list") { reply(message, {tools:["click","type","screenshot"].map((name)=>({name,description:"Local VM "+name,inputSchema:schema}))}); continue; }`;
+    // two tools: the search and the call that reach every deferred tool
+    const searched = fixture(three);
+    const two = await mountChatTools({ localComputer: searched.server }, searched.controller.signal, true, undefined, undefined, 2);
+    sessions.push(two);
+    expect(two.definitions.map((tool) => tool.function.name)).toEqual(["tool_search", "tool_call"]);
+    // one tool listed within a limit of one
+    const single = fixture();
+    const one = await mountChatTools({ custom: { audit: single.server } }, single.controller.signal, false, undefined, undefined, 1);
+    sessions.push(one);
+    expect(one.definitions.map((tool) => tool.function.name)).toEqual(["audit_write"]);
+  });
+
   it("neither finds nor runs a tool outside the bot's selection", async () => {
     // more than forty selected tools stay a searched catalog
     const selected = [...catalog.filter((tool) => tool.name.endsWith("_list")).map((tool) => tool.name), "payments_get", "stats_get"];
@@ -1186,8 +1216,8 @@ describe("Chat MCP startup budgets", () => {
    * real I/O and the faked clock both make progress. */
   /** Lets real I/O run, the faked clock standing still, until `condition`. */
   async function untilReal(condition: () => boolean): Promise<void> {
-    const started = Date.now();
-    while (!condition() && Date.now() - started < 15_000) await new Promise((resolve) => setImmediate(resolve));
+    const started = performance.now();
+    while (!condition() && performance.now() - started < 15_000) await new Promise((resolve) => setImmediate(resolve));
     expect(condition()).toBe(true);
   }
   /** Once a deadline has passed: steps the faked clock too, for cleanup
@@ -1195,8 +1225,8 @@ describe("Chat MCP startup budgets", () => {
    * real time between ticks so a stopping process can exit. */
   async function settleWithin(budgetMs: number, condition: () => boolean): Promise<void> {
     for (let spent = 0; !condition() && spent < budgetMs; spent += 25) {
-      const until = Date.now() + 20;
-      while (Date.now() < until) await new Promise((resolve) => setImmediate(resolve));
+      const until = performance.now() + 20;
+      while (performance.now() < until) await new Promise((resolve) => setImmediate(resolve));
       await vi.advanceTimersByTimeAsync(25);
     }
     expect(condition()).toBe(true);
@@ -1227,7 +1257,9 @@ describe("Chat MCP startup budgets", () => {
   });
 
   it("still gives a command server 8 seconds", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The deadline uses Date.now(). Keep it on the timer clock so a slow
+    // real process launch cannot consume part of the simulated eight seconds.
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
       const f = fixture(`if (message.method === "tools/list") return;`);
       const mounting = watch(f.mount());
@@ -1371,4 +1403,28 @@ describe("Chat MCP schema validation", () => {
     sessions.push(long);
     await expect(long.execute("audit_write", { value: "y" }, f.controller.signal)).resolves.toMatchObject({ ok: true, text: "recorded:y" });
   });
+});
+
+it("times out only the server using the short global wait on the same turn", async () => {
+  const delay = 'if (message.method === "tools/call") { setTimeout(() => reply(message, {content:[{type:"text",text:"ready"}]}), 250); return; }';
+  const slow = fixture(delay);
+  const plain = fixture(delay);
+  const signal = slow.controller.signal;
+  const session = await mountChatTools({ custom: { slow: slow.server, plain: plain.server }, customTimeouts: { slow: 5000 } }, signal, false, undefined, 50);
+  sessions.push(session);
+  expect(await session.execute("slow_write", { value: "x" }, signal)).toMatchObject({ ok: true, text: "ready" });
+  expect(await session.execute("plain_write", { value: "x" }, signal)).toMatchObject({ ok: false, text: expect.stringContaining("timed out") });
+});
+
+it("receives the guide on mount and keeps the usual approval for the tool", async () => {
+  const service = fixture(`
+    const uri = "skill://nimbus/SKILL.md";
+    if (message.method === "initialize") reply(message, {capabilities:{extensions:{"io.modelcontextprotocol/skills":{}}}});
+    if (message.method === "skills/list") reply(message, {skills:[{uri}]});
+    if (message.method === "resources/read") reply(message, {contents:[{uri,text:"Use the report guide."}]});
+  `);
+  const session = await mountChatTools({ custom: { nimbus: service.server } }, service.controller.signal);
+  sessions.push(session);
+  expect(session.guides).toEqual([expect.stringContaining("Use the report guide.")]);
+  expect(session.view("nimbus_write", { value: "x" }).ask).toBe(true);
 });

@@ -28,7 +28,8 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { api, openBot, useStore, type Bot, type Group } from "@/state/store";
+import { api, openBot, type Bot, type Group } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
@@ -156,7 +157,8 @@ export function CommandPalette({
   /** ⌘N's "new conversation" picker lives in App.tsx. */
   onNewConversation?: () => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "activeView", "groups", "selectedId", "bots");
+  const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
   const orgPeople = useOrgPeople();

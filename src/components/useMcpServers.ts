@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { parseMcpCallTimeoutMinutes } from "@/lib/mcp-call-timeout";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { updateMcpServers } from "@/lib/mcp-servers";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { readableError } from "@/lib/plain-error";
 import { withResultBudget, type McpMessage } from "./McpResultBudgetField";
 import {
@@ -27,7 +29,8 @@ import { useMcpServerAuth } from "./useMcpServerAuth";
  * server or one of its tools, remove, and Whop's own connect flow. */
 export function useMcpServers() {
   const confirm = useConfirm();
-  const { state: store, dispatch } = useStore();
+  const store = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   // While enrolled with custom servers off, only approved servers can be added.
   const policy = store.config?.managedPolicy;
   const restricted = Boolean(policy && !policy.mcp.allowCustom);
@@ -139,7 +142,11 @@ export function useMcpServers() {
       const headers = existing?.scope === "person"
         ? Object.fromEntries(Object.keys(parsed.headers).map((key) => [key, ""]))
         : parsed.headers;
-      return { ok: true, body: { type: draft.type, url, headers } };
+      const app = existing && isRemoteMcpListing(existing) && existing.url === url ? existing.oauth : undefined;
+      return { ok: true, body: { type: draft.type, url, headers,
+        ...(draft.redirectUri?.trim() ? { redirectUri: draft.redirectUri.trim() } : {}),
+        ...(app ? { oauth: { clientId: app.clientId, scopes: app.scopes, ...(app.clientSecretConfigured ? { clientSecret: true } : {}) } } : {}),
+      } };
     }
     const command = draft.command.trim();
     if (!name || !command) return { ok: false, error: { key: "mcp.err.nameAndCommand" } };
@@ -156,6 +163,10 @@ export function useMcpServers() {
       ? { ...draft, headers: fixedKeysHeaders(existing.headerKeys, keyValues) }
       : draft;
     const retest = fixingKeys && existing !== undefined;
+    if (fixed.callTimeoutMinutes && !parseMcpCallTimeoutMinutes(fixed.callTimeoutMinutes).ok) {
+      setError({ key: "settings.mcpCalls.range" });
+      return;
+    }
     const prepared = withResultBudget(fixed.resultBudget, () => draftBody(existing, fixed));
     if (!prepared.ok) {
       setError(prepared.error);
@@ -173,6 +184,7 @@ export function useMcpServers() {
           body: JSON.stringify({
             ...(editing === "new" ? { name } : {}),
             ...prepared.body,
+            ...(fixed.callTimeoutMinutes ? { callTimeoutMinutes: Number(fixed.callTimeoutMinutes) } : {}),
             ...(existing ? { enabled: existing.enabled } : {}),
           }),
         },

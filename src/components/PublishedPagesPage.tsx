@@ -30,14 +30,15 @@ import { activeLocale, t } from "@/lib/i18n";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
-import { ApiError, useStore } from "@/state/store";
+import { ApiError } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { pageErrorText, pageFrameAppearance, previewSrc, usePagesPolicy } from "./page-controls";
 import { SampleWindow, sampleWords, useSamples } from "./PageSamplesGallery";
 import { PageManageDialog, PageShareLayer, shownVersion, type PageLook as Look } from "./PageManageDialog";
-import { PageOpenWindowItem } from "./PageOpenWindowItem";
+import { pageOpenWindowAction } from "./PageOpenWindowItem";
 import { refreshPageRead, usePagesSession } from "./pages-session";
 import { PageSurface } from "./PageViewer";
 import { ArtifactDialogs, useArtifactActions } from "./artifacts/ArtifactsSection";
@@ -178,7 +179,8 @@ export function PublishedPagesPage() {
 }
 
 function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSession> }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const { dragProps, noDragStyle, controlsShiftStyle } = useCaptionChrome();
   const policy = usePagesPolicy();
   const [pages, setPagesState] = useState<PublishedPageSummary[] | null>(cache.pages.value ?? null);
@@ -390,7 +392,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
             onClose={() => setOpenApp(null)}
             onChange={(next) => setPages((current) => current.map((entry) => (entry.id === next.id ? { ...entry, ...next } : entry)))}
             className="h-full min-h-0"
-            moreItems={(close) => <PageOpenWindowItem page={{ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title }} close={close} />}
+            extraAction={pageOpenWindowAction({ pageId: opened.id, botId: opened.botId, threadId: opened.threadId, title: opened.title })}
           />
         </div>
       )}

@@ -6,7 +6,7 @@ import {
 import { ACP_STUCK_AFTER_MS, envOr, promptIdleTimeoutMs } from "./constants.ts";
 import { endTurn } from "./turn-end.ts";
 import { turnLatencyLine } from "./turn-latency.ts";
-import { turnProcessStarts, turnQueueBusyMs, turnTraceMarks } from "../../turns/turn-trace.ts";
+import { notePromptProgress, turnProcessStarts, turnQueueBusyMs, turnTraceMarks } from "../../turns/turn-trace.ts";
 import type { AcpSession, AcpSupport, AcpTurn } from "./types.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { clearGrokConnectorSpill } from "./grok-spill.ts";
@@ -50,17 +50,21 @@ export function createStartQuietWatch(deps: Pick<LifecycleDeps, "support" | "emi
       if (probing || current.state.settled || session.current !== current) return;
       const now = Date.now();
       for (const line of tail?.read() ?? []) {
-        if (!support.statusLog!.shared) session.acp.touch();
         const signal = support.statusLog!.parse(line, sessionId!);
+        if (!support.statusLog!.shared && signal?.kind === "retry") session.acp.touch();
         if (signal?.kind === "context") context = { tokens: signal.tokens, threshold: signal.threshold };
         // A shared row was written some time after the last read; date it then, so a reply since clears it.
         else if (signal) logged = { signal, at: support.statusLog!.shared ? readAt : now };
       }
       readAt = now;
-      const quietMs = now - Math.max(promptStartedAt, session.acp.lastInboundAt);
+      const progressAt = Math.max(promptStartedAt, session.acp.lastProgressAt);
+      const quietMs = now - progressAt;
+      const stalled = !current.asks.size && quietMs >= noticeAfterMs && session.acp.lastInboundAt > progressAt;
+      notePromptProgress(threadId, progressAt, stalled);
+      if (stalled) return;
       // A running tool or an open question is already on screen.
       if (quietMs < noticeAfterMs || current.asks.size || current.runningTools.size) {
-        if (quietMs < noticeAfterMs && (!support.statusLog?.shared || session.acp.lastInboundAt > (logged?.at ?? 0))) logged = null;
+        if (quietMs < noticeAfterMs && (!support.statusLog?.shared || session.acp.lastProgressAt > (logged?.at ?? 0))) logged = null;
         previous = null;
         shownKey = null;
         noSignsSince = null;
@@ -100,7 +104,7 @@ export function createStartQuietWatch(deps: Pick<LifecycleDeps, "support" | "emi
       emit({
         ...base(threadId, current.turnId),
         type: "runtime.notice",
-        message: describeQuiet(support.displayName, next, quietMs, promptIdleTimeoutMs()),
+        message: describeQuiet(support.displayName, next, quietMs, promptIdleTimeoutMs(), support.quietConnection),
       });
     };
     const timer = setInterval(() => { void tick().catch(reportBackgroundError); }, tickMs);

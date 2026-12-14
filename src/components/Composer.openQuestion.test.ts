@@ -81,12 +81,33 @@ describe("sending while a question waits", () => {
   // usual answer path, in the person's own words (never "best judgment").
   it("answers the pinned question with the typed words, never a guess for the person", () => {
     mount([question]);
-    expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Type your answer to the pinned question, or pick an option above");
+    // D-20261206-088: shorter line while a question waits.
+    expect(container.querySelector("textarea")!.getAttribute("placeholder")).toBe("Type your answer, or talk about something else");
     sendWithEnter("Autre chose en attendant");
     const actions = fixture.dispatch.mock.calls.map(([action]) => action);
     expect(actions).toContainEqual(expect.objectContaining({ type: "decideRequest", behavior: "answer", message: expect.stringContaining("A: Autre chose en attendant") }));
     expect(actions.some((action) => action.type === "send")).toBe(false);
     expect(JSON.stringify(actions)).not.toContain("best judgment");
+  });
+
+  // #7297: the generic pinned answer used to discard the checked options.
+  it("sends both the checked option and Something else for a single multi-select", () => {
+    mount([{ ...question, card: {
+      ...question.card!,
+      questionRequest: { version: 1, questions: [{ question: "Which plan?", multiSelect: true, options: [{ label: "Free" }, { label: "Pro" }] }] },
+    } }]);
+    const choices = container.querySelectorAll<HTMLButtonElement>("[data-ask-choice]");
+    flushSync(() => choices[1]!.click());
+    flushSync(() => choices[2]!.click());
+    expect(document.activeElement).toBe(container.querySelector("textarea"));
+    flushSync(() => restoreComposerDraft(draftId, { text: "Enterprise", attachments: [] }));
+    flushSync(() => container.querySelector<HTMLButtonElement>("[data-composer-send]")!.click());
+    const answers = fixture.dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "decideRequest");
+    expect(answers).toHaveLength(1);
+    expect(answers[0]).toMatchObject({ requestId: "req-1", threadId: bot.threadId, behavior: "answer" });
+    expect(answers[0].message).toContain("Pro");
+    expect(answers[0].message).toContain("Enterprise");
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "send" }));
   });
 
   const typeBareGoal = () => {

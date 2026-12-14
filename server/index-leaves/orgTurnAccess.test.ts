@@ -165,7 +165,9 @@ describe("codexSignInToken (#5524)", () => {
 // the real one (resolveEngineAccess), the server around it is faked.
 const PERSON = "pr_00000000-0000-4000-8000-0000000000a1";
 const OTHER = "pr_00000000-0000-4000-8000-0000000000a2";
-const LOCAL_ROW = "demo-desk::demo-local-7b";
+// #7202: only a recognized computer host runs without an account. A
+// provider-qualified cloud id also has "::" and must keep its hold.
+const LOCAL_ROW = "deskdemo::demo-local-7b";
 const CLOUD_ROW = "demo-cloud";
 
 class FakeAccessLost extends Error {
@@ -228,6 +230,7 @@ describe("organization server, expired sign-in, no key [D-20261210-021]", () => 
     // the same engine's online model: the access card, as today
     expect(server.refusal(CLOUD_ROW)).toMatchObject({ reason: "no_access", cause: "sign_in_expired", payerPrincipalId: PERSON });
     await expect(server.turn(CLOUD_ROW)).rejects.toMatchObject({ refusal: { reason: "no_access", cause: "sign_in_expired", payerPrincipalId: PERSON } });
+    expect(server.refusal("demo-desk::demo-local-7b")).toMatchObject({ reason: "no_access", cause: "sign_in_expired", payerPrincipalId: PERSON });
     // only the expired sign-in is lifted: a disabled person's turn stays refused
     const disabled = expiredOrgServer({ disabled: true });
     expect(disabled.refusal(LOCAL_ROW)).toMatchObject({ reason: "no_access", cause: "payer_disabled" });

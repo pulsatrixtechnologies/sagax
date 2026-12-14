@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** memberSeesFrame (#1388). Pure move from server/index.ts. */
+import { listedRoutineWhere } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
 export function createMemberSeesFrame(getHost: () => Host): any {
@@ -29,7 +30,7 @@ function memberSeesFrame(payload: Record<string, unknown>, viewerId: string) {
     const bot = host.store.bot(botId);
     if (!bot) return false;
     if (host.effectiveBotOwner(bot)?.toLowerCase() === viewerId.toLowerCase()) return true;
-    return Boolean(host.routines?.listRoutines().some((routine) => routine.botId === botId && host.routineSeenBy(routine as unknown as Record<string, unknown>, viewerId)));
+    return Boolean(listedRoutineWhere(host.routines, (routine) => routine.botId === botId && host.routineSeenBy(routine as unknown as Record<string, unknown>, viewerId)));
   }
   const groupField = payload.group && typeof payload.group === "object" ? (payload.group as { id?: unknown }).id : undefined;
   const groupId = typeof payload.groupId === "string" ? payload.groupId : typeof groupField === "string" ? groupField : undefined;

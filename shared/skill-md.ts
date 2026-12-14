@@ -17,6 +17,7 @@ export function isSkillName(name: string): boolean {
 }
 
 export interface ParsedSkill {
+  disableModelInvocation?: true;
   name: string;
   description: string;
   license?: string;
@@ -36,6 +37,14 @@ export function parseSkillTags(raw: string | undefined): string[] | undefined {
     raw.split(",").map((tag) => tag.trim().toLowerCase()).filter((tag) => TAG_PATTERN.test(tag)),
   )].slice(0, SKILL_TAGS_MAX);
   return tags.length > 0 ? tags : undefined;
+}
+
+export function manualSkill(raw: string): boolean {
+  return manualFlag(readSkillFrontmatter(raw)?.fields);
+}
+
+function manualFlag(fields?: Record<string, string>): boolean {
+  return /^(true|yes|1)$/i.test(fields?.["disable-model-invocation"] ?? "");
 }
 
 /** The single-line `key: value` fields of a SKILL.md's frontmatter, keys lowercased; null without a frontmatter block. */
@@ -110,6 +119,7 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
   return {
     name,
     description,
+    ...(manualFlag(fields) ? { disableModelInvocation: true as const } : {}),
     license: fields.license || undefined,
     compatibility: fields.compatibility || undefined,
     tags: parseSkillTags(fields.tags),
@@ -117,21 +127,30 @@ export function parseSkillMd(raw: string): ParsedSkill | { error: string } {
   };
 }
 
+/** Exact wording stored by previous releases, also consumed by tools. */
+export const skillScanMessages = {
+  base64Blob: "contains a long base64-looking blob — a common wrapper for hidden instructions or payloads",
+  curlPipeSh: "pipes a download straight into a shell (curl|sh) — never enable without understanding why",
+  invisibleUnicode: "contains invisible Unicode characters (zero-width or bidi controls) — text you cannot see",
+} as const;
+
 /** Static red flags before a human review. Presence is a warning shown in
  * the review screen, never a silent rejection — the reviewer decides. These
  * are the three patterns the public registry audits actually caught. */
 export function scanSkillText(raw: string): string[] {
   const warnings: string[] = [];
-  if (/[A-Za-z0-9+/]{120,}={0,2}/.test(raw)) {
-    warnings.push("contains a long base64-looking blob — a common wrapper for hidden instructions or payloads");
+  // Encoders commonly wrap at 64 or 76 columns. Require a full continuation line.
+  const blob = /[A-Za-z0-9+/]{120,}|[A-Za-z0-9+/]{60,}\r?\n[A-Za-z0-9+/]+={0,2}(?=\r?\n|$)/;
+  if (blob.test(raw)) {
+    warnings.push(skillScanMessages.base64Blob);
   }
   if (/\b(curl|wget)\b[^\n]{0,200}\|\s*(ba|z|da)?sh\b/.test(raw)) {
-    warnings.push("pipes a download straight into a shell (curl|sh) — never enable without understanding why");
+    warnings.push(skillScanMessages.curlPipeSh);
   }
   // zero-width and bidi-control characters hide text from the reviewer while
   // the model still reads it — the invisible-instruction trick
   if (/[​-‏‪-‮⁠-⁤﻿]/.test(raw)) {
-    warnings.push("contains invisible Unicode characters (zero-width or bidi controls) — text you cannot see");
+    warnings.push(skillScanMessages.invisibleUnicode);
   }
   return warnings;
 }

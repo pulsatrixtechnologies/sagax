@@ -4,7 +4,8 @@
 // managed in Automations > Webhooks. Edit bot keeps no second copy.
 import { ExternalLink } from "lucide-react";
 
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
@@ -19,7 +20,8 @@ export function canManageBotWebhooks(config: Parameters<typeof viewerOwnsBot>[0]
 }
 
 export function BotWebhooks({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("webhooks", "routines");
+  const dispatch = useStoreDispatch();
   const webhooks = state.webhooks.filter((webhook) => webhook.botId === bot.id);
   const routines = state.routines ?? [];
   // The bot's profile page (#2313): reference rows and a pill to open each.

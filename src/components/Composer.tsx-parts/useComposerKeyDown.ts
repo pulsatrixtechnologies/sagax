@@ -2,6 +2,7 @@ import type { KeyboardEvent } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { composerHasEffectiveContent } from "@/lib/composer-effective-content";
 import { currentDraftAttachments } from "@/lib/drafts";
+import { revealCaret } from "@/lib/reveal-caret";
 import { continueListOnEnter } from "@/lib/composer-list-continue";
 import { imeComposing, sendsMessage, type SendKey } from "@/lib/send-key";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -45,6 +46,7 @@ export function useComposerKeyDown({
   setCaret,
   parsesGoal,
   acceptsPinnedAnswer,
+  sendSuggestion,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -81,6 +83,9 @@ export function useComposerKeyDown({
   /** False in a direct message, where `/goal` is ordinary text. */
   parsesGoal: boolean;
   acceptsPinnedAnswer: boolean;
+  /** Sends the first follow-up choice shown under the latest reply, as a
+   * click on it does; false when none is shown (D-20261214-002). */
+  sendSuggestion?: () => boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The shell does not re-render on a plain key, so the draft is whatever
@@ -161,6 +166,14 @@ export function useComposerKeyDown({
       onEditLast();
       return;
     }
+    // an empty composer + Tab = send the first follow-up choice shown under
+    // the latest reply, exactly as a click on it does (D-20261214-002,
+    // #7927). With words or a file in the box, with no choice shown, or with
+    // a modifier held, Tab moves focus as it always did.
+    if (e.key === "Tab" && !e.repeat && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !liveHas && !liveText.trim() && sendSuggestion?.()) {
+      e.preventDefault();
+      return;
+    }
     // the chosen send key sends; any other Enter is a new line
     if (sendsMessage(e.nativeEvent, sendKey)) {
       e.preventDefault();
@@ -189,7 +202,10 @@ export function useComposerKeyDown({
           e.preventDefault();
           editText(continued.value);
           setCaret(continued.caret);
-          requestAnimationFrame(() => field.setSelectionRange(continued.caret, continued.caret));
+          requestAnimationFrame(() => {
+            field.setSelectionRange(continued.caret, continued.caret);
+            revealCaret(field);
+          });
           return;
         }
       }

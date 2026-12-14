@@ -52,8 +52,8 @@ export async function readLocalSpeechModels(
 
 /** A server's speaking model and the stream it announces for it, if any
  * (shared/local-model-engines.ts LOCAL_MODEL_STREAMS). */
-export async function readLocalSpeech(api: string, key?: string, doFetch = fetch): Promise<{ model: string; streams?: LocalModelStream[] } | undefined> {
-  const rows = await readyModelRows(api, key, doFetch);
+export async function readLocalSpeech(api: string, key?: string, doFetch = fetch, signal?: AbortSignal): Promise<{ model: string; streams?: LocalModelStream[] } | undefined> {
+  const rows = await readyModelRows(api, key, doFetch, signal);
   const model = announcedModels(rows).speech?.[0];
   if (!model) return undefined;
   const streams = localModelStreams(rows.find((row) => record(row)?.id === model), "speech");

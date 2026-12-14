@@ -16,7 +16,8 @@ import { FEEDBACK_ADDRESS, feedbackMailto } from "@/lib/feedback";
 import { launchBridges } from "@/lib/launch";
 import { t } from "@/lib/i18n";
 import { canEditConfig } from "@/lib/viewer";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { DescribedRow, PILL, Switch } from "../SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
 
@@ -35,7 +36,8 @@ export function generalAdvancedShown(config: ConfigStatus | null | undefined): b
 
 /** Workspace loop guard: on by default; steers then stops a repeating shell failure. */
 export function LoopGuardRow() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const enabled = state.config?.loopGuard?.enabled !== false;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");

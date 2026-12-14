@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** authenticate (#1388). Pure move from server/index.ts. */
+import { attachmentNameIndex } from "../messages/message-db.ts";
+import { STORED_UPLOAD_NAME } from "../messages/message-db-attachment-names.ts";
 import { permissionRefusal } from "../../shared/permissions.ts";
 import { masteryRequestFacts } from "../achievements/achievements-mastery.ts";
 import { achievementRequestEvents, roomPeopleCount } from "../achievements/achievements.ts";
@@ -65,9 +67,9 @@ async function authenticate(req: IncomingMessage, res: ServerResponse, url: URL,
     if (gate.status === 401 && gate.code) {
       host.authRefusals.record({ event: "refused", status: 401, code: gate.code, method, path, via: gate.via, userAgent: host.headerText(req.headers["user-agent"]), sessionId: gate.sessionId });
       // A cookie that names no session any more is cleared, so the browser
-      // stops presenting it; only for a definitive reason (an unknown one
-      // may be a request that raced a deploy).
-      if (gate.via === "cookie" && gate.code !== "session_unknown") res.setHeader("set-cookie", clearSessionCookie(host.SESSION_COOKIE));
+      // stops presenting it. Preserve unknown sessions through a deploy
+      // unless the local desktop has exhausted its startup retries.
+      if (gate.via === "cookie" && (gate.code !== "session_unknown" || gate.clearUnknownCookie)) res.setHeader("set-cookie", clearSessionCookie(host.SESSION_COOKIE));
       json(res, 401, { error: gate.error, code: gate.code });
       return null;
     }
@@ -318,10 +320,16 @@ async function authenticate(req: IncomingMessage, res: ServerResponse, url: URL,
   }
   if (scopedViewerId && !grantRoute && !host.adminAnswersPendingApproval(method, path, auth)) {
     const subject = pathSubject(path);
-    // #5343: attachment visibility used a sync messages.db scan on this path
-    // (56 s cold). Prime the cache off-thread before the sync check.
+    // Resolve visible pictures first. Other stored uploads share one yielding scan.
     if (subject?.kind === "attachment" && host.privateThreads()) {
-      await host.threadsUsingAttachment.prime?.(subject.name);
+      if (!host.attachmentSeenBy(subject.name, scopedViewerId, false)) {
+        if (STORED_UPLOAD_NAME.test(subject.name)) await attachmentNameIndex.ready(subject.name);
+        else await host.threadsUsingAttachment.prime?.(subject.name);
+        if (auth.kind === "session" && !host.sessions.isLive(auth.session.id)) {
+          json(res, 401, { error: "Unauthorized" });
+          return null;
+        }
+      }
     }
     if (subject && !host.subjectSeesChannel(subject, scopedViewerId)) {
       json(res, 404, { error: notFoundFor(subject) });

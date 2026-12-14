@@ -700,7 +700,7 @@ export function stepFailureText(tool: { name?: string; output?: string }): strin
 }
 
 /** The full technical record a person can copy: tool id, input, result. */
-export function stepJson(tool: StepTool): string {
+export function stepRecord(tool: StepTool) {
   const input = parseArgs(tool.input);
   let output: unknown = tool.output;
   try {
@@ -708,5 +708,22 @@ export function stepJson(tool: StepTool): string {
   } catch {
     // not JSON: kept as text
   }
-  return JSON.stringify({ tool: tool.name, ok: tool.ok, input: input ?? tool.input ?? tool.summary, output }, null, 2);
+  return { tool: tool.name, ok: tool.ok, input: input ?? tool.input ?? tool.summary, output };
+}
+
+/** A recorded value as the tool card shows it, by stepArgs' rule: an
+ * identifier a person cannot read (a GUID, a long token) reads as "…" and a
+ * path with an id reads with the bot's name. The stored value stays in the
+ * card's Copy action and in the folded JSON record. */
+export function stepShownValue(value: unknown, nameOf?: StepNameOf): unknown {
+  if (typeof value === "string") return isOpaqueValue(value) ? "…" : readablePath(value, nameOf) ?? value;
+  if (Array.isArray(value)) return value.map((entry) => stepShownValue(entry, nameOf));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, stepShownValue(entry, nameOf)]));
+  }
+  return value;
+}
+
+export function stepJson(tool: StepTool): string {
+  return JSON.stringify(stepRecord(tool), null, 2);
 }

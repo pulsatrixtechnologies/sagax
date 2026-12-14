@@ -61,6 +61,10 @@ async function remoteFixture(mode: "http" | "event-stream" | "sse") {
           return;
         }
         const refusedWith = (frame.params?.arguments as Record<string, unknown>)?.status;
+        const refusedSaying = (frame.params?.arguments as Record<string, unknown>)?.refusedSaying;
+        if (typeof refusedSaying === "string") {
+          return res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ jsonrpc: "2.0", id: frame.id, error: { code: -32022, message: refusedSaying, data: { supported: ["2025-11-25"] } } }));
+        }
         if (typeof refusedWith === "number") return res.writeHead(refusedWith, refusedWith === 429 ? { "retry-after": "1" } : {}).end(TOKEN);
         if ((frame.params?.arguments as Record<string, unknown>)?.flaky && flaky++ === 0) return res.writeHead(429, { "retry-after": "1" }).end();
         if ((frame.params?.arguments as Record<string, unknown>)?.html) return res.writeHead(200, { "content-type": "text/html" }).end("<html><body>Sign in required</body></html>");
@@ -223,6 +227,19 @@ describe("scoped remote MCP subprocess", () => {
     expect(JSON.stringify(reply)).not.toContain(fixture.spec.url);
   });
 
+  it("says what the remote server answered with a refused request, with nothing configured left in it", async () => {
+    fixture = await remoteFixture("http");
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!);
+    await initialize();
+    send({ id: 2, method: "tools/call", params: { name: "read", arguments: { refusedSaying: `Unsupported protocol version\n  for ${TOKEN}` } } });
+    const reply = await answer();
+    expect(reply.error.message).toBe("Remote MCP request failed (HTTP 400): Unsupported protocol version for «redacted» (supported: 2025-11-25)");
+    send({ id: 3, method: "tools/call", params: { name: "read", arguments: { refusedSaying: `${"p".repeat(990)} ${TOKEN}` } } });
+    const long = await answer();
+    expect(long.error.message, "hidden before it is cut short").not.toContain("disposable");
+    expect(stderr).not.toContain(TOKEN);
+  });
+
   it("waits out a 429 with a visible notice and then goes through (R1)", async () => {
     fixture = await remoteFixture("http");
     start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!);
@@ -343,6 +360,26 @@ describe("remote MCP tool directory", () => {
     }
     child = undefined;
     await fake?.close(); fake = undefined;
+  });
+
+  // The selected server's wait and target capability must survive directory dispatch.
+  it("uses the requested timeout and task mode for a remote directory target", async () => {
+    fake = await startFakeHttpMcp({
+      tools: [...catalog, { name: "report", execution: { taskSupport: "required" }, inputSchema: { type: "object" } }],
+      callDelayMs: 200,
+      callResult: params => ({ content: [], structuredContent: params }),
+    });
+    start(mcpStdioServer(spec(fake.url), { directory: { name: "nimbus" } })!);
+    await initialize();
+    await request("tools/list");
+    const run = (sagaxTimeoutMs: number) => {
+      const id = nextId++;
+      const params = { name: CALL_TOOL, arguments: { name: "report", arguments: {} } };
+      child!.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params, sagaxBackground: true, sagaxTimeoutMs }) + "\n");
+      return take(frame => frame.id === id);
+    };
+    expect((await run(25)).error?.code).toBe(-32800);
+    expect((await run(240_000)).result.structuredContent).toEqual({ name: "report", arguments: {}, task: {} });
   });
 
   it("answers a big catalog with three tools that search, describe and run it", async () => {

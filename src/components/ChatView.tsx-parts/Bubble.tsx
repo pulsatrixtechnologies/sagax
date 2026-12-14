@@ -1,6 +1,6 @@
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
-import { memo, use, useEffect, useMemo, useRef, useState } from "react";
+import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ChevronLeft,
   ChevronRight,
@@ -11,7 +11,7 @@ import {
   Webhook,
   X,
 } from "lucide-react";
-import { cancelLocalSend } from "@/lib/send-cancel";
+import { cancelLocalSend, sendLeftMessageBox } from "@/lib/send-cancel";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { MessageBar, MessageMenuItem } from "../MessageBar";
 import { ChatBusyContext, IdleOnly } from "../MessageActions";
@@ -30,11 +30,12 @@ import { ResourceUsageCard } from "@/components/resource-usage/ResourceUsageCard
 import { ConnectorSetupCard } from "@/components/connector-setup/ConnectorSetupCard";
 import { PageRefChip, PageSelectionQuote } from "../PageComposerParts";
 import { ReplyQuote } from "../ReplyQuote";
-import { AttachmentGallery, collectMessageFiles, imagePathOf, replyAttachmentGroup, splitMessageAttachments } from "../AttachmentGallery";
+import { AttachmentGallery, collectMessageFiles, groupedAttachmentPack, imagePathOf, replyAttachmentGroup, splitMessageAttachments } from "../AttachmentGallery";
 import { prefersWideBubble } from "@/lib/rich-blocks";
 import { CHAT_BUBBLE_TEXT_CLASS, chatBubbleWidth, useChatBubbleWidthClasses } from "@/lib/chat-bubble-width";
 import { SentCitations } from "../CitationUI";
 import { MessageMenuEntries, useOneToOneAnswerMenu } from "../message-menu";
+import { SpeakButton, SpeakPlayer, SpeakText } from "../SpeakButton";
 import { TurnRunLine } from "../TurnRunLine";
 import { ReactionChips } from "../Reactions";
 import { myReactions, useToggleReaction } from "@/lib/reactions";
@@ -131,8 +132,12 @@ export const Bubble = memo(function Bubble({
   onRegenerate,
   replyTarget,
   onReply,
+  toolRun,
+  fileGroup,
 }: {
   message: Message;
+  /** Other file-only lines of this same reply, drawn in this one gallery. */
+  fileGroup?: readonly Message[];
   emerging?: boolean;
   eagerAttachments?: boolean;
   editing: boolean;
@@ -146,6 +151,7 @@ export const Bubble = memo(function Bubble({
   onRegenerate?: () => void;
   replyTarget?: Message;
   onReply: (message: Message) => void;
+  toolRun?: ReactNode;
 }) {
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
@@ -181,6 +187,9 @@ export const Bubble = memo(function Bubble({
   const rawText = peer ? peer.body : message.connectorSetup && message.role !== "user" ? "" : (message.text ?? "");
   // a bot's leaked internal system lines never reach the reader
   const text = user ? rawText : message.attachmentDelivery && !viewRaw ? "" : stripLeakedSystemHarnessMessages(rawText);
+  const speak = !user && message.kind === "text" && text && (!peer || peer.delivery === "relayed_reply")
+    ? { text, botId, messageId: message.id, voiceId, tts, localVoice }
+    : undefined;
   // #4507: `text` never holds a record address; a bot's reply draws its
   // record chips from `recordText`, everything else (copy, export, quote,
   // search) keeps reading `text`
@@ -188,6 +197,10 @@ export const Bubble = memo(function Bubble({
   const markdownText = linkedText && linkedText !== message.text ? stripLeakedSystemHarnessMessages(linkedText) : text;
   const wideBubble = useMemo(() => !user && Boolean(text) && prefersWideBubble(text), [user, text]);
   const attached = useMemo(() => splitMessageAttachments(message.attachments), [message.attachments]);
+  const packed = useMemo(
+    () => fileGroup && fileGroup.length > 1 ? groupedAttachmentPack(fileGroup, threadId) : null,
+    [fileGroup, threadId],
+  );
   const generatedPaths = attached.images;
   const linkedFiles = useMemo(
     () => user ? [] : [...attached.files, ...collectMessageFiles(text, [...attached.images.map(imagePathOf), ...attached.files.map((file) => file.path)])],
@@ -268,8 +281,14 @@ export const Bubble = memo(function Bubble({
       data-retro-author={user ? viewerName || t("retro.chat.you") : peer?.name ?? botName}
       data-retro-time={formatTime(message.at)}
       data-retro-role={user ? "user" : "bot"}
+      data-read-aloud-row={speak ? "" : undefined}
       {...dwell.handlers}
     >
+      {user && message.sendId?.startsWith("quick-bar-") && (
+        <div className="mb-3 flex w-full items-center gap-3 text-xs text-ink-secondary">
+          <hr className="flex-1 border-hairline" />{t("quickBar.name")}<hr className="flex-1 border-hairline" />
+        </div>
+      )}
       {peer && <PeerLabel peer={peer} autoModel={message.autoModel} />}
       {user && <OtherAuthorLabel message={message} />}
       {/* #2954: the person's photo is a compact rounded thumbnail above their
@@ -300,7 +319,8 @@ export const Bubble = memo(function Bubble({
                 onSelect={() => {
                   if (cancelLocalSend(message.sendId!) === "cancelled") {
                     dispatch({ type: "optimisticMessageRemoved", threadId, sendId: message.sendId! });
-                    restoreComposerDraft(`bot:${botId}:${threadId}`, { text, attachments: [] });
+                    // a chosen suggestion never left the message box: the draft and its files stay
+                    if (sendLeftMessageBox(message.sendId!)) restoreComposerDraft(`bot:${botId}:${threadId}`, { text, attachments: [] });
                   } else {
                     dispatch({ type: "error", message: `${t("chat.cancelReplyFailed")} ${t("chat.cancelReplyInFlight")}` });
                   }
@@ -321,7 +341,7 @@ export const Bubble = memo(function Bubble({
             CHAT_BUBBLE_TEXT_CLASS,
             emerging && "turn-answer",
             "rounded-[18px]",
-            bubbleWidths[chatBubbleWidth({ terminal: columnCard, wide: wideBubble || remoteCard })],
+            bubbleWidths[chatBubbleWidth({ terminal: columnCard, wide: wideBubble || remoteCard || Boolean(toolRun) })],
             user && webhookView
               ? "overflow-hidden border border-accent/25 bg-card text-ink shadow-[0_10px_30px_rgba(0,0,0,0.18)]"
               : (remoteCard || terminalCard) && !visibleText.trim()
@@ -351,6 +371,7 @@ export const Bubble = memo(function Bubble({
               />
             </div>
           )}
+          {toolRun}
           {/* sent from an open page: the page it is about (src/components/PageComposerParts.tsx) */}
           {user && message.dataContext?.page && (
             <div>
@@ -428,23 +449,25 @@ export const Bubble = memo(function Bubble({
               {!user && message.resourceUsage && <ResourceUsageCard view={message.resourceUsage} />}
               {!user && message.connectorSetup && <ConnectorSetupCard threadId={threadId} view={message.connectorSetup} />}
               {message.terminalEmbed && <TerminalChatEmbed embed={message.terminalEmbed} owner={{ botId, threadId, messageId: message.id }} />}
-              {!group && <AttachmentGallery images={generatedPaths} files={linkedFiles} delivery={message.attachmentDelivery} beneath={Boolean(message.attachmentDelivery && linkedFiles.length && !generatedPaths.length)} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
+              {!group && <AttachmentGallery images={packed?.images ?? generatedPaths} files={packed?.files ?? linkedFiles} delivery={message.attachmentDelivery} beneath={Boolean(message.attachmentDelivery && (packed?.files ?? linkedFiles).length && !(packed?.images ?? generatedPaths).length)} message={{ threadId, messageId: message.id }} className={text ? undefined : "mb-0"} eager={eagerAttachments} />}
               {viewRaw && text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}><RawMarkdownView text={text} /></div>
               ) : text ? (
                 <div data-citation-source={message.id} data-citation-owner-type="bot" data-citation-owner={botId} data-citation-thread={threadId}>
-                  <ChatMarkdown
-                    text={markdownText}
-                    botId={botId}
-                    draftId={`bot:${botId}:${threadId}`}
-                    emailDrafts={bots.find((candidate) => candidate.id === botId)?.emailDrafts !== false}
-                    mentionPeers={mentionPeers}
-                    message={{ threadId, messageId: message.id }}
-                    offerSagaxCopy={message.role === "bot" && !peer}
-                    youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
-                    delivered={group?.delivered}
-                    collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
-                  />
+                  <SpeakText controls={speak}>
+                    <ChatMarkdown
+                      text={markdownText}
+                      botId={botId}
+                      draftId={`bot:${botId}:${threadId}`}
+                      emailDrafts={bots.find((candidate) => candidate.id === botId)?.emailDrafts !== false}
+                      mentionPeers={mentionPeers}
+                      message={{ threadId, messageId: message.id }}
+                      offerSagaxCopy={message.role === "bot" && !peer}
+                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
+                      delivered={group?.delivered}
+                      collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
+                    />
+                  </SpeakText>
                 </div>
               ) : null}
               {group && <AttachmentGallery images={group.images} files={group.files} message={{ threadId, messageId: message.id }} eager={eagerAttachments} beneath />}
@@ -456,6 +479,7 @@ export const Bubble = memo(function Bubble({
             side="bot"
             time={formatTime(message.at)}
             visible={viewRaw || speaking}
+            beforeMore={speak && <SpeakButton {...speak} />}
             copy={text || undefined}
             onReply={() => onReply(message)}
             requestId={message.id.startsWith("optimistic-") ? undefined : message.id}
@@ -476,6 +500,8 @@ export const Bubble = memo(function Bubble({
           </MessageBar>
         )}
       </div>
+      {/* Under the line, not in the bar: the time stays in the column the bubble leaves (#5230), the same as a room line. */}
+      {speak && <SpeakPlayer messageId={message.id} />}
       <ReactionChips reactions={message.reactions} selfIds={reactionSelf} bots={bots} end={user} onToggle={(emoji) => toggleReactionOn(message.id, emoji)} />
       {/* always laid out, only faded in: the answer above never moves (2026-10-15) */}
       {!user && !peer && message.turnRun && <TurnRunLine run={message.turnRun} visible={dwell.shown} />}

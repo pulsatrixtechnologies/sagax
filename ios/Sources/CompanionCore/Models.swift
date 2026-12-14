@@ -65,7 +65,7 @@ public struct SkillRequestCardData: Codable, Hashable, Sendable {
     public var sha256: String?
     public var warnings: [String]
     public var createdAt: Int64
-
+    public var batch: [SkillBatchItem]? = nil
     /// A current client echoes this only after it can show the complete
     /// proposal. Legacy cards remain visible but deny-only.
     public var reviewedSha256: String? {
@@ -173,6 +173,13 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var title: String
     public var subtitle: String
     public var options: [String]
+    /// M-20261210-001: the linked copy of some of the card's words (its
+    /// question, title, a detail, a fact's value, its closing reason, an
+    /// approval's argument), each with its record links. The card's own
+    /// fields stay plain words; a view draws a field from the copy whose
+    /// plain words are exactly that field (`RecordLinks.linkedCopy`). Nil on
+    /// older servers and on a card that names no record.
+    public var recordTexts: [String]? = nil
     /// 2026-10-30: a proactive proposal (`ProactiveProposalRules`): answered
     /// on its own route, never as a typed message. Nil on every other card.
     public var proactiveProposal: ProactiveProposalRef? = nil
@@ -622,6 +629,7 @@ public struct PersonAttentionCard: Codable, Hashable, Sendable {
     /// "human", "question" or "failure"; an unknown kind reads as "human".
     public var kind: String
     public var items: [PersonAttentionItem]
+    public var choices: [String]? = nil
     public var botId: String
     public var botName: String
     public var threadId: String
@@ -1160,6 +1168,10 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// The thread runs its bot's model (true) or one of its own (false);
     /// absent on an older server (#261).
     public var followsBotModel: Bool? = nil
+    /// The computer's answer: a picture sent to this thread is read, by the
+    /// model it runs on or by its bot's photo model. Absent on an older
+    /// computer (`PictureSupport`).
+    public var picturesAccepted: Bool? = nil
     public var pinned: Bool? = nil
     /// Newest message time. Absent on older computers; the list uses createdAt.
     public var updatedAt: Double? = nil
@@ -1382,6 +1394,10 @@ public struct Bot: Codable, Hashable, Identifiable, Sendable {
     /// Which body from the mascot body catalog this bot wears. Absent (an
     /// older harness included) means the shipped `cursor` silhouette.
     public var mascotBody: String?
+    /// The computer's answer: a picture sent to this bot's conversation is
+    /// read, by the model it runs on or by its photo model. Absent on an
+    /// older computer (`PictureSupport`).
+    public var picturesAccepted: Bool? = nil
     public var tasks: [BotTask]?
     /// Bot-to-bot conversations waiting on the person: never listed, their
     /// cards join the open conversation (WireBot.waitingApprovals).
@@ -1704,6 +1720,10 @@ public struct Room: Codable, Hashable, Identifiable, Sendable {
     public var busyBotId: String?
     /// Independent user conversations in this channel. Bot-to-bot rooms
     /// omit tasks because their transcript is the canonical private chat.
+    /// The computer's answer per member bot: it reads a picture with the
+    /// model it runs on. Only the boolean is sent, never whose engine it
+    /// is. Absent on an older computer (`PictureSupport`).
+    public var memberImageSupport: [String: Bool]? = nil
     public var tasks: [BotTask]?
     public var messages: [Message]?
     public var hasMore: Bool?

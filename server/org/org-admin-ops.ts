@@ -25,6 +25,7 @@ import {
 } from "./org-admin-console.ts";
 import type { EngineVia } from "./org-admin-people.ts";
 import { INCIDENT_KINDS, reasonLabel, type ProblemKind, type ProblemRow } from "./org-problem-log.ts";
+import { logAudience } from "../process/log-audience.ts";
 import { LOG_LEVELS, type LogLevel, type LogLine } from "../process/server-log-ring.ts";
 
 export interface ConnectionsView {
@@ -62,11 +63,11 @@ export interface OpsDeps {
    * MCP server started by command (stdio) is started, answers the MCP
    * handshake and lists its tools (server/mcp/mcp-stdio-test.ts). */
   test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
-  logs(input: { level: LogLevel | null; limit: number; before: number | null }): { lines: LogLine[]; next: number | null };
+  logs(input: { level: LogLevel | null; limit: number; before: number | null; visible: (line: LogLine) => boolean }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
-  /** The ids of the bots a person owns: under the `own-bot` grant, the log
-   * lines and incidents of those bots only. Absent: nothing is answered
-   * under the grant. */
+  roomReadable?(threadId: string, person: string, probing?: boolean): boolean | "private" | undefined;
+  /** The own-bot grant scopes private incidents and non-room log lines.
+   * Room access depends on membership, independently of bot ownership. */
   botsOwnedBy?(principalId: string): string[];
   settings(): { org: unknown; policies: Policies; backup: { enabled: boolean; schedule: string | null; lastAt: number | null; ok: boolean | null } };
   /** Applies the changes; each setter audits its own row. Throws a
@@ -208,6 +209,24 @@ function settingsChanges(body: Record<string, unknown>): SettingsChanges | strin
     out.pendingApprovalExpireDays = body.pendingApprovalExpireDays as number;
   }
   return out;
+}
+
+/** Under the own-bot grant a member reads the incidents of their own bots,
+ * and of those only the rows of their own conversations: a run that failed in
+ * the conversation of a person a bot is shared with is that person's, its
+ * title and thread id with it (D-20261210-003). A row that records no person
+ * (written before 2026-12-10) is left out for a member. An administrator
+ * reads every private row. Room reports keep their own audience even for admins. */
+function readsIncident(row: ProblemRow, mine: ReadonlySet<string> | null, viewerId: string, deps: OpsDeps): boolean {
+  if (!row.threadId) return false;
+  const access = deps.roomReadable?.(row.threadId, viewerId);
+  if (row.roomAudience !== undefined) {
+    return access === true && Array.isArray(row.roomAudience) && row.roomAudience.includes(viewerId.trim().toLowerCase());
+  }
+  // Before audience recording, the stored person could be the bot owner outside the room.
+  if (access !== "private") return access === true;
+  if (!mine) return true;
+  return !!row.botId && mine.has(row.botId) && typeof row.personPrincipalId === "string" && row.personPrincipalId.trim().toLowerCase() === viewerId.trim().toLowerCase();
 }
 
 export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
@@ -374,12 +393,9 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         if (!Number.isInteger(limit) || limit < 1 || limit > 500 || (before !== null && (!Number.isInteger(before) || before < 1))) {
           return badRequest("limit is 1 to 500, before the seq of a line this route gave.");
         }
-        const page = deps.logs({ level, limit, before });
-        // Under the grant: the lines that name one of the person's own bots.
-        if (ctx.ownOnly) {
-          const mine = deps.botsOwnedBy?.(ctx.viewer.principalId) ?? [];
-          page.lines = page.lines.filter((line) => mine.some((id) => line.message.includes(id)));
-        }
+        const person = ctx.viewer.principalId;
+        const mine = ctx.ownOnly ? deps.botsOwnedBy?.(person) ?? [] : undefined;
+        const page = deps.logs({ level, limit, before, visible: logAudience(person, deps.roomReadable, mine) });
         return ok({ lines: page.lines.map(({ seq, at, level: lineLevel, area, message }) => ({ seq, at, level: lineLevel, area, message })), next: page.next });
       },
     },
@@ -395,7 +411,7 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
         const kind = enumParam(ctx.url.searchParams, "kind", INCIDENT_KINDS as readonly ProblemKind[]);
         if (isAnswer(kind)) return kind;
         const rows = deps.problems(ctx.now() - 90 * 24 * 60 * 60_000)
-          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && (!mine || (!!row.botId && mine.has(row.botId))))
+          .filter((row) => (INCIDENT_KINDS as readonly string[]).includes(row.kind) && (!kind || row.kind === kind) && readsIncident(row, mine, ctx.viewer.principalId, deps))
           .filter((row) => !page.q || [row.botName, row.title, row.detail].some((text) => text?.toLocaleLowerCase().includes(page.q)))
           .map((row) => ({
             id: row.id, at: row.at, kind: row.kind, bot: { id: row.botId, name: row.botName }, threadId: row.threadId, title: row.title,

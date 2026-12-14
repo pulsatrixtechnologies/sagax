@@ -6,6 +6,7 @@
 import { ArrowUpRight } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { RollingNumber } from "@/components/RollingNumber";
 import { cn } from "@/lib/cn";
 
 export interface StatCardProps {
@@ -28,7 +29,7 @@ function Ring({ value }: { value: number }) {
       <circle cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeWidth="4" className="text-control" />
       <circle
         cx="18" cy="18" r={r} fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round"
-        strokeDasharray={`${clamped * c} ${c}`} transform="rotate(-90 18 18)" className="text-success"
+        strokeDasharray={`${clamped * c} ${c}`} transform="rotate(-90 18 18)" className="rolling-meter text-success"
       />
     </svg>
   );
@@ -42,7 +43,7 @@ export function StatCard({ label, value, hint, href, ring, children, testId }: S
         {href && <ArrowUpRight size={13} aria-hidden className="shrink-0" />}
       </span>
       <span className="flex items-center justify-between gap-3">
-        <span className="text-[20px] font-semibold leading-7 text-ink tabular-nums">{value}</span>
+        <span className="text-[20px] font-semibold leading-7 text-ink tabular-nums">{typeof value === "number" || typeof value === "string" ? <RollingNumber value={value} /> : value}</span>
         {ring !== undefined && <Ring value={ring} />}
       </span>
       {hint && <span className="text-[11.5px] text-ink-tertiary">{hint}</span>}

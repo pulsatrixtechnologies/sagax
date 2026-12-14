@@ -130,6 +130,7 @@ export type GroupMemberTurnHost = {
   installedPlaybookInstructions: any,
   languageOfPerson: any,
   localPrincipalId: any,
+  followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>,
   localVmActiveThreads: any,
   localVmIdleFor: any,
   localVmImageBusy: any,

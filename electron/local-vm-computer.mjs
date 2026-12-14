@@ -99,10 +99,6 @@ export function localVmComputerCatalog() {
   });
 }
 
-export function localVmComputerCatalogText() {
-  return JSON.stringify(localVmComputerCatalog());
-}
-
 /**
  * One screen call, or an error. `tool` is the cua-driver name (screenshot
  * is get_desktop_state). `image` means the desktop returns the PNG itself

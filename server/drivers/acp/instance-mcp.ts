@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { createServer as createNetServer, type Server as NetServer, type Socket } from "node:net";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
-
 import { newId } from "../../contracts.ts";
 import type { SendTurnInput } from "../../contracts.ts";
 import { takeSafetyNote } from "../../safety/safety-review.ts";
@@ -16,10 +15,10 @@ import { agentsPreferredToolNames, withholdForConnector } from "../../mcp/agents
 import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfileFor } from "../../tool-schema-profile.ts";
 import type { GateAnswer, GateAsk } from "../../approvals/mcp-gate-approval.ts";
 import { relayedToEnvironment } from "../../user-sandbox-proxy.ts";
+export type { AcpStdioMount } from "./acp-stdio-mount.ts";
+import type { AcpStdioMount } from "./acp-stdio-mount.ts";
 import type { AcpAskFinish, AcpSession, AcpSupport } from "./types.ts";
-import { copilotServerNames } from "./copilot.ts";
-
-export type AcpStdioMount = { name: string; command: string; args: string[]; env: Array<{ name: string; value: string }> };
+import { copilotServerNames } from "./copilot-server-names.ts";
 
 export type AcpMcpDeps = {
   support: AcpSupport;
@@ -278,7 +277,6 @@ export function createAcpMcp(deps: AcpMcpDeps) {
         return withProfile({ name: server.name, command: gated.command, args: gated.args, env: acpEnv(gated.env) });
       }));
     };
-
 
   return { gateToken, gateSocket, handleGateConnection, acpMcpServers, getGateBroker: () => gateBroker };
 }

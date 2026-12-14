@@ -37,6 +37,8 @@ const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|che
 // the route inventory (scripts/tool-policy/route-inventory.ts) does not read
 // these as routes.
 const ID = String.raw`(?:\([^)]*\)|\[[^\]]*\]\+)`;
+const PAGE_SESSION = new RegExp(`^pages/${ID}/session$`);
+const PAGE = new RegExp(`^pages/${ID}$`);
 const OWNER_SCOPED: readonly RegExp[] = [
   // their bot, and what is in it: files, projects, queue, tasks, task list,
   // its rule sets, the people it is shared with, its saved command rules
@@ -64,12 +66,14 @@ export function ownerScopedRoute(route: string): boolean {
 // never takes another person's id (server/auth/client-allow.ts lets a member
 // reach them): their provider keys and model servers, their approval rules,
 // their custom review rules, their sidebar teams, their routines' "always"
-// answers.
+// answers, the records of their own Memory.
 const PERSONAL: readonly RegExp[] = [
-  /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records)(?:\/|\(|$)/,
+  /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records|memory-records)(?:\/|\(|$)/,
   new RegExp(`^approval-rules\\/${ID}$`),
   new RegExp(`^custom-rules(?:\\/${ID})?$`),
   /^sidebar-sections$/,
+  // Only the Page owner can clear the live files.
+  PAGE_SESSION,
   // #4558: the routine's person's own "always" answers (routes/routine-always-choices.ts
   // answers the routine's person only, anyone else gets 404)
   new RegExp(`^routines\\/${ID}\\/always-choices(?:\\/${ID})?$`),
@@ -93,18 +97,24 @@ export function personalRoute(route: string): boolean {
  * so those reads/writes, including DELETE, need no administrator. */
 export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPolicy, "method" | "kind" | "route"> {
   const text = plain(route);
+  const resource = text.replace(/^\^?\/api\//, "").replace(/\$$/, "");
+  // GET opens the writing socket, so it needs the same scope as clearing it.
+  const pageSession = PAGE_SESSION.test(resource);
+  // The record lookup carries its id in a POST body. Only /add saves a fact.
+  const recordLookup = method === "POST" && route === "/api/internal/memory/record";
+  const reads = (method === "GET" && !pageSession) || recordLookup;
   const destructive = method === "DELETE" || DESTRUCTIVE.test(text);
   const billing = BILLING.test(text);
   const admin = !personalRoute(route) &&(destructive || billing || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
-  const tier: ToolTier = admin ? "admin" : method === "GET" ? "read" : "write";
+  const tier: ToolTier = admin ? "admin" : reads ? "read" : "write";
   const area = (/^\^?\/api\/(?:\(\?:)?([a-z][a-z0-9-]*)/.exec(text)?.[1] ?? "other");
   const ownerScoped = tier === "admin" && destructive && ownerScopedRoute(route);
   return {
     tier,
-    readOnly: method === "GET" && !destructive,
+    readOnly: method === "GET" && reads && !destructive,
     scope: `${area}:${tier}`,
     // The Devices page manages live credentials for the person at the keyboard.
-    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text),
+    defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !pageSession && !(reads && PAGE.test(resource)),
     ...(destructive ? { destructive: true as const } : {}),
     ...(billing ? { billing: true as const } : {}),
     ...(ownerScoped ? { ownerScoped: true as const } : {}),

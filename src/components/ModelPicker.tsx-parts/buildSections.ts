@@ -57,6 +57,8 @@ export interface ModelPickerSectionsInput {
   /** Accounts refused for this person. Their models stay listed and gray. */
   holds?: readonly AccountHoldMark[];
   limits?: readonly EngineLimit[];
+  /** Pick-only: drop a model this caller refuses. Absent: every row stays. */
+  acceptModel?: (option: ModelOption) => boolean;
 }
 
 export interface ModelPickerSections {
@@ -111,7 +113,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
       || isModelServerOption(option)
       // #3085: a pi model a key of the person (or the organization's) pays for
       || option.keyPaid === true
-      || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable);
+      || (endpointList && !option.local && !option.id.includes("::"))) : options).filter(runnable).filter((option) => input.acceptModel?.(option) !== false);
     const localOptions = offered.filter(isLocal);
     const signInFirst = !orgMode && signInRequired(instance, health);
     const knownCloud = (option: ModelOption) => !signInFirst || !option.custom || isModelServerOption(option) || option.keyPaid;
@@ -264,7 +266,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     const localKeys = new Set(local.map((row) => row.key));
     const ownCurrent = !autoOn && follows !== true && instance.instanceId === selection.instanceId;
     const runsOf = (row: ModelMenuRow) => row.modelId !== undefined && modelUsable(instance, row.modelId, health);
-    const signedOut = signInRequired(instance, health);
+    // Keep the current account's diagnostic rows. Other accounts contribute
+    // only runnable choices, including local models independent of sign-in.
+    const signedOut = instance.instanceId === selection.instanceId && signInRequired(instance, health);
     const connection = connectionReason(instance);
     const shown = rows.filter((row) => (row.current && ownCurrent) || runsOf(row)
       || (signedOut && (!row.unavailable || row.accountHeld)));

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** answerInboxCard (#1388). Pure move from server/index.ts. */
+import { supersededAnswerRefusal } from "../../shared/superseded-card.ts";
 import { resolvePeerComms } from "../peers/peer-approval.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 export type Host = Record<string, any>;
@@ -12,7 +13,10 @@ async function answerInboxCard(auth: RequestAuth, threadId: string, requestId: s
   const message = host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId);
   const card = message?.card;
   if (!message || !card || !host.isApprovalCardMessage(message)) return { ok: false, status: 404, code: "gone", message: "No such approval." };
-  if (card.answered || card.dismissed || card.expired) return { ok: false, status: 409, code: "gone", message: "This approval was already answered or has expired." };
+  if (card.answered || card.dismissed || card.expired) {
+    const replaced = supersededAnswerRefusal(card);
+    return { ok: false, status: 409, code: "gone", message: replaced ?? "This approval was already answered or has expired." };
+  }
   // 2026-10-19: a bulk Always allow keeps each card's own rule (its exact
   // scope); a card with none, or an admin's, is answered on its own card
   if (rule && (decision !== "allow" || !card.ownerRule)) return { ok: false, status: 409, code: "no-rule", message: "This approval cannot be remembered in a bulk answer." };

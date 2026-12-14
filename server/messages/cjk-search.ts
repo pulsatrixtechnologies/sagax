@@ -86,10 +86,21 @@ export function ensureSearchIndex(db: DatabaseSync, { table, fts, view, triggerP
     CREATE TRIGGER IF NOT EXISTS ${t}_ad AFTER DELETE ON ${table} BEGIN
       INSERT INTO ${fts}(${fts}, rowid, text) VALUES ('delete', old.rowid, coalesce(old.search_text, old.text));
     END;
-    CREATE TRIGGER IF NOT EXISTS ${t}_au AFTER UPDATE ON ${table} BEGIN
-      INSERT INTO ${fts}(${fts}, rowid, text) VALUES ('delete', old.rowid, coalesce(old.search_text, old.text));
-      INSERT INTO ${fts}(rowid, text) VALUES (new.rowid, coalesce(new.search_text, new.text));
-    END;
   `);
+  // An update that stores a new attachment list, or the same text again, used to
+  // delete and insert the search row on every write. Rebuild only when the
+  // indexed text changes, or when the row id the index points at changes.
+  // An older database still has the unconditional trigger: replace it once.
+  const updateTrigger = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = ?").get(`${t}_au`) as { sql: string } | undefined;
+  if (!updateTrigger?.sql.includes(" WHEN ")) {
+    db.exec(`
+      DROP TRIGGER IF EXISTS ${t}_au;
+      CREATE TRIGGER ${t}_au AFTER UPDATE ON ${table}
+      WHEN old.rowid IS NOT new.rowid OR coalesce(old.search_text, old.text) IS NOT coalesce(new.search_text, new.text) BEGIN
+        INSERT INTO ${fts}(${fts}, rowid, text) VALUES ('delete', old.rowid, coalesce(old.search_text, old.text));
+        INSERT INTO ${fts}(rowid, text) VALUES (new.rowid, coalesce(new.search_text, new.text));
+      END;
+    `);
+  }
   if (!current) db.exec(`INSERT INTO ${fts}(${fts}) VALUES ('rebuild')`);
 }

@@ -1,7 +1,11 @@
 // Skills list and stage for internal session routes (#1383).
+import { canReachPeer, sameOwnerBots } from "../peers/peer-roster.ts";
+import { skillRuleCandidate, skillBatchRule } from "../skills/skill-batch.ts";
+import { runSkillBatch } from "../skills/skill-batch-stage.ts";
 import { learnSource } from "../skills/skill-learn.ts";
 import { skillDiscoveryPage } from "../skills/skill-discovery.ts";
 import {
+  type StagedSkillWrite,
   applySkillWriteWithReceipt,
   listSkills,
   listStagedSkillWrites,
@@ -12,18 +16,6 @@ import {
 import type { InternalRouteContext } from "./internal-route.ts";
 import type { InternalSessionsBot, InternalSessionsDeps } from "./internal-sessions-types.ts";
 import { PASS } from "./table.ts";
-
-function skillRuleCandidate(staged: { action: "create" | "update"; name: string; sha256: string }): {
-  tool: string;
-  scope: Record<string, string>;
-  description: string;
-} {
-  return {
-    tool: "sagax:skill",
-    scope: { action: staged.action, skill: staged.name, content: staged.sha256 },
-    description: `${staged.action === "create" ? "Enable" : "Update"} the skill "${staged.name}" with this exact content`,
-  };
-}
 
 export async function handleInternalSessionsSkills(
   deps: InternalSessionsDeps,
@@ -52,16 +44,111 @@ export async function handleInternalSessionsSkills(
       return json(res, 403, { error: "skill authoring is not enabled for this turn" });
     }
     const body = await readBody();
-    const from = internalSender;
-    const fromThreadId = capability.threadId;
-    if (!deps.ownsThread(from.id, fromThreadId)) {
+    if (!deps.ownsThread(internalSender.id, capability.threadId)) {
       return json(res, 403, { error: "source conversation does not belong to sender" });
     }
-    // Skills written here are always the sender's own, so they apply at
-    // any level, with a one-line receipt and Undo (appliesDirectly).
-    const direct = deps.appliesDirectly(from.id, fromThreadId, from.id);
+    // A peer update belongs to the target's skill history and chat. Check
+    // the sender's grant in the originating turn, including guest restrictions.
+    // A peer takes one update at a time: a list of items is the sender's own.
+    const target = body.target_bot_id;
+    const peer = target !== undefined && target !== internalSender.id;
+    const from = peer ? (typeof target === "string" ? deps.bot(target) : undefined) : internalSender;
+    if (!from || (peer && (Array.isArray(body.items) || body.action !== "update" || !sameOwnerBots(internalSender, from)
+      || !canReachPeer(internalSender, from) || !(from.skillEditors === "peers"
+        || (from.skillEditors === "primary" && internalSender.chiefOfStaff))))) {
+      return json(res, 403, { error: "This bot cannot edit the requested skill" });
+    }
+    const fromThreadId = peer ? from.threadId : capability.threadId;
+    if (!fromThreadId) return json(res, 404, { error: "No target conversation" });
+    const direct = deps.appliesDirectly(internalSender.id, capability.threadId, from.id);
     const persistence = deps.skillProposalPersistence(from.id, fromThreadId, !direct);
     if (!persistence.ok) return json(res, persistence.status, { error: persistence.error });
+    // Skill Smith counts conversation creations at staging, with or without a card.
+    const stage = ({ action, targetName, skillMd, gist, source }: {
+      action: "create" | "update"; targetName: string; skillMd: string; gist?: string; source: string;
+    }) => {
+      const staged = stageSkillWrite(from.id, {
+        action, targetName: targetName || undefined, files: [{ path: "SKILL.md", content: skillMd }],
+        gist, source: learnSource(source),
+      });
+      if (!("error" in staged) && staged.action === "create" && source === "conversation") {
+        deps.recordSkillLearned(fromThreadId, staged.name);
+      }
+      return staged;
+    };
+    // Each covered skill gets exactly one receipt and one decision, even in a mixed batch.
+    const applyKept = (staged: StagedSkillWrite, ruleId: string) => {
+      const previousSkillMd = staged.action === "update" ? readSkillFile(from.id, staged.name) : null;
+      const previousSource = listSkills(from.id).find((skill) => skill.name === staged.name)?.source;
+      const previous = previousSkillMd !== null && previousSource ? { preview: previousSkillMd, source: previousSource } : undefined;
+      return applySkillWriteWithReceipt(from.id, staged, () => {
+        const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
+        deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
+          tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: ruleId });
+      });
+    };
+    if (Array.isArray(body.items)) {
+      const rules = new Map<string, string>();
+      const out = runSkillBatch({
+        items: body.items,
+        stage: item => stage({ ...item, gist: item.gist || undefined }),
+        needsCard: (staged) => {
+          if ("error" in staged) return false;
+          if (direct) return false;
+          const rule = deps.keptCardRule(from, fromThreadId, skillRuleCandidate(staged), ["always-grant"]);
+          if (rule) rules.set(staged.id, rule.id);
+          return !rule;
+        },
+        applyNow: (staged) => {
+          if ("error" in staged) return { ok: false as const, error: String(staged.error) };
+          if (direct) {
+            const applied = deps.applyOwnStagedSkill(from, fromThreadId, staged, direct);
+            return "error" in applied ? { ok: false as const, error: String(applied.error) } : { ok: true as const };
+          }
+          const applied = applyKept(staged, rules.get(staged.id)!);
+          return "error" in applied ? { ok: false as const, error: String(applied.error) } : { ok: true as const };
+        },
+        reject: (staged) => { if (!("error" in staged)) rejectStagedSkillWrite(from.id, staged.id); },
+        cardFor: (pending) => {
+          const ready = pending.filter((staged) => !("error" in staged));
+          if (ready.length >= 2) {
+            const batch = ready.map((staged) => ({
+              stagedId: staged.id,
+              name: staged.name,
+              action: staged.action,
+              gist: staged.gist,
+              sha256: staged.sha256,
+              source: staged.source,
+              warnings: staged.warnings,
+              preview: staged.files.find((file) => file.path === "SKILL.md")?.content ?? "",
+            }));
+            const card = deps.appendSkillRequestCard({
+              botId: from.id,
+              threadId: fromThreadId,
+              staged: ready[0],
+              ownerRule: skillBatchRule(batch),
+              batch,
+            });
+            deps.appendDecision({ threadId: fromThreadId, requestId: card.requestId, botId: from.id, botName: from.name,
+              tool: "stage_skill", summary: card.summary, decision: "card-shown", source: "skill" });
+            return "batch";
+          }
+          const staged = ready[0];
+          if (!staged) return "single";
+          const skillRule = skillRuleCandidate(staged);
+          const card = deps.appendSkillRequestCard({
+            botId: from.id,
+            threadId: fromThreadId,
+            staged,
+            ownerRule: { tool: skillRule.tool, scope: skillRule.scope, description: skillRule.description },
+          });
+          deps.appendDecision({ threadId: fromThreadId, requestId: card.requestId, botId: from.id, botName: from.name,
+            tool: "stage_skill", summary: card.summary, decision: "card-shown", source: "skill" });
+          return "single";
+        },
+      });
+      return json(res, out.status, out.body);
+    }
     const action = body.action === "create" || body.action === "update" ? body.action : "";
     if (!action) return json(res, 400, { error: 'action must be "create" or "update"' });
     const skillMd = typeof body.skill_md === "string" ? body.skill_md : "";
@@ -74,21 +161,13 @@ export async function handleInternalSessionsSkills(
     if (action === "update" && !targetName) {
       return json(res, 400, { error: "skill_name is required when action is update" });
     }
-    const staged = stageSkillWrite(from.id, {
-      action,
-      targetName: targetName || undefined,
-      files: [{ path: "SKILL.md", content: skillMd }],
-      gist: typeof body.gist === "string" ? body.gist : undefined,
-      source: learnSource(source),
-    });
+    const staged = stage({ action, targetName, skillMd, gist: typeof body.gist === "string" ? body.gist : undefined, source });
     if ("error" in staged) return json(res, 422, { error: staged.error });
-    // a skill written from a conversation (/learn) counts its uses for Skill Smith
-    if (staged.action === "create" && source === "conversation") deps.recordSkillLearned(fromThreadId, staged.name);
     // 2026-10-19 ("Toujours permettre" on every card): Always allow on
     // a skill card keeps this skill with this exact content (a skill is
     // instructions the bot reads: new content always shows its card)
     const skillRule = skillRuleCandidate(staged);
-    const skillKept = direct ? undefined : deps.keptCardRule(from, fromThreadId, skillRule, ["always-grant"]);
+    const skillKept = direct || peer ? undefined : deps.keptCardRule(from, fromThreadId, skillRule, ["always-grant"]);
     if (direct) {
       const applied = deps.applyOwnStagedSkill(from, fromThreadId, staged, direct);
       if ("error" in applied) return json(res, 422, { state: "failed", error: applied.error });
@@ -97,14 +176,7 @@ export async function handleInternalSessionsSkills(
     }
     if (skillKept) {
       // Always allow on this skill: apply with a receipt, tagged as owner-rule.
-      const previousSkillMd = staged.action === "update" ? readSkillFile(from.id, staged.name) : null;
-      const previousSource = listSkills(from.id).find((skill) => skill.name === staged.name)?.source;
-      const previous = previousSkillMd !== null && previousSource ? { preview: previousSkillMd, source: previousSource } : undefined;
-      const applied = applySkillWriteWithReceipt(from.id, staged, () => {
-        const receipt = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, applied: true, previous });
-        deps.appendDecision({ threadId: fromThreadId, requestId: receipt.requestId, botId: from.id, botName: from.name,
-          tool: "stage_skill", summary: receipt.summary, decision: "auto-approved", source: "owner-rule", rule: skillKept.id });
-      });
+      const applied = applyKept(staged, skillKept.id);
       if ("error" in applied) {
         rejectStagedSkillWrite(from.id, staged.id);
         return json(res, 422, { state: "failed", error: applied.error });

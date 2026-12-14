@@ -199,6 +199,17 @@ describe("scopes", () => {
       ["POST", "/api/bots"], ["DELETE", "/api/bots/x"], // a member's own bots: the handler checks role and owner
       ["POST", "/api/teams/import"], // 2026-10-26: a team file for oneself; the handler checks the right to create bots
       ["GET", "/api/desktop-viewer/vps/b1"], ["GET", "/api/desktop-viewer/vps/b1/websockify"], // 2026-10-26: the owner's own bot VPS; the target decides
+      // The owner of a bot opens that bot's own Local VM screen: its status,
+      // wake, capture, join, and the viewer. The route's owner check (and the
+      // viewer's allows) still refuses anyone else. Shared desktops, and
+      // run, stop and remove, stay an administrator's: they are the machine
+      // the server runs on.
+      ["GET", "/api/bots/x/local-computer"],
+      ["POST", "/api/bots/x/local-computer/start"],
+      ["POST", "/api/bots/x/local-computer/screenshot"],
+      ["POST", "/api/bots/x/local-computer/join"],
+      ["GET", `/api/desktop-viewer/local/bot-${"ab".repeat(32)}`],
+      ["GET", `/api/desktop-viewer/local/bot-${"ab".repeat(32)}/websockify`],
       ["POST", "/api/bots/x/primary"], ["DELETE", "/api/bots/x/primary"], // the owner's own Primary Bot, both ways
       ["POST", "/api/org/invites/tok/accept"],
       ["GET", "/api/org"],
@@ -241,7 +252,8 @@ describe("scopes", () => {
       ["POST", "/api/local-computer/run"],
       ["POST", "/api/bots/x/browser/live"], ["GET", "/api/bots/x/browser/action"],
       ["POST", "/api/bots/x/browser/restart"], ["POST", "/api/browser-engine/install"],
-      ["POST", "/api/bots/x/local-computer/join"], ["POST", "/api/bots/x/local-computer/screenshot"],
+      ["POST", "/api/bots/x/local-computer/run"], ["POST", "/api/bots/x/local-computer/stop"], ["POST", "/api/bots/x/local-computer/remove"],
+      ["GET", "/api/desktop-viewer/local/shared"], ["GET", "/api/desktop-viewer/local/pool-1/websockify"],
       ["GET", "/api/computers/boxes"], ["POST", "/api/computers/boxes/bx_23456789/delete"],
       ["POST", "/api/bots/x/skills"], ["PATCH", "/api/bots/x/skills/s"],
       // #4471: a bot's model (PATCH .../model) and a thread's events are the
@@ -549,7 +561,11 @@ describe("resolveRequestAuth", () => {
     // grants change admin rights)
     expect(gate("GET", "/api/tool-grants")).toMatchObject({ auth: null, error: expect.stringContaining(ADMIN_ONLY_PREFIX), code: "admin_route", reasonKey: "serverError.adminRoute.toolGrants" });
     expect(gate("GET", "/api/tool-grants").permission).toBeUndefined();
+    const update = "/api/instances/nimbus/cli-tool-update";
+    expect(gate("POST", update)).toMatchObject({ auth: null, permission: "engines.manage" });
     held.add("engines.manage");
+    expect(gate("POST", update).auth?.kind).toBe("session");
+    expect(gate("GET", update).auth).toBeNull();
     expect(gate("PATCH", "/api/instances/codex").auth?.kind).toBe("session");
     expect(gate("POST", "/api/instances/codex/install").auth?.kind).toBe("session");
     // never the CLI test, which runs a program: that is host.shell
@@ -718,12 +734,13 @@ describe("resolveRequestAuth", () => {
     // socket; native owners use the direct viewer instead.
     for (const path of ["/api/desktop-viewer/vps/bot-1", "/api/desktop-viewer/local/shared/websockify",
       "/api/local-computer", "/api/bots/bot-1/local-computer",
-      "/api/webhooks/hook-1/address", "/api/webhooks/hook-1/reveal"]) {
+      "/api/webhooks/hook-1/address", "/api/webhooks/hook-1/reveal", "/api/mcp/servers", "/api/plugins/installed"]) {
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799" }, "GET"), options(path)).status, path).toBe(403);
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799", "x-openmausbot-desktop-owner": "owner-token-123" }, "GET"), options(path)).auth?.kind, path)
         .toBe("loopback");
     }
-    for (const path of ["/api/webhooks", "/api/local-computer/instances", "/api/bots/bot-1/local-computer/screenshot"]) {
+    for (const path of ["/api/webhooks", "/api/local-computer/instances", "/api/bots/bot-1/local-computer/screenshot",
+      "/api/mcp/tool-names", "/api/mcp/servers/docs/oauth/status", "/api/plugins/search"]) {
       expect(resolveRequestAuth(request({ host: "127.0.0.1:8799" }, "GET"), options(path)).auth?.kind, path).toBe("loopback");
     }
     expect(resolveRequestAuth(
@@ -1263,6 +1280,13 @@ describe("a browser on this machine is not the owner", () => {
   it("lets the desktop app's own window in with its owner header, on http and WebSocket alike", () => {
     const desktop = { desktopToken: "owner-token-123" };
     const owner = { "x-openmausbot-desktop-owner": "owner-token-123" };
+    const stale = { ...ownUi, cookie: `${cookieName}=forgotten` };
+    const repair = "/api/auth/session?repairLocal=1";
+    expect(check({ ...stale, ...owner }, repair, "GET", desktop)).toMatchObject({
+      auth: null, status: 401, code: "session_unknown", clearUnknownCookie: true,
+    });
+    expect(check(stale, repair, "GET", desktop).clearUnknownCookie).toBeUndefined();
+    expect(check({ ...stale, ...owner }, "/api/auth/session", "GET", desktop).clearUnknownCookie).toBeUndefined();
     expect(check({ ...ownUi, ...owner }, "/api/bots", "GET", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...ownUi, ...owner }, "/api/bots/bot-1", "PATCH", desktop).auth?.kind).toBe("loopback");
     expect(check({ ...socket, origin: "http://127.0.0.1:8799", ...owner }, "/api/desktop-viewer/local/shared/websockify", "GET", desktop).auth?.kind).toBe("loopback");

@@ -32,6 +32,7 @@ const { ResourceUsageBody } = await import("@/components/resource-usage/Resource
 const { ConnectorSetupBody } = await import("@/components/connector-setup/ConnectorSetupCard");
 const { resolveConnectorSetupTarget } = await import("../../shared/connector-setup");
 const { OutboundCard } = await import("@/components/OutboundCard");
+const { ToolActivity } = await import("@/components/ToolActivity");
 const { RoutineChangeLine } = await import("@/components/RoutineToggleLine");
 const { BotEmailAddressCard } = await import("@/components/bot-settings/BotEmailAddress");
 const { BotMailAddressLine } = await import("@/components/TypedTriggers");
@@ -200,6 +201,16 @@ describe("no UUID on screen", () => {
     setLocale("en");
   });
 
+  it("a tool card's opened call shows its arguments without the ids (Copy keeps them)", () => {
+    const text = visibleText(createElement(ToolActivity, {
+      tool: { name: "Read", ok: true, input: JSON.stringify({ bot_id: BOT_ID, threads: [THREAD_ID], note: "kept" }) },
+      cardAt: 1, defaultOpen: true,
+    }));
+    expect(text).toContain("Arguments");
+    expect(text).toContain("kept");
+    expectNoUuid(text);
+  });
+
   it("the wizard's drafts to resume name the bot, or a plain word, never its id", () => {
     const draft = (botName: string) => ({ ...newWizardDraft({ botId: BOT_ID, owner: PERSON_ID, origin: "new", mode: "manual", now: 1 }), botName, guidedThreadId: THREAD_ID });
     const text = visibleText(createElement(ModeChoice, { busy: null, guideName: "Chef", drafts: [draft("Nova"), draft("")], onChoose: () => {}, onResume: () => {}, onDiscard: () => {} }));
@@ -269,7 +280,7 @@ describe("no UUID on screen", () => {
       { key: `run:${THREAD_ID}`, at: "2026-10-26T12:01:00.000Z", botId: BOT_ID, botName: BOT_ID, threadId: THREAD_ID, tool: `mcp__${BOT_ID}__read`,
         outcome: "allowed" as const, decider: "grant" as const, guard: { allow: false, reason: "speaker_not_granted", mode: "shadow", scope: "agents:admin" }, answeredBy: PERSON_ID },
     ];
-    expectNoUuid(visibleText(createElement(ApprovalsJournal, { data: { entries, days: 7 }, loading: false, days: 7, onDays: () => {}, query: "", onQuery: () => {} })));
+    expectNoUuid(visibleText(createElement(ApprovalsJournal, { data: { entries, days: 7 }, loading: false, days: 7, query: "", onQuery: () => {} })));
     expectNoUuid(visibleText(createElement(RuleTestResults, { result: {
       days: 7, scanned: 2, matched: 1, counts: { allowed: 0, asked: 0, denied: 1, cardStays: 0, changed: 1 },
       hits: [{ key: THREAD_ID, at: "2026-10-26T12:00:00.000Z", botName: "Quasar", tool: "Bash", summary: `cat /srv/${BOT_ID}`, actual: "allowed", would: "denied", changed: true }],

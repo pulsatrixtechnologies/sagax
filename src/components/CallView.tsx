@@ -1,3 +1,4 @@
+import { useCallConversation } from "./voice-mode/useCallConversation";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { MOTION_MS } from "@/lib/motion";
 import { AudioLines, PhoneOff } from "lucide-react";
@@ -261,7 +262,8 @@ export function CallEngineHost() {
   return <BotCallEngine key={bot.id} bot={bot} status={voiceMode} />;
 }
 
-function BotCallEngine({ bot, status }: { bot: Bot; status: VoiceModeStatus }) {
+function BotCallEngine({ bot: selected, status }: { bot: Bot; status: VoiceModeStatus }) {
+  const bot = useCallConversation(selected);
   const [route] = useState(() => callVoiceRoute(status, bot.id));
   const [fallback, setFallback] = useState<{ previous: Pick<LiveCallData, "startedAt" | "state" | "transcript"> | null }>();
   if (!route) return null;

@@ -1,3 +1,4 @@
+import { skillScanWarningText } from "@/lib/skill-scan-warning";
 import { BookOpen, Eye, Users } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
@@ -62,6 +63,8 @@ export function skillStateLine(skill: ManagedSkill) {
   const parts: ReactNode[] = [];
   if (needs) parts.push(<span key="needs" className="text-warning" data-skill-needs="">{t("botPanel.skills.needsReview")}</span>);
   if (off) parts.push(<span key="off" data-skill-off-state="">{t("botProfile.v6.value.off")}</span>);
+  if (skill.template) parts.push(<span key="template">{t("botPanel.skills.template")}</span>);
+  if (skill.uses !== undefined) parts.push(<span key="uses">{t("botPanel.skills.uses", { count: skill.uses })}</span>);
   if (skill.description) parts.push(<span key="description">{skill.description}</span>);
   return parts.flatMap((part, index) => (index === 0 ? [part] : [" · ", part]));
 }
@@ -119,7 +122,7 @@ export function SkillDetails({ a, skill }: { a: SkillRowActions; skill: ManagedS
       )}
       {warnings.length > 0 && (
         <p role="status" className="rounded-lg bg-warning/10 px-3 py-2 text-[12px] text-warning" data-skill-warnings="">
-          {warnings.join(" · ")}
+          {warnings.map(skillScanWarningText).join(" · ")}
         </p>
       )}
     </div>

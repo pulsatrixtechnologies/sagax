@@ -17,6 +17,8 @@ export interface LineChoice {
   title?: string;
   ultracode?: boolean;
   current: boolean;
+  /** Listed, not applied: a saved favourite the provider no longer accepts. */
+  unavailable?: boolean;
   onPick: () => void;
 }
 
@@ -56,10 +58,10 @@ export function ChoiceLine({ label, value, open, disabled, onToggle, choices, da
       {open && (
         <div id={listId} role="group" aria-label={label} data-model-line-choices={dataName} onKeyDown={onKeyDown} className="pb-0.5">
           {choices.map((choice) => (
-            <button key={choice.key} type="button" role="menuitemradio" aria-checked={choice.current} disabled={disabled}
-              data-model-line-choice={choice.key} title={choice.title}
+            <button key={choice.key} type="button" role="menuitemradio" aria-checked={choice.current} disabled={disabled || Boolean(choice.unavailable)}
+              data-model-line-choice={choice.key} data-choice-unavailable={choice.unavailable ? "" : undefined} title={choice.title}
               onMouseDown={(event) => event.preventDefault()}
-              onClick={choice.onPick}
+              onClick={() => { if (!choice.unavailable) choice.onPick(); }}
               className={cn(ROW, "pl-4")}>
               <span className="flex min-w-0 flex-col">
                 <span className={cn("truncate", choice.ultracode && "ultracode-effort-option")}>{choice.label}</span>

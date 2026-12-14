@@ -12,7 +12,12 @@
 // steps never pile up.
 // Collapsed by default. A search hit inside opens it, and it stays open
 // once the person has opened it.
-import type { ReactNode } from "react";
+import { useContext, type ReactNode } from "react";
+import { Wrench } from "lucide-react";
+import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
+import { toolClockDuration, useToolClock } from "@/hooks/use-tool-clock";
+import { t } from "@/lib/i18n";
+import { ToolStateIcon } from "./ToolActivity";
 import type { Message } from "@/state/store";
 import { describeRun } from "@/lib/activity-runs";
 import { mergeSteps, stepGroupWords, summarizeSteps } from "@/lib/step-group";
@@ -23,15 +28,18 @@ import { StepRow } from "./StepRow";
 export function ActivityRun({
   messages,
   elapsedMs,
+  cardStartedAt,
   focusedId,
   nameOf,
   renderStep,
   renderMessage,
   live = false,
+  toolCard = false,
 }: {
   messages: Message[];
   /** how long the bot worked, when known */
   elapsedMs?: number;
+  cardStartedAt?: number;
   /** a search hit: the group, and the merged row holding it, open */
   focusedId?: string | null;
   nameOf?: StepNameOf;
@@ -41,7 +49,9 @@ export function ActivityRun({
   renderMessage?: (message: Message) => ReactNode;
   /** the turn this row folds still runs: "Working", even between two steps */
   live?: boolean;
+  toolCard?: boolean;
 }) {
+  if (toolCard) return <ToolCallGroup messages={messages} elapsedMs={elapsedMs} startedAt={cardStartedAt} focusedId={focusedId} renderStep={renderStep} live={live} />;
   const summary = summarizeSteps(messages);
   const words = stepGroupWords(summary, elapsedMs, live);
   const narrated = messages.some((message) => message.kind !== "activity");
@@ -96,6 +106,74 @@ export function ActivityRun({
               );
             })}
           </div>
+        )}
+      </StepRow>
+    </div>
+  );
+}
+
+// The transcript includes time between notes. Without those boundaries (for
+// example in the gallery), measure the span, counting overlapping calls once.
+function cardElapsed(messages: Message[], elapsedMs?: number, startedAt?: number, now?: number) {
+  const start = startedAt ?? messages.reduce((first, step) => Math.min(first, step.at), Infinity);
+  let end = now;
+  for (const step of messages) {
+    const duration = step.tool?.durationMs;
+    if (duration !== undefined && Number.isFinite(duration) && duration >= 0) {
+      end = Math.max(end ?? start, step.at + duration);
+    }
+  }
+  if (end === undefined) return elapsedMs;
+  return Math.max(0, elapsedMs ?? 0, end - start);
+}
+
+function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, renderStep, live }: {
+  elapsedMs?: number;
+  startedAt?: number;
+  messages: Message[];
+  focusedId?: string | null;
+  renderStep: (message: Message) => ReactNode;
+  live: boolean;
+}) {
+  const liveTools = useContext(LiveToolsContext);
+  const { tools, failed } = summarizeSteps(messages);
+  const isRunning = (message: Message) => message.tool?.ok === undefined &&
+    (liveTools.has(message.id) || (live && message.turnId === undefined));
+  const running = messages.some(isRunning);
+  const working = live || running;
+  const now = useToolClock(working);
+  const settled = messages.filter((message) => message.tool?.ok !== undefined).length;
+  const elapsed = cardElapsed(messages, elapsedMs, startedAt, working ? now : undefined);
+  const label = working
+    ? t("chat.activity.working")
+    : t(tools === 1 ? "step.turn.used.one" : "step.turn.used.many", { count: tools });
+  const progress = working ? t("step.turn.progress", { done: settled, count: tools }) : undefined;
+  const errors = failed ? t(failed === 1 ? "step.turn.failed.one" : "step.turn.failed.many", { count: failed }) : undefined;
+  const summary = [progress, errors].filter(Boolean).join(" · ");
+
+  return (
+    <div className="tool-call-card @container mb-1 min-w-0 w-full rounded-xl border border-hairline/60 bg-inset" data-testid="activity-run" data-tool-card data-live={working ? "true" : undefined}>
+      <StepRow
+        tone="tool-group"
+        label={label}
+        ariaLabel={summary ? `${label} · ${summary}` : label}
+        target={summary || undefined}
+        duration={toolClockDuration(elapsed)}
+        icon={working ? <ToolStateIcon phase="running" /> : <Wrench size={15} aria-hidden="true" className="text-ink-tertiary" />}
+        phase={working ? "running" : "done"}
+        autoOpen={working || settled !== tools || failed > 0}
+        forceOpen={Boolean(focusedId && messages.some((message) => message.id === focusedId))}
+      >
+        {() => (
+          <ol className="m-0 list-none divide-y divide-hairline/40 border-t border-hairline/60 p-0 pb-1" role="list">
+            {messages.map((message) => (
+              <li key={message.id} className="min-w-0">
+                <StepBoundary stepId={stepIdOf(message)} fallbackText={stepFallbackText(message)}>
+                  {renderStep(message)}
+                </StepBoundary>
+              </li>
+            ))}
+          </ol>
         )}
       </StepRow>
     </div>

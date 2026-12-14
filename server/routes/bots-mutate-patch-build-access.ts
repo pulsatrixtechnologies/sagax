@@ -4,6 +4,7 @@ import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { parseBuiltinPluginsPatch } from "../../shared/builtin-plugins.ts";
 import { botProductsAfter, parseBotProductsPatch } from "../../shared/bot-products.ts";
+import { keepDesktopRunningPatch } from "../computer/desk-awake.ts";
 
 export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchState): Promise<boolean> {
   const { m, body, patch, existingBot, normalizedSelection, computerSpecified, requestedComputer, patchStepUp } = state;
@@ -69,6 +70,22 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     }
     patch.memoryUpkeep = body.memoryUpkeep;
+  }
+  if (body.skillEditors !== undefined) {
+    const value = body.skillEditors;
+    if (value !== "self" && value !== "primary" && value !== "peers") {
+      env.json(env.res, 400, { error: "Unknown skill editor setting" });
+      return true;
+    }
+    patch.skillEditors = value;
+  }
+  if (body.maxReplyActions !== undefined) {
+    const value = body.maxReplyActions;
+    if (value !== null && (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0)) {
+      env.json(env.res, 400, { error: "Actions per reply must be a positive integer or null" });
+      return true;
+    }
+    patch.maxReplyActions = value;
   }
   if (body.skillLearning !== undefined) {
     if (typeof body.skillLearning !== "boolean") {
@@ -154,6 +171,14 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     }
     patch.autoStartVps = body.autoStartVps;
+  }
+  if (body.keepDesktopRunning !== undefined) {
+    const choice = keepDesktopRunningPatch(body.keepDesktopRunning);
+    if (!choice.ok) {
+      env.json(env.res, 400, { error: choice.error });
+      return true;
+    }
+    patch.keepDesktopRunning = choice.value;
   }
   if (body.chiefOfStaff !== undefined && typeof body.chiefOfStaff !== "boolean") {
     env.json(env.res, 400, { error: "chiefOfStaff must be true or false" });

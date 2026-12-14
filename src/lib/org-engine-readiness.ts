@@ -11,7 +11,8 @@
 // follows without a reload.
 import { useEffect, useMemo } from "react";
 
-import { useStore, type InstanceInfo } from "@/state/store";
+import { type InstanceInfo } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { orgAdminNames, orgEngineReadiness, type OrgEngineReadiness } from "../../shared/org-engine-readiness";
 import { reloadMyEngines, useMyEngines, useOrgPeople, usePerspicaxOrg, type MyEngine } from "@/lib/perspicax-org";
 
@@ -52,7 +53,7 @@ export interface PersonEngineReadiness extends OrgEngineReadiness<InstanceInfo, 
 }
 
 export function usePersonEngineReadiness(): PersonEngineReadiness {
-  const { state } = useStore();
+  const state = useStoreFields("config", "instances");
   const org = usePerspicaxOrg();
   const mine = useMyEngines();
   const people = useOrgPeople();

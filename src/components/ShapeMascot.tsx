@@ -36,7 +36,7 @@ import { isHexColor } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import { DEFAULT_ENGINE_LOOK, isBodyShape, type BodyShape, type EngineLook, type MascotShape, type ShapeSkin } from "../../shared/mascot-look";
 import type { MascotAvatarDef } from "../../shared/mascot-look";
-import { engineFrame, eyeMarkup, isMarkSlice, lookDefinition, moodFrame, pathsMarkup, runtimeStill, shapesMarkup, stateStill, stillUrl, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
+import { engineFrame, isMarkSlice, lookDefinition, moodFrame, paintShapes, pathsMarkup, roundMatrix, runtimeStill, shapesMarkup, stateStill, stillUrl, writeMarkup, type BakedStill, type EnginePose, type ShapeMood, type StillFrame, type StillPath } from "./shape-avatar";
 import { shapeLook } from "./shape-look";
 import { ShapeCanvas, ShapeMaterialStill, useShapeMaterial } from "./shape-material";
 import { ShapeStageContext } from "./shape-stage";
@@ -121,7 +121,7 @@ const mul = (m: Matrix, n: Matrix): Matrix => [
   m[0] * n[2] + m[2] * n[3], m[1] * n[2] + m[3] * n[3],
   m[0] * n[4] + m[2] * n[5] + m[4], m[1] * n[4] + m[3] * n[5] + m[5],
 ];
-const matrixAttr = (m: Matrix) => `matrix(${m.map((v, i) => (i < 4 ? Math.round(v * 10000) / 10000 : Math.round(v * 100) / 100)).join(" ")})`;
+const matrixAttr = (m: Matrix) => `matrix(${roundMatrix(m).join(" ")})`;
 
 /**
  * The face a skin paints: the frame's largest cross-section facing the
@@ -164,8 +164,10 @@ function widenStrokes(node: ReactNode, factor: number): ReactNode {
 }
 
 /** The eyes of a frame alone, over a skin (each in its own plane, the root motion applied). */
-function eyesMarkup(frame: StillFrame, ink: string): string {
-  return frame.shapes.map((shape) => (shape.kind === "eye" ? `<g transform="${matrixAttr(mul(frame.root, shape.matrix))}">${eyeMarkup(shape.mark, ink)}</g>` : "")).join("");
+function skinEyes(frame: StillFrame): FrameShape[] {
+  return frame.shapes.flatMap((shape) => shape.kind === "eye"
+    ? [{ ...shape, matrix: roundMatrix(mul(frame.root, shape.matrix)) }]
+    : []);
 }
 
 /**
@@ -254,7 +256,7 @@ function ShapeSvg({ uid, frame, color, ink, layers, paint, faceD, refs, live }: 
             <g ref={refs.face} transform={at} style={at ? undefined : { display: "none" }} data-shape-skin-face="">
               <SkinFace uid={uid} d={faceD} parts={face?.parts ?? []} layers={layers} paint={paint} />
             </g>
-            <g ref={refs.eyes} dangerouslySetInnerHTML={{ __html: eyesMarkup(frame, ink) }} />
+            <g ref={refs.eyes} dangerouslySetInnerHTML={{ __html: shapesMarkup(skinEyes(frame), ink) }} />
             {layers.around && (
               <g className="skin-fx-around" transform={at} data-skin-around="">
                 {layers.around}
@@ -445,13 +447,16 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         }
         const pathKey = frame.paths.map((path) => path[0]).join(",");
         if (pathKey !== drawnPaths && refs.paths.current) {
-          refs.paths.current.innerHTML = pathsMarkup(frame.paths, `${uid}-`);
+          writeMarkup(refs.paths.current, pathsMarkup(frame.paths, `${uid}-`));
           drawnPaths = pathKey;
         }
         const body = refs.body.current;
         if (body) {
-          body.setAttribute("transform", matrixAttr(frame.root));
-          body.innerHTML = shapesMarkup(frame.shapes, input.ink, `${uid}-`);
+          // Keep the pose inside the move. The rings share only the outer
+          // transform, and the eyes share the slices' exact depth order.
+          const poseTransform = matrixAttr(frame.root);
+          if (body.getAttribute("transform") !== poseTransform) body.setAttribute("transform", poseTransform);
+          paintShapes(body, frame.shapes, input.ink, `${uid}-`);
         }
         if (input.skinned) {
           const face = skinFace(frame);
@@ -460,12 +465,14 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
             if (face) node.setAttribute("transform", face.transform);
             node.style.display = face ? "" : "none";
           }
-          if (refs.eyes.current) refs.eyes.current.innerHTML = eyesMarkup(frame, input.ink);
+          if (refs.eyes.current) paintShapes(refs.eyes.current, skinEyes(frame), input.ink, "");
         }
         const extras = playing ? moveExtrasMarkup(playing, uid, input.color) : { back: "", front: "" };
-        if (refs.back.current) refs.back.current.innerHTML = extras.back;
-        if (refs.front.current) refs.front.current.innerHTML = extras.front;
-        refs.move.current?.setAttribute("transform", playing ? playing.transform : "");
+        if (refs.back.current) writeMarkup(refs.back.current, extras.back);
+        if (refs.front.current) writeMarkup(refs.front.current, extras.front);
+        const move = refs.move.current;
+        if (move && playing) move.setAttribute("transform", playing.transform);
+        else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
         return input.size < SMALL_LIVE && !playing ? SMALL_FRAME_S : true;
@@ -627,7 +634,7 @@ export function ShapeMascot({
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
   } else if (frame) {
     drawing = looping || !flatSkin
-      ? <ShapeSvg uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
+      ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
       : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
   return (

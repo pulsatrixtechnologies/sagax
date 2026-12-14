@@ -37,7 +37,7 @@ export const WIDGET_PRESENTATIONS: readonly WidgetPresentationHelp[] = [
     where: "everywhere",
     shape: `{type:"Card",presentation:"suggestions",chips:[{label,icon}],cards:[{label,icon,description}]}: exactly 3 chips and 2 cards, distinct labels phrased as requests, icon a widget icon (search, mail, chart, calendar suit most), a card's description one line.`,
     help:
-      `Relevant follow-ups to your reply the person can tap. {type:"Card",presentation:"suggestions",chips:[{label,icon}],cards:[{label,icon,description}]}. Exactly 3 chips and 2 cards, distinct labels phrased as requests the person would send you; a card's description is one line. A tap sends the label as their next message at once. Icons: ${WIDGET_ICON_NAMES.join(", ")} (search, mail, chart and calendar suit most). In a room, give the same follow-ups as text.`,
+      `Choices the person explicitly asked to see. {type:"Card",presentation:"suggestions",chips:[{label,icon}],cards:[{label,icon,description}]}. Exactly 3 chips and 2 cards, distinct labels phrased as requests the person would send you; a card's description is one line. A tap sends the label as their next message at once. Icons: ${WIDGET_ICON_NAMES.join(", ")} (search, mail, chart and calendar suit most). In a room, give the same follow-ups as text.`,
   },
   {
     name: "code_change",

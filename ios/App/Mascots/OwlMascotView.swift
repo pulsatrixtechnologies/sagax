@@ -70,6 +70,9 @@ struct OwlMascotView: View {
     var state: OwlState = .idle
     /// Off draws the resting pose once, with no loop at all.
     var animated = false
+    /// The cause of a one-shot still stands (a card waits on the person):
+    /// once played, the owl rests with that state's still look, not idle.
+    var keepsLook = false
     /// Play the skin's effects even while `animated` is off (skin pickers).
     var skinAnimated: Bool?
     /// Pin the wings open (0...1) in the still pose, for previews.
@@ -101,7 +104,8 @@ struct OwlMascotView: View {
                 let now = timeline.date.timeIntervalSinceReferenceDate
                 let frame: OwlRenderer.Frame
                 if live {
-                    let live = motion.tick(now: now, base: restState, hop: OwlArt.hop(forSize: size), reduced: reduceMotion)
+                    let live = motion.tick(now: now, base: restState, hop: OwlArt.hop(forSize: size), reduced: reduceMotion,
+                                           rest: keepsLook && state.isOneShot ? state : nil)
                     frame = OwlRenderer.Frame(pose: live.pose, pupil: live.pupil, lid: live.lid)
                 } else {
                     frame = OwlRenderer.Frame.still(state, hop: OwlArt.hop(forSize: size), wings: wings)

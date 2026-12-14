@@ -1,3 +1,4 @@
+import { skillUsage } from "../skills/skill-usage.ts";
 /**
  * Bots content HTTP routes (#1388 wave 3 B2): bot skills, the skills library,
  * and per-bot library assignment. Plugins, zip, persona Rules and Files already
@@ -13,7 +14,6 @@ import { botSkillTemplateSchema } from "../bots/new-bot-defaults.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { fetchSkillFromSource } from "../skills/skill-fetch.ts";
 import { skillImportSummary } from "../skills/skill-folder.ts";
-import type { LibrarySkillListing } from "../skills/skill-library.ts";
 import {
   acceptBotSkillReview,
   acceptLibrarySkillReview,
@@ -30,6 +30,9 @@ import {
   revertLibrarySkillReview,
   updateBotSkillByPerson,
 } from "../skills/skill-person-edit.ts";
+import type { PersonalSkills } from "../skills/personal-skills.ts";
+import { changePersonalLink, linked } from "../skills/skill-links.ts";
+import { remainingPlaces, skillOverview } from "../skills/skill-overview.ts";
 import { botsUsingSharedSkill } from "../skills/skill-share.ts";
 import {
   installLibrarySkill,
@@ -37,6 +40,7 @@ import {
   readLibrarySkillFile,
   readSkillLibraryIndex,
   setLibrarySkillReviewState,
+  settleLibrarySkillRenames,
   updateLibrarySkill,
   deleteLibrarySkill,
 } from "../skills/skill-library.ts";
@@ -51,6 +55,7 @@ import {
   type SkillListing,
   type StagedSkillWrite,
 } from "../skills/skills.ts";
+import { unshadowedNativeSkills } from "../skills/native-skills.ts";
 import { setNativeSkillEnabled } from "../skills/native-skill-choices.ts";
 import type { BotRecord } from "../store.ts";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
@@ -64,7 +69,9 @@ export interface BotsContentStore {
   bot(id: string): BotRecord | null | undefined;
   patchBot(id: string, patch: Record<string, unknown>): BotRecord | null | undefined;
   /** Present when the route merges engine-native skills for a thread's folder. */
-  taskByThread?(botId: string, threadId: string): { cwd?: string | null } | undefined;
+  activePath?(threadId: string): Parameters<typeof skillUsage>[0];
+  isConfidentialThread?(threadId: string): boolean;
+  taskByThread?(botId: string, threadId: string): { cwd?: string | null; ownerPrincipalId?: string } | undefined;
 }
 
 export interface BotsContentRouteDeps {
@@ -82,7 +89,8 @@ export interface BotsContentRouteDeps {
   effectiveBotOwner: (bot: { ownerUserId?: unknown }) => string;
   localPrincipalId: () => string;
   samePerson: (a: string | null | undefined, b: string | null | undefined) => boolean;
-  personalSkillsList: (person: string) => readonly LibrarySkillListing[];
+  personalSkills?: PersonalSkills;
+  skillAuthor?: (principal: string) => string | undefined;
   /** Legacy list when the skills library feature is off. */
   listBotSkills: (bot: BotRecord) => readonly SkillListing[];
   /** Skills the bot's engine loads by itself for turns in this thread's folder. */
@@ -103,11 +111,48 @@ export interface BotsContentRouteDeps {
   skillUpdateFields?: (place: { scope: "bot" | "me" | "installation"; target: string }, skill: { name: string; importedAt: string; github?: GitHubSkillOrigin }) => Record<string, unknown>;
 }
 
+function listLibrarySkillsForResponse(store: BotsContentStore, deps: BotsContentRouteDeps): SkillsLibrarySkillWire[] {
+  const index = readSkillLibraryIndex();
+  const skills: SkillsLibrarySkillWire[] = listLibrarySkills()
+    .map((listing): SkillsLibrarySkillWire => ({
+      name: listing.name,
+      description: listing.description,
+      source: listing.source,
+      enabled: listing.enabled,
+      tags: listing.tags ?? [],
+      version: index[listing.name]?.package?.release ?? null,
+      importedAt: listing.importedAt,
+      ...(listing.license ? { license: listing.license } : {}),
+      ...(listing.compatibility ? { compatibility: listing.compatibility } : {}),
+      warnings: listing.warnings,
+      assignedBots: store.bots
+        .filter((entry) => entry.assignedSkills?.includes(listing.name))
+        .map((entry) => ({ id: entry.id, name: entry.name })),
+      ...deps.skillUpdateFields?.({ scope: "installation", target: "installation" }, listing),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return skills;
+}
+
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
+  /** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
+  const moveAssignments = (from: string, to: string) => {
+    for (const entry of deps.store.bots) {
+      if (entry.assignedSkills?.includes(from)) deps.store.patchBot(entry.id, { assignedSkills: [...new Set(entry.assignedSkills.map((skill) => (skill === from ? to : skill)))] });
+    }
+  };
+  /** A rename the library noted and nobody finished (the app stopped part way, or another path renamed the skill) is
+   * finished when the app starts and before each request here, so no bot keeps a name the library no longer has. One
+   * that cannot be finished yet is tried again at the next request. */
+  const settlePendingRenames = () => {
+    try { settleLibrarySkillRenames(moveAssignments); } catch (error) { console.warn("[skills] a skill rename is not finished yet:", error); }
+  };
+  settlePendingRenames();
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const botSkillGate = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?)?|skills-library)$/.exec(path);
     const libraryGate = path === "/api/skills-library" || /^\/api\/skills-library\/[a-z0-9-]+(?:\/(?:review|files))?$/.test(path);
     if (!botSkillGate && !libraryGate) return PASS;
+    settlePendingRenames();
 
     const {
       store,
@@ -118,7 +163,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       effectiveBotOwner,
       localPrincipalId,
       samePerson,
-      personalSkillsList,
+      personalSkills,
       listBotSkills,
       listNativeBotSkills,
       listStagedSkillWrites: listStaged,
@@ -158,17 +203,21 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       }
     }
 
+    const author = () => {
+      const principal = sessionPrincipal(auth) ?? (identity.kind === "solo" ? localPrincipalId() : undefined);
+      return principal ? deps.skillAuthor?.(principal) : undefined;
+    };
     let m: RegExpMatchArray | null;
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/skill-template$/);
     if (m && method === "POST") {
       if (!store.bot(m[1])) return json(res, 404, { error: "no such bot" });
-      const checked = botSkillTemplateSchema.safeParse(await readBody(req));
+      const checked = botSkillTemplateSchema.extend({ template: z.boolean().optional() }).safeParse(await readBody(req));
       if (!checked.success) return json(res, 400, { error: checked.error.message });
       const input = checked.data;
       const parsed = parseSkillMd(input.text);
       if ("error" in parsed || parsed.name !== input.name) return json(res, 400, { error: "Skill name does not match its contents" });
-      const installed = installSkill(m[1], input.source, [{ path: "SKILL.md", content: input.text }]);
+      const installed = installSkill(m[1], input.source, [{ path: "SKILL.md", content: input.text }], undefined, false, { authorName: author(), template: input.template ?? input.source === "template" });
       if ("error" in installed) return json(res, 422, { error: installed.error });
       if (input.enabled) {
         const enabled = setSkillEnabled(m[1], input.name, true);
@@ -184,6 +233,13 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       // The thread names a folder on disk: only one of this bot's own threads may pick it.
       const asked = url.searchParams.get("threadId");
       const threadId = asked && store.taskByThread?.(bot.id, asked) ? asked : bot.threadId;
+      const usageOnly = url.searchParams.get("usage") === "1";
+      if (usageOnly && (!asked || asked !== threadId)) return json(res, 404, { error: "Unknown conversation" });
+      const owner = store.taskByThread?.(bot.id, threadId)?.ownerPrincipalId ?? effectiveBotOwner(bot);
+      const visible = identity.kind === "solo" || samePerson(sessionPrincipal(auth), owner);
+      const usage = skillUsage(visible && !store.isConfidentialThread?.(threadId) ? store.activePath?.(threadId) ?? [] : []);
+      if (usageOnly) return json(res, 200, { usage: Object.fromEntries(usage) });
+      const counted = <T extends { name: string }>(skill: T) => ({ ...skill, uses: usage.get(skill.name) ?? 0 });
       const natives = listNativeBotSkills?.(bot, threadId) ?? [];
       if (skillsLibraryEnabled()) {
         const person = identity.kind === "perspicax"
@@ -193,31 +249,38 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
           ? store.bots.filter((entry) => identity.kind !== "perspicax" || samePerson(effectiveBotOwner(entry), person))
             .map((entry) => ({ id: entry.id, name: entry.name, ownerUserId: effectiveBotOwner(entry), assignedSkills: entry.assignedSkills }))
           : [];
-        const meSkills = person ? personalSkillsList(person) : [];
+        const personal = person && personalSkills ? personalSkills.list(person) : [];
+        const index = person && personalSkills ? readSkillLibraryIndex(personalSkills.root(person)) : {};
+        const meSkills = personal.filter(skill => linked(index[skill.name], bot.id));
         const { skills, library } = listBotSkillsWithOrigin(
           m[1]!,
           bot.assignedSkills,
           meSkills,
           (name, origin) => origin === "me"
-            ? botsUsingSharedSkill({ name, scope: "me", bots: personBots, personId: person })
+            ? botsUsingSharedSkill({ name, scope: "me", bots: personBots.filter(b => linked(index[name], b.id)), personId: person })
             : store.bots.filter((entry) => entry.assignedSkills?.includes(name)).map((entry) => ({ id: entry.id, name: entry.name })),
           natives,
         );
         const fields = deps.skillUpdateFields;
+        const available = personal.filter(s => !linked(index[s.name], bot.id) && !skills.some(row => row.name === s.name))
+          .map(({ name, description }) => ({ name, description, personal: true }));
         return json(res, 200, {
-          skills: fields ? skills.map((skill) => skill.origin === "native" ? skill : {
+          ...skillOverview(bot.id, (fields ? skills.map((skill) => skill.origin === "native" ? skill : {
             ...skill,
             ...fields(skill.origin === "me" ? { scope: "me", target: "me" } : skill.origin === "library" ? { scope: "installation", target: "installation" } : { scope: "bot", target: bot.id }, skill),
-          }) : skills,
-          library,
+          }) : skills).map(counted), bot.assignedSkills),
+          library: [...available, ...library],
           assignedSkills: bot.assignedSkills,
           staged: listStaged(m[1]).map(stagedSkillListing),
         });
       }
       const own = listBotSkills(bot);
-      const names = new Set(own.map((skill) => skill.name));
+      const rows = own.map((skill) => deps.skillUpdateFields
+        ? { ...skill, ...deps.skillUpdateFields({ scope: "bot", target: bot.id }, skill) } : skill);
+      rows.push(...unshadowedNativeSkills(own, natives));
       return json(res, 200, {
-        skills: [...own.map((skill) => deps.skillUpdateFields ? { ...skill, ...deps.skillUpdateFields({ scope: "bot", target: bot.id }, skill) } : skill), ...natives.filter((skill) => !names.has(skill.name))],
+        skills: rows.map(counted),
+        ...(url.searchParams.has("overview") ? { remaining: remainingPlaces(bot.id, bot.assignedSkills, rows) } : {}),
         staged: listStaged(m[1]).map(stagedSkillListing),
       });
     }
@@ -301,12 +364,24 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
         instructions: z.string().max(256 * 1024),
       }).strict().safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "name, description and instructions are required" });
-      const result = updateBotSkillByPerson(m[1]!, m[2]!, parsed.data);
+      const result = updateBotSkillByPerson(m[1]!, m[2]!, { ...parsed.data, authorName: author() });
       if ("error" in result) return json(res, result.status, { error: result.error });
       return json(res, 200, { skill: result.skill, ...(result.renamedFrom ? { renamedFrom: result.renamedFrom } : {}) });
     }
     if (m && method === "PATCH") {
-      const parsed = z.object({ enabled: z.boolean() }).safeParse(await readBody(req));
+      const body = await readBody(req);
+      const link = z.object({ personalLink: z.enum(["private", "me", "attach"]) }).strict().safeParse(body);
+      if (link.success) {
+        const target = store.bot(m[1]);
+        const person = identity.kind === "solo" ? localPrincipalId() : sessionPrincipal(auth);
+        if (!target || !skillsLibraryEnabled() || !personalSkills) return json(res, 404, { error: "Unavailable" });
+        if (!person || (identity.kind !== "solo" && !samePerson(person, effectiveBotOwner(target)))) {
+          return json(res, 403, { error: "This bot does not belong to you." });
+        }
+        const result = changePersonalLink(personalSkills, person, target.id, m[2]!, link.data.personalLink);
+        return json(res, "error" in result ? 409 : 200, result);
+      }
+      const parsed = z.object({ enabled: z.boolean() }).safeParse(body);
       if (!parsed.success) return json(res, 400, { error: "enabled must be true or false" });
       const bot = store.bot(m[1]);
       if (bot && listNativeBotSkills) {
@@ -334,25 +409,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     m = path.match(/^\/api\/skills-library$/);
     if (m && method === "GET") {
       if (!skillsLibraryEnabled()) return json(res, 404, { error: "skills library is not enabled" });
-      const index = readSkillLibraryIndex();
-      const skills: SkillsLibrarySkillWire[] = listLibrarySkills()
-        .map((listing): SkillsLibrarySkillWire => ({
-          name: listing.name,
-          description: listing.description,
-          source: listing.source,
-          enabled: listing.enabled,
-          tags: listing.tags ?? [],
-          version: index[listing.name]?.package?.release ?? null,
-          importedAt: listing.importedAt,
-          ...(listing.license ? { license: listing.license } : {}),
-          ...(listing.compatibility ? { compatibility: listing.compatibility } : {}),
-          warnings: listing.warnings,
-          assignedBots: store.bots
-            .filter((entry) => entry.assignedSkills?.includes(listing.name))
-            .map((entry) => ({ id: entry.id, name: entry.name })),
-          ...deps.skillUpdateFields?.({ scope: "installation", target: "installation" }, listing),
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const skills = listLibrarySkillsForResponse(store, deps);
       return json(res, 200, { skills });
     }
     if (m && method === "POST") {
@@ -455,13 +512,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       const updated = updateLibrarySkill(name, { text, warnings: scanSkillText(text) });
       if ("error" in updated) return json(res, updated.status, { error: updated.error });
       afterLibrarySkillPersonSave(updated.skill.name, text, undefined, updated.renamedFrom);
-      if (updated.renamedFrom) {
-        for (const entry of store.bots) {
-          if (entry.assignedSkills?.includes(name)) {
-            store.patchBot(entry.id, { assignedSkills: entry.assignedSkills.map((skill) => skill === name ? updated.skill.name : skill) });
-          }
-        }
-      }
+      if (updated.renamedFrom) settleLibrarySkillRenames(moveAssignments);
       return json(res, 200, { skill: updated.skill });
     }
 

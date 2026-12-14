@@ -1,3 +1,5 @@
+import { connectionPrompt } from "@/components/routines/saved-connections";
+import { checkSavedConnections } from "@/lib/routine-readiness";
 import {
   memo,
   useCallback,
@@ -64,13 +66,12 @@ import {
 import {
   api,
   openRoutineRun,
-  useStore,
   type AppState,
   type Bot,
   type Group,
 } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
-import { viewerCanCreateBots } from "@/lib/viewer";
+import { useEventDetailStore, useQuickCreateStore } from "./RoutineCalendarPage.tsx-parts/storeSlices";
 import { createAnswerErrorMessage, recoverCreatedRoutineAfterLostAnswer } from "@/lib/routine-save-recovery";
 import { limitResetWhen, type ResetMarker } from "@/lib/limit-resets";
 import { LimitResetMarker } from "@/components/routines/LimitResetMarkers";
@@ -88,6 +89,7 @@ import type {
   RoutinePageSlots,
 } from "./RoutineCalendarPage.tsx-parts/types";
 import {
+  routineConfigSignature,
   routineEditorAt,
   statusState,
   calendarGridColumns,
@@ -104,12 +106,6 @@ import { useProfileLook } from "./content-page";
 
 export { formatWithAiRequest, routineEditorAt };
 
-function routineConfigSignature(routine: Routine | undefined): string {
-  if (!routine) return "";
-  const { nextRunAt: _next, updatedAt: _updated, weekRuns: _week, skippedRuns: _skipped, lastSkippedAt: _lastSkipped, awaySkips: _away, autoPaused: _auto, enabled: _enabled, ...config } = routine as Routine & Record<string, unknown>;
-  return JSON.stringify(config);
-}
-
 /** 2026-11-03 (JC, Grok Bot's routine panel): an existing routine opens in
  * view mode (its settings read-only, [Pause or Resume] [Edit] [trash]); Edit
  * makes the same layout editable in place ([Cancel] [Save] [trash]); Cancel
@@ -118,10 +114,10 @@ function routineConfigSignature(routine: Routine | undefined): string {
  * 2026-11-06 (JC, one pane): the side panel's routine page (`page`) has no
  * view mode: everything is editable in place, Save keeps the page open. */
 function EventEditor(props: EventEditorProps) {
-  const { state } = useStore();
   const seedRoutine = props.seed.routine;
+  const stored = useStoreSelector((current) => seedRoutine ? current.routines.find((routine) => routine.id === seedRoutine.id) : undefined);
   const [saved, setSaved] = useState<Routine | undefined>(undefined);
-  const live = seedRoutine ? state.routines.find((routine) => routine.id === seedRoutine.id) ?? saved ?? seedRoutine : undefined;
+  const live = seedRoutine ? stored ?? saved ?? seedRoutine : undefined;
   const canView = Boolean(seedRoutine) && !props.seed.unmanaged && (props.routinesOnly || props.seed.kind === "routine");
   const readOnly = Boolean(live && (live.canEdit === false || live.redacted));
   const [mode, setMode] = useState<"view" | "edit">(canView && (readOnly || props.seed.mode !== "edit") ? "view" : "edit");
@@ -179,7 +175,7 @@ export function QuickComposer({
   onSavedCall: (call: CalendarCall) => void;
 }) {
   const confirm = useConfirm();
-  const { state, dispatch } = useStore();
+  const { canCreateBots, getState, dispatch } = useQuickCreateStore();
   const [kind, setKind] = useState<EventKind>(routinesOnly || seed.limitReset ? "routine" : seed.kind);
   const [name, setName] = useState(seed.name ?? "");
   const [description, setDescription] = useState(seed.description ?? "");
@@ -251,7 +247,7 @@ export function QuickComposer({
     setWorking(true);
     setError("");
     // #1753: same lost-answer guard as the full editor (#1522).
-    const knownRoutineIds = new Set(state.routines.map((routine) => routine.id));
+    const knownRoutineIds = new Set(getState().routines.map((routine) => routine.id));
     const creating = (kind === "routine" || routinesOnly)
       ? { name, botId: botIds[0] ?? "", target: "bot" as const }
       : null;
@@ -273,6 +269,7 @@ export function QuickComposer({
           } satisfies RoutineInput),
         });
         onSavedRoutine(response.routine);
+        await checkSavedConnections(response.routine.id, api, connectionPrompt(dispatch));
       } else {
         const response = await api("/api/calendar-calls", {
           method: "POST",
@@ -297,6 +294,7 @@ export function QuickComposer({
         );
         if (created) {
           onSavedRoutine(created);
+          await checkSavedConnections(created.id, api, connectionPrompt(dispatch));
           onClose();
           return;
         }
@@ -330,7 +328,7 @@ export function QuickComposer({
         </div>
         <div className="flex items-start gap-3">
           <UserRoundPlus size={16} className="mt-2.5 shrink-0 text-ink-secondary" />
-          {bots.length === 0 ? viewerCanCreateBots(state.config) && (
+          {bots.length === 0 ? canCreateBots && (
             <button type="button" onClick={() => { dispatch({ type: "openBotWizard" }); onClose(); }} className="min-w-0 flex-1 rounded-xl border border-dashed border-accent/45 bg-accent/[0.06] px-3 py-3 text-left hover:bg-accent/10">
               <div className="text-[12px] font-medium text-accent">{t("onboarding.firstRun.bot.title")}</div>
               <div className="mt-0.5 text-[11px] text-ink-secondary">{t("routineCalendar.thenComeBack")}</div>
@@ -765,7 +763,7 @@ export function EventDetails({
   onOpenRoom: (id: string) => void;
 }) {
   const confirm = useConfirm();
-  const { state, dispatch } = useStore();
+  const { state, dispatch } = useEventDetailStore();
   const [working, setWorking] = useState(false);
   const runNowPending = useRef(false);
   const [starting, setStarting] = useState(false);

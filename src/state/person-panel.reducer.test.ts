@@ -28,4 +28,13 @@ describe("person panel in the right slot", () => {
     // no panel open: selecting opens nothing
     expect(reducer(base, { type: "select", id: "dm" })).toMatchObject({ personPanelId: null, settingsOpen: false });
   });
+
+  it("opens a memory record in the same slot and leaves it when another panel opens", () => {
+    const opened = reducer({ ...base, settingsOpen: true, personPanelId: "pr_ada", memoryManagerOpen: true }, { type: "openMemoryRecord", id: "people/ada-example" });
+    expect(opened).toMatchObject({ memoryRecordId: "people/ada-example", settingsOpen: false, personPanelId: null, memoryManagerOpen: true });
+    expect(reducer(opened, { type: "toggleActivity", open: true }).memoryRecordId).toBeNull();
+    expect(reducer(opened, { type: "openPersonPanel", personId: "pr_ada" }).memoryRecordId).toBeNull();
+    expect(reducer(opened, { type: "select", id: "maya" }).memoryRecordId).toBe("people/ada-example");
+    expect(reducer(opened, { type: "openMemoryRecord", id: null }).memoryRecordId).toBeNull();
+  });
 });

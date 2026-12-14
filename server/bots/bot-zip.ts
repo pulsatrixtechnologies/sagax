@@ -41,7 +41,7 @@ import { Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { dirname, extname, join, relative, sep } from "node:path";
 import { z } from "zod";
-import { settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
+import { voiceFieldPolicy, importedVoiceSettings, workRulePolicy, importedWorkRules, settingsSchema, hostSchema, routineSchema, webhookSchema, sharingSchema, tasksSchema, threadSchema, selectionSchema } from "./bot-zip-schemas.ts";
 
 import {
   BOT_ZIP_FORMAT,
@@ -68,10 +68,10 @@ import { parseToolScope } from "../../shared/tool-scope.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
 import { ATTACHMENTS_DIR, readAttachment, saveImage, saveImportedAttachment } from "../attachments/attachments.ts";
 import { botFolder, SOUL_FILE } from "./bot-folder.ts";
+import { exportedTasks, READS_EVERY_THREAD, stagedForOthers, type ThreadReads } from "./bot-zip-reader.ts";
 import type { BotPlugins } from "./bot-plugins.ts";
 import { profilePatchSchema } from "./bot-profile.ts";
-import { importHostPlace } from "./bot-zip-computer-order.ts";
-import { memberImportReset } from "../routes/bot-catalog.ts";
+import { importedHostComputerPatch, importHostPlace } from "./bot-zip-computer-order.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { restoreSkillManifest, setSkillEnabled, skillManifestForExport } from "../skills/skills.ts";
 import { cleanBotGrants, type BotRecord, type Message, type Store, type TaskRecord } from "../store.ts";
@@ -130,6 +130,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   soulDrift: { drop: "recomputed from SOUL.md" },
   instructionsLead: { drop: "recomputed from SOUL.md" },
   modelSelection: "settings",
+  imageModelSelection: { drop: "a choice among this server's engines; set again after an import" },
   fallback: "settings",
   cacheKeepWarm: "settings",
   maxConcurrentThreads: "settings",
@@ -155,9 +156,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   finishUntil: "settings",
   finishUntilMaxRounds: "settings",
   voice: "settings",
-  voiceNotes: "settings",
-  voiceSpeed: "settings",
-  voiceLanguage: "settings",
+  ...voiceFieldPolicy,
   emailDrafts: "settings",
   grokAccountConnectors: "settings",
   memeReplies: "settings",
@@ -166,7 +165,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   loopGuard: "settings",
   teamMemorySharing: "settings",
   memoryUpkeep: "settings",
-  skillLearning: "settings",
+  ...workRulePolicy,
   builtinPlugins: "settings",
   helperModel: "settings",
   // #4329 lot 5: kept with the model it runs, dropped when the model is
@@ -197,6 +196,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   computerOrder: "host",
   cloudBackend: "host",
   autoStartVps: "host",
+  keepDesktopRunning: "host",
   cwd: "host",
   browser: "host",
   browserProfile: "host",
@@ -211,7 +211,7 @@ export const BOT_FIELD_POLICY: { readonly [K in keyof BotRecord]-?: FieldPolicy 
   grants: "sharing",
   directGrants: "sharing",
   threadId: "conversations",
-  mainThreadId: { drop: "derived from the bot's threads" },
+  mainThreadId: { drop: "derived from the bot's threads" }, picturesAccepted: { drop: "derived by the server from the bot's models" }, autoPictures: { drop: "derived by the server from the bot's models" },
   tasks: "conversations",
   pinnedMessageId: "conversations",
   unread: { drop: "this server's read state" },
@@ -415,8 +415,8 @@ const MIME_BY_EXT: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".tgz": "application/gzip", ".tsv": "text/tab-separated-values",
 };
 
-/** Everything that concerns the bot, as a list of files to write. */
-export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions): BotZipPlan {
+/** Everything that concerns the bot, as a list of files to write; of its conversations, those `reads` admits. */
+export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions, reads: ThreadReads = READS_EVERY_THREAD): BotZipPlan {
   const bot = host.store.bot(botId);
   if (!bot) throw new BotZipError("No such bot.", "not_found", 404);
   const files: PlanFile[] = [];
@@ -468,7 +468,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
 
   // the desk: memory, docs, skills and every other file
   let memory = 0, docs = 0, workspace = 0;
-  for (const file of walkFiles(workspaceDir(bot.id))) {
+  for (const file of walkFiles(workspaceDir(bot.id), { skip: stagedForOthers(bot.tasks ?? [], reads) })) {
     addFile(`workspace/${file.rel}`, file.path, file.size);
     if (file.rel === "MEMORY.md" || file.rel.startsWith("memory/")) memory += 1;
     else if (file.rel.startsWith("docs/")) docs += 1;
@@ -513,7 +513,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
     name: routine.name, prompt: routine.prompt, target: routine.target, runOn: routine.runOn, enabled: routine.enabled, schedule: routine.schedule,
     durationMinutes: routine.durationMinutes, ...(routine.timeoutMinutes !== undefined ? { timeoutMinutes: routine.timeoutMinutes } : {}),
     ...(routine.continuity !== undefined ? { continuity: routine.continuity } : {}), ...(routine.overlap ? { overlap: routine.overlap } : {}),
-    ...(routine.sourceThreadId ? { sourceThreadId: routine.sourceThreadId } : {}), ...(routine.resultsThreadId ? { resultsThreadId: routine.resultsThreadId } : {}),
+    ...(routine.sourceThreadId && reads(routine.sourceThreadId) ? { sourceThreadId: routine.sourceThreadId } : {}), ...(routine.resultsThreadId && reads(routine.resultsThreadId) ? { resultsThreadId: routine.resultsThreadId } : {}),
   }));
   includes.routines = routines.length;
   if (routines.length) add("routines.json", `${JSON.stringify(routines, null, 2)}\n`, true);
@@ -537,11 +537,9 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
     add("sharing.json", `${JSON.stringify(sharing, null, 2)}\n`);
   }
 
-  // conversations, messages and their files
+  // conversations, messages and their files: the ones this export holds (bot-zip-reader.ts)
   if (options.conversations) {
-    // A confidential thread (server/threads/confidential-threads.ts) never leaves in
-    // an export, whoever asks: not its messages, its files, nor its record.
-    const tasks = (bot.tasks ?? []).filter((task) => task.confidential !== true);
+    const tasks = exportedTasks(bot.tasks ?? [], reads);
     let messages = 0;
     const attachments = new Set<string>();
     for (const task of tasks) {
@@ -570,7 +568,7 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
   const confidentialSelected = bot.tasks?.some((task) => task.threadId === bot.threadId && task.confidential === true) === true;
   const document = {
     identity, settings, host: host_, ...(avatar ? { avatar } : {}),
-    exportedFrom: { id: bot.id, createdAt: bot.createdAt, ...(confidentialSelected ? {} : { threadId: bot.threadId }) },
+    exportedFrom: { id: bot.id, createdAt: bot.createdAt, ...(confidentialSelected || !reads(bot.threadId) ? {} : { threadId: bot.threadId }) },
   };
   add("bot.json", `${JSON.stringify(document, null, 2)}\n`, true);
 
@@ -713,13 +711,13 @@ export interface BotZipImportViewer {
 }
 
 const HOST_LABELS: Record<string, string> = {
-  computer: "Computer", computerOrder: "Computer order", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", cwd: "Working folder",
+  computer: "Computer", computerOrder: "Computer order", cloudBackend: "Cloud computer", autoStartVps: "Start the cloud computer", keepDesktopRunning: "Keep this bot's desk awake", cwd: "Working folder",
   browser: "Browser", browserProfile: "Browser profile", mcpServers: "MCP servers", alwaysAllow: "Always allowed tools",
 };
 
 /** Host settings a member's copy keeps (2026-10-26): they work in the
  * member's own environment. The rest stays an admin's (memberImportReset). */
-const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "computerOrder", "browser", "alwaysAllow"]);
+const MEMBER_HOST_KEYS: ReadonlySet<string> = new Set(["computer", "computerOrder", "browser", "alwaysAllow", "keepDesktopRunning"]);
 
 function line(part: string, detail: string, key?: string, params?: Record<string, string | number>): BotZipPreviewLine {
   return { part, detail, ...(key ? { key: `botZip.line.${key}` } : {}), ...(params ? { params } : {}) };
@@ -912,9 +910,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       ...(settings.speakReplies !== undefined ? { speakReplies: settings.speakReplies } : {}),
       ...(settings.finishUntil ? { finishUntil: settings.finishUntil.replace(/[\r\n]+/g, " ").trim() } : {}),
       ...(settings.finishUntilMaxRounds !== undefined ? { finishUntilMaxRounds: settings.finishUntilMaxRounds } : {}),
-      ...(settings.voiceNotes !== undefined ? { voiceNotes: settings.voiceNotes } : {}),
-      ...(settings.voiceSpeed !== undefined ? { voiceSpeed: settings.voiceSpeed } : {}),
-      ...(settings.voiceLanguage !== undefined ? { voiceLanguage: settings.voiceLanguage } : {}),
+      ...importedVoiceSettings(settings),
       ...(settings.emailDrafts !== undefined ? { emailDrafts: settings.emailDrafts } : {}),
       ...(settings.grokAccountConnectors !== undefined ? { grokAccountConnectors: settings.grokAccountConnectors } : {}),
       ...(settings.memeReplies !== undefined ? { memeReplies: settings.memeReplies } : {}),
@@ -923,7 +919,7 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
       ...(settings.loopGuard !== undefined ? { loopGuard: settings.loopGuard } : {}),
       ...(storedTeamMemorySharing(settings) ? { teamMemorySharing: "private" as const } : {}),
       ...(settings.memoryUpkeep !== undefined ? { memoryUpkeep: settings.memoryUpkeep } : {}),
-      ...(settings.skillLearning !== undefined ? { skillLearning: settings.skillLearning } : {}),
+      ...importedWorkRules(settings),
       ...(settings.builtinPlugins !== undefined ? { builtinPlugins: { ...settings.builtinPlugins } } : {}),
       ...(settings.helperModel !== undefined ? { helperModel: settings.helperModel } : {}),
       ...(keptModel && isHarnessId(settings.harness) ? { harness: settings.harness } : {}),
@@ -955,18 +951,12 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
     // computer:<key> the importer does not own. 2026-10-26: a member's
     // copy keeps its computer, browser and Always allow list too.
     Object.assign(patch, importHostPlace(hostSettings, options.ownerPrincipalId ? host.ownedComputerKeys?.(options.ownerPrincipalId) : undefined));
-    if (!options.asMember) {
-      Object.assign(patch, {
-        ...(hostSettings.cloudBackend ? { cloudBackend: hostSettings.cloudBackend } : {}),
-        ...(hostSettings.autoStartVps !== undefined ? { autoStartVps: hostSettings.autoStartVps } : {}),
-        ...(hostSettings.cwd && (host.cwdUsable?.(hostSettings.cwd) ?? true) ? { cwd: hostSettings.cwd } : {}),
-        ...(hostSettings.browserProfile && (host.browserProfileExists?.(hostSettings.browserProfile) ?? true) ? { browserProfile: hostSettings.browserProfile } : {}),
-        ...(hostSettings.mcpServers ? { mcpServers: hostSettings.mcpServers } : {}),
-      });
-    } else {
-      // a package is not provably the member's own bot: no MCP server
-      Object.assign(patch, memberImportReset());
-    }
+    Object.assign(patch, importedHostComputerPatch({
+      asMember: Boolean(options.asMember),
+      hostSettings,
+      cwdUsable: host.cwdUsable,
+      browserProfileExists: host.browserProfileExists,
+    }));
     if (!options.asMember && hostSettings.cwd && !(host.cwdUsable?.(hostSettings.cwd) ?? true)) warnings.push(`The working folder ${hostSettings.cwd} is not usable here: the bot works in its own folder.`);
     if (!options.asMember && hostSettings.browserProfile && !(host.browserProfileExists?.(hostSettings.browserProfile) ?? true)) warnings.push("The browser profile is not on this server: the bot uses its own browser session.");
     store.patchBot(id, patch);

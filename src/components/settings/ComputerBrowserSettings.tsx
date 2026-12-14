@@ -1,7 +1,8 @@
 // #2080 L3: Browser card on Computer (moved out of Experimental). Built-in
 // browser switch, profiles, and My Chrome.
 import { useEffect, useState } from "react";
-import { api, useStore, type ConfigStatus } from "@/state/store";
+import { api, type ConfigStatus } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { browserAvailable, builtInBrowserEnabled } from "@/lib/feature-flags";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -30,7 +31,8 @@ function BrowserProfilesBelow({ count }: { count: number }) {
 
 /** Settings > Computer > Browser: the built-in browser and My Chrome. */
 export function ComputerBrowserSettings() {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const browser = builtInBrowserEnabled(state.config);
   const desktopBrowser = browserAvailable(state.config);
   const browserInstallable = state.config?.browserEngine?.installable === true;

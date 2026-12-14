@@ -29,7 +29,9 @@ import en from "@/locales/en.json";
 import fr from "@/locales/fr.json";
 import { inboxWaitingTotal, useInboxNotices, useSidebarNotices } from "@/lib/inbox-notices";
 import { publishLostEngineAccess } from "@/lib/lost-engine-access";
-import { InboxNoticesGroup, InboxNoticesSource } from "./InboxNotices";
+import { InboxNoticesSource } from "./InboxNotices";
+// [D-20261212-052] the Inbox tray draws a notice as a row; open, it carries its words, its action and its close
+import { InboxNoticeItem } from "./InboxTrayRows";
 
 let counted = 0;
 let inSidebar = 0;
@@ -37,7 +39,7 @@ function Inbox() {
   const notices = useInboxNotices();
   counted = inboxWaitingTotal(0, notices);
   inSidebar = useSidebarNotices().length;
-  return createElement(InboxNoticesGroup, { notices });
+  return createElement("div", null, notices.map((notice) => createElement(InboxNoticeItem, { key: notice.id, notice, open: true, onOpen: () => {} })));
 }
 
 const lost = (patch: Partial<InboxLostAccess> = {}): InboxLostAccess => ({ botId: "b-scout", botName: "Scout", cause: "plan_access", instanceId: "engine-a", engine: "Engine A", at: 100, ...patch });
@@ -123,7 +125,7 @@ it("clears when the server no longer serves it (the access works again)", async 
   await serve([lost()]);
   expect(titles()).toHaveLength(1);
   await serve(undefined);
-  expect(host.querySelector("[data-inbox-notices]")).toBeNull();
+  expect(host.querySelector("[data-inbox-notice]")).toBeNull();
 });
 
 it("closed, it stays closed for that stretch through a restart; the same access lost again later is said again", async () => {

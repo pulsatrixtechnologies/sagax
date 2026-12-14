@@ -299,12 +299,12 @@ test("desktop-UI channels answer the local page and the bundled page's main fram
   }
 });
 
-function preloadBridge({ pageOrigin, bundled }) {
+function preloadBridge({ pageOrigin, bundled, platform = "fixture" }) {
   const source = readFileSync(new URL("./preload.cjs", import.meta.url), "utf8");
   let bridge;
   const syncCalls = [];
   const context = vm.createContext({
-    process: { platform: "fixture", argv: ["--omb-local-origin=http://127.0.0.1:48996"] },
+    process: { platform, argv: ["--omb-local-origin=http://127.0.0.1:48996"] },
     location: { origin: pageOrigin },
     TextEncoder,
     require: () => ({
@@ -321,6 +321,16 @@ function preloadBridge({ pageOrigin, bundled }) {
   vm.runInContext(source, context);
   return { bridge, syncCalls };
 }
+
+test("only the bundled organization UI can publish a bot roster and receive quick bar actions on macOS", () => {
+  const remote = preloadBridge({ pageOrigin: ORG, bundled: false, platform: "darwin" });
+  const bundled = preloadBridge({ pageOrigin: ORG, bundled: true, platform: "darwin" });
+  assert.equal(remote.bridge.setBotRoster, undefined);
+  assert.equal(remote.bridge.quickBar, undefined);
+  assert.equal(typeof bundled.bridge.setBotRoster, "function");
+  assert.equal(typeof bundled.bridge.quickBar.subscribe, "function");
+  assert.equal(typeof bundled.bridge.quickBar.snapshot, "function");
+});
 
 test("the preload gives the bundled organization page the desktop-UI parts, and nothing local", () => {
   const remote = preloadBridge({ pageOrigin: ORG, bundled: false });

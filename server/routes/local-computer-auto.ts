@@ -8,6 +8,7 @@
 // POST /api/local-computer/reset: delete this computer's Local VMs (the
 // shared one and each bot's) and let the automatic start create the shared
 // one again. The workspace folders on this computer are kept.
+import { withoutViewerUrl } from "./local-computer.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 import type { LocalVmTarget } from "../computer/container-computer.ts";
@@ -64,6 +65,6 @@ export function createLocalComputerAutoRoutes(deps: LocalComputerAutoRouteDeps):
       deps.localVmAuto.personStarted();
       void Promise.resolve(deps.localVmAuto.ensure("person")).catch(() => {});
     }
-    return json(res, 200, await deps.sharedPayload(auth));
+    return json(res, 200, withoutViewerUrl(await deps.sharedPayload(auth)));
   };
 }

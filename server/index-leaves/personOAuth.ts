@@ -8,8 +8,8 @@ export type Host = Record<string, any>;
 
 /** A person's own remote server as the sign-in manager reads it: the address
  * they saved, and no header of theirs (the manager adds the bearer it holds). */
-export function personalRemoteSpec(server: { type: "http" | "sse"; url: string }): { type: "http" | "sse"; url: string; headers: Record<string, string> } {
-  return { type: server.type, url: server.url, headers: {} };
+export function personalRemoteSpec(server: { redirectUri?: string; type: "http" | "sse"; url: string }): { redirectUri?: string; type: "http" | "sse"; url: string; headers: Record<string, string> } {
+  return { type: server.type, url: server.url, headers: {}, ...(server.redirectUri ? { redirectUri: server.redirectUri } : {}) };
 }
 
 export function createPersonOAuth(getHost: () => Host): any {

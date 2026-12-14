@@ -5,9 +5,10 @@
 // Stream. The shapes and names are kept so the two codebases stay mutually
 // readable.
 
+import type { EngineDiagnostic } from "../shared/engine-cli-reason.ts";
 import type { ApprovalMode } from "../shared/approval-mode.ts";
 import type { ToolScope } from "../shared/tool-scope.ts";
-import type { EffortLevel } from "../shared/wire.ts";
+import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
   DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
@@ -173,7 +174,7 @@ export interface CompactPromptInput {
   pinned: Record<string, string[]>;
 }
 
-export interface SendTurnInput {
+export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
   threadId: ThreadId;
   /** The person this turn acts for, independent of its payer. Pooled
    * processes must not cross this boundary, including on an org key and
@@ -383,11 +384,9 @@ export interface SendTurnInput {
      * A server is either a command this machine runs (stdio) or a server
      * reached at a URL; a driver that cannot speak to one kind skips it. */
     custom?: Record<string, McpServerSpec>;
-    /** Per-server result budget for `custom` (config.json
-     * `mcpServers.<name>.resultBudget`): characters of one tool result
-     * allowed into context, 0 = never trim. A name missing here uses the app
-     * default (mcp-gate-config.ts resultBudget). Kept apart from the specs so
-     * a server mounted as it is never carries a field its engine rejects. */
+    /** Per-server call timeout in milliseconds. Missing entries use the turn default. */
+    customTimeouts?: Record<string, number>;
+    /** Result characters per server, 0 for unlimited. Missing entries use the app default. */
     customResultBudgets?: Record<string, number>;
     /** #4527 lot D: each `custom` server's kept listing for this turn's
      * session (server/tools/tool-keep-listing.ts keptConnectors): the tools
@@ -411,6 +410,7 @@ export interface SendTurnInput {
   /** Per-call ceiling (ms) for this turn's MCP tools, from the server config
    * `mcp.callTimeoutMinutes`. Absent = the driver's default (10 min). */
   mcpCallTimeoutMs?: number;
+  onMcpResult?: (text: string) => void;
   /** Times an API-model turn that answers after a failed tool call is sent
    * back to re-run it (`loopGuard.correctiveRounds`); never after a denial. */
   toolErrorCorrectiveRounds?: number;
@@ -678,12 +678,11 @@ export type CacheWarmPingResult =
 export type SteerOutcome = "steered" | "refused" | "indeterminate";
 
 // ── provider snapshot (upstream ServerProviderShape, reduced) ────────────
-export interface ProviderSnapshot {
+export interface ProviderSnapshot extends EngineDiagnostic {
   /** Separate, explicitly authorized ChatGPT-plan billing (not Codex login). */
   chatgptPlan?: boolean;
   authenticationUnavailableReason?: string;
   state: "available" | "unavailable";
-  reason?: string;
   authenticated?: boolean;
   /** Vetted display identity from the provider CLI, never credentials.
    * `method` says how it is signed in when the CLI reports it: a personal
@@ -792,7 +791,7 @@ export interface ModelCatalog {
     /** A model served on a local machine (a `host::model` inject row): this
      * server's loopback, or the person's own computer through the desktop
      * bridge. The picker lists these under Local (shared/local-model-engines.ts). */
-    local?: boolean;
+    local?: boolean; /** False when this model is known not to read pictures. Absent: the server did not say. */ images?: boolean;
     /** Served by a server on this network, reached at its own address by its
      * own engine (an OpenAI-format address the driver reads as local,
      * D-20261119-027): never a mode's nor the automatic engine's pick. Not
@@ -884,11 +883,11 @@ export interface TextGenerationUsage {
 export interface TextGenerationOptions {
   signal?: AbortSignal;
   onUsage?: (usage: TextGenerationUsage) => void;
-  /** Override the helper's own model. The voice opener uses the engine's
-   * smallest fast row for the first sentence only. */
+  /** Explicit override, including the voice opener's fast first sentence. */
   model?: string;
-  /** A stable system prefix. Kept out of the user message so a provider
-   * can cache it across openers. */
+  /** Same-engine bot selection when the helper has no preferred model. */
+  botModel?: string;
+  /** Stable system prefix kept separate for provider caching across openers. */
   system?: string;
   /** Streamed assistant text, when the driver can stream this call. */
   onDelta?: (delta: string) => void;

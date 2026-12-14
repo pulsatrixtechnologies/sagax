@@ -7,7 +7,8 @@
 import { RoutineScheduleWidget } from "./widget/RoutineScheduleWidget";
 import { useState } from "react";
 import { BookOpen, Check, ShieldCheck, Undo2, X } from "lucide-react";
-import { api, ApiError, useStore, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { api, ApiError, type Bot, type Message, type OptionCardData } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody, proposalSummary } from "@/components/ProposalBody";
@@ -22,6 +23,7 @@ import { cronLocale, niceDate, niceTime, scheduleLabel } from "@/lib/schedule-la
 import { cronIsDescribed, cronScheduleLabel } from "../../shared/cron-label";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/profile-request";
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
+import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
 import { approvalProposalTitle, toolApprovalView, toolLabel } from "./approval-card-display";
 import { pendingApprovals } from "./pending-approvals";
@@ -100,6 +102,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
+  if ((card.skillRequest?.batch?.length ?? 0) > 1) return t("approval.status.allowed");
   const skillAction = card.skillRequest?.action;
   if (skillAction) return t(SKILL_SETTLED_LABEL[skillAction]);
   if (card.profileRequest) return t("approval.status.profileUpdated");
@@ -169,7 +172,7 @@ function productOf(hints: unknown): { product?: string; productId?: string } {
 /** "Added to your Allow rules" with the rule in plain words and Edit rule,
  * under a card the person answered with Always allow. */
 function AllowRuleInset({ rule }: { rule: string }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return (
     <div data-allow-rule className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{t("approval.rule.added")}</div>
@@ -188,7 +191,7 @@ function AllowRuleInset({ rule }: { rule: string }) {
 /** 2026-10-14: the owner's rule saved with this answer, in its words, with
  * a way to the rules page. */
 function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"]> }) {
-  const { dispatch } = useStore();
+  const dispatch = useStoreDispatch();
   return (
     <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>
@@ -360,6 +363,8 @@ function AppliedChangeLine({
 /** What a settled proposal acted on, after its outcome on the compact row:
  * the skill, the routine or the bot by name, else its summary line. */
 function proposalTarget(card: OptionCardData): string | undefined {
+  const batch = card.skillRequest?.batch;
+  if (batch && batch.length > 1 && batch.every(item => item.outcome && item.outcome !== "waiting")) return batch.map((item) => item.name).join(", ");
   if (card.skillRequest?.name) return card.skillRequest.name;
   const routine = card.routineRequest?.operation;
   if (routine?.action === "create" && routine.routine.name) return routine.routine.name;
@@ -423,6 +428,8 @@ export function ApprovalCard({
   const isProposal = isRoutineRequest || isSkillRequest || isProfileRequest || isRuleRequest || isTeamSetup;
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
   const proposalTitle = approvalProposalTitle(card, bot?.name);
+  const batch = card.skillRequest?.batch;
+  const batchMany = Boolean(batch && batch.length > 1);
   const open = !settled && !expired;
 
   // Answered or expired, a tool approval is a one-line receipt (#455) that
@@ -439,7 +446,8 @@ export function ApprovalCard({
               <span>{card.answeredBy?.via === "auto-review" ? t("customRules.notice.modelApproved") : pill?.label}</span>
               {byVoice}
             </div>
-            {view.summary && <div>{view.summary}</div>}
+            {/* M-20261210-001: a settled line may quote what ran: its words whole, a record beside them */}
+            {view.summary && <div>{view.summary}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
             {card.alwaysAllowed && <AllowRuleInset rule={card.alwaysAllowed} />}
             {card.ruleSaved && <OwnerRuleInset rule={card.ruleSaved} />}
             {card.customRule && <CustomRuleNoticeLine notice={card.customRule} />}
@@ -470,8 +478,9 @@ export function ApprovalCard({
       >
         {() => (
           <div className="flex flex-col gap-1 text-[12.5px] text-ink-secondary">
-            <div className="text-ink">{view.title}</div>
-            {view.summary && <div>{view.summary}</div>}
+            <div className="text-ink"><CardRecordText text={view.title} /></div>
+            {/* M-20261210-001: a settled line may quote what ran: its words whole, a record beside them */}
+            {view.summary && <div>{view.summary}<CardRecordRefs text={view.summary} copies={card.recordTexts} /></div>}
             {view.plain && (
               <pre tabIndex={0} aria-label={t("approval.aria.details")} className="max-h-24 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-inset px-3 py-2 font-mono text-[12.5px] leading-relaxed text-ink">
                 {view.plain}
@@ -498,7 +507,8 @@ export function ApprovalCard({
         : isRuleRequest
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
-  const body = <ProposalBody text={card.subtitle} skillRequest={card.skillRequest} ariaLabel={detailsLabel} />;
+  const request = card.skillRequest;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}
@@ -523,7 +533,7 @@ export function ApprovalCard({
       >
         {() => (
           <div className="flex flex-col text-[12.5px] text-ink-secondary">
-            <div className="text-ink">{proposalTitle}</div>
+            {!batchMany && <div className="text-ink">{proposalTitle}</div>}
             {body}
             {insets}
           </div>
@@ -542,11 +552,13 @@ export function ApprovalCard({
       <ApprovalHeading
         title={card.skillRequest ? (
           <span className="flex flex-col">
-            <span className="text-[12px] font-normal text-ink-tertiary">{proposalTitle}</span>
-            <span className="inline-flex min-w-0 items-center gap-1.5">
-              <BookOpen size={15} aria-hidden="true" className="shrink-0 text-accent" />
-              <span className="min-w-0 truncate">{card.skillRequest.name}</span>
-            </span>
+            <span className="text-[12px] font-normal text-ink-tertiary">{batchMany ? t("approval.skillBatch.title") : proposalTitle}</span>
+            {!batchMany && (
+              <span className="inline-flex min-w-0 items-center gap-1.5">
+                <BookOpen size={15} aria-hidden="true" className="shrink-0 text-accent" />
+                <span className="min-w-0 truncate">{card.skillRequest.name}</span>
+              </span>
+            )}
           </span>
         ) : proposalTitle}
       />

@@ -4,6 +4,8 @@
 // through deps, so the rules are tested here without a server
 // (server/usage/limit-failover-host.test.ts) and through it in
 // server/usage/limit-failover.e2e.test.ts.
+import type { LimitFailoverHostDeps } from "./limit-host-types.ts";
+export type { LimitRequest, LimitFailoverHostDeps } from "./limit-host-types.ts";
 import { DEFAULT_ACCOUNT_STRATEGY, DEFAULT_ACCOUNT_THRESHOLD, type AccountPick } from "../../shared/account-switch.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 import type { LimitFailoverLine } from "../../shared/limit-failover.ts";
@@ -12,126 +14,13 @@ import { isEngineExhaustedRefusal } from "../drivers/openai-chat.ts";
 import { ENGINE_REFUSAL_TTL_MS, type EngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineUsageLimit } from "../routines/routine-limit-words.ts";
 import { pickAccountByRule } from "./account-strategy.ts";
-import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, staysOnComputerModel, type AccountRetry, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover, type LimitFailoverStore } from "./limit-failover.ts";
+import { AUTO_MAX_RESENDS, BACKUP_REFUSED_MS, billsEachUse, creditRefusal, limitBackupAllowed, limitBackupRefusedText, limitServingPool, modelsRefusedOnMessage, pickLimitBackup, RETRY_BUSY_MS, sameProvider, SETTLE_POLL_MS, SETTLE_WAIT_MS, staysOnComputerModel, type LimitCandidate, type LimitDispatch, type LimitEngine, type LimitFailover } from "./limit-failover.ts";
 import { limitKindOf, limitResetFromText, limitResetOrEstimate, type LimitKind } from "./limit-reset-time.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { createAccountRetries, personalProviderAccounts, reportUndispatchedRefusal, shouldRetrySignInAccount, spentPlanUntil } from "./sign-in-account-retry.ts";
 export type { AccountRetry } from "./limit-failover.ts";
 import { createPeerLimitResends, remoteLimitCandidates } from "./peer-limit-resends.ts";
 export type { LimitDispatch } from "./limit-failover.ts";
-
-/** The request a person's own message started (directRequestOwners). */
-export interface LimitRequest {
-  messageId?: string;
-  turnId: string | null;
-  stopped?: boolean;
-  origin?: { kind: string };
-}
-
-export interface LimitFailoverHostDeps {
-  store: LimitFailoverStore;
-  now: () => number;
-  /** On unless SAGAX_LIMIT_FAILOVER=0. */
-  enabled: () => boolean;
-  engineName: (instanceId: string) => string;
-  engine: (instanceId: string) => LimitEngine | undefined;
-  /** Every engine a turn of this speaker may run on, in catalog order: the
-   * organization's allowedEngines and policy, sign-ins and keys, the
-   * approval mode and the tools the thread needs (autoEnginesFor). */
-  candidates: (botId: string, threadId: string, speaker: unknown) => Promise<LimitCandidate[]>;
-  /** Whether this candidate can serve with the person's own account and a hosted model. */
-  personalAccount?: (candidate: LimitCandidate) => boolean;
-  /** The same list from what is known now, without reading the engines again:
-   * a routine run's failure decides at once who takes it over (routineLimit).
-   * Absent: no routine run is taken over. */
-  candidatesNow?: (botId: string, threadId: string, speaker: unknown) => LimitCandidate[];
-  /** A limit refused one model this payer's turn ran on instead of its
-   * conversation's own (a wake's or a call's fast model of the same engine):
-   * that model is not picked again for this payer before `until`, and the
-   * engine's other models stay theirs (Auto's refusal memory). */
-  refuseModel?: (payer: string, selection: ModelSelection, until: number) => void;
-  /** J4 plan usage: until when a plan window of this engine is spent for this payer (used at 100 % with no extra
-   * usage or credit left, with the reset its provider reported), from the last usage report Sagax read (an app's, or
-   * the server's own while one is spent: plan-report-watch.ts); null when none is known. A report is only a hint (an
-   * early reset, a top-up it shows only later, an allowance it does not show): Sagax's quick pick skips such an engine,
-   * and so does a mode's or Auto's (M-20261126-101). A refusal on it that names no reset is still held for Sagax's
-   * estimate, never until that window's reset. A backup and a run's takeover read only the refusals Sagax saw for
-   * other providers; same-provider accounts rotate on the report too (#2192). */
-  planLimitUntil?: (payer: string, instanceId: string) => number | null;
-  /** #2192: fullest window used-percent (0–100) from the last plan usage
-   * report for this payer and instance; null when unknown. A backup of
-   * another provider is ranked by it (more headroom first). */
-  planUsedPercent?: (payer: string, instanceId: string) => number | null;
-  /** #5014: which of the accounts of the conversation's provider that offer
-   * its model (`pool`, in the order of Providers) runs this turn, and why,
-   * by the person's strategy for that provider (account-switch-host.ts).
-   * Absent: High-water's simple rule on the plan report's used percent. */
-  accountChoice?: (input: {
-    botId: string; threadId: string; speaker: unknown; payer: string;
-    driverKind: string; current: string; pool: string[];
-  }) => { instanceId: string; pick: AccountPick } | null;
-  /** #5014: the same provider's accounts with room, best first, by the
-   * person's strategy: the order a limit's backup tries them in. */
-  accountRank?: (payer: string, driverKind: string, pool: string[]) => string[];
-  /** #5014: the account a conversation's turn took and why, in one line (the
-   * model chip and the turn's activity). `moved`: the account changed. */
-  noteAccountPick?: (botId: string, threadId: string, pick: AccountPick, moved: boolean) => void;
-  /** A turn on this engine just worked for this payer: a plan window Sagax
-   * read as spent for it is not (extra-usage credits, a plan upgrade, an
-   * early reset), so Sagax's own picks may land on it again. */
-  planWorked?: (payer: string, instanceId: string) => void;
-  /** The bot's own backups, then the organization's default engine. */
-  preferred: (botId: string, threadId: string) => Array<{ instanceId: string; model?: string }>;
-  config: (instanceId: string) => { environment?: Record<string, string>; access?: string } | undefined;
-  payer: (botId: string, speaker: unknown) => string;
-  /** Account-scoped refusal, including the latest verified sign-in facts. */
-  refusal?: (botId: string, threadId: string, speaker: unknown, instanceId: string) => EngineRefusal | undefined;
-  /** The bot owner's plan pays for a member's turn (J4). */
-  ownerPays?: (botId: string, speaker: unknown) => boolean;
-  /** The model the thread runs on now; null when it is gone. */
-  threadSelection: (botId: string, threadId: string) => ModelSelection | null;
-  /** The thread still runs a turn (the failed one settling, or a newer one). */
-  busy: (botId: string, threadId: string) => boolean;
-  accountRetryFinished?: (botId: string) => void;
-  prepareReconnectNotice?: (threadId: string, line: LimitFailoverLine) => (() => void) | undefined;
-  /** Moves the thread (not the bot); the refusal in words, or null once done. */
-  /** `back`: the conversation goes back to the engine it left (a hidden
-   * provider it was on stays its own, D-20261126-018). */
-  switchThread: (botId: string, threadId: string, to: ModelSelection, back?: boolean) => string | null;
-  /** One row in the thread. A switch and a return are transparent (the maintainer,
-   * 2026-10-29): a hidden `notice:` row and a line in the Events lens; only
-   * a wait the person must know of reads in the chat. Auto's own switch is
-   * `switched` to "Auto". */
-  note: (threadId: string, line: LimitFailoverLine) => void;
-  /** Turns this turn's failure row (its own, or the last written since the
-   * turn was dispatched) into the line; appends it when there is none. */
-  replaceFailure: (threadId: string, turnId: string | undefined, line: LimitFailoverLine, since: number) => void;
-  /** #4233: the turn's engine is out of credit and `backup` runs in its
-   * place: the person who can add credit is told once (engine-fallback-card.ts). */
-  onCreditFallback?: (dispatch: LimitDispatch, threadId: string, backup: ModelSelection) => void;
-  request: (threadId: string) => LimitRequest | undefined;
-  /** Sends the person's message again on the thread's engine now; false
-   * when it is no longer the latest, or the thread is busy or gone. A coordinator answer satisfies an account retry. */
-  resend: (botId: string, threadId: string, messageId: string, speaker: unknown, trigger: unknown,
-    resume?: { turnId?: string; accountRetry?: AccountRetry }) => Promise<boolean>;
-  /** Auto: the model this thread's turn ran on is not picked again for this
-   * payer before `until` (its usage limit's reset). */
-  autoRefuse?: (threadId: string, payer: string, until: number) => void;
-
-  /** Starts the routine again on the backup. `fromRunId` is the waiting,
-   * queued or failed run this failover replaces; the host cancels it first
-   * so the new run is not stuck behind a reconnect / usage wait. */
-  rerunRoutine: (routineId: string, fromRunId?: string) => boolean;
-  /** Cancels a waiting or queued park without starting a new run (no-backup
-   * wait path: the scheduled resume owns the restart). */
-  clearRoutineRun?: (runId: string) => void;
-  /** #3552: the person's message in this conversation is now held and goes
-   * again at the reset: one way to resume, so a "Continue at" automation
-   * made for it before is dropped. */
-  messageHeld?: (botId: string, threadId: string) => void;
-  /** Schedules `run` in `ms`; the default is an unref'd timer. */
-  after?: (ms: number, run: () => void) => { cancel(): void };
-}
 
 export interface LimitFailoverHost {
   /** A request is still being routed between personal accounts. */
@@ -406,7 +295,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       deps.refuseModel?.(dispatch.payer, dispatch.selection, resetsAt);
       return;
     }
-    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated);
+    store.block(dispatch.payer, dispatch.engine.instanceId, resetsAt, estimated, dispatch.scope);
   };
   /** When the limit a turn met resets: the engine's own time (its error, or
    * its words), else Sagax's estimate, marked as one, after which the engine
@@ -430,7 +319,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
   const homeOf = (dispatch: LimitDispatch, threadId: string) => {
     const row = store.failover(dispatch.botId, threadId);
     if (!row || !same(row.to, dispatch.selection)) return null;
-    const held = store.holdOf(dispatch.payer, row.from.instanceId);
+    const held = store.holdOf(row.payer ?? dispatch.payer, row.from.instanceId);
     const resetsAt = Math.max(row.resetsAt, held?.until ?? 0);
     const estimated = held && held.until === resetsAt ? held.estimated : row.estimated === true;
     return { selection: row.from, name: deps.engineName(row.from.instanceId), resetsAt, estimated, free: resetsAt + store.afterResetMs <= deps.now() };
@@ -503,7 +392,12 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // The engine the thread goes back to: the one it started on.
     const home = failover && same(failover.to, dispatch.selection) ? failover : null;
     const homeEngine = home ? deps.engine(home.from.instanceId) ?? dispatch.engine : dispatch.engine;
-    const homeReset = home ? Math.max(home.resetsAt, store.blockedUntil(dispatch.payer, home.from.instanceId) ?? 0) : resetsAt;
+    // The engine the thread started on has its own payer and clock. A routine
+    // returns there even when the backup resets sooner, so the hold read and
+    // the scheduled return use that clock, not the backup's.
+    const homePayer = home?.payer ?? dispatch.payer;
+    const homeScope = home ? home.scope : dispatch.scope;
+    const homeReset = home ? Math.max(home.resetsAt, store.blockedUntil(homePayer, home.from.instanceId) ?? 0) : resetsAt;
     /** The line names the time Sagax tries `instanceId` again as a reset only when the engine said it. */
     const noReset = (instanceId: string, at: number) =>
       estimatedFor(dispatch.payer, instanceId, at, at === resetsAt && estimated) ? { estimated: true as const } : {};
@@ -511,7 +405,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
      * that engine's own reset: when the turn ran on a backup standing in for
      * it, never at the later reset of the backup that refused (2026-11-02). */
     const moved = home
-      ? { resetsAt: homeReset, ...(estimatedFor(dispatch.payer, home.from.instanceId, homeReset, home.estimated === true) ? { estimated: true as const } : {}) }
+      ? { resetsAt: homeReset, ...(estimatedFor(homePayer, home.from.instanceId, homeReset, home.estimated === true) ? { estimated: true as const } : {}) }
       : { resetsAt, ...(estimated ? { estimated: true as const } : {}), ...(modelOnly ? { modelOnly: true as const } : {}) };
     const standIn = home ? { from: deps.engineName(dispatch.engine.instanceId), home: deps.engineName(home.from.instanceId) } : null;
     /** The switch line of a move to `backup`, whose return is recorded as `kept`. */
@@ -581,7 +475,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           // note, then rerun. Prefer backup over same-engine reconnect wait.
           const refused = deps.switchThread(dispatch.botId, threadId, backup);
           if (!refused) {
-            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now() });
+            const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
             deps.replaceFailure(threadId, turnId, switchedTo(backup, kept), dispatch.at);
             if (deps.rerunRoutine(run.routineId, run.id)) { toldCredit(backup); return; }
           } else {
@@ -600,7 +494,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       // Drop recoverRun's competing queued / reconnect wait so only this
       // scheduled resume restarts the routine.
       deps.clearRoutineRun?.(run.id);
-      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs });
+      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: homePayer, ...(homeScope ? { scope: homeScope } : {}) });
       deps.replaceFailure(threadId, turnId, { kind: "waitingRoutine", ...waitFor }, dispatch.at);
       arm();
       return;
@@ -643,7 +537,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
             ...(dispatch.owner ? { owner: true as const } : {}),
           }, dispatch.at);
         } else {
-          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now() });
+          const kept = store.record({ botId: dispatch.botId, threadId, from: dispatch.selection, to: backup, ...moved, at: deps.now(), payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}) });
           const line = switchedTo(backup, kept);
           fromName = line.from;
           deps.replaceFailure(threadId, turnId, { ...line, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -684,9 +578,14 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       const wait: LimitFailoverLine = standInFirst
         ? { kind: "waiting", from: deps.engineName(dispatch.engine.instanceId), resetsAt, ...(estimated ? { estimated: true as const } : {}) }
         : { kind: "waiting", ...waitFor };
+      // The message goes again on the engine that resets first. The clock
+      // stored beside it is that engine's, so a release of the other plan
+      // leaves the message where it is.
+      const resumePayer = standInFirst ? dispatch.payer : (home.payer ?? dispatch.payer);
+      const resumeScope = standInFirst ? dispatch.scope : home.scope;
       if (store.schedule({
         kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: (standInFirst ? dispatch.engine : homeEngine).instanceId,
-        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+        at: (standInFirst ? resetsAt : homeReset) + store.afterResetMs, payer: resumePayer, ...(resumeScope ? { scope: resumeScope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
         ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
       })) {
         deps.replaceFailure(threadId, turnId, { ...wait, ...(dispatch.owner ? { owner: true as const } : {}) }, dispatch.at);
@@ -710,7 +609,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
     // Nothing can take over: the message goes again once the limit resets, once.
     if (!store.schedule({
       kind: "message", botId: dispatch.botId, threadId, messageId: own.messageId, engine: homeEngine.instanceId,
-      at: homeReset + store.afterResetMs, ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
+      at: homeReset + store.afterResetMs, payer: dispatch.payer, ...(dispatch.scope ? { scope: dispatch.scope } : {}), ...(dispatch.speaker !== undefined ? { speaker: dispatch.speaker } : {}),
       ...(dispatch.trigger !== undefined ? { trigger: dispatch.trigger } : {}),
     })) {
       // #3552: the reset already sent it again once and the limit refused it
@@ -817,7 +716,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         }
         const resetsAt = store.blockedUntil(payer, selection.instanceId) ?? deps.now() + 60_000;
         const kept = store.record({
-          botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), estimated: true,
+          botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), estimated: true, payer,
         });
         deps.note(threadId, {
           kind: "switched", from: deps.engineName(kept.from.instanceId), to: deps.engineName(backup.instanceId),
@@ -969,7 +868,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // refusal holds nothing engine-wide: the takeover's own reset still
         // schedules the return, and a later hold on the engine delays it.
         const home = standIn ? standIn.from : current;
-        const held = store.holdOf(deps.payer(botId, speaker), home.instanceId);
+        const held = store.holdOf(standIn?.payer ?? deps.payer(botId, speaker), home.instanceId);
         const until = Math.max(held?.until ?? 0, returnsAt ?? 0, standIn?.resetsAt ?? 0);
         // That limit is already over when the run starts (it waited past the
         // reset, its conversation busy): the run goes on where its
@@ -988,7 +887,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         // A second move keeps what the first one recorded (record).
         const modelOnly = !held || held.until < until;
         store.record({
-          botId, threadId, from: current, to, resetsAt: until, at: deps.now(),
+          botId, threadId, from: current, to, resetsAt: until, at: deps.now(), payer: deps.payer(botId, speaker),
           ...(estimated ? { estimated: true as const } : {}), ...(modelOnly ? { modelOnly: true as const } : {}),
         });
       } catch (failure) {
@@ -1124,14 +1023,23 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
         if (row) {
           const current = deps.threadSelection(botId, threadId);
           if (!same(current, row.to)) store.forget(threadId);
-          else if (store.due(row) && store.blockedUntil(payer, row.from.instanceId) === null && !limitRefusal(botId, threadId, speaker, row.from.instanceId)) {
-            const refused = deps.switchThread(botId, threadId, row.from, true);
-            if (!refused) {
-              store.forget(threadId);
-              deps.note(threadId, { kind: "back", engine: deps.engineName(row.from.instanceId) });
-              return null;
+          else if (store.due(row) && !limitRefusal(botId, threadId, speaker, row.from.instanceId)) {
+            // A fresh reading can move the row while this payer's block still
+            // names the old reset. Recheck usage before the turn is dispatched
+            // on the backup: a report that shows room drops that block. A plan
+            // still spent, or a report not read yet, keeps it.
+            const used = usedOf(payer, row.from.instanceId);
+            const room = used !== null && used < 100 && planUntil(payer, row.from.instanceId) === null;
+            if (room && store.blockedUntil(payer, row.from.instanceId) !== null) store.unblock(payer, row.from.instanceId);
+            if (store.blockedUntil(payer, row.from.instanceId) === null) {
+              const refused = deps.switchThread(botId, threadId, row.from, true);
+              if (!refused) {
+                store.forget(threadId);
+                deps.note(threadId, { kind: "back", engine: deps.engineName(row.from.instanceId) });
+                return null;
+              }
+              console.warn(`[limit-failover] ${threadId}: could not go back to ${row.from.instanceId}: ${refused}`);
             }
-            console.warn(`[limit-failover] ${threadId}: could not go back to ${row.from.instanceId}: ${refused}`);
           }
         }
         // The thread's engine is known to be at its limit for this payer: a
@@ -1234,10 +1142,11 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
           if (deps.switchThread(botId, threadId, backup)) return;
           const owner = deps.ownerPays?.(botId, speaker) ? { owner: true as const } : {};
           if (home) {
-            const resetsAt = Math.max(home.resetsAt, store.blockedUntil(payer, home.from.instanceId) ?? 0);
+            const homePayer = home.payer ?? payer;
+            const resetsAt = Math.max(home.resetsAt, store.blockedUntil(homePayer, home.from.instanceId) ?? 0);
             const kept = store.record({
-              botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(),
-              ...(estimatedFor(payer, home.from.instanceId, resetsAt, home.estimated === true) ? { estimated: true as const } : {}),
+              botId, threadId, from: selection, to: backup, resetsAt, at: deps.now(), payer,
+              ...(estimatedFor(homePayer, home.from.instanceId, resetsAt, home.estimated === true) ? { estimated: true as const } : {}),
             });
             deps.note(threadId, {
               kind: "switched", from: deps.engineName(selection.instanceId), to: deps.engineName(backup.instanceId),
@@ -1246,7 +1155,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
             return;
           }
           const kept = store.record({
-            botId, threadId, from: selection, to: backup, resetsAt: until, at: deps.now(),
+            botId, threadId, from: selection, to: backup, resetsAt: until, at: deps.now(), payer,
             ...(estimatedFor(payer, selection.instanceId, until, false) ? { estimated: true as const } : {}),
           });
           deps.note(threadId, {

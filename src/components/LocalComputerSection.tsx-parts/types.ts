@@ -35,7 +35,6 @@ export interface Status {
   container_name: string;
   workspace_path: string;
   workspace_guest_path: string;
-  viewer_url: string;
   idle_timeout_ms: number;
   stop_reason?: "idle" | null;
   mode: "shared" | "per-bot" | "pool";
@@ -53,7 +52,6 @@ export interface Status {
     start: string | null;
     stop: string | null;
     remove: string | null;
-    view: string;
   };
 }
 

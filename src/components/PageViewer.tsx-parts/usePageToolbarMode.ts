@@ -1,7 +1,7 @@
 // One mode of an open page at a time, held beside the viewer so that file
 // stays under its line pin (D-20261210-029). Entering holds the scroll and
 // the selection. Leaving puts them back. Escape leaves a text field of the
-// mode first, then the action row, then the mode, then the page. A key
+// mode first, then the mode, then the page. A key
 // inside the preview never reaches this window: the frame posts mode exit,
 // kept only when it comes from the active preview. Full screen can also
 // end from the OS: that path drops the mode only after it was really on,
@@ -25,8 +25,6 @@ export function usePageToolbarMode({
   pageId,
   mode,
   setMode,
-  actionsOpen,
-  setActionsOpen,
   selectionRef,
   innerFrame,
   fullscreen,
@@ -39,8 +37,6 @@ export function usePageToolbarMode({
   pageId: string;
   mode: PageMode | null;
   setMode(mode: PageMode | null): void;
-  actionsOpen: boolean;
-  setActionsOpen(open: boolean): void;
   selectionRef: RefObject<PageReadingPlace["selection"]>;
   innerFrame(): Window | null;
   fullscreen: boolean;
@@ -98,10 +94,9 @@ export function usePageToolbarMode({
   }, [mode, fullscreen, livePlace, restorePlace, setFullscreen, setMode]);
 
   const applyMode = useCallback((next: PageMode) => {
-    setActionsOpen(false);
     commitMode(enterPageMode(mode, next));
     onAppliedRef.current(next);
-  }, [commitMode, mode, setActionsOpen]);
+  }, [commitMode, mode]);
 
   const leaveMode = useCallback(() => {
     commitMode(null);
@@ -112,8 +107,10 @@ export function usePageToolbarMode({
   // so asking for it does not clear itself before the window has entered.
   useEffect(() => {
     if (fullscreen) { sawFullscreen.current = true; return; }
-    if (!sawFullscreen.current || (mode !== "fullscreen" && mode !== "present")) return;
+    if (!sawFullscreen.current) return;
+    // Consume the exit even if Done already cleared the previous mode.
     sawFullscreen.current = false;
+    if (!pageModeFullscreen(mode)) return;
     const step = stepPageMode(mode, null, placeRef.current, livePlace());
     if (step.restore) restorePlace(step.restore);
     placeRef.current = step.held;
@@ -129,14 +126,13 @@ export function usePageToolbarMode({
         event.preventDefault();
         return;
       }
-      if (actionsOpen) { setActionsOpen(false); event.preventDefault(); return; }
       if (mode) { leaveMode(); event.preventDefault(); return; }
       if (fullscreen || !pageHandlesEscape(event)) return;
       onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, fullscreen, mode, actionsOpen, leaveMode, rootRef, setActionsOpen]);
+  }, [onClose, fullscreen, mode, leaveMode, rootRef]);
 
   return { applyMode, leaveMode, restoreFramePlace };
 }

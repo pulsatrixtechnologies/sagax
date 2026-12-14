@@ -61,7 +61,7 @@ function finishGroupGoalRun(   groupId: string,   operation: GroupTurnOperation,
         notificationBot,
         host.routineSourceThread(routineRun) ?? routineRun.threadId ?? operation.threadId,
         safeDetail || routineRun.routineName,
-        { avatarUrl: notificationBot.avatarUrl },
+        { avatarUrl: notificationBot.avatarUrl, routineRunId: routineRun.id, routineName: routineRun.routineName },
       ));
     }
   }

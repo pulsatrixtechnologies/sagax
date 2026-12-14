@@ -15,9 +15,11 @@ import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
 import { setLocale } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
+// Let the same mounted profile lose write access while a review is pending.
+const viewer = { botsReadOnly: false };
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
-  useStore: () => ({ state: { bots: [], config: { features: {} } }, dispatch: () => {}, flushBotPatches: () => Promise.resolve() }),
+  useStore: () => ({ state: { bots: [], config: { features: {}, viewer } }, dispatch: () => {}, flushBotPatches: () => Promise.resolve() }),
 }));
 
 const { SkillsSection } = await import("./SkillsSection");
@@ -26,10 +28,11 @@ const { BotEditorContext } = await import("./BotEditorContext");
 
 const bot = { id: "pepper", name: "Pepper", description: "" } as unknown as Bot;
 
-type SkillsAnswer = { skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
+type SkillsAnswer = { remaining?: number; skills: unknown[]; staged: unknown[]; library: unknown[]; assignedSkills: string[] };
 let skillsAnswer: SkillsAnswer | null = null;
 const request = vi.fn(async (path: string, _init?: RequestInit) => {
-  if (path === `/api/bots/${bot.id}/skills` && skillsAnswer) return skillsAnswer;
+  if (path.endsWith("/skill-upload")) return { items: [] };
+  if (path.split("?")[0] === `/api/bots/${bot.id}/skills` && skillsAnswer) return skillsAnswer;
   if (path === `/api/bots/${bot.id}/skills`) {
     return {
       skills: [
@@ -71,6 +74,7 @@ describe("Skills on the profile page (plain)", () => {
 
   beforeEach(() => {
     setLocale("en");
+    viewer.botsReadOnly = false;
     request.mockClear();
     skillsAnswer = null;
     container = document.createElement("div");
@@ -90,6 +94,107 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     await flush();
   };
+
+  it("shows index places and template origin, then searches the person's skills without changing capacity", async () => {
+    skillsAnswer = {
+      skills: [skill("report", { template: true }), skill("notes", { origin: "me" })],
+      remaining: 12, library: [], assignedSkills: [], staged: [],
+    };
+    await render();
+    expect(container.textContent).toContain("12 more skills");
+    expect(container.querySelector('[data-skill-row="report"]')?.textContent).toContain("Template");
+    const search = container.querySelector<HTMLInputElement>('input[type="search"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(search, "NOTES");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(shownSkills()).toEqual(["notes"]);
+    expect(container.textContent).toContain("12 more skills");
+  });
+
+  it("reloads the open conversation's counts when switching threads on the same bot", async () => {
+    for (const [threadId, uses] of [["side/one", 3], ["side&two", 7]] as const) {
+      const path = `/api/bots/${bot.id}/skills?threadId=${encodeURIComponent(threadId)}`;
+      skillsAnswer = {
+        skills: [{ name: "report", description: "Report", source: "", enabled: true, warnings: [], uses }],
+        staged: [], library: [], assignedSkills: [],
+      };
+      await render({ bot: { ...bot, threadId } });
+      expect(request.mock.calls.map(([url]) => url)).toContain(path);
+      expect(container.querySelector('[data-skill-row="report"]')?.textContent).toContain(`Uses: ${uses}`);
+    }
+  });
+
+  it("shows the count on each skill, including skills never used", async () => {
+    skillsAnswer = {
+      skills: [0, 3].map(uses => ({ name: `report-${uses}`, description: "Report", source: "", enabled: true, warnings: [], uses })),
+      staged: [], library: [], assignedSkills: [],
+    };
+    await render();
+    for (const count of [0, 3]) {
+      expect(container.querySelector(`[data-skill-row="report-${count}"]`)?.textContent).toContain(`Uses: ${count}`);
+    }
+  });
+
+  const drop = async (transfer: object) => {
+    const event = new Event("drop", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "dataTransfer", { value: transfer });
+    await act(async () => { container.querySelector("[data-skills-section] [data-settings-surface]")!.dispatchEvent(event); });
+    await flush();
+  };
+
+  const folder = { items: [{ kind: "file", webkitGetAsEntry: () => ({
+    name: "notes", isDirectory: true, createReader: () => ({ readEntries: (done: (entries: unknown[]) => void) => done([]) }),
+  }) }] };
+
+  it("keeps the list available without opening an upload for a read-only viewer", async () => {
+    viewer.botsReadOnly = true;
+    await render();
+    expect(container.querySelector("[data-skill-row]")).not.toBeNull();
+    expect(container.querySelector('input[type="file"]')).toBeNull();
+    await drop(folder);
+    expect(document.querySelector('[data-bot-page-modal="extension"], [data-extension-pending]')).toBeNull();
+  });
+
+  it("hides pending reviews and ignores folder and file drops when access becomes read-only", async () => {
+    await render();
+    await drop(folder);
+    expect(container.querySelector("[data-extension-pending]")).not.toBeNull();
+    viewer.botsReadOnly = true;
+    await render();
+    expect(container.querySelector("[data-skill-row]")).not.toBeNull();
+    expect(container.querySelector('input[type="file"], [data-extension-pending]')).toBeNull();
+    await drop(folder);
+    await drop({ files: [new File(["notes"], "notes.md")] });
+    expect(document.querySelector('[data-bot-page-modal="extension"]')).toBeNull();
+    expect(request.mock.calls.some(([path]) => path.endsWith("/skill-upload"))).toBe(false);
+  });
+
+  it("previews loose files through upload even with a folder waiting for review", async () => {
+    await render();
+    await drop(folder);
+    await act(async () => { document.querySelector<HTMLButtonElement>('[data-bot-page-modal="extension"] button')!.click(); });
+    await drop({ items: [], files: [new File(["notes"], "notes.md")] });
+    expect(document.querySelector('[data-bot-page-modal="extension"]')).toBeNull();
+    expect(container.querySelector("[data-extension-pending]")).not.toBeNull();
+    // FileReader completes asynchronously and can outlive a single render tick.
+    const upload = await vi.waitFor(() => {
+      const call = request.mock.calls.find(([path]) => path.endsWith("/skill-upload"));
+      expect(call).toBeDefined();
+      return call;
+    });
+    expect(JSON.parse(String(upload?.[1]?.body))).toEqual({ mode: "preview", files: [{ name: "notes.md", data: btoa("notes") }] });
+  });
+
+  it("handles a drop on the Skills modal itself and leaves an empty folder uninstalled", async () => {
+    await render();
+    // Use the same empty folder as the read-only cases to isolate the access change.
+    await drop(folder);
+    const modal = document.querySelector('[data-bot-page-modal="extension"]');
+    expect(modal?.textContent).toContain("No SKILL.md");
+    expect(modal?.querySelector<HTMLButtonElement>("[data-bot-page-modal-footer] button:last-child")?.disabled).toBe(true);
+    expect(request.mock.calls.some(([path]) => path.endsWith("/skill-upload"))).toBe(false);
+  });
 
   it("is one card labelled Skills, a skill a row, one + Add a pill at the label, no Manage in Plugins link", async () => {
     await render();
@@ -164,6 +269,21 @@ describe("Skills on the profile page (plain)", () => {
     expectPlain(html);
   });
 
+  it("opens the mounted directory picker from Add", async () => {
+    await render();
+    const picker = container.querySelector<HTMLInputElement>('input[type="file"][webkitdirectory]');
+    expect(picker).toBeTruthy();
+    // The hidden upload controls must never open both native choosers.
+    const files = container.querySelector<HTMLInputElement>('input[type="file"]:not([webkitdirectory])')!;
+    const fileClick = vi.spyOn(files, "click").mockImplementation(() => {});
+    const clicked = vi.spyOn(picker!, "click").mockImplementation(() => {});
+    await act(async () => { container.querySelector<HTMLElement>("[data-bot-profile-add]")!.click(); });
+    await flush();
+    await act(async () => { document.querySelector<HTMLElement>('[data-bot-profile-add-item="folder"]')!.click(); });
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(fileClick).not.toHaveBeenCalled();
+  });
+
   it("#3400: + Add opens described items (library, upload, command) that work with the arrows", async () => {
     await render();
     const section = container.querySelector("[data-skills-section]")!;
@@ -171,7 +291,8 @@ describe("Skills on the profile page (plain)", () => {
     await act(async () => { add.focus(); add.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
     await flush();
     const items = [...document.querySelectorAll<HTMLElement>("[data-bot-profile-add-item]")];
-    expect(items.map((item) => item.getAttribute("data-bot-profile-add-item"))).toEqual(["library", "upload", "command"]);
+    // Folder selection needs its own native picker alongside the existing file picker.
+    expect(items.map((item) => item.getAttribute("data-bot-profile-add-item"))).toEqual(["library", "upload", "folder", "command"]);
     for (const item of items) expect(item.querySelector("[data-bot-profile-add-description]")?.textContent?.trim()).toBeTruthy();
     expect(document.activeElement).toBe(items[0]);
     await act(async () => { items[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
@@ -181,6 +302,13 @@ describe("Skills on the profile page (plain)", () => {
     await flush();
     const offered = container.querySelector('[data-skills-library-item="invoice-check"]');
     expect(offered?.querySelector("[data-skills-add]")).not.toBeNull();
+  });
+
+  it("shows available places without a search box when both lists are empty", async () => {
+    skillsAnswer = { remaining: 30, skills: [], staged: [], library: [], assignedSkills: [] };
+    await render();
+    expect(container.textContent).toContain("30 more skills");
+    expect(container.querySelector('input[type="search"]')).toBeNull();
   });
 
   it("#3400: no skill is one row with a title, a grey line and + Add; 'already assigned' only when the library has skills", async () => {

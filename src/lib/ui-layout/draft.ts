@@ -6,18 +6,13 @@ import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
 import { COMPOSER_BAR_COMPONENT_IDS, ZONE_IDS } from "./types";
 
 function cloneZone(zone: ZoneLayout): ZoneLayout {
-  return {
-    order: [...zone.order],
-    hidden: [...zone.hidden],
-    ...(zone.left !== undefined ? { left: zone.left } : {}),
-    ...(zone.usagePlacement !== undefined ? { usagePlacement: zone.usagePlacement } : {}),
-  };
+  return { ...zone, order: [...zone.order], hidden: [...zone.hidden] };
 }
 
 export function cloneLayout(layout: UiLayoutV1): UiLayoutV1 {
-  const zones = {} as UiLayoutV1["zones"];
+  const zones = { ...layout.zones };
   for (const zoneId of ZONE_IDS) zones[zoneId] = cloneZone(layout.zones[zoneId]);
-  return { version: 1, zones };
+  return { ...layout, zones };
 }
 
 function withZone(layout: UiLayoutV1, zoneId: ZoneId, next: ZoneLayout): UiLayoutV1 {
@@ -114,20 +109,6 @@ export function setUsagePlacement(layout: UiLayoutV1, placement: UsagePlacement)
   const zone = layout.zones.composerBar;
   if (zone.usagePlacement === placement) return layout;
   return withZone(layout, "composerBar", { ...cloneZone(zone), usagePlacement: placement });
-}
-
-/** Visible composer items for slots (usage omitted from the bar when above/below). */
-export function composerVisibleOrder(zone: ZoneLayout): { left: string[]; right: string[] } {
-  const placement = zone.usagePlacement ?? "inBar";
-  const leftCount = zone.left ?? 0;
-  const visible = zone.order.filter((item) => item !== "usage" || placement === "inBar");
-  let count = 0;
-  for (let i = 0; i < leftCount; i++) {
-    const item = zone.order[i];
-    if (item && (item !== "usage" || placement === "inBar")) count += 1;
-  }
-  count = Math.max(0, Math.min(visible.length, count));
-  return { left: visible.slice(0, count), right: visible.slice(count) };
 }
 
 export function isComposerBarItem(id: string): id is (typeof COMPOSER_BAR_COMPONENT_IDS)[number] {

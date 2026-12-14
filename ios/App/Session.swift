@@ -586,7 +586,7 @@ final class Session: ObservableObject {
         }
         if (arguments.contains("-store-preview") || arguments.contains("-computer-switcher-preview")),
            let url = Bundle.main.url(
-               forResource: arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-handoff-outcome-preview") ? "HandoffOutcomePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
+               forResource: arguments.contains("-record-cards-question") ? "RecordCardQuestionPreview" : arguments.contains("-record-cards-preview") ? "RecordCardPreview" : arguments.contains("-form-cards-preview") ? "FormCardsPreview" : arguments.contains("-ask-facts-preview") ? "AskFactsPreview" : arguments.contains("-chat-relevant-preview") ? "ChatRelevantPreview" : arguments.contains("-phone-line-preview") ? "PhoneLinePreview" : arguments.contains("-handoff-outcome-preview") ? "HandoffOutcomePreview" : arguments.contains("-outbound-preview") ? "OutboundPreview" : arguments.contains("-cards-preview") ? "CardsPreview" : arguments.contains("-images-preview") ? "ImagePreview" : arguments.contains("-chat-update-preview") ? "ChatUpdatePreview" : arguments.contains("-chat-presentation-preview") ? "ChatPresentationPreview" : arguments.contains("-roster-preview") ? "RosterPreview" : arguments.contains("-threads-preview") ? "ThreadPreview" : arguments.contains("-open-thread-preview") ? "OpenThreadPreview" : arguments.contains("-bot-conversation-preview") ? "BotConversationPreview" : "StorePreview",
                withExtension: "json"
            ),
            let data = try? Data(contentsOf: url),
@@ -2562,9 +2562,12 @@ final class Session: ObservableObject {
     private func imageSupported(by chat: Chat, capableInstances: Set<String>) -> Bool {
         switch chat {
         case let .bot(bot):
-            return capableInstances.contains(bot.currentTaskModelSelection.instanceId)
+            // The computer's own answer for this conversation; its engine's
+            // flag only for an older computer that publishes none.
+            return PictureSupport.published(bot: bot) ?? capableInstances.contains(bot.currentTaskModelSelection.instanceId)
         case let .room(room):
             return !room.memberIds.isEmpty && room.memberIds.allSatisfy { id in
+                if let published = PictureSupport.published(room: room, memberId: id) { return published }
                 guard let bot = state.bot(id) else { return false }
                 return capableInstances.contains(bot.modelSelection.instanceId)
             }
@@ -4351,17 +4354,22 @@ final class Session: ObservableObject {
         catch { actionError = error.localizedDescription }
     }
 
+    func markReportHandled(_ message: Message, in chat: Chat) async throws {
+        guard let client, let card = message.attention, card.routineRunId != nil,
+              message.card == nil, message.inputRequest == nil else { throw APIError.transport("This computer is offline.") }
+        try await client.markAttentionHandled(botId: cardBotId(message, in: chat) ?? card.botId,
+                                              threadId: chat.threadId, messageId: message.id)
+    }
+
     /// #2081 (one conversation): the person's answer to a bot's question goes
     /// into the thread the bot asked in, as their own message, which the
     /// runtime takes as the answer (desktop AttentionCard onReply).
     func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil) async throws {
         guard let client else { throw APIError.transport("This computer is offline.") }
-        _ = try await client.send(text: text, toBot: card.botId, threadId: card.threadId)
-        // then the card marked handled, so every place that draws it
-        // settles (desktop answerPersonRequest); best effort
+        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)")
         if let message, message.attention != nil, let chat {
             let botId = cardBotId(message, in: chat) ?? card.botId
-            try? await client.markAttentionHandled(botId: botId, threadId: chat.threadId, messageId: message.id)
+            try await client.markFormAnswered(botId: botId, threadId: chat.threadId, messageId: message.id, answer: text)
         }
     }
 

@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
+import { readMachineId } from "./data-dir-lease-machine.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
@@ -14,6 +15,7 @@ const CHILD_LEASE_ENV = "OPENMAUSBOT_INTERNAL_DATA_DIR_LEASE";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const MAX_PID = 0x7fffffff;
 const MAX_BOOT_ID = 128;
+const MACHINE_ID = /^[0-9a-f]{1,64}$/;
 const MAX_REAPER_GENERATIONS = 128;
 
 export class DataDirLeaseError extends Error {
@@ -22,6 +24,10 @@ export class DataDirLeaseError extends Error {
 
 function leaseError(message, cause) {
   return Object.assign(new DataDirLeaseError(message), { cause });
+}
+
+function busyLease(message) {
+  return Object.assign(leaseError(message), { code: "SAGAX_LEASE_BUSY" });
 }
 
 function isPid(value) {
@@ -43,21 +49,22 @@ function isPid(value) {
  */
 let cachedBootSession;
 
+function runIdentityProbe(command, args) {
+  return execFileSync(command, args, {
+    encoding: "utf8", timeout: 5_000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"],
+  });
+}
+
 function readBootSession() {
   try {
     if (process.platform === "linux") {
       return normalizeBootId(readFileSync("/proc/sys/kernel/random/boot_id", "utf8"));
     }
     if (process.platform === "darwin") {
-      return normalizeBootId(execFileSync("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"], {
-        encoding: "utf8",
-        timeout: 5_000,
-        stdio: ["ignore", "pipe", "ignore"],
-      }));
+      return normalizeBootId(runIdentityProbe("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"]));
     }
   } catch {
-    // An unreadable boot id is not a startup failure. The lease simply falls
-    // back to the pid-only protocol this module has always used.
+    // A missing boot ID cannot establish local ownership or prove a reboot.
   }
   return null;
 }
@@ -71,6 +78,17 @@ function normalizeBootId(value) {
 function bootSession() {
   if (cachedBootSession === undefined) cachedBootSession = readBootSession();
   return cachedBootSession;
+}
+
+let cachedMachineId;
+
+function machineId() {
+  if (cachedMachineId === undefined) cachedMachineId = readMachineId(runIdentityProbe);
+  return cachedMachineId;
+}
+
+function isMachineIdentity(value) {
+  return value === null || (typeof value === "string" && MACHINE_ID.test(value));
 }
 
 function uptimeMs() {
@@ -189,9 +207,8 @@ function processIdentity() {
  * owner is gone. Inside one pid namespace that verdict is not enough on its
  * own: the pid and its start time still have to agree the owner is gone, so a
  * lock dropped by a plain open and close of the lock file cannot pass a live
- * owner for a dead one. The verdict is trusted only for a record from this
- * kernel (the same boot id; without one, the same host name): a network share
- * may not carry locks between computers, which keep the other-machine refusal.
+ * owner for a dead one. After sameMachine excludes conflicting IDs,
+ * lockSeenHere still checks whether this kernel can see the lock.
  *
  * The lock file is never unlinked (a new file would be another lock) and never
  * opened outside SQLite: closing any other descriptor on it would drop this
@@ -425,19 +442,17 @@ function ownerIsAlive(owner, lock) {
   return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
-/**
- * Whether a record was written on this computer. The hostname alone cannot
- * say: macOS renames the host when it joins another network, so a lease left
- * by a crash on one network looked like another machine's on the next and the
- * desktop refused to start until the file was deleted by hand (MOCA-270).
- * The same boot session proves it too — the id is random per boot, so no two
- * computers ever share one. A record from an earlier boot under another name
- * cannot be told apart from another computer's and still fails closed.
- */
+// Different known IDs veto a shared host name or boot ID (#7390).
+// Otherwise keep the original rules, including recovery after a reboot
+// by host name and after a host rename by matching boot session.
 function sameMachine(record) {
+  if (typeof record.mid === "string") {
+    const local = machineId();
+    if (local !== null && local !== record.mid) return false;
+  }
   if (record.host === hostname()) return true;
   const boot = bootSession();
-  return boot !== null && typeof record.boot === "string" && record.boot === boot;
+  return boot !== null && record.boot === boot;
 }
 
 /** What to do when a record really does look like another computer's. */
@@ -460,6 +475,7 @@ function isLeaseOwner(value) {
     && value.createdAt > 0
     // Optional so a lease written by an older build stays readable rather
     // than bricking startup on an "invalid lease" during the upgrade.
+    && (value.mid === undefined || isMachineIdentity(value.mid))
     && (value.boot === undefined || isBootIdentity(value.boot))
     && (value.uptime === undefined || (Number.isInteger(value.uptime) && value.uptime >= 0))
     && (value.pidns === undefined || (typeof value.pidns === "string" && PID_NAMESPACE.test(value.pidns)))
@@ -544,10 +560,9 @@ function parseWmiDateTime(value) {
 function processCreationTimeMs(pid) {
   if (process.platform !== "win32") return null;
   try {
-    const output = execFileSync(
+    const output = runIdentityProbe(
       "wmic",
       ["process", "where", `ProcessId=${pid}`, "get", "CreationDate", "/format:csv"],
-      { encoding: "utf8", timeout: 5_000, stdio: ["ignore", "pipe", "ignore"] },
     );
     for (const line of output.split(/\r?\n/)) {
       const trimmed = line.trim();
@@ -596,6 +611,7 @@ function newRecord(lock) {
     host: hostname(),
     token: randomUUID(),
     createdAt: Date.now(),
+    mid: machineId(),
     boot: bootSession(),
     uptime: uptimeMs(),
     ...processIdentity(),
@@ -717,7 +733,7 @@ function assertNoLiveDelegatedChild(dataDir) {
     );
   }
   if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
-    throw leaseError(
+    throw busyLease(
       `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
     );
   }
@@ -799,9 +815,9 @@ function busyDirectoryLockError(leasePath) {
     // An unreadable record cannot identify the lock holder.
   }
   if (owner?.lock === DIRECTORY_LOCK && !(sameMachine(owner) && ownerProvablyDeadWithoutLock(owner))) {
-    return leaseError(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
+    return busyLease(`Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first.`);
   }
-  return leaseError(
+  return busyLease(
     `The data folder is locked (${JSON.stringify(lockPathFor(leasePath))}). Another Sagax server may be starting or already using this data directory. Try again shortly. ` +
     "If the folder stays locked, stop every Sagax server using this folder on any computer or in any container. " +
     "If the lock remains after all servers have stopped, restart the computer or file server hosting the folder, or move the folder to a local disk.",
@@ -811,11 +827,11 @@ function busyDirectoryLockError(leasePath) {
 /** A record the lock cannot settle, and its pid could not prove gone. */
 function unsettledLeaseError(leasePath, owner) {
   if (ownerPidIsUnverifiable(owner)) {
-    return leaseError(
+    return busyLease(
       `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
     );
   }
-  return leaseError(
+  return busyLease(
     `Sagax is already using this data directory (${ownerLabel(owner)}). Close the other instance first. If no Sagax is running, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
   );
 }

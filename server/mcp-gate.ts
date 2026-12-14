@@ -27,7 +27,7 @@ import { connect, type Socket } from "node:net";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createInterface } from "node:readline";
+import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import { allowsTool, MCP_SERVER_NAME, parseToolScope, type ToolScope } from "../shared/tool-scope.ts";
 
 import { startGateUpstream } from "./mcp/gate-upstream.ts";
@@ -666,9 +666,9 @@ async function searchRoute(line: string, message: Json): Promise<void> {
     if (!id) return;
     if (name === SEARCH_TOOL) return reply(message.id, await directory.search(params!.arguments));
     if (name === DESCRIBE_TOOL) return reply(message.id, directory.describe(params!.arguments));
-    const call = directory.call(params!.arguments);
+    const call = directory.call(params!.arguments, message.sagaxBackground === true);
     if ("answer" in call) return reply(message.id, call.answer);
-    const upstream = { ...message, params: { ...(isRecord(params!._meta) ? { _meta: params!._meta } : {}), name: call.name, arguments: call.arguments } };
+    const upstream = { ...message, params: { ...(isRecord(params!._meta) ? { _meta: params!._meta } : {}), ...call } };
     return routeLine(JSON.stringify(upstream));
   } catch (error) {
     process.stderr.write(`mcp-gate(${NAME}): tool search failed: ${String(error)}\n`);
@@ -677,7 +677,7 @@ async function searchRoute(line: string, message: Json): Promise<void> {
 }
 
 // client -> server: verbatim, but remember which ids are tool calls
-createInterface({ input: process.stdin }).on("line", (line) => {
+attachStdioFrameReader(process.stdin, (line) => {
   if (SEARCH && !ALIASES && line.trim()) {
     let parsed: unknown;
     try { parsed = JSON.parse(line); } catch { /* routeLine refuses or relays it */ }
@@ -873,7 +873,7 @@ process.stdin.on("end", () => {
 });
 
 // server -> client: the one direction that gets rewritten
-createInterface({ input: child.stdout }).on("line", (line) => {
+attachStdioFrameReader(child.stdout, (line) => {
   if (!line.trim()) return;
   let message: Json | undefined;
   try {

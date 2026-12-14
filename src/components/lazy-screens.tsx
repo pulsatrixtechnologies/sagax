@@ -23,7 +23,8 @@ export const BotSettingsDialog = lazyScreen("BotSettingsDialog", async () => (aw
 export const BotWizard = lazyScreen("BotWizard", async () => (await import("./bot-wizard/BotWizard")).BotWizard);
 export const CodePage = lazyScreen("CodePage", async () => (await import("./code/CodePage")).CodePage);
 export const CommandPalette = lazyScreen("CommandPalette", async () => (await import("./CommandPalette")).CommandPalette);
-export const ApprovalsPage = lazyScreen("ApprovalsPage", async () => (await import("./approvals/ApprovalsPage")).ApprovalsPage);
+/** The Inbox, a tray at the sidebar's bell [D-20261212-052]. */
+export const InboxTray = lazyScreen("InboxTray", async () => (await import("./approvals/InboxTray")).InboxTray);
 export const InspectorPanel = lazyScreen("InspectorPanel", async () => (await import("./InspectorPanel")).InspectorPanel);
 /** My profile (#6129, #6476): its views and every Tools page, in the main column. */
 export const MyProfileHost = lazyScreen("MyProfileHost", async () => (await import("./my-profile/MyProfileHost")).MyProfileHost);
@@ -35,6 +36,7 @@ export const PersonaEditorModal = lazyScreen("PersonaEditorModal", async () => (
 /** The person's pages and the samples, from the account menu. */
 export const PublishedPagesPage = lazyScreen("PublishedPagesPage", async () => (await import("./PublishedPagesPage")).PublishedPagesPage);
 export const PersonPanel = lazyScreen("PersonPanel", async () => (await import("./PersonPanel")).PersonPanel);
+export const MemoryRecordPanel = lazyScreen("MemoryRecordPanel", async () => (await import("./memory-record/MemoryRecordPanel")).MemoryRecordPanel);
 export const RemoteAgentSettingsPanel = lazyScreen("RemoteAgentSettingsPanel", async () => (await import("./RemoteAgentSettingsPanel")).RemoteAgentSettingsPanel);
 export const RemoteDesktopPanel = lazyScreen("RemoteDesktopPanel", async () => (await import("./remote-desktop-panel")).RemoteDesktopPanel);
 export const ScreenPanel = lazyScreen("ScreenPanel", async () => (await import("./ScreenPanel")).ScreenPanel);
@@ -42,8 +44,8 @@ export const SettingsModal = lazyScreen("SettingsModal", async () => (await impo
 export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await import("./TriggersPanel")).TriggersPanel);
 
 const SCREENS = [
-  AchievementsScreen, ActivityPanel, ApprovalsPage, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
-  OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
+  AchievementsScreen, ActivityPanel, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InboxTray, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
+  OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 
 // A window opened onto Settings (?desktop-settings=…: the desktop app's
@@ -58,6 +60,8 @@ if (typeof location !== "undefined" && new URLSearchParams(location.search).has(
  * a later click renders it at once. Returns a cancel for the effect cleanup.
  * Failures are logged by preload and shown when that screen is opened. */
 export function preloadScreens(): () => void {
+  const connection = (globalThis.navigator as { connection?: { saveData?: boolean; effectiveType?: string } } | undefined)?.connection;
+  if (connection?.saveData || connection?.effectiveType === "2g" || connection?.effectiveType === "slow-2g") return () => {};
   const run = () => {
     for (const screen of SCREENS) void screen.preload().catch(() => {});
   };

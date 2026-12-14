@@ -112,7 +112,9 @@ struct DesktopChatColumn: View {
         // the transcript column: px-4 inside the content, at most 960. The
         // bot's ongoing activities are in the panel's Details (#483), not
         // in a rail beside the chat.
-        let column = min(DesktopShellRules.chatColumn, width - 40)
+        // 16 on each side (`px-4`): in a 554 pt pane (834x1194) the Mac's
+        // column is 522 and a bubble at most 417.6; 40 here made it 411
+        let column = min(DesktopShellRules.chatColumn, width - 2 * Theme.Chat.bubbleLeading)
         let stack = NavigationStack {
             AnyView(ChatView(chat: chat))
         }
@@ -215,6 +217,11 @@ extension ChatView {
             if current.busy { return String(localized: "Write a message…") }
             return String(localized: "Message \(name) · \(desktopRoomHint(room))")
         }
+        // a bot is named with its role ("Message Ara · Admin", `botNameAndTitle`, #4152)
+        if case let .bot(bot) = current {
+            let role = (session.state.bot(bot.id) ?? bot).title.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !role.isEmpty { return String(localized: "Message \(name + " · " + role)") }
+        }
         return String(localized: "Message \(name)")
     }
 
@@ -309,10 +316,11 @@ extension ChatView {
                 }
             }
         }
-        // the dock is `px-4` (the transcript `px-4`), both at most 960
+        // the dock is `px-4` (the transcript `px-4`), both at most 960, and
+        // keeps `--composer-bottom-space` under the pill (chatComposerShellClass)
         .frame(maxWidth: DesktopShellRules.chatColumn)
         .padding(.horizontal, 16)
-        .padding(.bottom, 16)
+        .padding(.bottom, DesktopChatMetrics.composerBottomSpace)
         .frame(maxWidth: .infinity)
         .task(id: commandLoadKey) { await loadCommands() }
         .task(id: heldSends.isEmpty) {
@@ -365,10 +373,12 @@ struct DesktopFindClip: ViewModifier {
 // MARK: - Header
 
 /// The chat header like the reference app (#2141 / BotChatHeader.tsx): for a bot, one
-/// centred name pill (mascot 22, the name with the title stacked below it,
-/// 40 high) that toggles the panel. Groups keep a single pill. Trailing chrome: More options, threads,
-/// Dev pods, New topic. While the docked panel is open its top bar holds the
-/// conversation menu.
+/// centred name pill (mascot 24, "Name · Title", 40 high) that toggles the
+/// panel. Groups keep a single pill. Trailing chrome, as ChatViewHeader.tsx
+/// orders it: the bot panel's round toggle, More options (its first row is
+/// Clear chat while threads are off: never a separate header button, the
+/// owner 2026-11-06), threads, Dev pods; the row ends 36 pt from the edge.
+/// [M-20261209-044]
 struct DesktopChatHeader: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
@@ -410,7 +420,8 @@ struct DesktopChatHeader: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.top, 7.5)
+            // the 40 pt pill centred in the 56 pt bar
+            .padding(.top, 8)
             // Desktop centres the header in at most 60% of the top bar (#2141).
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 80)
@@ -420,6 +431,12 @@ struct DesktopChatHeader: View {
             Group {
                 HStack(spacing: 8) {
                     Spacer(minLength: 0)
+                    if bot != nil {
+                        // `data-chat-bot-panel`: PanelRight on the round button, lit while the panel is open
+                        DesktopRoundButton(systemImage: "sidebar.right", label: panelOpen ? "Close the bot panel" : "Open the bot panel",
+                                           active: panelOpen, icon: .panelRight, action: openProfile)
+                            .accessibilityIdentifier("desktop-chat-panel-toggle")
+                    }
                     DesktopRoundButton(systemImage: "ellipsis", label: "More options", active: moreOpen, icon: .ellipsis) {
                         exportOpen = false
                         moreOpen.toggle()
@@ -436,12 +453,9 @@ struct DesktopChatHeader: View {
                         DesktopRoundButton(systemImage: "sidebar.squares.right", label: "devPods.toggle.show", active: devPodsOpen, action: devPods)
                             .accessibilityIdentifier("desktop-dev-pods-toggle")
                     }
-                    if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
-                        DesktopNewTopicButton(bot: bot)
-                    }
                 }
                 .padding(.top, 10)
-                .padding(.trailing, 20)
+                .padding(.trailing, 36)
             }
         }
         .frame(maxWidth: .infinity)
@@ -452,9 +466,9 @@ struct DesktopChatHeader: View {
     /// 8 leading and 14 trailing. No sharing pill and no gear above the chat:
     /// sharing lives in the bot panel, the pill already toggles it.
     private func botChatHeader(bot: Bot) -> some View {
-        DesktopHeaderPill(trailing: 14, action: openProfile) {
-            ChatAvatarView(chat: chat, size: 22, state: MausState.forChat(chat, in: session), background: theme.chrome)
-                .frame(width: 22, height: 22)
+        DesktopHeaderPill(trailing: 13.5, leading: 7.5, action: openProfile) {
+            ChatAvatarView(chat: chat, size: 24, state: MausState.forChat(chat, in: session), background: theme.chrome)
+                .frame(width: 24, height: 24)
             nameAndLabel(bot: bot)
             if ConfidentialBanner.shows(for: chat) {
                 ConfidentialMark()
@@ -466,25 +480,26 @@ struct DesktopChatHeader: View {
         .accessibilityIdentifier("desktop-chat-pill")
     }
 
-    /// The name, then the title BELOW it (the owner 2026-11-06: never "Name · Title"
-    /// on one line, `PillName`): the name in 15 regular ink, the title in 12
-    /// secondary grey, each truncated on its own line.
+    /// "Name · Title" on ONE line (BotHeaderPill.tsx `PillName`, #4093, #4163):
+    /// 14/20 medium, the name, the dot and the title in the same primary ink;
+    /// the title gives way first, then the name. [M-20261209-044]
     private func nameAndLabel(bot: Bot) -> some View {
         let tag = bot.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return VStack(alignment: .leading, spacing: 0) {
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(verbatim: bot.name)
-                .font(theme.font(15, .regular))
-                .foregroundColor(theme.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .layoutPriority(1)
             if !tag.isEmpty {
+                Text(verbatim: "·").accessibilityHidden(true)
                 Text(verbatim: tag)
-                    .font(theme.font(12, .regular))
-                    .foregroundColor(theme.inkSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
         }
+        .font(theme.font(14, .medium))
+        .foregroundColor(theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("desktop-bot-header-text")
     }
@@ -542,6 +557,18 @@ extension DesktopChatHeader {
     /// multi-window split (DesktopConversationWindow).
     var moreMenu: some View {
         VStack(alignment: .leading, spacing: 2) {
+            // Clear chat (ExportTranscriptMenu `onClearChat`): a fresh, empty
+            // topic with the bot, the earlier ones stay in the history; the
+            // menu's first row while threads are off
+            if case let .bot(bot) = chat, !DesktopSidebarState.threadsOn(model: model, prefs: prefs) {
+                menuRow(nil, Text("Clear chat"), icon: .squarePen) {
+                    moreOpen = false
+                    session.startNewTopic(bot)
+                }
+                .accessibilityHint(Text("Start a new topic with \(bot.name)"))
+                .accessibilityIdentifier("desktop-new-topic")
+                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
+            }
             menuRow(DesktopLucide.copy, Text("Copy as Markdown")) {
                 moreOpen = false
                 copyMarkdown()
@@ -634,10 +661,11 @@ extension DesktopChatHeader {
     #endif
 }
 
-/// `NewTopicButton` (ChatView.tsx), while threads are off: a 32 pt circle,
-/// the hairline ring on the elevated fill, a 15 pt square-pen in the
-/// secondary ink. A fresh empty draft over the live topic; nothing is
-/// deleted, the server makes the topic with its first message.
+/// `NewTopicButton`, a 32 pt circle with a 15 pt square-pen. The chat header
+/// no longer draws it (the Mac's Clear chat is the first row of More
+/// options); kept for the surfaces that still place it. A fresh empty draft
+/// over the live topic; nothing is deleted, the server makes the topic with
+/// its first message.
 struct DesktopNewTopicButton: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
@@ -669,6 +697,8 @@ struct DesktopNewTopicButton: View {
 struct DesktopHeaderPill<Content: View>: View {
     @Environment(\.desktopTheme) private var theme
     let trailing: CGFloat
+    /// The Mac's chat pill starts 7.5 before its avatar (`pl-[7.5px]`).
+    var leading: CGFloat = 8
     var hitHeight: CGFloat = 40
     let action: () -> Void
     @ViewBuilder let content: () -> Content
@@ -676,7 +706,7 @@ struct DesktopHeaderPill<Content: View>: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8, content: content)
-                .padding(.leading, 8)
+                .padding(.leading, leading)
                 .padding(.trailing, trailing)
                 .frame(height: 40)
                 .background(theme.elevated, in: Capsule())

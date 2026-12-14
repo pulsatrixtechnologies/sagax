@@ -4,7 +4,8 @@
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useState } from "react";
 import { AudioLines, Check, Copy, MoreHorizontal, ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { api, useStore, type Message } from "@/state/store";
+import { api, type Message } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { myReactions, reactionSelfIds } from "@/lib/reactions";
 import { cn } from "@/lib/cn";
@@ -51,7 +52,8 @@ export function VoiceCallCard({
   messages: Message[];
   forceOpen?: boolean;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const selfIds = reactionSelfIds(state.config);
   const clock = useVoiceCallClock(callId);
   const live = useLiveCall();
@@ -71,7 +73,7 @@ export function VoiceCallCard({
   }, [liveHere]);
 
   const you = t("voiceMode.you");
-  const title = t("chat.voiceCall.title");
+  const title = t("botPanel.voiceChat.title");
   const duration = formatVoiceCallDuration(voiceCallDurationMs(messages, now, clock));
   const heading = `${title} · ${duration}`;
   const lines = spokenLines(messages);
@@ -154,13 +156,13 @@ export function VoiceCallCard({
 
   if (!open) {
     return (
-      <div data-voice-call={callId} data-voice-open="false" className="flex items-center gap-2 px-0.5 py-0.5 text-[13px] text-ink-secondary">
+      <div data-voice-call={callId} data-voice-open="false" className="flex w-full items-center justify-center gap-1.5 px-0.5 py-0.5 text-[13px] text-ink-secondary">
         <AudioLines size={14} className="shrink-0 text-ink-tertiary" aria-hidden />
         <button
           type="button"
           onClick={() => setOpen(true)}
           aria-expanded={false}
-          className="min-w-0 flex-1 truncate text-left text-ink hover:text-ink"
+          className="max-w-full truncate text-ink-secondary hover:text-ink"
         >
           {heading}
         </button>

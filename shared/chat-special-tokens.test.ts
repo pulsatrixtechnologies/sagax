@@ -48,6 +48,12 @@ describe("ChatSpecialTokenStream", () => {
     expect(streamed("<|e", "os|>", "\n")).toBe("");
   });
 
+  // Losing a whitespace-only delta turns indented XML into a follow-up trailer.
+  it("preserves split indentation before literal markup", () => {
+    expect(streamed("  ", "  <", "next>")).toBe("    <next>");
+    expect(streamed("  ", "<|eos|>")).toBe("");
+  });
+
   it("drops a leading role header", () => {
     expect(streamed("<|im_start|>", "assist", "ant\nHi.", "<|im_end|>")).toBe("Hi.");
   });

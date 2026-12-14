@@ -16,11 +16,13 @@ import { lazy, memo, Suspense, use, useContext, useEffect, useId, useMemo, useRe
 export { highlightCodeLines, HIGHLIGHT_MAX_CHARS, type CodeToken } from "./chat-code-highlight";
 import Markdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { convertMathFences } from "../lib/markdown-math";
 import remarkMath from "remark-math";
 import { fromMarkdown, type Options as MarkdownParseOptions } from "mdast-util-from-markdown";
 import {
   Check,
   Copy,
+  Download,
   Hash,
   Info,
   Lightbulb,
@@ -66,6 +68,7 @@ import type { PreviewImage } from "./AttachmentPreview";
 import { MemeImage } from "./MemeImage";
 import { MarkdownImageContext } from "./markdown-image-context";
 import { provideMarkdownRenderer } from "./markdown-renderer";
+import { useReadingWords } from "./read-aloud-markdown";
 import { AttachmentPreviewDialog, MarkdownImagePreview, type MessageAttachmentContext } from "./AttachmentPreview";
 import { ThreadLink, ThreadRefsContext, threadLinkFromProps, type ThreadRefsValue } from "./ThreadRefs";
 import { t } from "../lib/i18n";
@@ -91,7 +94,8 @@ import { parseXDraftFence, parseXPostsFence } from "../../shared/x-post";
 import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
-import { exportableMermaidSource, inlineDiagramMaxHeight, inlineDiagramSize, svgSize } from "@/lib/diagram-view";
+import { diagramIsSaveable } from "@/lib/diagram-save";
+import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
@@ -367,16 +371,20 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * @param props - Component props containing the mermaid source.
  * @returns Rendered diagram, or the source with the parse error.
  */
+function cachedDiagram(code: string): string | null {
+  const root = typeof document === "undefined" ? null : document.documentElement;
+  return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
+}
+
 export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const [skinEpoch, setSkinEpoch] = useState(0);
   // a diagram drawn before paints in its first frame, in the page's scheme;
   // the effect below re-checks the scheme against the frame itself
-  const [svg, setSvg] = useState<string | null>(() => {
-    const root = typeof document === "undefined" ? null : document.documentElement;
-    return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
-  });
+  const [svg, setSvg] = useState<string | null>(() => cachedDiagram(code));
+  // The source that drawing came from. A later source is not saved until it draws.
+  const [svgCode, setSvgCode] = useState<string | null>(() => (cachedDiagram(code) ? code : null));
   // stable for the same SVG, so a re-render keeps the drawn diagram's DOM
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
   const natural = useMemo(() => (svg ? svgSize(svg) : null), [svg]);
@@ -404,6 +412,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     const cached = mermaidCache.get(key);
     if (cached) {
       setSvg(cached);
+      setSvgCode(code);
       setError(null);
       return;
     }
@@ -417,6 +426,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
         }
         mermaidCache.set(key, out);
         setSvg(out);
+        setSvgCode(code);
         setError(null);
       })
       .catch((cause: unknown) => {
@@ -430,6 +440,11 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   }, [code, skinEpoch]);
 
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);
+  const canSave = diagramIsSaveable(svg, svgCode, code);
+  const saveDiagram = () => {
+    if (!canSave || !svg) return;
+    downloadBlob(new Blob([standaloneSvg(svg)], { type: "image/svg+xml;charset=utf-8" }), exportFileName("diagram", "svg"));
+  };
   const scheme = mermaidScheme(frame.current);
   const exportBackground = () => {
     try {
@@ -475,6 +490,18 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           >
             <WrapText size={12} aria-hidden="true" />
             <span className="hidden sm:inline">{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
+          </button>
+          <button
+            type="button"
+            data-diagram-save=""
+            disabled={!canSave}
+            onClick={saveDiagram}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
+            title={t("diagram.exportSvg")}
+            aria-label={t("diagram.exportSvg")}
+          >
+            <Download size={12} aria-hidden="true" />
+            <span className="hidden sm:inline">{t("diagram.exportSvg")}</span>
           </button>
           <button
             type="button"
@@ -675,6 +702,8 @@ function escapeLiteralDollars(text: string): string {
   const display: string[] = [];
   const hidden = text
     .replace(/\$\$[\s\S]*?\$\$/g, (math) => `\u0000OMB_MATH_${display.push(math) - 1}\u0000`)
+    // Paired displays are hidden. A remaining fence would consume all following blocks.
+    .replace(/\$\$/g, () => "\\$\\$")
     .replace(CURRENCY_DOLLAR, (sign) => `${sign.slice(0, -1)}\\$`);
   const literal = new Set<number>();
   const singles: number[] = [];
@@ -731,16 +760,16 @@ export function normalizeMathDelimiters(text: string, imageOffsets?: Map<number,
     node.children?.forEach((child) => visit(child, protectedParent || (protectedNode && labelEnd === undefined)));
   };
   visit(fromMarkdown(text, normalizationParseOptions));
-  for (const { start, end } of spans.sort((a, b) => b.start - a.start)) {
-    text = text.slice(0, start) + protect(text.slice(start, end), start) + text.slice(end);
+  // Slice only the gaps and protected spans, never the whole prefix per token.
+  const pieces: string[] = [];
+  let cursor = 0;
+  for (const { start, end } of spans.sort((a, b) => a.start - b.start)) {
+    pieces.push(text.slice(cursor, start), protect(text.slice(start, end), start));
+    cursor = end;
   }
-  let normalized = text
-    .replace(/\\\[([\s\S]*?)\\\]/g, (_match, math: string) => `$$\n${math}\n$$`)
-    .replace(/\\\(([\s\S]*?)\\\)/g, (_match, math: string) => `$${math.trim()}$`)
-    // remark-math treats flow math as a block only when the fences occupy
-    // their own lines; accept the compact form models commonly produce.
-    .replace(/\$\$[ \t]*([^\n][\s\S]*?)[ \t]*\$\$/g, (_match, math: string) => `$$\n${math}\n$$`);
-  normalized = escapeLiteralDollars(normalized);
+  pieces.push(text.slice(cursor));
+  text = pieces.join("");
+  let normalized = escapeLiteralDollars(convertMathFences(text));
   let shift = 0;
   // oxlint-disable-next-line no-control-regex -- restore opaque code and image sentinels
   normalized = normalized.replace(/\u0000OMB_CODE_(\d+)\u0000/g, (token, index: string, at: number) => {
@@ -934,7 +963,7 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
         <Icon size={14} aria-hidden="true" className="shrink-0" />
         <span>{title || t(style.label)}</span>
       </div>
-      <div className="text-ink [&>*+*]:mt-2">{children}</div>
+      <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
   );
 }
@@ -992,7 +1021,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
    * nothing in it runs code, reaches the network on its own or offers a
    * write. An HTML ```widget, ```artifact or ```cw fence shows as code and a
    * YouTube link stays a link instead of a player. */
-  inert?: boolean;
+  inert?: boolean | "records";
   /** the composer of the surface this message is on (a record chip's "Ask" writes there) */
   draftId?: string;
   mentionPeers?: readonly MentionPeer[]; everyone?: boolean;
@@ -1241,7 +1270,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // sagax://record/<product>/<kind>/<id>: the chip and its card; a
         // malformed link, or a surface with no card (inert), is its text
         const record = href ? parseRecordLink(href) : null;
-        if (record && !inert) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
+        if (record && inert !== true) return <RecordLink record={record} draftId={draftId}>{children}</RecordLink>;
         if (href && looksLikeRecordLink(href)) return <span className="break-words">{children}</span>;
         const localPath = localFilePath(href);
         if (localPath) {
@@ -1306,9 +1335,9 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const tasks = className?.includes("contains-task-list");
         return <ul dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-disc space-y-1 ps-5"}>{children}</ul>;
       },
-      ol({ node, children, className }: BlockProps & { className?: string }) {
+      ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
       },
       li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
@@ -1393,11 +1422,11 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
     };
   }, [needsMath]);
   const mathPlugin = needsMath && katexReady ? katexPlugin : null;
-  // A reply with a table takes the message's width; its prose stays at reading width (.chat-wide).
+  const readingWords = useReadingWords();
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>*+*]:mt-2">
+    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the
@@ -1407,7 +1436,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
           // unusable reference, so the scanner stays out.
           ...(message ? [remarkPlainPaths] : []),
           unwrapLinkedImages, remarkBareImages, remarkCallouts, remarkCodeFenceInfo, remarkGithubRefs, [remarkMentions, { peers: mentionPeers, everyone }], remarkThreadRefs(threads, currentBotId), remarkSoftBreaks]}
-        rehypePlugins={mathPlugin ? [mathPlugin] : []}
+        rehypePlugins={mathPlugin ? [...readingWords, mathPlugin] : readingWords}
         remarkRehypeOptions={{ clobberPrefix: prefix }}
         urlTransform={chatUrlTransform}
         components={components}

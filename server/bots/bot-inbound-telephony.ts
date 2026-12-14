@@ -124,8 +124,8 @@ import {
   type TelephonyEventType,
 } from "./telephony-event.ts";
 
-export { TELEPHONY_BODY_MAX, CALL_RESULT_TRANSCRIPT_MAX, TELEPHONY_TEXT_MAX, TELEPHONY_EVENTS, HANDED_CALL_EVENTS, TELEPHONY_WAKE_KINDS, RECEPTION_TRANSCRIPT_MAX, parseTelephonyEvent, isTelephonyNotice, TELEPHONY_CONTRACT } from "./telephony-event.ts";
-export type { TelephonyEventType, CallResultBody, CallProgressBody, PublicReceptionBody, TelephonyEvent, CallRow } from "./telephony-event.ts";
+export { TELEPHONY_BODY_MAX, parseTelephonyEvent } from "./telephony-event.ts";
+export type { CallResultBody, CallProgressBody } from "./telephony-event.ts";
 
 export const TELEPHONY_PATH = "/api/org/telephony/inbound";
 /** The only actor this route accepts, and the only route that accepts it. */

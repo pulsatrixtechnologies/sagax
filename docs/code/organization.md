@@ -557,7 +557,17 @@ rules, covered by `server/org/org-link-routes.test.ts` and
   `"voice_keys": true` answers what `resolveVoiceKeys`
   (`server/voice/voice-mode.ts`) gives for that person, the function behind
   every voice route of the app: `{voice_keys: [{source, auth, key}]}` in the
-  app's order, or an empty list with the app's refusal `cause`. The line
+  app's order, or an empty list with the app's refusal `cause`. When another
+  provider serves, `providers` carries that provider's own chain beside the
+  xAI list, for whoever that chain serves in the app (a person the
+  organization gave no xAI voice keeps their computer and their own keys);
+  an older console ignores it, and a computer or a declared server is named
+  without a key. The chains are awaited for a bounded time
+  (`VOICE_CHAINS_WAIT_MS`); past it the answer is the xAI list alone. For
+  every person who can act here (not one who is turned off), whatever those
+  lists hold, the answer also carries `bridge`, a short ticket for `GET /api/org/link/call-voice`, the
+  socket where this server hears and speaks a call with that bot's own voice
+  (`docs/code/voice.md`, the audio bridge). The line
   tries them in that order (`phoneLine` on `resolveVoiceKeys`). Under the
   credential policy the line keeps that person's accounts; a paid key enters
   the list only when the person permitted the paid fallback (same setting as

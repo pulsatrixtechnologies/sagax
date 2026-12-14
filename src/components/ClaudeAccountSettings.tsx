@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, Plus, RefreshCw } from "lucide-react";
-import { api, useStore, type InstanceInfo } from "@/state/store";
+import { api, type InstanceInfo } from "@/state/store";
+import { useStoreFields, useStoreCommands, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { CommandLine, InlineFold } from "./SettingsPrimitives";
@@ -14,7 +15,8 @@ export function ClaudeAccountForm({ instance, onSaved, onCancel }: {
   onSaved: () => void;
   onCancel?: () => void;
 }) {
-  const { state, refreshInstances } = useStore();
+  const state = useStoreFields("config");
+  const { refreshInstances } = useStoreCommands();
   // #4435: a folder of the server's own is host.shell; hidden from whoever cannot pick one
   const pickFolder = viewerCan(state.config, "host.shell");
   const [displayName, setDisplayName] = useState(instance?.displayName ?? "");
@@ -106,7 +108,9 @@ export function AddClaudeAccount() {
 }
 
 export function ClaudeAccountSettings({ instance }: { instance: InstanceInfo }) {
-  const { state, dispatch, refreshInstances } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
+  const { refreshInstances } = useStoreCommands();
   const [busy, setBusy] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [signingOut, setSigningOut] = useState(false);

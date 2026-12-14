@@ -120,7 +120,7 @@ describe("frames to pushes", () => {
 
   it("a finished routine keeps the result and names the routine", () => {
     const done = pushesForFrame({ kind: "notify", notification: { kind: "done", botId: "b1", botName: "Scout", threadId: "t", title: "Scout finished", body: "report ready", routineRunId: "run-1", routineName: "Morning brief" } }, deps())[0];
-    expect(done).toMatchObject({ kind: "message", routineRunId: "run-1", routineName: "Morning brief", body: "report ready" });
+    expect(done).toMatchObject({ kind: "message", routineReport: true, routineRunId: "run-1", routineName: "Morning brief", body: "report ready" });
   });
 
   it("a nudge carries its conversation, its id and the phone's own strings", () => {
@@ -169,4 +169,12 @@ describe("frames to pushes", () => {
     expect(pushesForFrame({ kind: "notify", notification: note }, deps())).toHaveLength(1);    // #2695: FYI passes through to the signal gate, which holds it for the brief
     expect(pushesForFrame({ kind: "notify", notification: { ...note, notify: false, level: "fyi" } }, deps())).toHaveLength(1);
   });
+});
+
+it("uses a personal alert line only for completed runs, keeping questions intact", () => {
+  const send = (kind: string) => pushesForFrame({ kind: "notify", notification: {
+    kind, botId: "finch", routineRunId: "brief", title: "Finch", body: "Original",
+  } }, deps({ routineLine: id => id === "brief" ? "Brief ready" : undefined }))[0]?.body;
+  expect(send("done")).toBe("Brief ready");
+  expect(send("question")).toBe("Original");
 });

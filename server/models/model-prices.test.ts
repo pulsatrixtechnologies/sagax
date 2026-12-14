@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { STATIC_CLAUDE_MODELS } from "../drivers/claude/config.ts";
+import { claudeOneShotModel } from "../drivers/claude/one-shot-model.ts";
+import { CODEX_BACKGROUND_MODELS, codexBackgroundModel } from "../drivers/codex-background-text.ts";
+import { STATIC_CODEX_MODELS } from "../drivers/codex-catalog.ts";
 import { estimatePriceFor, LIST_PRICES, ledgerCost, listPriceFor } from "./model-prices.ts";
 import type { PriceList } from "../usage/prices.ts";
 
@@ -10,6 +14,12 @@ const OFFICIAL = [
   "https://platform.minimax.io/",
   "https://openrouter.ai/",
 ];
+
+function expectBackgroundEstimate(driverKind: string, model: string) {
+  const booked = ledgerCost({ driverKind, model, input: 1000, cachedInput: 400, output: 100, costUsd: null }, null);
+  expect(booked.costSource, model).toBe("estimated");
+  expect(booked.costUsd, model).toBeGreaterThan(0);
+}
 
 describe("built-in list prices", () => {
   it("names an official source and the day it was read for every entry, with sane numbers", () => {
@@ -24,6 +34,30 @@ describe("built-in list prices", () => {
         expect(period.cachedInputPerMillion ?? 0).toBeLessThanOrEqual(period.inputPerMillion);
       }
     }
+  });
+
+  // #7423: accounts can list just one small model. Check each possible pick
+  // so a missing price cannot silently leave token-only calls out of the cap.
+  it("books every built-in Claude background pick when only tokens are reported", () => {
+    expect.hasAssertions();
+    for (const option of STATIC_CLAUDE_MODELS.options) {
+      const model = claudeOneShotModel({ options: [option] });
+      if (model) expectBackgroundEstimate("claudeAgent", model);
+    }
+  });
+
+  it("books Codex background picks including small models outside the preference order", () => {
+    expect.hasAssertions();
+    const ids = new Set([...CODEX_BACKGROUND_MODELS, ...STATIC_CODEX_MODELS.options.map(({ id }) => id)]);
+    for (const id of ids) {
+      // A distinct default separates automatic small picks from the account fallback.
+      const model = codexBackgroundModel({ default: "account-default", options: [{ id, label: id }] });
+      if (model === id) expectBackgroundEstimate("codex", model);
+    }
+  });
+
+  it.each(["claude-haiku-5-5", "gpt-6-luna"])("uses the standard short-context rates for %s", (model) => {
+    expect(listPriceFor(model)).toEqual({ inputPerMillion: 0.1, cachedInputPerMillion: 0.01, outputPerMillion: 0.5 });
   });
 
   it("looks models up case-insensitively, through catalog aliases, and follows announced price changes", () => {

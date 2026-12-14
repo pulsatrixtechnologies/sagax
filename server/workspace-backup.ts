@@ -1,6 +1,7 @@
 // An encrypted filesystem snapshot, not an additive import. The caller must
 // quiesce writers before create/commit. Restore runs before config/store load.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID, scrypt } from "node:crypto";
+import { rebaseFields, rebasePath, validRelative } from "./backup/restore-paths.ts";
 import {
   chmodSync, closeSync, constants, cpSync, createReadStream, createWriteStream, existsSync,
   fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync,
@@ -9,6 +10,7 @@ import {
 import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from "node:path";
 import { homedir } from "node:os";
 import { backup, DatabaseSync } from "node:sqlite";
+import { REGISTRY_DB, registrySnapshot } from "./bots/bot-registry.ts";
 import { cjkSearchText } from "./messages/cjk-search.ts";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -16,6 +18,7 @@ import { isMainThread, Worker } from "node:worker_threads";
 import * as tar from "tar";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { isStoreId } from "./store-id.ts";
+import { readBackupMetadata, TAG_BYTES } from "./backup/workspace-backup-metadata.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
@@ -28,6 +31,7 @@ import {
 import { escapeAttribute, splitTranscriptAttachments } from "../src/lib/composer-attachments.ts";
 import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.ts";
 import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts";
+
 import {
   CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath,
   portableWorkspaceConfig, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
@@ -41,13 +45,13 @@ import { engineMacMetadataPath } from "./mac-metadata.ts";
 import { LINE_COUNTS_FILE } from "./threads/log-line-count.ts";
 
 export type { WorkspaceBackupSummary, WorkspaceBackupPrivateMetadata } from "../shared/workspace-backup.ts";
-export const MAX_WORKSPACE_BACKUP_BYTES = 10 * 1024 ** 3;
+export { rebasePath };
+export const MAX_WORKSPACE_BACKUP_BYTES = 50 * 1024 ** 3;
 export const MAX_WORKSPACE_BACKUP_FILES = 100_000;
 export const MAX_WORKSPACE_BACKUP_UPLOAD_BYTES = MAX_WORKSPACE_BACKUP_BYTES + 256 * 1024 ** 2;
 const MAX_METADATA_BYTES = 16 * 1024 ** 2;
 const MAGIC = Buffer.from("OMB-WORKSPACE-1\n");
 const HEADER_BYTES = MAGIC.length + 16 + 12;
-const TAG_BYTES = 16;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const EXCLUDED = new Set([
   ".backups", "tools", "agent-browser-profiles", "cache", ".cache", "tmp", ".tmp", "dist-native", "tunnel-runtime",
@@ -202,11 +206,6 @@ function newJob(dataDir: string, id: string = randomUUID()): { id: string; direc
   mkdirSync(directory, { mode: 0o700 });
   return { id, directory };
 }
-function validRelative(path: string): boolean {
-  return !!path && path.length <= 4096 && !isAbsolute(path) && !/[\\\0:]/.test(path) &&
-    path.split("/").every((part) => !!part && part !== "." && part !== ".." && !/[. ]$/.test(part) &&
-      !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
-}
 function entryExists(path: string): boolean {
   try { lstatSync(path); return true; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
@@ -274,7 +273,7 @@ function copyRegular(source: string, destination: string): { size: number; mode:
   let output: number | undefined;
   try {
     const before = fstatSync(input);
-    if (!before.isFile() || before.size > MAX_WORKSPACE_BACKUP_BYTES) throw new Error("A workspace file is not regular or exceeds the 10 GB backup limit.");
+    if (!before.isFile() || before.size > MAX_WORKSPACE_BACKUP_BYTES) throw new Error("A workspace file is not regular or exceeds the 50 GB backup limit.");
     const mode = before.mode & 0o100 ? 0o700 : 0o600;
     output = openSync(destination, "wx", mode);
     const chunk = Buffer.allocUnsafe(1024 * 1024);
@@ -572,10 +571,15 @@ export function skillsLibraryIndexForBackup(dataDir: string): SkillsLibraryIndex
   }
 }
 
+/** Both the source module and the packaged server sit beside their backup worker. */
+export function workspaceBackupWorkerUrl(): URL {
+  const source = new URL("./workspace-backup.worker.ts", import.meta.url);
+  return existsSync(source) ? source : new URL("./workspace-backup.worker.js", import.meta.url);
+}
+
 /** The existing maintenance gate owns exclusivity until this worker has exited.
  * Keep synchronous file validation/fsync intact, but off the request thread. */
 export async function createWorkspaceBackup(dataDir: string, options: CreateWorkspaceBackupOptions): Promise<CreatedWorkspaceBackup> {
-  const source = new URL("./workspace-backup.worker.ts", import.meta.url);
   // Assign ownership before the worker can create staging, including crashes
   // too early to send a job-created message back to this process.
   const jobId = randomUUID();
@@ -584,7 +588,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
   // no file sealed or opened in place while the folder is copied
   const resumeAtRest = await pauseAtRestMigration();
   try {
-    worker = new Worker(existsSync(source) ? source : new URL("./workspace-backup.worker.js", import.meta.url), {
+    worker = new Worker(workspaceBackupWorkerUrl(), {
       workerData: { dataDir, options: { ...options, contentKeys: options.contentKeys ?? contentKeysForExport(), skillsLibraryIndex: options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir) }, jobId }, execArgv: [],
     });
     const result = await new Promise<CreatedWorkspaceBackup>((resolveBackup, reject) => {
@@ -641,7 +645,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
   const environmentSecrets = environmentSecretPaths(dataDir);
   try {
     const root = realpathSync(dataDir);
-    const roster = existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : [];
+    const current = registrySnapshot(root);
+    const roster = current ?? (existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : []);
     const confidential = confidentialRoster(roster);
     let confidentialAttachments = new Set<string>();
     // the engines' own transcripts of them (Claude Code's projects/*.jsonl,
@@ -685,9 +690,9 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const walk = (directory: string, prefix = "", chain: string[] = [root]) => {
       for (const name of readdirSync(directory).sort()) {
         if (!prefix && excluded(name)) { reconnect.path(name); continue; }
-        const path = prefix ? `${prefix}/${name}` : name;
-        // an at-rest replacement in progress, or the sealed originals kept while
-        // a turn reads files plain (server/encryption/content-at-rest.ts): never content
+        if (!prefix && current && ["bots.json", REGISTRY_DB + "-wal", REGISTRY_DB + "-shm", REGISTRY_DB + "-journal"].includes(name)) continue;
+        const path = prefix ? `${prefix}/${name}` : current && name === REGISTRY_DB ? "bots.json" : name;
+        // At-rest replacement files never enter backups.
         if (isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
@@ -813,8 +818,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
               continue;
             }
             copied = { size: lstatSync(destination).size, mode: 0o600, sha256: hashFile(destination) };
-          } else if (path === "config.json" || path === "webhooks.json" || (path === "bots.json" && confidential.size)) {
-            const value = privateJson(source);
+          } else if (path === "config.json" || path === "webhooks.json" || (path === "bots.json" && (current || confidential.size))) {
+            const value = path === "bots.json" ? roster : privateJson(source);
             if (path === "config.json") {
               const counts = configSecretCounts(value);
               reconnect.count("providerKeys", counts.providerKeys);
@@ -843,7 +848,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
             copied = plain ? { size: plain.size, mode: stat.mode & 0o100 ? 0o700 : 0o600, sha256: plain.sha256 } : copyRegular(SNAPSHOT_DATABASES[path] ? join(snapshot, SNAPSHOT_DATABASES[path]) : source, destination);
           }
           bytes += copied.size;
-          if (bytes > MAX_WORKSPACE_BACKUP_BYTES) throw new Error("The workspace exceeds the 10 GB backup limit.");
+          if (bytes > MAX_WORKSPACE_BACKUP_BYTES) throw new Error("The workspace exceeds the 50 GB backup limit.");
           entries.push({ path, type: "file", ...copied });
         } else throw new Error(`Cannot back up special or live runtime file: ${path}`);
       }
@@ -857,9 +862,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     if (skippedEngineSettings) warnings.push(`${skippedEngineSettings} engine settings file(s) could not be copied without their sign-in and were omitted.`);
     if (copiedLinks) warnings.push(`${copiedLinks} symbolic link(s) inside a workspace were saved as copies of what they point to; restoring creates regular files and folders there.`);
     if (skippedWorkLinks) warnings.push(`${skippedWorkLinks} symbolic link(s) in conversation work folders were omitted; what they point to is outside this backup.`);
-    // The organization skills library index, its own part: the files under
-    // skills-library/skills/ are in data/, their index is not (it lives in
-    // the sealed installation store, which stays on this machine).
+    // Export the library index separately from its sealed installation store.
     const library = options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir);
     let parts: Manifest["parts"];
     if ("entries" in library) {
@@ -899,7 +902,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const archive = tar.create({ cwd: snapshot, portable: true, strict: true }, ["manifest.json", "data", ...(parts?.skillsLibraryIndex ? [SKILLS_LIBRARY_INDEX_PART] : [])]);
     await pipeline(Readable.fromWeb(archive), cipher, createWriteStream(path, { flags: "a", mode: 0o600 }));
     const fd = openSync(path, "a");
-    try { writeSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
+    try { writeFileSync(fd, cipher.getAuthTag()); fsyncSync(fd); } finally { closeSync(fd); }
     rmSync(snapshot, { recursive: true, force: true });
     // this archive holds clean copies; a later delete marks it again
     if (forgotten) rmSync(join(root, CONFIDENTIAL_FORGOTTEN_MARKER), { force: true });
@@ -978,10 +981,7 @@ async function decryptArchive(inputPath: string, plaintext: string, password: st
   try {
     const stat = fstatSync(fd);
     if (!stat.isFile() || stat.size < HEADER_BYTES + TAG_BYTES || stat.size > MAX_WORKSPACE_BACKUP_UPLOAD_BYTES) throw new Error("Invalid or oversized workspace backup file.");
-    const header = Buffer.alloc(HEADER_BYTES);
-    const tag = Buffer.alloc(TAG_BYTES);
-    if (readSync(fd, header, 0, header.length, 0) !== header.length || !header.subarray(0, MAGIC.length).equals(MAGIC) ||
-      readSync(fd, tag, 0, tag.length, stat.size - TAG_BYTES) !== tag.length) throw new Error("This is not a supported encrypted workspace backup.");
+    const { header, tag } = readBackupMetadata(fd, stat.size, MAGIC, HEADER_BYTES);
     key = await passwordKey(password, header.subarray(MAGIC.length, MAGIC.length + 16));
     const decipher = createDecipheriv("aes-256-gcm", key, header.subarray(MAGIC.length + 16));
     decipher.setAAD(header);
@@ -1336,26 +1336,6 @@ function rollback(dataDir: string, journal: RestoreJournal): void {
   }
 }
 
-function rebasePath(value: string, source: string, destination: string): string {
-  // Explicit old-root prefix, not a free-form text replacement. Normalize
-  // Windows separators without interpreting unrelated external paths.
-  const normalized = value.replaceAll("\\", "/");
-  const original = source.replaceAll("\\", "/").replace(/\/$/, "");
-  if (normalized !== original && !normalized.startsWith(`${original}/`)) return value;
-  const suffix = normalized.slice(original.length).replace(/^\//, "");
-  if (suffix && !validRelative(suffix)) return value;
-  return suffix ? join(destination, suffix) : destination;
-}
-const PATH_KEYS = new Set(["cwd", "pinnedCwd", "workspace", "configDir", "profileDirectory", "agentDir", "dataDir", "home", "cli", "path", "filePath", "localPath"]);
-function rebaseFields(value: unknown, source: string, destination: string): void {
-  if (Array.isArray(value)) { for (const item of value) rebaseFields(item, source, destination); }
-  else if (record(value)) {
-    for (const [key, item] of Object.entries(value)) {
-      if (PATH_KEYS.has(key) && typeof item === "string") value[key] = rebasePath(item, source, destination);
-      else if (typeof item === "object") rebaseFields(item, source, destination);
-    }
-  }
-}
 function rebaseMessage(message: unknown, source: string, destination: string): void {
   if (!record(message)) return;
   for (const field of ["attachments", "images", "fileAttachments", "file", "card"]) rebaseFields(message[field], source, destination);

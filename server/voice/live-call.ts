@@ -12,7 +12,8 @@
 // offer for an answer. The OpenAI key never leaves the harness; the renderer
 // only ever holds the SDP answer and the media connection it describes.
 import { CLOUD_HOME_PLACE } from "../system-prompt.ts";
-import type { Message } from "../store.ts";
+import { callContext, type HistoryRow, type HistoryScope, type LiveHistoryMessage } from "./call-context.ts";
+export type { LiveHistoryMessage } from "./call-context.ts";
 
 export const LIVE_MODEL = "gpt-live-1";
 const OPENAI_BASE = "https://api.openai.com";
@@ -59,20 +60,17 @@ const HISTORY_TOTAL_CHARS = 6_000;
 const CREATE_TIMEOUT_MS = 20_000;
 
 export interface LiveBot {
+  callHistoryMessages?: number;
   name: string;
   title?: string;
   description?: string;
 }
 
-export interface LiveHistoryMessage {
-  role: "user" | "assistant";
-  text: string;
-}
-
-/** The chat's text lines, oldest first, as the voice's startup history:
+/** Without an authorized scope, only the chat's text lines, oldest first, as the voice's startup history:
  * what the person and the bot wrote, kind "text" only. Cards, steps,
  * digests and a finished call's own row (kind "call") are never history. */
-export function liveHistoryFrom(messages: ReadonlyArray<Pick<Message, "role" | "kind" | "text">>): LiveHistoryMessage[] {
+export function liveHistoryFrom(messages: readonly HistoryRow[], scope?: HistoryScope): LiveHistoryMessage[] {
+  if (scope) return callContext(messages, scope);
   return messages
     .filter((message) => message.kind === "text" && typeof message.text === "string" && (message.role === "user" || message.role === "bot"))
     .map((message) => ({ role: message.role === "user" ? "user" as const : "assistant" as const, text: message.text ?? "" }));
@@ -133,11 +131,11 @@ export function liveInstructions(bot: LiveBot, { cloudHome = false }: { cloudHom
 }
 
 /** Recent thread text as startup history, newest last, inside the budget. */
-export function liveInitialInput(history: LiveHistoryMessage[]) {
+export function liveInitialInput(history: LiveHistoryMessage[], count = HISTORY_MESSAGES) {
   const picked: LiveHistoryMessage[] = [];
   let total = 0;
   for (const message of [...history].reverse()) {
-    if (picked.length >= HISTORY_MESSAGES) break;
+    if (picked.length >= Math.min(count, 128)) break;
     const text = message.text.replace(/\s+/g, " ").trim().slice(0, HISTORY_MESSAGE_CHARS);
     if (!text) continue;
     if (total + text.length > HISTORY_TOTAL_CHARS) break;
@@ -179,7 +177,7 @@ export async function createLiveSession(input: CreateLiveSessionInput): Promise<
   if (!input.sdp.trim() || Buffer.byteLength(input.sdp) > MAX_SDP_BYTES) {
     throw new LiveSessionError("The call could not start: the connection offer was invalid.", 400);
   }
-  const initialInput = liveInitialInput(input.history);
+  const initialInput = liveInitialInput(input.history, input.bot.callHistoryMessages);
   const body = {
     session: {
       model: LIVE_MODEL,

@@ -1,7 +1,6 @@
 // Pinned CPython series for the server image and Hermes (lock source
 // v2026.9.24: requires-python >=3.11,<3.14). 3.14 is outside that range.
 export const HERMES_REQUIRES_PYTHON = ">=3.11,<3.14";
-export const PINNED_PYTHON_SERIES = [3, 13];
 export const PINNED_PYTHON_VERSION = "3.13.5";
 export const PINNED_PYTHON_BIN = "python3.13";
 export const PINNED_PYTHON_APT = [

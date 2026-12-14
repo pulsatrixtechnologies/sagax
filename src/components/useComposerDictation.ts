@@ -9,6 +9,7 @@
 // grew with the length of the recording. Without the socket (an old server,
 // a proxy without WebSockets) the clip is still uploaded whole.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useScreenWake } from "@/lib/use-screen-wake";
 import { t } from "@/lib/i18n";
 import { dictationLevels, frameLevel, joinDictated, type DictationEngine } from "@/lib/composer-dictation";
 import { dictationFrame, DICTATION_RATE } from "@/lib/composer-dictation";
@@ -79,6 +80,7 @@ export function useComposerDictation({
   readText?: () => string;
 }) {
   const [phase, setPhase] = useState<DictationPhase>("idle");
+  useScreenWake(phase === "recording");
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [now, setNow] = useState(0);
@@ -226,10 +228,13 @@ export function useComposerDictation({
     void transcriber.connect();
     transcriber.begin([]);
     try {
-      mic.current = await openMicrophone((level) => levelRef.current.push(level), (frame) => transcriber.push(frame), () => setError(t("microphone.waitingForPermission")));
+      const opened = await openMicrophone((level) => levelRef.current.push(level), (frame) => transcriber.push(frame), () => setError(t("microphone.waitingForPermission")));
+      if (discard.current || ears.current !== transcriber) return opened.stop();
+      mic.current = opened;
       setError(null);
       setPhase("recording");
     } catch {
+      if (ears.current !== transcriber) return;
       setError(t("composer.dictation.permission"));
       running.current = null;
       transcriber.close();
@@ -254,7 +259,7 @@ export function useComposerDictation({
 
   /** Stops and puts the field back as it was before the mic went on. */
   const cancel = useCallback(() => {
-    if (phase === "idle") return;
+    if (phase === "idle" && !ears.current) return;
     discard.current = true;
     running.current = null;
     closeMic();

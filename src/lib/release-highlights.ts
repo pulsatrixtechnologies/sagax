@@ -1,3 +1,5 @@
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
 // Optional "à la une" blocks in docs/releases/X.Y.Z.md. Each block is one
 // highlighted change (a title, two lines, an image shipped beside the notes,
 // and an optional second image for a dark theme).
@@ -171,7 +173,10 @@ export function releaseHighlights(notes: string | undefined, max = 4): string[] 
       .replace(/\s+/g, " ")
       .trim();
     if (line.length < 3) continue;
-    if (line.length > 110) line = `${line.slice(0, 107).trimEnd()}…`;
+    if (line.length > 110) {
+      const cut = graphemes.segment(line).containing(107)?.index ?? 107;
+      line = `${line.slice(0, cut).trimEnd()}…`;
+    }
     if (!out.includes(line)) out.push(line);
     if (out.length >= max) break;
   }

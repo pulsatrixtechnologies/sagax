@@ -3,7 +3,7 @@ import { admit } from "../admission.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import type { SteerOutcome } from "../contracts.ts";
 import { promptWithReply } from "../messages/replies.ts";
-import { cancelChannelMessage, headChannelGroup, holdChannelQueue, resolveHeldReplyTarget, restoreHeldChannelQueue, settleHeldChannelQueueHead } from "../rooms/channel-queue.ts";
+import { cancelChannelMessage, channelMessagePending, headChannelGroup, holdChannelQueue, resolveHeldReplyTarget, restoreHeldChannelQueue, settleHeldChannelQueueHead } from "../rooms/channel-queue.ts";
 import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
 import type { GroupsHttpDeps, GroupsHttpScratch } from "./groups-http-types.ts";
@@ -46,7 +46,7 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
   const {
     store,
     isPerspicax,
-    groupIsWorking,
+    groupThreadIsWorking,
     groupPostAllowed,
     resolveReplyTarget,
     groupSpeakerBotId,
@@ -155,22 +155,14 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
         .steer(targetThreadId, foldedPrompt, images.length > 0 ? { images } : undefined)
         .catch((): SteerOutcome => "indeterminate")
     : "refused";
-  // The steer was awaited adapter work: re-read every ownership
-  // invariant before writing anything, exactly like the 1:1 path. A
-  // speaker change, a channel switch, or a settled room restores the
-  // queue instead of recording words the new turn never saw.
+  // A confirmed or uncertain delivery must never replay, even if another
+  // speaker took over while the adapter was answering.
   const after = store.group(current.id);
-  const afterSpeakerBotId = after
-    ? groupSpeakerBotId(targetThreadId) ??
-      (targetThreadId === after.threadId ? after.busyBotId : undefined)
-    : undefined;
-  // "indeterminate" (timeout after delivery, lost transport, a settle
-  // race) never restores: the words may already be folded into the turn
-  // that was live when they were sent, and replaying them into a new
-  // turn would run them twice. Record them once — even under a new
-  // speaker — and settle the head.
-  const delivered = steered !== "refused";
-  if (after && delivered && (steered === "indeterminate" || afterSpeakerBotId === speakerBotId)) {
+  if (steered !== "refused") {
+    if (!after) {
+      settleHeldChannelQueueHead(held);
+      return json(res, 404, { error: "no such room" });
+    }
     const messages = headGroup.map((item) => store.appendMessage(targetThreadId, {
       role: "user",
       kind: "text",
@@ -192,17 +184,16 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
       queueIds: headGroup.map((item) => item.id),
     });
   }
-  if (steered === "indeterminate" && !after) {
-    // The room vanished while the answer was lost: settle the head so a
-    // restart cannot replay words the dead turn may already have run.
-    settleHeldChannelQueueHead(held);
-    return json(res, 404, { error: "no such room" });
-  }
   restoreHeldChannelQueue(held);
-  // The room may have settled while the steer was refused; a queue that
-  // is now drainable must not strand behind a missed settle.
-  if (after && !groupIsWorking(after)) drainQueuedChannelSends();
-  return json(res, 200, { ok: true, queued: true, threadId: targetThreadId });
+  const working = after && groupThreadIsWorking(after.id, targetThreadId);
+  if (after && !working) drainQueuedChannelSends();
+  if (!channelMessagePending(current.id, targetThreadId, m[2])) {
+    return json(res, 200, { ok: true, threadId: targetThreadId });
+  }
+  const afterSpeakerBotId = groupSpeakerBotId(targetThreadId) ??
+    (after && targetThreadId === after.threadId ? after.busyBotId : undefined);
+  const turnMoved = !working || afterSpeakerBotId !== speakerBotId;
+  return json(res, 200, { ok: true, queued: true, threadId: targetThreadId, ...(turnMoved ? { blockedBy: "turn" } : {}) });
 }
 
 export async function postGroupInterrupt(deps: GroupsHttpDeps, ctx: RouteContext, _scratch: GroupsHttpScratch): Promise<typeof PASS | void> {

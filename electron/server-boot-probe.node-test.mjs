@@ -10,6 +10,7 @@ import {
   authorizeDesktopServerBoot,
   bootFailureMessage,
   confirmDesktopAuthorization,
+  keepSlowBootChild,
   listeningSignal,
   pollServerIdentity,
   syncDesktopMutationToken,
@@ -49,6 +50,41 @@ test("a health-ready boot that never confirms its capability comes back broken",
   });
   assert.deepEqual(asked, [token], "the capability is re-sent once the server answers health");
   assert.equal(identity.outcome, "owner-auth-unavailable");
+});
+
+test("a health-ready boot hands this computer again once the child can read", async () => {
+  const readable = [];
+  const identity = await authorizeDesktopServerBoot({
+    proc: { id: "child" }, port: 8799,
+    probe: Promise.resolve({ outcome: "ready" }),
+    identity: { outcome: "ready" },
+    capability: pair,
+    isCurrent: () => true,
+    confirm: async () => true,
+    onChildReadable: (proc) => readable.push(proc.id),
+  });
+  assert.equal(identity.outcome, "ready");
+  assert.deepEqual(readable, ["child"]);
+});
+
+test("an early-listener boot does not hand this computer until the child confirms it can read", async () => {
+  let resolveProbe;
+  const probe = new Promise((resolve) => { resolveProbe = resolve; });
+  const readable = [];
+  const identity = await authorizeDesktopServerBoot({
+    proc: { id: "child" }, port: 8799, probe,
+    identity: { outcome: "ready", earlyListener: true },
+    capability: pair,
+    isCurrent: () => true,
+    sleep: async () => {},
+    confirm: async () => true,
+    onChildReadable: (proc) => readable.push(proc.id),
+  });
+  assert.equal(identity.outcome, "ready");
+  assert.deepEqual(readable, [], "the window opens before the server can read a message");
+  resolveProbe({ outcome: "ready" });
+  await drain();
+  assert.deepEqual(readable, ["child"]);
 });
 
 test("a confirmed capability leaves a health-ready boot ready, and a shutdown is not a refusal", async () => {
@@ -245,6 +281,23 @@ test("a child that exits, or cannot receive its credential, fails closed", async
     assert.equal(child.listenerCount("exit"), 0);
   }
   assert.match(bootFailureMessage(8799, { outcome: "owner-auth-unavailable" }), /could not confirm desktop authorization/);
+});
+
+test("only a timed-out boot that still owns its child is kept (#6833)", () => {
+  const alive = { exited: false, current: true, shuttingDown: false, paused: false };
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, alive), true);
+  assert.equal(keepSlowBootChild({ outcome: "timeout", waitedMs: 60_000 }, alive), true);
+  // A child that already exited, a switch that paused recovery, or a quit in
+  // progress must still be reaped. So must every failure that is not "still starting".
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, exited: true }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, current: false }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, shuttingDown: true }), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }, { ...alive, paused: true }), false);
+  for (const outcome of ["exited", "foreign-owner", "owner-auth-unavailable", "ready"]) {
+    assert.equal(keepSlowBootChild({ outcome }, alive), false, outcome);
+  }
+  assert.equal(keepSlowBootChild(undefined, alive), false);
+  assert.equal(keepSlowBootChild({ outcome: "timeout" }), false);
 });
 
 const OUR_BODY = () => ({ app: "openmausbot", pid: 4242, static: true });

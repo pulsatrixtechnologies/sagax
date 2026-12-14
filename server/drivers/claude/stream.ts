@@ -23,6 +23,12 @@ try {
 } catch {
   return;
 }
+// Children share stdout. Keep nested tool activity, but never feed a
+// child's transcript, usage or termination into the parent turn.
+if (o?.parent_tool_use_id && ["assistant", "user", "stream_event", "system", "result"].includes(o.type)) {
+  if (o.type === "assistant" || o.type === "user") handleClaudeContent(ctx, o);
+  return;
+}
 authRecovery.frame(threadId, o, session.costTotal);
 // A stdin message echoed back (--replay-user-messages) carries its
 // images again: keep their bytes out of the log, as when it was sent.

@@ -24,6 +24,7 @@ struct AttentionCardView: View {
     /// #3471: one conversation: skipped without an answer (the waiting work
     /// is told there is none). Nil hides the control.
     var skip: (() async -> Void)? = nil
+    var markDone: (() async throws -> Void)? = nil
     /// The message id, for the control's identifier.
     var messageId: String = ""
 
@@ -82,6 +83,19 @@ struct AttentionCardView: View {
                     .padding(.leading, 2)
             } else if reply != nil, !sent, card.isWaiting {
                 replyBox
+                if let markDone {
+                    Button(String(localized: "Mark done")) {
+                        Task {
+                            sending = true
+                            defer { sending = false }
+                            do {
+                                try await markDone()
+                                sent = true
+                            } catch { sendError = error.localizedDescription }
+                        }
+                    }
+                    .disabled(sending)
+                }
             } else if sent || card.handledAt != nil {
                 Text(String(localized: "Answered"))
                     .font(.system(size: 11.5, weight: .medium))
@@ -217,7 +231,8 @@ struct AttentionItemsView: View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(items.enumerated()), id: \.offset) { _, item in
                 HStack(alignment: .top, spacing: 8) {
-                    MarkdownText(source: item.text, inert: true)
+                    // M-20261210-001: a record chip in the item opens its sheet (it went to the system before)
+                    CardMarkdown(source: item.text, inert: true)
                         .foregroundStyle(BubbleColor.theirsText)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)

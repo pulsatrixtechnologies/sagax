@@ -88,7 +88,7 @@ enum DesktopShellRules {
     static let dockMinWidth: CGFloat = 1024
     static let sidebarWidth: CGFloat = 280
     /// The collapsed sidebar: the icon rail (SIDEBAR_RAIL_WIDTH).
-    static let railWidth: CGFloat = 80
+    static let railWidth: CGFloat = 88
     /// Bot panel like the reference app (`BOT_PANEL_BOUNDS` fallback 308, #2141).
     static let panelWidth: CGFloat = 308
     /// The desktop's title band: the top inset of the sidebar and the panel.
@@ -111,6 +111,8 @@ enum DesktopShellRules {
 final class DesktopShellModel: ObservableObject {
     enum Modal: String, Identifiable {
         case settings, search, newBot, newGroup, teamMap, automations, memory, plugins, templates, about, shortcuts, achievements
+        /// My apps (the account menu): the person's published pages.
+        case myApps
         /// The release notes dialog: browsing (the account menu) or What's new after an update.
         case releaseNotes, whatsNew
 
@@ -174,6 +176,15 @@ final class DesktopShellModel: ObservableObject {
         if save { UserDefaults.standard.set(Double(panelWidth), forKey: Self.panelWidthKey) }
     }
     @Published var modal: Modal?
+    /// The Usage figure beside the account menu's Usage row, read each time
+    /// the menu opens (PlanUsageRules.accountMenuPercent); nil until known.
+    /// The window is the pill's own mean ("wk 65%"); the percent is the
+    /// fallback when no window is named yet.
+    @Published var accountUsagePercent: Int?
+    @Published var accountUsageWindow: PlanUsageRules.MenuWindow?
+    @Published var planReport: PlanUsageReport?
+    /// "Cost this month" in the Usage flyout. Nil until the month is read.
+    @Published var accountMonthCost: String?
     /// The chat bar's mode menu (I3), over the whole window.
     @Published var modelPickerOpen = false
     /// The chat chip opened it. Manage models is offered only then (#6163).
@@ -319,6 +330,22 @@ final class DesktopShellModel: ObservableObject {
     }
 
     /// A sidebar place: its page in the main column.
+    /// GET /api/plan-usage, plain (the server's own cache answers); the figure
+    /// stays nil where the pairing does not serve it.
+    func refreshAccountUsage(_ session: Session) async {
+        guard let client = session.settingsClient else { return }
+        let report = try? await client.planUsage()
+        planReport = report
+        accountUsagePercent = PlanUsageRules.accountMenuPercent(report)
+        accountUsageWindow = PlanUsageRules.menuWindow(report)
+        do {
+            let usage = try await client.personalUsage()
+            accountMonthCost = DesktopUsageCopy.money(usage.cost)
+        } catch {
+            accountMonthCost = AppStrings.localized("Couldn't load")
+        }
+    }
+
     func show(_ page: DesktopPage) {
         menu = nil
         self.page = page
@@ -778,9 +805,11 @@ struct DesktopContent: View {
         } else {
             ZStack {
                 DesktopAppGlow()
-                Text("Pick a conversation in the sidebar.")
-                    .font(theme.font(13))
-                    .foregroundStyle(theme.inkSecondary)
+                if session.state.bots.isEmpty { DesktopEmptyMain() } else {
+                    Text("Pick a conversation in the sidebar.")
+                        .font(theme.font(13))
+                        .foregroundStyle(theme.inkSecondary)
+                }
             }
         }
     }
@@ -1046,7 +1075,7 @@ private struct DesktopShellRouting: ViewModifier {
         model.parityShowThreads = screen == .mainThreads || screen == .chatThreads
         switch screen {
         case .mainCompact: model.presetDensity(.compact)
-        case .mainCollapsed: model.presetDensity(.icons)
+        case .mainCollapsed, .mainRail: model.presetDensity(.icons)
         default: model.presetDensity(.comfortable)
         }
         for _ in 0..<150 {
@@ -1107,18 +1136,39 @@ private struct DesktopShellRouting: ViewModifier {
         case .sidebarBotMenu:
             // the reference moves the pointer away after the click: no hover
             guard let aurora = bot("Aurora") else { return }
-            model.menu = DesktopMenuRequest(kind: .bot(aurora.id), anchor: CGPoint(x: 235, y: 385))
+            model.menu = DesktopMenuRequest(kind: .bot(aurora.id), anchor: CGPoint(x: 234, y: 387))
         case .sidebarBotContextMenu:
             guard let helix = bot("Helix") else { return }
-            model.menu = DesktopMenuRequest(kind: .bot(helix.id), anchor: CGPoint(x: 76, y: 418))
+            model.menu = DesktopMenuRequest(kind: .bot(helix.id), anchor: CGPoint(x: 82, y: 421))
         case .sidebarSectionMenu:
             guard let aurora = bot("Aurora"), let team = aurora.section, !team.isEmpty else { return }
-            model.menu = DesktopMenuRequest(kind: .section(SidebarSectionID.user(team)), anchor: CGPoint(x: 68, y: 322))
+            model.menu = DesktopMenuRequest(kind: .section(SidebarSectionID.user(team)), anchor: CGPoint(x: 128, y: 326))
         case .sidebarProfileMenu:
-            // 4 pt over the 48 pt account row (12 pt from the bottom)
-            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 8, y: height - 64), opensUp: true)
+            // 4 pt over the 46 pt account row (16 pt from the bottom), on its
+            // leading edge: where a tap on the row opens it
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 10, y: height - 66), opensUp: true)
         case .sidebarNewMenu:
             model.menu = DesktopMenuRequest(kind: .new, anchor: .zero)
+        case .mainRail:
+            // the rail's avatar chip (36 pt, 18 from the bottom) opened the
+            // account menu: over the chip, 4 pt clear, on its leading edge
+            // (refs/desktop-1366x1024-168-main-rail.json)
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 25.5, y: height - 58), opensUp: true)
+        case .usageMenu:
+            await model.refreshAccountUsage(session)
+            model.menu = DesktopMenuRequest(kind: .profile, anchor: CGPoint(x: 10, y: height - 66), opensUp: true, expandSubmenu: "usage")
+        case .usagePill, .usageDetail, .limitNotice:
+            await model.refreshAccountUsage(session)
+        case .mainFootNotices, .chatPinnedWaiting:
+            // an approval waits on the person (surfaces.mjs `waitOnPerson`)
+            // a roster frame read again after the first one puts the task
+            // back as the fixture has it: the state goes back in until it stays
+            for _ in 0..<10 {
+                if let ara = bot(ParityLaunch.current?.chatName ?? "Ara"), ara.tasks?.first?.activity != "waiting-on-you" {
+                    DesktopChatParity.waitOnPerson(ara, in: session)
+                }
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
         case .sidebarSelect:
             // the reference chooses Aurora from its menu, then clicks Helix
             guard let aurora = bot("Aurora"), let helix = bot("Helix") else { return }
@@ -1208,6 +1258,13 @@ private struct DesktopShellPresenter: ViewModifier {
             DesktopTemplatesSheet { model.modal = nil }
         case .about, .shortcuts, .releaseNotes, .whatsNew:
             EmptyView()
+        case .myApps:
+            NavigationStack {
+                PublishedPagesPage()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { model.modal = nil } }
+                    }
+            }
         case .achievements:
             NavigationStack {
                 AchievementsPage()
@@ -1323,5 +1380,46 @@ struct DesktopChatNotice: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.updatesFrequently)
         .accessibilityIdentifier("desktop-chat-notice")
+    }
+}
+
+/// The Mac's empty main column (ShellLayout.tsx, `app.empty.*`): a 28 pt bot,
+/// "It feels empty in here." at 15, "You should create a new bot." at 13, and
+/// a Create a bot button when the person may create bots. [M-20261209-044]
+struct DesktopEmptyMain: View {
+    @Environment(\.desktopTheme) private var theme
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var model: DesktopShellModel
+
+    var body: some View {
+        VStack(spacing: 12) {
+            DesktopIconView(icon: .bot, size: 28)
+                .foregroundStyle(theme.inkSecondary)
+            VStack(spacing: 4) {
+                Text("It feels empty in here.")
+                    .font(theme.font(15))
+                    .foregroundStyle(theme.ink)
+                Text("You should create a new bot.")
+                    .font(theme.font(13))
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .multilineTextAlignment(.center)
+            if session.surfaceGate.allows(.createBot) {
+                Button { model.modal = .newBot } label: {
+                    HStack(spacing: 6) {
+                        DesktopIconView(icon: .plus, size: 14)
+                        Text("Create a bot").font(theme.font(13, .medium))
+                    }
+                    .foregroundStyle(theme.ink)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
+                    .background(theme.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("desktop-empty-create-bot")
+            }
+        }
+        .accessibilityIdentifier("desktop-empty-main")
     }
 }

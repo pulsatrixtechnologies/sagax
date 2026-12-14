@@ -317,3 +317,29 @@ describe("a plugin copy into an environment that takes minutes to start (#4394)"
     }
   }, 20_000);
 });
+
+it("reconciles an older personal guide on reconnect even with a recent presence entry", async () => {
+  const env = environment();
+  const folder = plugin("me", 0);
+  const guide = join(folder.dir, "skills", "packing", "SKILL.md");
+  mkdirSync(join(folder.dir, "skills", "packing"));
+  writeFileSync(guide, "First guide");
+  const host = {
+    userSandbox: env, store: { bot: () => ({ id: "demo" }) },
+    scopedPluginFolders: () => [], skillsLibraryEnabled: () => true,
+    personalSkills: { enabled: () => [{ name: "packing" }], root: () => folder.dir },
+    sandboxPluginPresence: new SandboxPluginPresence(), pluginFolderDigests: new PluginFolderDigests(),
+  };
+  const sync = createSyncPluginFoldersForTurn(() => host);
+  await sync("ada", "demo");
+  const [dest, old] = [...env.markers][0]!;
+  writeFileSync(guide, "Updated guide");
+  await sync("ada", "demo");
+  const current = env.markers.get(dest);
+  expect(current).not.toBe(old);
+  // A restored environment has its earlier copy under the same identity.
+  env.markers.set(dest, old);
+  await sync("ada", "demo");
+  expect(env.markers.get(dest)).toBe(current);
+  expect(await host.pluginFolderDigests.digest(folder.dir)).toBe(current);
+});

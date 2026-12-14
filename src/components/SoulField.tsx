@@ -14,8 +14,10 @@ import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { firstSentence, soulPatchFor, utf8Bytes } from "@/lib/soul";
-import { useStore, type Bot } from "@/state/store";
+import type { Bot } from "@/state/store";
+import { useStoreCommands, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "./bot-settings/BotEditorContext";
+import { ExpandInstructions } from "./bot-profile/ExpandInstructions";
 import { MarkdownEditor } from "./markdown/MarkdownEditor";
 import { HelpTip, PILL, useSettingsSurface } from "./SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
@@ -38,8 +40,10 @@ export function SoulField({
   onPatch,
   simple,
   onOpenRules,
+  expandable,
 }: {
   bot: Bot;
+  expandable?: boolean;
   onPatch: (patch: { soul?: string; description?: string; soulDraft?: boolean }) => void;
   /** #5019: opens the bot's Rules, the editor of its own beside the soul. */
   onOpenRules?: () => void;
@@ -48,7 +52,8 @@ export function SoulField({
    * (the counter returns only when the text is over the cap). */
   simple?: { label: string; placeholder: string };
 }) {
-  const { dispatch, flushBotPatches } = useStore();
+  const dispatch = useStoreDispatch();
+  const { flushBotPatches } = useStoreCommands();
   const { request: api } = useBotEditor();
   const limit = BOT_PROFILE_LIMITS.soul;
   const [draft, setDraft] = useState(bot.soul ?? "");
@@ -161,6 +166,8 @@ export function SoulField({
             </HelpTip>
           </span>
         )}
+        {expandable && <ExpandInstructions key={bot.id} name={bot.name} text={draft} limit={limit} disabled={resolving}
+          onSave={(text) => { change(text); void settle(true); }} />}
         {!simple && canMigrate && (
           <button
             type="button"

@@ -110,7 +110,7 @@ function SecureAccessAccountRow({ controller: c, phoneVisible }: {
       below={actionError ? <p role="alert" className="mt-1 text-[12px] text-danger">{actionError}</p> : undefined}>
       {signedIn ? (
         <>
-          {status === "error" && (
+          {status === "error" && c.account?.problem !== "sign_in" && (
             <button type="button" data-secure-account-retry="" disabled={c.accountBusy} onClick={c.retryAccount} className={PILL}>
               {c.accountBusy ? t("remote.account.retrying") : t("remote.account.retry")}
             </button>

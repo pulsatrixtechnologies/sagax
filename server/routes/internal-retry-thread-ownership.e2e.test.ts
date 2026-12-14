@@ -63,9 +63,16 @@ it.skipIf(process.platform === "win32")("a Primary Bot retries a thread of the p
     const theirs = sent.body.threadId as string;
     await crashed(b, theirs);
 
-    // the bot owner's Primary Bot is told in its "Team incidents" conversation; that turn stays live
+    // D-20261210-003: the member's private failure cannot start a turn for the owner.
     const incidentsThread = async () => ((await api("GET", "/api/bots", a)).body.bots as Array<{ id: string; tasks?: Array<{ threadId: string; title?: string }> }>)
       .find((bot) => bot.id === chief.id)?.tasks?.find((task) => task.title === "Team incidents")?.threadId;
+    expect(await incidentsThread()).toBeUndefined();
+
+    // Fail the owner's own turn to get a live Primary Bot turn for both retry checks.
+    writeFileSync(flag, "1");
+    const mine = await api("POST", `/api/bots/${shared.id}/messages`, a, { threadId: shared.threadId, sendId: randomUUID(), text: "Draft the lighthouse visit" });
+    expect(mine.status, JSON.stringify(mine.body)).toBe(202);
+    await crashed(a, shared.threadId);
     await expect.poll(incidentsThread, { timeout: 20_000 }).toBeTruthy();
     const incidents = (await incidentsThread())!;
     const dump = join(dir, `${incidents}.json`);
@@ -86,10 +93,6 @@ it.skipIf(process.platform === "win32")("a Primary Bot retries a thread of the p
     expect.soft(JSON.stringify((await api("GET", `/api/threads/${theirs}/messages?limit=100`, b)).body.messages)).not.toContain("Send it to the whole board");
 
     // a thread of the person it acts for is retried as before
-    writeFileSync(flag, "1");
-    const mine = await api("POST", `/api/bots/${shared.id}/messages`, a, { threadId: shared.threadId, sendId: randomUUID(), text: "Draft the lighthouse visit" });
-    expect(mine.status, JSON.stringify(mine.body)).toBe(202);
-    await crashed(a, shared.threadId);
     const own = await retry(shared.threadId);
     expect(own.status, JSON.stringify(own.body)).toBe(200);
     expect(own.body.started).toBe(true);

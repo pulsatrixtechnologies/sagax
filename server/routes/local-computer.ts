@@ -1,11 +1,11 @@
 /**
  * Public Local VM HTTP routes (#1388 wave 2 P6):
  *   POST /api/local-computer/interrupt
- *   GET  /api/local-computer
+ *   GET  /api/local-computer            (?viewer=open: with the screen's address)
  *   GET  /api/local-computer/instances
  *   POST /api/local-computer/{pull,run,start,stop,remove}
  *   POST /api/local-computer/screenshot
- *   GET  /api/bots/:id/local-computer
+ *   GET  /api/bots/:id/local-computer   (?viewer=open: with the screen's address)
  *   POST /api/bots/:id/local-computer/{run,start,stop,remove}
  *   POST /api/bots/:id/local-computer/screenshot
  *   POST /api/bots/:id/local-computer/join
@@ -16,6 +16,7 @@
 import { z } from "zod";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { localVmMemberView } from "../desktop/desktop-viewer-targets.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 const controlLeaseIdSchema = z.string().min(16).max(120).regex(/^[A-Za-z0-9_-]+$/);
@@ -94,6 +95,20 @@ export interface LocalComputerRouteDeps {
   viewerSocketPath(botId: string, threadId: string | undefined, leaseId: string): string;
 }
 
+/** A status as every routine answer carries it (the read on mount and every few seconds, the answer of an action):
+ * without the screen's address, which on the person's own computer holds the Local VM's VNC password. */
+export function withoutViewerUrl<T>(status: T): T {
+  if (!status || typeof status !== "object" || !("viewer_url" in status)) return status;
+  const { viewer_url: _viewerUrl, ...rest } = status as T & { viewer_url?: unknown };
+  return rest as T;
+}
+
+/** The person opens the screen: the one read that answers with its address, behind the same authorization as the
+ * status itself (the desktop owner's header on loopback), asked for by name and never stored. */
+function viewerOpenAsked(url: URL): boolean {
+  return url.searchParams.get("viewer") === "open";
+}
+
 function isJsonContentType(req: { headers: { "content-type"?: string | string[] } }): boolean {
   const raw = req.headers["content-type"];
   const value = Array.isArray(raw) ? raw[0] : raw;
@@ -101,6 +116,9 @@ function isJsonContentType(req: { headers: { "content-type"?: string | string[] 
 }
 
 export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHandler {
+  // Shared and pool desktops stay on the machine the server runs on. A
+  // signed-in member reaches a bot's Local VM only while that mode isolates it.
+  const ownBotVm = (who: RequestAuth) => who.kind === "loopback" || who.scopes.includes("admin") || deps.mode() === "per-bot";
   return async ({ req, res, url, path, method, auth, json }) => {
     let m: RegExpMatchArray | null;
 
@@ -113,7 +131,10 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
     }
 
     if (method === "GET" && path === "/api/local-computer") {
-      return json(res, 200, await deps.sharedPayload(auth));
+      const status = await deps.sharedPayload(auth);
+      if (!viewerOpenAsked(url)) return json(res, 200, withoutViewerUrl(status));
+      res.setHeader("cache-control", "private, no-store");
+      return json(res, 200, status);
     }
     if (method === "GET" && path === "/api/local-computer/instances") {
       res.setHeader("cache-control", "private, no-store");
@@ -154,7 +175,7 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       if (action === "stop") deps.personStopped();
       if (action === "stop" || action === "remove") deps.cancelSharedIdle();
       return json(res, 200, {
-        ...status,
+        ...withoutViewerUrl(status),
         commands: status.commands,
         idle_timeout_ms: deps.idleTimeoutMs(),
         mode: deps.mode(),
@@ -169,9 +190,13 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer$/);
     if (m && method === "GET") {
+      if (!ownBotVm(auth)) return json(res, 403, { error: "forbidden" });
       const bot = deps.previewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
-      return json(res, 200, await deps.botPayload(bot, auth));
+      const status = await deps.botPayload(bot, auth);
+      if (!viewerOpenAsked(url)) return json(res, 200, withoutViewerUrl(status));
+      res.setHeader("cache-control", "private, no-store");
+      return json(res, 200, status);
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/(run|start|stop|remove)$/);
     if (m && method === "POST") {
@@ -184,6 +209,7 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
         return json(res, 409, { error: "this bot's computer is being changed or deleted — wait for it to finish" });
       }
       const action = z.enum(["run", "start", "stop", "remove"]).parse(m[2]);
+      if (action === "start" && !ownBotVm(auth)) return json(res, 403, { error: "forbidden" });
       const botVmRefusal = action === "run" || action === "start" ? deps.hostRefusal() : undefined;
       if (botVmRefusal) return json(res, 403, { error: botVmRefusal, code: "host_computer" });
       if (deps.botTargetShared(bot.id)) {
@@ -216,16 +242,17 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
       }
       if (action === "run" || action === "start") deps.touchBotIdle(bot.id);
       if (action === "stop" || action === "remove") deps.cancelBotIdle(bot.id);
-      return json(res, 200, {
-        ...status,
+      return json(res, 200, localVmMemberView({
+        ...withoutViewerUrl(status),
         commands: status.commands,
         idle_timeout_ms: deps.idleTimeoutMs(),
         mode: deps.mode(),
         max_instances: deps.maxInstances(),
-      });
+      }, auth));
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/screenshot$/);
     if (m && method === "POST") {
+      if (!ownBotVm(auth)) return json(res, 403, { error: "forbidden" });
       const bot = deps.previewBot(m[1], url);
       if (!bot) return json(res, 404, { error: "no such bot" });
       if (url.searchParams.has("threadId") && await deps.previewSurface(bot, bot.threadId) !== "vm") {
@@ -238,6 +265,7 @@ export function createLocalComputerRoutes(deps: LocalComputerRouteDeps): RouteHa
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/local-computer\/join$/);
     if (m && method === "POST") {
+      if (!ownBotVm(auth)) return json(res, 403, { error: "forbidden" });
       if (!isJsonContentType(req)) {
         return json(res, 415, { error: "content-type must be application/json" });
       }

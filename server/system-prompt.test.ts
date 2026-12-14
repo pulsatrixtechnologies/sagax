@@ -448,7 +448,8 @@ describe("RICH_OUTPUT_PROMPT", () => {
     expect(RICH_OUTPUT_PROMPT).toContain("put each on its own line or in a list");
     expect(richOutputPrompt(false)).toContain("Email drafts are turned off");
     expect(richOutputPrompt(false)).not.toContain("put it in one ```email fence");
-    expect(RICH_OUTPUT_PROMPT).toContain("Use show_widget suggestions for relevant follow-up choices in a reply.");
+    // Follow-ups now have a preference-gated prompt part and use the same reply.
+    expect(RICH_OUTPUT_PROMPT).not.toContain("Use show_widget suggestions for relevant follow-up choices in a reply.");
     expect(RICH_OUTPUT_PROMPT).toContain("To show an image, a video file or a document, attach it or link its absolute path");
   });
 

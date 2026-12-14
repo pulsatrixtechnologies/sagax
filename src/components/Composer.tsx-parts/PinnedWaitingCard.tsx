@@ -36,12 +36,15 @@ import { plainPreviewText } from "@/lib/plain-preview";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { openThread, type Bot, type Message, type useStore } from "@/state/store";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
-import type { ServedWaitingItem } from "../../../shared/waiting-items";
+import { groupWaitingCards, type ServedWaitingItem } from "../../../shared/waiting-items";
+import { pinnedWaitingFace } from "@/lib/waiting-card-face";
+import { WaitingCardFold } from "../WaitingCardFold";
+import { FoldedPinnedCard } from "./FoldedPinnedCard";
 import { PendingApprovalActions, PendingApprovalPanel, readOnlyApprovals, Stepper, type Pending } from "../PendingApproval";
 import { XHeldDraft, heldXDraftOf } from "../XHeldDraft";
 import { QuestionCard } from "../QuestionCard";
 import { PersonRequestCard, ServedItemCard, skipPersonRequest, skipPlace } from "../InputRequestCard";
-import { CardCloseButton } from "../AskCard";
+import { PinnedCardAction } from "./PinnedCardAction";
 import { CardMarkdown } from "../CardMarkdown";
 import { OptionCard } from "../OptionCard";
 import { WidgetMessage } from "../widget/WidgetMessage";
@@ -67,21 +70,26 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const waiting = pinnedItemsFrom(served, threadId, fresh, approvals, answered).filter((item) => !hidden.has(item.key));
   const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
   const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
+  // Alike cards fold under the newest. `items` stays the full list so the
+  // hold still covers a folded card and the transcript does not draw it too.
+  const groups = groupWaitingCards(items, pinnedWaitingFace);
   // the item is remembered by key, not by position: one answered ahead of
   // it must not move the person to another request
   const [place, setPlace] = useState<{ key: string; at: number } | undefined>(undefined);
   const [collapsed, setCollapsed] = useState(false);
   // #3471: the item the person was on left (answered, skipped, expired):
   // the one after it moves up into its place, never back to the first
-  const found = place ? items.findIndex((item) => item.key === place.key) : -1;
-  const index = found >= 0 ? found : Math.min(place?.at ?? 0, Math.max(0, items.length - 1));
+  const found = place ? groups.findIndex((group) => group.visible.key === place.key || group.folded.some((item) => item.key === place.key)) : -1;
+  const index = found >= 0 ? found : Math.min(place?.at ?? 0, Math.max(0, groups.length - 1));
+  const current = groups[index]?.visible;
   return {
     items,
+    groups,
     approvalItems,
     index,
-    current: items[index],
+    current,
     go: (to: number) => {
-      const target = items[to];
+      const target = groups[to]?.visible;
       setPlace(target ? { key: target.key, at: to } : undefined);
     },
     collapsed,
@@ -153,14 +161,17 @@ export function PinnedWaitingCard({
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   const showThreads = useShowThreads();
-  const { items, index, current, go, collapsed, setCollapsed } = pinned;
+  const { groups, index, current, go, collapsed, setCollapsed } = pinned;
+  const folded = current ? groups[index]?.folded ?? [] : [];
+  const [openKey, setOpenKey] = useState<string | null>(null);
   if (!current) return null;
+  const groupOpen = openKey === current.key;
   const name = nameFor(current);
   const messageId = pinnedItemMessageId(current, threadId);
   // #3438: an item of an earlier topic lives in that topic's thread
   const askedIn = current.threadId ?? threadId;
-  const stepper = items.length > 1
-    ? <Stepper index={index} count={items.length} onPrevious={index > 0 ? () => go(index - 1) : undefined} onNext={index < items.length - 1 ? () => go(index + 1) : undefined} />
+  const stepper = groups.length > 1
+    ? <Stepper index={index} count={groups.length} onPrevious={index > 0 ? () => go(index - 1) : undefined} onNext={index < groups.length - 1 ? () => go(index + 1) : undefined} />
     : null;
   const mark = (
     <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent/15 text-[12px] font-bold leading-none text-accent-text">?</span>
@@ -204,7 +215,8 @@ export function PinnedWaitingCard({
   const skip = adminPin
     ? () => pinned.hide(current.key)
     : pinnedItemSkip(current, askedIn, cardBotId, dispatch, groupId);
-  const skipButton = skip ? <CardCloseButton label={t(adminPin ? "common.close" : "waitingCard.skipAria")} onClick={skip} className="ms-0" /> : null;
+  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn}
+    onAnswered={() => pinned.answered(current.key)} onSkip={skip} />;
   const controls = <>{jumpButton}{stepper}{foldButton}{skipButton}</>;
   // the chat's ask surface (AskCard): no outline, no shadow at rest
   const frame = "mb-2 overflow-hidden rounded-3xl menu-edge bg-composer";
@@ -332,7 +344,7 @@ export function PinnedWaitingCard({
             bot={botFor(current.pending)}
             askerName={name}
             locale={locale}
-            allowAllReadOnly={readOnlyAllowAll(items, threadId, dispatch)}
+            allowAllReadOnly={readOnlyAllowAll(groups.map((group) => group.visible), threadId, dispatch)}
             controls={controls}
           />
           <PendingApprovalActions
@@ -355,8 +367,36 @@ export function PinnedWaitingCard({
           />
         </div>
       )}
+      {!collapsed && (
+        <WaitingCardFold count={folded.length} open={groupOpen} onToggle={() => setOpenKey(groupOpen ? null : current.key)}>
+          {folded.map((item) => (
+            <div key={item.key} data-waiting-folded="" className="border-t border-hairline/40">
+              <FoldedPinnedCard
+                item={item}
+                threadId={threadId}
+                bot={bot}
+                groupId={groupId}
+                botFor={botFor}
+                name={nameFor(item)}
+                locale={locale}
+                onAnswered={() => pinned.answered(item.key)}
+                onAnswerFailed={() => pinned.answerFailed(item.key)}
+                onSkip={foldedSkip(item, threadId, bot, dispatch, groupId, () => pinned.hide(item.key))}
+                onCancelTurn={onCancelTurn}
+              />
+            </div>
+          ))}
+        </WaitingCardFold>
+      )}
     </section>
   );
+}
+
+function foldedSkip(item: PinnedItem, threadId: string, bot: Bot | undefined, dispatch: ReturnType<typeof useStore>["dispatch"], groupId: string | undefined, hide: () => void): (() => void) | undefined {
+  const askedIn = item.threadId ?? threadId;
+  const cardBotId = item.kind === "question" ? bot?.id ?? item.item.botId : item.item.botId;
+  if (item.kind === "approval" && item.pending.message.card?.adminApproval) return hide;
+  return pinnedItemSkip(item, askedIn, cardBotId, dispatch, groupId);
 }
 
 /** How the pinned item is skipped (#3471): an approval or a question by its

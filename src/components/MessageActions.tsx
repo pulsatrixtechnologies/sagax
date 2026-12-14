@@ -78,6 +78,7 @@ export function MessageActions({
   copy,
   requestId,
   react,
+  beforeMore,
   persistent,
 }: {
   side: "user" | "bot";
@@ -88,6 +89,7 @@ export function MessageActions({
   copy?: string;
   requestId?: string;
   react?: HoverReactions;
+  beforeMore?: ReactNode;
   persistent?: ReactNode;
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -174,7 +176,7 @@ export function MessageActions({
       data-testid="message-actions"
       data-shown={shown ? "true" : undefined}
     >
-      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} persistent={persistent} onOpenChange={setMenuOpen}
+      <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setMenuOpen}
         view={entries(menu.filter((item) => item.section === "view"))}>
         {entries(menu.filter((item) => item.section !== "view"))}
       </MessageHoverActions>

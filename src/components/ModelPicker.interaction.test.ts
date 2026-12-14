@@ -304,6 +304,27 @@ describe("ModelPicker Auto (docs/plans/2026-10-08-auto-model.md)", () => {
     expect(call.selection).toEqual({ instanceId: "claude", model: "claude-opus-5-5" });
   });
 
+  it("does not show Auto's separate quick-task model as a rejected speed", () => {
+    fixture.instances = [{
+      instanceId: "desk", driverKind: "grokAgent", displayName: "Desk", access: "subscription",
+      snapshot: { state: "available", version: "1.0.50", authenticated: true },
+      models: { default: "nimbus-chat", options: [
+        { id: "nimbus-chat", label: "Nimbus Chat" }, { id: "nimbus-chat-fast", label: "Nimbus Fast" },
+      ] },
+      capabilities: { withholdsHostTools: true },
+    }];
+    const onAuto = bot("desk", "nimbus-chat");
+    onAuto.modelSelection = { instanceId: "desk", model: "nimbus-chat", auto: true, fast: { instanceId: "desk", model: "nimbus-chat-fast" } };
+    const html = menu(openMenu(onAuto).html);
+    expect(html).not.toContain("data-model-settings-fast");
+    expect(html).not.toContain("data-choice-unavailable");
+    fixture.values = [];
+    fixture.own = 0;
+    const windowed = render(onAuto, { windowOnly: true, threadId: undefined });
+    expect(windowed.html).not.toContain("data-model-settings-fast");
+    expect(windowed.html).not.toContain("data-choice-unavailable");
+  });
+
   it("shows plain Auto before any pick is known", () => {
     fixture.instances = [signedIn()];
     const html = render(onAuto()).html;
@@ -440,12 +461,12 @@ describe("the composer's model menu (2026-10-12)", () => {
       expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
     });
 
-    it("keeps a signed-out provider's known models marked unavailable", () => {
+    // New choices omit disconnected providers. The current account still explains its status below.
+    it("omits an unused signed-out provider from new choices", () => {
       fixture.instances = [signedIn(), gemini(false)];
       const opened = open(bot("claude", "claude-opus-5-5"), composer);
-      expect(sectionKeys(opened)).toEqual(["top", "anthropic", "google"]);
-      expect(rowIds(opened, "google")).toEqual(["gemini-pro"]);
-      expect(row(opened, "gemini-pro").props.unavailable).toBe("Signed out");
+      expect(sectionKeys(opened)).toEqual(["top", "anthropic"]);
+      expect(opened.html).not.toContain("gemini-pro");
     });
 
     it("keeps the model in use, checked, saying it does not respond", () => {

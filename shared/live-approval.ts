@@ -3,6 +3,7 @@
 // server has no i18n. The strings mirror src/locales/en.json approval.voice.*
 // and approval.tool.* so the call and the card say the same thing.
 import { bareMcpToolName } from "./mcp-tool-name.ts";
+import { supersededAnswerRefusal } from "./superseded-card.ts";
 import type { OptionCardData } from "./wire.ts";
 
 export type LiveCardKind = "approval" | "review" | "question";
@@ -37,6 +38,8 @@ export function liveProposal(card: OptionCardData | undefined): boolean {
  * is not on the thread is left to the normal answer path. */
 export function liveDecisionRefusal(card: OptionCardData | undefined): string | null {
   if (!card) return null;
+  const replaced = supersededAnswerRefusal(card);
+  if (replaced) return replaced;
   const kind = liveCardKind(card);
   if (kind === "review") return "This request is reviewed on screen.";
   return kind ? null : "The request is no longer open.";

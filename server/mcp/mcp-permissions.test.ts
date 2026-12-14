@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableTools } from "../drivers/agents-catalog.ts";
+import { availableTools, everyAgentToolName } from "../drivers/agents-catalog.ts";
 import {
   MCP_PERMISSIONS,
   MCP_ROLES,
@@ -37,9 +37,33 @@ describe("mcp permission registry", () => {
 
   it("covers every tool the catalog can show, so nothing is denied by omission", () => {
     // every switch that adds a tool (2026-10-28: phone_tool and connect_github were missed)
-    const widest = { ...FULL, phoneTools: ["location" as const], githubConnect: true, webSearch: true, vaultHttp: true, agentApi: true, perspicax: true, claims: true, meetings: true, singleStream: true, routeMessages: true, createBots: true };
+    const widest = { ...FULL, phoneTools: ["location" as const], healthTools: ["health_read" as const, "health_write" as const], grokBridge: true, githubConnect: true, webSearch: true, vaultHttp: true, agentApi: true, perspicax: true, claims: true, meetings: true, singleStream: true, routeMessages: true, createBots: true };
     const shown = new Set([...availableTools(FULL), ...availableTools(widest), ...availableTools({ ...widest, coordinating: true }), ...availableTools({ ...FULL, externalRuntime: true, coordinating: false })].map((t) => t.name));
     for (const name of shown) expect(permissionForTool(name), name).toBeDefined();
+  });
+
+  // #6152: everyAgentToolName is the approval gate's widest catalog. The
+  // profile above used to omit the bridge, so four offered tools had no row.
+  it("maps every known built-in MCP tool to a permission", () => {
+    const unclassified = [...everyAgentToolName()].filter((name) => !permissionForTool(name));
+    expect(unclassified).toEqual([]);
+  });
+
+  it("registers the bridge tools at the route's own person scope", () => {
+    expect(permissionForTool("bridge_list_leases")?.tier).toBe("read");
+    expect(permissionForTool("bridge_claim")?.tier).toBe("claim");
+    expect(permissionForTool("bridge_release")?.tier).toBe("claim");
+    expect(permissionForTool("grok_send")?.tier).toBe("own");
+    const who = (role: string) => ({ id: "p", role });
+    expect(decide(who("viewer"), "bridge_list_leases", "self")).toMatchObject({ allowed: true, permission: "bridge:list" });
+    expect(decide(who("viewer"), "grok_send").reason).toBe("not_granted");
+    expect(decide(who("viewer"), "bridge_claim").reason).toBe("not_granted");
+    expect(decide(who("viewer"), "bridge_release").reason).toBe("not_granted");
+    expect(decide(who("member"), "grok_send", "self")).toMatchObject({ allowed: true, permission: "bridge:send" });
+    expect(decide(who("member"), "bridge_claim", "self")).toMatchObject({ allowed: true, permission: "bridge:claim" });
+    expect(decide(who("member"), "bridge_release", "self")).toMatchObject({ allowed: true, permission: "bridge:release" });
+    expect(decide(who("member"), "grok_send", "team").reason).toBe("scope_too_narrow");
+    expect(decide(who("member"), "bridge_claim", "org").reason).toBe("scope_too_narrow");
   });
 
   it("maps a tool to one permission", () => {

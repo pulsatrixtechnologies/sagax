@@ -44,16 +44,19 @@ import { harnessMcpHttpKind, serveHarnessMcpHttp } from "./mcp/harness-mcp-http.
 // Then install the network block for analytics and legacy service endpoints.
 import "./safety/network-guard.ts";
 // The console's server log tail captures from here on (server-log-ring.ts).
+import { feedbackLogLines } from "./process/log-audience.ts";
 import { serverLog } from "./process/server-log-capture.ts";
 import { startEventLoopLagMonitor } from "./process/event-loop-lag.ts";
 import { settledChipLabel } from "./waits/waiting-chip.ts";
-import { legacyWaitStillHeld } from "./waits/legacy-wait.ts";
+import { legacyWaitStillHeld, pendingSignInWait } from "./waits/legacy-wait.ts";
 import { groupOwnerId, ownsGroup, unlistedOwnRooms, type GroupActor } from "./groups/group-ownership.ts";
 import { groupLeftFrameAllowed } from "./groups/group-leave.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
+import { closeReportedWork } from "./host/close-reported-work.ts";
+import { endComputerWait } from "./host/computer-park.ts";
 import { ToolGrantStore } from "./tools/tool-grants.ts";
 import { foreignToolSpelling, sagaxInternalSelfAnswers, sagaxInternalTool } from "./sagax-internal-tools.ts";
 import { createAgentCardGuard } from "./tools/agent-tool-card-guard.ts";
@@ -202,7 +205,7 @@ import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./people/member-folder
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
-import { ASK_CHOICE_TOOL } from "../shared/options-card.ts";
+import { ASK_CHOICE_TOOL, askChoiceProseLinked } from "../shared/options-card.ts";
 import { answererIdentity, isRoom, isRoomAskCard, roomAskAnswer, roomMayPost, roomAskAudience, roomPeople, routineRoomThread, type AnswererIdentity, type RoomPerson } from "./rooms/room-ask-cards.ts";
 import * as boat from "./computer/boat.ts";
 import { cloudComputerRpc } from "./computer/cloud-computer-tools.ts";
@@ -327,6 +330,8 @@ import {
   skillReviewSteps
 } from "./config.ts";
 import { claudeUserSkillsEnabled } from "./turn-settings.ts";
+import { mountHostSettingsReload } from "./index-leaves/settingsReload.ts";
+import { createHostCliToolUpdates } from "./index-leaves/cliToolUpdates.ts";
 import { sweepThreadEventLogsPaced } from "./threads/thread-retention.ts";
 import { ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY } from "./computer/computer-control.ts";
 import { augmentedPath, resetPathCache } from "./env-path.ts";
@@ -344,7 +349,9 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
-import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { phoneLineVoice } from "./voice/phone-line-voice.ts";
+import { sharedBotSpeech } from "./voice/shared-bot-speech.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
 import { videoCredential } from "./video/video-credentials.ts";
@@ -378,6 +385,7 @@ import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
 import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
+import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
 import { createWorkflowRoutes, resumeDueWorkflows } from "./routes/workflows.ts";
 import { WorkflowStore, workflowScope } from "./workflows.ts";
@@ -512,6 +520,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -533,11 +542,12 @@ import {
 } from "./contracts.ts";
 import { USAGE_LIMIT } from "./drivers/retry.ts";
 import { recoveryCapabilityError } from "./automatic-recovery.ts";
-import { createCacheKeepWarm, type KeepWarmStatus, type KeepWarmTarget } from "./cache-keepwarm.ts";
+import { createCacheKeepWarm, createKeepWarmTurns, keepWarmBusy, type KeepWarmStatus } from "./cache-keepwarm.ts";
 import { createLimitResetHost, limitHoldOptions, SERVER_LIMIT_SCOPE } from "./usage/limit-reset-host.ts";
 import { createPlanReportWatch } from "./usage/plan-report-watch.ts";
 import { engineLabel } from "./usage/limit-resets.ts";
 import { billsEachUse, LimitFailoverStore, personOwnAccount, staysOnComputerModel } from "./usage/limit-failover.ts";
+import { createLimitFailoverStore, limitAfterResetMs } from "./usage/limit-failover-store.ts";
 import { createLimitFailoverHost, limitBackupRefusedText, type AccountRetry } from "./usage/limit-failover-host.ts";
 import { sendBlockFor } from "../shared/send-state.ts";
 import { repeatsShownFailure } from "../shared/failure-dedup.ts";
@@ -553,6 +563,7 @@ import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServer
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
+import { createDeliverMcpResult } from "./index-leaves/deliverMcpResult.ts";
 import { attachCustomMcp } from "./mcp/mcp-result-budget.ts";
 import { callbackPage, isMcpAccountId, McpOAuthManager, McpOAuthVault, parseMcpAccountChoices, phoneReturnLocation, resolveVaultKey, type VaultKeySource } from "./mcp/mcp-oauth.ts";
 
@@ -560,7 +571,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -649,6 +660,7 @@ import { sameModelSelection } from "../shared/thread-model.ts";
 import { allowedFallbackSelection, engineAllowed } from "../shared/org-allowed-engines.ts";
 import { offeredEngines } from "../shared/offered-engines.ts";
 import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitches } from "../shared/offered-models.ts";
+import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
 import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
@@ -675,6 +687,7 @@ import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnse
 import { extractTurnImages, videoFramesWithin } from "./turns/turn-images.ts";
 import { fitImageForModel, fitTurnImagesForModel, MODEL_IMAGE_MAX_BYTES, modelImageCopyPath } from "./models/model-image.ts";
 import { callTitleExcerpt } from "./threads/thread-title.ts";
+import { installTitleAfterReply } from "./index-leaves/title-after-reply-settle.ts";
 import { engineCommandCpuMs, engineProcessExited, engineProcessGone, ENGINE_EXIT_STALL_MS, stallLimitMs, stallNotice, TurnWatchdog } from "./turns/turn-watchdog.ts";
 import { createIdleThreads } from "./host/idle-threads.ts";
 import { TurnResources, type TurnOwner } from "./turns/turn-resources.ts";
@@ -810,6 +823,7 @@ import { createReadAndDraft } from "./read-and-draft.ts";
 import { createSavedSteps, savedStepsEnabled } from "./saved-steps/saved-steps.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { routineRunCard, routineRunFallbackText } from "./routines/routine-run-card.ts";
+import { listedRoutine, listedRoutineWhere, listedRun } from "./routines/routine-lookup.ts";
 
 import { routineReportOutcome, routineRunReportable } from "./routines/routine-report.ts";
 import { openRunItems, routineNeedMayMove, routineNeedsPerson, RoutineNeedsWatch, type RoutineOpenRow, type RoutineRunItems } from "./routines/routine-needs-person.ts";
@@ -820,6 +834,7 @@ import { cardSignalEnding, createTellPerson, settleCardSignals, settleKeyed, Sig
 import { alwaysChoiceOn, alwaysChoices, answeredCardText, answerHistory, answerLearningNote, answersOnKind, forgetAlwaysChoice, learnFromAnsweredCard, migrateAlwaysLines, type AnswerScope } from "./proactive/answer-learning.ts";
 import { clipReadable } from "../shared/routine-result.ts";
 import { createHeadlessTaskRunner } from "./headless-task-runner.ts";
+import { claimResearchOnBoot } from "./research/boot.ts";
 import * as vps from "./computer/vps-computer.ts";
 import { runAsRefusal } from "./routines/routine-run-as.ts";
 import { recordRoutineChange, recordRoutineToggle, routineToggleForViewer } from "./routines/routine-chat-events.ts";
@@ -897,7 +912,7 @@ import { installLibrarySkill, installLibrarySkills, removeLibrarySkillFrom, repl
 import { InstallationPlugins } from "./plugins/installation-plugins.ts";
 import { PersonalSkills, createPersonalSkillRoutes, libraryInputFromFetched } from "./skills/personal-skills.ts";
 import { createSkillShareRoutes } from "./routes/skill-share.ts";
-import { runSkillsLibraryBootSweep } from "./skills/skills-library-migration.ts";
+import { runSkillsLibraryBootSweep, startSkillsLibraryMigration } from "./skills/skills-library-migration.ts";
 import { installedPlaybookInstructions } from "./installed-playbooks.ts";
 import { createLibraryPackageExport,
   createTeamPackageExport,
@@ -930,7 +945,7 @@ import { environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
-import { createWorkspaceBackupRoutes, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
+import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
 import { ENGINE_PURGE_DONE, eventLogSessionIds, readPendingPurges, taskEngineKeys, threadKeys } from "./engines/engine-transcripts.ts";
@@ -941,7 +956,7 @@ import { resolveMailSettings } from "./mail/mail-config.ts";
 import { createCaptureMailer, createMailer, type Mailer } from "./mail/mailer.ts";
 import { createMailSettingsRoutes } from "./mail/mail-routes.ts";
 import { orgGrokAccess, type OrgGrokAccess } from "./voice/org-grok-account.ts";
-import { botSpeech, VOICE_MODE_STORAGE_KEY, VOICE_SERVER_ENGINE } from "../shared/voice-mode.ts";
+import { VOICE_MODE_STORAGE_KEY, VOICE_SERVER_ENGINE } from "../shared/voice-mode.ts";
 import { IMAGE_SERVER_ENGINE } from "../shared/image-generation.ts";
 import { orgXaiKeyAllowed, orgXaiMediaStatusFor, orgXaiRefusal, type OrgXaiMedia } from "./org/org-xai-media.ts";
 import { configuredKeyterms, VOICE_KEYTERM_RECENT_MESSAGES, voiceKeyterms } from "./voice/voice-keyterms.ts";
@@ -1271,6 +1286,7 @@ import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefr
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
+import { bindPageSessionUpgrade, isPageSessionPath } from "./routes/page-session.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
@@ -1309,6 +1325,7 @@ import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
 import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
+import { wirePersonMemoryRecords } from "./index-leaves/personMemoryRecords.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -1509,6 +1526,7 @@ import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
 import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
+import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
 import { isDesktopInjectModel, isLocalModelId, setDesktopInjectModels } from "./drivers/local-inject.ts";
 import { isPiServedModel, piLocalKeyRefusalLifted } from "./models/pi-local-model.ts";
@@ -1544,7 +1562,7 @@ import { createThreadModelRoutes } from "./routes/thread-models.ts";
 import { createUndoRoutes } from "./routes/undo.ts";
 import { createBotVersionRoutes } from "./routes/bot-versions.ts";
 import { createDesktopViewer, desktopViewerUrl, SANDBOX_VIEWER_TARGET } from "./routes/desktop-viewer.ts";
-import { localDesktopTarget, localVmViewerStatus, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
+import { localDesktopTarget, localVmViewerStatus, perBotLocalVmScreenAllows, sandboxDesktopTarget, viewerTargetId } from "./desktop/desktop-viewer-targets.ts";
 import { createAntigravityLeftoverRoutes } from "./routes/antigravity-leftovers.ts";
 import { createAntigravityAccountRoutes } from "./routes/antigravity-accounts.ts";
 import { findAntigravityLeftovers, removeAntigravityLeftovers } from "./drivers/antigravity-temp.ts";
@@ -1575,6 +1593,7 @@ import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
+import { routineShares } from "./routines/routine-shares.ts";
 import { createRoutinesHttpRoutes } from "./routes/routines-http.ts";
 import { createCalendarCallsRoutes } from "./routes/calendar-calls.ts";
 import { createWebhooksRoutes } from "./routes/webhooks.ts";
@@ -1605,10 +1624,11 @@ import { accountOwnedBy, accountOwnerOf, allowedWithOwnedAccounts, describeUnown
 import { accountWords } from "../shared/model-accounts.ts";
 import { providerOfInstance } from "../shared/model-provider.ts";
 import { engineCascadeFacts, modelCascadeFacts } from "./agent-model-cascade.ts";
-import { accountPickText, accountSwitchSettingOf, cleanAccountSwitchDefaults, type AccountPick, type AccountSwitchSetting } from "../shared/account-switch.ts";
+import { accountPickText, accountSwitchSettingOf, type AccountPick } from "../shared/account-switch.ts";
 import { createAccountMeter } from "./usage/account-meter.ts";
 import { createAccountSwitch } from "./usage/account-switch-host.ts";
-import { cleanModeModels, type ModeModels } from "../shared/mode-models.ts";
+import { type ModeModels } from "../shared/mode-models.ts";
+import { createSummaryTasks } from "./index-leaves/summary-tasks.ts";
 import { outcomeOfSettledTurn } from "./usage/learned-routing.ts";
 import { createUsageForecast } from "./usage/usage-forecast.ts";
 import { addedAccount, providerFirstAccount } from "../shared/added-account.ts";
@@ -1649,7 +1669,9 @@ import { settlePersonRequestCard } from "./approvals/today-rows.ts";
 import type { PersonRequestSettle } from "./approvals/waiting-card-skip.ts";
 import { waitingEntriesFrom, type WaitingItem } from "../shared/waiting-items.ts";
 import { createProvideSecretFromPhone } from "./index-leaves/provideSecretFromPhone.ts";
+import { roomIncidentAudience, roomReadable } from "./index-leaves/roomIncidentAudience.ts";
 import { createReportIncident } from "./index-leaves/reportIncident.ts";
+import { createBotZipAccess } from "./index-leaves/botZipAccess.ts";
 import { createRespondToCard } from "./index-leaves/respondToCard.ts";
 import { createBotActs } from "./index-leaves/botActs.ts";
 import { createPreviewSystemPrompt } from "./index-leaves/previewSystemPrompt.ts";
@@ -1941,7 +1963,7 @@ import { createWakeFromCloudAgentCompletion } from "./index-leaves/wakeFromCloud
 import { createWebhookDelegateRefusal } from "./index-leaves/webhookDelegateRefusal.ts";
 import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
 import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
-import { createInstancesForViewer } from "./index-leaves/instancesForViewer.ts";
+import { createInstancesForViewer, summaryWritersForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
 import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
 import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
@@ -2079,7 +2101,7 @@ import { createDrainDelegationWakes } from "./index-leaves/drainDelegationWakes.
 import { createCoordinatorValidate } from "./index-leaves/coordinatorValidate.ts";
 import { createConfigForAccess } from "./index-leaves/configForAccess.ts";
 import { createCommandAllowlistResponse } from "./index-leaves/commandAllowlistResponse.ts";
-import { createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
+import { announcedProfileKey, createAnnounceProfileChange } from "./index-leaves/announceProfileChange.ts";
 import { createAgentSummary } from "./index-leaves/agentSummary.ts";
 import { createWorkplaceNoteText } from "./index-leaves/workplaceNoteText.ts";
 import { createWakeDelegationSource } from "./index-leaves/wakeDelegationSource.ts";
@@ -2087,6 +2109,7 @@ import { createViewerIsOperator } from "./index-leaves/viewerIsOperator.ts";
 import { createTeamMemoryMemberMayAnswer } from "./index-leaves/teamMemoryMemberMayAnswer.ts";
 import { createTakeOwnerContinuation } from "./index-leaves/takeOwnerContinuation.ts";
 import { createShouldIgnoreProviderEvent } from "./index-leaves/shouldIgnoreProviderEvent.ts";
+import { createFollowUpPreferenceHost } from "./index-leaves/followUpPreferenceHost.ts";
 import { createSavePersonPreferences } from "./index-leaves/savePersonPreferences.ts";
 import { createRunAsChooserFor } from "./index-leaves/runAsChooserFor.ts";
 import { createRoutineEngineForBot } from "./index-leaves/routineEngineForBot.ts";
@@ -2477,6 +2500,8 @@ import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 
 // #1388: shared host bag for index-leaves / runtime-events factories.
 // getHost runs per call (after module init), never at create*() time.
+let cliToolUpdates: ReturnType<typeof createHostCliToolUpdates> | undefined;
+let personRecordsForBot: ReturnType<typeof wirePersonMemoryRecords> | undefined;
 const leafHostBindings: Record<string, any> = Object.create(null);
 function getLeafHost(): Record<string, any> { return leafHostBindings; }
 // #2436: the whole leaf host is bound here, before the first top-level await
@@ -2817,6 +2842,10 @@ bindLeafHost({
   get isExternalContextMarker() { return isExternalContextMarker; },
   get latestCompaction() { return latestCompaction; },
   get sagaxCompactionOn() { return sagaxCompactionOn; },
+  get summaryModelFor() { return summaryModelFor; },
+  // the title after a first reply asks the same answer (server/threads/owner-title-writer.ts)
+  get summaryWriterRefusal() { return summaryTasks.writerRefusal; },
+  get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get peerReplayText() { return peerReplayText; },
   get reservedThreadUnused() { return reservedThreadUnused; },
   get voiceCallEndedAudience() { return voiceCallEndedAudience; },
@@ -2876,6 +2905,7 @@ bindLeafHost({
   get phoneSecretSubmissionKey() { return phoneSecretSubmissionKey; },
   get markSecretResumeFailed() { return markSecretResumeFailed; },
   get drainSecretResumes() { return drainSecretResumes; },
+  get cliToolUpdates() { return cliToolUpdates; },
   get cliProbeEnvironment() { return cliProbeEnvironment; },
   get existingPerBotLocalVmCount() { return existingPerBotLocalVmCount; },
   get mcpViewer() { return mcpViewer; },
@@ -2997,6 +3027,7 @@ bindLeafHost({
   get actorEmail() { return actorEmail; },
   get channelActorId() { return channelActorId; },
   get creatingBotOwnerId() { return creatingBotOwnerId; },
+  get sameBotOwner() { return sameBotOwner; },
   get effectiveBotOwner() { return effectiveBotOwner; },
   get updateOwnBots() { return updateOwnBots; },
   // read by the MCP listing, which may run before the update service exists
@@ -3719,6 +3750,7 @@ bindLeafHost({
   get computersRoutes() { return computersRoutes; },
   get confidentialBrowserSession() { return confidentialBrowserSession; },
   get configForViewer() { return configForViewer; },
+  get personRecordsForBot() { return personRecordsForBot; },
   get personAboutMe() { return personAboutMe; },
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
@@ -5003,6 +5035,7 @@ bindLeafHost({
   get foldPoint() { return foldPoint; },
   get folderBytes() { return folderBytes; },
   get followUpNote() { return followUpNote; },
+  get followUpPreference() { return followUpPreference; },
   get foreignToolSpelling() { return foreignToolSpelling; },
   get forgetKey() { return forgetKey; },
   get forgetThreadLogs() { return forgetThreadLogs; },
@@ -5939,7 +5972,7 @@ bindLeafHost({
   get z() { return z; },
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
-  get IDENTITY() { return IDENTITY; },
+  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: contentEncryptionOn(), scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },
@@ -6156,6 +6189,7 @@ bindLeafHost({
   get turnRoutinePayers() { return turnRoutinePayers; },
   get turnRoutineTriggers() { return turnRoutineTriggers; },
   get routineConsents() { return routineConsents; },
+  get callHistorySender() { return callHistorySender; },
   get messageSender() { return messageSender; },
   get reactionPersonFor() { return reactionPersonFor; },
   get REACTION_ROUTE() { return REACTION_ROUTE; },
@@ -6473,7 +6507,6 @@ bindLeafHost({
   get githubCredentialsFor() { return githubCredentialsFor; },
   get marketplaceCredentials() { return marketplaceCredentials; },
   get migrateCapabilitiesConfigStores() { return migrateCapabilitiesConfigStores; },
-  get SKILLS_LIBRARY_BOT_SWEEP() { return SKILLS_LIBRARY_BOT_SWEEP; },
   get pluginMarketplaces() { return pluginMarketplaces; },
   get botPlugins() { return botPlugins; },
   get personalPlugins() { return personalPlugins; },
@@ -6745,8 +6778,7 @@ bindLeafHost({
   get limitFailover() { return limitFailover; },
   get emptyResponseRetry() { return emptyResponseRetry; },
   get resendUserMessage() { return resendUserMessage; },
-  get keepWarmTargets() { return keepWarmTargets; },
-  get keepWarmContext() { return keepWarmContext; },
+  get keepWarmTurns() { return keepWarmTurns; },
   get cacheKeepWarm() { return cacheKeepWarm; },
   get limitPlanDriver() { return limitPlanDriver; },
   get LIMIT_DRIVER() { return LIMIT_DRIVER; },
@@ -7637,7 +7669,7 @@ bindLeafHost({
   get roomHeld() { return roomHeld; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
-  get strictRuleOwnerName() { return strictRuleOwnerName; },
+  get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {
@@ -8131,6 +8163,7 @@ const latestFailedTurnCause = createLatestFailedTurnCause(getLeafHost);
 const turnAnswers = createTurnAnswers(getLeafHost);
 const incidentRefused = createIncidentRefused(getLeafHost);
 const reportIncident = createReportIncident(getLeafHost);
+const botZipAccess = createBotZipAccess(getLeafHost);
 const drainDelegationWakes = createDrainDelegationWakes(getLeafHost);
 const markTaskContextExternallyUpdated = createMarkTaskContextExternallyUpdated(getLeafHost);
 const directContext = createDirectContext(getLeafHost);
@@ -8733,7 +8766,6 @@ function drainQueuedSendsNow() {
   );
 }
 
-
 function runtimeHoldsRoot(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && n.threadId === threadId && !ENDED.has(n.status));
 }
@@ -8917,7 +8949,8 @@ const roomTurnRuns = new Map<string, { botId: string; run: TurnRun }>();
 const turnModelRequested = new Map<string, ModelSelection>();
 const desktopLocalModels = new DesktopLocalModels(DATA_DIR, desktopBridges, (person) => personDisplayName(principals.byId(person)) || "",
   // D-20261123-023: a person's Perspicax teams, for a share that names teams; the proxy's own lines in the person's language
-  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)));
+  (person) => (principals.byId(person)?.teams ?? []).map((team) => team.id), Date.now, (person) => personLanguageCode(languageOfPerson(person)),
+  { solo: IDENTITY.kind !== "perspicax", keys: new LocalModelEndpointKeys(DATA_DIR) });
 setDesktopInjectModels(() => desktopLocalModels.modelsFor(null));
 const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   const key = workplacePreference(person).networkDevice;
@@ -8929,6 +8962,7 @@ const userPreferenceStore = createUserPreferenceStore(DATA_DIR); const accountNa
 // Read once at start, before the server listens: a person's first turn looks
 // their language up here and never pays the file's read and parse (#3539).
 userPreferenceStore.load();
+const { followUpPreference, syncedPreferenceStore } = createFollowUpPreferenceHost(userPreferenceStore, savePersonPreferences, localPrincipalId);
 // The bot creation wizard's drafts (server/bots/bot-wizard-store.ts).
 const botWizardStore = createBotWizardStore(DATA_DIR);
 const viewerBotOverrideStore = createViewerBotOverrideStore(DATA_DIR);
@@ -9089,6 +9123,15 @@ function masteryPrice(model: string | undefined): number | null {
   const price = model ? listPriceFor(model) : null;
   return price ? price.inputPerMillion + price.outputPerMillion : null;
 }
+// Restoring a parked question publishes picture support from a store listener
+// during boot. Its catalogue lookup must be ready before listeners run.
+// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
+// Auto never fetches (no phone-home).
+const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
+const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
+};
+const autoCatalogMemo = new Map<string, CatalogFacts | null>();
 /** The thread's running Auto pick and its payer, for the refusal memory.
  * Declared before the frame observers that read it: a restart re-parks open
  * questions from a store listener while the module still loads, and the
@@ -9115,7 +9158,7 @@ const masteryFrameLookups: Parameters<typeof masteryFrameFacts>[1] = {
     return store.taskByThread(bot.id, threadId)?.autoModel?.tier === "fast";
   },
   routine: (routineId, run) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     const botId = typeof run.botId === "string" ? run.botId : routine?.botId;
     const bot = botId ? store.bot(botId) : undefined;
     const runAs = typeof run.runAs === "string" ? run.runAs : routine?.runAs;
@@ -9867,7 +9910,6 @@ const COMMAND_ALLOWLIST_DRIVERS = new Set([
   "droidAgent", "cursorAgent", "qwenAgent", "geminiAgent", "hermesAgent", "customAcp",
 ]);
 
-
 function decisionActorFor(...args: any[]) {
   return (_decisionActorForImpl ??= createDecisionActorFor(getLeafHost) as any)(...args);
 }
@@ -9919,7 +9961,7 @@ onMessageChange(() => attachmentThreads.clear());
 /** Slice 4: a routine on a bot the caller does not own needs run on it. */
 const NEEDS_RUN = { error: "you need the right to run this bot's routines", code: "needs_run" } as const;
 function routineBotId(routineId: string): string | undefined {
-  return routines?.listRoutines().find((routine) => routine.id === routineId)?.botId ?? undefined;
+  return listedRoutine(routines, routineId)?.botId ?? undefined;
 }
 function routineNeedsRun(auth: RequestAuth, botId: unknown): boolean {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session" || typeof botId !== "string") return false;
@@ -10150,13 +10192,7 @@ const readBotSkillFile = (bot: BotRecord, name: string): string | null => {
 // process. It carries desktop-only messages (owner identity, trusted
 // approvals, browser cleanup, phone secrets) to the embedded server without
 // putting them in the renderer. Plain Node/dev launches have no parentPort.
-type UtilityParentPort = {
-  on(event: "message", listener: (event: { data?: object }) => void): void;
-  postMessage(message: object): void;
-};
-// SAFETY: Electron's utility-process runtime is the only environment that
-// supplies parentPort; plain Node intentionally leaves it absent.
-const utilityParentPort = (process as NodeJS.Process & { parentPort?: UtilityParentPort }).parentPort;
+import { desktopParent as utilityParentPort } from "./parent-port.ts";
 
 // Browser data of a deleted bot or profile: the engine's saved session
 // state, cleared here on every host (the desktop no longer owns a browser).
@@ -10230,7 +10266,7 @@ utilityParentPort?.on("message", (event) => {
   }
 });
 
-const bus = new EventBus();
+const bus = new EventBus(undefined, (threadId) => turnPromptBytes.get(threadId)?.followUps === true);
 // #3346: permission requests the server holds outside any engine, decided by
 // the same request.opened pipeline; each turn's end retires the ones it left.
 // Published through bus.publish read at call time (the saved-steps override).
@@ -10841,7 +10877,7 @@ const directTurnBots = new Map<string, BotRecord>();
 /** Prompt bytes for the turn in flight, by thread, until the settled turn
  * books them next to its token usage: stable bytes ride the cacheable
  * prefix, volatile bytes are the part that legitimately changes. */
-const turnPromptBytes = new Map<string, { stable: number; volatile: number }>();
+const turnPromptBytes = new Map<string, { stable: number; volatile: number; followUps: boolean; summaryFollowUpBotId?: string }>();
 /** Bucket sizes for the turn in flight, measured from what that turn already held. */
 const turnContextBuckets = new Map<string, NonNullable<ReturnType<typeof measureContextBuckets>>>();
 let providerFleetReloading = false;
@@ -11024,8 +11060,6 @@ function markCancelledProviderHandshake(threadId: string, ownerId: string): void
 function clearCancelledProviderHandshake(threadId: string, ownerId: string): void {
   pendingCancelledProviderHandshakes.clear(threadId, ownerId);
 }
-
-
 
 function directTurnClaimIsCurrent(botId: string, claimId: string, threadId: string): boolean {
   const claim = directTurnDispatchClaims.get(threadId);
@@ -11977,7 +12011,7 @@ if (IDENTITY.kind === "perspicax") {
     try {
       store.patchGroup(group.id, { humanIds: [operator, ...(group.humanIds ?? [])] });
     } catch (error) {
-      console.warn(`[rooms] could not list the operator in room ${group.id}: ${error instanceof Error ? error.message : String(error)}`);
+      console.warn(`[rooms] thread=${group.threadId} could not list the operator in room ${group.id}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
@@ -12374,6 +12408,33 @@ const personSettings = new PersonSettingsStore(DATA_DIR);
 function personSettingsOwner(principalId: string | null | undefined): string | null {
   return IDENTITY.kind === "perspicax" ? personSettingsPrincipal(principalId) : null;
 }
+const summaryTasks = createSummaryTasks({
+  kind: () => IDENTITY.kind,
+  installation: () => cfg,
+  person: (owner) => personSettings.get(owner),
+  personOwner: personSettingsOwner,
+  botOwner: (bot) => effectiveBotOwner(bot),
+  saveInstallation: (next) => {
+    saveConfig({ summaryModel: next });
+    cfg.summaryModel = next;
+  },
+  savePerson: (owner, next) => personSettings.setSummaryModel(owner, next),
+  offered: (owner) => summaryWritersForViewer(getLeafHost(), owner),
+  assigned: (value) => !hostedModels || hostedModels.allows(value),
+  policyRefusal: (instanceId) => {
+    const live = registry.get(instanceId);
+    return live ? policyModelRefusal(live) : undefined;
+  },
+  instance: (instanceId) => registry.get(instanceId),
+  book: bookedOneShot,
+  replies: (threadId) => store.activePath(threadId),
+  patchReply: (threadId, id, patch) => store.patchMessage(threadId, id, patch),
+});
+const {
+  summaryModelFor, botTitleEngine, draftSummaryFollowUps,
+  personAccountSwitchDefaults, personModeModels, modeModelsOf, accountSwitchDefaultsOf,
+  personLearnedRouting, contextDefaultsOf, harnessDefaultsOf,
+} = summaryTasks;
 const botFileGrant = createBotFileGrant(getLeafHost);
 // #3424: About me per person (server/profiles/person-about-me.ts). The
 // operator's is the server's profile; on an organization server anyone else
@@ -12735,8 +12796,7 @@ const installationCapabilityStore = new InstallationCapabilityStore(DATA_DIR, va
 migrateCapabilitiesConfigStores();
 // Skills library boot sweep (features.skillsLibrary): migrate the per-bot
 // copies that predate the library into it and apply assignments, once per
-// installation. Flag-off boots never enter this block, keeping per-bot
-// behavior byte-identical.
+// installation. Restore archived originals on a flag-off boot or a live switch.
 // It runs after the capabilities migration: since lot 5 the library index
 // lives in the sealed installation store, reachable only through the bridge
 // that migration sets. Swept before it, a moved copy got its entry in the
@@ -12748,26 +12808,7 @@ migrateCapabilitiesConfigStores();
 // sealed installation store, which a restore keeps in place. While that
 // store cannot be read (vault not ready), the sweep waits for a later boot
 // and the per-bot copies stay readable where they are.
-const SKILLS_LIBRARY_BOT_SWEEP = "skills-library-bot-sweep";
-if (skillsLibraryEnabled(cfg) && installationCapabilityBridge()) {
-  try {
-    if (!installationCapabilityStore.hasMigrated(SKILLS_LIBRARY_BOT_SWEEP)) {
-      const sweep = runSkillsLibraryBootSweep({
-        bots: store.bots,
-        patch: (botId, assignedSkills) => {
-          store.patchBot(botId, { assignedSkills });
-        }
-      });
-      const applied = sweep.outcomes.filter((outcome) => outcome.outcome !== "skipped").length;
-      if (sweep.outcomes.length) {
-        console.log(`[skills-library] boot sweep: ${applied} skill(s) migrated or deduplicated, ${sweep.outcomes.length - applied} skipped`);
-      }
-      installationCapabilityStore.markMigrated(SKILLS_LIBRARY_BOT_SWEEP);
-    }
-  } catch (error) {
-    console.error(`[skills-library] boot sweep failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-}
+startSkillsLibraryMigration(cfg, store, installationCapabilityStore);
 // The installation's one marketplace list (server/plugins/plugin-marketplaces.ts):
 // Capabilities installs a plugin from it for everyone (MCP servers and
 // skills) or for one bot (the whole plugin, server/bots/bot-plugins.ts). Added
@@ -12981,7 +13022,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles } =
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
@@ -13111,7 +13152,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive,
+  live: pageLive, sessions: pageSessions,
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
@@ -13375,7 +13416,7 @@ function personalSkillInputs(bot: { id: string; ownerUserId?: unknown }, princip
   const person = IDENTITY.kind === "perspicax" ? principal ?? effectiveBotOwner(bot) : localPrincipalId();
   if (!person) return [];
   const organizationNames = new Set(listBotSkills(store.bot(bot.id)!).filter((skill) => skill.enabled && skill.source.startsWith("org:")).map((skill) => skill.name));
-  return personalSkills.list(person).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
+  return personalSkills.list(person, bot.id).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
 }
 /** The capability a selected plugin folder belongs to, by the same keys as
  * the resolved list: the organization's Flow is one capability whatever its
@@ -13488,7 +13529,23 @@ ROUTES.push(createPersonalSkillRoutes({
     assignedSkills: bot.assignedSkills
   }))
 }));
+function privateNames() {
+  const { name: ownerName, computerName } = computerOwnerFields();
+  let osUser = "";
+  try { osUser = userInfo().username; } catch { /* no passwd entry */ }
+  return {
+    people: [
+      ownerName,
+      ...principals.list().flatMap((person) => [personDisplayName(person), person.name, person.login, person.email?.split("@")[0]]),
+    ].filter((name): name is string => typeof name === "string" && Boolean(name.trim()) && name !== "Owner"),
+    orgs: [process.env.SAGAX_ORG_NAME?.trim() ?? ""].filter(Boolean),
+    bots: store.bots.map((bot) => bot.name),
+    hosts: [computerName, computerName.replace(/\.local$/i, "")].filter(Boolean),
+    other: [osUser].filter(Boolean),
+  };
+}
 ROUTES.push(createSkillShareRoutes({
+  privateNames,
   enabled: () => skillsLibraryEnabled(cfg),
   bot: (id) => {
     const bot = store.bot(id);
@@ -13671,6 +13728,7 @@ const { wireTask, listedTasks, shownBotActivity, wireBot, wireTrustedApprovalBot
   workFolderFor: (bot) => userSandbox ? { workFolder: sandboxBotFolders.peekFolderFor(bot.id, bot.name) } : {},
   isOrganization: () => IDENTITY.kind === "perspicax",
   defaultTurnPayerFor,
+  picturesAccepted: (bot) => autoPickForTurn.pictures.conversation(bot),
 });
 /** The tools a turn may use: its bot's selection, narrowed by its
  * conversation's own (a host product's helper conversation, the member
@@ -13877,11 +13935,10 @@ const groupTurnOperations = new Map<string, Set<GroupTurnOperation>>();
 const groupSpeakers = new Map<string, { botId: string; name: string; color: string; since?: number }>();
 const groupApprovalRequests = new Map<string, { messageId: string }>();
 
-
-
 /** The central runtime fold uses this to hide a coordinator's private
  * decision envelope from both streaming UI and the durable transcript. */
 type GroupGoalCoordinatorTurn = {
+  botId: string;
   token: symbol;
   turnId?: string;
   assistantItems: string[];
@@ -13992,10 +14049,6 @@ function partialAlreadyWritten(...args: any[]) {
 function openTurnMessage(...args: any[]) {
   return (_openTurnMessageImpl ??= createOpenTurnMessage(getLeafHost) as any)(...args);
 }
-
-
-
-
 
 const machineTurnBots = new Map<string, string>();
 
@@ -14292,7 +14345,7 @@ const coordinator: Coordinator = createCoordinator({
       // non-terminal. Node changes are that release signal.
       if (directThreadIds.size > 0) drainQueuedSends();
     },
-    report: (child, parent) => {
+    report: closeReportedWork(store, threadId => coordinator.activeDirect(threadId), (child, parent) => {
       peerReviews.delete(child.id);
       // A one-way send's result, failure and questions stay in its own thread,
       // but a request for the sender goes back to it. A failure says so there.
@@ -14315,12 +14368,10 @@ const coordinator: Coordinator = createCoordinator({
         return;
       }
       // A root a restart ended has no requester to tell but the person: its
-      // own conversation says why it stopped. One the person stopped
-      // themselves (Stop cancels every park, decision 4) needs no line:
-      // they pressed it, and the transcript already shows the stop.
+      // conversation says why, unless the person stopped it themselves.
       if (!parent) {
         coordinationAccountRetries.delete(child.id);
-        parkedSeats.delete(child.id);
+        endComputerWait(store, parkedSeats, child);
         const followupEnded = followupEndedRoots.has(child.id);
         const followupLine = followupEndedRoots.get(child.id);
         followupEndedRoots.delete(child.id);
@@ -14432,19 +14483,8 @@ const coordinator: Coordinator = createCoordinator({
         const source = store.bot(parent.botId);
         if (source) markTaskContextExternallyUpdated(source, parent.threadId, markUnread);
       }
-      // A direct work thread closes once its hand-off is answered, whatever
-      // the answer (unified chat, 2026-11-05): the outcome, a failure
-      // included, is on the card in the conversation that asked, which still
-      // opens the thread. Never deleted, reopened if addressed, archived once
-      // idle (background-sweep.ts). A thread whose next request is already
-      // waiting there stays open.
-      const childTask = store.taskByThread(child.botId, child.threadId);
-      if (!child.groupId && !childTask?.closedBy && !coordinator.activeDirect(child.threadId)
-        && childTask?.openedBy?.kind === "work" && childTask.openedBy.botId === parent.botId) {
-        store.setTaskClosedBy(child.botId, child.threadId,
-          { botId: parent.botId, name: store.bot(parent.botId)?.name ?? childTask.openedBy.name, at: Date.now() });
-      }
-    },
+      return true;
+    }),
     // coordinate_bots relay: the teammate's reply IS the answer, so it goes
     // to the person as it is instead of a resume turn that would only say
     // it again (perf parity round 5: one model generation off the path).
@@ -14814,7 +14854,7 @@ function newestQuestionCard(threadId: string, aboutThreadId: string): Message | 
 /** The person answered in the waiting thread: its cards say so. Only the
  * person's own line answers (start-turn-prepare-admit.ts); a parked question
  * closed without them says "expired" or "default answer used" (0.8.46). */
-const groupUsageReader = new GroupUsageReader(DATA_DIR);
+const groupUsageReader = new GroupUsageReader(DATA_DIR, () => store.groups.length > 0);
 try { groupUsageReader.refresh(); } catch { /* accounting must not block startup */ }
 /** Where the person stopped reading a conversation: its newest message now.
  * The New divider of the next unread visit goes after it. */
@@ -14831,13 +14871,9 @@ function groupMemberProfiles(group: { memberIds: readonly string[] }): BotPublic
     return bot ? [botPublicProfile(bot)] : [];
   });
 }
-/** The public identity last announced per bot: a change (a rename, a new
+/** The public identity and engine last announced per bot: a change (a rename, a new
  * look) re-announces every room it is in, so each person there sees it. */
-const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, JSON.stringify(botPublicProfile(bot))]));
-
-
-
-
+const announcedProfiles = new Map<string, string>(store.bots.map((bot) => [bot.id, announcedProfileKey(botPublicProfile(bot), bot.modelSelection?.instanceId)]));
 
 /** #2382: a conversation waiting on a person never keeps a room waiting
  * (server/room-member-availability.ts). */
@@ -15169,6 +15205,8 @@ interface SseClient {
   /** Stops the heartbeat and leaves `sseClients` before ending the response;
    * every way a stream ends goes through it (sse-fanout.ts openSseHeartbeat). */
   close: () => void;
+  /** Same leave, then destroys the response so a full write queue is freed. */
+  abort: () => void;
 }
 const sseClients = new Set<SseClient>();
 
@@ -15193,7 +15231,7 @@ const desktopViewer = createDesktopViewer({
   acceptsUpgrade: (path) =>
     isVoiceSocketPath(path)
     || isTerminalSessionWsPath(path)
-    || isRemoteControlPath(path),
+    || isRemoteControlPath(path) || isPageSessionPath(path),
   target: (id, auth) => {
     if (id === SANDBOX_VIEWER_TARGET) {
       // The caller's own server environment desktop, never anyone else's.
@@ -15217,11 +15255,10 @@ const desktopViewer = createDesktopViewer({
         return connection;
       } };
     }
-    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)),
-      ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
+    const targets = [SHARED_LOCAL_VM_TARGET, ...store.bots.map(bot => perBotLocalVmTarget(bot.id)), ...Array.from({ length: localVmMaxInstances(cfg) }, (_, seat) => poolLocalVmTarget(seat))];
     const target = targets.find(target => viewerTargetId(target) === id);
     return target && localDesktopTarget(target, {
-      // A viewer can repair a sick CUA driver; skip desktop health probes.
+      allows: perBotLocalVmScreenAllows(target, () => localVmMode(cfg), store.bots, callerOwnsBot),
       status: target => containerComputerStatus(undefined, undefined, target, { probeDesktop: false }),
       touch: target => localVmIdleFor(target).touch()
     });
@@ -15239,6 +15276,7 @@ const desktopViewer = createDesktopViewer({
     return holds() ? holds : undefined;
   }
 });
+bindPageSessionUpgrade((req) => desktopViewer.upgradeOf(req));
 function terminalPrincipalId(auth: RequestAuth): string | undefined {
   const id = actorPrincipalId(auth).trim().toLowerCase();
   return id || undefined;
@@ -16076,7 +16114,7 @@ function threadStillExists(threadId: string): boolean {
 function routineToggleForApprovalViewer<T>(message: T, viewer: ApprovalViewer): T | null {
   return routineToggleForViewer(message, (routine) => {
     if (!viewer.userId) return false;
-    const live = routines?.listRoutines().find((candidate) => candidate.id === routine.id);
+    const live = listedRoutine(routines, routine.id);
     return routineSeenBy(live ?? routine, viewer.userId);
   });
 }
@@ -16284,15 +16322,7 @@ function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolea
 // An engine whose usage limit refuses a turn hands the same message to
 // another engine this speaker really has, at once, with one line in the
 // thread; the thread goes back after the reset. Off with SAGAX_LIMIT_FAILOVER=0.
-/** The test clock (#3120): a fixture that isolated HOME may shorten the
- * wait after a reset; nothing else may. */
-function limitAfterResetMs(): number | undefined {
-  const raw = process.env.SAGAX_TEST_LIMIT_AFTER_RESET_MS;
-  if (!raw || !process.env.SAGAX_DATA_DIR || process.env.SAGAX_DATA_DIR !== process.env.HOME) return undefined;
-  const value = Number(raw);
-  return Number.isFinite(value) && value >= 0 ? value : undefined;
-}
-const limitFailoverStore = new LimitFailoverStore({ file: join(DATA_DIR, "limit-failovers.json"), now: () => Date.now(), afterResetMs: limitAfterResetMs() });
+const limitFailoverStore = createLimitFailoverStore(DATA_DIR, coordinator);
 /** A usage-limit row. A switch to another engine and the return after the
  * reset are transparent (the maintainer, 2026-10-29): a hidden `notice:` row the server
  * still reads back, and a line in the Events lens. A wait the person must
@@ -16639,7 +16669,7 @@ const limitFailover = createLimitFailoverHost({
     if (!routine?.enabled || !routines) return false;
     // Clear a waiting / queued run parked on reconnect or usage wait so the
     // backup run is not stuck behind it.
-    const prior = fromRunId ? routines.listRuns().find((run) => run.id === fromRunId) : undefined;
+    const prior = fromRunId ? listedRun(routines, fromRunId) : undefined;
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines.cancelRun(prior.id, "Continued on a backup engine after a usage limit").catch(reportBackgroundError);
     }
@@ -16649,7 +16679,7 @@ const limitFailover = createLimitFailoverHost({
     return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior)));
   },
   clearRoutineRun: (runId) => {
-    const prior = routines?.listRuns().find((run) => run.id === runId);
+    const prior = listedRun(routines, runId);
     if (prior && ["queued", "waiting"].includes(prior.status)) {
       void routines!.cancelRun(prior.id, "Waiting for the engine's usage limit to reset").catch(reportBackgroundError);
     }
@@ -16673,8 +16703,6 @@ const emptyResponseRetry = createEmptyResponseRetry();
 // MIT, Karan Bansal): an idle Claude thread with a big context gets one
 // forked, tool-less cache read per idle stretch while its window is open,
 // instead of a full re-write on the next message. Off unless switched on.
-const keepWarmTargets = new Map<string, KeepWarmTarget>();
-const keepWarmContext = new Map<string, number>();
 /** The bot a thread's turn runs for: its own 1:1 thread, or a room's speaker. */
 function keepWarmBotFor(threadId: string): BotRecord | null {
   return store.botByThread(threadId) ?? (groupSpeakers.get(threadId) ? store.bot(groupSpeakers.get(threadId)!.botId) : null);
@@ -16703,7 +16731,7 @@ const cacheKeepWarm = createCacheKeepWarm({
     if (registry.lastSnapshot(instanceId)?.billing !== "subscription") return "keep-warm runs only on a Claude subscription sign-in";
     return null;
   },
-  busy: ({ threadId, botId }) => threadBusy(botId, threadId) || botHasActiveTurn(botId) || Boolean(store.groupByThread(threadId)?.busyBotId),
+  busy: (target) => keepWarmBusy(target, { thread: threadBusy, room: (threadId) => Boolean(store.groupByThread(threadId)?.busyBotId) }),
   overBudget: () => spendState(cfg, DATA_DIR)?.exceeded === true,
   ping: async ({ threadId, instanceId }, signal) => {
     const warm = registry.get(instanceId)?.adapter.cacheKeepWarm;
@@ -16735,6 +16763,11 @@ const cacheKeepWarm = createCacheKeepWarm({
   }
 });
 cacheKeepWarmStatus = (threadId) => cacheKeepWarm.status(threadId);
+const keepWarmTurns = createKeepWarmTurns({
+  keepWarm: cacheKeepWarm,
+  botFor: keepWarmBotFor,
+  automated: (threadId) => Boolean(directRequestOwners.get(threadId)?.automation) || activeRoutineRunForThread(threadId) !== null,
+});
 bus.subscribe((event: RuntimeEvent) => {
   if (shouldIgnoreProviderEvent(event)) return;
   try { agentSpans.onEvent(event); } catch (error) { reportBackgroundError(error); }
@@ -16751,20 +16784,11 @@ bus.subscribe((event: RuntimeEvent) => {
       const instanceId = event.providerInstanceId ?? dispatch?.engine.instanceId;
       if (dispatch && instanceId) accountMeter.noteHeader(dispatch.payer, instanceId, event.info);
     } else if (event.type === "thread.token-usage.updated") {
-      if (event.contextTokens !== undefined) keepWarmContext.set(event.threadId, event.contextTokens);
+      if (event.contextTokens !== undefined) keepWarmTurns.contextMeasured(event.threadId, event.contextTokens);
     } else if (event.type === "turn.started") {
-      keepWarmContext.delete(event.threadId);
-      const bot = keepWarmBotFor(event.threadId);
-      if (bot && event.providerInstanceId) keepWarmTargets.set(event.threadId, { threadId: event.threadId, botId: bot.id, instanceId: event.providerInstanceId });
-      cacheKeepWarm.noteTurnStarted(event.threadId);
+      keepWarmTurns.turnStarted(event.threadId, event.providerInstanceId);
     } else if (event.type === "turn.completed") {
-      const target = keepWarmTargets.get(event.threadId);
-      const contextTokens = keepWarmContext.get(event.threadId);
-      keepWarmTargets.delete(event.threadId);
-      keepWarmContext.delete(event.threadId);
-      // A routine run's thread is one-off: nobody comes back to it warm.
-      if (!target || routines?.runForThread(event.threadId)) return;
-      cacheKeepWarm.noteTurnCompleted(target, { ok: event.ok, stopReason: event.stopReason, contextTokens });
+      keepWarmTurns.turnCompleted(event.threadId, { ok: event.ok, stopReason: event.stopReason });
     }
   } catch (error) {
     console.warn(`cache keep-warm: ${(error as Error).message}`);
@@ -16860,7 +16884,7 @@ const limitReset = createLimitResetHost({
     try { return routines?.listRunsRaw() ?? []; }
     catch { return []; }
   },
-  ...limitHoldOptions(DATA_DIR, registry, limitFailoverStore, limitFailover),
+  ...limitHoldOptions(DATA_DIR, limitFailoverStore, limitFailover),
 });
 
 /** A reset as the English line says it, in this server's zone. */
@@ -17401,7 +17425,7 @@ function serverCardAnswer(auth: RequestAuth, key: string, answer: string, where:
   }
   const done = answerRoutineFix<Routine>(key, answer, {
     opens: where.opens === true,
-    routine: (id) => routines!.listRoutines().find((candidate) => candidate.id === id),
+    routine: (id) => listedRoutine(routines, id),
     words: (routine) => serverApprovalWords(languageOfPerson(effectiveRunAs(routine))),
     stillWrong: (routine) => Boolean(investigationNeed(investigationRuns(routine)) || lastingProblem(routineFixNeed(routine))),
     runNow: (routine) => {
@@ -17670,7 +17694,7 @@ function pendingExpireDaysForThread(threadId: string): number {
  * not only when the engine's request.resolved happens to say so (a safety
  * hold, a bot's ask, the console never did). Still running: working. */
 function settleWaitingActivity(threadId: string): void {
-  if (openPersonCard(threadId)) return;
+  if (openPersonCard(threadId) || pendingSignInWait(store.activePath(threadId))) return;
   const next = runningTurnEngines.has(threadId) ? "working" : "idle";
   const bot = store.botByThread(threadId);
   if (bot && store.taskByThread(bot.id, threadId)?.activity === "waiting-on-you") store.setTaskActivity(bot.id, threadId, next);
@@ -18017,6 +18041,7 @@ const sideJobs = createSideJobs({
   // read from the file as it is now, like the sign-in list: a helper removed from config.json stops being used at once
   helper: cacheUntilConfigChanges((config) => helperSelection(config)),
   ...(hostedModels ? { modelAllowed: (selection: ModelSelection) => hostedModels.allows(selection) } : {}),
+  summaryRefusal: (choice, bot) => summaryTasks.writerRefusal(choice, bot),
   assertWithinBudget: () => assertWithinBudget(cfg, DATA_DIR),
   book: bookTurnUsage,
   log: (line) => console.log(line),
@@ -18025,6 +18050,7 @@ const sideJobs = createSideJobs({
     const engine = registry.get(instance.instanceId);
     return bot && engine ? botOneShotText(bot, engine, call) : call;
   },
+  summaryModel: (bot) => summaryModelFor(bot),
 });
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
@@ -18304,11 +18330,7 @@ const oneShotSignIn = createOneShotSignIn<BotRecord, ProviderInstance>({
 function botOneShotText<O extends TextGenerationOptions>(bot: BotRecord, instance: ProviderInstance, call: (prompt: string, options?: O) => Promise<string>): (prompt: string, options?: O) => Promise<string> {
   return (prompt, options) => oneShotSignIn.run(bot, instance, (access) => call(prompt, { ...options, ...(access ? { access } : {}) } as O));
 }
-/** A thread title's one-shot (generateThreadTitle) on the bot's own engine,
- * signed in as its turn is (#3519), its usage booked (D-20261210-017). */
-function botTitleEngine(bot: BotRecord, instance: ProviderInstance): Pick<ProviderInstance, "generateText"> {
-  return instance.generateText ? { generateText: bookedOneShot(bot, instance, "title") } : instance;
-}
+
 function botTextEngine(botId: string, purpose: string): { generateText: (prompt: string, options?: Pick<TextGenerationOptions, "noThinking" | "signal" | "model" | "maxTokens" | "background">) => Promise<string> } | null {
   const bot = store.bot(botId);
   const instance = bot ? registry.get(bot.modelSelection.instanceId) : undefined;
@@ -19106,6 +19128,7 @@ function appendFinishUntilRow(threadId: string, line: FinishUntilLine, turnId?: 
 const soloGoalReceipts = new Map<string, Message>();
 
 installMainRuntimeEventSubscriber(bus, () => ({
+  get draftSummaryFollowUps() { return draftSummaryFollowUps; },
   get reportBackgroundError() { return reportBackgroundError; },
   get EXEC_USE_BOT_COMPUTER() { return EXEC_USE_BOT_COMPUTER; },
   get engineMcpServers() { return engineMcpServers; },
@@ -20521,6 +20544,8 @@ function generateThreadTitle(...args: any[]) {
   return (_generateThreadTitleImpl ??= createGenerateThreadTitle(getLeafHost) as any)(...args);
 }
 
+installTitleAfterReply(getLeafHost);
+
 /** Whether a generated title may be asked for on behalf of `bot` now, and from
  * which engine, or why not. Generated titles are on; a hosted policy allows
  * the bot's model; that model has a one-shot (generateText); the organisation
@@ -20595,8 +20620,8 @@ async function startTurn(
     computerMovesSoFar?: number;
     /** Earlier text message this user turn is replying to. */
     replyTo?: Message;
-    /** Words said on a voice call (Message.voiceCall). */
     voiceCall?: Message["voiceCall"];
+    callBrainFallback?: boolean;
     /** Stable identity supplied by the composer so a network retry cannot
      * dispatch the same user action twice. */
     sendId?: string;
@@ -20905,7 +20930,7 @@ const botEventDestinationCheck = async (url: URL): Promise<void> => {
   if (IDENTITY.kind === "perspicax") await checkMediaDestination(url);
 };
 const subscriptionRoutine = (id: string) => {
-  const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+  const routine = listedRoutine(routines, id);
   return routine ? { id: routine.id, botId: routine.botId, name: routine.name, prompt: routine.prompt, runOn: routine.runOn } : undefined;
 };
 const botEventSubscriptions = new BotEventSubscriptions({
@@ -21207,7 +21232,7 @@ routines = new RoutineManager({
     pendingDelegationWakes.has(threadId),
   handedOffWorkLive: (threadId) => coordinator.outstandingDirect(threadId).length > 0 ||
     [...delegationWatch.values()].some((watch) => watch.sourceThreadId === threadId) || pendingDelegationWakes.has(threadId),
-  botState: unattendedDispatchState,
+  botState: unattendedDispatchState, botPresent: (botId) => Boolean(store.bot(botId)),
   // A bot run's failed turn, read by the usage-limit failover before the run
   // fails (server/limit-failover-host.ts routineLimit): which engine really
   // refused, and who takes the run over now.
@@ -21554,10 +21579,15 @@ routines = new RoutineManager({
     const blocked = run.status === "blocked";
     const title = blocked ? routineRunTitle(notificationBot.name, run, "blocked") ?? "Routine blocked" : routineRunTitle(notificationBot.name, run, "failed");
     // #4250: told once per run and status, a restart included
-    tellPerson(routineRunPerson(run, notificationBot), {
-      key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
-      notification: { notification: deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {}) },
-    });
+    const room = IDENTITY.kind === "perspicax" && run.threadId ? store.groupByThread(run.threadId) : undefined;
+    const audience = isRoom(room) ? roomIncidentAudience(getLeafHost(), room, effectiveRunAs(run)) : undefined;
+    const notice = deliverableNotification(blocked ? "routine-deferred" : "routine-failed", notificationBot, routineSourceThread(run) ?? run.threadId ?? bot.threadId, detail, title ? { title } : {});
+    for (const person of audience ?? [routineRunPerson(run, notificationBot)]) {
+      tellPerson(person, {
+        key: signalKeys.runProblem(run.id, run.status), kind: ROUTINE_RUN_SIGNAL_KIND, bot: notificationBot.id, ...(title ? { label: title } : {}),
+        notification: { notification: audience && notice ? { ...notice, audience: [person] } : notice },
+      });
+    }
     // 2026-10-30: the bot may look into its own failed run (never a failed wake of its own)
     // 2026-11-01: nor a restart's cut or a missed occurrence (runFailureWakesBot)
     if (runFailureWakesBot(run)) offerProactive({
@@ -22221,6 +22251,7 @@ if (recoveryOwners.length > 0) {
 // after the user confirms a durable card. Keeping this beside the scheduler
 // makes the card resolvable after an app restart without involving the model.
 const routineRequests = new RoutineRequestService({
+  connections: routine => checkRoutineReadiness(routine, routine, routineReadinessDeps, "check"),
   normalizeWatch: normalizeWatchForSave,
   store,
   routines,
@@ -23612,15 +23643,6 @@ function orgPersonFacts(person: { subject?: { iss: string; sub: string }; disabl
   return { ...(sub ? { sub } : {}), ...(person?.disabledAt !== undefined && person?.disabledAt !== null ? { disabled: true as const } : {}) };
 }
 // ── Auto model (docs/plans/2026-10-08-auto-model.md) ────────────────────
-// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
-// Auto never fetches (no phone-home).
-const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
-const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
-  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
-};
-const autoCatalogMemo = new Map<string, CatalogFacts | null>();
-/** What models.dev knows of a model an engine lists: first under its
- * family's own provider, then anywhere (providers by id, so it is stable). */
 /** Models a refusal took out, per payer, for 30 minutes. */
 const AUTO_REFUSAL_TTL_MS = 30 * 60_000;
 const autoRefusals = new Map<string, number>();
@@ -23902,7 +23924,7 @@ const workspaceBackupAccess = {
     // 2026-10-19: a person an admin gave backup.workspace exports, never
     // restores (upload, preview, restore stay an admin's).
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    const restoring = ["upload", "preview", "restore"].some((step) => path === `/api/workspace-backup/${step}`);
+    const restoring = isWorkspaceRestoreRoute(path);
     const delegate = !restoring && current?.kind === "session" && !current.scopes.includes("admin")
       && IDENTITY.kind === "perspicax" && sessionPermits(current.session, "backup.workspace");
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
@@ -24140,6 +24162,10 @@ function connectorSetupContext(...args: any[]) {
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
 let internalBotChatRoute: InternalRouteHandler | undefined;
+const personalRoutes = personalIntegrationDeps({
+  organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
+  openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
+});
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24307,15 +24333,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     }
   }),
   imageRoute,
-  createOpenApiInternalRoutes({
-    organization: () => IDENTITY.kind === "perspicax",
-    record: (capability) => {
-      if (!openApiToolsEnv(capability.botId, capability.threadId)) return null;
-      const organization = IDENTITY.kind === "perspicax";
-      const scope = openApiScope(organization, organization ? vaultPrincipalForThread(capability.threadId) : null);
-      return scope ? openApiStore.read(scope) : null;
-    }
-  }),
+  createOpenApiInternalRoutes(personalRoutes.openApi),
   // sagax_help (server/routes/self-knowledge-internal.ts)
   createSelfKnowledgeInternalRoutes({
     index: bundledKnowledgeIndex,
@@ -24613,10 +24631,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const formAsk = Boolean(ask && (ask.questions !== undefined || ask.items !== undefined));
       const raises = harnessQuestionThread(cardThread) || Boolean(room && keyedAsk) || Boolean(personThread) || Boolean(reception) || formAsk;
       const posted = createAgentCard({
-        store,
-        bot,
-        threadId: cardThread,
-        input: body,
+        store, bot, threadId: cardThread,
+        requestMessageId: cardThread === threadId ? directRequestOwners.get(threadId)?.messageId : undefined,
+        input: askChoiceProseLinked(body, (text) => recordLinksInReply(text, threadId, bot)),
         routineSchedule: (id) => routineScheduleForChat(id, owning, person, cardRoom?.id),
         // a card raised in the run's room is not the run's own line
         // (#4238: nor one raised in the person's conversation)
@@ -25269,8 +25286,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     permissionRefusal: (key) => permissionRefusal(key as Parameters<typeof permissionRefusal>[0]),
     addPersonalMcpServer,
     sourceApprovalMode,
-    setPersonalMcpEnabled: (principalId, name, enabled) => personConnections.setEnabled(principalId, name, enabled),
-    closePersonalStdio: (principalId, name) => stdioRelay.closePerson(principalId, name),
+    ...personalRoutes.integrations,
     tryBeginMcpConfigUpdate: () => {
       if (mcpConfigBusy) return false;
       mcpConfigBusy = true;
@@ -25287,9 +25303,6 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     persistMcpServers,
     healthChanged: (name) => mcpServersHost.health.changed(name),
     restartMcpServer: (name, botId) => mcpServersHost.restart(name, botId),
-    personalMcpServer: (person, name) => {
-      try { return personConnections.servers(person)[name]; } catch { return undefined; }
-    },
     turnSpeaker: (threadId) => turnSpeakers.get(threadId),
     turnIsRoutine: (threadId) => turnRoutineLineage.has(threadId),
     turnIsInternal: (threadId) => isInternalTurn(threadId),
@@ -25463,7 +25476,7 @@ const inboundMail = createBotInboundMailRoute({
       ...(routine.mailAlias ? { mailAlias: routine.mailAlias } : {})
     })),
   wakeRoutine: (routineId, event, dedupeKey) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === routineId);
+    const routine = listedRoutine(routines, routineId);
     if (!routine || !routine.enabled || routine.suspended) return null;
     const now = Date.now();
     // Synthetic webhook id: missing from the trigger list, so S2 confinement
@@ -25725,7 +25738,7 @@ productFixCards.resume();
 /** Whose a `perspicax` trigger is: the person its routine runs as, else its
  * bot's owner. */
 function productTriggerPerson(hook: { botId: string; routineId?: string }): string | undefined {
-  const routine = hook.routineId ? routines?.listRoutines().find((candidate) => candidate.id === hook.routineId) : undefined;
+  const routine = hook.routineId ? listedRoutine(routines, hook.routineId) : undefined;
   const runAs = routine?.runAs?.principalId?.trim().toLowerCase();
   if (runAs) return runAs;
   const bot = store.bot(hook.botId);
@@ -25808,21 +25821,9 @@ ROUTES.push(createTtsProviderRoutes({
   },
   view: (auth, status) => { const viewer = viewerIdentity(auth); return orgXaiMediaView(configForPerson(configForAccess(status as ReturnType<typeof configStatus>, auth.scopes.includes("admin")), viewer), viewer); }
 }));
-// Server mode: a person's appearance, language, notifications and mascot
-// settings follow them across devices (shared/user-preferences.ts).
-// A person who turns read receipts on or off changes what both sides of
-// their conversations with people see: those clients fetch positions again.
-// Every save also reaches the person's other devices at once (a
-// `preferences` frame, to that person's own streams only:
-// preferencesFrameAllowed), so a section deleted on the phone leaves the
-// desktop within seconds instead of at its next start.
 ROUTES.push(createUserPreferenceRoutes({
-  store: {
-    get: (principalId) => userPreferenceStore.get(principalId),
-    remove: (principalId) => userPreferenceStore.remove(principalId),
-    put: (principalId, input) => savePersonPreferences(principalId, () => userPreferenceStore.put(principalId, input)),
-    merge: (principalId, set, remove) => savePersonPreferences(principalId, () => userPreferenceStore.merge(principalId, set, remove))
-  },
+  store: syncedPreferenceStore,
+  localPrincipal: localPrincipalId,
   organization: () => IDENTITY.kind === "perspicax"
 }));
 ROUTES.push(createViewerBotOverrideRoutes({
@@ -26076,7 +26077,7 @@ ROUTES.push(createBotSkillUploadRoutes({
     if (!bot) return [];
     return [...new Set([...listSkills(botId).map((skill) => skill.name), ...(bot.assignedSkills ?? [])])];
   },
-  install: (botId, source, files) => installSkill(botId, source, files),
+  install: (botId, source, files, enabled) => installSkill(botId, source, files, undefined, enabled),
   audit: (auth, req, row) => {
     if (DESKTOP_MANAGED || !adminActivityRecording()) return;
     appendAdminAction(DATA_DIR, {
@@ -26084,7 +26085,7 @@ ROUTES.push(createBotSkillUploadRoutes({
       action: "bot.skill-upload",
       target: { kind: "bot", id: row.botId, ...(store.bot(row.botId)?.name ? { name: store.bot(row.botId)!.name } : {}) },
       changed: row.names.map((name) => `skills.${name}`),
-      after: { skills: row.names, files: row.files, enabled: false },
+      after: { skills: row.names, files: row.files, enabled: row.enabled },
       actor: adminActorFor(auth, req)
     });
   }
@@ -26488,9 +26489,8 @@ ROUTES.push(createSecurityKeyRoutes({
     actor: orgAuditActor(auth)
   })
 }));
-// 2026-10-16: an email draft's Send: an approval card, then the send on Allow
-// (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus }));
+// 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -28286,6 +28286,7 @@ ROUTES.push(createPersonLibraryRoutes({
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
 }));
+personRecordsForBot = wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
 const moderationStore = createModerationStore(DATA_DIR);
@@ -29922,7 +29923,7 @@ ROUTES.push(createRoutineWatchCheckRoutes({
   hiddenTarget: (auth, path, botId) => hiddenRoutineTarget({ botId }, visibleTo(viewerFor(auth, path))),
   needsRun: (auth, botId) => routineNeedsRun(auth, botId),
   needsRunBody: NEEDS_RUN,
-  routine: (routineId, botId) => routines!.listRoutines().find((routine) => routine.id === routineId && routine.botId === botId),
+  routine: (routineId, botId) => listedRoutineWhere(routines, (routine) => routine.id === routineId && routine.botId === botId),
   effectiveRunAs: (routine) => effectiveRunAs(routine),
   actorPrincipalId: (auth) => routineActor(auth)?.actorPrincipalId
 }));
@@ -30171,7 +30172,7 @@ function providerAccountOwner(principalId: string | null | undefined): ProviderA
   return { principalId: person.id, sub: person.subject.sub };
 }
 async function syncPersonalProviders(owner: ProviderAccountOwner | undefined, view?: ProviderAccountsView): Promise<void> {
-  await personalProviderInstances.sync(owner?.principalId ?? "solo", view ?? await providerAccounts.list(owner), (provider) => providerAccounts.key(owner, provider));
+  await personalProviderInstances.sync(owner?.principalId ?? "solo", view ?? await providerAccounts.list(owner), (provider) => providerAccounts.key(owner, provider), (server) => providerAccounts.headers(owner, server));
 }
 async function syncPersonalProviderDirectory(): Promise<void> {
   if (IDENTITY.kind !== "perspicax") { await syncPersonalProviders(undefined); return; }
@@ -30689,7 +30690,7 @@ ROUTES.push(createRoutineAwayRoutes<Routine>({
   },
   verdict: (auth) => routineAwayVerdict(auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined),
   routineFor: (auth, id) => {
-    const routine = routines?.listRoutines().find((candidate) => candidate.id === id);
+    const routine = listedRoutine(routines, id);
     if (!routine) return undefined;
     if (auth.kind !== "session" || auth.scopes.includes("admin")) return routine;
     const viewer = auth.session.principalId?.trim().toLowerCase();
@@ -30851,6 +30852,29 @@ ROUTES.push(createPersonSettingsRoutes({
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
+ROUTES.push(createModelToolTests({
+  owner: auth => personSettingsPrincipal(IDENTITY.kind === "perspicax" ? sessionPrincipal(auth) : actorPrincipalId(auth)),
+  settings: personSettings, organization: IDENTITY.kind === "perspicax",
+  catalog: harnessCatalogFor, engine: id => registry.get(id), disabled: orgDisabledModels,
+  defaults: personHarnessDefaults,
+  account: (owner, threadId, driverKind, model, current, pool) => {
+    const payer = IDENTITY.kind === "perspicax" ? owner : "server";
+    return accountSwitch.choose({ payer, threadId, driverKind, model, current, pool, fresh: true })?.instanceId;
+  },
+  access: async (owner, thread, engine, model) => {
+    withholdHostToolsFor(engine);
+    const bot = { id: thread, ownerUserId: owner, modelSelection: { instanceId: engine.instanceId, model } };
+    return IDENTITY.kind === "perspicax"
+      ? orgTurnAccess(thread, bot, engine, { origin: "person", principalId: owner }, model)
+      : (await botOneShotAccess(bot, engine)).access;
+  },
+  run: (owner, model, driver, work) => withDesktopModelPerson(owner, () => {
+    if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(owner, model, driver);
+    return work();
+  }),
+  cleanup: thread => turnAccessByThread.delete(thread),
+}));
+
 // 2026-10-30 (lot 2): the person's own model switches (Settings > Models)
 ROUTES.push(createModelSwitchRoutes({
   org: () => orgDisabledModels(),
@@ -30911,6 +30935,7 @@ ROUTES.push(createModelSwitchRoutes({
       }
     },
   },
+  summaryModel: summaryTasks.route,
   // #5014: the person's account strategy per provider, read per turn
   accountSwitchDefaults: {
     read: (owner) => accountSwitchDefaultsOf(owner),
@@ -31684,14 +31709,15 @@ const voiceModeDeps: VoiceModeDeps = {
         work: realtimeWork({
           onChange: (listener) => store.onChange(listener),
           threadId,
+          language: () => voiceCalls.active(threadId)?.language,
           send: async (text) => {
             if (!liveSignedIn(auth)) throw new Error("signed out");
             if ("error" in voiceModeDeps.target(auth, target.botId, threadId)) throw new Error("conversation unavailable");
             const activeRequest = directRequestOwners.get(threadId)?.messageId;
             const language = voiceCalls.active(threadId)?.language;
+            const sendId = randomUUID().replaceAll("-", "");
             const receipt = await acceptDirectSend({
-              botId: target.botId, threadId, text,
-              sendId: randomUUID().replaceAll("-", ""),
+              botId: target.botId, threadId, text, sendId,
               sender: messageSender(auth),
               trigger: usageTriggerFor(auth),
               speaker: speakerFor(auth),
@@ -31701,7 +31727,7 @@ const voiceModeDeps: VoiceModeDeps = {
               personPresent: true
             });
             return "queued" in receipt
-              ? { queued: true as const }
+              ? { queued: true as const, sendId }
               : { messageId: "steered" in receipt && activeRequest ? activeRequest : receipt.message.id };
           },
           answer: async (requestId, text) => (await respondToCard({ auth, threadId, requestId, behavior: "answer", message: text, callId })).ok,
@@ -31731,8 +31757,8 @@ const voiceModeDeps: VoiceModeDeps = {
       }
       voiceWarmup.begin(target.threadId, callId, (signal) => new Promise<void>((resolve) => {
         void startTurn(bot.id, "", {
-          threadId: target.threadId,
-          warmOnly: true,
+          threadId: target.threadId, warmOnly: true,
+          callBrainFallback: !realtimeBotHangups.has(callId),
           warmSignal: signal,
           speaker: speakerFor(auth),
           voiceCall: { callId, ...(language && language !== "auto" ? { language } : {}) },
@@ -33095,6 +33121,8 @@ const orgBotsDeps: BotsDeps = {
       ...(source.loopGuard !== undefined ? { loopGuard: source.loopGuard } : {}),
       ...(storedTeamMemorySharing(source) ? { teamMemorySharing: "private" as const } : {}),
       ...(source.memoryUpkeep !== undefined ? { memoryUpkeep: source.memoryUpkeep } : {}),
+      ...(source.skillEditors !== undefined ? { skillEditors: source.skillEditors } : {}),
+      ...(source.maxReplyActions !== undefined ? { maxReplyActions: source.maxReplyActions } : {}),
       ...(source.skillLearning !== undefined ? { skillLearning: source.skillLearning } : {}),
       ...(source.builtinPlugins !== undefined ? { builtinPlugins: { ...source.builtinPlugins } } : {}),
       ...(source.products !== undefined ? { products: { ...source.products } } : {}),
@@ -33180,8 +33208,8 @@ const orgBotsDeps: BotsDeps = {
     return { document: exported.document, filename: exported.filename, redacted: exported.redacted, skipped: exported.skipped };
   },
   // The canonical bot zip (server/bots/bot-zip.ts), for "Copy to another server".
-  exportZip: (botId, options) => {
-    const plan = planBotZip(botZipHost, botId, options);
+  exportZip: (botId, options, viewerPrincipalId) => {
+    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId));
     return { filename: plan.filename, bytes: plan.bytes, write: (sink) => writeBotZip(plan, sink) };
   },
   importZip: async (request, input) => {
@@ -33367,12 +33395,8 @@ const botZipHost: BotZipHost = {
 ROUTES.push(createBotZipRoutes({
   host: botZipHost,
   stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
-  mayExport: (auth, botId) => {
-    const bot = store.bot(botId);
-    if (!bot) return false;
-    const level = viewerBotLevel(auth, bot);
-    return level === "owner" || level === "manage" || orgAdminCaller(auth);
-  },
+  mayExport: botZipAccess.mayExport,
+  reads: botZipAccess.reads,
   importer: (auth) => {
     const principalId = creatingBotOwnerId(auth);
     if (auth.kind === "session" && !principalId) return null;
@@ -33593,6 +33617,7 @@ const orgOpsDeps: OpsDeps = {
   },
   logs: (input) => serverLog.read(input),
   problems: (from) => readProblems(DATA_DIR, { from }),
+  roomReadable: (threadId, person, probing) => roomReadable(getLeafHost(), threadId, person, probing),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {
     const selection = cfg.newBotDefaults?.profile.modelSelection ?? cfg.defaultModelSelection;
@@ -33803,41 +33828,7 @@ function turnContextWindow(bot: Pick<BotRecord, "contextWindow" | "ownerUserId">
     chosen: bot.contextWindow, defaults: personContextDefaults(effectiveBotOwner(bot)),
   });
 }
-/** #5014 (D-20261119-050): a person's account strategy per provider, read
- * by each turn (server/usage/account-switch-host.ts). */
-function personAccountSwitchDefaults(principalId: string | null | undefined): Record<string, AccountSwitchSetting> {
-  if (IDENTITY.kind !== "perspicax") return cleanAccountSwitchDefaults(cfg.accountSwitchByProvider);
-  const owner = personSettingsOwner(principalId);
-  return owner ? personSettings.get(owner).accountSwitchByProvider ?? {} : {};
-}
-/** M-20261125-074: the person's own modes, read by each turn of their bots. */
-function personModeModels(principalId: string | null | undefined): ModeModels {
-  if (IDENTITY.kind !== "perspicax") return cleanModeModels(cfg.modeModels);
-  const owner = personSettingsOwner(principalId);
-  return owner ? personSettings.get(owner).modeModels ?? {} : {};
-}
-/** The same setting for a settings owner (GET/PUT /api/me/models). */
-function modeModelsOf(owner: string | "installation"): ModeModels {
-  return owner === "installation" ? cleanModeModels(cfg.modeModels) : { ...personSettings.get(owner).modeModels };
-}
-/** #5014: the same map for a settings owner (GET/PUT /api/me/models). */
-function accountSwitchDefaultsOf(owner: string | "installation"): Record<string, AccountSwitchSetting> {
-  return owner === "installation" ? cleanAccountSwitchDefaults(cfg.accountSwitchByProvider) : { ...personSettings.get(owner).accountSwitchByProvider };
-}
-/** Learned routing is this person's own switch. Off until they turn it on.
- * A solo server keeps it on the installation, the same way as the account strategy. */
-function personLearnedRouting(person: string | null): boolean {
-  if (IDENTITY.kind !== "perspicax") return cfg.learnedRouting === true;
-  return person ? personSettings.get(person).learnedRouting === true : false;
-}
-/** #4417: the same map for a settings owner (GET/PUT /api/me/models). */
-function contextDefaultsOf(owner: string | "installation"): Record<string, number> {
-  return owner === "installation" ? cleanContextDefaults(cfg.contextByProvider) : { ...personSettings.get(owner).contextByProvider };
-}
-/** The default engine per provider kept for a settings owner. */
-function harnessDefaultsOf(owner: string | "installation"): Record<string, string> {
-  return owner === "installation" ? cleanHarnessDefaults(cfg.harnessByProvider) : { ...personSettings.get(owner).harnessByProvider };
-}
+
 /** The caller's provider catalog (GET /api/me/providers/catalog). */
 function harnessCatalogFor(auth: RequestAuth): Promise<ProviderCatalog> {
   const owner = providerAccountOwner(sessionPrincipal(auth)) ?? undefined;
@@ -34072,14 +34063,8 @@ const orgLink = createOrgLinkRoutes({
   grokSignIn: (principalId) => grokLiveAccessOf(principalId),
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
-  // The owner's decision of 2026-11-19: a phone line speaks on the keys the
-  // app's own voice would use for the person who owns it. The same function
-  // as every voice route of the app, called for that person: the same order,
-  // the same rights (`serverKeyAllowed` included), never another person's key.
-  // phoneLine keeps that person's accounts for call fallback. A paid key
-  // enters the list only when paidKeyConfirmed is set (same setting as the
-  // in-app voice).
-  voiceKeys: (principalId) => resolveVoiceKeys(voiceModeDeps, voiceSpeakerOf(principalId), undefined, { phoneLine: true })
+  // a phone line's voice: the app's own keys and chains for the person who owns it
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */
@@ -34686,7 +34671,7 @@ const agentApi = createAgentApi({
     settleMemberAutoLevels([bot.id]);
     return agentSummary(store.bot(bot.id) ?? bot);
   },
-  profile(caller, agentId) {
+  async profile(caller, agentId) {
     const bot = store.bot(agentId);
     if (!bot) return agentRefuse(404, "unknown_agent", "No such agent.");
     // The instructions: an organization admin, the owner, a person who can
@@ -34723,7 +34708,8 @@ const agentApi = createAgentApi({
       // page persona, and its speech with the caller's own voice preference
       persona: botPersona(bot),
       ...(caller.kind === "person" ? {
-        speech: botSpeech(voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), bot.id, bot.voiceLanguage, { voiceSpeed: bot.voiceSpeed, persona: bot.soul }),
+        speech: await sharedBotSpeech(voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), { id: bot.id, voiceLanguage: bot.voiceLanguage, voiceSpeed: bot.voiceSpeed, persona: bot.soul },
+          () => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(caller.id.trim().toLowerCase()))),
         // #4879: which of the person's paths to this bot is live now
         live_via: botLiveVia(bot, caller.id),
       } : {}),
@@ -35045,7 +35031,7 @@ const agentApi = createAgentApi({
     if (caller.kind !== "person") {
       return agentRefuse(403, "forbidden_caller", "update_routine is for a person's AI client. A bot uses propose_routine_action.");
     }
-    const current = patch.requiresComputer !== undefined ? routines?.listRoutines().find((candidate) => candidate.id === routineId) : undefined;
+    const current = patch.requiresComputer !== undefined ? listedRoutine(routines, routineId) : undefined;
     const body = agentRoutineBody(patch, current?.requires);
     const patched = await performAsMember(memberForAgentCaller(caller), {
       method: "PATCH",
@@ -35541,6 +35527,10 @@ ROUTES.push(createOpenAiCompatServerRoutes({
   principalId: (auth) => auth.kind === "session" ? auth.session.principalId?.trim().toLowerCase() || null : null,
   instances: () => persistableInstanceConfigs(cfg),
   keys: () => cfg.openaiCompatServers,
+  takeOver: IDENTITY.kind === "perspicax" ? undefined : async (auth, url, name, key, persist) => {
+    const person = bridgePerson(auth, false);
+    return person ? desktopLocalModels.takeOver(person, url, name, key, persist) : null;
+  },
   persist: async (instanceId, instances, keys) => {
     providerInstancesChanging.add(instanceId);
     try {
@@ -35662,11 +35652,16 @@ ROUTES.push(resourceUsage.route);
 function liveBotFor(botId: string): LiveBot {
   const bot = store.bot(botId);
   if (!bot) throw new LiveSessionError("That bot no longer exists.", 404);
-  return { name: bot.name, title: bot.title, description: bot.description };
+  return { name: bot.name, title: bot.title, description: bot.description, callHistoryMessages: bot.callHistoryMessages };
 }
-/** The chat's text so far, so the voice can follow "and the other one?". */
-function liveHistoryFor(threadId: string): LiveHistoryMessage[] {
-  return liveHistoryFrom(store.activePath(threadId));
+// An organization matches the key its chat lines store, even with no display
+// name to put on the message. A personal server is one account (oneAccount).
+function callHistorySender(auth: RequestAuth): string | undefined {
+  if (auth.kind !== "session") return groupReaderId(auth);
+  return IDENTITY.kind === "perspicax" ? personKey(auth.session) : actorKey(auth);
+}
+function liveHistoryFor(threadId: string, botId: string, principalId = "", senderId?: string): LiveHistoryMessage[] {
+  return liveHistoryFrom(store.activePath(threadId), { threadId, botId, principalId, senderId, oneAccount: IDENTITY.kind !== "perspicax", ownsCall: outbound.ownsCall });
 }
 /** A call outlives the request that started it: a signed-out or removed
  * person's call must not keep reaching the bot (or spending the key). */
@@ -35721,6 +35716,7 @@ const liveCalls = new LiveCallController({
   signedIn: liveSignedIn,
   // the caller's own typed lines carry this sender (none for the owner)
   personKey: (auth) => messageSender(auth)?.id,
+  historySender: callHistorySender,
   activity: (botId, threadId) => {
     const task = store.taskByThread(botId, threadId);
     if (!task?.busy) return "idle";
@@ -35734,10 +35730,11 @@ const liveCalls = new LiveCallController({
   },
   broadcast: (frame) => broadcast(frame),
   settings: () => ({ key: liveCallKey(cfg), ...liveSettingsFor(cfg) }),
-  createSession: ({ key, sdp, botId, threadId, voice }) => {
+  principal: credentialVaultPrincipal,
+  createSession: ({ key, sdp, botId, threadId, voice, principalId, senderId }) => {
     // Defense in depth: no OpenAI session while Live calls are off (the routes already 404).
     if (!liveCallsEnabled()) throw new Error("Live calls are not available on this server.");
-    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId), cloudHome: false });
+    return createLiveSession({ key, sdp, voice, bot: liveBotFor(botId), history: liveHistoryFor(threadId, botId, principalId, senderId), cloudHome: false });
   },
   // Node's WebSocket (undici) accepts headers in its second argument.
   openSocket: (url, key) => new WebSocket(url, { headers: { authorization: `Bearer ${key}` } } as unknown as string[]) as unknown as LiveSocket,
@@ -36022,6 +36019,7 @@ ROUTES.push(createTeamComputersRoutes({
 }));
 // ROUTES-ANCHOR:routines-http
 ROUTES.push(createRoutinesHttpRoutes({
+  shares: routineShares(DATA_DIR),
   listRoutines: () => routines!.listRoutines(),
   // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
   listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,
@@ -36136,28 +36134,14 @@ const feedbackService = createFeedbackService({
   dataDir: DATA_DIR,
   store,
   config: () => readFeedbackConfig(DATA_DIR),
-  names: () => {
-    const { name: ownerName, computerName } = computerOwnerFields();
-    let osUser = "";
-    try { osUser = userInfo().username; } catch { /* no passwd entry */ }
-    return {
-      people: [
-        ownerName,
-        ...principals.list().flatMap((person) => [personDisplayName(person), person.name, person.login, person.email?.split("@")[0]]),
-      ].filter((name): name is string => typeof name === "string" && Boolean(name.trim()) && name !== "Owner"),
-      orgs: [process.env.SAGAX_ORG_NAME?.trim() ?? ""].filter(Boolean),
-      bots: store.bots.map((bot) => bot.name),
-      hosts: [computerName, computerName.replace(/\.local$/i, "")].filter(Boolean),
-      other: [osUser].filter(Boolean),
-    };
-  },
+  names: privateNames,
   engine: (botId) => {
     const bot = store.bot(botId);
     if (!bot) return {};
     const { driver } = engineOfBot(bot);
     return { ...(driver ? { engine: driver } : {}), ...(bot.modelSelection?.model ? { model: bot.modelSelection.model } : {}) };
   },
-  serverLines: () => serverLog.read({ level: "warn", limit: 40 }).lines.reverse().map((line) => `${new Date(line.at).toISOString()} ${line.level} ${line.message}`),
+  serverLines: (person) => feedbackLogLines(serverLog, person, (id, viewer, probe) => roomReadable(getLeafHost(), id, viewer, probe)),
   spans: () => readToolSpans(DATA_DIR, { from: new Date(Date.now() - 15 * 60_000), to: new Date() })
     .slice(-20).map((span) => ({ name: span.toolName ? `${span.name} ${span.toolName}` : span.name, ms: span.endMs - span.startMs, ok: span.ok })),
   serverVersion: () => releaseVersion(),
@@ -36241,6 +36225,7 @@ ROUTES.push(createBotsMessagesRoutes({
   messageSender,
   misuseActor,
   noteStreamSend,
+  followUpPreference,
   orgAdminCaller,
   orgFullAccessPolicy,
   orgJoinsRunningTurn,
@@ -36427,6 +36412,7 @@ ROUTES.push(createGroupOrderRoutes({
 }));
 ROUTES.push(createGroupsHttpRoutes({
   store,
+  dataDir: DATA_DIR,
   roomMemberContexts,
   visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
   viewerId: (auth) => channelFilterViewerId(auth),
@@ -36499,6 +36485,7 @@ ROUTES.push(createGroupsHttpRoutes({
   harnessCommandSpeaker,
   harnessCommands,
   desktopManaged: DESKTOP_MANAGED,
+  followUpPreference,
   runSend: (key, fingerprint, work) => sendSequencer.run(key, fingerprint, work),
   notifyRoomMentions,
   messageSender,
@@ -36885,7 +36872,7 @@ ROUTES.push(createBotsContentRoutes({
   effectiveBotOwner,
   localPrincipalId,
   samePerson,
-  personalSkillsList: (person) => personalSkills.list(person),
+  personalSkills, skillAuthor: inboxPersonName,
   listBotSkills,
   listNativeBotSkills,
   listStagedSkillWrites,
@@ -36962,6 +36949,9 @@ const addedAccountRemoval: AddedAccountRemovalDeps = {
   botForThread,
   activeGroupTurnForBot: (botId) => Boolean(activeGroupTurnForBot(botId))
 };
+cliToolUpdates = createHostCliToolUpdates(
+  DATA_DIR, registry, (instanceId) => selfCheckedEngine(instanceId) !== null, cliProbeEnvironment,
+);
 ROUTES.push(createInstancesRoutes({
   ...addedAccountRemoval,
   accountMoves: accountMovesHost(),
@@ -36996,7 +36986,8 @@ ROUTES.push(createInstancesRoutes({
   claudeUpdatesInFlight,
   reloadProviders,
   selfCheckedEngine,
-  cliProbeEnvironment
+  cliProbeEnvironment,
+  cliToolUpdate: cliToolUpdates
 }));
 ROUTES.push(createCliTestRoutes({
   hostedModels: Boolean(hostedModels),
@@ -37342,7 +37333,7 @@ ROUTES.push(createBotsMutateRoutes({
   autoEnginesFor,
   autoModelRecord,
   autoPayerKey,
-  autoPickForTurn,
+  autoPickForTurn, autoCatalogLookup,
   autoRefusalsFor,
   orgEngineInput, refusalAccount, turnSlotFor,
   botEditsNeedOwner,
@@ -37495,6 +37486,8 @@ function runRoutes(...args: any[]) {
 // #1388 wave 4 step 3: startTurn host (injected into server/turns; no turns→index import).
 
 const runGroupMemberTurnRunner = createRunGroupMemberTurn({
+  followUpPreference,
+  summaryModelFor,
   RoomTurnDeadline,
   roomMemberContexts,
   broadcast,
@@ -37806,6 +37799,8 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
 });
 
 const startTurnRunner = createStartTurn({
+  followUpPreference,
+  summaryModelFor,
   AUTO_COMPUTER_RULES,
   forgetThreadEngineSessions,
   proactiveAskForTurn,
@@ -38036,6 +38031,7 @@ const startTurnRunner = createStartTurn({
   latestCompaction,
   lightenColdPrompt,
   limitBackupRefusedInThread,
+  limitScopeFor,
   limitFailover,
   limitTakeovers,
   limitResumeText,
@@ -38064,6 +38060,10 @@ const startTurnRunner = createStartTurn({
   markInternalTurn,
   markUnattended,
   markWorkspaceUse,
+  deliverMcpResult: createDeliverMcpResult({
+    exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
+    busy: threadBusy, startTurn,
+  }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,
   mcpServersAsPerson,
@@ -38371,12 +38371,13 @@ if (IDENTITY.kind === "perspicax") {
       kind: "network", detail: `${entry.host}:${entry.port}`, ok: entry.ok, error: entry.error
     })
   });
-  try {
-    await desktopLocalModels.listen();
-  } catch (error) {
-    console.error(`[desktop-local-models] proxy did not start: ${error instanceof Error ? error.message : "unavailable"}`);
-  }
 }
+try {
+  await desktopLocalModels.listen();
+} catch (error) {
+  console.error(`[desktop-local-models] proxy did not start: ${error instanceof Error ? error.message : "unavailable"}`);
+}
+if (IDENTITY.kind !== "perspicax") desktopLocalModels.wakeSolo();
 
 calendarCalls.start();
 
@@ -38738,6 +38739,7 @@ const onListening = async () => {
   routines!.start();
   botWaits.start();
   headlessTasks.start();
+  try { claimResearchOnBoot(DATA_DIR); } catch (error) { reportBackgroundError(error); }
   limitFailover.start();
   limitReset.start();
   memoryUpkeep.start();
@@ -39052,11 +39054,17 @@ function threadWaitsOnPerson(threadId: string): boolean {
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, gracefulShutdown);
 }
+mountHostSettingsReload(DATA_DIR, {
+  routes: ROUTES,
+  live: cfg as Record<string, unknown>,
+  allow: (auth) => IDENTITY.kind !== "perspicax" || auth.scopes.includes("admin") || callerCan(auth, "server.settings"),
+});
 // Windows has no SIGTERM: a kill there ends the process at once, before the
 // turns drain and the deferred saves land. The app that launched the server
 // asks for the same stop over its parent port instead (#4107, #3812).
 utilityParentPort?.on("message", (event) => {
   if (isGracefulStopMessage(event?.data)) gracefulShutdown();
 });
+utilityParentPort?.seal();
 
 // #1388: populate shared leaf host after all bindings exist (getHost is lazy).

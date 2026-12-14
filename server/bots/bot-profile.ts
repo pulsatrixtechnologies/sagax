@@ -27,34 +27,6 @@ import { FINISH_UNTIL_MAX_ROUNDS } from "../../shared/finish-until-line.ts";
 // carries; re-exported under its historical path.
 export { fitsOnOneLine } from "../../shared/bot-profile.ts";
 
-export const BOT_PROFILE_PATCH_FIELDS = [
-  "name",
-  "title",
-  "description",
-  "soul",
-  "notifications",
-  "avatarUrl",
-  "avatarCrop",
-  "avatarZoom",
-  "avatarFocusX",
-  "avatarFocusY",
-  "bannerUrl",
-  "bannerPreset",
-  "bannerZoom",
-  "bannerFocusX",
-  "bannerFocusY",
-  "bannerEffects",
-  "mascotBody",
-  "mascotSkin",
-  "mascotLook",
-  "voice",
-  "voiceSpeed",
-  "voiceLanguage",
-  "speakReplies",
-  "finishUntil",
-  "finishUntilMaxRounds",
-] as const;
-
 export const profilePatchSchema = z.object({
   name: z
     .string({ error: "name must be a string" })
@@ -96,6 +68,7 @@ export const profilePatchSchema = z.object({
     .max(BOT_PROFILE_LIMITS.voice, { error: "voice must be at most 200 characters" })
     .optional(),
   // #2125: the bot's voice chat speed and language, applied to its spoken replies.
+  callHistoryMessages: z.number().int().min(0).max(128).optional(),
   voiceSpeed: z
     .number({ error: `voiceSpeed must be a number from ${VOICE_MODE_MIN_SPEED} to ${VOICE_MODE_MAX_SPEED}` })
     .finite()
@@ -152,7 +125,7 @@ export type BotProfilePatch = Partial<
       | "mascotSkin"
       | "mascotLook"
       | "voice"
-      | "voiceSpeed"
+      | "callHistoryMessages" | "voiceSpeed"
       | "voiceLanguage"
       | "speakReplies"
       | "finishUntil"

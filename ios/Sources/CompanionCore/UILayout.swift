@@ -34,11 +34,13 @@ public struct UILayout {
         }
     }
 
+    private var document: [String: Any] = ["version": 1]
     private var zones: [String: Any]
 
     public init(_ raw: String? = nil, legacyComposer: String? = nil, legacyUsage: String? = nil) {
         if let raw, let object = Self.object(raw), Self.number(object["version"]) == 1,
            let stored = object["zones"] as? [String: Any] {
+            document = object
             zones = stored
         } else {
             zones = [:]
@@ -50,7 +52,11 @@ public struct UILayout {
         }
     }
 
-    public var encoded: String? { Self.encode(["version": 1, "zones": zones]) }
+    public var encoded: String? {
+        var updated = document
+        updated["zones"] = zones
+        return Self.encode(updated)
+    }
 
     public var legacyComposer: String? {
         let composer = state(.composerBar)
@@ -170,7 +176,7 @@ public struct UILayout {
         var record = state.fields
         record["order"] = state.order
         record["hidden"] = state.hidden
-        record["left"] = state.left
+        if zone == .composerBar { record["left"] = state.left }
         zones[zone.rawValue] = record
     }
 

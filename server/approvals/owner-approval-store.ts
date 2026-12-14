@@ -155,8 +155,12 @@ export class OwnerApprovalStore {
   }
 
   matchingRule(input: NewRule): OwnerRule | undefined {
+    return this.findMatchingRule(input, this.data.rules);
+  }
+
+  private findMatchingRule(input: NewRule, rules: OwnerRule[]): OwnerRule | undefined {
     const keys = Object.keys(input.scope);
-    return this.rulesOf(input.ownerId).find(rule =>
+    return rules.find(rule => same(rule.ownerId, input.ownerId) &&
       rule.botId === input.botId && normalizeRuleTool(rule.tool) === normalizeRuleTool(input.tool)
       && rule.destructive === input.destructive && rule.from === input.from
       && Object.keys(rule.scope).length === keys.length
@@ -166,13 +170,27 @@ export class OwnerApprovalStore {
   /** Save a rule for this person. The same tool, scope, kind and bot
    * replaces its behavior instead of adding a second row. */
   add(input: NewRule): OwnerRule {
+    return this.addMany([input])[0]!;
+  }
+
+  /** Commit all exact rules from one review together, including replacements. */
+  addMany(inputs: NewRule[]): OwnerRule[] {
+    const rules = [...this.data.rules];
+    const saved = inputs.map(input => this.prepareRule(input, rules));
+    const data = { ...this.data, rules };
+    this.save(data);
+    this.data = data;
+    return saved;
+  }
+
+  private prepareRule(input: NewRule, rules: OwnerRule[]): OwnerRule {
     const at = this.now();
     // never cut a scope short: a dropped key would make the rule wider
     if (Object.keys(input.scope).length > 16) throw Object.assign(new Error("This rule's scope is too large to keep."), { status: 409 });
     const scope = { ...input.scope };
     const tool = normalizeRuleTool(input.tool);
-    const existing = this.matchingRule(input);
-    if (!existing && this.rulesOf(input.ownerId).length >= MAX_RULES_PER_OWNER) {
+    const existing = this.findMatchingRule(input, rules);
+    if (!existing && rules.filter(rule => same(rule.ownerId, input.ownerId)).length >= MAX_RULES_PER_OWNER) {
       throw Object.assign(new Error(`At most ${MAX_RULES_PER_OWNER} rules per person.`), { status: 409 });
     }
     const rule: OwnerRule = {
@@ -189,10 +207,8 @@ export class OwnerApprovalStore {
       createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
-    const rules = existing ? this.data.rules.map((row) => row === existing ? rule : row) : [...this.data.rules, rule];
-    const data = { ...this.data, rules };
-    this.save(data);
-    this.data = data;
+    if (existing) rules[rules.indexOf(existing)] = rule;
+    else rules.push(rule);
     return { ...rule };
   }
 

@@ -370,6 +370,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Primary Bot in the sidebar (tile, the large tile; row, a regular row) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.primaryBotStyle` | simple |
 | Routines badge | Settings > General > Appearance | `sagax_settings` get, set `appearance.routinesBadge` | simple |
 | Sidebar density | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarDensity` | simple |
+| Show follow-up suggestions after bot replies (on by default) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.followUpSuggestions` | simple |
 | Keep the avatar when a step fails | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.keepAvatarOnFailure` | simple |
 | Fresh topic after | Settings > General > Appearance | `sagax_settings` get, set `appearance.freshTopicAfter` | simple |
 | Desktop mascot | Settings > General > Appearance > More appearance > Floating bots | `sagax_settings` get, set `appearance.floatingBots` | simple |

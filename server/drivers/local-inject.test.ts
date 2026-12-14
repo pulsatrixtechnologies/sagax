@@ -11,6 +11,9 @@ import { applyKimiLocalModelEnv, ensureKimiInjectAlias, KimiAgentDriver } from "
 import { ensureOpenCodeInjectModel } from "./acp/opencode-go.ts";
 
 const FAKE_ACP = join(dirname(fileURLToPath(import.meta.url)), "..", "testing", "fake-acp-cli.ts");
+import { SEED_ENDPOINTS } from "../../shared/desktop-local-models.ts";
+import { SEED_ENDPOINTS as ELECTRON_SEED } from "../../electron/local-models.mjs";
+import { localModelFailureKind } from "./engine-errors.ts";
 import { recordEvents } from "../testing/events.ts";
 import { ensureHermesInjectProvider } from "./acp/hermes.ts";
 import { isOwnerOnlyProtected, setOwnerOnlyAclTestHooks } from "../owner-only-acl.ts";
@@ -18,6 +21,7 @@ import { ensureQwenInjectModel } from "./acp/qwen.ts";
 import {
   applyClaudeInject,
   applyOpenAIInject,
+  clearOwnInjectHosts,
   codexLocalProviderArgs,
   decodeInjectId,
   encodeInjectId,
@@ -27,6 +31,7 @@ import {
   isLocalModelId,
   LOCAL_HOSTS,
   mergeLocalInject,
+  upsertOwnInjectHost,
   modelFactsFromPayload,
   resolveInjectId,
 } from "./local-inject.ts";
@@ -34,6 +39,7 @@ import {
 const scratchDirs: string[] = [];
 
 afterEach(() => {
+  clearOwnInjectHosts();
   for (const dir of scratchDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -202,13 +208,98 @@ describe("loadedIdsFromPayloads", () => {
 });
 
 describe("mergeLocalInject", () => {
+  it("keeps the native catalog window and chat id, and the old loaded flags when that catalog is absent", async () => {
+    const native = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        if (href.endsWith(":1234/api/v1/models")) {
+          return new Response(JSON.stringify({ models: [
+            { type: "llm", key: "harbor-chat", id: "harbor-chat-variant", max_context_length: 32000, loaded_instances: [
+              { config: { context_length: 12000 } }, { config: { context_length: 6000 } },
+            ] },
+            { type: "llm", key: "harbor-shelf", max_context_length: 16000, loaded_instances: [] },
+            { type: "llm", key: "harbor-odd", max_context_length: 3.2 },
+            { type: "llm", key: "harbor-quiet" },
+            { type: "embedding", key: "harbor-embed", max_context_length: 2048 },
+          ] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "harbor-chat-variant" }, { id: "old-only" }] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/api/v0/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "old-only", state: "loaded" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    const rows = native.options.filter((option) => option.id.startsWith("lmstudio::")).map((option) => ({
+      id: option.id,
+      ...(option.contextWindow ? { contextWindow: option.contextWindow } : {}),
+      ...(option.loaded ? { loaded: true as const } : {}),
+    }));
+    expect(rows).toEqual([
+      { id: "lmstudio::harbor-chat", contextWindow: 6000, loaded: true },
+      { id: "lmstudio::harbor-shelf", contextWindow: 16000 },
+      { id: "lmstudio::harbor-odd" },
+      { id: "lmstudio::harbor-quiet" },
+    ]);
+
+    const old = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        if (href.endsWith(":1234/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }, { id: "other" }] }), { status: 200 });
+        }
+        if (href.endsWith(":1234/api/v0/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat", state: "loaded" }, { id: "other", state: "not-loaded" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(old.options.find((option) => option.id === "lmstudio::demo-chat")?.loaded).toBe(true);
+    expect(old.options.find((option) => option.id === "lmstudio::other")?.loaded).toBeUndefined();
+  });
+
+  it("copies a native catalog window onto a compatible local list and keeps that list's ids", async () => {
+    upsertOwnInjectHost({ id: "ownfixture", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "local" });
+    const seen: string[] = [];
+    const catalog = await mergeLocalInject(
+      { default: "", options: [] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        const href = String(url);
+        seen.push(href);
+        if (href === "http://127.0.0.1:9001/v1/models") {
+          return new Response(JSON.stringify({ data: [{ id: "harbor-chat" }, { id: "harbor-custom" }] }), { status: 200 });
+        }
+        if (href === "http://127.0.0.1:9001/api/v1/models") {
+          return new Response(JSON.stringify({ models: [
+            { type: "llm", key: "harbor-chat", loaded_instances: [{ config: { context_length: 6000 } }] },
+            { type: "llm", key: "harbor-internal", id: "harbor-custom", max_context_length: 16000 },
+          ] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(seen).toContain("http://127.0.0.1:9001/api/v1/models");
+    expect(catalog.options.filter((option) => option.id.startsWith("ownfixture::"))).toEqual([
+      { id: "ownfixture::harbor-chat", label: "harbor-chat", custom: true, local: true, loaded: true, contextWindow: 6000 },
+      { id: "ownfixture::harbor-custom", label: "harbor-custom", custom: true, local: true, contextWindow: 16000 },
+    ]);
+  });
+
   it("marks oMLX /v1/models/status loaded rows, not the default_model", async () => {
     const catalog = await mergeLocalInject(
       { default: "keep", options: [{ id: "keep", label: "Keep" }] },
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
         const href = String(url);
-        if (href.includes("/v1/models/status")) {
+        // Keep the fixture on the original omlx host so the seed cannot duplicate its models.
+        if (href.includes(":8080/v1/models/status")) {
           return new Response(
             JSON.stringify({
               default_model: "Qwen3.8-27B-Abliterated-MLX-BF16",
@@ -322,6 +413,39 @@ describe("mergeLocalInject", () => {
     expect(facts.get("c")).toEqual({});
     expect(facts.has("bad id with spaces")).toBe(false);
     expect(modelFactsFromPayload(null).size).toBe(0);
+  });
+
+  it("keeps a model's announced pictures, and says nothing when the server does not", () => {
+    const facts = modelFactsFromPayload({ data: [
+      { id: "eye", capabilities: ["vision"] },
+      { id: "pen", capabilities: ["chat.completions"] },
+      { id: "quiet" },
+      { id: "photo", supported_input_modalities: ["text", "image"] },
+      { id: "text", supported_input_modalities: ["text"], supported_output_modalities: ["text"] },
+    ] });
+    expect(facts.get("eye")).toEqual({ images: true });
+    expect(facts.get("pen")).toEqual({});
+    expect(facts.get("quiet")).toEqual({});
+    expect(facts.get("photo")).toEqual({ images: true });
+    expect(facts.get("text")).toEqual({ images: false });
+  });
+
+  it("puts an announced pictures flag on the local row, and leaves a quiet server's row unmarked", async () => {
+    const catalog = await mergeLocalInject(
+      { default: "claude-sonnet-5", options: [{ id: "claude-sonnet-5", label: "Claude Sonnet 5" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => String(url) === "http://127.0.0.1:9337/v1/models"
+        ? new Response(JSON.stringify({ data: [
+          { id: "eye", capabilities: ["vision"] },
+          { id: "text", supported_input_modalities: ["text"], supported_output_modalities: ["text"] },
+          { id: "quiet" },
+        ] }), { status: 200 })
+        : new Response("nope", { status: 500 }),
+    );
+    const row = (id: string) => catalog.options.find((option) => option.id === `llamaserver::${id}`);
+    expect(row("eye")?.images).toBe(true);
+    expect(row("text")?.images).toBe(false);
+    expect(row("quiet")?.images).toBeUndefined();
   });
 
   it("drops a leftover custom API id that a live inject already covers", async () => {
@@ -866,6 +990,25 @@ describe("engine config files that hold a provider key", () => {
     expect(privateMode(path)).toBe(true);
   });
 
+  it("scopes Hermes updates to providers across matching sibling sections", () => {
+    const home = mkdtempSync(join(tmpdir(), "provider-scope-"));
+    scratchDirs.push(home);
+    const path = join(home, "config.yaml");
+    const before = "aliases:\r\n  ollama:\r\n    label: pine\r\nproviders:\r\n";
+    const after = "  # keep this note\r\n  lake:\r\n    label: blue\r\nroutes:\r\n  ollama:\r\n    label: fern\r\n";
+    for (const current of ["", "  ollama:  \r\n    base_url: stale\r\n"]) {
+      writeFileSync(path, before + current + after);
+      const register = () => ensureHermesInjectProvider("ollama::fir-chat", { HERMES_HOME: home });
+      register();
+      const result = readFileSync(path, "utf8");
+      expect(result.startsWith(before + "  ollama:\r\n    base_url: ")).toBe(true);
+      expect(result.endsWith(after)).toBe(true);
+      expect(result).not.toContain("stale");
+      register();
+      expect(readFileSync(path, "utf8") === result).toBe(true);
+    }
+  });
+
   it("writes the Hermes provider config 0600 on a fresh file", () => {
     const home = mkdtempSync(join(tmpdir(), "local-inject-hermes-mode-"));
     scratchDirs.push(home);
@@ -1214,4 +1357,104 @@ describe("live Custom lists on every local CLI harness", () => {
       for (const instance of instances) await instance.dispose();
     }
   });
+});
+
+describe("oMLX seed port", () => {
+  it("keeps saved omlx selections on 8080 and adds the desktop seed separately", () => {
+    // Existing bots store the host id, so changing its port would redirect their requests.
+    const omlx = LOCAL_HOSTS.find((host) => host.id === "omlx8000");
+    const legacy = LOCAL_HOSTS.find((host) => host.id === "omlx");
+    expect(omlx?.baseUrl).toBe("http://127.0.0.1:8000/v1");
+    expect(legacy?.baseUrl).toBe("http://127.0.0.1:8080/v1");
+    expect(legacy?.label).toBe(omlx?.label);
+    expect(ELECTRON_SEED).toEqual(SEED_ENDPOINTS);
+    const ports = new Set(LOCAL_HOSTS.map((host) => new URL(host.baseUrl).port));
+    for (const row of SEED_ENDPOINTS) expect(ports.has(new URL(row.baseUrl).port)).toBe(true);
+  });
+});
+
+describe("an address this server probes itself", () => {
+  it("lists an unlisted port as a local row and still treats the id as local before it is registered", async () => {
+    // A solo server adds a loopback port that is not in the fixed table.
+    // The id is local even while the host is unregistered, so a 429 stays a busy local server.
+    expect(isLocalModelId("ownabc123::demo-chat")).toBe(true);
+    expect(decodeInjectId("ownabc123::demo-chat")).toBeNull();
+    expect(localModelFailureKind("429 too many requests")).toBe("busy");
+    upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "sk-demo" });
+    expect(decodeInjectId("ownabc123::demo-chat")).toEqual({ host: "ownabc123", model: "demo-chat" });
+    const catalog = await mergeLocalInject(
+      { default: "keep", options: [{ id: "keep", label: "Keep" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        if (String(url) === "http://127.0.0.1:9001/v1/models") {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(catalog.options.find((option) => option.id === "ownabc123::demo-chat")).toMatchObject({ local: true, custom: true });
+    const env: Record<string, string | undefined> = {};
+    expect(applyOpenAIInject(env, "ownabc123::demo-chat")).toEqual({ model: "demo-chat", injected: true });
+    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:9001/v1");
+    expect(env.OPENAI_API_KEY).toBe("sk-demo");
+    const claude: Record<string, string | undefined> = {};
+    expect(applyClaudeInject(claude, "ownabc123::demo-chat").injected).toBe(true);
+    expect(claude.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9001");
+  });
+
+  it("refuses https and a public host, and does not double a fixed host", async () => {
+    expect(() => upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "https://127.0.0.1:9001/v1" })).toThrow(/refused/);
+    expect(() => upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://exemple.com:8081/v1" })).toThrow(/refused/);
+    upsertOwnInjectHost({ id: "ownabc123", label: "Again", baseUrl: "http://127.0.0.1:11434/v1" });
+    const catalog = await mergeLocalInject(
+      { default: "keep", options: [{ id: "keep", label: "Keep" }] },
+      { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
+      async (url) => {
+        if (String(url).includes(":11434/v1/models")) {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }] }), { status: 200 });
+        }
+        return new Response("nope", { status: 500 });
+      },
+    );
+    expect(catalog.options.some((option) => option.id === "ollama::demo-chat")).toBe(true);
+    expect(catalog.options.some((option) => option.id.startsWith("ownabc123::"))).toBe(false);
+  });
+});
+
+it("uses the saved credential on the fixed host for discovery and saved selections", async () => {
+  // Both aliases target the same address. Keep their saved ids when a key is added.
+  upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://localhost:11434/v1", apiKey: "fixture" });
+  const catalog = await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {
+    const valid = String(url).includes(":11434/v1/models") && init?.redirect === "error"
+      && new Headers(init.headers).get("authorization") === "Bearer fixture";
+    return Response.json(valid ? { data: [{ id: "demo-chat" }] } : {});
+  });
+  expect(catalog.options.map((row) => row.id)).toEqual(["ollama::demo-chat"]);
+  for (const alias of ["ollama", "local_ollama"]) {
+    const env: Record<string, string> = {};
+    applyOpenAIInject(env, alias + "::demo-chat");
+    expect(env.OPENAI_API_KEY).toBe("fixture");
+  }
+});
+
+it("does not leak a saved discovery key through a second status probe", async () => {
+  const baseUrl = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
+  upsertOwnInjectHost({ id: "ownabc123", label: "Luma", baseUrl, apiKey: "demo-pass" });
+  const calls: Array<string | null> = [];
+  await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {
+    if (!String(url).startsWith(new URL(baseUrl).origin + "/")) return Response.json({});
+    calls.push(new Headers(init?.headers).get("authorization"));
+    return String(url).endsWith("/health") ? Response.json({ ready: true }) : new Response(null, { status: 401 });
+  });
+  expect(calls).toEqual([null, null]);
+});
+
+it("keeps the local model's levels separate from a neighbour's manual Effort", async () => {
+  const base = SEED_ENDPOINTS[0]!.baseUrl;
+  const catalog = await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async url =>
+    Response.json({ data: String(url) === base + "/models" ? [
+      { id: "luma", reasoning: { efforts: ["high", "low"], default: "high" } }, { id: "nova" },
+    ] : [] }));
+  expect(catalog.options[0]).toMatchObject({ effortLevels: ["low", "high"], defaultEffort: "high" });
+  expect(catalog.options[1]?.effortLevels).toBeUndefined();
 });

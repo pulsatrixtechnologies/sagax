@@ -206,9 +206,16 @@ A page a bot proposes shows in the conversation as a card with a live,
 scaled-down drawing of its top and its icon, title and "Page"
 (`PagePublishCard`). A click opens it in the conversation frame
 (`PageSurface` in src/components/PageViewer.tsx, src/lib/open-page.ts,
-src/lib/page-chat-layout.ts): Back to chat (×) top left, the title pill
-(click to rename, Enter saves), and top right the chat toggle, the pin,
-« ⋯ » (Download lives there), Full screen and Share (#4099, M-20261207-079). Default surface
+src/lib/page-chat-layout.ts). The header shows the title, Options and Close
+(D-20261211-020). Click the title to rename the page and press Enter to save.
+The menu scrolls in short windows. Standalone windows keep their title and
+Options visible at rest, with the last refresh time in Options. Choose
+Customize the bar to show actions, drag rows or press Up or Down on a switch.
+Done returns to Options. The order and switches follow the viewer through
+`sagax.uiLayout.v1` (`pageBar`). Only available actions that fit appear next
+to Options. Each mode shows its pressed icon and a Done check, with names in
+tooltips and accessible labels (M-20261212-002, M-20261212-003).
+Default surface
 for published HTML pages is **stage** (measured reference design 0.78.1 HTML/file
 artifacts and Sagax 0.8.23 iOS): the page covers the mounted conversation and
 the composer docks on the page (`data-page-stage-chat=docked`). The chat
@@ -217,8 +224,8 @@ to the same scroll. The waiting card overlays the page above the dock, as
 it does over the conversation. The preview adds its measured height to the
 end of the scroll range without resizing the frame. If the card shrinks or
 closes while the reader is in that extra space, the preview trims it as the
-reader scrolls back up. The top bar's chat toggle (`data-page-chat-toggle`,
-`aria-pressed`) switches to beside when the ChatView host is wide enough
+reader scrolls back up. The Options menu's chat toggle (`data-page-chat-toggle`,
+`aria-checked`) switches to beside when the ChatView host is wide enough
 (host ResizeObserver, not the window; Sagax richer control / Grok canvas
 chat-pane analogue; not drawn on a narrow host, where the page can only
 cover, unless the conversation is still beside) and back to stage. A page in
@@ -226,10 +233,9 @@ a window of its own has no toggle. Download (`data-page-download-item`) saves
 the shown version through the existing export
 (`GET /api/pages/:id/versions/:n/export`). It is a row of « ⋯ » on every
 width (M-20261207-079), never an icon of the bar, and the row is absent
-until a version is shown. The pin stays the bar icon (`data-page-pin-bar`)
-and is not repeated in « ⋯ ». Split-view side chats never host
-the panel. Every other earlier tool (versions, annotate, present, edit,
-comments, decline) is in « ⋯ ». The app's own preview takes `bare=1` (no banner inside the
+until a version is shown. The same menu holds Pin or Unpin
+(`data-page-pin-bar`), Full screen, Share and other available actions.
+Split-view side chats never host the panel. The app's own preview takes `bare=1` (no banner inside the
 app), `theme=light|dark` and `y=<n>`: its frame runs a small script that
 scrolls to `y` and posts `sagax-page-scroll` with a number to the app, so a
 new version the bot proposes is drawn in place at the same place. A reading
@@ -636,6 +642,22 @@ The reference design parity, chat rows 31 to 34. Covered by
   Present, Edit, Comments, Share. The page is always the preview wrapper and
   its frame, never a srcdoc. Shared controls: `src/components/page-controls.tsx`.
   ChatView is untouched (the card renders the dialog itself).
+- Mode panels (`src/components/page-mode-panels/`): Comments, Annotate,
+  Versions, Edit and Design system open beside the page in one shell
+  (`PageModePanel.tsx`): a header with the mode's icon, its name and its
+  count, a scrolling body, a foot for the actions, one width. The panel has
+  no close of its own (M-20261212-007): the page's bar ends the mode with its
+  Done, Escape and the ways that already exist.
+  `PageModeSide.tsx` is where `PageSurface` mounts it; a change of mode swaps
+  the content in place. The shell takes the focus when it opens and gives it
+  back to Options when it leaves. A leaving panel stays mounted for
+  `PAGE_PANEL_EXIT_MS` as a picture only (`animate-panel-out`, inert, hidden,
+  no longer `data-page-side`). Each read of a panel has a loading shape and a
+  failed state with Try again; a mode with nothing in it says so. The shapes
+  and pure helpers both sides use are in `page-mode-data.ts`. Tests:
+  `src/components/page-mode-panels/PageModePanels.dom.test.ts`; captures:
+  `node scripts/capture/page-mode-panels.mjs` (gallery
+  `src/gallery/page-viewer.html`, `&rich=1`, `&empty=1`, `&load=slow|fail`).
 - Rename: `PATCH /api/pages/:id { title }` in any state (`page.title`, used by
   the summary, the wrapper and the frame `<title>`). Access and expiry still
   need a published page.

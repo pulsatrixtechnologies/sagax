@@ -9,7 +9,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useConfirm } from "@/components/ConfirmProvider";
 import { skillsLibraryEnabled } from "@/lib/feature-flags";
 import { viewerBotsReadOnly } from "@/lib/viewer";
-import { useStore, type Bot } from "@/state/store";
+import { type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useBotEditor } from "../BotEditorContext";
 import { SkillEditorPage, type SkillEditorTarget } from "../SkillEditorPage";
 import { SkillReviewDialog } from "./reviewDialog";
@@ -17,14 +18,15 @@ import { SkillDetailActions, SkillDetails } from "./plainParts";
 import { removeSkill } from "./removeSkill";
 import type { ManagedSkill, ManagedSkills, SkillRowActions } from "./types";
 
-export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plain: boolean }): {
+export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain, modal }: { plain: boolean; modal?: boolean }): {
   rowActions: SkillRowActions;
   /** the open skill and the review before a skill is switched on */
   overlays: ReactNode;
 } {
   const confirm = useConfirm();
   const { request: api } = useBotEditor();
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config");
+  const dispatch = useStoreDispatch();
   const libraryOn = skillsLibraryEnabled(state.config);
   // A read-only person is capped at use, so a skill change is 403.
   const skillWrites = !viewerBotsReadOnly(state.config);
@@ -40,10 +42,10 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
     dispatch({ type: "toggleComputer", open: false });
   };
 
-  const remove = async (skill: ManagedSkill) => {
+  const remove = async (skill: ManagedSkill, keep = false) => {
     const removed = await removeSkill(
-      { botId: bot.id, confirm, api, assignmentBusy, setWorking, setError, putAssignments, unshare, refresh },
-      skill,
+      { botId: bot.id, confirm, api, assignmentBusy, setWorking, setError, putAssignments, refresh },
+      skill, keep,
     );
     if (removed) setEditing((current) => (current?.name === skill.name ? null : current));
   };
@@ -69,6 +71,7 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
     <>
       {editing && (
         <SkillEditorPage
+          modal={modal}
           botId={bot.id}
           target={editing}
           onClose={() => setEditing(null)}
@@ -84,6 +87,7 @@ export function useSkillRows(bot: Bot, managed: ManagedSkills, { plain }: { plai
       {/* after the open skill, so Turn on from it shows its review on top */}
       {skillWrites && reviewing && (
         <SkillReviewDialog
+          modal={modal}
           skill={reviewing.skill}
           text={reviewing.text}
           error={error}

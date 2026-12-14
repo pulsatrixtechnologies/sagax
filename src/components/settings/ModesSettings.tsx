@@ -16,7 +16,8 @@ import { readableError } from "@/lib/plain-error";
 import { engineLabel } from "@/lib/human-label";
 import { api } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
-import { MODE_MAX_EXPERTS, cleanModeModels, modeModelsEmpty, type ModeModels, type SettableMode } from "../../../shared/mode-models";
+import { MODE_MAX_EXPERTS, cleanModeModels, modeModelsEmpty, type ModeModels, type SettableMode, type SummaryChoice } from "../../../shared/mode-models";
+import { summaryCatalogWriters, type SummaryMarks } from "../../../shared/summary-choice";
 import type { EffortLevel } from "../../../shared/model-selection";
 import { DescribedRow, PILL, PillSelect, SettingsGroup, SettingsTextRow, type PillOption } from "../SettingsPrimitives";
 
@@ -26,6 +27,10 @@ export interface ModeEngine {
   /** "Claude · ada@acme.example". */
   name: string;
   models: Array<{ id: string; label: string; effortLevels: readonly EffortLevel[] }>;
+  /** The server's mark: false when this engine cannot write a summary or a title. */
+  canWrite?: boolean;
+  /** The server's mark: only these of its models may, when it is not all of them. */
+  summaryModels?: readonly string[];
 }
 
 export interface ModeModelOption {
@@ -53,6 +58,8 @@ const OWN_LEVEL = "";
 
 export interface ModesSettingsViewProps {
   value: ModeModels;
+  summaryModel?: SummaryChoice | null;
+  onSummaryChange?: (choice: SummaryChoice | null) => void;
   engines: readonly ModeEngine[];
   favorites: readonly string[];
   /** The whole setting, as it should be kept. */
@@ -62,7 +69,7 @@ export interface ModesSettingsViewProps {
   error: string | null;
 }
 
-export function ModesSettingsView({ value, engines, favorites, onChange, onReset, busy, error }: ModesSettingsViewProps) {
+export function ModesSettingsView({ value, summaryModel, onSummaryChange, engines, favorites, onChange, onReset, busy, error }: ModesSettingsViewProps) {
   const options = modeModelOptions(engines, favorites);
   const pills = (list: readonly ModeModelOption[]): PillOption<string>[] => list.map((option) => ({
     value: option.key, label: option.label, group: option.favorite ? t("model.favorites") : t("model.auto.rail"),
@@ -119,7 +126,16 @@ export function ModesSettingsView({ value, engines, favorites, onChange, onReset
   const experts = (value.heavy ?? []).slice(0, MODE_MAX_EXPERTS);
   const seated = new Set(experts.map((seat) => favoriteKey(seat.instanceId, seat.model)));
   const setExperts = (next: NonNullable<ModeModels["heavy"]>) => onChange(next.length ? { ...value, heavy: next } : without("heavy"));
+  const titleKey = summaryModel ? favoriteKey(summaryModel.instanceId, summaryModel.model) : DEFAULT;
+  // The title model is the one summary choice. This control offers the same
+  // models as the provider list does: those whose engine can write a summary
+  // (the server marks an engine that cannot, shared/summary-choice.ts).
+  const writers = new Set(summaryCatalogWriters(engines.map((engine) => ({ instanceId: engine.instanceId, canWrite: engine.canWrite, summaryModels: engine.summaryModels, models: { options: engine.models } })))
+    .map((row) => favoriteKey(row.instanceId, row.model)));
+  const titleOptions = options.filter((option) => writers.has(option.key));
+  const missing = summaryModel && !titleOptions.some((option) => option.key === titleKey);
   return (
+    <>
     <SettingsGroup title={t("settings.modes.title")} groupId="models-modes">
       <div data-mode-setting="auto">
         <DescribedRow label={t("model.mode.auto.name")} description={t("settings.modes.auto")} rowId="modes.auto" />
@@ -172,31 +188,58 @@ export function ModesSettingsView({ value, engines, favorites, onChange, onReset
       </div>
       {error && <SettingsTextRow tone="danger" live>{error}</SettingsTextRow>}
     </SettingsGroup>
+    {onSummaryChange && (
+      <SettingsGroup title={t("settings.experimental.llmThreadTitles")} groupId="models-titles">
+        <DescribedRow label={t("settings.titles.model")} description={t("settings.titles.help")} rowId="titles.model"
+          below={missing ? <p className="text-[12px] text-ink-secondary">{t("settings.modes.unavailableShort")}</p> : undefined}>
+          <span data-title-model="" className="flex min-w-0">
+            <PillSelect
+              value={titleKey}
+              ariaLabel={t("settings.titles.model")}
+              disabled={busy}
+              searchAbove={12}
+              options={[
+                { value: DEFAULT, label: t("settings.titles.bot") },
+                ...(missing ? [{ value: titleKey, label: summaryModel.model }] : []),
+                ...pills(titleOptions),
+              ]}
+              onChange={(key) => {
+                const picked = titleOptions.find((option) => option.key === key);
+                if (key === DEFAULT) onSummaryChange(null);
+                else if (picked) onSummaryChange({ instanceId: picked.instanceId, model: picked.model });
+              }}
+            />
+          </span>
+        </DescribedRow>
+      </SettingsGroup>
+    )}
+    </>
   );
 }
 
-type Answer = { modeModels?: unknown };
+type Answer = { modeModels?: unknown; summaryModel?: SummaryChoice | null };
 
 /** The person's own modes, read and saved beside their model switches. */
 export function ModesSettings() {
   const instances = useStoreSelector((state) => state.instances);
   const favorites = useModelFavorites();
+  const [summaryModel, setSummaryModel] = useState<SummaryChoice | null>();
   const [value, setValue] = useState<ModeModels | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     api<Answer>("/api/me/models")
-      .then((answer) => { if (live) setValue(cleanModeModels(answer.modeModels)); })
+      .then((answer) => { if (live) { setValue(cleanModeModels(answer.modeModels)); setSummaryModel(answer.summaryModel); } })
       .catch(() => { if (live) setValue({}); });
     return () => { live = false; };
   }, []);
   if (value === null) return null;
-  const save = (next: ModeModels | null) => {
+  const save = (patch: { modeModels: ModeModels | null } | { summaryModel: SummaryChoice | null }) => {
     setBusy(true);
     setError(null);
-    api<Answer>("/api/me/models", { method: "PUT", body: JSON.stringify({ modeModels: next }) })
-      .then((answer) => setValue(cleanModeModels(answer.modeModels)))
+    api<Answer>("/api/me/models", { method: "PUT", body: JSON.stringify(patch) })
+      .then((answer) => { setValue(cleanModeModels(answer.modeModels)); setSummaryModel(answer.summaryModel); })
       .catch((failure) => setError(readableError(failure)))
       .finally(() => setBusy(false));
   };
@@ -207,6 +250,10 @@ export function ModesSettings() {
       instanceId: instance.instanceId,
       name: [engineLabel(instance.displayName, instance.instanceId), instance.snapshot.account?.email].filter((part, index, parts) => part && parts.indexOf(part) === index).join(" · "),
       models: instance.models.options.map((option) => ({ id: option.id, label: option.label, effortLevels: option.effortLevels ?? instance.capabilities?.effortLevels ?? [] })),
+      ...((instance as SummaryMarks).canWrite === false ? { canWrite: false } : {}),
+      ...((instance as SummaryMarks).summaryModels ? { summaryModels: (instance as SummaryMarks).summaryModels } : {}),
     }));
-  return <ModesSettingsView value={value} engines={engines} favorites={favorites} onChange={save} onReset={() => save(null)} busy={busy} error={error} />;
+  return <ModesSettingsView value={value} engines={engines} favorites={favorites} summaryModel={summaryModel}
+    onSummaryChange={summaryModel === undefined ? undefined : (choice) => save({ summaryModel: choice })}
+    onChange={(next) => save({ modeModels: next })} onReset={() => save({ modeModels: null })} busy={busy} error={error} />;
 }

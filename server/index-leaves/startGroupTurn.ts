@@ -8,9 +8,10 @@ import { emptyGroupGoalLedgers } from "../groups/group-goal-ledgers.ts";
 import { selectGroupGoalCoordinator, GROUP_GOAL_MAX_TURNS } from "../groups/group-goal-run.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { stopWordPlacement } from "../room-holds.ts";
-import { autoRoomDefault } from "../room-routing-members.ts";
+import { autoReplyBot, autoRoomDefault } from "../room-routing-members.ts";
 import { roomTurnNarrationIds } from "../room-reply.ts";
 import { mentionedBots, roomResponders } from "../store.ts";
+import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
 import { channelTurnGate } from "../workers.ts";
 import { randomUUID } from "node:crypto";
@@ -52,11 +53,16 @@ function startGroupTurn(
   if (options.goalCoordinatorBotId && (channelMode !== "goal" || !requestedGoalCoordinator)) {
     throw Object.assign(new Error("the selected goal coordinator is not an active room member"), { status: 409 });
   }
-  // A reply that quotes a bot in an Auto room goes to that bot; otherwise Auto
-  // may ask the decision model who answers. It reads the room as it stood
-  // before this message, which is appended just below.
-  const replyBot = !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" && replyTo?.role === "bot"
-    ? routableMembers.find((member) => member.id === replyTo.from?.botId)
+  // A reply that quotes a bot in an Auto room goes to that bot, and a room
+  // thread that is not the room's current one stays with the bot the person
+  // last named there (autoReplyBot); otherwise Auto may ask the decision
+  // model who answers. It reads the room as it stood before this message,
+  // which is appended just below.
+  const replyBot = !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto"
+    ? autoReplyBot({
+        replyTo, currentThread: threadId === group.threadId, history: () => host.store.messagesFor(threadId), routableMembers,
+        named: (line) => roomResponders(line, routableMembers, { kind: "mentions" }),
+      })
     : undefined;
   const autoCandidate = !replyBot && !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" &&
     deciderReady(host.cfg, "roomRouting");
@@ -111,7 +117,6 @@ function startGroupTurn(
         sender: options.sender
       });
   // Admitted (see startTurn): the room's speakers are booked to this sender.
-  if (options.trigger) host.turnTriggers.set(threadId, options.trigger);
   const titled = group.dm ? null : host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);
   const snippet = titled?.title;
 
@@ -209,26 +214,25 @@ function startGroupTurn(
     if (!responders.length) return message;
   }
 
-  // The snippet is only the fallback name here too. The member about to
-  // answer supplies the same cheap one-shot the bot path uses, and the
-  // swap lands only while the row still carries the snippet — a rename by
-  // the person always wins. Channel tasks carry no peer provenance (no
-  // assignment opens them), and a member whose engine offers no text
-  // one-shot simply keeps the snippet.
+  // Store the request only. The first speaker may be any member of the round.
   const titleText = extractTurnImages(text).text;
-  const startTitle = (titleBot: (typeof members)[number]) => {
-    const titleInstance = host.registry.get(titleBot.modelSelection.instanceId);
-    // An engine the organisation disallows never receives the text, even for a title.
-    if (titled && snippet && titleText.trim() && host.personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(host.cfg), host.vaultPrincipalForThread(threadId)) && titleInstance?.generateText && !host.policyModelRefusal(titleInstance)) {
-      void host.generateThreadTitle(host.botTitleEngine(titleBot, titleInstance), titleText)
-        .then((title) => {
-          if (title) host.store.retitleGroupTask(group.id, threadId, snippet, title);
-        })
-        .catch(() => undefined);
+  const startTitle = () => {
+    if (shouldArmTitle({
+      peer: false,
+      snippet,
+      request: titleText,
+      enabled: Boolean(titled && host.personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(host.cfg), host.vaultPrincipalForThread(threadId))),
+    })) {
+      armTitleAfterReply({
+        threadId,
+        groupId: group.id,
+        snippet,
+        request: titleText,
+      });
     }
   };
   // An Auto round titles with whoever the decision picks, once it has.
-  if (!autoRoute) startTitle(goalCoordinator ?? responders[0]!);
+  if (!autoRoute) startTitle();
 
   const operation = host.beginGroupTurnOperation(
     groupId,
@@ -299,6 +303,7 @@ function startGroupTurn(
       });
       return;
     }
+    if (options.trigger) host.turnTriggers.set(threadId, options.trigger);
     if (goalCoordinator) {
       await host.runGroupGoalOperation({ groupId, threadId, coordinator: goalCoordinator, members, operation });
     } else {
@@ -316,7 +321,7 @@ function startGroupTurn(
         }
         // What a routed round holds from the start, like any other round.
         for (const responder of round) operation.botIds.add(responder.id);
-        if (round[0]) startTitle(round[0]);
+        if (round[0]) startTitle();
       }
       const spoken = new Set<string>();
       const skillAuthoringClaim = { claimed: false };

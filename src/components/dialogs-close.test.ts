@@ -30,8 +30,11 @@ function dialogTags(source: string): string[] {
   return tags;
 }
 
-/** Dialogs drawn inside a host that owns their Escape key (non-modal). */
+/** Dialogs whose Escape handling lives in a host or shared helper. */
 const ESCAPE_HOST: Record<string, string> = {
+  // The lazy viewer delegates Escape to previewKeyAction. The media DOM test
+  // also dispatches the key to verify the dialog calls onClose.
+  "components/AttachmentPreviewDialog.tsx": "components/preview-controls.ts",
   // the mascot's balloon: FloatingBotView closes it on Escape
   "components/floating-bots/Balloon.tsx": "components/floating-bots/FloatingBotView.tsx",
   // the model picker window: ModelPicker.tsx wires useModelPickerEffects, whose

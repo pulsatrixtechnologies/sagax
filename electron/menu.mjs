@@ -15,7 +15,10 @@ import { DISPLAY_NAME } from "./app-name.mjs";
  * @param {() => void} input.onAddFromClipboard
  * @param {() => void} input.onConnect
  * @param {(id: string) => void} input.onForget
+ * @param {object} [input.quickBarItem] Mac fallback when the tray is hidden
  * @param {() => void} input.onOpenSettings
+ * @param {() => void} [input.onOpenSettingsFile]
+ * @param {() => void} [input.onReloadSettings]
  * @param {() => void} [input.onOpenAbout]  in-app About modal (Sagax > About / Help > About)
  * @param {string | null} [input.serverModeId]  server mode: the one server this app shows
  * @param {() => void} [input.onLeaveServerMode]
@@ -47,7 +50,7 @@ export function windowMenuTemplate({ artifactWindows = [], onShowArtifactWindow,
   };
 }
 
-export function applicationMenuTemplate({ environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, platform = process.platform }) {
+export function applicationMenuTemplate({ quickBarItem, environments, activeId, onSwitch, onAddFromClipboard, onConnect, onForget, onOpenSettings, onOpenSettingsFile, onReloadSettings, onOpenAbout, serverModeId = null, onLeaveServerMode, artifactWindows = [], onShowArtifactWindow, platform = process.platform }) {
   const isMac = platform === "darwin";
   const active = environments.find((e) => e.id === activeId) ?? null;
   const locked = serverModeId ? environments.find((e) => e.id === serverModeId) ?? null : null;
@@ -90,6 +93,8 @@ export function applicationMenuTemplate({ environments, activeId, onSwitch, onAd
   // bar. macOS has the app menu for it; Windows and Linux get no app menu, so
   // the same item rides in the File menu, invisible, for its accelerator only.
   const settingsItem = { label: isMac ? "Preferences…" : "Settings…", accelerator: "CmdOrCtrl+,", click: () => onOpenSettings() };
+  const openSettingsFileItem = { label: "Open settings file", click: () => onOpenSettingsFile?.() };
+  const reloadSettingsItem = { label: "Reload settings", click: () => onReloadSettings?.() };
   // What Electron's fileMenu role builds on Windows and Linux. A role handed an
   // explicit submenu loses the items it would have built, so the hidden Settings
   // entry is added to this list instead of replacing it; the role stays for its
@@ -97,10 +102,10 @@ export function applicationMenuTemplate({ environments, activeId, onSwitch, onAd
   const standardFileMenuItems = [{ role: "quit" }];
   const fileMenu = isMac
     ? { role: "fileMenu" }
-    : { role: "fileMenu", submenu: [...standardFileMenuItems, { ...settingsItem, visible: false }] };
+    : { role: "fileMenu", submenu: [...standardFileMenuItems, { ...settingsItem, visible: false }, openSettingsFileItem, reloadSettingsItem] };
   const template = [
     // app.name is the runtime name (openmausbot), which the roles would print
-    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, settingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
+    ...(isMac ? [{ label: DISPLAY_NAME, submenu: [aboutItem, ...(quickBarItem ? [quickBarItem] : []), settingsItem, openSettingsFileItem, reloadSettingsItem, { type: "separator" }, { role: "hide", label: `Hide ${DISPLAY_NAME}` }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit", label: `Quit ${DISPLAY_NAME}` }] }] : []),
     fileMenu,
     { role: "editMenu" },
     server,

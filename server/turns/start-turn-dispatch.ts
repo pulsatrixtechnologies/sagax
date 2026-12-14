@@ -232,6 +232,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // #5089: a Heavy expert gets no shell, file or fetch tool of its own, as on an organization server
       ...(withholdHostToolsFor(state.instance) || (heavyExpert && state.instance.adapter?.capabilities?.withholdsHostTools === true) ? { withholdHostTools: true } : {}),
       ...turnCommandEnvironment(state.instance, state.bot.id, state.threadId),
+      maxReplyActions: state.bot.maxReplyActions,
       toolErrorCorrectiveRounds: toolErrorCorrectiveRoundsFor(cfg, process.env, { botEnabled: state.bot.loopGuard }),
       // Auto may leave their computer mid-turn: the engine's own traffic
       // goes through it only when the Workspace is fixed there.
@@ -255,6 +256,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
         return { claudeAiConnectors: plan.claudeAi, grokCloudConnectors: plan.grokCloud };
       })(),
       ...pluginDirsFor(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker)),
+      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker) } : {}),
       mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
       ...(() => { const approvalWaitMs = routineApprovalWaitMs?.(state.threadId); return approvalWaitMs ? { approvalWaitMs } : {}; })(),
       cwd: state.cwd,

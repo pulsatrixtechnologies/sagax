@@ -6,7 +6,7 @@ exposes to a bot or an AI client. The machine-readable form is the registry in
 `server/mcp/mcp-permissions.ts`; `server/mcp/mcp-permissions.test.ts` fails when a
 catalog tool has no permission.
 
-Totals: capabilities 193, covered 193, gaps 0.
+Totals: capabilities 199, covered 199, gaps 0.
 
 Sources read: the agents tool catalog, the internal routes it calls
 (`/api/internal/*`), the member API (`docs/org-member-api.md`), and the
@@ -78,6 +78,8 @@ Reading the table:
 | cloudagents:artifacts | sagax | `list_cloud_agent_artifacts` | `cloudagents:artifacts` | covered |
 | codingsessions:list | sagax | `list_coding_sessions` | `codingsessions:list` | covered |
 | codingsessions:reply | sagax | `read_coding_session_reply` | `codingsessions:reply` | covered |
+| memory:read | sagax | `memory_record` | `memory:read` | covered |
+| memory:add | sagax | `memory_record_add` | `memory:add` | covered |
 | memory:save | sagax | `memory_update` | `memory:save` | covered |
 | memory:log | sagax | `memory_log` | `memory:log` | covered |
 | groupmemory:save | sagax | `group_memory_update` | `groupmemory:save` | covered |
@@ -182,6 +184,10 @@ Reading the table:
 | claims:renew | sagax | `claim_renew` | `claims:renew` | covered |
 | claims:release | sagax | `claim_release` | `claims:release` | covered |
 | claims:list | sagax | `claim_list` | `claims:list` | covered |
+| bridge:list | sagax | `bridge_list_leases` | `bridge:list` | covered |
+| bridge:claim | sagax | `bridge_claim` | `bridge:claim` | covered |
+| bridge:release | sagax | `bridge_release` | `bridge:release` | covered |
+| bridge:send | sagax | `grok_send` | `bridge:send` | covered |
 | memory:search | perspicax | `memory_search` (v2 `memory_find`) | `memory:search` | covered |
 | memory:recall | perspicax | `memory_recall` | `memory:recall` | covered |
 | memory:write | perspicax | `memory_write` (v2 `memory_save`) | `memory:write` | covered |

@@ -1,3 +1,4 @@
+import { consumeFirstReply } from "../threads/title-after-reply.ts";
 import { describe, expect, it, vi } from "vitest";
 import { effortForModel } from "../../shared/model-capabilities.ts";
 import { routineTurnEffort } from "../../shared/routine-effort.ts";
@@ -76,6 +77,27 @@ function fixture(driverKind = "codex", over: Record<string, unknown> = {}) {
       takeover: () => { takenOver = true; },
     };
 }
+
+// Exercise admission itself because a pre-armed job skips the chat engine check.
+it("arms a direct title for a separate writer when the chat engine only sends turns", async () => {
+  const f = fixture("codex", {
+    cfg: { summaryModel: { instanceId: "writer", model: "small" } },
+    personalFeatureOn: () => true,
+    typedCommandForTurn: async () => ({ kind: "none" }),
+    bundledKnowledgeIndex: async () => null,
+    officeTurnText: (text: string) => ({ text, images: [] }),
+    store: {
+      titleTaskFromFirstMessage: () => ({ title: "Plan a picnic" }),
+      appendMessage: () => ({ id: "request", at: 1, text: "Plan a picnic" }),
+      activePath: () => [], isConfidentialThread: () => false, taskByThread: () => undefined,
+    },
+  });
+  f.setRoutine(false);
+  await f.turn({ text: "Plan a picnic", opts: {} });
+  expect(consumeFirstReply("thread", "Bring cake")).toMatchObject({
+    botId: f.bot.id, snippet: "Plan a picnic", request: "Plan a picnic",
+  });
+});
 
 describe("routine effort at turn admission and dispatch", () => {
   // #4417: the bot's context size reaches its next turn, and only when set

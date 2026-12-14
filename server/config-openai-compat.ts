@@ -1,9 +1,8 @@
 import { workspaceDefaultEntries } from "../shared/openai-compat-url.ts";
-import type { AppConfig } from "./config.ts";
 
 export function mergeOpenAiCompatDefaults(
   raw: unknown,
-  workspace: NonNullable<AppConfig["openaiCompat"]>,
+  workspace: { url?: string; model?: string; provider?: string },
 ): unknown {
   const defaults: Record<string, string> = {};
   if (workspace.url) defaults.url = workspace.url;

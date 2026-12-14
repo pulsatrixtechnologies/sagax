@@ -179,6 +179,11 @@ describe("new bot default model selection", () => {
       default: "host-a::qwen",
       options: [{ id: "host-a::qwen", label: "Qwen", local: true, custom: true }],
     } satisfies ModelCatalog })).toBe(true);
+    // A solo server's own host id is the same kind of row: never the automatic default.
+    expect(localOnlyEngine({ ...localServer, models: {
+      default: "ownabc123::demo-chat",
+      options: [{ id: "ownabc123::demo-chat", label: "Demo chat", local: true, custom: true }],
+    } satisfies ModelCatalog })).toBe(true);
     expect(localOnlyEngine(claude)).toBe(false);
     expect(selectDefaultModelSelection([localServer])).toEqual({ instanceId: "", model: "" });
     expect(selectDefaultModelSelection([localServer, claude])).toEqual({ instanceId: "claude", model: "claude-default" });

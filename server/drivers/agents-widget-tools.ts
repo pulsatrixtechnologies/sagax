@@ -8,7 +8,7 @@
 import { otherPresentationNames, WIDGET_PRESENTATION_HELP_ID } from "../../shared/widget-presentations.ts";
 
 const SUGGESTIONS_DESCRIPTION =
-  "For relevant reply follow-ups: {type:\"Card\",presentation:\"suggestions\",chips:[{label,icon}],cards:[{label,icon,description}]}, 3 chips and 2 cards, labels phrased as requests, icons like search, mail, chart, calendar.";
+  "When requested, offer choices: {type:\"Card\",presentation:\"suggestions\",chips:[{label,icon}],cards:[{label,icon,description}]}, 3 chips and 2 cards, labels phrased as requests, icons like search, mail, chart, calendar.";
 
 // A room refuses every widget but these two (chat-widgets.ts ROOM_REFUSAL);
 // the shape is all the model must be told, the server builds the card. The
@@ -18,7 +18,7 @@ const ROOM_RULE =
   " In rooms: suggestions as text, or a saved routine {type:\"Card\",presentation:\"routine_schedule\",routineId}.";
 
 export const ROOM_WIDGET_DESCRIPTIONS = new Map([
-  ["show_widget", `Show follow-up choices as text in the room. ${SUGGESTIONS_DESCRIPTION} The person can reply with a choice.${ROOM_RULE}`],
+  ["show_widget", `Show requested choices as text in the room. ${SUGGESTIONS_DESCRIPTION} The person can reply with a choice.${ROOM_RULE}`],
   ["update_widget", "Revise the suggestions or routine schedule in place, using the widget_id from show_widget."],
 ]);
 

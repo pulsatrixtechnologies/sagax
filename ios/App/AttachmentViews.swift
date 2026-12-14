@@ -160,7 +160,7 @@ struct PendingAttachmentChip: View {
                     thumbnailFailed = image == nil
                 }
         } else {
-            Image(systemName: "doc.fill")
+            Image(systemName: AttachmentModel.symbol(attachment.name))
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Theme.accentText)
                 .frame(width: 34, height: 34)
@@ -373,7 +373,7 @@ struct TranscriptAttachmentView: View {
     private var fileCard: some View {
         Button(action: openPreview) {
             HStack(spacing: 10) {
-                Image(systemName: "doc.fill")
+                Image(systemName: AttachmentModel.symbol(attachment.name))
                     .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(foreground)
                     .frame(width: 38, height: 38)
@@ -556,6 +556,7 @@ struct FilePreviewItem: Identifiable {
     }
 
     var kind: Kind {
+        if AttachmentModel.matches(filename) { return .quickLook }
         let mime = contentType.lowercased()
         let suffix = url.pathExtension.lowercased()
         if mime == "text/markdown" || suffix == "md" || suffix == "markdown" {
@@ -619,8 +620,13 @@ struct FilePreviewView: View {
                             .padding(20)
                     }
                 case .quickLook:
-                    QuickLookPreview(url: item.url)
-                        .ignoresSafeArea(edges: .bottom)
+                    if item.showsPreview(canPreview: { QLPreviewController.canPreview($0 as NSURL) }) {
+                        QuickLookPreview(url: item.url)
+                            .ignoresSafeArea(edges: .bottom)
+                    } else {
+                        Text("The downloaded file couldn't be previewed.")
+                            .foregroundStyle(Theme.textSecondary)
+                    }
                 }
             }
             .background(Theme.bg)

@@ -2,19 +2,21 @@
 // still validates every call against its own full schema.
 type Json = Record<string, unknown>;
 
-export type ToolSchemaProfileId = "moonshot";
+export type ToolSchemaProfileId = "moonshot" | "gemini";
 
 export interface ToolSchemaProfile {
   id: ToolSchemaProfileId;
   /** The provider as the person knows it, for log lines and the note a shortened tool carries. */
   provider: string;
-  maxSchemaBytes: number;
-  maxDepth: number;
+  maxSchemaBytes: number | null;
+  maxDepth: number | null;
   /** The engine inlines local `$ref`s before it sends, so the inlined form is what the provider measures. */
   measureInlined: boolean;
 }
 
 const PROFILES: Record<ToolSchemaProfileId, ToolSchemaProfile> = {
+  // Gemini needs schema normalization only. Keep the full tool catalog.
+  gemini: { id: "gemini", provider: "Gemini", maxSchemaBytes: null, maxDepth: null, measureInlined: false },
   // Moonshot refuses the whole request when one tool's `function.parameters`, as Go's encoding/json writes it, passes an
   // undocumented size (about 13.7 KB accepted, 15 KB refused): https://github.com/MoonshotAI/kimi-code/issues/4231,
   // https://github.com/morluto/rea/issues/3654. Depth 30 is walle's default (https://github.com/MoonshotAI/walle/blob/main/conf.go).
@@ -44,6 +46,7 @@ const OPENROUTER_HOST = /(?:^|\.)openrouter\.ai$/;
 /** Kimi Code always reaches Moonshot. Any other engine does when its endpoint is Moonshot's own, or when OpenRouter may
  * route one of Moonshot's models to Moonshot's endpoint. */
 export function toolSchemaProfileFor(target: { engine?: string; url?: string; model?: string }): ToolSchemaProfile | undefined {
+  if (target.engine === "geminiAgent" || target.engine === "antigravityAgent") return PROFILES.gemini;
   const host = hostOf(target.url);
   if (target.engine === "kimiAgent" || MOONSHOT_HOST.test(host)) return PROFILES.moonshot;
   if (OPENROUTER_HOST.test(host) && /^moonshotai\//i.test(target.model ?? "")) return PROFILES.moonshot;
@@ -135,8 +138,33 @@ function inlineRefs(schema: Json): Json | undefined {
   }
 }
 
+/** Gemini needs an item schema even for a nullable array in a nested branch. */
+function geminiSchema(schema: Json): Json {
+  const copy = structuredClone(schema);
+  let changed = false;
+  let hasRefs = false;
+  walk(copy, 0, (node) => {
+    if (typeof node.$ref === "string") hasRefs = true;
+    for (const key of Object.keys(node)) {
+      if (!key.startsWith("x-")) continue;
+      delete node[key];
+      changed = true;
+    }
+    if ("items" in node || !(node.type === "array" || (Array.isArray(node.type) && node.type.includes("array")))) return;
+    node.items = { type: "string" };
+    changed = true;
+  });
+  // Keep the complete graph on cycles, unresolved pointers or expansion budget exhaustion.
+  if (hasRefs) {
+    const resolved = inlineRefs(copy);
+    if (resolved && !JSON.stringify(resolved).includes('"$ref"')) return resolved;
+  }
+  return changed ? copy : schema;
+}
+
 function fits(schema: Json, profile: ToolSchemaProfile): boolean {
-  return schemaBytes(schema) <= profile.maxSchemaBytes && schemaDepth(schema) <= profile.maxDepth;
+  return (profile.maxSchemaBytes === null || schemaBytes(schema) <= profile.maxSchemaBytes)
+    && (profile.maxDepth === null || schemaDepth(schema) <= profile.maxDepth);
 }
 
 /** Words for people and tooling: none of them constrains a value. */
@@ -239,6 +267,7 @@ export type SchemaFit =
 
 /** Least loss first, stopping at the first form that fits. */
 export function fitToolSchema(schema: Json, profile: ToolSchemaProfile): SchemaFit {
+  if (profile.id === "gemini") schema = geminiSchema(schema);
   const measured = profile.measureInlined ? inlineRefs(schema) : schema;
   const from = schemaBytes(measured ?? schema);
   if (measured && fits(measured, profile)) return { outcome: "kept", schema, bytes: from };

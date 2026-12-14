@@ -15,8 +15,10 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { botUsage, costCaption, formatMoney, formatTokens, hasFiniteCost } from "@/lib/usage";
 import type { LocaleKey } from "@/locales";
-import { api, useStore, type Bot } from "@/state/store";
+import { api, type Bot } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { analyticsRange, BOT_ANALYTICS_DAYS, type BotAnalytics, type BotAnalyticsDays, type BotAnalyticsUser } from "../../../shared/bot-analytics";
+import { RollingNumber } from "../RollingNumber";
 import { CompactRow, DescribedRow, HelpTip, PILL, SettingsGroup } from "../SettingsPrimitives";
 import { BotProactiveMetricsGroup } from "./BotProactiveMetricsGroup";
 
@@ -237,7 +239,7 @@ export function BotAnalyticsView({ data, days, onDays, sort, onSort, loading = f
       <div className="grid gap-4 sm:grid-cols-2">
         <div data-bot-analytics-card="messages" className={STAT_CARD}>
           <div className="text-[13px] leading-[18px] text-ink-secondary">{messagesLabel}</div>
-          <div className="mt-1 tabular-nums text-[28px] leading-8 text-ink">{figure(totals ? formatCount(totals.messages) : null)}</div>
+          <div className="mt-1 tabular-nums text-[28px] leading-8 text-ink"><RollingNumber value={figure(totals ? formatCount(totals.messages) : null)} /></div>
           {data
             ? <AreaChart metric={messagesLabel} dayKeys={dayKeys} values={data.series.map((point) => point.messages)} format={formatCount} />
             : <ChartPlaceholder />}
@@ -251,7 +253,7 @@ export function BotAnalyticsView({ data, days, onDays, sort, onSort, loading = f
             <div data-bot-analytics-estimating="" className="mt-1 text-[13px] leading-8 text-ink-secondary">{t("botProfile.analytics.stillEstimating")}</div>
           ) : (
             <>
-              <div className="mt-1 tabular-nums text-[28px] leading-8 text-ink">{figure(totals && hasFiniteCost(totals.hoursSaved) ? formatHours(totals.hoursSaved) : null)}</div>
+              <div className="mt-1 tabular-nums text-[28px] leading-8 text-ink"><RollingNumber value={figure(totals && hasFiniteCost(totals.hoursSaved) ? formatHours(totals.hoursSaved) : null)} /></div>
               {data
                 ? <AreaChart metric={hoursLabel} dayKeys={dayKeys} values={data.series.map((point) => point.hoursSaved ?? 0)} format={formatHours} />
                 : <ChartPlaceholder />}
@@ -351,7 +353,8 @@ export function BotAnalyticsView({ data, days, onDays, sort, onSort, loading = f
 interface Loaded { attempt: number; data: BotAnalytics | null; error: string | null }
 
 export function BotAnalyticsSection({ bot }: { bot: Bot }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("instances");
+  const dispatch = useStoreDispatch();
   const [days, setDays] = useState<BotAnalyticsDays>(7);
   const [sort, setSort] = useState<BotAnalyticsSort>("messages");
   const [attempt, setAttempt] = useState(0);

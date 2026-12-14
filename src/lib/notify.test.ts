@@ -70,6 +70,17 @@ afterEach(() => {
 });
 
 describe("desktop notifications", () => {
+  it("delivers a silent repeat with the new request and card as its target", () => {
+    installNotification("granted");
+    const notify = vi.fn();
+    vi.stubGlobal("window", { ogb: { notify } });
+    showNotification({ ...frame, kind: "question", silent: true, requestId: "new", cardId: "card-new" }, vi.fn());
+    expect(notify).toHaveBeenCalledOnce();
+    expect(notify.mock.calls[0]?.[0]).toMatchObject({
+      sound: false, target: { threadId: "thread-1", requestId: "new", cardId: "card-new" },
+    });
+  });
+
   it("does not request permission from a background notification frame", () => {
     const { notices, requestPermission } = installNotification("default");
     showNotification(frame, vi.fn());

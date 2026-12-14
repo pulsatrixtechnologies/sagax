@@ -18,7 +18,8 @@ import type { Routine } from "@/lib/routines";
 import { teamImportPreview, type PendingTeamImport } from "@/lib/team-import";
 import { isGrokExport } from "../../../shared/grok-import";
 import { grokPreviewFrom } from "../GrokImportBox";
-import { api, useStore, type Bot, type Group } from "@/state/store";
+import { api, type Bot, type Group } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { MAX_TEAM_BACKUP_BYTES } from "../../../shared/team-backup";
 import { takeImportName } from "../../../shared/import-name";
 import { Github } from "../brand-icons";
@@ -96,7 +97,8 @@ export function TeamImportPreview({ pending, source, onImported }: {
   source: ImportSource;
   onImported: (result: TeamImportResult) => void;
 }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots");
+  const dispatch = useStoreDispatch();
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const currentBotCount = state.bots.filter((bot) => !bot.hidden).length;
@@ -168,7 +170,8 @@ export interface TemplateToolsProps {
 }
 
 export function TemplateTools({ tool, onTool, installUrl, onImported, backRef }: TemplateToolsProps) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("config", "sections", "bots", "groups");
+  const dispatch = useStoreDispatch();
   const profile = useProfileLook();
   const fileSource = tool === "file" || tool === "import";
   const linkSource = tool === "github" || tool === "link" || tool === "import";

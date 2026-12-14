@@ -6,14 +6,15 @@ import { useCallback, useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { botLabel } from "@/lib/human-label";
-import { api, useStore } from "@/state/store";
+import { api } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import type { OrgBotSecretPublic } from "../../../shared/org-bot-secrets";
 import { cn } from "@/lib/cn";
 import { DescribedRow, EditorBox, EditorField, FIELD, PILL, PillSelect, PRIMARY_PILL } from "../SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
 
 export function OrgTeamSecrets() {
-  const { state } = useStore();
+  const state = useStoreFields("bots");
   const [secrets, setSecrets] = useState<OrgBotSecretPublic[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState("");

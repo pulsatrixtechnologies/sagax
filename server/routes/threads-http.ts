@@ -1,3 +1,5 @@
+import { isResultLink } from "../tools/long-result.ts";
+import { workspaceDir } from "../workspace/workspace.ts";
 /**
  * Thread HTTP routes (#1388 wave 3 T1): post-gate /api/events, cw-actions,
  * read receipts (Seen by), scrollback/messages image/file, files listing,
@@ -61,6 +63,8 @@ export interface ThreadsHttpStore {
   taskByThread(botId: string, threadId: string): { threadId: string; title?: string } | null | undefined;
   groupTaskByThread(groupId: string, threadId: string): { threadId: string; title?: string } | null | undefined;
   messagesFor(threadId: string): readonly Message[];
+  /** One message. When present, a download uses it instead of loading the transcript. */
+  messageById?(threadId: string, messageId: string): Message | null | undefined;
   activeLeaf(threadId: string): string | null | undefined;
   activePath(threadId: string): readonly Message[];
   markRead(threadId: string, viewer: string, messageId: string): void;
@@ -83,6 +87,7 @@ export interface ThreadsHttpSseClient {
   viewer: unknown;
   seen: { bots: Set<string>; groups: Set<string> } | { bots: Set<string>; groups: Set<string> };
   close: () => void;
+  abort: () => void;
   sessionId?: string;
   approvalUserId?: string;
   identity?: () => unknown;
@@ -292,7 +297,7 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       if (!store.botByThread(m[1]) && !store.groupByThread(m[1])) {
         return json(res, 404, { error: "no such conversation" });
       }
-      const message = store.messagesFor(m[1]).find((msg: any) => msg.id === m![2]);
+      const message = oneThreadMessage(store, m[1], m[2]!);
       if (!message?.png) return json(res, 404, { error: "no image on that message" });
       // A shared room's screen belongs to the person whose turn it is, and
       // only while that turn still holds the workplace. A private 1:1 thread
@@ -363,7 +368,9 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const onComputer = citedFileHome(deps, auth, threadId);
       const files = await listThreadFiles(
         listed,
-        (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
+        (ref) => isResultLink(ref.path)
+          ? statMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
+          : statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
       );
       const pinned = threadFilePins.ids(threadId);
       return json(res, 200, { citationAccess, files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
@@ -388,7 +395,9 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       }
       const preview = url.searchParams.get("preview") === "1";
       const thumb = url.searchParams.get("thumb") === "1";
-      const file = await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
+      const file = isResultLink(ref.path)
+        ? await openMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
+        : await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
       if (thumb) {
         // Library row: a small square PNG, never the picture itself. Same
         // grant as the download (the listing entry and the roots above).
@@ -584,16 +593,21 @@ async function handleThreadEventsSse(deps: ThreadsHttpRouteDeps, ctx: RouteConte
     // data frame is visible to EventSource clients and resets their own
     // liveness watchdog. Heartbeats carry no id and never advance replay.
     // An expired session's stream ends at the next heartbeat.
-    close: openSseHeartbeat(res, {
-      everyMs: SSE_HEARTBEAT_MS,
-      live: () => !client.sessionId || sessions.isLive(client.sessionId),
-      onBeat: () => { if (presenceOf.ok) presence.touch(presenceOf.id, presenceOf.sessionId); },
-      onClose: () => {
-        sseClients.delete(client);
-        presenceClose?.();
-      },
-    }),
+    // Assigned just below: the lifecycle closes over this client.
+    close: () => undefined,
+    abort: () => undefined,
   };
+  const lifecycle = openSseHeartbeat(res, {
+    everyMs: SSE_HEARTBEAT_MS,
+    live: () => !client.sessionId || sessions.isLive(client.sessionId),
+    onBeat: () => { if (presenceOf.ok) presence.touch(presenceOf.id, presenceOf.sessionId); },
+    onClose: () => {
+      sseClients.delete(client);
+      presenceClose?.();
+    },
+  });
+  client.close = lifecycle;
+  client.abort = () => lifecycle.abort();
   if (auth.kind === "session") {
     client.sessionId = auth.session.id;
     client.approvalUserId = channelViewerId(auth) ?? "";
@@ -688,6 +702,12 @@ function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: 
   };
 }
 
+/** One stored message. A store that can read by id does not load the transcript. */
+function oneThreadMessage(store: ThreadsHttpRouteDeps["store"], threadId: string, messageId: string): Message | undefined {
+  if (store.messageById) return store.messageById(threadId, messageId) ?? undefined;
+  return store.messagesFor(threadId).find((candidate: { id?: string }) => candidate.id === messageId);
+}
+
 async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const {
     store,
@@ -715,7 +735,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     const group = directBot ? undefined : store.groupByThread(threadId);
     if (!directBot && !group) return json(res, 404, { error: "no such conversation" });
 
-    const message = store.messagesFor(threadId).find((candidate: any) => candidate.id === m![2]);
+    const message = oneThreadMessage(store, threadId, m[2]!);
     if (!message) return json(res, 404, { error: "no such message" });
     const body = method === "POST" ? await readBody(req) : null;
     // A file the bot's own tool wrote is granted by that tool's activity
@@ -739,9 +759,18 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     let computer: ComputerFiles | null = null;
     let indexedHref = href;
     let servedHref = href;
+    const privateResult = message.role === "bot" && isResultLink(href);
     const deliveredForReply = () => {
+      if (privateResult) return null;
       const name = referencedFileName(href);
-      return name ? deliveredCopy(store.messagesFor(threadId), message, name, href) : null;
+      if (!name) return null;
+      // The parent walk needs the transcript. A point read of an old row has
+      // no parentId until the full load assigns the chain.
+      const history = store.messagesFor(threadId);
+      const linked = message.parentId === undefined
+        ? history.find((candidate: { id?: string }) => candidate.id === message.id) ?? message
+        : message;
+      return deliveredCopy(history, linked, name, href);
     };
     let downloadName: string | undefined;
     // A file the bot attached with attach_file lives in the private
@@ -770,8 +799,13 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       const senderId = directBot?.id ?? message.from?.botId;
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
       if (deps.botFileGrant(senderId, auth, threadId)) {
-        roots = messageFileRootsForThread(senderId, threadId);
-        computer = deps.computerFiles?.(auth, threadId) ?? null;
+        if (privateResult) {
+          roots = [workspaceDir(senderId)];
+          if (body?.entry !== undefined) return json(res, 400, { error: "expected a file" });
+        } else {
+          roots = messageFileRootsForThread(senderId, threadId);
+          computer = deps.computerFiles?.(auth, threadId) ?? null;
+        }
       } else {
         // Only the explicitly delivered copy is shared when the citation itself is private.
         const copy = !writtenGrant && body?.entry === undefined ? deliveredForReply() : null;
@@ -825,7 +859,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
         return;
       } else {
         // Only a client that asks for listings gets one; older clients keep the 400.
-        if (body?.listFolder !== true || folderEntry || code !== "directory") throw error;
+        if (privateResult || body?.listFolder !== true || folderEntry || code !== "directory") throw error;
         const listing = await listMessageFolder(href, roots, onComputer);
         res.setHeader("x-openmausbot-folder", "1");
         res.setHeader("cache-control", "private, no-store");

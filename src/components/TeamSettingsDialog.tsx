@@ -28,7 +28,8 @@ import {
   type TeamPlanRow,
   type TeamResultRow,
 } from "@/lib/team-bulk-settings";
-import { api, desktopApprovalBridge, persistBotUpdate, useStore } from "@/state/store";
+import { api, desktopApprovalBridge, persistBotUpdate } from "@/state/store";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { EFFORT_LEVELS, type EffortLevel } from "../../shared/wire";
 import { approvalModeOptions } from "./ApprovalModeSelector";
 import { LocalComputerAutoWarning } from "./LocalComputerAutoWarning";
@@ -62,7 +63,8 @@ export function TeamSettingsRows({ rows }: { rows: ReadonlyArray<TeamPlanRow | T
 }
 
 export function TeamSettingsDialog({ team, onClose }: { team: string; onClose: () => void }) {
-  const { state, dispatch } = useStore();
+  const state = useStoreFields("bots", "instances");
+  const dispatch = useStoreDispatch();
   const [tab, setTab] = useState<Tab>("approval");
   const [mode, setMode] = useState<TeamApprovalMode | null>(null);
   const [model, setModel] = useState<string>(KEEP);

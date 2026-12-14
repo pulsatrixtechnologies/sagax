@@ -11,7 +11,8 @@
 import { Columns2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { StoreProvider, useStore } from "@/state/store";
+import { StoreProvider } from "@/state/store";
+import { useStoreFields } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { setLocale, t } from "@/lib/i18n";
@@ -22,7 +23,6 @@ import { botIdOfChatWindow } from "@/lib/chat-windows";
 import { BotChatWindow } from "../BotChatWindow";
 import { isRecordWindowId } from "@/lib/record-own-windows";
 import { RecordOwnWindowView } from "../record-window/RecordOwnWindow";
-import { MenuItem } from "../bot-settings/FilesSection";
 import { signalArtifactReattach, type OpenArtifactDetail } from "@/lib/artifact-events";
 import { isArtifactId } from "../../../shared/artifacts";
 import { dockArtifactWindow } from "./artifact-windows";
@@ -51,7 +51,7 @@ export function windowPageId(windowId: string): string | null {
 }
 
 function ArtifactStandaloneBody() {
-  const { state } = useStore();
+  const state = useStoreFields("hydrated", "config");
   const hash = useSyncExternalStore(subscribeHash, currentHash);
   const target = readArtifactWindowTarget(hash);
   const ready = state.hydrated === true && state.config != null;
@@ -138,10 +138,9 @@ function PageStandaloneFit({ pageId, legacyWindow }: { pageId: string; legacyWin
           dockTarget.current = { botId: page.botId, artifactId: page.id, title: page.title };
           if (page.title) document.title = page.title;
         }}
-        moreItems={isArtifactId(pageId) ? (close) => (
-          <MenuItem icon={<Columns2 size={14} />} label={t("artifacts.dockSide")} data-artifact-dock-side=""
-            onClick={() => { close(); dock(); }} />
-        ) : undefined}
+        extraAction={isArtifactId(pageId) ? {
+          id: "dock-side", Icon: Columns2, label: t("artifacts.dockSide"), run: dock,
+        } : null}
       />
     </main>
   );

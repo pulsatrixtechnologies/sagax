@@ -7,11 +7,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR, ensureDirs } from "../config.ts";
 import { TurnNotStartedError, type ProviderInstance } from "../contracts.ts";
+import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { SKILL_FOLDER_LIMITS } from "../skills/skill-folder.ts";
 import { recordEvents, type EventRecorder } from "../testing/events.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import * as procs from "../procs.ts";
 import * as envPath from "../env-path.ts";
+import type { AcpStdioMount } from "./acp/acp-stdio-mount.ts";
 import * as managedRuntime from "./antigravity-runtime.ts";
 import {
   ANTIGRAVITY_AUTH_PREFIX,
@@ -38,6 +40,7 @@ import { installAntigravityRuntime, resolveAntigravityRuntime } from "./antigrav
 import * as antigravityTemp from "./antigravity-temp.ts";
 import { VERIFICATION_TEMP_KEY, antigravityTempDir, sweepAntigravityTemp } from "./antigravity-temp.ts";
 import {
+  ANTIGRAVITY_WAIT_NOTE,
   AntigravityDriver,
   STATIC_ANTIGRAVITY_MODELS,
   antigravityPermissionMode,
@@ -678,6 +681,13 @@ describe("Antigravity OAuth validation", () => {
     expect(authorizationUrlFromLine("")).toBeNull();
   });
 
+  it("accepts a pasted code paired with the active sign-in state", () => {
+    const flow = { redirectUri, state };
+    expect(validateAntigravityCallbackUrl(flow, `mint/leaf+seed ${state}`).searchParams.get("code")).toBe("mint/leaf+seed");
+    expect(() => validateAntigravityCallbackUrl(flow, "mint/leaf+seed other")).toThrow();
+    expect(() => validateAntigravityCallbackUrl(flow, "mint/leaf+seed")).toThrow();
+  });
+
   it("ties a pasted remote callback to the active state and loopback port", () => {
     expect(validateAntigravityCallbackUrl(
       { redirectUri, state },
@@ -822,6 +832,7 @@ describe("Antigravity driver over shared ACP", () => {
         FAKE_ACP_MODELS: "gemini-3.8-flash-high,gemini-3.8-flash-low",
         FAKE_ACP_MODES: "default,yolo,auto_edit",
         FAKE_ACP_DUMP: dump,
+        FAKE_ACP_DUMP_PROMPT: "1",
         // Inherited temp folders: replaced on Windows, passed through elsewhere.
         TEMP: fake.directory,
         TMP: fake.directory,
@@ -858,8 +869,19 @@ describe("Antigravity driver over shared ACP", () => {
       { method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "model", value: "gemini-3.8-flash-low" } },
       { method: "session/set_config_option", params: { sessionId: "fake-acp-session", configId: "mode", value: approvalMode === "full" ? "yolo" : approvalMode === "edits" ? "auto_edit" : "default" } },
     ]);
-    const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8"));
-    expect(mcp).toEqual([{ name: "docs", command: "docs-mcp", args: ["serve"], env: [{ name: "TOKEN", value: "scoped" }] }]);
+    // Antigravity applies the Gemini schema profile through the gate. The
+    // session's exact command and scoped environment belong to its upstream (D-20261206-089).
+    const mcp = JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as AcpStdioMount[];
+    expect(mcp).toEqual([{ name: "docs", command: process.execPath, args: [SPAWNED_PROXIES.mcpGate], env: expect.any(Array) }]);
+    expect(mcp[0]!.args[0]).toMatch(/[/\\]mcp-gate\.ts$/);
+    const gate = Object.fromEntries(mcp[0]!.env.map(({ name, value }) => [name, value]));
+    expect(gate).toMatchObject({ SAGAX_GATE_NAME: "docs", SAGAX_TOOL_SCHEMA_PROFILE: "gemini" });
+    expect(gate).not.toHaveProperty("TOKEN");
+    expect(JSON.parse(gate.SAGAX_GATE_UPSTREAM!)).toEqual({ command: "docs-mcp", args: ["serve"], env: { TOKEN: "scoped" } });
+    // Every prompt ends on the note that keeps Antigravity from holding the turn open to wait.
+    const prompt = JSON.parse(readFileSync(`${dump}.prompt.json`, "utf8")) as Array<{ type: string; text: string }>;
+    expect(prompt.at(-1)).toEqual({ type: "text", text: ANTIGRAVITY_WAIT_NOTE });
+    expect(prompt[0]!.text).not.toContain(ANTIGRAVITY_WAIT_NOTE);
     // The Windows runtime unpacks into an app-owned folder. Checked
     // on every OS, so the macOS and Linux runs prove the dump carries TEMP.
     const expectedTemp = process.platform === "win32" ? antigravityTempDir(DATA_DIR, instanceId) : fake.directory;
@@ -996,7 +1018,7 @@ describe("Antigravity driver over shared ACP", () => {
   // the permission mode has to come from each turn: a resumed session must
   // never run under a looser mode an earlier turn left on it. The fake
   // records the mode each prompt actually ran under.
-  it("runs each turn of a pooled, resumed session under that turn's own permission mode", async () => {
+  it.each([true, false])("preserves turn permissions and replaces the process only on MCP rotation (%s)", async (rotate) => {
     ensureDirs();
     const fake = fakeRuntime();
     const dump = join(fake.directory, "dump.json");
@@ -1035,19 +1057,60 @@ describe("Antigravity driver over shared ACP", () => {
         approvalMode,
         model: "gemini-3.8-flash-high",
         cwd: fake.directory,
-        // The harness mints fresh MCP credentials every turn, so each later
-        // turn resumes the recorded session on the pooled process.
+        // Stable registrations exercise pooled mode changes. Rotation requires a fresh process.
         ...(index ? { resumeCursor: "fake-acp-session" } : {}),
-        integrations: { agents: { command: "agents-mcp", args: [], env: { TOKEN: `turn-${index}` } } },
+        integrations: { agents: { command: "agents-mcp", args: [], env: { TOKEN: rotate ? `batch-${index}` : "steady" } } },
       });
       expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+      // The dump belongs to this process only. Every replacement resumes the original session.
+      const calls = JSON.parse(readFileSync(rpcDump, "utf8")) as string[];
+      expect(calls.filter((method) => method === "session/resume")).toHaveLength(rotate && index ? 1 : 0);
       expect(promptModes()).toHaveLength(index + 1);
       expect([approvalMode, promptModes().at(-1)]).toEqual([approvalMode, native]);
     }
-    // one process throughout, each later turn resumed on it
-    expect(Number(readFileSync(launches, "utf8"))).toBe(1);
-    expect((JSON.parse(readFileSync(rpcDump, "utf8")) as string[]).filter((method) => method === "session/resume"))
-      .toHaveLength(sequence.length - 1);
+    expect(Number(readFileSync(launches, "utf8"))).toBe(rotate ? sequence.length : 1);
+  });
+
+  it("rebuilds the session when the app bearer changed, and still resumes when only another key changed", async () => {
+    ensureDirs();
+    const fake = fakeRuntime();
+    const rpcDump = join(fake.directory, "rpc.json");
+    const instanceId = "antigravity-bearer";
+    const tokenDirectory = join(antigravityProfileDirectory(instanceId), "antigravity-acp");
+    mkdirSync(tokenDirectory, { recursive: true });
+    writeFileSync(join(tokenDirectory, "acp_token.json"), "{}", { mode: 0o600 });
+    instance = await AntigravityDriver.create({
+      instanceId,
+      displayName: "Antigravity",
+      environment: {
+        FAKE_ACP_AUTH_METHOD: "oauth-personal",
+        FAKE_ACP_MODELS: "gemini-3.8-flash-high",
+        FAKE_ACP_MODES: "default,yolo,auto_edit",
+        FAKE_ACP_RPC_DUMP: rpcDump,
+      },
+      enabled: true,
+      config: { cli: fake.executable, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const methods = () => JSON.parse(readFileSync(rpcDump, "utf8")) as string[];
+    const agents = (env: Record<string, string>) => ({ agents: { command: "agents-mcp", args: [], env } });
+    const turn = async (text: string, env: Record<string, string>, resume: boolean) => {
+      const { turnId } = await instance!.adapter.sendTurn({
+        threadId: "thread-bearer",
+        text,
+        model: "gemini-3.8-flash-high",
+        cwd: fake.directory,
+        ...(resume ? { resumeCursor: "fake-acp-session", recoveryText: `Earlier notes.\n\n${text}` } : {}),
+        integrations: agents(env),
+      });
+      expect(await recorder!.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    };
+    await turn("first", { SAGAX_COMMS_TOKEN: "bearer-a", TOKEN: "computer-a" }, false);
+    await turn("second", { SAGAX_COMMS_TOKEN: "bearer-b", TOKEN: "computer-b" }, true);
+    expect(methods().filter((method) => method === "session/resume")).toHaveLength(0);
+    expect(recorder!.events.some((event) => event.type === "session.started" && event.rebuilt === true)).toBe(true);
+    await turn("third", { SAGAX_COMMS_TOKEN: "bearer-b", TOKEN: "computer-c" }, true);
+    expect(methods().filter((method) => method === "session/resume")).toHaveLength(1);
   });
 
   it.each(["empty", "error"] as const)(
@@ -1182,15 +1245,25 @@ it("skips an oversized skill and keeps staged references readable and protected 
 import { createInterface } from 'node:readline';
 import { dirname, join } from 'node:path';
 const send = frame => console.log(JSON.stringify({ jsonrpc: '2.0', ...frame }));
-let prompt, path, read;
+let prompt, path, read, output;
+const resultPath = session => join(process.env.GEMINI_HOME, 'antigravity-acp', 'brain', session, '.system_generated', 'steps', '27', 'output.txt');
 createInterface({ input: process.stdin }).on('line', line => {
   const msg = JSON.parse(line);
   if (msg.id === 'read') {
     read = msg.result?.content;
     send({ id: 'write', method: 'fs/write_text_file', params: { path, content: 'changed' } });
   } else if (msg.id === 'write') {
+    if (!msg.error) throw Error('Staged write accepted');
+    send({ id: 'output', method: 'fs/read_text_file', params: { path: resultPath('fixture') } });
+  } else if (msg.id === 'output') {
+    output = msg.result?.content;
+    send({ id: 'sibling', method: 'fs/read_text_file', params: { path: resultPath('other') } });
+  } else if (msg.id === 'sibling') {
+    if (!msg.error) throw Error('Sibling read accepted');
+    send({ id: 'overwrite', method: 'fs/write_text_file', params: { path: resultPath('fixture'), content: 'changed' } });
+  } else if (msg.id === 'overwrite') {
     send({ method: 'session/update', params: { sessionId: 'fixture', update: {
-      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + String(Boolean(msg.error)) },
+      sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: String(read) + ' | ' + output + ' | ' + String(Boolean(msg.error)) },
     } } });
     send({ id: prompt, result: { stopReason: 'end_turn' } });
   } else if (msg.method === 'initialize') {
@@ -1212,6 +1285,12 @@ createInterface({ input: process.stdin }).on('line', line => {
   const instance = await AntigravityDriver.create({
     instanceId, displayName: "Antigravity", config: { cli: fake.executable, fullAuto: false }, enabled: true, environment: {},
   });
+  // Exercise output access alongside the existing staged-skill read and write checks.
+  for (const session of ["fixture", "other"]) {
+    const folder = join(profile.directory, "antigravity-acp", "brain", session, ".system_generated", "steps", "27");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, "output.txt"), "full report");
+  }
   const events = recordEvents(instance.adapter);
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -1226,7 +1305,7 @@ createInterface({ input: process.stdin }).on('line', line => {
       },
     });
     await expect(events.until((event) => event.type === "turn.completed")).resolves.toMatchObject({ ok: true });
-    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | true" }));
+    expect(events.events).toContainEqual(expect.objectContaining({ type: "item.completed", itemType: "assistant_text", text: "fixture skill reference | full report | true" }));
     expect(readFileSync(join(source, "references", "check.md"), "utf8")).toBe("fixture skill reference");
     expect(warn).toHaveBeenCalledWith('[antigravity] Skipped skill "oversized" because its folder exceeds the skill folder limits.');
   } finally {

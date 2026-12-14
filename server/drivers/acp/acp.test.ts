@@ -1205,7 +1205,7 @@ describe("ACP turns (fake CLI)", () => {
       expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
       const text = recorder.events.find((event) => event.type === "item.completed" && (event as { itemType?: string }).itemType === "assistant_text");
       expect((text as { text?: string } | undefined)?.text).toBe("voluum: report,campaigns");
-      expect(strict.initializes).toEqual([{ protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "Sagax tool proxy", version: "1" } }]);
+      expect(strict.initializes).toEqual([{ protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "Sagax tool proxy", version: "1" } }]);
     } finally {
       delete process.env.FAKE_ACP_MCP_TRANSPORTS;
       await strict.close();
@@ -2785,6 +2785,14 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   // allows 600 s). At 180 s the guard cut those turns off mid-work.
   it("defaults the prompt idle guard above an agent's longest normal silence", () => {
     expect(DEFAULT_ACP_PROMPT_IDLE_MS).toBeGreaterThan(600_000);
+  });
+
+  it.each(["heartbeat-only", "slow-output"])("counts useful progress during %s", async mode => {
+    process.env.SAGAX_ACP_PROMPT_IDLE_TIMEOUT_MS = "250";
+    await create(GrokAgentDriver, mode);
+    await instance.adapter.sendTurn({ threadId: "garden", text: "go" });
+    expect(await recorder.until(event => event.type === "turn.completed")).toMatchObject({ ok: mode === "slow-output" });
+    if (mode === "heartbeat-only") expect(recorder.events.find(event => event.type === "runtime.error")).toMatchObject({ stalled: true });
   });
 
   it("an agent that goes silent mid-answer is failed and closed by the prompt idle guard", async () => {

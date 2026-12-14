@@ -167,3 +167,18 @@ describe("catalog", () => {
     expect(codex).toBe(instances[1]);
   });
 });
+
+it("carries a local model's announced levels into Effort and leaves silent models manual", () => {
+  const servers = parseModelServers({ servers: [{ ...ANSWER.servers[0], models: [
+    { id: "luma", reasoning: { efforts: ["high", "bogus", "low", "low"], default: "high" } },
+    { id: "nova", thinking_levels: ["off", "medium"], default_thinking_level: "high" },
+    { id: "plain", reasoning: { efforts: [] } },
+    { id: "quiet", reasoning: false },
+  ] }] });
+  const rows = modelServerOptions(modelServerAccess(servers).servers);
+  expect(rows[0]).toMatchObject({ effortLevels: ["low", "high"], defaultEffort: "high" });
+  expect(rows[1]?.effortLevels).toEqual(["none", "medium"]);
+  expect(rows[1]?.defaultEffort).toBeUndefined();
+  expect(rows[2]?.effortLevels).toBeUndefined();
+  expect(rows[3]?.effortLevels).toEqual([]);
+});

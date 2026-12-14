@@ -12,6 +12,8 @@ import { turnTrace } from "./turn-trace.ts";
 import { conversationKind } from "./turn-log.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { effortForTurn } from "./turn-effort.ts";
+import { questionWithBrowserPage } from "../attached-browser-page.ts";
+import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
@@ -50,8 +52,6 @@ export function createPrepareAdmitStartTurn(
     setupModeActive,
     peerHopTurn,
     extractTurnImages,
-    generateThreadTitle,
-    botTitleEngine,
     holdBotMemoryPlain,
     holdTurnAttachments,
     inheritedTeamComputer,
@@ -70,7 +70,6 @@ export function createPrepareAdmitStartTurn(
     releaseVersion,
     ownerModelOfflineRefusal,
     personalFeatureOn,
-    promptWithDataContext,
     quietTurnThreads,
     remoteComputerForTurn,
     repeatsShownFailure,
@@ -151,7 +150,7 @@ export function createPrepareAdmitStartTurn(
   // notes wrap it. The transcript keeps the submitted text.
   const inputText = usesNativeImageInput ? state.resolvedImages.text : state.text;
   state.setupMode = state.peerToolsMounted && setupModeActive({ text: inputText });
-  state.providerText = promptWithDataContext(state.setupMode ? expandSetupTurnText(inputText) : inputText, state.opts?.dataContext);
+  state.providerText = questionWithBrowserPage(state.setupMode ? expandSetupTurnText(inputText) : inputText, state.opts?.dataContext, state.opts?.browserPageBlock);
   state.turnImages = usesNativeImageInput ? state.resolvedImages.images : [];
   // Classify the turn where the peer paths' depth actually arrives: by the
   // time it settles, the fold has only a thread id to go on.
@@ -162,18 +161,21 @@ export function createPrepareAdmitStartTurn(
   // a task takes its name from the first thing you asked it to do
   if (!state.warmOnly && state.resolvedImages.text.trim() && !state.opts?.cardContinuation) {
     const titled = store.titleTaskFromFirstMessage(state.bot.id, state.resolvedImages.text, state.threadId);
-    // The snippet is only the fallback name. A cheap one-shot may trade it
-    // for a title a person would have typed, but never on a peer-opened
-    // row: its title belongs to the assigned work. Everywhere else, the
-    // swap happens only while the row still carries the snippet — a rename
-    // by a person has already broken that equality by then.
+    // Peer assignments keep their titles. The writer is resolved after
+    // the reply and need not be the engine handling this turn.
     const snippet = titled?.title;
-    if (titled && snippet && !titled.openedBy?.botId && personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(cfg), vaultPrincipalForThread(state.threadId)) && state.instance.generateText) {
-      void generateThreadTitle(botTitleEngine(state.bot, state.instance), state.resolvedImages.text)
-        .then((title: any) => {
-          if (title) store.retitleTask(state.bot.id, state.threadId, snippet, title);
-        })
-        .catch(() => undefined);
+    if (shouldArmTitle({
+      peer: Boolean(titled?.openedBy?.botId),
+      snippet,
+      request: state.resolvedImages.text,
+      enabled: Boolean(titled && personalFeatureOn("llmThreadTitles", llmThreadTitlesEnabled(cfg), vaultPrincipalForThread(state.threadId))),
+    })) {
+      armTitleAfterReply({
+        threadId: state.threadId,
+        botId: state.bot.id,
+        snippet: snippet!,
+        request: state.resolvedImages.text,
+      });
     }
   }
 
@@ -473,7 +475,19 @@ export function createPrepareAdmitStartTurn(
         tool: { name: `notice: ${explainPick(state.autoTurn.pick)}`, ok: true }
       });
     }
-  } else autoTurnsByThread.delete(state.threadId);
+  } else {
+    autoTurnsByThread.delete(state.threadId);
+    // The photo model answered instead of the model the chip
+    // names, so the turn says it in one line (a card's continuation said it).
+    if (state.photoPick && !state.warmOnly && !state.opts?.cardContinuation && !state.opts?.computerSelectionContinuation) {
+      store.appendMessage(state.threadId, {
+        role: "bot",
+        kind: "activity",
+        autoModel: autoModelRecord(state.photoPick, Date.now()),
+        tool: { name: `notice: ${explainPick(state.photoPick)}`, ok: true }
+      });
+    }
+  }
   return claim(state);
   };
 }

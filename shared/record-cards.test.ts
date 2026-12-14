@@ -35,6 +35,8 @@ describe("record link", () => {
   });
 });
 
+// M-20261210-001: the relay now invites links on question cards too.
+// Keep the wording exact so the outbound restriction stays in the prompt.
 describe("records metadata on a tool result", () => {
   const meta = (groups: unknown) => ({ content: [{ type: "text", text: "{}" }], _meta: { "pulsatrix/records": groups } });
 
@@ -58,12 +60,12 @@ describe("records metadata on a tool result", () => {
 
   it("gives one record its ready-made link, and several the form once", () => {
     const one = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "481516", label: "#481516" }], more: 0 }]));
-    expect(recordsNote(one)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
+    expect(recordsNote(one)).toBe("In your chat reply or question card (never in a text, mail or message you send), link each record you name. Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
     const several = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "ticket", records: [{ id: "1", label: "#1" }, { id: "2", label: "#2" }], more: 5 }]));
-    expect(recordsNote(several)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
+    expect(recordsNote(several)).toBe("In your chat reply or question card (never in a text, mail or message you send), link each record you name. Link: [#<id>](sagax://record/nimbus_desk/ticket/<id>)");
     expect(recordsNote(several, () => false)).toBeNull();
     const named = parseRecordsMeta(meta([{ product: "nimbus_desk", kind: "company", records: [{ id: "1", label: "Acme" }, { id: "2", label: "Globex" }], more: 0 }]));
-    expect(recordsNote(named)).toBe("In your chat reply only (never in a text, mail or message you send), use one link for each record you name. Link: [<label>](sagax://record/nimbus_desk/company/<id>)");
+    expect(recordsNote(named)).toBe("In your chat reply or question card (never in a text, mail or message you send), link each record you name. Link: [<label>](sagax://record/nimbus_desk/company/<id>)");
     expect(recordsNote([])).toBeNull();
     // the sentence is owed once per turn: later lines are the link form alone
     expect(recordsNote(one, undefined, () => false)).toBe("Link: [#481516](sagax://record/nimbus_desk/ticket/481516)");
@@ -235,6 +237,12 @@ describe("nothing outside the chat carries a record address", () => {
     expect(out).not.toMatch(/sagax:/i);
     expect(withoutRecordLinks("`[#4](sagax://record/nimbus_desk/ticket/4)`")).not.toMatch(/sagax:/i);
     expect(withoutRecordLinks("Rien")).toBe("Rien");
+    // the second review of #7171: only the link's own characters go. A link
+    // without words kept its line's rest (`[]` and the destination); a title's
+    // characters and what followed the link were dropped.
+    expect(withoutRecordLinks("Open [](sagax://record/nimbus_desk/ticket/4) now")).toBe("Open  now");
+    expect(withoutRecordLinks('See [x](sagax://record/nimbus_desk/ticket/4 "t") here. Done.')).toBe("See x here. Done.");
+    expect(withoutRecordLinks("Voir [#4](sagax://record/nimbus_desk/ticket/4 `rm -rf ~`) et [x](sagax://record/nimbus_desk/ticket/5). Fini.")).toBe("Voir #4 et x. Fini.");
     expect(withoutRecordLinksIn({ to: ["+15550100"], body: linked, n: 2, nested: [{ text: linked }] })).toEqual({
       to: ["+15550100"], body: withoutRecordLinks(linked), n: 2, nested: [{ text: withoutRecordLinks(linked) }],
     });

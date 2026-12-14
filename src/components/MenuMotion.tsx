@@ -32,6 +32,21 @@ export interface MenuMotion {
   exitProps: { inert?: boolean; "aria-hidden"?: boolean };
 }
 
+/** Shared deadline for React exits and imperative snapshot fallbacks.
+ * The caller marks the leaving subtree inert before scheduling removal. */
+export function scheduleMotionExit(remove: () => void, wait: number) {
+  // Chromium can deliver another key before it moves focus out of an
+  // inert subtree. Release it before paint, leaving restored focus alone.
+  const active = document.activeElement;
+  if (active?.closest('[inert][aria-hidden="true"]') && active instanceof HTMLElement) active.blur();
+  if (wait <= 0) {
+    remove();
+    return;
+  }
+  const timer = setTimeout(remove, wait);
+  return () => clearTimeout(timer);
+}
+
 /** Keep a menu mounted through its exit pop (`exitMs`), so close is the open
  * motion played backwards, faster. Under reduced motion it stays through
  * `reducedExitMs` (the fade) unless the caller passes 0. */
@@ -45,13 +60,7 @@ export function useMenuMotion(open: boolean, exitMs: number = MENU_EXIT_MS, redu
       return;
     }
     if (!mounted) return;
-    const wait = reducedMotion() ? reducedExitMs : exitMs;
-    if (wait <= 0) {
-      setMounted(false);
-      return;
-    }
-    const timer = window.setTimeout(() => setMounted(false), wait);
-    return () => window.clearTimeout(timer);
+    return scheduleMotionExit(() => setMounted(false), reducedMotion() ? reducedExitMs : exitMs);
   }, [open, mounted, exitMs, reducedExitMs]);
 
   // Read `open` itself, not only the state that trails it, so the menu shows

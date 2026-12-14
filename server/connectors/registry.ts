@@ -109,12 +109,6 @@ export function cleanConnectorAccount(raw: unknown): ConnectorAccount | null {
   };
 }
 
-/** The connectors of an account a turn may use: connected ones only. */
-export function connectedConnectorNames(account: Pick<ConnectorAccount, "auth" | "connectors"> | undefined): string[] {
-  if (!account || account.auth !== "subscription") return [];
-  return account.connectors.filter((entry) => entry.state === "connected").map((entry) => entry.name);
-}
-
 export interface ConnectorRegistryOptions {
   dataDir: string;
   providers: readonly ConnectorProviderSource[];

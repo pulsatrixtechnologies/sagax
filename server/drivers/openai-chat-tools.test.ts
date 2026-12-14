@@ -5,6 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -316,6 +317,41 @@ describe("approvals that follow the other engines", () => {
     await f.instance.adapter.respondToRequest(elsewhere.threadId, elsewhere.requestId!, { behavior: "deny" });
     await f.completed();
     expect(f.effects().map((effect) => effect.name)).toEqual(["one", "two", "three", "guest"]);
+  });
+});
+
+describe("a step refused beside the bot's reply", () => {
+  const REPLY = "Here is the summary.";
+  /** One turn: the first message carries the call (with the reply or not), its card is answered, the bot ends in words. */
+  async function turn(content: string | null, decide: { behavior: "allow" | "deny"; source?: "auto" }, tool = "audit_write") {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1) sse(response, [chunk({ content, tool_calls: [toolCall(tool)] }, "tool_calls")]);
+      else answer(response, "The summary is above.");
+    });
+    await f.start();
+    const opened = await f.recorder.until((event) => event.type === "request.opened");
+    await f.instance.adapter.respondToRequest(f.threadId, opened.requestId!, decide);
+    return { completed: await f.completed() as any, effects: f.effects() };
+  }
+
+  it("says so on the turn's end when the person refuses it: nothing ran and the reply was already out", async () => {
+    const { completed, effects } = await turn(REPLY, { behavior: "deny" });
+    expect(completed).toMatchObject({ ok: false, stopReason: "tool_error", denials: ["audit_write"], refusedAfterReply: true });
+    expect(effects).toEqual([]);
+  });
+
+  it("says so when a rule refuses it", async () => {
+    expect((await turn(REPLY, { behavior: "deny", source: "auto" })).completed)
+      .toMatchObject({ ok: false, stopReason: "tool_error", refusedAfterReply: true });
+  });
+
+  it("does not say so with no reply beside the refused step, or when the step ran and broke", async () => {
+    const refusedOnly = (await turn(null, { behavior: "deny" })).completed;
+    expect(refusedOnly).toMatchObject({ ok: false, stopReason: "tool_error", denials: ["audit_write"] });
+    expect(refusedOnly.refusedAfterReply).toBeUndefined();
+    const broke = (await turn(REPLY, { behavior: "allow" }, "audit_fail")).completed;
+    expect(broke).toMatchObject({ ok: false, stopReason: "tool_error" });
+    expect(broke.refusedAfterReply).toBeUndefined();
   });
 });
 
@@ -805,6 +841,58 @@ describe.each<Provider>(["openai-compat", "grok", "minimax"])("%s structured too
 });
 
 describe("structured tool execution boundaries", () => {
+  // upstream #8906: a service that checks the reasoning it gave refuses the
+  // next round when the fragments it streamed come back as separate blocks.
+  it.each([
+    {
+      name: "summary fragments followed by an opaque block at the same index",
+      deltas: [
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "Read " },
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "the note." },
+        { type: "reasoning.encrypted", format: "fixture-format-a", index: 0, id: "trace", data: "synthetic-opaque-data" },
+      ],
+      expected: [
+        { type: "reasoning.summary", format: "fixture-format-a", index: 0, summary: "Read the note." },
+        { type: "reasoning.encrypted", format: "fixture-format-a", index: 0, id: "trace", data: "synthetic-opaque-data" },
+      ],
+    },
+    {
+      name: "two signed text blocks, the second signed by a late fragment",
+      deltas: [
+        { type: "reasoning.text", format: "fixture-format-b", index: 0, text: "", signature: "synthetic-signature-0" },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "Check " },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "the note." },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, signature: "synthetic-signature-1" },
+      ],
+      expected: [
+        { type: "reasoning.text", format: "fixture-format-b", index: 0, text: "", signature: "synthetic-signature-0" },
+        { type: "reasoning.text", format: "fixture-format-b", index: 1, text: "Check the note.", signature: "synthetic-signature-1" },
+      ],
+    },
+  ])("sends $name back whole to a service that checks them", async ({ deltas, expected }) => {
+    const f = await fixture((request, response, round) => {
+      if (round === 1) {
+        return sse(response, [
+          ...deltas.map((detail) => chunk({ reasoning_details: [detail] })),
+          chunk({ content: null, tool_calls: [toolCall()] }, "tool_calls"),
+        ]);
+      }
+      const details = request.messages.find((message) => message.role === "assistant")?.reasoning_details;
+      if (!isDeepStrictEqual(details, expected)) {
+        response.writeHead(400, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: { message: "The reasoning blocks do not match the previous answer." } }));
+        return;
+      }
+      answer(response);
+    });
+    await f.start();
+    await f.decide();
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.requests).toHaveLength(2);
+    expect(f.requests[1].messages.find((message) => message.role === "assistant")?.reasoning_details).toEqual(expected);
+    expect(f.effects()).toEqual([{ name: "receipt", value: "done" }]);
+  });
+
   it.each(["JSON", "SSE"] as const)("preserves opaque reasoning details and their original order through %s tool continuation", async (format) => {
     const details = [
       { type: "reasoning.text", id: "trace-text", format: "fixture-format", index: 2, text: "Opaque reasoning text", signature: "synthetic-text-signature" },
@@ -1143,14 +1231,16 @@ describe("structured tool execution boundaries", () => {
     { scenario: "duplicate call IDs", frames: [chunk({ tool_calls: [toolCall(), { ...toolCall(), index: 1 }] }, "tool_calls")] },
     { scenario: "missing call ID", frames: [chunk({ tool_calls: [{ index: 0, type: "function", function: toolCall().function }] }, "tool_calls")] },
     { scenario: "changed call ID", frames: [chunk({ tool_calls: [toolCall()] }), chunk({ tool_calls: [{ index: 0, id: "a_different_call" }] }, "tool_calls")] },
-    { scenario: "truncated tool completion", frames: [chunk({ tool_calls: [toolCall()] }, "length")] },
+    // Changed for D-20261212-016: a local model's call the window cut off still runs nothing and
+    // still fails the turn, but only after it was asked for once more, in smaller parts: two requests, not one.
+    { scenario: "truncated tool completion", frames: [chunk({ tool_calls: [toolCall()] }, "length")], requests: 2 },
     { scenario: "tool finish without a call", frames: [chunk({}, "tool_calls")] },
-  ])("rejects $scenario before any tool can execute", async ({ frames }) => {
+  ])("rejects $scenario before any tool can execute", async ({ frames, requests = 1 }) => {
     const f = await fixture((_body, response) => sse(response, frames));
     await f.start();
     expect(await f.completed()).toMatchObject({ ok: false });
     expect(f.effects()).toEqual([]);
-    expect(f.requests).toHaveLength(1);
+    expect(f.requests).toHaveLength(requests);
     expect(f.recorder.events.some((event) => event.type === "request.opened")).toBe(false);
     expect(f.recorder.events.some((event) => event.type === "runtime.error")).toBe(true);
   });
@@ -1276,14 +1366,14 @@ describe("structured tool execution boundaries", () => {
       .toMatchObject({ content: text, reasoning_content: "Synthetic reasoning." });
   });
 
-  it("stops at 200 tool calls in one turn without running the batch that crosses it", async () => {
+  it("stops at a configured 200 tool calls in one turn without running the batch that crosses it", async () => {
     // The turn's total is separate from the 32-per-reply bound.
     const f = await fixture((_body, response, round) => sse(response, [chunk({
       tool_calls: Array.from({ length: 25 }, (_, index) => ({
         ...toolCall("audit_write", `{"name":"r${round}","value":"${index}"}`, `call_${round}_${index}`), index,
       })),
     }, "tool_calls")]));
-    await f.start({ approvalMode: "full" });
+    await f.start({ approvalMode: "full", maxReplyActions: 200 });
     expect(await f.completed()).toMatchObject({ ok: false, stopReason: "error" });
     // Eight replies of 25 ran (exactly 200); the ninth would pass 200, so none of it ran.
     expect(f.requests).toHaveLength(9);
@@ -1291,6 +1381,17 @@ describe("structured tool execution boundaries", () => {
     expect(f.recorder.events.filter((event) => event.type === "runtime.error")).toEqual([expect.objectContaining({
       message: "Stopped after 200 tool calls without a final answer. The steps so far already ran, so ask only for what's left.",
     })]);
+  });
+
+  it("runs past 200 tool calls when the action setting is blank", async () => {
+    const f = await fixture((_body, response, round) => round <= 9 ? sse(response, [chunk({
+      tool_calls: Array.from({ length: 25 }, (_, index) => ({
+        ...toolCall("audit_write", `{"name":"r${round}","value":"${index}"}`, `call_${round}_${index}`), index,
+      })),
+    }, "tool_calls")]) : answer(response));
+    await f.start({ approvalMode: "full" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.effects()).toHaveLength(225);
   });
 
   it("keeps Grok's native log small on a long turn with large tool results", async () => {

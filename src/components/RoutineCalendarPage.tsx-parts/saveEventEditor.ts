@@ -1,3 +1,5 @@
+import { connectionPrompt } from "@/components/routines/saved-connections";
+import { checkSavedConnections } from "@/lib/routine-readiness";
 import type { CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
 import { goalDraftOf, goalPayload, type RoutineGoalDraft } from "@/components/routines/RoutineGoalFields";
 import type { Routine, RoutineContextAttachment, RoutineInput } from "@/lib/routines";
@@ -67,6 +69,7 @@ export type EventEditorSaveCtx = {
   onlyWhenPresent: boolean;
   postResults: boolean;
   deleteWhenFinished: boolean;
+  phoneLine?: string;
   mailAlias: string;
   routineModel: string;
   routineSubagentModel: string;
@@ -83,6 +86,7 @@ export type EventEditorSaveCtx = {
   runAsOptions?: { current?: { principalId: string } } | null;
   seed: { folder?: string };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  persisted?: boolean;
   editorRequest: (url: string, init?: RequestInit) => Promise<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   dispatch: (action: any) => void;
@@ -109,7 +113,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
     weekdays, selectedIntervalWeekdays, selectedIntervalWindow, triggered, timingMode, earlyMinutes,
     lateMinutes, name, description, routineTarget, groupId, runOn, durationMinutes, timeoutMinutes,
     overlap, autoPauseAfter, requiredSkills, requiredMcp, requiresComputer, repeatsOnClock, continuity,
-    onlyWhenPresent, postResults, deleteWhenFinished, mailAlias, routineModel, routineSubagentModel,
+    onlyWhenPresent, postResults, deleteWhenFinished, phoneLine, mailAlias, routineModel, routineSubagentModel,
     actAs, roleCoverageAnswer, routineEffort, goalDraft, watchAllowed, watchBuilt, existingWatch, attachments,
     runAs, runAsOptions, seed, editorRequest, dispatch, onSavedRoutine, existingCall, onSavedCall, onClose,
   } = ctx;
@@ -174,6 +178,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
         onlyWhenPresent,
         postResults: routineTarget === "bot" ? postResults : undefined,
         deleteWhenFinished: (recurrence === "none" || (recurrence === "interval" && intervalEndsAt != null)) && deleteWhenFinished,
+        ...(phoneLine !== undefined ? { phoneLine: phoneLine.trim() } : {}),
         mailAlias: routineTarget === "bot" ? (mailAlias.trim() || null) : null,
         model: routineTarget === "bot" ? (routineModel || null) : null,
         subagentModel: routineTarget === "bot" ? (routineSubagentModel || null) : null,
@@ -198,6 +203,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
         body: JSON.stringify(input),
       });
       dispatch({ type: "routinePatched", routine: response.routine });
+      if (ctx.persisted !== false) await checkSavedConnections(response.routine.id, editorRequest, connectionPrompt(dispatch));
       // An existing routine stays open; on the side panel's page a new one
       // opens its own page (onSavedRoutine is only set for those).
       if (onSavedRoutine) {
@@ -234,6 +240,7 @@ export async function runEventEditorSave(ctx: EventEditorSaveCtx): Promise<void>
       );
       if (created) {
         dispatch({ type: "routinePatched", routine: created });
+        if (ctx.persisted !== false) await checkSavedConnections(created.id, editorRequest, connectionPrompt(dispatch));
         onClose();
         return;
       }

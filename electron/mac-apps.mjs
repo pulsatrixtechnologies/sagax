@@ -433,7 +433,6 @@ export function calendarRef(id) {
   const hit = OCCURRENCE.exec(id);
   return hit ? { uid: id.slice(0, hit.index), occurrence: new Date(hit[1]).toISOString() } : { uid: id };
 }
-export const calendarOccurrenceId = (uid, start) => `${uid}#${new Date(start).toISOString()}`;
 /** A date alone (no time): an all-day due date. */
 const dayOnly = (value) => (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim()) ? true : undefined);
 /** A date that may be cleared with "". */

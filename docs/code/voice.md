@@ -6,7 +6,46 @@ description here and a rule in `AGENTS.md` disagree, the rule wins and this
 text is fixed. A pointer such as `AGENTS.md, "<section>"` in an older comment
 now means the section of that title in one of the files of `docs/code/`.
 
+## Quick bar on macOS
+
+The quick panel sends gestures to its owning page. `useQuickVoice` runs
+`useComposerDictation` there and returns partial words to the panel's draft.
+The call uses the same bot, call store, provider choices and settings as the
+chat. Escape reduces the same window to a pill. Closing the pill by hanging
+up ends the call. The keyboard shortcut expands it again during a call.
+
+A press on the panel grabs the bar, except on a control, a chip, the answer's
+text or an area that scrolls. The page only says that the pointer took the
+bar and moves (`grab`, then `move`); the shell reads where the pointer is and
+moves the window, whole inside the work area of the screen under the pointer.
+The field keeps the keyboard.
+What shows under a moved bar resizes from that place. The folded pill keeps
+the top of the bar's screen and the call returns to where the bar was. The
+place is never stored: a new bar always opens at the centre.
+
+Writing in a realtime call sends one `text` frame on the call socket.
+`RealtimeCallBridge` feeds it to the same turn handler as a final transcript.
+On a local call the chat's normal send already triggers speech.
+The panel, host and window tests live in `src/components/quick-bar/` and
+`electron/quick-bar.node-test.mjs`. Both realtime call test files cover typing.
+
 ## Local and realtime calls
+
+Live and the call brain read the active conversation path through
+`server/voice/call-context.ts`. A personal server is one account
+(`oneAccount`): a line typed at the computer or from any paired device is
+the caller's own, whichever key that device stored on it, so no line is
+left out for its author. An organization server matches attributed
+messages by the person's chat key, the same on each of their devices: a
+line attributed to any other key is left out with the replies linked to
+it, and a caller whose key is unknown keeps unattributed text only. Call
+summaries require a verified account, bot and thread. Only a Live title or
+the points and commitments of a completed phone call can enter history.
+
+“Messages at call start” counts eligible lines after filtering and
+deduplication. If none qualify, the call starts with no history even
+when the count is positive. The current spoken request still reaches
+the call brain when the count is zero.
 
 A desktop or web call follows the bot's effective speech choice for the
 person. A selected computer or compatible speech server speaks the bot's
@@ -25,6 +64,15 @@ turn. A source that provides both roles can serve the entire call. A
 speech-only source uses the available transcription provider. The call
 settings save the voice for the selected provider, effective on the next
 reply.
+
+Shopping uses the ordinary thread in both call engines. The widget writer
+(`server/widgets/call-products.ts`) associates Product cards with the spoken
+request and skips offers already shown for that request. A new request can
+show the same offers again. The local speech fence and realtime work host
+use `shared/spoken-products.ts` to read the title, price, currency and known
+stock from the stored cards. The realtime host follows queued sends by
+their send id. Fixtures in `server/voice/spoken-shopping.test.ts` cover
+both paths, including replay and delivery after a thread switch.
 
 A model server says how its hearing and its speaking model can stream in
 the same `capabilities` list as its uses (`LOCAL_MODEL_STREAMS` in
@@ -235,6 +283,12 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   in words (`sidecar_state` off, not_live or out_of_credits, and what fixes
   it), which the bot is given as it is said. Tests:
   `server/outbound/outbound-calls.test.ts`.
+- Before dialing, the call card explains an organization exclusion or a
+  recipient's request to stop. A line preview that rules out voicemail
+  replaces the message preview with a warning. Failed placements and failed
+  results offer the same conversation ID as the sidebar (`threadId`).
+  Fixtures cover these states in `business/server/outbound/outbound-calls.test.ts`
+  and `src/components/OutboundCard.conversation.dom.test.ts`.
 - Every call goes through `place_phone_call` (decision of 2026-10-28): a
   bot's own Perspicax `voice_call`, by its name, a server-prefixed name,
   `call_tool` or `use_tool`, is turned into the `place_phone_call` with its
@@ -245,6 +299,100 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
   `business/server/outbound/voice-call-redirect-parity.test.ts`.
+
+## A phone call speaks with its bot's own voice: the audio bridge (2026-12-13)
+
+- A bot's voice settings decide how a call on its person's phone line is
+  heard and spoken, as they decide an in-app call. The service that owns
+  the line carries the audio of a call of that person with their bot here,
+  and this server listens, runs the bot's own turn and speaks:
+  `server/voice/phone-call-voice.ts`. Two voices are spoken for
+  (`engineFor`): a provider this server reaches itself (the person's
+  computer through the desktop bridge, a declared speech server at its
+  address), and the realtime vendor that speaks on the line today (the
+  bot's explicit choice, or Auto while that vendor serves the person, as
+  the app's call on Auto), on the line's own order of that person's
+  credentials (`resolveVoiceKeys` with `phoneLine`) and with the bot's
+  voice of that vendor. In both the bot's own turn writes every reply. A
+  bot on another vendor is refused without a word (`not_selected`) and the
+  line speaks as before.
+- The socket is `GET /api/org/link/call-voice` (`CALL_VOICE_PATH`, one copy
+  in `server/voice/voice-keys.ts`; `isVoiceSocketPath` lets it through the
+  upgrade gate). Its credential is a short ticket (`offer`, two minutes,
+  signed with a secret of this process) that the phone line's voice keys
+  answer carries as `bridge` for every person who can act here (none for a
+  person who is turned off). The offer does not read what answered a moment
+  before: a chain that came late or a computer asleep would hide the
+  bridge, and the socket decides anyway. The ticket names one person; the
+  socket acts as that person, on a bot the app's own `target` check lets
+  them use.
+- The socket is answered in time: a `ready` or a refusal within
+  `ANSWER_MS` of its `start`, under the wait of the service that owns the
+  line. A voice slow to show (sources that do not list, a greeting that
+  does not start) is refused `voice_unreachable` and noted, never left to
+  the line's own wait.
+- The line keeps its own checks. When its `start` says `checks`, `ready`
+  says it too, and every request of the person is shown to the line
+  (`{"type":"request","id","text"}`) before the bot gets it
+  (`RealtimeBridgeDeps.check`, asked in `runTurn` before `work`; a card's
+  spoken answer is not a new request). While the line has not answered, no
+  audio of the line is heard, one request at a time. The line answers
+  `{"type":"request","id","run","say"}`: `run` false keeps the request
+  from the bot, `say` is said word for word in either case; a line that
+  never answers (`CHECK_MS`) or that went away keeps the request. The line
+  may also have words said at any time (`{"type":"say","text"}`). What the
+  line checks is its own business (a code typed on its keypad before each
+  action, a call it passes to another bot): this server holds none of it.
+  The phone socket refuses a start without explicit checks. In-app calls
+  keep their existing path. Phone transcripts mask long digit sequences
+  before a request enters the conversation. Both speech and transcription
+  use the selected credential's transport, budget and usage attribution.
+- The audio: mu-law at 8 kHz both ways on the socket
+  (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
+  across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the
+  call bridge of the app works in and back.
+- The call itself is the app's: `RealtimeCallBridge` (the bridge of an
+  in-app realtime call) with `realtime.session` as its `work`, so the turn,
+  the cards asked by voice and the end of the call are the same code. Its
+  upstream is `createLocalRealtimeSocket`
+  (`server/voice/local-realtime-socket.ts`) for a computer or a declared
+  server: the same socket protocol built over one recording to hear and one
+  text to say, with its own turn detection (a silence ends the turn, speech
+  over the voice stops it). For the realtime vendor the upstream is that
+  vendor's own socket (`realtime.openUpstream`), one credential after the
+  other; a voice name it does not know is asked back once on its default
+  voice, and nothing of a try that gave way reaches the line. The greeting
+  is the first audio: said by the provider before `ready` for a computer
+  or a server, by `RealtimeCallBridge.say` for the realtime vendor.
+- The providers come from `voiceProviderRoutes` with the bot's own choice
+  (`effectiveVoiceChoice`): speech from the chosen source alone, hearing
+  from the bot's hearing choice, else the route's order, else the voice's
+  own source. At the spending cap a computer still speaks
+  (`withinVoiceBudget`), and the realtime vendor is not taken here (the
+  line speaks as before). Usage is booked as `computer-*`, `server-*` or
+  `grok-realtime`.
+- The person on the call: `phonePersonAuth`
+  (`server/voice/phone-line-voice.ts`) acts as them with the app's act-as
+  session, renewed while the call lasts, revoked when it ends.
+- A voice that cannot be reached is refused before any audio
+  (`voice_unreachable`: the greeting's first audio is the proof), or ends
+  the socket later in the call. The line then answers as before, and it is
+  noted once per state in the thread's Events lens (`tellOnce`), until that
+  voice serves again: the note says what this server saw (the call was left
+  to the line's own voice after that provider did not answer), with the
+  app's own sentence when nothing of that provider answers for the person
+  at all. The realtime vendor giving way is not noted: the line's own voice
+  is that same vendor, on its own order.
+- Not on the bridge: a public reception call (no bot), a conversation call
+  the bot places with a third party (the other party is not the person), a
+  call from another number listed on the line (the socket acts as the
+  line's owner alone) and a call that is not verified. They stay on the
+  line's own realtime voice, where that voice's model writes the replies.
+- Tests, without a phone: `server/voice/phone-call-voice.test.ts` (generated
+  mu-law frames in, two speech servers on loopback ports and the realtime
+  vendor's socket, one bot per provider),
+  `server/voice/local-realtime-socket.test.ts`,
+  `server/voice/phone-audio.test.ts`, `server/voice/phone-line-voice.test.ts`.
 
 ## Meetings: the bot takes notes (2026-10-16)
 
@@ -315,6 +463,18 @@ xAI voice mode serves the person; otherwise a solo Mac keeps the older call
 `electron/app-permissions.node-test.mjs`; real Electron in server mode with a
 fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-xai.md`.
 
+- Desktop and web message read aloud uses the window's existing `Speaker` and the
+  bot's speech settings. Opt-in `readAloud` preparation confirms that the server
+  can keep the clips bound to the same account. The first clip establishes the
+  binding. Each seek and prefetch keeps it. Status, preparation and synthesis
+  use the shared speech provider order for replies and short summaries.
+  Personal accounts precede keys. Organization credentials require admin
+  authorization. A paid fallback can be offered for a new reading, but the
+  current reading stops if its credential fails or changes. ElevenLabs and
+  xAI supply character starts and Fish Audio supplies segment timestamps.
+  Other clips use word lengths and measured duration. Browser voices use
+  word boundary events when available.
+  The `message-actions` gallery's `scene=read-aloud` uses a silent fixture.
 - The xAI key never reaches a client: the server proxies speech to text
   (`/voice/transcribe`) and text to speech (`/voice/speak`, `/voice/voices`);
   no route answers a key or a part of one.
@@ -347,7 +507,13 @@ fake xAI: `scripts/verify/dev/verify-voice-mode.ts`. Details: `docs/voice-mode-x
   a paid key asks first. A phone line (`resolveVoiceKeys` with `phoneLine`)
   keeps that person's accounts for call fallback. A paid key enters the
   line's order only when the person permitted the paid fallback
-  (`paidKeyConfirmed`), the same setting as the in-app voice. An empty
+  (`paidKeyConfirmed`), the same setting as the in-app voice. Other
+  providers are asked through that same chain (`phoneVoiceChains`): they
+  ride in `providers`, never inside the xAI `voice_keys`. Who is served
+  is the app route's own rule (`voiceProviderRoutes`), a computer and a
+  declared server are named without a key, and a declared speech server
+  that does not answer within `PHONE_SOURCE_WAIT_MS` is left out alone.
+  The wiring is `server/voice/phone-line-voice.ts`. An empty
   `tts.voice` uses xAI's built-in voice (`ara`). A key that is out of
   credits is `out_of_credits`, not a network error.
 - The organization's Grok account (#5200, `server/voice/org-grok-account.ts`):
@@ -787,3 +953,23 @@ OpenAI: credits refused at the socket, at the upload, after the socket
 opened, on every key), `src/lib/listening/listening-session.refusal.test.ts`,
 `src/lib/voice-mode/failure.test.ts`. `server/testing/fake-xai-voice.ts`
 has the `stt` switches (`refuse`, `failOnAudio`).
+
+## A call's components read the store by slice (2026-12-12)
+
+`LiveCallBar`, `LiveCallHost` and the pills of `LiveCallPill.tsx` read
+`useStoreSelector` slices (the call's state, the connection, the one bot a
+pill names), so a change elsewhere in the store renders none of them while
+a call runs. `src/components/LiveCall.store.test.ts` renders them under a
+tree that has only the store's source, where a whole-store read throws.
+
+### Recovering a dropped call
+
+Desktop, web and Android retry on the original bot and thread. The session
+route resolves that target again before accepting an optional `resumeVoice`.
+Normal starts still use the configured voice. The thread supplies the bot's
+history. The client keeps mute, the clock and the last captions in memory,
+including unfinished words. It never submits those words as another request.
+
+The realtime engine replaces its socket on retry. Its existing transcript
+stays mounted. A transport generation separates transcript IDs and late
+status checks. Hanging up, signing out or losing access ends recovery.

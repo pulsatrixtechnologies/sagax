@@ -189,6 +189,26 @@ function saveDrafts(): void {
   }
 }
 
+/** A reload can restore durable drafts only. Leave the manual action in
+ * charge while a reply target, upload or failed write still needs this tab. */
+export function saveDraftsForReload(): boolean {
+  saveDrafts();
+  const store = getStore();
+  if (!store || unsavedDrafts.size || attachmentPendingCounts.size || replyDrafts.size) return false;
+  const texts = read(store, KEY);
+  for (const [id, text] of textDraftsByStore.get(store) ?? []) {
+    if (text && texts[id] !== text) return false;
+  }
+  const files = read(store, ATTACHMENTS_KEY);
+  for (const [id, attachments] of attachmentDraftsByStore.get(store) ?? []) {
+    if (!attachments.length) continue;
+    const saved = files[id];
+    if (!Array.isArray(saved) || saved.length !== attachments.length ||
+      attachments.some((item, i) => saved[i]?.id !== item.id)) return false;
+  }
+  return true;
+}
+
 export function getDraftChannelMode(store: Store, id: string): ChannelMode {
   const memory = memoryFor(store, channelModesByStore, fallbackChannelModes);
   if (memory.has(id)) return memory.get(id)!;
@@ -400,11 +420,16 @@ export function setComposerChannelMode(id: string, mode: ChannelMode): void {
  * path, so a mounted Composer updates live and an unmounted one finds the
  * text on return; the edit mark keeps a late failed send from replacing it. */
 export function appendComposerDraft(id: string, text: string): void {
+  const current = getDraft(getStore(), id);
+  replaceComposerDraft(id, current ? `${current}\n\n${text}` : text);
+}
+
+/** Fill a draft's text, retaining existing attachments and composer mode. */
+export function replaceComposerDraft(id: string, text: string): void {
   const store = getStore();
-  const current = getDraft(store, id);
   markDraftEdited(id);
   restoreComposerDraft(id, {
-    text: current ? `${current}\n\n${text}` : text,
+    text,
     attachments: getDraftAttachments(store, id),
     channelMode: getDraftChannelMode(store, id),
   });
@@ -475,7 +500,7 @@ export function changeDraftAttachmentPending(id: string, pending: boolean): void
   for (const listener of attachmentPendingListeners.get(id) ?? []) listener();
 }
 
-function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
+export function subscribeToAttachmentPending(id: string, listener: () => void): () => void {
   const listeners = attachmentPendingListeners.get(id) ?? new Set<() => void>();
   listeners.add(listener);
   attachmentPendingListeners.set(id, listeners);

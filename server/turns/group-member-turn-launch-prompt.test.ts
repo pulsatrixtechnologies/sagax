@@ -9,6 +9,7 @@ import { join } from "node:path";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { fileRoomPlanStore, saveRoomPlan } from "../rooms/room-plan-versions.ts";
 import { ENVELOPE_MARK } from "../runtime/envelope.ts";
 import { createBuildRoomMemberPrompt } from "./group-member-turn-launch-prompt.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
@@ -45,9 +46,13 @@ const envelope = (png: string) => [
   `<attached-image path="${png}" name="chart.png" />`,
 ].join("\n");
 
-async function build(options: { png: string; native: boolean; continuation?: string; instructions?: string; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
+async function build(options: { dataDir?: string; png: string; native: boolean; continuation?: string; instructions?: string; followUps?: boolean; summary?: boolean; carried?: Array<{ path: string; mime: string; bytes: number }> }) {
   const hold = vi.fn(() => undefined);
+  // The room prompt fixture uses the sender's preference, just like a real turn.
+  const followUpPreference = { enabled: vi.fn(() => options.followUps ?? false) };
+  const buildSystemPrompt = vi.fn((_persona: string, _soul: string, _parts: Array<{ id: string; text: string }>) => ({ stable: "", sections: [] }));
   const overrides: Record<string, unknown> = {
+    DATA_DIR: options.dataDir ?? "",
     IDENTITY: { kind: "local" },
     cfg: {},
     store: { bot: () => bot, patchBot: () => {}, appendMessage: () => {}, activePath: () => [], taskByThread: () => undefined },
@@ -60,7 +65,9 @@ async function build(options: { png: string; native: boolean; continuation?: str
     roomPeopleOf: () => [],
     reachablePeers: () => [],
     teamAvailabilityPart: () => ({ id: "team", label: "Team", text: "" }),
-    buildSystemPrompt: () => ({ stable: "", sections: [] }),
+    buildSystemPrompt,
+    followUpPreference,
+    summaryModelFor: () => options.summary ? { instanceId: "desk", model: "demo" } : null,
     compactPromptFor: () => ({ leftOut: [], agents: { core: "unused" } }),
     extractTurnImages: (text: string, extract: Record<string, unknown>) => extractTurnImages(text, { ...extract, attachmentsDir: join(options.png, "..") }),
     holdTurnAttachments: hold,
@@ -73,16 +80,28 @@ async function build(options: { png: string; native: boolean; continuation?: str
     bot, threadId: room.threadId, userName: "Alice", readyGroup: room, integrations: {}, hop: 1, latestUser: undefined,
     resolvedLatestImages: { text: "", images: [], videos: [] }, cardContinuation: options.continuation, skillAuthoring: false,
     roomContext: "Alice: look at the numbers", roomComputerKind: null, roomPlan: { note: "" }, groupId: room.id, selectedSkills: [],
-    roomPerspicaxPrompt: "", readyBot: bot, internalGeneration: "generation-1", roomTurnSelection: () => ({ model: "model-1" }),
+    roomSpeakerId: "person-wren", roomPerspicaxPrompt: "", readyBot: bot, internalGeneration: "generation-1", roomTurnSelection: () => ({ model: "model-1" }),
     instance: { driverKind: "fake", instanceId: "engine-1", adapter: { capabilities: { nativeImageInput: options.native } } },
     usesNativeImageInput: options.native, turnImages: [...(options.carried ?? [])],
     orchestration: options.instructions ? { roomHandoffId: "a-1", turnInstructions: options.instructions } : undefined,
   };
   await createBuildRoomMemberPrompt(host)(ctx);
-  return { text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold };
+  return { summaryFollowUpBotId: ctx.summaryFollowUpBotId, text: String(ctx.text), images: ctx.turnImages as Array<{ path: string; mime: string; bytes: number }>, hold, buildSystemPrompt, followUpPreference };
 }
 
 describe("a room turn's tail carries its pictures natively (upstream #6463)", () => {
+  it("quotes the plan and handoff as room content after the reply instructions", async () => {
+    const dataDir = mkdtempSync(join(tmpdir(), "room-plan-turn-"));
+    roots.push(dataDir);
+    const text = "Draft\nSecond line";
+    saveRoomPlan(fileRoomPlanStore(dataDir), room.id, { text, handoff: "Next", baseRevision: 0 });
+    const { buildSystemPrompt } = await build({ dataDir, png: picture(), native: true });
+    const system = buildSystemPrompt.mock.calls[0]![0];
+    expect(system).toContain("Reply as yourself");
+    expect(system.indexOf("Room plan (version 1, shared room content)")).toBeGreaterThan(system.indexOf("Reply as yourself"));
+    expect(system).toContain(JSON.stringify({ text, handoff: "Next" }));
+  });
+
   afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
   it("turns a picture alone on its line in the hand-off's brief into the engine's image, held plain, out of the text", async () => {
@@ -152,5 +171,24 @@ describe("a room turn's pictures share one budget across its sources", () => {
     const png = picture();
     const { text } = await build({ png, native: true, instructions: envelope(png) });
     expect(text).not.toContain("were not attached");
+  });
+});
+
+describe("room follow-up prompt", () => {
+  afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+
+  // The prompt suppresses inline choices in both cases. Only an opted-in sender gets a draft.
+  it.each([true, false])("carries the responding bot only for an eligible sender (%s)", async (followUps) => {
+    const result = await build({ png: picture(), native: true, followUps, summary: true });
+    expect(result.summaryFollowUpBotId).toBe(followUps ? bot.id : undefined);
+    const section = result.buildSystemPrompt.mock.calls[0]![2].find(({ id }) => id === "follow-up-suggestions");
+    expect(section?.text).toBe("");
+  });
+
+  it.each([true, false])("uses the sender's preference (%s) in the actual room prompt builder", async (followUps) => {
+    const { buildSystemPrompt, followUpPreference } = await build({ png: picture(), native: true, followUps });
+    expect(followUpPreference.enabled).toHaveBeenCalledWith("person-wren");
+    const section = buildSystemPrompt.mock.calls[0]![2].find(({ id }) => id === "follow-up-suggestions");
+    expect(Boolean(section?.text.includes("<next>"))).toBe(followUps);
   });
 });

@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { StoreProvider, type Bot, type ConfigStatus } from "@/state/store";
+import { BotEditorStore, useStore, type Bot, type ConfigStatus } from "@/state/store";
 import type { useBotSettingsDerived } from "./useBotSettingsDerived";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), mcpError: false, servers: null as null | Array<{ name: string; enabled: boolean }>, config: null as unknown, organization: false }));
@@ -10,6 +10,11 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
   usePerspicaxOrg: () => (fixture.organization ? { org: { identity: { kind: "perspicax" } } } : null),
 }));
+function FixtureStore({ children }: { children: React.ReactNode }) {
+  return createElement(BotEditorStore, { value: useStore(), children });
+}
+
+// Publish the same fixture to selector readers as to the existing store mock.
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, config: fixture.config ?? original.initialState.config }, dispatch: fixture.dispatch }) };
@@ -79,7 +84,7 @@ function makeDerived(overrides: Partial<ReturnType<typeof useBotSettingsDerived>
 
 function render(bot: Bot, derived = makeDerived()) {
   return renderToStaticMarkup(
-    createElement(StoreProvider, null, createElement(AccessSection, { bot, derived })),
+    createElement(FixtureStore, null, createElement(AccessSection, { bot, derived })),
   );
 }
 
@@ -169,7 +174,7 @@ describe("AccessSection Works on", () => {
 // MCP servers card's pill.
 describe("AccessSection on the profile page (plain surface)", () => {
   const renderPlain = (bot: Bot, derived = makeDerived()) => renderToStaticMarkup(
-    createElement(StoreProvider, null, createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(AccessSection, { bot, derived }) })),
+    createElement(FixtureStore, null, createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(AccessSection, { bot, derived }) })),
   );
   // HelpTip popovers keep their own outline (a floating surface, not a card).
   const withoutPopovers = (markup: string) => markup.replace(/<div[^>]*popover-surface[\s\S]*?<\/div>/g, "").replace(/<p data-developer-link[\s\S]*?<\/p>/g, "");
@@ -209,7 +214,7 @@ describe("AccessSection on the profile page (plain surface)", () => {
     fixture.servers = [{ name: "notes", enabled: true }];
     fixture.config = { features: { boatComputer: true } } as Partial<ConfigStatus>;
     const markup = renderToStaticMarkup(
-      createElement(StoreProvider, null, createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(AccessSection, { bot: makeBot({ alwaysAllow: ["shell.run"] }), derived: makeDerived(), part: "advanced" }) })),
+      createElement(FixtureStore, null, createElement(SettingsSurfaceProvider, { surface: "plain", children: createElement(AccessSection, { bot: makeBot({ alwaysAllow: ["shell.run"] }), derived: makeDerived(), part: "advanced" }) })),
     );
     expect(markup).toContain(">Cloud backend<");
     for (const label of ["Tool selection", "Webhooks", "Always allowed", "Working folder"]) {
@@ -217,6 +222,14 @@ describe("AccessSection on the profile page (plain surface)", () => {
     }
     expect(markup).not.toContain("shell.run");
     expect(markup).not.toContain('data-bot-webhooks=""');
+  });
+
+  it("gives the cloud start and the awake desk a row id and no hand-set marker", () => {
+    fixture.config = { features: { vpsComputer: true } } as Partial<ConfigStatus>;
+    const markup = render(makeBot({ cloudBackend: "vps", autoStartVps: true, keepDesktopRunning: true }));
+    expect(markup).toContain('data-settings-row="autoStartVps"');
+    expect(markup).toContain('data-settings-row="keepDesktopRunning"');
+    expect(markup).not.toContain("data-settings-changed");
   });
 
   it("offers Manage in Plugins exactly once", () => {

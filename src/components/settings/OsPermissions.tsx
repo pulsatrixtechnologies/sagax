@@ -133,6 +133,10 @@ export function OsPermissionsSection() {
   if (!answer) return null;
   return (
     <div data-settings-card="osPermissions">
+      {answer.platform === "darwin" && window.ogb?.quickBar?.permissions && (
+        <button type="button" className={PILL}
+          onClick={() => window.ogb?.quickBar?.permissions?.()}>{t("settings.share.control")}</button>
+      )}
       <SettingsGroup groupId="osPermissions">
         {answer.permissions.map((view) => (
           <OsPermissionRow key={view.id} view={view} platform={answer.platform} busy={busy === view.id} onAct={(secondary) => void act(view.id, secondary)} />

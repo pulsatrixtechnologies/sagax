@@ -10,10 +10,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
-import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
+import { insert } from "../testing/page-live-updates.ts";
+import { PageSessions } from "./page-session.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
 import { stateRulesOf } from "../../shared/page-state.ts";
 import { pageAppSample, PAGE_APP_SAMPLES } from "../../src/lib/page-app-samples.ts";
@@ -212,40 +212,17 @@ function published(pages: PublishedPages, access: "private" | "org" | "link" = "
   return { id: page.id, path: pages.path(pages.get(page.id)!.linkId!) };
 }
 
-/** The registry with a live document beside its versions, wired the way
- * page-lifecycle.ts wires it: the routes settle through it before a revoke
- * or a delete. */
-function storeLive(): { pages: PublishedPages; sessions: PageSessions; dir: string } {
-  const { pages, dir } = store();
+/** The page's live document, bound to the registry as page-lifecycle.ts
+ * binds it, with its person connected and `text` typed at the start. */
+async function typing(pages: PublishedPages, dir: string, pageId: string, text: string) {
   const sessions = new PageSessions(join(dir, "published-pages"), { pages });
   pages.bindLive(sessions);
-  return { pages, sessions, dir };
-}
-
-/** The routes as page-lifecycle.ts wires them: sessions behind them, and
- * the settlement they run through the registry before a revoke or a delete. */
-function liveRoutes(pages: PublishedPages, sessions: PageSessions) {
-  return createPublishedPageRoutes({
-    pages,
-    sessions,
-    owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
-    isPerson: (auth) => auth.kind === "session" && Boolean(auth.session.principalId),
-    origin: () => "https://sagax.example.com",
-    reachable: () => true,
-    now: () => now,
-  });
-}
-
-/** One open connection to a Page's live document, with the text it typed. */
-async function typing(sessions: PageSessions, pageId: string, text: string) {
   const joined = await sessions.join(pageId, { name: "Ada", by: "pr_alice" });
   if (!joined.ok) throw new Error(joined.error);
-  const doc = new Doc();
-  applyUpdate(doc, joined.joined.state);
-  doc.getText(PAGE_SESSION_TEXT).insert(doc.getText(PAGE_SESSION_TEXT).length, text);
-  await joined.joined.push(encodeStateAsUpdate(doc));
-  doc.destroy();
-  return joined;
+  const told: string[] = [];
+  joined.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
+  await joined.joined.push(insert(joined.joined.state, 0, text));
+  return { sessions, told };
 }
 
 /** The same, with a valid slug for the page's address (#6380). */
@@ -682,58 +659,64 @@ describe("revocation, expiry and versions", () => {
     expect((await read(pages, path, null)).wrapper.status).toBe(404);
   });
 
-  it("a revoke with a session open settles the live text into a version and closes the socket", async () => {
-    const { pages, sessions, dir } = storeLive();
+  it("a revoke with a session open files the text being typed and closes the socket first; with none it is the revoke it was", async () => {
+    const { pages, dir } = store();
     const { id } = published(pages, "link", "pr_alice");
-    const joined = await typing(sessions, id, " en cours");
-    expect(sessions.text(id)).toBe(HTML + " en cours");
-    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-    const revoked = await call(liveRoutes(pages, sessions), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    const revoked = await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
     expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
-    await closed;
-    // the text written up to that moment is version 2, a version like any
-    // other; the published one is demoted, the version files stay
-    expect(pages.content(id, 2)).toBe(HTML + " en cours");
-    expect(pages.get(id)!.versions[1]).toMatchObject({ n: 2, state: "proposed" });
-    expect(pages.get(id)!.versions[0]!.state).toBe("proposed");
+    expect(told).toEqual(["close"]);
     expect(sessions.openCount(id)).toBe(0);
-    // a revoke keeps the Page, so its live files stay: the next writer's
-    // session loads the text it left
-    expect(existsSync(join(dir, "published-pages", id, "live", "snapshot"))).toBe(true);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
+    expect(pages.get(id)!.versions.map((version) => version.state)).toEqual(["proposed", "proposed"]);
+    // a revoke keeps the Page and its live files: the next writer finds the text, and leaving adds nothing
     const again = await sessions.join(id, { name: "Ada", by: "pr_alice" });
     if (!again.ok) throw new Error(again.error);
-    expect(sessions.text(id)).toBe(HTML + " en cours");
+    expect(sessions.text(id)).toBe(`W${HTML}`);
+    await again.joined.leave();
+    expect(pages.get(id)!.versions).toHaveLength(2);
+    // no session: nothing to settle, no version
+    const quiet = published(pages, "link", "pr_alice");
+    expect((await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${quiet.id}/revoke`)).body!.page.status).toBe("revoked");
+    expect(pages.get(quiet.id)!.versions).toHaveLength(1);
+    expect(sessions.stored(quiet.id)).toBe(false);
+  });
+
+  it("a revoke goes through when the typed text cannot be filed: the socket closes and the text stays in the live files", async () => {
+    const { pages, dir } = store();
+    const { id, path } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    // the person's share is full: the text cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const revoked = await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+      expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(told).toEqual(["close"]);
+    expect((await read(pages, path, null)).wrapper.status).toBe(404);
+    expect(pages.get(id)!.versions).toHaveLength(1);
+    // with room again, the person's next session files what they had typed
+    pages.countKeptBytes(() => 0);
+    const again = await sessions.join(id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
     await again.joined.leave();
   });
 
-  it("a revoke with no session open takes today's path: no new version", async () => {
-    const { pages, sessions, dir } = storeLive();
+  it("a delete with a session open closes the socket and takes the page, its versions and its live files", async () => {
+    const { pages, dir } = store();
     const { id } = published(pages, "link", "pr_alice");
-    const joined = await typing(sessions, id, " x");
-    await joined.joined.leave();
-    // the writer's own leaving already settled what they wrote, the way
-    // lot 1 says: a revoke now finds the version count settled and adds none
-    expect(pages.content(id, 2)).toBe(HTML + " x");
-    const revoked = await call(liveRoutes(pages, sessions), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
-    expect(revoked.body!.page.status).toBe("revoked");
-    // no session is open, nothing settles: the version count stays as it was
-    expect(pages.get(id)!.versions).toHaveLength(2);
-    expect(pages.content(id, 3)).toBeNull();
-    // the Page keeps its live files: the next writer's session loads them
-    expect(existsSync(join(dir, "published-pages", id, "live", "snapshot"))).toBe(true);
-  });
-
-  it("a delete with a session open takes the text with the page: no version is settled", async () => {
-    const { pages, sessions, dir } = storeLive();
-    const { id } = published(pages, "link", "pr_alice");
-    const joined = await typing(sessions, id, " en cours");
-    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-    expect((await call(liveRoutes(pages, sessions), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
-    await closed;
-    expect(pages.get(id)).toBeNull();
-    // the page's files go with the page, the live document with them
-    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    expect(existsSync(join(dir, "published-pages", id, "live", "log"))).toBe(true);
+    expect((await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
+    expect(told).toEqual(["close"]);
     expect(sessions.openCount(id)).toBe(0);
+    expect(pages.get(id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
   });
 });
 
@@ -1266,6 +1249,26 @@ describe("a disabled or deleted person's pages, and admin revoke (review of #646
     expect(revoked.body!.page.path).toBeUndefined();
     expect(rows).toEqual([{ action: "page.revoke", target: { kind: "page", id, name: "Rapport" } }]);
     expect((await read(pages, path, null)).wrapper.status).toBe(404);
+  });
+
+  it("an admin's revoke settles the page's session first, like its person's", async () => {
+    const { pages, dir } = store();
+    const { id } = published(pages, "link", "pr_alice");
+    const { told } = await typing(pages, dir, id, "W");
+    const handler = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+      isPerson: () => true,
+      isAdmin: (auth) => auth.kind === "session" && auth.session.principalId === "pr_admin",
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+      now: () => now,
+    });
+    const revoked = await call(handler, session("pr_admin"), "POST", `/api/admin/pages/${id}/revoke`);
+    expect(revoked.body!.page.status).toBe("revoked");
+    expect(told).toEqual(["close"]);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
+    expect(pages.get(id)!.history.find((entry) => entry.action === "edit")).toMatchObject({ version: 2, by: "pr_admin" });
   });
 });
 

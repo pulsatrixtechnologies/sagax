@@ -13021,7 +13021,8 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } = attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { redact: redactSecretsInText });
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -15050,7 +15051,6 @@ store.onChange((change) => {
       try { proactiveMetrics.forgetBot(change.botId); } catch { /* not ready yet */ }
       // #2700: its event subscriptions and the ones that fed its routines
       try { botEventSubscriptions.forgetBot(change.botId); } catch { /* not ready yet */ }
-      void publishedPages.dropBotPages(change.botId).catch(() => { console.error("[pages] Could not settle the deleted bot's pages."); });
       try { artifactStore.removeBot(change.botId); }
       catch { console.error("[artifacts] Could not remove deleted bot's artifacts."); }
       try { botTaskStore.removeBot(change.botId); }
@@ -24130,7 +24130,7 @@ ROUTES.push(createBotTaskRoutes({
 }));
 const artifactThumbnails = createArtifactThumbnails((document, view) => widgetRenderer.captureDocument(document, view));
 const artifactRouteDeps: ArtifactRouteDeps = {
-  artifacts: () => artifactStore, pages: publishedPages,
+  artifacts: () => artifactStore,
   thumbnail: (artifact, look) => artifactThumbnails.get(artifact, look),
   refreshNow: (artifact) => artifactRefresher.refreshNow(artifact.id),
   watch: (ids) => artifactRefresher.watch(ids),

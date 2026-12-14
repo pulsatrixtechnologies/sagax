@@ -837,9 +837,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         const page = deps.pages.get(revoke[1]!);
         if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
-        // The live text becomes one more version and the sockets close first.
-        await deps.pages.settle(page.id, deps.owner(auth) ?? "admin");
-        const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
+        const result = await deps.pages.revokeSettled(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
         const title = result.versions.at(-1)?.title;
         deps.audit?.(auth, req, { action: "page.revoke", target: { kind: "page", id: page.id, ...(title ? { name: title } : {}) } });
@@ -928,8 +926,6 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
-      // One ordered operation: the live text becomes one more version and
-      // the sockets close first; then the page and its files go.
       await deps.pages.drop(page.id, deps.owner(auth));
       return json(res, 200, { ok: true });
     }
@@ -1023,21 +1019,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && dataRefresh?.ok) result = setPageDataRefresh(deps.pages, page, dataRefresh.value);
       if (!failed(result) && appearance !== undefined) result = deps.pages.setAppearance(page.id, appearance, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
-      if (!failed(result) && editors !== undefined) {
-        result = deps.pages.setEditors(page.id, editors, by);
-        // a person taken off the list loses their open writing session at
-        // once, whoever their connection was signed in as
-        if (!failed(result)) deps.sessions?.refreshAccess?.(page.id);
-      }
+      if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
       return answer(result);
     }
     if (method !== "POST") return PASS;
-    // Revoke snapshots the live text first when a session is open, closes
-    // the sockets, then revokes as before.
-    if (action === "revoke") {
-      await deps.pages.settle(page.id, by);
-      return answer(deps.pages.revoke(page.id, by));
-    }
+    if (action === "revoke") return answer(await deps.pages.revokeSettled(page.id, by));
     const body = await readBody(req) as Record<string, unknown> | null;
     const version = body && typeof body === "object" ? body.version : undefined;
     if (typeof version !== "number" || !Number.isSafeInteger(version)) return json(res, 400, { error: "version: the version number to act on.", code: "bad_version" });

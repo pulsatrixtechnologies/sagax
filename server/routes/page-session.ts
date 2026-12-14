@@ -35,7 +35,6 @@ export function isPageSessionPath(path: string): boolean {
   return matchPageSession("GET", path) !== null;
 }
 
-
 type Upgrade = { socket: Socket; head: Buffer; release(): void };
 let upgradeOf: (req: IncomingMessage) => Upgrade | undefined = () => undefined;
 
@@ -126,8 +125,6 @@ export async function handlePageSession(
   const shake = handshake(req);
   if ("status" in shake) return json(res, shake.status, { error: shake.error });
   const by = viewer.principalId;
-  // the connection carries the same reader the door above read: a removal
-  // of that person closes their connections, whoever they are signed in as
   const joined = await deps.sessions.join(page.id, { name: writerName(deps, by), ...(by ? { by } : {}), viewer });
   if (!joined.ok) return json(res, joined.status, { error: joined.error, code: joined.code });
   try {

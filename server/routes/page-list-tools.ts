@@ -11,15 +11,9 @@ import { sameOwner } from "../pages/page-reach.ts";
 /** What these tools read of the page registry (server/pages/published-pages.ts). */
 export interface BotPageRegistry {
   list(ownerId: undefined): PageRecord[];
-  remove(id: string): boolean;
-  /** Settle a Page's live document before it is deleted: the text someone
-   * may still be typing becomes one more version, then the sockets close.
-   * The registry (PublishedPages) always answers this; the optional form is
-   * only for a test double with no live document. */
-  settle(id: string, by?: string): Promise<void>;
-  /** One ordered deletion: settle, then remove. The registry (PublishedPages)
-   * answers it; a test double without it falls back to settle + remove. */
-  drop?(id: string, by?: string): Promise<boolean>;
+  /** The registry's one ordered delete (PublishedPages.drop): a live
+   * document is settled first, then the page goes. */
+  drop(id: string, by?: string): boolean | Promise<boolean>;
 }
 
 /** The bot, and the person this conversation reaches: null on a one-person
@@ -68,22 +62,14 @@ export function botPages(pages: BotPageRegistry | undefined, store: Pick<Artifac
 
 /** Delete one of the bot's pages for this person. A page that refreshes
  * itself goes through its store (its kept data and live frame); any other
- * page through the registry. One ordered operation for every Page-backed
- * record: drop() settles the live text (its sockets close) and only then
- * removes the record, and the store's removal tells the same listeners. A
- * failed settlement does not stop the delete: the text stays on disk. */
+ * page through the registry, which drops its link and its contents. Both
+ * end in the registry's one ordered delete. */
 export async function deleteBotPage(pages: BotPageRegistry | undefined, store: Pick<ArtifactStore, "get" | "remove">, reach: PageReach, id: string): Promise<boolean> {
   if (!id) return false;
   const page = pages?.list(undefined).find((entry) => entry.id === id);
   if (page) {
     if (page.conversationOnly || !botReachesPage(page, reach)) return false;
-    // The page's person, as every history entry of this page records.
-    // A Page of the registry goes through its own ordered delete: settle,
-    // then remove, whoever the record belongs to (self-refresh too). A test
-    // double without drop() falls back to settle, then remove.
-    const registry = pages!;
-    return (registry.drop ? registry.drop(page.id, page.ownerId) : registry.settle(page.id, page.ownerId).then(() => registry.remove(page.id)))
-      .catch(() => registry.remove(page.id));
+    return page.selfRefresh ? store.remove(id, reach.botId) : pages!.drop(id);
   }
   const artifact = store.get(id);
   if (!artifact || !botReachesPage({ botId: artifact.botId, ...(artifact.ownerPrincipalId ? { ownerId: artifact.ownerPrincipalId } : {}) }, reach)) return false;

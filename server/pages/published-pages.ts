@@ -30,7 +30,7 @@
 // Caps: per person, per bot, per server, versions per page, total bytes.
 import { withoutRecordLinks } from "../../shared/record-cards.ts";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { PageThumbnails } from "./page-thumbnails.ts";
@@ -40,22 +40,20 @@ import type { DesignSystem } from "../../src/lib/design-systems.ts";
 import { PageDesignSystems } from "./page-design-systems.ts";
 import { threadOwner } from "../threads/thread-privacy.ts";
 import { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceSlice, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
-import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, replacePublishedVersion, sameOwner, sharedPagesFor } from "./page-reach.ts";
-import { dropBot, ownerBytes, pageRoom } from "./page-room.ts";
+import { addedPageInvites, botMayRevisePage, pageSharedWithOthers, sameOwner, sharedPagesFor } from "./page-reach.ts";
+import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
-import { openAddress, pageSummaryLinks, pageVersions, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import { pageDataSchedule } from "./page-data-refresh.ts";
+import type { PageSessions } from "./page-session.ts";
 import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
-import { keptPagesPolicy, PublicLinksPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
-import { PageContent, PublishedPagesIndex, readLooks, refreshAccessLive, settleWritingLive, fileProposedVersion, type PageLiveSettle } from "./published-pages-index.ts";
-export type { PageLiveSettle } from "./published-pages-index.ts";
+import { keptPagesPolicy, PublicLinksPolicy, storedPagesPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
 import {
   PAGE_FRAME_TICKET_MS,
   PAGE_LIMITS,
@@ -68,7 +66,6 @@ import {
   type PageComment,
   type PageInvites,
   type PageKind,
-  type PageVersionSummary,
   type PagesPolicy,
   type PublishedPageSummary,
   type ReaderComment,
@@ -84,6 +81,10 @@ export function pageOwnerFor(task: { ownerPrincipalId?: string } | null | undefi
   return threadOwner(task, botOwnerPrincipalId);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 function refuse(status: 400 | 404 | 409, code: string, error: string): PageError {
   return { ok: false, status, error, code };
 }
@@ -97,6 +98,7 @@ export class PublishedPages {
   private readonly contentDir: string;
   private readonly key: Buffer;
   private readonly clock: () => number;
+  private cached: { mtimeMs: number; size: number; pages: PageRecord[]; policy: StoredPagesPolicy } | null = null;
   private readonly contents = new Map<string, string>();
   private contentBytes = 0;
   /** Shared-state writes per page and person, for the rate limit. */
@@ -106,16 +108,12 @@ export class PublishedPages {
   /** Reader comment posts per source address, for the rate limit. */
   private readonly readerPosts = new Map<string, number[]>();
   /** Each person's look (src/lib/page-look.ts), kept apart from the index. */
-  /** The version files, written and dropped (published-pages-index.ts). */
-  private readonly versionFiles: PageContent;
   private readonly looksFile: string;
   private looksCache: Record<string, PageLook> | null = null;
   /** Each person's own design systems (#2717), kept apart like the looks. */
   private readonly designs: PageDesignSystems;
   private indexUnreadable = false;
   private looksUnreadable = false;
-  /** The index file's reader (published-pages-index.ts). */
-  private readonly index: PublishedPagesIndex;
 
   readonly thumbnails: PageThumbnails;
 
@@ -127,9 +125,7 @@ export class PublishedPages {
     this.clock = clock;
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     this.file = join(dataDir, "published-pages.json");
-    this.index = new PublishedPagesIndex(this.file, () => this.refuseUnreadable("index") as never);
     this.contentDir = join(dataDir, "published-pages");
-    this.versionFiles = new PageContent(this.contentDir, () => this.thumbnails);
     this.thumbnails = new PageThumbnails(this.contentDir);
     this.looksFile = join(dataDir, "published-pages-looks.json");
     this.designs = new PageDesignSystems(join(dataDir, "published-pages-design-systems.json"));
@@ -185,20 +181,47 @@ export class PublishedPages {
     return given.length === expected.length && timingSafeEqual(given, expected) ? viewer : null;
   }
 
-  /** The index, read again only when the file changed (published-pages-index.ts). */
+  /** The index, read again only when the file changed. */
   private load(): PageRecord[] {
-    const pages = this.index.load();
+    let stat: { mtimeMs: number; size: number };
+    try {
+      stat = statSync(this.file);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.refuseUnreadable("index");
+      this.indexUnreadable = false;
+      this.cached = null;
+      return [];
+    }
+    if (this.cached && this.cached.mtimeMs === stat.mtimeMs && this.cached.size === stat.size) return this.cached.pages;
+    let pages: PageRecord[] = [];
+    let policy: StoredPagesPolicy = {};
+    try {
+      const raw: unknown = JSON.parse(readFileSync(this.file, "utf8"));
+      if (!isRecord(raw) || raw.version !== 2 || !Array.isArray(raw.pages)) throw new Error("invalid index");
+      pages = raw.pages.filter((page): page is PageRecord => isRecord(page) && typeof page.id === "string" && PAGE_ID.test(page.id) && Array.isArray(page.versions));
+      if (pages.length !== raw.pages.length || (raw.policy !== undefined && !isRecord(raw.policy))) throw new Error("invalid index");
+      policy = storedPagesPolicy(raw.policy);
+    } catch {
+      this.refuseUnreadable("index");
+    }
     this.indexUnreadable = false;
+    this.cached = { mtimeMs: stat.mtimeMs, size: stat.size, pages, policy };
     return pages;
   }
 
   private looks(): Record<string, PageLook> {
     if (this.looksCache) return this.looksCache;
-    let out: Record<string, PageLook>;
+    const out: Record<string, PageLook> = {};
     try {
-      out = readLooks(this.looksFile);
-    } catch {
-      this.refuseUnreadable("looks");
+      const raw = JSON.parse(readFileSync(this.looksFile, "utf8")) as unknown;
+      if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.looks)) throw new Error("invalid looks");
+      for (const [key, value] of Object.entries(raw.looks)) {
+        const look = sanitizePageLook(value);
+        if (!look) throw new Error("invalid look");
+        out[key] = look;
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.refuseUnreadable("looks");
     }
     this.looksUnreadable = false;
     this.looksCache = out;
@@ -254,7 +277,8 @@ export class PublishedPages {
   }
 
   private storedPolicy(): StoredPagesPolicy {
-    return this.index.policy();
+    this.load();
+    return this.cached?.policy ?? {};
   }
 
   /** The organization's switch for public links (server/pages/pages-policy.ts). */
@@ -270,27 +294,30 @@ export class PublishedPages {
     return structuredClone(this.load());
   }
 
-  /** The index's own copy: the cap reads it through this, so the cap
-   * counts the bytes this process just wrote (review of #7910: a version
-   * refused after a checkpoint reads back from the written index, and the
-   * refused update's cap check counts it too). */
-  private cached(): PageRecord[] {
-    return this.load();
-  }
-
   private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
     // only what an admin set is written: an index without it reads as the default
     writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...keptPagesPolicy(policy) }, null, 2), { mode: 0o600 });
-    this.index.note(pages, policy);
+    this.cached = null;
   }
 
+  private contentFile(pageId: string, n: number): string {
+    return join(this.contentDir, pageId, String(n));
+  }
 
   private writeContent(pageId: string, n: number, content: string): void {
-    this.versionFiles.write(pageId, n, content);
+    mkdirSync(join(this.contentDir, pageId), { recursive: true, mode: 0o700 });
+    writeFileAtomic(this.contentFile(pageId, n), content, { mode: 0o600 });
   }
 
   private dropContent(pageId: string, n?: number): void {
-    this.versionFiles.remove(pageId, n, (key) => this.forget(key));
+    if (n === undefined) {
+      rmSync(join(this.contentDir, pageId), { recursive: true, force: true });
+      for (const key of this.contents.keys()) if (key.startsWith(`${pageId}:`)) this.forget(key);
+    } else {
+      rmSync(this.contentFile(pageId, n), { force: true });
+      this.forget(`${pageId}:${n}`);
+      this.thumbnails.drop(pageId, n);
+    }
   }
 
   private forget(key: string): void {
@@ -309,8 +336,12 @@ export class PublishedPages {
     if (!version) return null;
     // the person's editor and the bot read a version rarely: straight from
     // its file, never through the cache that serves published pages
-    const content = this.versionFiles.read(pageId, n);
-    if (content === null) return null;
+    let content: string;
+    try {
+      content = readFileSync(this.contentFile(pageId, n), "utf8");
+    } catch {
+      return null;
+    }
     const digest = pageSourceDigest(content);
     // a version stored before its hash was recorded: kept on it from now on.
     // #3584: a save that fails (full disk, read only) never fails the read;
@@ -345,8 +376,12 @@ export class PublishedPages {
       this.contents.set(key, hit);
       return hit;
     }
-    const text = this.versionFiles.read(pageId, n);
-    if (text === null) return null;
+    let text: string;
+    try {
+      text = readFileSync(this.contentFile(pageId, n), "utf8");
+    } catch {
+      return null;
+    }
     this.contents.set(key, text);
     this.contentBytes += text.length;
     for (const [oldest, value] of this.contents) {
@@ -409,7 +444,7 @@ export class PublishedPages {
   /** A bot's proposal: a new page, or a new version of one of this
    * conversation's pages (or of this bot's page for the same person). Never
    * published here. */
-  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown }):
+  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; hold?: true; conversationOnly?: true; designSystem?: string; designTokens?: unknown }):
     { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
     if (input.kind === "design" && !input.author) {
       const owner = input.pageId ? this.get(input.pageId)?.ownerId ?? input.ownerId : input.ownerId;
@@ -439,11 +474,6 @@ export class PublishedPages {
     // D-20261210-034: the one cap, every page counted (page-room.ts)
     const full = pageRoom(pages, { page, ownerId: input.ownerId, botId: input.botId, bytes }, this.keptBytes);
     if (full) return full;
-    // lot 2: a bot's version on a Page that is published and set to stay
-    // current replaces the published one, whoever is writing and keepUpdated
-    // or not; the live document keeps the text being typed and files it
-    // after the write, so nothing is duplicated when they leave.
-    const writingNow = input.pageId !== undefined && replacePublishedVersion(page, input.author) && this.writing(input.pageId);
     if (!page) {
       page = {
         id: randomBytes(12).toString("base64url"),
@@ -479,44 +509,29 @@ export class PublishedPages {
     page.history.push(input.author ? { at: now, action: "edit", version: n, ...(input.by ? { by: input.by } : {}) } : { at: now, action: "propose", version: n });
     // The person already published this page and allowed it to stay current.
     // The new version replaces the published one. Access, audience, expiry
-    // and the link stay as the person left them. While people write, the
-    // published version stays until the person publishes (lot 2): the
-    // settlement files the text they type as a proposed version after this
-    // one, so what readers get changes only when they do.
+    // and the link stay as the person left them. Not while people write in
+    // the page, and never for the text they typed (`hold`): those versions
+    // wait for the page's person, and readers keep the one they publish.
     const inherited = nextActions.length ? inheritedActionConsent(page, nextActions, this.capabilities(page.id)?.actions ?? []) : undefined;
-    fileProposedVersion(page, version, n, now, {
-      inherited,
-      keep: replacePublishedVersion(page, input.author) && input.pageId !== undefined && !writingNow && Boolean(!nextActions.length || inherited),
-      notePersonalData: (numbers) => this.notePersonalData(page, numbers),
-    });
+    const waits = input.hold === true || this.live?.busy(page.id) === true;
+    if (!waits && page.keepUpdated === true && page.status === "published" && page.currentVersion !== null && (!nextActions.length || inherited)) {
+      if (inherited) version.actionConsent = inherited;
+      for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
+      version.state = "published";
+      const outgoing = page.currentVersion;
+      page.currentVersion = version.n;
+      page.history.push({ at: now, action: "keep", version: n });
+      this.notePersonalData(page, [outgoing, version.n]);
+    }
     page.updatedAt = now;
     this.save(pages);
     this.tell(this.versionListeners, page.id, n, page.currentVersion === n);
-    // a settlement after this write makes the typed text the current
-    // version, so the version just filed is published until then (lot 2)
-    if (replacePublishedVersion(page, input.author) && input.pageId !== undefined && writingNow) this.settleLive(page.id);
     return { ok: true, page, version };
   }
 
-  /** Whether a Page has a live document with someone connected. */
-  private writing(pageId: string): boolean {
-    return Boolean(this.live?.openCount?.(pageId));
-  }
-
-  private settleLive(pageId: string): void {
-    settleWritingLive(this.live, pageId);
-  }
-
-  /** The settlement change() runs before a write: awaited, and a failure
-   * never turns the write into an error (the text stays in the log). */
-  private async settleWriting(pageId: string): Promise<void> {
-    try { await this.live?.settleWriting?.(pageId); } catch { /* the room keeps writing */ }
-  }
-
-
   /** The person's own edit: a new version they wrote, stored as proposed
    * (it waits for their Publish like any other), under the same caps. */
-  edit(id: string, input: { kind: PageKind; content: string; title?: string; by?: string }): { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
+  edit(id: string, input: { kind: PageKind; content: string; title?: string; by?: string; hold?: true }): { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
     const page = this.get(id);
     if (!page) return refuse(404, "not_found", "This page does not exist.");
     const last = page.versions.at(-1);
@@ -530,6 +545,7 @@ export class PublishedPages {
       content: input.content,
       author: "person",
       ...(input.by ? { by: input.by } : {}),
+      ...(input.hold ? { hold: true as const } : {}),
     });
   }
 
@@ -642,47 +658,11 @@ export class PublishedPages {
     this.keptBytes = of;
   }
 
-  /** Every byte one person's pages keep (page-room.ts). */
+  /** Every byte one person's pages keep: versions, store and files. */
   ownerBytes(ownerId: string | undefined): number {
-    return ownerBytes(this, (pageId) => this.keptBytes(pageId), ownerId);
-  }
-
-  /** The live document of a Page (page-session.ts), attached by
-   * page-lifecycle.ts: before a revoke or a delete, the routes settle the
-   * Page through it and then take today's path. With no session open it is
-   * the checkpoint of the last writer, which writes only what differs. */
-  private live?: PageLiveSettle;
-
-  bindLive(live: PageLiveSettle): void {
-    this.live = live;
-  }
-
-  /** Snapshot a Page's live text through the session, then close its sockets
-   * and its memory. A Page with no live document settles as nothing. */
-  async settle(id: string, by?: string): Promise<void> {
-    await this.live?.snapshotAndClose(id, by);
-  }
-
-  /** A revoke and a delete run this: one ordered operation. The live text is
-   * settled first (a text left on disk with nobody connected too), then the
-   * Page goes through the one removal that tells its listeners, so every
-   * path (the routes, the bot's delete, a page that refreshes itself) drops
-   * its files only after the sockets have closed. */
-  async drop(id: string, by?: string): Promise<boolean> {
-    await this.settle(id, by);
-    return this.remove(id);
-  }
-
-  /** Every Page of one bot goes through drop() in this order, each settled
-   * before it is removed (page-room.ts). */
-  dropBotPages(botId: string): Promise<number> {
-    return dropBot(this, botId);
-  }
-
-  /** Tell the live document the editors list changed: every connection of a
-   * person who may no longer edit closes at once. */
-  private accessChanged(id: string): void {
-    refreshAccessLive(this.live, id);
+    return this.snapshot()
+      .filter((page) => sameOwner(page.ownerId, ownerId))
+      .reduce((sum, page) => sum + page.versions.reduce((inner, version) => inner + version.bytes, 0) + this.keptBytes(page.id), 0);
   }
 
   /** Who set a value, as a handle of this page only: the same writer gets
@@ -1003,9 +983,8 @@ export class PublishedPages {
   }
 
   /** The person's list of who else may edit this page (#1704). Replaces it.
-   * A person taken off the list loses their open writing session at once. */
+   * A person taken off it loses their open writing session at once. */
   setEditors(id: string, editors: string[], by?: string): PageRecord | PageError {
-    let changed = false;
     const result = this.mutate(id, (page, now) => {
       if (page.conversationOnly && editors.length > 0) return conversationOnlyPage();
       const before = page.editors ?? [];
@@ -1014,13 +993,10 @@ export class PublishedPages {
         if (editors.length) page.editors = [...editors];
         else delete page.editors;
         page.history.push({ at: now, action: "editors", addedEditors, ...(by ? { by } : {}) });
-        changed = true;
       }
       return page;
     });
-    // the live document checks the new list itself (the routes call it too,
-    // for connections whose reader is not the person on the record)
-    if (changed) this.accessChanged(id);
+    if (!("ok" in result)) this.live?.refreshAccess(id);
     return result;
   }
 
@@ -1135,9 +1111,31 @@ export class PublishedPages {
     }
   }
 
-  /** The Page's own removal. Settlement belongs to drop(), the one ordered
-   * deletion: every caller that deletes a Page goes through it, so the files
-   * never drop before the live document's listeners have forgotten it. */
+  /** The live document several people write (page-session.ts), bound by page-lifecycle.ts. */
+  private live?: Pick<PageSessions, "busy" | "holds" | "snapshotAndClose" | "refreshAccess">;
+  bindLive(live: PublishedPages["live"]): void { this.live = live; }
+
+  /** Before a revoke or a delete: text typed since the last version becomes
+   * one more version and the sockets close. A version that could not be
+   * filed never stops either: the sockets are closed and the text stays in
+   * the live files (page-session.ts answers it and writes it in the log). */
+  private async settle(id: string, by?: string): Promise<void> {
+    try { await this.live?.snapshotAndClose(id, by); } catch { /* nothing was closed: the revoke or the delete goes on */ }
+  }
+
+  /** Revoke as every caller runs it: settled first, then revoke(). */
+  async revokeSettled(id: string, by?: string): Promise<PageRecord | PageError> {
+    await this.settle(id, by);
+    return this.revoke(id, by);
+  }
+
+  /** Delete as every caller runs it, one ordered operation: settled first,
+   * then remove(). A page with no live document goes in the same turn. */
+  drop(id: string, by?: string): boolean | Promise<boolean> {
+    if (!this.live?.holds(id)) return this.remove(id);
+    return this.settle(id, by).then(() => this.remove(id));
+  }
+
   remove(id: string): boolean {
     const pages = this.snapshot();
     const kept = pages.filter((page) => page.id !== id);
@@ -1150,72 +1148,26 @@ export class PublishedPages {
 
   /** page-source-store.ts: the one cap (page-room.ts) for a page that refreshes itself. */
   room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): PageError | null {
-    const pages = this.cached();
+    const pages = this.snapshot();
     return pageRoom(pages, { page: input.pageId ? pages.find((entry) => entry.id === input.pageId) : undefined, ownerId: input.ownerId, botId: input.botId, bytes: input.bytes }, this.keptBytes);
   }
 
   /** page-source-store.ts: one change of the index and its contents (null drops one). */
-  async change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): Promise<T> {
-    // a page that refreshes itself writes through here: while people write,
-    // their text is settled into a version BEFORE the new document lands, so
-    // the refresh files what they typed and its own version comes after
-    // (review of #7910, finding 7: the refresh store drives the store)
-    const open = this.live?.openCount;
-    if (open) for (const entry of this.list(undefined)) if (open.call(this.live, entry.id) > 0) await this.settleWriting(entry.id);
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T {
     const pages = this.snapshot();
     const out = work(pages, (id, n, content) => (content === null ? this.dropContent(id, n) : this.writeContent(id, n, content)));
     this.save(pages);
     return out;
   }
 
-
+  removeConversationDrafts(threadIds: readonly string[]): void {
+    const deleted = new Set(threadIds);
+    for (const page of this.load()) {
+      if (page.conversationOnly && deleted.has(page.threadId)) Promise.resolve(this.drop(page.id)).catch(() => console.warn(`[pages] the draft ${page.id} of a deleted conversation was not removed`));
+    }
+  }
 
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    return pageSummary(page, { versions: pageVersions(page), path: (linkId) => this.path(linkId), now: this.clock }, origin, reachable);
+    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), origin, reachable);
   }
 }
-
-/** What a page's summary needs beside the record: its versions' summaries,
- * its path builder and the clock (out of the class, for its size pin). */
-export interface PageSummaryContext {
-  versions: PageVersionSummary[];
-  path(linkId: string): string;
-  now(): number;
-}
-
-/** A page as its app and reading links see it. Pure. */
-export function pageSummary(page: PageRecord, context: PageSummaryContext, origin: string, reachable: boolean): PublishedPageSummary {
-  const current = page.versions.find((entry) => entry.n === page.currentVersion) ?? page.versions.at(-1);
-  const live = page.status === "published" && Boolean(page.linkId);
-  const links = pageSummaryLinks(page, context.path, live, origin);
-  return {
-    id: page.id,
-    title: page.title ?? current?.title ?? "",
-    status: page.status,
-    access: page.access,
-    expiresAt: page.expiresAt,
-    currentVersion: page.currentVersion,
-    botId: page.botId,
-    threadId: page.threadId,
-    createdAt: page.createdAt,
-    updatedAt: page.updatedAt,
-    expired: page.expiresAt !== null && page.expiresAt <= context.now(),
-    audience: pageAudienceOf(page.audience),
-    pinned: page.pinned === true,
-    keepUpdated: page.keepUpdated === true,
-    ...(page.dataRefresh ? { dataRefresh: pageDataSchedule(page.dataRefresh) } : {}),
-    appearance: page.appearance === "own" ? "own" : "application",
-    botShared: page.botShared === true,
-    ...(page.conversationOnly ? { conversationOnly: true } : {}),
-    invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
-    editors: [...(page.editors ?? [])],
-    versions: context.versions,
-    ...(page.comments?.length ? { comments: page.comments.length } : {}),
-    ...(page.readerComments ? { readerComments: true } : {}),
-    ...((page.readerNotes ?? []).some((entry) => entry.status === "pending") ? { pendingReaderComments: page.readerNotes!.filter((entry) => entry.status === "pending").length } : {}),
-    ...links,
-    ...(links.path ? { reachable } : {}),
-  };
-}
-
-

@@ -24,7 +24,6 @@ import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest
 import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactResult, type ArtifactRun, type ArtifactStore } from "../artifacts/artifacts.ts";
 import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type ArtifactVersionMark } from "../artifacts/artifact-versions.ts";
 import { pageSourceDigest } from "./page-source.ts";
-import { orderedDelete } from "./page-room.ts";
 import type { PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { pageDataChanged, pageVersionChanged, type PageChangedFrame } from "../../shared/page-changed.ts";
 import {
@@ -37,9 +36,11 @@ export interface PageSourceRegistry {
   get(id: string): PageRecord | null;
   list(ownerId: undefined): PageRecord[];
   content(pageId: string, n: number): string | null;
-  remove(id: string): boolean;
+  /** The registry's one ordered delete: a live document is settled first
+   * (a promise then), and with none the page goes in the same turn. */
+  drop(id: string, by?: string): boolean | Promise<boolean>;
   onRemoved(listener: (pageId: string) => void): void;
-  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T | Promise<T>;
+  change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T;
   /** The one cap of pages (page-room.ts, D-20261210-034): null when there is room. */
   room(input: { pageId?: string; ownerId?: string; botId: string; bytes: number }): { status: 400 | 404 | 409; error: string } | null;
 }
@@ -145,28 +146,14 @@ export function createPageSourceStore(options: {
   pages.onRemoved((id) => {
     if (kept.delete(id)) save();
   });
-  // removals and a bot's cleanup go through the registry's one ordered
-  // delete (page-room.ts): a Page's live text settles and its sockets close
-  // before its files drop, whoever asks for the deletion
-  const removeOne = (id: string, botId?: string): boolean => {
-    const current = one(id);
-    if (!current || (botId !== undefined && current.botId !== botId)) return false;
-    // the one ordered delete: settle, then remove. The index and the
-    // sidecar follow the removal's own listener; the frame goes with it
-    void orderedDelete(pages, id).then((removed) => { if (removed) tell(current.botId, id, true); });
+  /** Delete a page through the registry's ordered delete; `then` runs once
+   * it is gone (in the same turn when no live document had to be settled). */
+  const dropped = (id: string, then: () => void): boolean => {
+    const result = pages.drop(id);
+    if (result === false) return false;
+    if (result === true) then();
+    else void result.then((removed) => { if (removed) then(); }, () => undefined);
     return true;
-  };
-  const removeBotAll = (botId: string): number => {
-    const doomed = live().filter((page) => page.botId === botId);
-    void (async () => {
-      for (const page of doomed) if (pages.get(page.id)) await orderedDelete(pages, page.id);
-      if (doomed.length) {
-        for (const page of doomed) kept.delete(page.id);
-        save();
-        tell(botId);
-      }
-    })();
-    return doomed.length;
   };
   const tell = (botId: string, id?: string, deleted = false) => {
     options.onChange?.({ kind: ARTIFACTS_FRAME, botId, ...(id ? { artifactId: id } : {}), ...(deleted ? { deleted: true } : {}) });
@@ -205,26 +192,10 @@ export function createPageSourceStore(options: {
   const roomFor = (current: Artifact, next: Artifact) =>
     artifactDocument(current) === artifactDocument(next) ? null : pages.room({ pageId: next.id, botId: next.botId, bytes: pageSourceDigest(next.html).bytes });
 
-  /** The settlement a write queues first: the session's queue runs it before
-   * the change()'s index read. A failure never stops the write (the text
-   * stays in the log). */
-  const settleWritingNow = (pageId: string): void => {
-    const live = (pages as { settleWriting?: (pageId: string) => Promise<void> }).settleWriting;
-    if (live) void live.call(pages, pageId).catch(() => undefined);
-  };
-
   /** Write the page's settings and, when its document changed, a new
-   * version; keep its counter, run and data. One index write. While people
-   * write, their text is settled into a version FIRST, so the refresh files
-   * after what they typed and nothing of theirs is lost (review of #7910,
-   * finding 7: this is the store a refresh actually drives). */
+   * version; keep its counter, run and data. One index write. */
   const write = (current: Artifact, next: Artifact, durable = true): Artifact => {
     const documentChanged = artifactDocument(current) !== artifactDocument(next);
-    // while people write, their text is settled into a version FIRST: the
-    // settlement is queued ahead of the change() below, which reads the
-    // index after it, so the refresh files after what they typed and
-    // nothing is lost (review of #7910, finding 7)
-    settleWritingNow(next.id);
     pages.change((all, content) => {
       const page = all.find((entry) => entry.id === next.id);
       if (!page) return;
@@ -323,10 +294,24 @@ export function createPageSourceStore(options: {
       return { ok: true, artifact: write({ ...current, html }, applyArtifactFields({ ...current, html }, fields, now())) };
     },
     remove(id, botId) {
-      return removeOne(id, botId);
+      const current = one(id);
+      if (!current || (botId !== undefined && current.botId !== botId)) return false;
+      return dropped(id, () => {
+        if (kept.delete(id)) save();
+        tell(current.botId, id, true);
+      });
     },
     removeBot(botId) {
-      return removeBotAll(botId);
+      let removed = 0;
+      for (const page of live()) {
+        if (page.botId !== botId || !dropped(page.id, () => kept.delete(page.id))) continue;
+        removed += 1;
+      }
+      if (removed) {
+        save();
+        tell(botId);
+      }
+      return removed;
     },
     detachThread(threadId) {
       if (!threadId) return 0;
@@ -336,7 +321,7 @@ export function createPageSourceStore(options: {
         const current = asArtifact(page);
         if (!current) continue;
         const { threadId: _gone, ...rest } = { ...current, html: current.html };
-        void write({ ...current, html: current.html }, { ...rest, updatedAt: now(), rev: current.rev + 1 });
+        write({ ...current, html: current.html }, { ...rest, updatedAt: now(), rev: current.rev + 1 });
         detached += 1;
       }
       return detached;
@@ -345,10 +330,6 @@ export function createPageSourceStore(options: {
       const current = one(id);
       if (!current) return null;
       const next = note(artifactAfterRun(current, run, now()), false);
-      // while people write, their text is settled into a version BEFORE the
-      // run's data lands: the typed text is not lost and the data waits for
-      // it (review of #7910, findings 3 and 7)
-      settleWritingNow(id);
       // new data: the person's open page and its readers read it again (never the
       // run itself: a run that kept no data tells nobody)
       if (next.data && next.data.at !== current.data?.at) {

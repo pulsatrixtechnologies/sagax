@@ -108,32 +108,9 @@ export interface PublishedPageRouteDeps {
   ownerActive?(page: PageRecord): boolean;
   /** Who has a page open, and its annotations as they change. */
   live?: PageLive;
-  /** The live document several people write. Absent: the routes that touch
-   * it (POST /versions, revoke, delete) are as they were. */
-  sessions?: Pick<PageSessions, "openCount" | "commitAlone" | "clear" | "join" | "snapshotAndClose"> & PageSessionAccess;
+  /** The live document several people write. Absent: POST /versions is unchanged. */
+  sessions?: PageSessions;
   /** Someone other than the page's person commented or replied: tell its
    * person (a notification). */
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;
-}
-
-/** What the page routes need of the live document to keep who may write in
- * step with the editors list (page-session.ts's PageSessions). Structural,
- * so no route file imports the session module; every method is optional, so
- * a server with no live document is as it was. */
-export interface PageSessionAccess {
-  /** After the editors list changed: a person who may no longer write
-   * leaves the live room at once. */
-  refreshAccess?(pageId: string): void;
-  /** POST /versions right now: its queued turn re-reads the Page and checks
-   * the viewer's edit rights on it (a removal that landed while the body was
-   * read refuses the save). The edit runs on the record this turn read. */
-  commitAlone?<T extends { ok: true } | PageSessionRefusal>(pageId: string, edit: (page: PageRecord) => T, viewer?: PageViewer): Promise<T | PageSessionRefusal>;
-}
-
-/** A store refusal a session commit can hand back. */
-export interface PageSessionRefusal {
-  ok: false;
-  status: 400 | 404 | 409;
-  error: string;
-  code: string;
 }

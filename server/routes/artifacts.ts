@@ -46,9 +46,6 @@ export interface ArtifactRouteDeps {
   audit?(auth: RequestAuth, action: "artifact.delete" | "artifact.flags", artifact: Artifact): void;
   /** A still of the artifact as it is now; absent where nothing draws one. */
   thumbnail?(artifact: Artifact, look: PreviewLook): Promise<ArtifactStill | null>;
-  /** The Page registry: a Page behind an artifact id is deleted in order
-   * (settle, then remove), as delete_page does. Absent: today's path. */
-  pages?: Pick<BotPageRegistry, "list" | "settle" | "drop" | "remove">;
 }
 
 /** The one verdict of every artifact read, list, catalogue and still
@@ -137,19 +134,7 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
       return json(res, 200, { artifact: summarizeArtifact(result.artifact) });
     }
     if (method === "DELETE") {
-      // a Page of the registry goes through its own ordered delete (settle,
-      // then remove), as the bot's delete_page does; a plain artifact is
-      // removed as it was
-      const registry = deps.pages;
-      const registryPage = registry && registry.list(undefined).find((entry) => entry.id === artifact.id);
-      if (registry && registryPage) {
-        // the registry always answers settle; drop when it has it
-        const settled = registry.settle(registryPage.id, registryPage.ownerId).catch(() => undefined);
-        const dropped = registry.drop ? registry.drop(registryPage.id, registryPage.ownerId) : settled.then(() => registry.remove(registryPage.id));
-        await dropped.catch(() => registry.remove(registryPage.id));
-      } else {
-        store.remove(artifact.id);
-      }
+      store.remove(artifact.id);
       deps.audit?.(auth, "artifact.delete", artifact);
       return json(res, 200, { ok: true });
     }

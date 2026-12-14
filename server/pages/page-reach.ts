@@ -8,13 +8,6 @@ export function sameOwner(a: string | undefined, b: string | undefined): boolean
   return (a ?? "").toLowerCase() === (b ?? "").toLowerCase();
 }
 
-/** The version a published page's keepUpdated makes the current one: the
- * page is published, set to stay current, and the write is a bot's (not the
- * person's own edit). Pure. */
-export function replacePublishedVersion(page: Pick<PageRecord, "keepUpdated" | "status" | "currentVersion"> | undefined, author: "person" | undefined): boolean {
-  return Boolean(page && author !== "person" && page.keepUpdated === true && page.status === "published" && page.currentVersion !== null);
-}
-
 /** Whose page a bot's proposal may revise (propose, and the passage a bot
  * changes in place, #4099): a page of this conversation, one of this bot's
  * pages for the same person, or (#3128) one this bot shares in its Library.

@@ -7,15 +7,14 @@ import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
 import { createArtifactInternalRoutes } from "../routes/artifacts.ts";
 import type { InternalRouteContext } from "../routes/internal-route.ts";
-import { createPageSourceStore } from "./page-source-store.ts";
-import { insert } from "./page-session-updates.ts";
+import { insert } from "../testing/page-live-updates.ts";
 import { PageSessions } from "./page-session.ts";
+import { createPageSourceStore } from "./page-source-store.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -549,10 +548,36 @@ describe("a writing session and a solo save", () => {
     dirs.push(dir);
     const pages = new PublishedPages(dir, () => now);
     const sessions = new PageSessions(join(dir, "published-pages"), { pages });
-    // the wiring page-lifecycle.ts does in production: the registry settles
-    // through the live document before a revoke or a delete
+    // as page-lifecycle.ts binds them
     pages.bindLive(sessions);
     return { dir, pages, sessions };
+  }
+
+  /** One connection of a person, what its socket was told, and its typing. */
+  async function writer(sessions: PageSessions, pageId: string, by = "pr_alice", order: string[] = []) {
+    const joined = await sessions.join(pageId, { name: by, by });
+    if (!joined.ok) throw new Error(joined.error);
+    const told: string[] = [];
+    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => { told.push("close"); order.push("close"); }, error: (error) => told.push(error.code) });
+    return { told, leave: joined.joined.leave, type: (index: number, text: string) => joined.joined.push(insert(joined.joined.state, index, text)) };
+  }
+
+  /** Each new version with its text as it is filed, then the removal. */
+  function watched(pages: PublishedPages, pageId: string): string[] {
+    const order: string[] = [];
+    pages.onVersion((id, n, published) => { if (id === pageId) order.push(`version ${n}${published ? " published" : ""}: ${pages.content(id, n)}`); });
+    pages.onRemoved((id) => { if (id === pageId) order.push("removed"); });
+    return order;
+  }
+
+  const botVersion = (pages: PublishedPages, pageId: string, content: string) =>
+    pages.propose({ pageId, ownerId: "pr_alice", botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content });
+
+  function keptUpdated(pages: PublishedPages) {
+    const page = proposed(pages);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    expect(pages.setKeepUpdated(page.id, true, "pr_alice")).toMatchObject({ keepUpdated: true });
+    return page;
   }
 
   it("a solo POST /versions still creates a version, and drops a live document nobody is writing", async () => {
@@ -580,61 +605,6 @@ describe("a writing session and a solo save", () => {
     expect(sessions.stored(lived.id)).toBe(false);
   });
 
-  it("an editor removed while the save's body is being read does not commit: 404, and no version over the removal's text", async () => {
-    const { pages, sessions } = opened();
-    const page = proposed(pages);
-    pages.setEditors(page.id, ["pr_bo"]);
-    // Bo opens a writing session, then types
-    const joined = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
-    if (!joined.ok) throw new Error(joined.error);
-    await joined.joined.push(insert(joined.joined.state, 0, "B"));
-    expect(sessions.text(page.id)).toBe("B" + HTML);
-    const handler = routes(pages, { sessions });
-    // the save goes out with its body still to arrive; the rights were
-    // checked before the wait, and the removal lands during it
-    const { req, res, done } = request(`/api/pages/${page.id}/versions`, "POST", { "content-type": "application/json" });
-    req.push(`{"kind":"html","content":"`);
-    const saving = handler({ req, res, url: new URL(`/api/pages/${page.id}/versions`, "http://x"), path: `/api/pages/${page.id}/versions`, method: "POST", auth: bob, json, readBody });
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    // the person takes Bo off the list: Bo's connection closes and the
-    // typed text is filed as version 2, while the save waits for its body
-    const answered = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { editors: [] });
-    expect(answered.status).toBe(200);
-    // the rest of the save's body arrives. The owner's save is dispatched
-    // in the same window: its commit runs first in the queue (the save
-    // commits and drops the live files), so the removed editor's commit
-    // runs last, on a room that is empty again. Its turn re-reads the
-    // record and rechecks the right to edit; it must not commit over the
-    // text the removal filed (#7910, finding 2).
-    req.push("Bo" + HTML.slice(6) + `","title":"Rapport"}`);
-    req.push(null);
-    const ownerReq = request(`/api/pages/${page.id}/versions`, "POST", { "content-type": "application/json" });
-    ownerReq.req.push(JSON.stringify({ kind: "html", content: "<h1>Owner</h1>" }));
-    ownerReq.req.push(null);
-    const ownerSaving = handler({ req: ownerReq.req, res: ownerReq.res, url: new URL(`/api/pages/${page.id}/versions`, "http://x"), path: `/api/pages/${page.id}/versions`, method: "POST", auth: alice, json, readBody });
-    // Bo's save commits first in the queue; the owner's save runs right
-    // after it, on the room the first one left empty
-    const ownerAnswered = await ownerReq.done;
-    await ownerSaving;
-    const ownerSaved = { status: ownerAnswered.status, body: ownerAnswered.body ? JSON.parse(ownerAnswered.body) as Record<string, any> : null };
-    expect(ownerSaved.status).toBe(201);
-    await saving;
-    const answer = await done;
-    const saved = { status: answer.status, body: answer.body ? JSON.parse(answer.body) as Record<string, any> : null };
-    // the save is refused, not committed over the text the removal filed
-    expect(saved.status).toBe(404);
-    expect(pages.get(page.id)!.versions).toHaveLength(3);
-    expect(pages.content(page.id, 2)).toBe("B" + HTML);
-    expect(pages.content(page.id, 3)).toBe("<h1>Owner</h1>");
-    // the next writer reloads what is on disk: the owner's text, and the
-    // refused save's text never became a version
-    const again = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!again.ok) throw new Error(again.error);
-    expect(sessions.text(page.id)).toBe("<h1>Owner</h1>");
-    await again.joined.leave();
-    expect(pages.get(page.id)!.versions).toHaveLength(3);
-  });
-
   it("a second connection makes POST /versions return 409 and leaves the version file unchanged", async () => {
     const { dir, pages, sessions } = opened();
     const page = proposed(pages);
@@ -653,280 +623,158 @@ describe("a writing session and a solo save", () => {
     expect(pages.get(page.id)!.versions).toHaveLength(1);
   });
 
-  it("a bot's proposal while a session is open files a version and leaves the live document alone", async () => {
+  it("an editor removed while their save's body is still arriving does not save", async () => {
     const { pages, sessions } = opened();
     const page = proposed(pages);
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    const typed = "<!doQctype html><html><body><h1>Rapport</h1></body></html>";
-    await joined.joined.push(insert(joined.joined.state, 4, "Q"));
-    expect(sessions.text(page.id)).toBe(typed);
-    // propose_page, as the bot's card route calls it: a new proposed version
-    const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
-    expect(bot.ok && bot.version.n).toBe(2);
-    expect(pages.content(page.id, 2)).toBe("<h1>v2</h1>");
-    // the carets keep the text being typed, and no second version snaps it
-    expect(sessions.text(page.id)).toBe(typed);
+    pages.setEditors(page.id, ["pr_bob"]);
+    const bo = await writer(sessions, page.id, "pr_bob");
+    await bo.type(0, "B");
+    const handler = routes(pages, { sessions });
+    // Bo's full save: the right to edit is read, then the body is awaited
+    const path = `/api/pages/${page.id}/versions`;
+    const { req, res, done } = request(path, "POST", { "content-type": "application/json" });
+    req.push(`{"kind":"html","content":"`);
+    const saving = handler({ req, res, url: new URL(`http://x${path}`), path, method: "POST", auth: bob, json, readBody });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // meanwhile the person takes Bo off the list: Bo's socket closes, and
+    // what was typed is version 2 with nobody left in the room
+    expect((await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { editors: [] })).status).toBe(200);
+    await vi.waitFor(() => expect(pages.get(page.id)!.versions).toHaveLength(2));
+    expect(bo.told).toEqual(["access_lost", "close"]);
+    expect(pages.content(page.id, 2)).toBe(`B${HTML}`);
+    // the rest of the body arrives: the save's own turn reads the right again
+    req.push(`<h1>Bo</h1>"}`);
+    req.push(null);
+    await saving;
+    expect(await done).toMatchObject({ status: 404 });
     expect(pages.get(page.id)!.versions).toHaveLength(2);
-    expect(pages.get(page.id)!.currentVersion).toBeNull();
+    expect(sessions.stored(page.id)).toBe(true);
   });
 
-  it("a bot's proposal on a published keepUpdated Page while people write keeps the carets and files their text", async () => {
+  it("a bot's version on a published page kept updated waits while two people write, and their text waits too", async () => {
     const { pages, sessions } = opened();
-    const page = proposed(pages);
-    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
-    expect(pages.setKeepUpdated(page.id, true, "pr_alice")).toMatchObject({ id: page.id });
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    const phone = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!phone.ok) throw new Error(phone.error);
-    await joined.joined.push(insert(joined.joined.state, 0, "W"));
-    expect(sessions.text(page.id)).toBe("W" + HTML);
-    await phone.joined.push(insert(phone.joined.state, 6, "!"));
-    const typed = "W" + HTML.slice(0, 6) + "!" + HTML.slice(6);
+    const page = keptUpdated(pages);
+    const published: number[] = [];
+    pages.onVersion((_id, n, live) => { if (live) published.push(n); });
+    const ada = await writer(sessions, page.id);
+    const phone = await writer(sessions, page.id);
+    await ada.type(0, "W");
+    await phone.type(HTML.length, "!");
+    const typed = `W${HTML}!`;
     expect(sessions.text(page.id)).toBe(typed);
-    // the bot's proposal files while people write: the carets keep the text
-    // being typed, the room stays open, and the version readers get stays
-    // the published one until the person publishes (review of #7910,
-    // finding 3: the bot's version waits like any other)
-    const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
-    expect(bot.ok && bot.version.n).toBe(2);
-    expect(bot.ok && bot.version.state).toBe("proposed");
-    expect(pages.get(page.id)!.currentVersion).toBe(1);
+    expect(botVersion(pages, page.id, "<h1>v2</h1>")).toMatchObject({ ok: true, version: { n: 2, state: "proposed" } });
+    // readers keep version 1; both connections and the text being typed are as they were
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
     expect(sessions.text(page.id)).toBe(typed);
     expect(sessions.openCount(page.id)).toBe(2);
-    // the settlement files the text they are typing as version 3, a
-    // proposed version like any other; the published one stays the one
-    // readers get until the person publishes (lot 2, question 5)
-    for (let i = 0; i < 100; i += 1) {
-      if (pages.get(page.id)?.versions.some((version) => version.n === 3)) break;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    expect(pages.get(page.id)!.versions.find((version) => version.n === 3)?.state).toBe("proposed");
+    expect([...ada.told, ...phone.told]).toEqual([]);
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+    await ada.leave();
+    await phone.leave();
+    // what they typed is one more version, and it waits for the person as well
     expect(pages.content(page.id, 3)).toBe(typed);
-    expect(pages.get(page.id)!.currentVersion).toBe(1);
-    expect(sessions.openCount(page.id)).toBe(2);
-    // the writer goes on, and their leaving files their text as version 4,
-    // and nothing twice
-    await joined.joined.push(insert(joined.joined.state, 7, "X"));
-    expect(sessions.text(page.id)).toBe("W<!doct!yXpe html><html><body><h1>Rapport</h1></body></html>");
+    expect(pages.get(page.id)!.versions.map((version) => version.state)).toEqual(["published", "proposed", "proposed"]);
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    expect(published).toEqual([]);
+    // with nobody writing, keep updated is what it was: the bot's version is the published one
+    expect(botVersion(pages, page.id, "<h1>v4</h1>")).toMatchObject({ ok: true, version: { n: 4, state: "published" } });
+    expect(published).toEqual([4]);
+  });
+
+  it("a writer whose join is still queued counts as writing", async () => {
+    const { pages, sessions } = opened();
+    const page = keptUpdated(pages);
+    const joining = sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    expect(botVersion(pages, page.id, "<h1>v2</h1>")).toMatchObject({ ok: true, version: { n: 2, state: "proposed" } });
+    const joined = await joining;
+    if (!joined.ok) throw new Error(joined.error);
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
     await joined.joined.leave();
-    await phone.joined.leave();
+  });
+
+  it("a live document nobody typed in is never filed again: a reconnect and a revoke after a bot's version add nothing", async () => {
+    const { pages, sessions } = opened();
+    const page = keptUpdated(pages);
+    const ada = await writer(sessions, page.id);
+    await ada.type(0, "W");
+    await ada.leave();
+    expect(pages.content(page.id, 2)).toBe(`W${HTML}`);
+    // nobody writes: the bot's version is the published one, as it always was
+    expect(botVersion(pages, page.id, "<h1>v3</h1>")).toMatchObject({ ok: true, version: { n: 3, state: "published" } });
+    const order = watched(pages, page.id);
+    // a writer who comes back starts from the bot's version, and leaving files nothing
+    const again = await writer(sessions, page.id);
+    expect(sessions.text(page.id)).toBe("<h1>v3</h1>");
+    await again.leave();
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 3 });
+    expect(pages.get(page.id)!.versions).toHaveLength(3);
+    // the same with a revoke: the copy saved before the bot's next version is dropped, not filed
+    expect(botVersion(pages, page.id, "<h1>v4</h1>")).toMatchObject({ ok: true, version: { n: 4, state: "published" } });
+    expect((await call(routes(pages, { sessions }), alice, "POST", `/api/pages/${page.id}/revoke`)).status).toBe(200);
+    expect(order).toEqual(["version 4 published: <h1>v4</h1>"]);
     expect(pages.get(page.id)!.versions).toHaveLength(4);
-    expect(pages.content(page.id, 4)).toBe("W<!doct!yXpe html><html><body><h1>Rapport</h1></body></html>");
-  });
-
-  it("a refresh run while a session is open settles the typed text before its data lands", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-refresh-run-"));
-    dirs.push(dir);
-    const pages = new PublishedPages(dir, () => now);
-    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
-    pages.bindLive(sessions);
-    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
-    const widget = { title: "Tickets", html: "<div id=n></div>" };
-    const source = { kind: "tool" as const, tool: "cw_psa_query", args: { resource: "tickets" } };
-    const made = store.create("bot1", "t1", { ...widget, source, interval_seconds: 300 }, "pr_alice");
-    if (!made.ok) throw new Error("create");
-    const page = made.artifact;
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    await joined.joined.push(insert(joined.joined.state, 0, "W"));
-    const typed = "W" + widget.html;
-    // the refresher's result: its data lands while the person types
-    const next = store.recordRun(page.id, { ok: true, value: { count: 7 } });
-    expect(next?.data).toMatchObject({ value: { count: 7 } });
-    for (let i = 0; i < 200; i += 1) {
-      if (pages.content(page.id, 2) === typed) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    // the typed text is filed as a version, the room stays open
-    expect(pages.content(page.id, 2)).toBe(typed);
-    expect(sessions.openCount(page.id)).toBe(1);
-    await joined.joined.leave();
-  });
-
-  it("a self-refreshing Page a person writes in files their text first, then the refresh's version", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-refresh-"));
-    dirs.push(dir);
-    const pages = new PublishedPages(dir, () => now);
-    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
-    pages.bindLive(sessions);
-    // the Page as the refresh store holds it: a source, its person's, private
-    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
-    const widget = { title: "Tickets", html: "<div id=n></div>" };
-    const source = { kind: "tool" as const, tool: "cw_psa_query", args: { resource: "tickets" } };
-    const made = store.create("bot1", "t1", { ...widget, source, interval_seconds: 300 }, "pr_alice");
-    if (!made.ok) throw new Error("create");
-    const page = made.artifact;
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    await joined.joined.push(insert(joined.joined.state, 0, "W"));
-    const typed = "W" + widget.html;
-    expect(sessions.text(page.id)).toBe(typed);
-    // the store's write, as the refresher and the bot's edit drive it: the
-    // registry settles their text first, then files the refresh's document
-    const updated = store.update("bot1", page.id, { html: "<p>rafraîchi</p>" });
-    expect(updated.ok).toBe(true);
-    for (let i = 0; i < 200; i += 1) {
-      if ((pages.get(page.id)?.versions.length ?? 0) >= 3) break;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    // their text is filed before the refresh's document: one version each,
-    // in the order they were written (the settlement's n comes first)
-    const versions = pages.get(page.id)!.versions;
-    expect(versions.map((version) => version.n)).toEqual([1, 2, 2]);
-    expect(versions[1]?.state).toBe("proposed");
-    expect(versions[2]?.state).toBe("proposed");
-    // the settlement files their text; the refresh files after it
-    // the settlement files their text first: the first new version is the
-    // text, the refresh's version files after it
-    expect(pages.content(page.id, versions[1]!.n)).toBe(typed);
-    expect(versions[1]!.state).toBe("proposed");
-    expect(versions[2]!.sha256).not.toBe(versions[1]!.sha256);
-    // the room stays open and the carets keep the text being typed
-    expect(sessions.openCount(page.id)).toBe(1);
-    await joined.joined.leave();
-  });
-
-  it("a bot's proposal with no session is as it always was, keepUpdated included", async () => {
-    const { pages, sessions } = opened();
-    const page = proposed(pages);
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    await joined.joined.leave();
-    expect(sessions.stored(page.id)).toBe(true);
-    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
-    expect(pages.setKeepUpdated(page.id, true, "pr_alice")).toMatchObject({ id: page.id });
-    // with no session open the proposal is today's: the new version is the
-    // one readers get, the live document on disk stays and loads as it is
-    const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
-    expect(bot.ok && bot.version.state).toBe("published");
-    expect(pages.get(page.id)!.currentVersion).toBe(2);
-    // the live document stays on disk as it was: no session ran, so nothing
-    // settled it, and it loads again with the same text
-    expect(sessions.stored(page.id)).toBe(true);
-    const again = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!again.ok) throw new Error(again.error);
-    expect(sessions.text(page.id)).toBe(HTML);
-    await again.joined.leave();
-  });
-
-  it("a revoke snapshots the live text, closes the sockets, then revokes", async () => {
-    const { pages, sessions } = opened();
-    const page = proposed(pages);
-    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
-    const handler = routes(pages, { sessions });
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-    await joined.joined.push(insert(joined.joined.state, 0, "W"));
-    expect(sessions.text(page.id)).toBe("W" + HTML);
-    const revoked = await call(handler, alice, "POST", `/api/pages/${page.id}/revoke`);
-    expect(revoked.status).toBe(200);
-    expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
-    await closed;
-    // the unsaved text is version 2; the version files stay. A revoke keeps
-    // the Page: the live files stay on disk too, and the next writer's
-    // session loads them as they are.
-    expect(pages.content(page.id, 1)).toBe(HTML);
-    expect(pages.content(page.id, 2)).toBe("W" + HTML);
-    expect(pages.get(page.id)!.versions[1]).toMatchObject({ state: "proposed" });
-    expect(sessions.openCount(page.id)).toBe(0);
-    expect(sessions.stored(page.id)).toBe(true);
-  });
-
-  it("a revoke with no session open takes today's path: no new version", async () => {
-    const { pages, sessions } = opened();
-    const page = proposed(pages);
-    const handler = routes(pages, { sessions });
-    const revoked = await call(handler, alice, "POST", `/api/pages/${page.id}/revoke`);
-    expect(revoked.status).toBe(200);
-    expect(revoked.body!.page.status).toBe("revoked");
-    expect(pages.get(page.id)!.versions).toHaveLength(1);
     expect(sessions.stored(page.id)).toBe(false);
   });
 
-  it("a delete snapshots the live text first, then the page and its files go", async () => {
+  it("after a restart, a revoke, a solo save and a delete file the text the log kept first", async () => {
     const { dir, pages, sessions } = opened();
-    const page = proposed(pages);
-    const handler = routes(pages, { sessions });
-    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-    if (!joined.ok) throw new Error(joined.error);
-    const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-    await joined.joined.push(insert(joined.joined.state, 0, "D"));
-    // the version holding their text is filed by the delete's settlement
-    // itself, before the record goes: pinned right after the removal
-    const deleted = await call(handler, alice, "DELETE", `/api/pages/${page.id}`);
-    expect(deleted.status).toBe(200);
-    await closed;
-    expect(pages.get(page.id)).toBeNull();
-    // the version the settlement filed held their text: the record and its
-    // files went together, the live folder with them
-    expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
-    expect(existsSync(join(dir, "published-pages", page.id, "live"))).toBe(false);
+    const typedIn = async () => {
+      const page = proposed(pages);
+      await (await writer(sessions, page.id)).type(0, "D");
+      return page;
+    };
+    const revoked = await typedIn();
+    const saved = await typedIn();
+    const deleted = await typedIn();
+    // the process stops here: nobody left, nothing was filed, each log holds its text
+    const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(restarted);
+    const handler = routes(pages, { sessions: restarted });
+    expect((await call(handler, alice, "POST", `/api/pages/${revoked.id}/revoke`)).status).toBe(200);
+    expect(pages.content(revoked.id, 2)).toBe(`D${HTML}`);
+    expect((await call(handler, alice, "POST", `/api/pages/${saved.id}/versions`, { kind: "html", content: "<h1>Seul</h1>" })).body).toMatchObject({ version: 3 });
+    expect(pages.content(saved.id, 2)).toBe(`D${HTML}`);
+    expect(pages.content(saved.id, 3)).toBe("<h1>Seul</h1>");
+    const order = watched(pages, deleted.id);
+    expect((await call(handler, alice, "DELETE", `/api/pages/${deleted.id}`)).status).toBe(200);
+    expect(order).toEqual([`version 2: D${HTML}`, "removed"]);
+    expect(existsSync(join(dir, "published-pages", deleted.id))).toBe(false);
   });
 
-  it("every delete path settles first: the checkpoint, the close, then the files", async () => {
-    // the direct route
-    {
+  it("every way a Page is deleted settles it first: the typed text is a version, the socket closes, then the page and its files go", async () => {
+    const ways: Array<{ name: string; conversationOnly?: true; remove(pages: PublishedPages, id: string, dir: string): Promise<unknown> | void }> = [
+      { name: "its person's delete", remove: (pages, id) => call(routes(pages), alice, "DELETE", `/api/pages/${id}`) },
+      {
+        name: "the bot's delete_page",
+        remove: async (pages, id, dir) => {
+          const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+          const route = createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
+          const sent: Array<{ status: number }> = [];
+          await route({
+            res: {} as ServerResponse,
+            path: "/api/internal/artifacts",
+            method: "POST",
+            json: ((_res: ServerResponse, status: number) => { sent.push({ status }); }) as InternalRouteContext["json"],
+            capability: { botId: "bot1", threadId: "t1", generation: "g" },
+            readBody: async () => ({ tool: "delete_page", args: { page_id: id } }),
+          });
+          expect(sent).toEqual([{ status: 200 }]);
+        },
+      },
+      { name: "its conversation's deletion", conversationOnly: true, remove: (pages) => pages.removeConversationDrafts(["t1"]) },
+    ];
+    for (const way of ways) {
       const { dir, pages, sessions } = opened();
-      const page = proposed(pages);
-      const handler = routes(pages, { sessions });
-      const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
-      if (!joined.ok) throw new Error(joined.error);
-      const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-      await joined.joined.push(insert(joined.joined.state, 0, "D"));
-      const order: string[] = [];
-      pages.onVersion((pageId, version, published) => { if (pageId === page.id) order.push(`version:${version}${published ? ":published" : ""}`); });
-      const removed: string[] = [];
-      pages.onRemoved((pageId) => { removed.push(pageId); order.push("removed"); });
-      const deleted = await call(handler, alice, "DELETE", `/api/pages/${page.id}`);
-      expect(deleted.status).toBe(200);
-      await closed;
-      expect(order).toEqual(["version:2", "removed"]);
-      expect(removed).toEqual([page.id]);
-      expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
-    }
-    // the bot's delete_page, on a page that refreshes itself: the same
-    // order, and the version files of the settled text are gone with it
-    {
-      const { dir, pages } = opened();
-      const sessions = new PageSessions(join(dir, "published-pages"), { pages });
-      pages.bindLive(sessions);
-      const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
-      const handler2 = routes(pages, { sessions });
-      const saved = await createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
-      const sent: Array<{ status: number; body: any }> = [];
-      await saved({
-        res: {} as ServerResponse,
-        path: "/api/internal/artifacts",
-        method: "POST",
-        json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as InternalRouteContext["json"],
-        capability: { botId: "bot1", threadId: "t1", generation: "g" },
-        readBody: async () => ({ tool: "save_artifact", args: { title: "Tableau", html: "<p>Tableau</p>", source: { kind: "command", command: "x" }, interval_seconds: 60 } }),
-      });
-      const id = sent[0]!.body.artifact.id as string;
-      const order: string[] = [];
-      const removed: string[] = [];
-      pages.onVersion((pageId, version) => { if (pageId === id) order.push(`version:${version}`); });
-      pages.onRemoved((pageId) => { removed.push(pageId); order.push("removed"); });
-      const joined = await sessions.join(id, { name: "Ada", by: "pr_alice" });
-      if (!joined.ok) throw new Error(joined.error);
-      const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
-      await joined.joined.push(insert(joined.joined.state, 0, "R"));
-      expect(sessions.text(id)).toBe("R<p>Tableau</p>");
-      const deleted = await call(handler2, alice, "DELETE", `/api/pages/${id}`);
-      expect(deleted.status).toBe(200);
-      await closed;
-      expect(pages.get(id)).toBeNull();
-      // the version holding the settled text went before the record did
-      expect(order[order.length - 1]).toBe("removed");
-      expect(order).toContain("version:2");
-      expect(removed).toEqual([id]);
-      // the settled text is version 2's content: the version went with the
-      // page, its content read from the version file before that
-      expect(existsSync(join(dir, "published-pages", id))).toBe(false);
-      expect(existsSync(join(dir, "published-pages", id, "live"))).toBe(false);
+      const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content: HTML, ownerId: "pr_alice", ...(way.conversationOnly ? { conversationOnly: true as const } : {}) });
+      if (!made.ok) throw new Error(made.error);
+      const id = made.page.id;
+      const order = watched(pages, id);
+      const ada = await writer(sessions, id, "pr_alice", order);
+      await ada.type(0, "D");
+      await way.remove(pages, id, dir);
+      await vi.waitFor(() => expect(pages.get(id), way.name).toBeNull());
+      expect(order, way.name).toEqual([`version 2: D${HTML}`, "close", "removed"]);
+      expect(existsSync(join(dir, "published-pages", id)), way.name).toBe(false);
     }
   });
 });

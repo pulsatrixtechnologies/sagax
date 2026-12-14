@@ -116,10 +116,7 @@ export interface PageCapCallDeps {
    * data read, a model question), in the reader's context. */
   orgRule?: PageActRule;
   /** Lot 6: a new proposed version, as the person's own edit
-   * (PublishedPages.edit); `redact` masks secret-shaped text, as there.
-   * With a live document open, the version is filed and the text people
-   * type stays; the page's own save (POST /versions) is the one that refuses
-   * a session. */
+   * (PublishedPages.edit); `redact` masks secret-shaped text, as there. */
   propose?(pageId: string, input: { kind: PageKind; content: string; title?: string; by: string }): { ok: true; version: { n: number } } | { ok: false; status: number; error: string; code: string };
   redact?(text: string): string;
   /** Lot 7: the reader's own connectors. */

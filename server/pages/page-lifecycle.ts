@@ -4,12 +4,11 @@ import { redactSecretsInText } from "../redact.ts";
 import { PageDataApprovals } from "./page-data-approvals.ts";
 import { PageFiles } from "./page-files.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
-import { type PageSessionDeps, PageSessions } from "./page-session.ts";
+import { PageSessions } from "./page-session.ts";
 import { PageStore } from "./page-store.ts";
-import { dropConversationDrafts } from "./page-room.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
-export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean, live?: Omit<PageSessionDeps, "pages">) {
+export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChange">, publishedPages: PublishedPages, alwaysAllow: () => boolean) {
   // Ask first answers of page data reads: "Always allow" kept on disk per person
   // (the organization's Always allow policy, as for a bot's card: off, no
   // page card offers or keeps "Always allow")
@@ -21,9 +20,9 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   const pageStore = new PageStore(join(dataDir, "page-store"));
   // #3413 lot 5: the files a page's readers add, counted the same way
   const pageFiles = new PageFiles(join(dataDir, "page-files"));
-  // the cleaner comes from the caller when one serves both the routes and
-  // the live document, so a checkpoint stores exactly what a save stores
-  const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, ...(live ?? { redact: redactSecretsInText }) });
+  const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, redact: redactSecretsInText });
+  // a revoke and a delete settle the live document first, a removed editor
+  // leaves it, and "keep updated" waits while people write (published-pages.ts)
   publishedPages.bindLive(pageSessions);
   publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId) + pageSessions.bytes(pageId));
   publishedPages.onRevoked((pageId) => {
@@ -41,8 +40,7 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   });
 
   store.onChange((change) => {
-    // every draft is dropped in order, settled first like any other delete
-    if (change.type === "threads.deleted") void dropConversationDrafts(publishedPages, change.threadIds).catch(() => { /* the drafts keep their files */ });
+    if (change.type === "threads.deleted") publishedPages.removeConversationDrafts(change.threadIds);
   });
   return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions };
 }

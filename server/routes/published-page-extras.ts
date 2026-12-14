@@ -139,11 +139,10 @@ export async function pageExtras(deps: PublishedPageRouteDeps, ctx: ExtrasContex
     const input = { kind: kind as PageKind, content: clean(content), ...(title ? { title } : {}), ...(by ? { by } : {}) };
     // An open writing session is the text. A full save must not replace it.
     // With nobody connected, the save is the text and the live document is
-    // dropped. The right to edit is checked again inside the queue, on the
-    // record this turn reads: an editor removed while the body was read does
-    // not commit over the text the removal just filed.
+    // dropped. The right to edit was read before the body arrived: the
+    // save's own queued turn reads it again.
     const result = deps.sessions
-      ? await deps.sessions.commitAlone(page.id, (_record) => deps.pages.edit(page.id, input), viewer)
+      ? await deps.sessions.commitAlone(page.id, () => deps.pages.edit(page.id, input), viewer)
       : deps.pages.edit(page.id, input);
     if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
     const origin = deps.origin(req);

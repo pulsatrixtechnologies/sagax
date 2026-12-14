@@ -5,7 +5,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { applyUpdate, Doc } from "yjs";
 import WebSocket from "ws";
 
@@ -17,7 +17,7 @@ import { attachPageLifecycle } from "./page-lifecycle.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { policyFor } from "../tools/tool-policy.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
-import { insert } from "./page-session-updates.ts";
+import { insert } from "../testing/page-live-updates.ts";
 import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 
@@ -33,12 +33,13 @@ function opened(redact?: (text: string) => string) {
   dirs.push(dir);
   const pages = new PublishedPages(dir, () => 1_800_000_000_000);
   const sessions = new PageSessions(join(dir, "published-pages"), { pages, ...(redact ? { redact } : {}) });
+  // as page-lifecycle.ts binds them: the registry tells the live document
+  // when the editors list changes, and settles it before a revoke or a delete
+  pages.bindLive(sessions);
   const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Note", kind: "html", content: "abcdef", ownerId: "pr_alice" });
   if (!made.ok) throw new Error(made.error);
   return { dir, pages, sessions, page: made.page };
 }
-
-
 
 function auth(principalId?: string): RequestAuth {
   return {
@@ -202,74 +203,121 @@ describe("page writing session", () => {
     expect(pages.get(page.id)!.versions[1]).toMatchObject({ kind: "html", author: "person" });
   });
 
-  it("a writer removed from the editors list loses its connections at once, and nothing of theirs lands after", async () => {
+  it("a writer taken off the editors list loses the connection at once, and the person keeps writing", async () => {
     const { pages, sessions, page } = opened();
     const { port } = await listen(pages, sessions);
     pages.setEditors(page.id, ["pr_bo"]);
     const bo = await connect(port, page.id, "pr_bo");
     const owner = await connect(port, page.id, "pr_alice");
     const closed = new Promise<void>((resolve) => bo.ws.on("close", () => resolve()));
-    // an update Bo sent just before the removal is in flight; it must be dropped
     bo.ws.send(insert(bo.state, 3, "!"));
     await until(() => sessions.text(page.id) === "abc!def");
     const answered = await call(pages, sessions, "pr_alice", "PATCH", `/api/pages/${page.id}`, { editors: ["pr_carol"] });
     expect(answered.status).toBe(200);
     await closed;
-    // the owner, still on the list, stays in the room
+    expect(bo.texts.some((frame) => frame.type === "error" && frame.code === "access_lost")).toBe(true);
+    // the person stays in the room, and sees Bo gone from the writers
     expect(sessions.openCount(page.id)).toBe(1);
-    // Bo may not come back in: their Page reads as missing
-    await expect(connect(port, page.id, "pr_bo")).rejects.toMatchObject({ status: 404 });
-    // and Bo is gone from the writers list the owner sees
     await until(() => owner.texts.some((frame) => frame.type === "writers" && !frame.writers?.some((writer) => writer.name === "Bo")));
-    // the owner goes on writing in the room that is left
+    // Bo does not come back in: the Page reads as missing
+    await expect(connect(port, page.id, "pr_bo")).rejects.toMatchObject({ status: 404 });
+    // what Bo wrote before stays for the person, who goes on writing
     owner.ws.send(insert(owner.state, 0, "O"));
     await until(() => sessions.text(page.id) === "Oabc!def");
-    expect(sessions.text(page.id)).toBe("Oabc!def");
     owner.ws.close();
-    // when the last writer leaves, the text left is kept as one more version
     await until(() => pages.get(page.id)!.versions.length === 2);
     expect(pages.content(page.id, 2)).toBe("Oabc!def");
-    expect(sessions.stored(page.id)).toBe(true);
   });
 
-  it("a refused update leaves the document and the log untouched", async () => {
+  it("an update and a join still queued when their writer is removed do not land", async () => {
+    const { pages, sessions, page } = opened();
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    if (!bo.ok) throw new Error(bo.error);
+    const told: string[] = [];
+    bo.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
+    // both are sent, then the person takes Bo off the list before their turn
+    const pushing = bo.joined.push(insert(bo.joined.state, 0, "B"));
+    const joining = sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    expect(pages.setEditors(page.id, [])).toMatchObject({ id: page.id });
+    await pushing;
+    expect(told).toEqual(["access_lost", "close"]);
+    expect(sessions.text(page.id)).toBe("abcdef");
+    expect(await joining).toMatchObject({ ok: false, status: 404 });
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+  });
+
+  it("the last writer removed leaves what was typed as a version", async () => {
+    const { pages, sessions, page } = opened();
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    if (!bo.ok) throw new Error(bo.error);
+    await bo.joined.push(insert(bo.joined.state, 6, "!"));
+    const closed = new Promise<void>((resolve) => bo.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
+    pages.setEditors(page.id, []);
+    await closed;
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.content(page.id, 2)).toBe("abcdef!");
+  });
+
+  it("a revoke closes every socket and keeps the editors list: a listed editor writes again after it", async () => {
+    const { pages, sessions, page } = opened();
+    const { port } = await listen(pages, sessions);
+    pages.setEditors(page.id, ["pr_bo"]);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    const bo = await connect(port, page.id, "pr_bo");
+    const owner = await connect(port, page.id, "pr_alice");
+    const closed = Promise.all([bo, owner].map((one) => new Promise<void>((resolve) => one.ws.on("close", () => resolve()))));
+    bo.ws.send(insert(bo.state, 6, "!"));
+    await until(() => sessions.text(page.id) === "abcdef!");
+    const revoked = await call(pages, sessions, "pr_alice", "POST", `/api/pages/${page.id}/revoke`);
+    expect(revoked.status).toBe(200);
+    await closed;
+    // the link is gone and the typed text is a version; who may write is unchanged
+    expect(pages.get(page.id)).toMatchObject({ status: "revoked", currentVersion: null, editors: ["pr_bo"] });
+    expect(pages.content(page.id, 2)).toBe("abcdef!");
+    const again = await connect(port, page.id, "pr_bo");
+    const doc = new Doc();
+    applyUpdate(doc, again.state);
+    expect(doc.getText(PAGE_SESSION_TEXT).toString()).toBe("abcdef!");
+    doc.destroy();
+    again.ws.close();
+    await until(() => sessions.openCount(page.id) === 0);
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+  });
+
+  it("a version the cap refuses when a Page is settled is answered: the sockets close, the text stays and the next session files it", async () => {
     const { dir, pages, page } = opened();
     const life = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false);
     const sessions = life.pageSessions;
     const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
     if (!joined.ok) throw new Error(joined.error);
-    // the person's share filled to just above the live document's bytes: an
-    // update passes the log's own check but not the Page's room, so it is
-    // refused and the text already stored stays
-    const live = sessions.bytes(page.id);
-    expect(live).toBeGreaterThan(0);
-    // the share is filled to exactly the update's own size plus the 4-byte
-    // log header, and the room check says the update does not fit whatever
-    // the margin (pageRoom refuses on ">")
-    const update = insert(joined.joined.state, 0, "Z");
-    const versionBytes = page.versions.reduce((sum, version) => sum + version.bytes, 0);
-    const kept = PAGE_LIMITS.bytesPerOwner - versionBytes - live - update.byteLength - 4;
-    expect(update.byteLength).toBe(18);
-    pages.countKeptBytes(() => kept);
-    expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: update.byteLength + 4 })).toMatchObject({ code: "owner_full" });
-    const errors: string[] = [];
-    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
+    const told: string[] = [];
+    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
     await joined.joined.push(insert(joined.joined.state, 0, "Z"));
-    expect(errors).toContain("owner_full");
-    expect(sessions.text(page.id)).toBe("abcdef");
-    expect(sessions.bytes(page.id)).toBe(live);
-    // with room again the same connection's next update lands, and leaving
-    // files it as version 2
+    // the person's share fills after the update landed: the text cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await sessions.snapshotAndClose(page.id, "pr_alice")).toMatchObject({ ok: false, status: 409, code: "owner_full" });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(told).toEqual(["close"]);
+    expect(sessions.openCount(page.id)).toBe(0);
+    expect(pages.get(page.id)!.versions).toHaveLength(1);
+    // after a restart only the files are left, and they still hold the text;
+    // with room again, the next session files it before anything else
     pages.countKeptBytes(() => 0);
-    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
-    expect(sessions.text(page.id)).toBe("Zabcdef");
-    await joined.joined.leave();
+    const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+    const next = await restarted.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!next.ok) throw new Error(next.error);
+    expect(restarted.text(page.id)).toBe("Zabcdef");
     expect(pages.content(page.id, 2)).toBe("Zabcdef");
-    // a settlement of a session with nobody connected (a restart before a
-    // delete) files nothing new: the text left is version 2
-    await sessions.snapshotAndClose(page.id, "pr_alice");
+    await next.joined.leave();
     expect(pages.get(page.id)!.versions).toHaveLength(2);
-    expect(sessions.stored(page.id)).toBe(true);
   });
 
   it("a third principal gets 404 and none of the document", async () => {
@@ -354,9 +402,7 @@ describe("page writing session", () => {
     expect(live).toBeGreaterThan(0);
     const asked = PAGE_LIMITS.bytesPerOwner - versionBytes - live + 1;
     expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: asked })?.code).toBe("owner_full");
-    // the share filled to one byte under the update's own size plus the log
-    // header: the update cannot fit whatever the margin
-    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - insert(joined.joined.state, 0, "Z").byteLength - 8);
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
     const errors: string[] = [];
     joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
     await joined.joined.push(insert(joined.joined.state, 0, "Z"));

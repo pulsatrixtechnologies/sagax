@@ -1847,6 +1847,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     }
     const previousBusyBotId = group.busyBotId;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
+    // A legacy channel stores its only conversation on the group itself.
+    // Name it before applying the patch, even if no activity stamp advanced.
+    if (!group.dm && group.tasks === undefined) this.saveNames.noteGroupId(group.threadId);
     if ("tasks" in patch) forgetOwners(this);
     Object.assign(group, patch);
     // The group's elapsed readout counts the busy member's turn from the

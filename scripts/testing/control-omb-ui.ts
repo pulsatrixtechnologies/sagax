@@ -101,16 +101,18 @@ export function agentBrowser(
 ): Promise<Record<string, unknown>> {
   return new Promise((done, fail) => {
     let child: ChildProcess;
+    // Include synchronous spawn time in the process budget.
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+    timer.unref?.();
     try {
       child = spawn(binary, [...args, "--json"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     } catch (error) {
+      clearTimeout(timer);
       fail(new ControlOmbError(`could not start agent-browser: ${error instanceof Error ? error.message : String(error)}`));
       return;
     }
     let output = "";
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
-    timer.unref?.();
     child.stdout?.on("data", (chunk: Buffer) => {
       output += String(chunk);
       if (output.length > OUTPUT_LIMIT) { clearTimeout(timer); child.kill("SIGKILL"); }
@@ -137,6 +139,46 @@ export function agentBrowser(
       fail(new ControlOmbError(`agent-browser ${args[0]} failed: ${reason.slice(0, 300)}`, "take a fresh `ui snapshot`; refs change after the page updates"));
     });
   });
+}
+
+/** How long one network-idle attempt may take before the next one starts. */
+const IDLE_ATTEMPT_MS = 5_000;
+
+/** Wait until the page reports a quiet network, in short attempts.
+ *
+ * One `wait --load networkidle` that starts inside a burst of requests (the
+ * full app's first load on the preview is several hundred modules and API
+ * reads) never settles: it keeps counting requests whose end it missed, and
+ * only a new wait starts a new count. agent-browser 0.38.2 answered
+ * "networkidle" when that wait expired after 25 s, so every launch lost 25 s
+ * and nothing had been checked; 0.45.0 reports the expiry as the failure it
+ * is, and the launch died there. So each attempt is short and fresh, the
+ * first one that sees the page quiet is the answer, and the budget bounds
+ * them all. A failure that is not an expiry is reported at once. */
+export async function waitNetworkIdle(
+  run: (args: string[], timeoutMs: number) => Promise<Record<string, unknown>>,
+  budgetMs: number,
+  now: () => number = Date.now,
+): Promise<Record<string, unknown>> {
+  const deadline = now() + budgetMs;
+  let lastExpiry: Error | undefined;
+  for (;;) {
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    const attemptMs = Math.min(IDLE_ATTEMPT_MS, remaining);
+    // Allow time for driver overhead only while the total budget permits it.
+    const timeoutMs = Math.min(attemptMs + 10_000, remaining);
+    try {
+      const result = await run(["wait", "--load", "networkidle", "--timeout", String(attemptMs)], timeoutMs);
+      if (now() < deadline) return result;
+      break;
+    } catch (error) {
+      if (!(error instanceof Error) ||
+          !/^agent-browser wait failed: Timed out after \d+ms waiting for load state 'networkidle'$/.test(error.message)) throw error;
+      lastExpiry = error;
+    }
+  }
+  throw lastExpiry ?? new ControlOmbError(`networkidle wait exceeded its ${budgetMs}ms budget`);
 }
 
 /** Chrome for Testing that `agent-browser install` unpacked under the tools
@@ -312,7 +354,7 @@ async function waitSettle(handle: UiHandle, timeoutSeconds: number): Promise<Rec
     } else {
       renderer = { rendered: true, lastMessageId: null };
     }
-    const idle = await agentBrowser(handle.binary, env, ["wait", "--load", "networkidle"], Math.max(1_000, deadline - Date.now()));
+    const idle = await waitNetworkIdle((args, timeoutMs) => agentBrowser(handle.binary, env, args, timeoutMs), Math.max(0, deadline - Date.now()));
     browser = { state: idle.state ?? "networkidle" };
   } catch (error) {
     return { ok: false, ...state(), error: error instanceof Error ? error.message : String(error) };
@@ -488,7 +530,7 @@ export async function launchUi(
     opened = { binary, env };
     await agentBrowser(binary, env, ["open", preview.previewUrl], 120_000);
     checkpoint();
-    await agentBrowser(binary, env, ["wait", "--load", "networkidle"], 60_000);
+    await waitNetworkIdle((args, timeoutMs) => agentBrowser(binary, env, args, timeoutMs), 60_000);
     checkpoint();
     // The product default is Simple. These fixtures were written against the
     // full UI, so the session opts into Advanced once the page is listening.

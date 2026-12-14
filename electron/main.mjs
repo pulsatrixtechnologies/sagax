@@ -65,7 +65,7 @@ import { createWindowNudger } from "./window-nudge.mjs";
 import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
-import { createPageContexts } from "./page-contexts.mjs";
+import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
@@ -2988,13 +2988,6 @@ async function workspaceMenuAction(action) {
   }
 }
 
-/** Whether `url` is an account's front door (its origin, maybe with a
- * slash): what a switch shows as the page already is. Any other address (a
- * sign-in, a Settings page, a pairing link) is loaded in that page. */
-function isAccountHome(url, origin) {
-  return url === origin || url === `${origin}/`;
-}
-
 /**
  * Show `url`'s account in the main window. Each account keeps its own page
  * (electron/page-contexts.mjs): one already open is shown as it was left, at
@@ -3863,13 +3856,18 @@ function mainPageWebPreferences() {
   };
 }
 
+let firstWindowPending = true;
+
 /**
  * Creates and initializes the primary Electron browser window and configures
  * its lifecycle hooks, context menus, and navigation guards.
  *
  * @returns {void}
  */
-function createWindow({ deferNavigation = false, quietLogin = false } = {}) {
+function createWindow({ deferNavigation = false } = {}) {
+  // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
+  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
@@ -6079,7 +6077,7 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow({ quietLogin: quietLoginHidesFirstWindow(app, app.getPath("userData")) });
+  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the

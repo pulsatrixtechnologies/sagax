@@ -115,6 +115,22 @@ describe("a bot's own computer comes before the person's order (#7933)", () => {
     expect(entries.map((entry) => [entry.place, entry.name, entry.used])).toEqual([["vm", null, true], ["cloud", null, false]]);
   });
 
+  it("a Cloud bot whose setting is only its stored order starts in the cloud", () => {
+    // The page used to read the computer field alone, so this bot followed the person's order.
+    expect(place({ botComputer: null, botOrder: ["cloud", "computers"] }).map((entry) => [entry.name ?? entry.place, entry.used])).toEqual([["cloud", true], ["Tower", false]]);
+    expect(usedPlace({ botComputer: null, botOrder: ["cloud"] })).toBe("cloud");
+  });
+
+  it("a bot kept on one computer shows that computer, never another one that is online", () => {
+    const away = { ...laptop, online: false, access: "always" as const };
+    const kept = place({ botComputer: "local", botOrder: ["computer:laptop"], devices: [tower, away] });
+    expect(kept).toEqual([{ token: "computer:laptop", place: "this_computer", name: "Laptop", used: true, reason: null }]);
+    // A computer that is not registered is not replaced by one that is.
+    expect(place({ botComputer: "local", botOrder: ["computer:gone"], devices: [tower] })).toEqual([{ token: "this_computer", place: "this_computer", name: null, used: true, reason: null }]);
+    // "Your computers" keeps every computer, in the person's order.
+    expect(place({ botComputer: "local", botOrder: ["computers"], devices: [away, tower] })).toEqual([expect.objectContaining({ name: "Tower", used: true })]);
+  });
+
   it("a bot with no computer setting keeps the person's order", () => {
     expect(place({})).toEqual(place({ botOrder: null }));
     expect(place({ botOrder: [] }).find((entry) => entry.used)).toMatchObject({ name: "Tower", place: "this_computer" });

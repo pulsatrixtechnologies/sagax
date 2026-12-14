@@ -5,7 +5,7 @@
 // resolveComputerOrder: what the bot did not list is not used). A bot
 // with no order follows the person's. A computer the person names is
 // not decided here (that stays in front of the order on the turn).
-import { effectiveBotOrder, resolveComputerOrder, type ComputerOrderCandidate, type ComputerOrderSkip } from "./computer-order.ts";
+import { cleanBotOrderTokens, effectiveBotOrder, expandBotOrder, resolveComputerOrder, type ComputerOrderCandidate, type ComputerOrderSkip } from "./computer-order.ts";
 
 export type RoutineBotComputer = "cloud" | "vm" | "local" | "browser" | "off" | null;
 
@@ -78,8 +78,14 @@ export function routineRunPlace(input: RoutinePlaceInput): RoutinePlaceEntry[] {
   // Fixed This computer: the order is not applied, and Ask is not a skip the
   // turn would make (that skip is only on the auto path).
   if (computer === "local") {
-    const current = input.devices.find((device) => device.online && device.access !== "never")
-      ?? input.devices.find((device) => device.access !== "never");
+    // Only the computers the bot's own order names, in that order (#7933):
+    // a bot kept on one computer never reads as another of the person's.
+    const own = cleanBotOrderTokens(input.botOrder ?? []);
+    const pool = own.length
+      ? expandBotOrder(own, input.personOrder, input.devices).flatMap((token) => input.devices.filter((device) => token === `computer:${device.key}`))
+      : input.devices;
+    const current = pool.find((device) => device.online && device.access !== "never")
+      ?? pool.find((device) => device.access !== "never");
     return [{
       token: current ? `computer:${current.key}` : "this_computer",
       place: "this_computer",

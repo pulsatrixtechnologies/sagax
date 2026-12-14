@@ -108,12 +108,18 @@ const BUBBLE_OPEN_MS = 350;
 const BUBBLE_WARM_MS = 400;
 let lastBubbleClosedAt = 0;
 
+/** The bubble's tallest: the name line, six lines of preview (16px each) and
+ * its padding, plus the 4px gap to the row. A row closer than this to the
+ * window's bottom gets its bubble above, so a long preview never runs past
+ * the window or over the foot. */
+export const TIGHT_BUBBLE_HEIGHT = 128;
+
 /** Where the bubble sits: under the row, a third of the way in (beside the
  * pointer, clear of the avatar and the first letters), kept inside the
  * window; above the row when the row is near the window's bottom. */
 export function tightBubblePlace(row: { left: number; top: number; bottom: number }, viewport: { width: number; height: number }): { left: number; top?: number; bottom?: number; side: "below" | "above" } {
   const left = Math.max(8, Math.min(row.left + 108, viewport.width - 238));
-  if (row.bottom + 76 > viewport.height) return { left, bottom: viewport.height - row.top + 4, side: "above" };
+  if (row.bottom + TIGHT_BUBBLE_HEIGHT > viewport.height) return { left, bottom: viewport.height - row.top + 4, side: "above" };
   return { left, top: row.bottom + 4, side: "below" };
 }
 
@@ -178,11 +184,11 @@ export function TightRowBubble({ name, role, line, unread = false }: { name: str
           className={cn("pointer-events-none fixed z-50", place.warm ? "hover-card-warm" : "hover-card-in")}
           style={{ left: place.left, top: place.top, bottom: place.bottom }}
         >
-          <TipBubble id={id} open wide className="static block max-w-[230px] px-2 pb-1.5 pt-[5px]">
+          <TipBubble id={id} open wide className="static block max-h-[min(40vh,320px)] max-w-[230px] overflow-hidden px-2 pb-1.5 pt-[5px]">
             <b className="block font-semibold">{role ? `${name} · ${role}` : name}</b>
             <span className="flex min-w-0 items-baseline gap-1.5">
               {unread && <span aria-hidden="true" className="size-[7px] shrink-0 self-center rounded-full bg-unread" />}
-              <span dir="auto" className="min-w-0 break-words">{line}</span>
+              <span dir="auto" className="line-clamp-6 min-w-0 break-words">{line}</span>
             </span>
           </TipBubble>
         </span>,

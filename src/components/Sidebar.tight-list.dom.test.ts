@@ -23,7 +23,7 @@ const { AppSidebar } = await import("./AppSidebar");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { setLocale } = await import("@/lib/i18n");
 const { setSidebarDensity } = await import("@/lib/sidebar-preferences");
-const { tightBubblePlace, tightRowState, tightTrailHasWords, tightUnreadDotPlace } = await import("./Sidebar.tsx-parts/SidebarTightRow");
+const { TIGHT_BUBBLE_HEIGHT, tightBubblePlace, tightRowState, tightTrailHasWords, tightUnreadDotPlace } = await import("./Sidebar.tsx-parts/SidebarTightRow");
 const { chooseThreadsView } = await import("@/lib/thread-preferences");
 type SidebarDensity = import("@/lib/sidebar-preferences").SidebarDensity;
 type Group = import("@/state/store").Group;
@@ -112,6 +112,12 @@ describe("the tight list: one line per bot (#7338)", () => {
     }
     // the avatar's box, read where the Primary Bot's star anchors to it
     expect(row("nimbus").querySelector<HTMLElement>("[data-primary-bot]")!.style.width).toBe("20px");
+    // The Primary Bot's star on that 20px avatar: 9px, 2px out of the corner.
+    // The badge sets its 10px inline; the slot's important classes win over it
+    // in a browser (happy-dom reads no stylesheet, so the classes are asserted).
+    const slot = row("nimbus").querySelector<HTMLElement>("[data-sidebar-row-avatar]")!;
+    expect(slot.querySelector('[data-testid="primary-bot-badge"]')).not.toBeNull();
+    for (const part of ["!size-[9px]", "!-right-0.5", "!-bottom-0.5"]) expect(slot.className).toContain(`[&_[data-testid=primary-bot-badge]]:${part}`);
     const ada = row("ada");
     expect(ada.querySelector("[data-sidebar-bot-title]")!.textContent).toContain("Ada");
     expect(ada.querySelector("[data-bot-role-tag]")!.textContent).toBe("·Writing");
@@ -225,6 +231,22 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(bubble()).toBeNull();
   });
 
+  it("bounds the bubble of a long last message: six lines of preview, the box cut at two fifths of the window", async () => {
+    const long = `${"A long report on everything that happened today. ".repeat(12)}Done.`;
+    state = { ...state, bots: state.bots.map((one) => one.id === "tide" ? { ...one, messages: [{ id: "m-long", role: "bot", kind: "text", text: long, at: 2 }] } as Bot : one) };
+    await draw("tight");
+    vi.useFakeTimers();
+    await act(async () => { wrapper("tide").dispatchEvent(new Event("pointerenter")); });
+    await act(async () => { vi.advanceTimersByTime(400); });
+    // Unbounded, five paragraphs of preview made a 230x427 bubble in a 720px
+    // window that covered the pinned lines, the team and the foot.
+    const tip = bubble()!.querySelector<HTMLElement>("[role=tooltip]")!;
+    expect(tip.textContent).toContain("Done.");
+    expect(tip.className).toContain("max-h-[min(40vh,320px)]");
+    expect(tip.className).toContain("overflow-hidden");
+    expect(tip.querySelector<HTMLElement>("[dir=auto]")!.className).toContain("line-clamp-6");
+  });
+
   it("tells in the bubble what a busy bot does: working, or what it waits on", async () => {
     await draw("tight");
     vi.useFakeTimers();
@@ -278,6 +300,11 @@ describe("the tight list's rules", () => {
     const viewport = { width: 1280, height: 720 };
     expect(tightBubblePlace({ left: 12, top: 300, bottom: 328 }, viewport)).toEqual({ left: 120, top: 332, side: "below" });
     expect(tightBubblePlace({ left: 12, top: 680, bottom: 708 }, viewport)).toEqual({ left: 120, bottom: 44, side: "above" });
+    // a row with less than a six-line bubble's height under it: above, so the
+    // bubble never runs past the window or over the foot
+    expect(TIGHT_BUBBLE_HEIGHT).toBe(128);
+    expect(tightBubblePlace({ left: 12, top: 592, bottom: 620 }, viewport)).toEqual({ left: 120, bottom: 132, side: "above" });
+    expect(tightBubblePlace({ left: 12, top: 564, bottom: 592 }, viewport).side).toBe("below");
     // a phone drawer: the bubble never leaves the window
     expect(tightBubblePlace({ left: 12, top: 300, bottom: 328 }, { width: 300, height: 640 }).left).toBe(62);
   });

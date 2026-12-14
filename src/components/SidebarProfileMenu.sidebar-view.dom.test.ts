@@ -93,13 +93,27 @@ describe("Sidebar view as drawn at the foot of the bar", () => {
   it("opens the four choices and saves the tight list where Settings reads it", () => {
     act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
     act(() => { container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click(); });
-    const row = document.querySelector<HTMLElement>('[role="menu"] [data-menu-key="sidebar-view"]')!;
+    const row = document.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="sidebar-view"]')!;
     expect(row.textContent).toContain("Sidebar view");
+    // the same as Help › and the other second levels: a screen reader is told
+    // it opens a menu, and whether it is open
+    expect(row.getAttribute("aria-haspopup")).toBe("menu");
+    expect(row.getAttribute("aria-expanded")).toBe("false");
     act(() => { row.click(); });
     const sub = document.querySelector<HTMLElement>('[data-submenu="sidebar-view"]')!;
+    expect(row.getAttribute("aria-expanded")).toBe("true");
     const entries = [...sub.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]')];
     expect(entries.map((entry) => entry.textContent)).toEqual(["Comfortable", "Compact", "Minimal", "Avatars only"]);
     act(() => { entries[2]!.click(); });
     expect(loadSidebarDensity()).toBe("tight");
+  });
+
+  it("opens Sidebar view with the right arrow, as Help does", () => {
+    act(() => root.render(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true })));
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!.click(); });
+    const row = document.querySelector<HTMLButtonElement>('[role="menu"] [data-menu-key="sidebar-view"]')!;
+    act(() => { row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('[data-submenu="sidebar-view"]')).not.toBeNull();
   });
 });

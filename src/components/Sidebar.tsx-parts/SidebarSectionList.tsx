@@ -143,8 +143,11 @@ export function SidebarSectionList({
     groups: state.groups ?? visibleGroups,
   });
 
+  // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
+  const tight = density === "tight";
+  const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
   return (
-    <div className="flex flex-col gap-1">
+    <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
@@ -211,8 +214,8 @@ export function SidebarSectionList({
             }}
             data-item-drop={itemDropId === id ? "" : undefined}
             className={cn(
-              "flex flex-col gap-1",
-              density !== "icons" && index > 0 && "pt-2.5",
+              stack,
+              density !== "icons" && index > 0 && (tight ? "pt-1.5" : "pt-2.5"),
               itemDropId === id && "rounded-lg bg-sidebar-hover/70 ring-1 ring-accent/50",
             )}
           >
@@ -223,6 +226,7 @@ export function SidebarSectionList({
               <SectionNameInput initial={team.key} onSave={(name) => renameOrgSection(team.key!, name)} onCancel={() => setSectionEdit(null)} />
             ) : density !== "icons" && !(id === GENERAL_SECTION_ID && loneGeneral) && (
               <SidebarSectionHeader
+                tight={tight}
                 name={sectionDisplayName}
                 count={sectionChiefItems.length + sectionBotItems.length + sectionGroupItems.length}
                 onContextMenu={orgMode && layoutInteractive && !isAutomaticSidebarSection(id) ? (event) => openOrgMenu(event, team?.key || null, id) : !remoteClient && layoutInteractive && sectionName ? (event) => {
@@ -254,7 +258,7 @@ export function SidebarSectionList({
                 data-sidebar-nest
                 role="group"
                 aria-label={sectionDisplayName}
-                className="flex flex-col gap-1"
+                className={stack}
               >
                 {sectionChiefItems.map((bot) => (
                   <div key={bot.id} {...itemDragProps("bot", bot.id)}>
@@ -329,9 +333,10 @@ export function SidebarSectionList({
       {builtInBots.length > 0 && (() => {
         const collapsed = sectionCollapsed(BUILT_IN_SECTION_ID);
         return (
-          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn("flex flex-col gap-1", density !== "icons" && sectionIds.length > 0 && "pt-2.5")}>
+          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && sectionIds.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>
             {density !== "icons" && (
               <SidebarSectionHeader
+                tight={tight}
                 name={sectionLabel(BUILT_IN_SECTION_ID)}
                 count={builtInBots.length}
                 collapsed={collapsed}
@@ -341,7 +346,7 @@ export function SidebarSectionList({
               />
             )}
             {!collapsed && (
-              <div data-sidebar-nest role="group" aria-label={sectionLabel(BUILT_IN_SECTION_ID)} className="flex flex-col gap-1">
+              <div data-sidebar-nest role="group" aria-label={sectionLabel(BUILT_IN_SECTION_ID)} className={stack}>
                 {builtInBots.map((bot) => (
                   <div key={bot.id} {...itemDragProps("bot", bot.id)}>
                     {renderBot({

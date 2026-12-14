@@ -7735,6 +7735,8 @@
   "sidebar.density.collapseAria": "Collapse sidebar to avatars",
   "sidebar.density.comfortable": "Comfortable",
   "sidebar.density.compact": "Compact",
+  "sidebar.density.tight": "Minimal",
+  "sidebar.account.sidebarView": "Sidebar view",
   "sidebar.density.expand": "Expand sidebar",
   "sidebar.density.iconsOnly": "Avatars only",
   "sidebar.density.title": "Sidebar density",

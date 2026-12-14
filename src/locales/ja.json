@@ -177,6 +177,8 @@
   "sidebar.density.title": "サイドバーの表示密度",
   "sidebar.density.comfortable": "ゆったり",
   "sidebar.density.compact": "コンパクト",
+  "sidebar.density.tight": "ミニマル",
+  "sidebar.account.sidebarView": "サイドバーの表示",
   "sidebar.density.iconsOnly": "アバターのみ",
   "sidebar.new": "新規",
   "sidebar.newOrShare": "新規または共有",

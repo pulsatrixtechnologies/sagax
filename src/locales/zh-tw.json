@@ -270,6 +270,8 @@
   "sidebar.density.title": "側邊欄密度",
   "sidebar.density.comfortable": "寬鬆",
   "sidebar.density.compact": "緊湊",
+  "sidebar.density.tight": "極簡",
+  "sidebar.account.sidebarView": "側邊欄檢視",
   "sidebar.density.iconsOnly": "僅顯示頭像",
   "sidebar.new": "新增",
   "sidebar.newOrShare": "新增或分享",

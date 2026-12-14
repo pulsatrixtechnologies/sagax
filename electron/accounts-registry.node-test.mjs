@@ -391,10 +391,69 @@ test("unknown owner on a local profile: unattributed data stays out of the regis
 });
 
 test("an interrupted migration retried after a rollback keeps the same records", () => {
+  // A first migration that fails on one step and is rolled back: the
+  // journal keeps the snapshot and the step is left pending.
+  let persisted = reg.serializeJournal(reg.freshJournal(LEGACY));
+  const failOnce = [reg.migrationStep("snapshot", (j) => { j.registryBefore = LEGACY; })];
+  const failing = reg.runMigrationSteps({
+    journal: reg.parseJournal(persisted),
+    steps: [
+      ...failOnce,
+      reg.migrationStep("server:srv_srv1", (j) => { j.servers = []; }),
+      reg.migrationStep("account:acc_legacy_srv1", () => { throw new Error("disk full"); }),
+    ],
+    persist: (j) => { persisted = reg.serializeJournal(j); },
+  });
+  assert.equal(failing.ok, false);
+  assert.deepEqual(failing.snapshot, LEGACY, "the rollback reopens the snapshot");
+  // The old file gained a server and a new selection while the migration
+  // was interrupted, then the retry runs over the SAME journal.
+  const grown = { environments: [...LEGACY.environments, { id: "srv2", kind: "remote", name: "west.example", origin: "https://west.example", label: "West team" }], activeId: "srv1" };
+  const retried = reg.runMigrationSteps({
+    journal: reg.parseJournal(persisted),
+    steps: reg.migrationSteps({ legacy: grown }),
+    persist: (j) => { persisted = reg.serializeJournal(j); },
+  });
+  assert.equal(retried.ok, true, retried.error);
+  const finished = reg.parseJournal(persisted);
+  // The new entry is in the journal's records AND in the registry the
+  // journal finished with, not left out of both.
+  assert.ok(finished.accounts.some((entry) => entry.id === "acc_legacy_srv2"), "the server added between the runs gets its record");
+  assert.ok(finished.servers.some((entry) => entry.serverId === "srv_srv2"), "and its server record");
+  const registry = reg.journalRegistry(finished);
+  assert.ok(registry.accounts.some((entry) => entry.id === "acc_legacy_srv2"), "the finished registry holds it");
+  // Deterministic: the same legacy content retried from scratch gives the
+  // same records.
   const first = reg.runMigrationSteps({ journal: reg.freshJournal(LEGACY), steps: reg.migrationSteps({ legacy: LEGACY }) });
   const second = reg.runMigrationSteps({ journal: reg.freshJournal(LEGACY), steps: reg.migrationSteps({ legacy: LEGACY }) });
   assert.deepEqual(second.journal.registry, first.journal.registry, "the migration is deterministic: a retry matches the first run");
   assert.equal(reg.journalRegistry(first.journal).activeAccountId, null, "an unverified entry selects nothing");
+});
+
+test("one membership saved under two endpoints becomes one account, not two", () => {
+  const both = {
+    environments: [
+      { id: "srv1", kind: "remote", name: "east.example", origin: "https://east.example", label: "East team" },
+      { id: "srv2", kind: "remote", name: "mirror.example", origin: "https://mirror.example", label: "Mirror" },
+    ],
+    activeId: "srv1",
+  };
+  // The evidence answers for one legacy entry: its ID. Both endpoints
+  // answer for the same verified membership.
+  const membership = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
+  const evidence = { srv1: membership, srv2: membership };
+  const journal = reg.runMigrationSteps({
+    journal: reg.freshJournal(both),
+    steps: reg.migrationSteps({ legacy: both, remoteEvidence: (legacyId) => evidence[legacyId] ?? null }),
+  });
+  const registry = reg.journalRegistry(journal.journal);
+  const withPer1 = registry.accounts.filter((entry) => entry.identity?.principalId === "per1");
+  assert.equal(withPer1.length, 1, "two saved endpoints whose evidence is the same membership are one account");
+  assert.equal(withPer1[0].id, "acc_legacy_srv1", "the first endpoint keeps the record");
+  // Both endpoints stay in the journal: the second is the same server, not
+  // a second account.
+  assert.equal(journal.journal.servers.length, 2, "both endpoints keep their server record");
+  assert.equal(reg.findByIdentity(registry, { deploymentId: "dep1", organizationId: "org1", principalId: "per1" }).id, "acc_legacy_srv1");
 });
 
 test("unknown owner on the same server: the next sign-in gets nothing of the legacy entry", () => {

@@ -521,7 +521,7 @@ function legacyServerRecord(entry, id) {
  * unverified under the legacy identity and is never given to the next
  * sign-in. */
 function legacyRemoteAccount(entry, ids, evidence) {
-  const verified = evidence ? evidence(ids) : null;
+  const verified = evidence ? evidence(entry.id) : null;
   const identity = cleanIdentity(verified);
   return {
     id: `acc_legacy_${entry.id}`,
@@ -611,12 +611,25 @@ function migrationSteps({ legacy, remoteEvidence, localEvidence } = {}) {
     if (!servers.some((server) => server.serverId === ids.serverId)) {
       servers.push(legacyServerRecord(entry, ids.serverId));
     }
-    const account = legacyRemoteAccount(entry, ids, remoteEvidence ? () => remoteEvidence(entry.id) : null);
+    // The evidence callback answers for one legacy entry: its ID.
+    const account = legacyRemoteAccount(entry, ids, remoteEvidence ? (legacyId) => remoteEvidence(legacyId) : null);
     accounts.push(account);
     byLegacyId.set(entry.id, account);
     // A provisional record with no evidence keeps no account record: its
     // data stays intact under the legacy identity, unassigned.
     if (!account.identity) byLegacyId.set(entry.id, null);
+  }
+  // Two saved endpoints whose evidence is the same verified membership are
+  // one account: the first endpoint keeps the record, the second merges
+  // into it and keeps its own server record.
+  for (let index = 1; index < accounts.length; index += 1) {
+    const account = accounts[index];
+    if (account.kind !== "remote" || !account.identity) continue;
+    const key = identityKey(account.identity);
+    const holder = accounts.find((entry, earlier) => earlier < index && entry.kind === "remote" && entry.identity && identityKey(entry.identity) === key);
+    if (!holder) continue;
+    accounts.splice(index, 1);
+    byLegacyId.set(legacy.environments[index].id, holder);
   }
   for (const server of servers) {
     const account = accounts.find((entry) => entry.kind === "remote" && entry.serverId === server.serverId && entry.identity);

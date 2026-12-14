@@ -650,7 +650,7 @@ describe("a writing session and a solo save", () => {
   });
 
   it("a revoke snapshots the live text, closes the sockets, then revokes", async () => {
-    const { dir, pages, sessions } = opened();
+    const { pages, sessions } = opened();
     const page = proposed(pages);
     pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
     const handler = routes(pages, { sessions });

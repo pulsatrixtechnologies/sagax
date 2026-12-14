@@ -204,6 +204,9 @@ function runUploadPack(args: string[], input: Buffer): Promise<Buffer> {
     child.stderr.resume();
     child.on("error", reject);
     child.on("close", () => resolve(Buffer.concat(out)));
+    // git can exit before it has read its input (an advertisement reads none):
+    // the broken pipe is expected, and close answers with what git wrote.
+    child.stdin.on("error", () => { /* broken pipe after git exits; close follows */ });
     child.stdin.end(input);
   });
 }

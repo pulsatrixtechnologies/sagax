@@ -28,7 +28,7 @@ import {
   type ScheduledSendReceipt,
   type ScheduledSendRecord,
 } from "../../shared/scheduled-send.ts";
-import { emailDraftKey, type EmailConnector, type EmailDraftToSend } from "../../shared/email-draft-send.ts";
+import { type EmailConnector, type EmailDraftToSend } from "../../shared/email-draft-send.ts";
 import type { CustomRule, RuleProduct } from "../../shared/custom-rules.ts";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
 import type { Message } from "../store.ts";
@@ -60,6 +60,7 @@ export type ScheduledSendRefusal =
         | "approval-not-for-this-revision"
         | "rule-denied"
         | "rule-answer-required"
+        | "rule-answer-wrong"
         | "duplicate-active"
         | "time-changed"
         | "already-settled";
@@ -126,6 +127,11 @@ export interface ScheduledSendApproveInput {
   time: { wall: string; timeZone: string; offsetMinutes: number; at: number };
   /** The approval card this answer came from. */
   approvalId: string;
+  /** When the person approved: injected for a test, the clock in the
+   * service. It is recorded on the record, never hashed into the revision's
+   * identity, so a repeated submission of the same approval reads the same
+   * revision whatever moment it is submitted. */
+  now?: number;
   /** The person's answer to an Ask first rule for this exact send, when
    * the rules hold one. */
   answeredRule?: { ruleId: string };
@@ -147,6 +153,37 @@ function isOwnerRecord(send: StoredScheduledSend, actor: ScheduledSendActor): bo
 
 function samePerson(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** Whether a committed row is of the same source draft: the same person,
+ * bot, thread and message, and the same draft identity when the caller
+ * carries one (a new draft card's key is its own content's hash, which an
+ * edit changes, so an edited draft is matched on its stable source alone). */
+function sameSource(
+  send: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string },
+  source: { owner: string; botId: string; threadId: string; messageId: string; draftKey?: string },
+): boolean {
+  if (!samePerson(send.owner, source.owner)) return false;
+  if (send.botId !== source.botId || send.threadId !== source.threadId || send.messageId !== source.messageId) return false;
+  return source.draftKey === undefined || sameFileKey(send.draftKey, source.draftKey);
+}
+
+function sameFileKey(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** The stable identity of one source draft, as the row's stored key: the
+ * same person, bot, thread and message, never their content. One copy, the
+ * storage's (sourceKey there). */
+function sourceKeyOf(source: { owner: string; botId: string; threadId: string; messageId: string }): string {
+  return JSON.stringify([source.owner.trim().toLowerCase(), source.botId, source.threadId, source.messageId]);
+}
+
+/** The source of an approval input: whose draft, from which bot, thread and
+ * message. The draft identity is read from the committed rows (holdsSource),
+ * never from content a caller may have edited. */
+function sourceOf(input: Pick<ScheduledSendApproveInput, "botId" | "threadId" | "messageId">): { owner: string; botId: string; threadId: string; messageId: string } {
+  return { owner: "", botId: input.botId, threadId: input.threadId, messageId: input.messageId };
 }
 
 /** The record as the receipt reads it. */
@@ -188,19 +225,42 @@ export async function approveScheduledSend(
   // acts write to, so a rejection or a replacement is never lost to a callback
   journal: (line: JournalLine) => void = (line) => store.note({ event: line.event, id: line.id, revision: line.revision, at: line.at, actor: line.actor, ...(line.reason !== undefined ? { reason: line.reason } : {}), ...(line.approvalId !== undefined ? { approvalId: line.approvalId } : {}) }),
 ): Promise<ScheduledSendResult> {
-  const now = Date.now();
+  const now = input.now ?? Date.now();
   // the draft's own reader reads the addresses and refuses a draft it
-  // cannot send; one copy, never a second reader
-  const content = draftContentOf(input.draft, input.attachments);
-  const draftKey = input.draftKey ?? emailDraftKey(input.draft);
+  // cannot send; one copy, never a second reader. An invalid draft is a
+  // refusal, never an exception that escapes the caller.
+  let content: ReturnType<typeof draftContentOf>;
+  try {
+    content = draftContentOf(input.draft, input.attachments);
+  } catch (error) {
+    return refusal(409, "invalid", error instanceof Error ? error.message : "the draft cannot be sent");
+  }
+  // the source is stable: the same person, bot, thread and message. It reads
+  // the committed rows, never the content the caller may have edited: a key
+  // derived from the content (the draft card's own) changes with an edit and
+  // would look like another message, so the identity of the message alone is
+  // the source, and the row's stored key follows it.
+  const source = { ...sourceOf(input), owner: input.actor.person };
+  const held = store.holdsSource({ ...source, draftKey: sourceKeyOf(source) });
   // the send id is stable across the revisions of one source draft: the
   // active one keeps it, and a repeated approval of its revision returns it
-  const active = store.activeFor(draftKey);
+  const active = held && (held.state === "scheduled" || held.state === "leaving") ? held : null;
+  // "Cancel and edit": the predecessor is read and checked BEFORE the
+  // revision is built, so a failed cancellation never leaves the new row
+  // written (D-20261213-073), and the revision carries the confirmed
+  // predecessor, never an id the caller guessed.
+  let predecessor: StoredScheduledSend | null = null;
+  if (input.previous) {
+    const old = store.read(input.previous);
+    if (!old) return refusal(404, "not-found", "No such scheduled send.");
+    if (!isOwnerRecord(old, input.actor)) return refusal(403, "not-owner", "Only the person this send belongs to can edit it.");
+    if (!sameSource(old, source)) return refusal(409, "draft-changed", "This send is of another draft: cancel it first.");
+    predecessor = old;
+  }
   let revision: DraftRevision;
   try {
     revision = draftRevisionOf({
-      ...(active ? { id: active.id } : {}),
-      source: { botId: input.botId, threadId: input.threadId, messageId: input.messageId, ...(input.previous ? { previous: input.previous } : {}) },
+      source: { botId: input.botId, threadId: input.threadId, messageId: input.messageId, ...(predecessor ? { previous: predecessor.id } : {}) },
       connector: input.connector,
       account: input.account,
       draft: content,
@@ -241,16 +301,25 @@ export async function approveScheduledSend(
     journal(line);
     return refusal(409, "rule-answer-required", "Your rules ask first for this send. Answer to approve it.");
   }
-  // a repeated approval of the same revision returns the same id: the same
-  // draft at the same time through the same connector and account is the
-  // same approval, on every device
-  const existing = store.list().find((send) => isOwnerRecord(send, input.actor) && send.revision === revision.revision && send.state === "scheduled");
+  // a repeated approval of the same revision returns the same id, whatever
+  // state that revision reached: the same draft at the same time through the
+  // same connector and account is the same approval, on every device, and a
+  // replay never gets a fresh id (a settled row keeps its own).
+    const existing = store.list().find((send) => isOwnerRecord(send, input.actor) && send.revision === revision.revision);
   if (existing) {
     return { ok: true, id: existing.id, revision: existing.revision, receipt: receiptOf(recordOf(existing)), approvalId: input.approvalId, created: false };
   }
-  // one active revision per source draft: a second schedule of the same
-  // draft while one is scheduled goes back, never beside it
-  if (active && active.state === "scheduled") {
+  // an active row of this source is a different revision of the same draft:
+  // the new approval keeps that send's id, stable across its revisions. The
+  // id belongs to the send, never to the revision: a replacement that cancels
+  // its predecessor keeps a fresh id, its own row.
+  if (active && !(predecessor && active.id === predecessor.id)) revision = { ...revision, id: active.id };
+  // one active revision per source draft, Leaving included: a second schedule
+  // of the same draft while one is active goes back, never beside it. The
+  // storage check (create) is the guarantee; this answers the person first.
+  // A replacement ("Cancel and edit") cancels its predecessor first, so the
+  // one it replaces is no longer counted here.
+  if (active && !(predecessor && active.id === predecessor.id)) {
     return refusal(409, "duplicate-active", "This draft already has a scheduled send. Cancel it first to schedule another time.");
   }
   const id = revision.id;
@@ -266,32 +335,36 @@ export async function approveScheduledSend(
     threadId: input.threadId,
     messageId: input.messageId,
     approvalId: input.approvalId,
-    draftKey,
-    ...(input.previous ? { previous: input.previous } : {}),
+    draftKey: sourceKeyOf(source),
+    ...(predecessor ? { previous: predecessor.id } : {}),
     committedAt: now,
     approvedBy: input.actor.person,
     approvedAt: now,
     ruleEvidence: answerRequired && answer ? [...evidence, { ruleId: answer, decision: "answer" }] : evidence,
     revisionRecord: revision,
   };
+  // "Cancel and edit" cancels FIRST (D-20261213-073): the old revision is
+  // cancelled before anything else is written, even if editing is abandoned,
+  // and nothing leaves until the new version is approved. The old row was
+  // checked above (this person's, of this source draft) and the cancellation
+  // is the owner-checked one (cancelScheduledSend): a failed cancellation
+  // stops the replacement and the old send stays as it is. The replacement
+  // is a fresh approval: it never reuses the old approval.
+  if (predecessor) {
+    // the owner-checked cancellation runs whatever state the old row holds:
+    // a settled one returns "already-settled" and stops the replacement
+    // (a send already leaving cannot be recalled, D-20261213-073)
+    const cancelled = cancelScheduledSend(store, predecessor.id, input.actor, "replaced");
+    if (!cancelled.ok) return { ok: false, refusal: cancelled.refusal };
+  }
   try {
-    store.create(send, "approved", input.approvalId);
+    store.create(send, "approved", input.approvalId, predecessor?.id);
   } catch (error) {
-    if (error instanceof ScheduledSendStoreError) return refusal(409, error.code === "conflict" ? "conflict" : "invalid", error.message);
+    if (error instanceof ScheduledSendStoreError) return refusal(409, error.code === "duplicate-source" ? "duplicate-active" : error.code === "conflict" ? "conflict" : "invalid", error.message);
     throw error;
   }
-  // "Cancel and edit": the old revision is cancelled atomically before the
-  // new one stands, even if editing is abandoned
-  if (input.previous) {
-    const old = store.read(input.previous);
-    if (old && old.state === "scheduled") {
-      try {
-        store.commit({ id: old.id, actor: input.actor.actor, state: "cancelled", expect: { state: "scheduled", revision: old.revision }, cancelledAt: now, cancelledBy: input.actor.actor, event: "cancelled", reason: "replaced", approvalId: input.approvalId });
-      } catch {
-        // the old revision was already settled: nothing to cancel
-      }
-    }
-    journal(journalLineOf({ event: "replaced", id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: input.previous, approvalId: input.approvalId }));
+  if (predecessor) {
+    journal(journalLineOf({ event: "replaced", id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: predecessor.id, approvalId: input.approvalId }));
   }
   journal(journalLineOf({ event: "approved", id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, approvalId: input.approvalId }));
   return { ok: true, id, revision: revision.revision, receipt: receiptOf(recordOf(send)), approvalId: input.approvalId, created: true };

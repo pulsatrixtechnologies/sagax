@@ -49,6 +49,11 @@ const NO_RULES = { customRules: () => [] as CustomRule[], ownerRules: () => [] a
 // each test gets its own store, held so a second approval hits the same one
 let store_: ScheduledSendStore;
 
+// the approval moment is injected: the store's clock, so the identity of a
+// revision never reads the real clock and a repeated submission of the same
+// approval reads the same revision
+const APPROVED_AT = Date.parse("2026-12-13T12:00:00.000Z");
+
 function approve(overrides: Partial<Parameters<typeof approveScheduledSend>[1]> = {}) {
   return approveScheduledSend(store_, {
     actor: ADA,
@@ -58,6 +63,7 @@ function approve(overrides: Partial<Parameters<typeof approveScheduledSend>[1]> 
     account: ACCOUNT,
     time: TIME,
     approvalId: "appr-1",
+    now: APPROVED_AT,
     ...overrides,
   }, NO_RULES);
 }
@@ -204,7 +210,7 @@ describe("cancel and replace", () => {
     // a changed body is a new revision to approve; it replaces the old one
     const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
     const second = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", previous: oldId,
+      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: oldId,
     }, NO_RULES);
     expect(second.ok).toBe(true);
     if (!second.ok) return;
@@ -214,6 +220,60 @@ describe("cancel and replace", () => {
     expect(scheduledSendReceipt(store_, second.id, ADA)?.state).toBe("scheduled");
     const journal = scheduledSendJournal(store_, ADA);
     expect(journal.map((line) => line.event)).toContain("replaced");
+    // the cancellation is written BEFORE the replacement stands: nothing
+    // leaves until the new version is approved (D-20261213-073)
+    const events = journal.map((line) => line.event);
+    expect(events.indexOf("cancelled")).toBeLessThan(events.lastIndexOf("replaced"));
+    expect(events.lastIndexOf("replaced")).toBeLessThan(events.lastIndexOf("approved"));
+  });
+
+  it("cancels first and refuses the replacement when the cancellation fails", async () => {
+    // an old revision that is leaving cannot be cancelled: the replacement
+    // stops, nothing is written beside it, and the old send stays as it is
+    store_ = store();
+    const first = await approve();
+    if (!first.ok) throw new Error("the first approval must stand");
+    store_.commit({ id: first.id, actor: "ada", state: "leaving", expect: { state: "scheduled", revision: first.revision }, attempt: "attempt-1", event: "claimed" });
+    // the claim happens after the approval: the replacement is approved later
+    const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
+    const second = await approveScheduledSend(store_, {
+      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: Date.parse("2026-12-13T12:00:30.000Z"), previous: first.id,
+    }, NO_RULES);
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.refusal.code).toBe("already-settled");
+    // nothing new was written: still one send, still the old one leaving
+    expect(listScheduledSends(store_, ADA)).toHaveLength(1);
+    expect(scheduledSendReceipt(store_, first.id, ADA)?.state).toBe("leaving");
+  });
+
+  it("refuses to replace a send of another source draft", async () => {
+    // "Cancel and edit" binds the replacement to the very draft it cancels:
+    // another message of the same person is not it
+    store_ = store();
+    const first = await approve();
+    if (!first.ok) throw new Error("the first approval must stand");
+    const second = await approveScheduledSend(store_, {
+      actor: ADA, ...SOURCE, messageId: "msg-2", draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: first.id,
+    }, NO_RULES);
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.refusal.code).toBe("draft-changed");
+    // the old send is untouched, still scheduled
+    expect(scheduledSendReceipt(store_, first.id, ADA)?.state).toBe("scheduled");
+  });
+
+  it("refuses to cancel and edit a send of another person", async () => {
+    store_ = store();
+    await approve();
+    const id = listScheduledSends(store_, ADA)[0]!.id;
+    const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
+    const second = await approveScheduledSend(store_, {
+      actor: BOB, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: id,
+    }, NO_RULES);
+    expect(second.ok).toBe(false);
+    if (second.ok) return;
+    expect(second.refusal.code).toBe("not-owner");
   });
 
   it("refuses to cancel a send that already settled", async () => {

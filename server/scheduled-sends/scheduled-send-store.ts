@@ -225,7 +225,7 @@ export class ScheduledSendStore {
    * the source uniqueness is checked here, against the committed records,
    * never against content the caller may have edited. */
   holdsSource(source: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string }): StoredScheduledSend | null {
-    return this.list().find((send) => sameSource(send, source)) ?? null;
+    return this.list().find((send) => sameSource(send, source) && isActiveState(send.state)) ?? null;
   }
 
   private readLast(file: string): StoredScheduledSend | null {
@@ -287,7 +287,7 @@ export class ScheduledSendStore {
     const next: StoredScheduledSend = {
       ...current,
       state: input.state,
-      committedAt: this.now(),
+      committedAt: input.committedAt ?? this.now(),
       ...(input.committedAt !== undefined ? { committedAt: input.committedAt } : {}),
       ...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
       ...(input.sentAt !== undefined ? { sentAt: input.sentAt } : {}),
@@ -314,12 +314,15 @@ export class ScheduledSendStore {
 
   /** Write a new record: its first row, and its journal row together. The
    * source is unique: no second active row of the same owner, bot, thread,
-   * message and draft identity, in storage, whatever its id. */
-  create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string): void {
+   * message and draft identity, in storage, whatever its id. `replaces` is
+   * the id of the row this record replaces ("Cancel and edit"): its source
+   * is freed by that cancellation, so the replacement stands beside it. */
+  create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string, replaces?: string): void {
     if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "the send id is a short opaque name");
     const file = this.sendFile(send.id);
     if (this.readLast(file)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
-    if (isActiveState(send.state) && this.holdsSource(send)) {
+    const held = isActiveState(send.state) ? this.holdsSource(send) : null;
+    if (held && (!replaces || held.id !== replaces)) {
       throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
     }
     this.append(file, send);

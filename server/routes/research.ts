@@ -37,6 +37,8 @@ export function researchSummary(run: ResearchRun) {
     status: run.status,
     question: run.question,
     steps: run.journal.length,
+    // it stays in its confidential conversation, as its report page does
+    ...(run.conversationOnly ? { conversationOnly: true as const } : {}),
   };
 }
 

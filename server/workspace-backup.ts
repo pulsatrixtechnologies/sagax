@@ -20,6 +20,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { isStoreId } from "./store-id.ts";
 import { readBackupMetadata, TAG_BYTES } from "./backup/workspace-backup-metadata.ts";
 import { writeFileAtomic } from "./atomic.ts";
+import { confidentialPageIds, confidentialPagePath, confidentialResearchCopy } from "./backup/confidential-research-backup.ts";
 import { exportPlainCopy, isAtRestTemp, pauseAtRestMigration, useExportedContentKeys } from "./encryption/content-at-rest.ts";
 import { contentKeysForExport, unsealDatabaseCopy, type ExportedContentKey } from "./content-export.ts";
 import { mergePrincipalFiles } from "./auth/principals.ts";
@@ -649,6 +650,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     const roster = current ?? (existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : []);
     const confidential = confidentialRoster(roster);
     let confidentialAttachments = new Set<string>();
+    // the report pages that stay in a confidential conversation (server/backup/confidential-research-backup.ts)
+    const keptPages = confidentialPageIds(confidential.size && existsSync(join(root, "published-pages.json")) ? JSON.parse(readFileSync(join(root, "published-pages.json"), "utf8")) : null, confidential);
     // the engines' own transcripts of them (Claude Code's projects/*.jsonl,
     // Codex's rollouts and databases, …) in the engine homes of this folder
     const engineKeys = confidentialEngineKeys(root, roster);
@@ -709,7 +712,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         // Do not silently skip noncanonical source spellings: reject them so
         // a case-sensitive host cannot export auth paths active on Windows/Mac.
         if (forbiddenArchivePath(path)) throw new Error("A workspace filename conflicts with a protected authentication or runtime path.");
-        if (confidentialBackupPath(path, confidential, confidentialAttachments)) continue;
+        if (confidentialBackupPath(path, confidential, confidentialAttachments) || confidentialPagePath(path, keptPages)) continue;
         if (confidentialEngineSessionPath(path, engineKeys)) continue;
         if (!validRelative(path)) throw new Error("A workspace filename cannot be safely restored on supported platforms.");
         let source = join(directory, name);
@@ -769,6 +772,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
           walk(source, path, [...chain, source]);
         } else if (stat.isFile()) {
           let copied: { size: number; mode: number; sha256: string };
+          // a confidential conversation's research stays out: its run, its report page
+          const keptOut = confidentialResearchCopy(path, () => JSON.parse(readFileSync(source, "utf8")), confidential, keptPages);
           // an engine home's own stores (server/engines/engine-transcripts.ts): its
           // databases are copied as compacted snapshots whenever a confidential
           // thread exists or one was deleted (no free page or WAL frame of it),
@@ -841,6 +846,9 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
               }
               writeJson(destination, value);
             }
+            copied = { size: lstatSync(destination).size, mode: 0o600, sha256: hashFile(destination) };
+          } else if (keptOut !== undefined) {
+            writeFileAtomic(destination, JSON.stringify(keptOut), { mode: 0o600 });
             copied = { size: lstatSync(destination).size, mode: 0o600, sha256: hashFile(destination) };
           } else {
             // sealed at rest (a memory file, an attachment, a log): its plaintext

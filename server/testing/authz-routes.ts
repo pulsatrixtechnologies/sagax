@@ -50,6 +50,9 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "products/": "callerOwnId",
   // #4507: a record's product, kind and id (the handler reads as the caller only)
   "records/": "callerOwnId",
+  // a scheduled send of the caller's own folder: the handler opens only the caller's store
+  // (server/index-leaves/scheduledSendRoutes.ts)
+  "scheduled-sends/": "callerOwnId",
   // a sample of the published pages page: the same for everyone, copied into the caller's own pages
   "samples/": "callerOwnId",
   "{callerOwnId}/": "callerOwnId",

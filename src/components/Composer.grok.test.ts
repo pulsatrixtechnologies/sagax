@@ -337,7 +337,8 @@ describe("composer controls (the reference app's prompt bar)", () => {
   // conversation, so no choice is on screen there and Tab stays Tab.
   it("sends the first shown follow-up choice on Tab, but never from the box docked on a page", () => {
     const first = vi.fn();
-    const hide = showFollowUps("bot:bot:selected", first);
+    // This isolated composer has no transcript. Model a visible choice.
+    const hide = showFollowUps("bot:bot:selected", first, () => true);
     const tab = () => {
       const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
       flushSync(() => textarea().dispatchEvent(event));

@@ -218,7 +218,7 @@ export function Composer({
     parsesGoal: !group?.dm,
     acceptsPinnedAnswer,
     // a box docked on a page covers the conversation: no choice is shown there
-    sendSuggestion: aboutPage ? undefined : () => sendFirstFollowUp(draftId),
+    sendSuggestion: aboutPage ? undefined : () => sendFirstFollowUp(draftId, focus.inputRef.current),
   });
 
   return (

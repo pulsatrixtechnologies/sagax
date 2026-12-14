@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { CornerDownRight } from "lucide-react";
-import { FollowUpComposer, showFollowUps } from "@/lib/follow-up-composer";
+import { FollowUpComposer, showFollowUps, visibleFollowUp } from "@/lib/follow-up-composer";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { widgetString, type WidgetNode } from "../../../shared/widget";
@@ -28,8 +28,11 @@ function SuggestionChips({ choices, conversation, send }: { choices: readonly st
     send(choice);
   }, [send]);
   // Tab in the empty message box chooses the first one, as a click on it does (D-20261214-002).
+  const firstChip = useRef<HTMLButtonElement>(null);
   const first = choices[0];
-  useEffect(() => first === undefined ? undefined : showFollowUps(conversation, () => choose(first)), [conversation, first, choose]);
+  useEffect(() => first === undefined ? undefined : showFollowUps(
+    conversation, () => choose(first), (field) => visibleFollowUp(firstChip.current, field),
+  ), [conversation, first, choose]);
   // A click sends the whole text, so the whole text is read first: a long
   // choice wraps on as many lines as it needs, never cut and never scrolled
   // sideways. One line draws the pill it always was.
@@ -39,6 +42,7 @@ function SuggestionChips({ choices, conversation, send }: { choices: readonly st
       {choices.slice(0, 3).map((choice, index) => (
         <button
           key={choice}
+          ref={index === 0 ? firstChip : undefined}
           type="button"
           aria-pressed={selected === choice}
           className="follow-up-choice inline-flex min-h-8 max-w-full items-center rounded-[16px] border-[0.5px] border-hairline bg-transparent px-3 py-1.5 text-start text-[13px] leading-[18px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-9 max-sm:rounded-[18px] max-sm:text-sm max-sm:leading-5"

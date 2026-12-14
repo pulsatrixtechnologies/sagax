@@ -16,28 +16,34 @@ describe("a chosen follow-up suggestion", () => {
 
 // D-20261214-002: what Tab in the empty message box reaches.
 describe("the first choice shown in a conversation", () => {
+  // Model visibility explicitly now that two panes can scroll independently.
+  const field = {} as HTMLElement;
   it("is sent only where chips are drawn, for that conversation only", () => {
     const first = vi.fn();
-    expect(sendFirstFollowUp("bot:nimbus:main")).toBe(false);
-    const hide = showFollowUps("bot:nimbus:main", first);
-    expect(sendFirstFollowUp("bot:nimbus:other")).toBe(false);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(false);
+    const hide = showFollowUps("bot:nimbus:main", first, () => true);
+    expect(sendFirstFollowUp("bot:nimbus:other", field)).toBe(false);
     expect(first).not.toHaveBeenCalled();
-    expect(sendFirstFollowUp("bot:nimbus:main")).toBe(true);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(true);
     expect(first).toHaveBeenCalledTimes(1);
     hide();
-    expect(sendFirstFollowUp("bot:nimbus:main")).toBe(false);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(false);
   });
 
   it("stays reachable when the same conversation is drawn in two panes and one closes", () => {
     const left = vi.fn();
     const right = vi.fn();
-    const hideLeft = showFollowUps("bot:nimbus:main", left);
-    const hideRight = showFollowUps("bot:nimbus:main", right);
+    const hideLeft = showFollowUps("bot:nimbus:main", left, (input) => input === field);
+    const hideRight = showFollowUps("bot:nimbus:main", right, (input) => input !== field);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(true);
+    expect(left).toHaveBeenCalledTimes(1);
+    expect(right).not.toHaveBeenCalled();
+    left.mockClear();
     hideRight();
-    expect(sendFirstFollowUp("bot:nimbus:main")).toBe(true);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(true);
     expect(left).toHaveBeenCalledTimes(1);
     expect(right).not.toHaveBeenCalled();
     hideLeft();
-    expect(sendFirstFollowUp("bot:nimbus:main")).toBe(false);
+    expect(sendFirstFollowUp("bot:nimbus:main", field)).toBe(false);
   });
 });

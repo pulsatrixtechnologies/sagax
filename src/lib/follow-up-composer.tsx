@@ -1,5 +1,6 @@
 import { createContext, useCallback, useMemo, type ReactNode } from "react";
 import type { Action, Message } from "@/state/store";
+import { composerDock } from "./composer-floor";
 import { followUpSuggestions } from "./follow-up-preference";
 
 export function latestFollowUpReply(messages: readonly Message[], busy: boolean): Message | undefined {
@@ -24,30 +25,45 @@ export function followUpSend(owner: FollowUpOwner, text: string): Extract<Action
     : { type: "send", botId: owner.botId, text, sendId, threadId: owner.threadId };
 }
 
-/** The first choice of the chips drawn in each conversation, by its message
- * box's draft id (Composer.tsx): what Tab in the empty box sends
- * (D-20261214-002). A conversation open in two panes draws its chips twice:
- * the newest drawn answers. */
-const shown = new Map<string, Array<() => void>>();
+// A conversation may be open twice. Only the chips in the pane of the
+// message box receiving Tab can answer it.
+type Choice = { sendFirst: () => void; visible: (field: HTMLElement | null) => boolean };
+const shown = new Map<string, Choice[]>();
 
-/** The chips of `conversation` are drawn: `sendFirst` chooses the first one,
- * as a click on it does. Returns what takes them off again. */
-export function showFollowUps(conversation: string, sendFirst: () => void): () => void {
-  shown.set(conversation, [...shown.get(conversation) ?? [], sendFirst]);
+export function showFollowUps(conversation: string, sendFirst: Choice["sendFirst"], visible: Choice["visible"]): () => void {
+  const choice = { sendFirst, visible };
+  shown.set(conversation, [...shown.get(conversation) ?? [], choice]);
   return () => {
-    const rest = (shown.get(conversation) ?? []).filter((entry) => entry !== sendFirst);
+    const rest = (shown.get(conversation) ?? []).filter((entry) => entry !== choice);
     if (rest.length) shown.set(conversation, rest);
     else shown.delete(conversation);
   };
 }
 
-/** Tab in an empty message box: sends the first choice shown under the
- * latest reply of that conversation, exactly as a click on it does. False
- * when no choice is shown there: Tab then does what it always did. */
-export function sendFirstFollowUp(conversation: string): boolean {
-  const sendFirst = shown.get(conversation)?.at(-1);
-  if (!sendFirst) return false;
-  sendFirst();
+// Read layout at keydown. A mounted tail can be scrolled away or behind
+// the dock. Hit-test the middle and edges inside the rounded button too,
+// since a panel can cover the words without changing the scroll bounds.
+export function visibleFollowUp(chip: HTMLButtonElement | null, field: HTMLElement | null): boolean {
+  if (!chip || !field || !chip.isConnected || chip.checkVisibility?.({ opacityProperty: true }) === false) return false;
+  const viewport = chip.closest("[data-transcript-viewport]");
+  const dock = composerDock(chip);
+  if (!viewport || !dock?.contains(field)) return false;
+  const { left, top, right, bottom, width, height } = chip.getBoundingClientRect();
+  const bounds = viewport.getBoundingClientRect();
+  const box = dock.getBoundingClientRect();
+  if (width <= 0 || height <= 0 || left < Math.max(0, bounds.left) || right > Math.min(window.innerWidth, bounds.right)
+    || top < Math.max(0, bounds.top) || bottom > Math.min(window.innerHeight, bounds.bottom, box.height ? box.top : Infinity)) return false;
+  const hit = (x: number, y: number) => chip.contains(chip.ownerDocument.elementFromPoint(x, y));
+  const middle = top + height / 2;
+  return hit(left + 2, middle) && hit(right - 2, middle)
+    && [left + 12, left + width / 2, right - 12].every((x) =>
+      hit(x, top + 3) && hit(x, middle) && hit(x, bottom - 3));
+}
+
+export function sendFirstFollowUp(conversation: string, field: HTMLElement | null): boolean {
+  const choice = shown.get(conversation)?.findLast((entry) => entry.visible(field));
+  if (!choice) return false;
+  choice.sendFirst();
   return true;
 }
 

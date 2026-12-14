@@ -40,6 +40,7 @@ it.each([
   ["a box that holds only spaces is still empty", "  ", {}, true, true],
   // text the send button does not count yet is still text in the box
   ["a box that holds a goal command with no words yet", "/goal ", {}, true, false],
+  ["a repeat arriving at fresh choices", "", { repeat: true }, true, false],
   ["Shift held", "", { shiftKey: true }, true, false],
   ["Ctrl held", "", { ctrlKey: true }, true, false],
   ["Alt held", "", { altKey: true }, true, false],

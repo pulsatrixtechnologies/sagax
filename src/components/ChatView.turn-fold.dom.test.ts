@@ -318,9 +318,57 @@ describe("follow-up choices beneath a finished reply", () => {
     beforeEach(() => restoreComposerDraft(draftId, { text: "", attachments: [] }));
     afterEach(() => restoreComposerDraft(draftId, { text: "", attachments: [] }));
 
+    // Happy DOM has no layout. Give the existing send test a visible first chip.
+    const layout = () => {
+      const chip = chips()[0]!;
+      const viewport = chip.closest<HTMLElement>("[data-transcript-viewport]")!;
+      const dock = host.querySelector<HTMLElement>("[data-composer-dock]")!;
+      viewport.getBoundingClientRect = () => new DOMRect(20, 60, 400, 500);
+      dock.getBoundingClientRect = () => new DOMRect(20, 460, 400, 100);
+      chip.getBoundingClientRect = () => new DOMRect(40, 200, 140, 36);
+      document.elementFromPoint = () => chip.firstElementChild;
+      return chip;
+    };
+    const hit = document.elementFromPoint;
+    afterEach(() => { document.elementFromPoint = hit; });
+
+    it("leaves Tab alone outside the transcript or under a dock or panel, then sends after scrolling back", () => {
+      render({ ...bot, messages: thread });
+      fixture.dispatch.mockClear();
+      const chip = layout();
+      for (const y of [window.innerHeight + 200, 45, 440]) {
+        chip.getBoundingClientRect = () => new DOMRect(40, y, 140, 36);
+        expect(tab().defaultPrevented).toBe(false);
+      }
+      layout();
+      document.elementFromPoint = (x) => x > 140 ? host : chip;
+      expect(tab().defaultPrevented).toBe(false);
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+      layout();
+      expect(tab().defaultPrevented).toBe(true);
+      expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends once across successive replies until a fresh Tab press", () => {
+      render({ ...bot, messages: thread });
+      layout();
+      fixture.dispatch.mockClear();
+      expect(tab().defaultPrevented).toBe(true);
+      render({ ...bot, messages: thread, tasks: [{ ...bot.tasks![0]!, busy: true, activity: "working" }] });
+      expect(chips()).toHaveLength(0);
+      render({ ...bot, messages: [...thread, { ...answer, id: "next", followUpSuggestions: ["Another choice"] }] });
+      layout();
+      expect(tab({ repeat: true }).defaultPrevented).toBe(false);
+      expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+      expect(tab().defaultPrevented).toBe(true);
+      expect(fixture.dispatch).toHaveBeenCalledTimes(2);
+      expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ text: "Another choice" }));
+    });
+
     it("sends the first choice when the box is empty, as a click on it does", () => {
       render({ ...bot, messages: thread });
       fixture.dispatch.mockClear();
+      layout();
       const pressed = tab();
       expect(pressed.defaultPrevented).toBe(true);
       expect(fixture.dispatch).toHaveBeenCalledTimes(1);

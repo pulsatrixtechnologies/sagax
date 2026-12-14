@@ -84,7 +84,17 @@ describe("follow-up choices in a room", () => {
     expect(tab()).toBe(false);
     expect(fixture.dispatch).not.toHaveBeenCalled();
     flushSync(() => commitDraftText("group:room:room-thread", ""));
-    expect(tab()).toBe(true);
+    // Happy DOM needs explicit geometry for the visible room choice.
+    const chip = chips()[0]!;
+    chip.closest<HTMLElement>("[data-transcript-viewport]")!.getBoundingClientRect = () => new DOMRect(0, 0, 400, 500);
+    chip.getBoundingClientRect = () => new DOMRect(40, 200, 140, 36);
+    const hit = document.elementFromPoint;
+    document.elementFromPoint = () => chip;
+    try {
+      expect(tab()).toBe(true);
+    } finally {
+      document.elementFromPoint = hit;
+    }
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     expect(fixture.dispatch).toHaveBeenCalledWith(sent);
   });

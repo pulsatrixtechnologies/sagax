@@ -170,7 +170,7 @@ export function useComposerKeyDown({
     // the latest reply, exactly as a click on it does (D-20261214-002,
     // #7927). With words or a file in the box, with no choice shown, or with
     // a modifier held, Tab moves focus as it always did.
-    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !liveHas && !liveText.trim() && sendSuggestion?.()) {
+    if (e.key === "Tab" && !e.repeat && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !liveHas && !liveText.trim() && sendSuggestion?.()) {
       e.preventDefault();
       return;
     }

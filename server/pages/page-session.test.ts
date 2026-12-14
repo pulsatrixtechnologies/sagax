@@ -1,7 +1,7 @@
 // The live document of one Page: two writers merge, a third person is a
 // missing Page, and a full save does not replace an open session.
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -379,6 +379,29 @@ describe("page writing session", () => {
       expect(await save(), person).toMatchObject({ status: 201, body: { version: 2 } });
       expect(pages.content(page.id, 2), person).toBe("<p>");
     }
+  });
+
+  it("the page's person is never stuck behind text that cannot be filed: with their share still full they clear the live document themselves, and the delete runs", async () => {
+    const { dir, pages, sessions, page } = opened();
+    const joined = await sessions.join(page.id, { name: "Writer", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+    // four bytes are left in the person's share: "Zabcdef" cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - 10);
+    const remove = () => call(pages, sessions, "pr_alice", "DELETE", `/api/pages/${page.id}`);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      expect(await remove()).toMatchObject({ status: 409, body: { code: "owner_full" } });
+    } finally {
+      warn.mockRestore();
+    }
+    expect(sessions.text(page.id)).toBe("Zabcdef");
+    // dropping the typed text is their own choice, made on their own page: no administrator, no room to free first
+    expect((await call(pages, sessions, "pr_alice", "DELETE", `/api/pages/${page.id}/session`)).status).toBe(200);
+    expect(sessions.stored(page.id)).toBe(false);
+    expect((await remove()).status).toBe(200);
+    expect(pages.get(page.id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
   });
 
   it("a third principal gets 404 and none of the document", async () => {

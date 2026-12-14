@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
 import { json, readBody } from "../harness/http.ts";
+import { insert } from "../testing/page-live-updates.ts";
+import { PageSessions } from "./page-session.ts";
 import { pageOwnerFor, PublishedPages } from "./published-pages.ts";
 import { stateRulesOf } from "../../shared/page-state.ts";
 import { pageAppSample, PAGE_APP_SAMPLES } from "../../src/lib/page-app-samples.ts";
@@ -208,6 +210,19 @@ function published(pages: PublishedPages, access: "private" | "org" | "link" = "
   const { page } = proposed(pages, ownerId);
   pages.publish(page.id, { version: 1, access, expiresAt: null });
   return { id: page.id, path: pages.path(pages.get(page.id)!.linkId!) };
+}
+
+/** The page's live document, bound to the registry as page-lifecycle.ts
+ * binds it, with its person connected and `text` typed at the start. */
+async function typing(pages: PublishedPages, dir: string, pageId: string, text: string) {
+  const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+  pages.bindLive(sessions);
+  const joined = await sessions.join(pageId, { name: "Ada", by: "pr_alice" });
+  if (!joined.ok) throw new Error(joined.error);
+  const told: string[] = [];
+  joined.joined.listen({ update: () => {}, writers: () => {}, close: () => told.push("close"), error: (error) => told.push(error.code) });
+  await joined.joined.push(insert(joined.joined.state, 0, text));
+  return { sessions, told };
 }
 
 /** The same, with a valid slug for the page's address (#6380). */
@@ -642,6 +657,102 @@ describe("revocation, expiry and versions", () => {
     expect(pages.get(id)).toBeNull();
     expect(existsSync(join(dir, "published-pages", id))).toBe(false);
     expect((await read(pages, path, null)).wrapper.status).toBe(404);
+  });
+
+  it("a revoke with a session open files the text being typed and closes the socket first; with none it is the revoke it was", async () => {
+    const { pages, dir } = store();
+    const { id } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    const revoked = await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+    expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
+    expect(told).toEqual(["close"]);
+    expect(sessions.openCount(id)).toBe(0);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
+    expect(pages.get(id)!.versions.map((version) => version.state)).toEqual(["proposed", "proposed"]);
+    // a revoke keeps the Page and its live files: the next writer finds the text, and leaving adds nothing
+    const again = await sessions.join(id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(sessions.text(id)).toBe(`W${HTML}`);
+    await again.joined.leave();
+    expect(pages.get(id)!.versions).toHaveLength(2);
+    // no session: nothing to settle, no version
+    const quiet = published(pages, "link", "pr_alice");
+    expect((await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${quiet.id}/revoke`)).body!.page.status).toBe("revoked");
+    expect(pages.get(quiet.id)!.versions).toHaveLength(1);
+    expect(sessions.stored(quiet.id)).toBe(false);
+  });
+
+  it("a revoke goes through when the typed text cannot be filed: the socket closes and the text stays in the live files", async () => {
+    const { pages, dir } = store();
+    const { id, path } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    // the person's share is full: the text cannot become a version
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const revoked = await call(routes(pages), session("pr_alice"), "POST", `/api/pages/${id}/revoke`);
+      expect(revoked.body!.page).toMatchObject({ status: "revoked", currentVersion: null });
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    expect(told).toEqual(["close"]);
+    expect((await read(pages, path, null)).wrapper.status).toBe(404);
+    expect(pages.get(id)!.versions).toHaveLength(1);
+    // with room again, the person's next session files what they had typed
+    pages.countKeptBytes(() => 0);
+    const again = await sessions.join(id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
+    await again.joined.leave();
+  });
+
+  it("a delete with a session open closes the socket and takes the page, its versions and its live files", async () => {
+    const { pages, dir } = store();
+    const { id } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    expect(existsSync(join(dir, "published-pages", id, "live", "log"))).toBe(true);
+    expect((await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
+    expect(told).toEqual(["close"]);
+    expect(sessions.openCount(id)).toBe(0);
+    expect(pages.get(id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+  });
+
+  it("a delete stops when the typed text cannot be filed: it answers why, and the page, its versions and its live files stay until it can", async () => {
+    const { pages, dir } = store();
+    const { id, path } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    const order: string[] = [];
+    pages.onVersion((_id, n) => order.push(`version ${n}: ${pages.content(id, n)}`));
+    pages.onRemoved(() => order.push("removed"));
+    // the person's share is full: the text cannot become a version, and a
+    // delete takes the live files with the versions
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const stopped = await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`);
+      expect(stopped.status).toBe(409);
+      expect(stopped.body).toMatchObject({ code: "owner_full" });
+      expect(stopped.body!.error).toMatch(/^This page was not deleted: the text typed in it could not be saved as a version first\. /);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    // the socket closed; nothing else moved: the page is still published, with its version and the typed text
+    expect(told).toEqual(["close"]);
+    expect(order).toEqual([]);
+    expect(pages.get(id)).toMatchObject({ status: "published", currentVersion: 1 });
+    expect(pages.content(id, 1)).toBe(HTML);
+    expect((await read(pages, path, null)).wrapper.status).toBe(200);
+    expect(sessions.stored(id)).toBe(true);
+    expect(sessions.text(id)).toBe(`W${HTML}`);
+    // with room again the same delete files the text first, then takes everything
+    pages.countKeptBytes(() => 0);
+    expect((await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
+    expect(order).toEqual([`version 2: W${HTML}`, "removed"]);
+    expect(pages.get(id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
   });
 });
 
@@ -1174,6 +1285,26 @@ describe("a disabled or deleted person's pages, and admin revoke (review of #646
     expect(revoked.body!.page.path).toBeUndefined();
     expect(rows).toEqual([{ action: "page.revoke", target: { kind: "page", id, name: "Rapport" } }]);
     expect((await read(pages, path, null)).wrapper.status).toBe(404);
+  });
+
+  it("an admin's revoke settles the page's session first, like its person's", async () => {
+    const { pages, dir } = store();
+    const { id } = published(pages, "link", "pr_alice");
+    const { told } = await typing(pages, dir, id, "W");
+    const handler = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+      isPerson: () => true,
+      isAdmin: (auth) => auth.kind === "session" && auth.session.principalId === "pr_admin",
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+      now: () => now,
+    });
+    const revoked = await call(handler, session("pr_admin"), "POST", `/api/admin/pages/${id}/revoke`);
+    expect(revoked.body!.page.status).toBe("revoked");
+    expect(told).toEqual(["close"]);
+    expect(pages.content(id, 2)).toBe(`W${HTML}`);
+    expect(pages.get(id)!.history.find((entry) => entry.action === "edit")).toMatchObject({ version: 2, by: "pr_admin" });
   });
 });
 

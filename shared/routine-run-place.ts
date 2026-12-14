@@ -63,18 +63,32 @@ function entryFor(candidate: ComputerOrderCandidate, devices: ReadonlyMap<string
  * `used` is the one place this run would start. A later usable place is listed
  * only when the person saved an order; it is not marked skipped. */
 export function routineRunPlace(input: RoutinePlaceInput): RoutinePlaceEntry[] {
+  return walk(input).entries;
+}
+
+/** The key of the person's computer this run would start on: the computer
+ * itself, or the one that hosts the Local VM. Null when the run starts in the
+ * cloud, on no place, or on a place whose computer is not known here. The
+ * check reads it so "Requires computer" waits for the place a run really
+ * starts on, not for a cloud it would never use. */
+export function routineStartComputer(input: RoutinePlaceInput): string | null {
+  return walk(input).startKey;
+}
+
+function walk(input: RoutinePlaceInput): { entries: RoutinePlaceEntry[]; startKey: string | null } {
+  const fixed = (entry: RoutinePlaceEntry, startKey: string | null = null) => ({ entries: [entry], startKey });
   if (input.runOn === "cloud") {
-    return [{
+    return fixed({
       token: "cloud",
       place: "cloud",
       name: null,
       used: input.sandboxConfigured,
       reason: input.sandboxConfigured ? null : "unavailable",
-    }];
+    });
   }
   const computer = input.botComputer ?? null;
-  if (computer === "off") return [{ token: "off", place: "off", name: null, used: true, reason: null }];
-  if (computer === "vm") return [{ token: "vm", place: "vm", name: null, used: true, reason: null }];
+  if (computer === "off") return fixed({ token: "off", place: "off", name: null, used: true, reason: null });
+  if (computer === "vm") return fixed({ token: "vm", place: "vm", name: null, used: true, reason: null });
   // Fixed This computer: the order is not applied, and Ask is not a skip the
   // turn would make (that skip is only on the auto path).
   if (computer === "local") {
@@ -86,19 +100,19 @@ export function routineRunPlace(input: RoutinePlaceInput): RoutinePlaceEntry[] {
       : input.devices;
     const current = pool.find((device) => device.online && device.access !== "never")
       ?? pool.find((device) => device.access !== "never");
-    return [{
+    return fixed({
       token: current ? `computer:${current.key}` : "this_computer",
       place: "this_computer",
       name: deviceName(current, input.hideNames),
       used: true,
       reason: null,
-    }];
+    }, current?.key ?? null);
   }
   // A Cloud bot starts in the cloud when that place can be used, even if the
   // saved order names a computer first. The order is the start only when the
   // cloud cannot be used.
   if (computer === "cloud" && input.sandboxConfigured) {
-    return [{ token: "cloud", place: "cloud", name: null, used: true, reason: null }];
+    return fixed({ token: "cloud", place: "cloud", name: null, used: true, reason: null });
   }
   // The bot's own order before the person's, as on a turn (#7933): a bot
   // that lists the cloud after a place it cannot use starts in the cloud,
@@ -126,7 +140,10 @@ export function routineRunPlace(input: RoutinePlaceInput): RoutinePlaceEntry[] {
       visible = current ? [current, ...(cloud ? [cloud] : [])] : resolved.candidates;
     }
   }
-  return visible.map((candidate) => entryFor(candidate, byKey, input.hideNames, candidate.token === used?.token));
+  return {
+    entries: visible.map((candidate) => entryFor(candidate, byKey, input.hideNames, candidate.token === used?.token)),
+    startKey: used && used.place !== "cloud" ? used.key : null,
+  };
 }
 
 /** True when an Auto routine on an organization server would start in the

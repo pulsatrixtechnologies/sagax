@@ -7,7 +7,7 @@ import { createRoutineReadinessComputers, type Host } from "./routine-readiness-
 const ADA = "pr_ada";
 const routine = { botId: "nimbus", prompt: "Look.", runOn: "maus" };
 
-function setup(over: { bot?: Record<string, unknown>; organization?: boolean; state?: string } = {}) {
+function setup(over: { bot?: Record<string, unknown>; organization?: boolean; state?: string; order?: string[]; online?: boolean; vm?: boolean } = {}) {
   const probes: string[] = [];
   const host: Host = {
     IDENTITY: { kind: over.organization === false ? "local" : "perspicax" },
@@ -21,9 +21,9 @@ function setup(over: { bot?: Record<string, unknown>; organization?: boolean; st
     selectableComputers: async () => [],
     sharedComputers: { status: () => [{ name: "Tower", online: true }] },
     desktopBridges: {
-      devices: () => [{ key: "tower", name: "Tower", kind: "computer", online: true, access: "always" }],
-      orderOf: () => ["computer:tower", "cloud"],
-      localVmKeys: () => new Set<string>(),
+      devices: () => [{ key: "tower", name: "Tower", kind: "computer", online: over.online ?? true, access: "always" }],
+      orderOf: () => over.order ?? ["computer:tower", "cloud"],
+      localVmKeys: () => new Set<string>(over.vm ? ["tower"] : []),
     },
     userSandbox: over.organization === false ? null : {
       status: async (principal: string) => { probes.push(principal); return { state: over.state ?? "running" }; },
@@ -48,9 +48,50 @@ describe("the check's computer rows follow the bot's own computer setting (#7933
     expect(asleep.probes).toEqual([ADA]);
   });
 
-  it("a bot with no computer setting keeps the person's computers, and Requires computer reads the cloud", async () => {
+  // This test first expected Requires computer to read the cloud here. A run
+  // of this bot starts on the person's connected computer, first in their
+  // order, so that computer is the one the run needs (the review of #7933:
+  // the needed row comes from the place a run starts on). The cloud is not
+  // asked: stopped, it would hold a run that never uses it.
+  it("a bot with no computer setting keeps the person's computers, and Requires computer waits for the one a run starts on", async () => {
     expect(await setup().rows()).toEqual([{ name: "Tower", online: true }]);
-    expect(await setup().rows({ computer: true })).toEqual([{ name: "Tower", online: true, needed: false }, { name: "Cloud computer", online: true, needed: true }]);
+    const asleep = setup({ state: "stopped" });
+    expect(await asleep.rows({ computer: true })).toEqual([{ name: "Tower", online: true, needed: true }]);
+    expect(asleep.probes).toEqual([]);
+  });
+
+  // The review's scenario: Cloud first in the person's order, their computer
+  // connected in Always allow, a bot whose own order is their computers then
+  // the cloud with no computer setting beside it, Requires computer on and
+  // the cloud stopped. The run starts on the connected computer.
+  it("a stopped cloud does not hold a Requires computer run that starts on the person's connected computer", async () => {
+    const h = setup({ bot: { computerOrder: ["computers", "cloud"] }, order: ["cloud", "computer:tower"], state: "stopped" });
+    const rows = await h.rows({ computer: true });
+    expect(rows).toEqual([{ name: "Tower", online: true, needed: true }]);
+    expect(rows.some((row: { needed?: boolean; online?: boolean }) => row.needed && row.online === false)).toBe(false);
+    expect(h.probes).toEqual([]);
+  });
+
+  it("the same run on the computer that hosts the bot's Local VM waits for that computer", async () => {
+    const h = setup({ bot: { computerOrder: ["vm", "cloud"] }, vm: true, state: "stopped" });
+    expect(await h.rows({ computer: true })).toEqual([{ name: "Tower", online: true, needed: true }]);
+    expect(h.probes).toEqual([]);
+  });
+
+  // The other way round: the person's computer first in their order, a bot
+  // whose own order falls through a Local VM nobody registered to the cloud.
+  // The run starts in the cloud, which wakes when the run needs it: the same
+  // rule as a person whose own order starts in the cloud.
+  it("a run whose bot order falls through to the cloud counts the cloud it will wake, Requires computer on", async () => {
+    const h = setup({ bot: { computerOrder: ["vm", "cloud"] }, state: "stopped" });
+    expect(await h.rows({ computer: true })).toEqual([{ name: "Tower", online: true, needed: false }, { name: "Cloud computer", online: true, needed: true }]);
+    expect(h.probes).toEqual([]);
+  });
+
+  it("a run with the person's computer offline falls to the cloud it will wake", async () => {
+    const away = setup({ bot: { computerOrder: ["computers", "cloud"] }, online: false, state: "stopped" });
+    expect(await away.rows({ computer: true })).toEqual([{ name: "Tower", online: false, needed: false }, { name: "Cloud computer", online: true, needed: true }]);
+    expect(away.probes).toEqual([]);
   });
 
   it("a personal server with no organization lists this computer only", async () => {

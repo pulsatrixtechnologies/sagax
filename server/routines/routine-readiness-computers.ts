@@ -4,7 +4,7 @@
  * the cloud, that cloud counts as available without waking it. A cloud
  * routine keeps the running probe. A routine that runs as someone other
  * than the bot's owner does not put computer names on the check line. */
-import { routineOrderCloudCovers } from "../../shared/routine-run-place.ts";
+import { routineOrderCloudCovers, routineStartComputer } from "../../shared/routine-run-place.ts";
 
 export type Host = Record<string, any>;
 
@@ -41,19 +41,26 @@ export function createRoutineReadinessComputers(getHost: () => Host) {
     }
     const runOn = run.runOn ?? routine.runOn;
     const sandbox = Boolean(host.userSandbox);
-    if (org && sandbox && typeof host.desktopBridges.orderOf === "function") {
-      const devices = routinePlaceDevices(host, principal);
-      const place = { runOn, botComputer: bot.computer ?? null, botOrder: bot.computerOrder ?? null, personOrder: host.desktopBridges.orderOf(principal), devices, sandboxConfigured: true, hideNames: false };
-      if (routineOrderCloudCovers(place) && !rows.some((row) => row.name === "Cloud computer")) {
-        rows.push({ name: "Cloud computer", online: true });
-      }
-    }
-    // A cloud-only bot starts in the cloud whatever Works on says. The page
-    // cannot see this file, so only the check accounts for it.
-    if (org && runOn !== "cloud" && sandbox && host.cloudOnlyBot?.(bot.id) && !rows.some((row) => row.name === "Cloud computer")) {
+    const cloudOnly = Boolean(org && sandbox && host.cloudOnlyBot?.(bot.id));
+    const place = org && sandbox && typeof host.desktopBridges.orderOf === "function"
+      ? { runOn, botComputer: bot.computer ?? null, botOrder: bot.computerOrder ?? null, personOrder: host.desktopBridges.orderOf(principal), devices: routinePlaceDevices(host, principal), sandboxConfigured: true, hideNames: false }
+      : null;
+    if (place && routineOrderCloudCovers(place) && !rows.some((row) => row.name === "Cloud computer")) {
       rows.push({ name: "Cloud computer", online: true });
     }
-    const surface = runOn === "cloud" ? "cloud" : bot.computer ?? (routine.requires?.computer && org && host.userSandbox ? "cloud" : undefined);
+    // The person's computer a run of this routine starts on, by the same rule
+    // as the routine's page (shared/routine-run-place.ts). Requires computer
+    // waits for that computer: a stopped cloud the run would not use holds no
+    // run. A bot kept on one place by its computer setting keeps the rows
+    // below, and so does a cloud-only bot, which starts in the cloud.
+    const startKey = place && bot.computer == null && runOn !== "cloud" && !cloudOnly ? routineStartComputer(place) : null;
+    const startAt = startKey ? computers.findIndex((device) => device.key === startKey) : -1;
+    // A cloud-only bot starts in the cloud whatever Works on says. The page
+    // cannot see this file, so only the check accounts for it.
+    if (runOn !== "cloud" && cloudOnly && !rows.some((row) => row.name === "Cloud computer")) {
+      rows.push({ name: "Cloud computer", online: true });
+    }
+    const surface = runOn === "cloud" ? "cloud" : bot.computer ?? (startAt < 0 && routine.requires?.computer && org && host.userSandbox ? "cloud" : undefined);
     const required = runOn === "cloud" || routine.requires?.computer === true;
     const cloudRow = rows.some((row) => row.name === "Cloud computer");
     if (surface && surface !== "off" && surface !== "browser") {
@@ -74,6 +81,7 @@ export function createRoutineReadinessComputers(getHost: () => Host) {
     }
     const marked = surface && surface !== "off" && surface !== "browser"
       ? rows.map((row) => ({ ...row, needed: required && (row.name === "Cloud computer" || row.name === host.surfaceLabel(surface)) }))
+      : required && startAt >= 0 ? rows.map((row, index) => ({ ...row, needed: index === startAt }))
       : rows;
     const owner = String(host.effectiveBotOwner(bot) ?? "").trim().toLowerCase();
     const actor = String(host.effectiveRunAs(run) ?? "").trim().toLowerCase();

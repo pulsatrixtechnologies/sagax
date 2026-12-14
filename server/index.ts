@@ -8121,12 +8121,6 @@ const delegatorOf = createDelegatorOf(getLeafHost);
 const showWaitingOnPersonChip = createShowWaitingOnPersonChip(getLeafHost);
 const settleWaitingOnPersonChips = createSettleWaitingOnPersonChips(getLeafHost);
 const routineOnWire = createRoutineOnWire(getLeafHost);
-// #7933 review: where a routine will run, resolved on the server (the bot's
-// own order before the person's, cloud-only bots and all) for the routine's
-// pages, whoever reads them. No device name rides.
-function routineRunPlaceOf(routine: { id?: string; botId?: string; runOn?: string; runAs?: string }) {
-  try { return routineWirePlace(getLeafHost(), routine); } catch { return null; }
-}
 /** #4098: open items of routine runs, read once per burst (openRoutineRunItems). */
 let routineRunItemsNow: RoutineRunItems | undefined;
 /** #4098: each routine's need on the live frames as fresh as the chat. */
@@ -21051,7 +21045,6 @@ async function routineEngineOnceDirectoryLoaded(routine: ReadinessRoutine, run: 
 let routineReadinessConfigRevision = 0;
 onConfigSaved(() => { routineReadinessConfigRevision += 1; });
 const routineReadinessComputers = createRoutineReadinessComputers(getLeafHost);
-const routineCitedPathWarnings = createRoutineCitedPathWarnings(getLeafHost);
 const routineReadinessDeps: RoutineReadinessDeps = {
   cacheKey: (routine, run) => {
     const bot = store.bot(run.botId);
@@ -24385,10 +24378,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
-    // #1996, #7933: cited paths are looked for where the routine will run.
-    missingPaths: routineCitedPathWarnings,
-    // #7933 review: a check whose answers failed says why for every
-    // cited path, never silence.
+    // #1996, #7933: cited paths are looked for where the routine will run; a check that read nothing says why.
+    missingPaths: createRoutineCitedPathWarnings(getLeafHost),
     uncheckedWhy: routineCitedPathsUncheckedWhy,
     inFlight: routineRunInFlight,
     inFlightRun: routineInFlightRun,
@@ -36089,8 +36080,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   deleteAs: (auth, id) => deleteRoutineAs(auth, id),
   mayCancel: (auth, run, routine) => mayCancelRoutineRun(auth, run, routine),
   auditCleared: (auth, count) => auditRoutineRunsCleared(auth, count),
-  // #7933 review: the place the routine's pages read, resolved here.
-  runPlace: routineRunPlaceOf,
+  runPlace: (routine) => routineWirePlace(getLeafHost(), routine), // #7933: the place a routine's pages read
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({

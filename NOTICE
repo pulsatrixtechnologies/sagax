@@ -19,10 +19,10 @@ incorporated before the transition.
 
 Pulsatrix Technologies inc. modified and extended the work. The code that
 comes from OpenMausBot stays under the Apache License, Version 2.0; the
-files that carry it are listed in LICENSES/Apache-2.0-SCOPE.md. The
-modifications and additions written by Pulsatrix Technologies inc. are under
-the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
-Permission 1.0 (Apache License 2.0, section 4).
+files that carry it are listed in LICENSES/Apache-2.0-SCOPE.md in the
+source repository. The modifications and additions written by Pulsatrix
+Technologies inc. are under the PolyForm Noncommercial License 1.0.0 with
+the Pulsatrix Additional Permission 1.0 (Apache License 2.0, section 4).
 
 Prompt-cache keep-warm (server/cache-keepwarm.ts and
 server/drivers/claude-keepwarm.ts) ports the design of Cache Tax,

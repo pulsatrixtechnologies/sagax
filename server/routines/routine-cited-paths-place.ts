@@ -1,0 +1,61 @@
+// Where run_routine's check looks for the paths a routine cites (#7933): the
+// place the routine will run, resolved as its page resolves it
+// (shared/routine-run-place.ts, the bot's own computer before the person's
+// order). On an organization server that is never this server's own disk:
+// the person's server environment when it is up (the check never wakes it),
+// else the check says it did not look. A solo server keeps its rule (#1996):
+// this machine, and nothing for a cloud run or a bot on another computer.
+import { routineRunPlace } from "../../shared/routine-run-place.ts";
+import { citedPathWarnings, type CitedPathWarning, type CitedPathsLook } from "./routine-cited-paths.ts";
+import { routinePlaceDevices } from "./routine-readiness-computers.ts";
+
+export type Host = Record<string, any>;
+
+interface CitedRoutine { botId: string; prompt: string; runOn?: string; runAs?: string }
+
+// One line per path: 1 found, 0 not. The paths ride as arguments, never in
+// the script text.
+const EXISTS_SH = 'for p in "$@"; do case "$p" in "~/"*) p="$HOME/${p#??}";; esac; if [ -e "$p" ]; then echo 1; else echo 0; fi; done';
+const ENVIRONMENT = "the server environment this routine runs in";
+
+/** Where the paths are looked for. `speaker`: the person the calling turn speaks for. */
+export function citedPathsLook(host: Host, routine: CitedRoutine, speaker: string | undefined): CitedPathsLook | null {
+  const bot = host.store.bot(routine.botId);
+  if (!bot || host.approvalHostOf(bot).kind === "machine") return null;
+  if (host.IDENTITY.kind !== "perspicax") return routine.runOn === "cloud" ? null : { kind: "here" };
+  const principal = String(host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "").trim().toLowerCase();
+  if (!principal) return { kind: "unreachable", why: "nobody is known to run this routine" };
+  const sandbox = host.userSandbox;
+  const used = routineRunPlace({
+    runOn: routine.runOn === "cloud" || host.cloudOnlyBot?.(bot.id) ? "cloud" : routine.runOn,
+    botComputer: bot.computer ?? null,
+    botOrder: bot.computerOrder ?? null,
+    personOrder: typeof host.desktopBridges.orderOf === "function" ? host.desktopBridges.orderOf(principal) : null,
+    devices: routinePlaceDevices(host, principal),
+    sandboxConfigured: Boolean(sandbox),
+    hideNames: true,
+  }).find((entry) => entry.used);
+  if (!used || used.place === "off") return { kind: "unreachable", why: "this routine has no computer the check can read" };
+  if (used.place !== "cloud") return { kind: "unreachable", why: "this routine runs on the person's own computer, which the check does not read" };
+  // Isolation between people: only the person it runs as has their environment read.
+  if (speaker?.trim().toLowerCase() !== principal) return { kind: "unreachable", why: "this routine runs in another person's server environment, which the check does not read" };
+  return {
+    kind: "remote",
+    where: `in ${ENVIRONMENT}`,
+    asleep: `${ENVIRONMENT} is not running now, and the check does not start it`,
+    silent: `${ENVIRONMENT} did not answer`,
+    awake: async () => (await sandbox.status(principal, bot.id)).state === "running",
+    exists: async (paths) => {
+      const result = await sandbox.exec(principal, { argv: ["/bin/sh", "-c", EXISTS_SH, "sagax-cited-paths", ...paths], timeoutSec: 10, maxOutputBytes: 4096 }, bot.id);
+      if (result.exitCode !== 0 || result.timedOut) throw new Error("no answer");
+      return result.stdout.split("\n").filter((line: string) => line === "1" || line === "0").map((line: string) => line === "1");
+    },
+  };
+}
+
+export function createRoutineCitedPathWarnings(getHost: () => Host) {
+  return async function routineCitedPathWarnings(routine: CitedRoutine, speaker?: string): Promise<CitedPathWarning[]> {
+    const look = citedPathsLook(getHost(), routine, speaker);
+    return look ? citedPathWarnings(routine.prompt, look) : [];
+  };
+}

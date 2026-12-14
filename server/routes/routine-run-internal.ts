@@ -32,6 +32,8 @@ export function routineRunNowAllowed(input: {
   return principalId === input.botOwner || principalId === input.runAs;
 }
 
+type RoutineCheckWarning = { code: string; path: string; line: number; message: string };
+
 export interface RoutineRunInternalDeps<R extends { id: string; botId: string }, Run extends { id: string }> {
   /** The source conversation belongs to the calling bot. */
   ownsThread(botId: string, threadId: string): boolean;
@@ -42,8 +44,10 @@ export interface RoutineRunInternalDeps<R extends { id: string; botId: string },
   mayRunNow(principalId: string | undefined, routine: R): boolean;
   check?(routine: R): Promise<RoutineReadinessAnswer>;
   /** #1996: the paths its instructions cite that cannot be found, as
-   * warnings next to the check. Never changes ok, never blocks a run. */
-  missingPaths?(routine: R): Array<{ code: string; path: string; line: number; message: string }>;
+   * warnings next to the check. Never changes ok, never blocks a run.
+   * #7933: looked for where the routine will run, for the person this turn
+   * speaks for; a place that cannot be read is said, not called missing. */
+  missingPaths?(routine: R, speaker: string | undefined): RoutineCheckWarning[] | Promise<RoutineCheckWarning[]>;
   inFlight(routineId: string): boolean;
   /** The run of this routine that is queued, running or waiting, if any:
    * run_routine answers with it instead of refusing (one pass at a time). */
@@ -133,8 +137,8 @@ export function createRoutineRunInternalRoutes<R extends { id: string; botId: st
     if (body.action === "check" || body.check === true) {
       if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });
       const answer = await deps.check(target);
-      let warnings: ReturnType<NonNullable<typeof deps.missingPaths>> = [];
-      try { warnings = deps.missingPaths?.(target) ?? []; } catch { warnings = []; }
+      let warnings: RoutineCheckWarning[] = [];
+      try { warnings = await deps.missingPaths?.(target, speaker) ?? []; } catch { warnings = []; }
       return json(res, 200, warnings.length ? { ...answer, warnings } : answer);
     }
     if (deps.inFlight(target.id)) {

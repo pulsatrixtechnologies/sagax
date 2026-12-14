@@ -11,7 +11,8 @@ const ADMIN = "pr_admin";
 const STRANGER = "pr_stranger";
 
 /** An organization server whose rule is the one POST /api/routines/:id/run applies. */
-function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: () => Array<{ code: string; path: string; line: number; message: string }> } = {}) {
+type Warning = { code: string; path: string; line: number; message: string };
+function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: (routine: R, speaker: string | undefined) => Warning[] | Promise<Warning[]> } = {}) {
   const runs: string[] = [];
   const startedBy: Array<string | undefined> = [];
   const audits: Array<{ routine: string; run: string; by: string | undefined }> = [];
@@ -73,6 +74,16 @@ describe("cited paths on the check (#1996)", () => {
     expect(h.runs).toEqual(["r1"]);
     const broken = setup(OWNER, { missingPaths: () => { throw new Error("disk"); } });
     expect((await broken.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+  });
+
+  it("waits for a check that looks in another place, for the person the turn speaks for (#7933)", async () => {
+    const note = { code: "path_unchecked", path: "/workspace/wren/in.csv", line: 1, message: "Line 1 cites /workspace/wren/in.csv. It was not checked: the place is not running now. The run still starts." };
+    const asked: Array<{ routine: string; speaker: string | undefined }> = [];
+    const h = setup(RUN_AS, { missingPaths: async (routine, speaker) => { asked.push({ routine: routine.id, speaker }); return [note]; } });
+    expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: [note] } });
+    expect(asked).toEqual([{ routine: "r1", speaker: RUN_AS }]);
+    const failing = setup(RUN_AS, { missingPaths: async () => { throw new Error("gone"); } });
+    expect((await failing.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
   });
 });
 

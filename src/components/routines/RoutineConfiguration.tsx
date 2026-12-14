@@ -79,6 +79,7 @@ export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPr
             entries={place}
             runOn={runOn}
             botComputer={bot?.computer ?? null}
+            botOrder={bot?.computerOrder ?? null}
             hideNames={routineHidesComputerNames(routine?.runAs?.principalId, viewerPrincipalId)}
             canSeeComputers={!otherOwner}
             fallback={runOn === "cloud" ? t("routines.runsOn.boat") : t("routines.runsOn.local")}

@@ -14,6 +14,13 @@ function orderDevices(host, principal) {
     : [{ key: device.key, name: device.name, online: device.online, access: device.access }]);
 }
 
+/** The same devices, with which of them registered a Local VM when the bridge knows. */
+export function routinePlaceDevices(host, principal) {
+  const vmKeys = typeof host.desktopBridges.localVmKeys === "function" ? host.desktopBridges.localVmKeys(principal) : null;
+  const devices = orderDevices(host, principal);
+  return vmKeys ? devices.map((device) => ({ ...device, localVm: vmKeys.has(device.key) })) : devices;
+}
+
 export function createRoutineReadinessComputers(getHost: () => Host) {
   return async function routineReadinessComputers(routine, run, signal) {
     const host = getHost();
@@ -35,8 +42,8 @@ export function createRoutineReadinessComputers(getHost: () => Host) {
     const runOn = run.runOn ?? routine.runOn;
     const sandbox = Boolean(host.userSandbox);
     if (org && sandbox && typeof host.desktopBridges.orderOf === "function") {
-      const devices = orderDevices(host, principal);
-      const place = { runOn, botComputer: bot.computer ?? null, personOrder: host.desktopBridges.orderOf(principal), devices, sandboxConfigured: true, hideNames: false };
+      const devices = routinePlaceDevices(host, principal);
+      const place = { runOn, botComputer: bot.computer ?? null, botOrder: bot.computerOrder ?? null, personOrder: host.desktopBridges.orderOf(principal), devices, sandboxConfigured: true, hideNames: false };
       if (routineOrderCloudCovers(place) && !rows.some((row) => row.name === "Cloud computer")) {
         rows.push({ name: "Cloud computer", online: true });
       }

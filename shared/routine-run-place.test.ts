@@ -81,6 +81,51 @@ describe("routine run place", () => {
   });
 });
 
+// #7933: the person's default is their own computer, first in their order and
+// set to Always allow; the bot has its own computer setting.
+describe("a bot's own computer comes before the person's order (#7933)", () => {
+  const mine = ["computer:tower", "cloud"];
+  const place = (over: Partial<Parameters<typeof routineRunPlace>[0]>) => routineRunPlace({ runOn: "maus", botComputer: null, personOrder: mine, devices: [tower], sandboxConfigured: true, hideNames: false, ...over });
+  const usedPlace = (over: Partial<Parameters<typeof routineRunPlace>[0]>) => place(over).find((entry) => entry.used)?.place;
+
+  it("a Cloud bot starts in the cloud, never on the computer the person's order names first", () => {
+    expect(place({ botComputer: "cloud", botOrder: ["cloud", "computers"] })).toEqual([{ token: "cloud", place: "cloud", name: null, used: true, reason: null }]);
+  });
+
+  it("a bot that lists the cloud after a place it cannot use starts in the cloud", () => {
+    const entries = place({ botOrder: ["vm", "cloud"] });
+    expect(entries.map((entry) => [entry.place, entry.used, entry.reason])).toEqual([["vm", false, "unavailable"], ["cloud", true, null]]);
+    expect(JSON.stringify(entries)).not.toContain("Tower");
+    expect(usedPlace({ botOrder: ["vm", "cloud"], personOrder: null })).toBe("cloud");
+  });
+
+  it("a bot that lists one computer then the cloud never lands on another computer of the person", () => {
+    const away = { ...laptop, online: false, access: "always" as const };
+    const entries = place({ botOrder: ["computer:laptop", "cloud"], devices: [away, tower] });
+    expect(entries.map((entry) => [entry.name ?? entry.place, entry.used, entry.reason])).toEqual([["Laptop", false, "offline"], ["cloud", true, null]]);
+  });
+
+  it("the bot's order wins over the person's when both name the cloud and a computer", () => {
+    expect(usedPlace({ botOrder: ["computers", "cloud"], personOrder: ["cloud", "computer:tower"] })).toBe("this_computer");
+    expect(usedPlace({ botOrder: ["cloud", "computers"], botComputer: "cloud", personOrder: mine })).toBe("cloud");
+  });
+
+  it("a Local VM the bot lists first is the start on a computer that registered one", () => {
+    const entries = place({ botOrder: ["vm", "cloud"], devices: [{ ...tower, localVm: true }] });
+    expect(entries.map((entry) => [entry.place, entry.name, entry.used])).toEqual([["vm", null, true], ["cloud", null, false]]);
+  });
+
+  it("a bot with no computer setting keeps the person's order", () => {
+    expect(place({})).toEqual(place({ botOrder: null }));
+    expect(place({ botOrder: [] }).find((entry) => entry.used)).toMatchObject({ name: "Tower", place: "this_computer" });
+  });
+
+  it("the readiness rows count the cloud when the bot's own order ends there", () => {
+    const input = { runOn: "maus" as const, botComputer: null, botOrder: ["vm", "cloud"], personOrder: mine, devices: [tower], sandboxConfigured: true, hideNames: false };
+    expect(routineOrderCloudCovers(input)).toBe(true);
+  });
+});
+
 describe("routine readiness follows the same place", () => {
   const offline = [
     { name: "Laptop", online: false },

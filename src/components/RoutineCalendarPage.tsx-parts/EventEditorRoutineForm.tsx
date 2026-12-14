@@ -138,7 +138,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
   const placeBot = bots.find((candidate) => candidate.id === (lockedBotId ?? botIds[0]));
   const runOnChoice = boatComputerEnabled(state.config) || runOn === "cloud";
   const runPlace = !isRoomGoal && (
-              <RoutineRunPlaceEditor runOn={runOn} botComputer={placeBot?.computer ?? null} hideNames={routineHidesComputerNames(runAs, state.config?.viewer?.principalId)} canSeeComputers={!otherOwner} labeled={!runOnChoice} />
+              <RoutineRunPlaceEditor runOn={runOn} botComputer={placeBot?.computer ?? null} botOrder={placeBot?.computerOrder ?? null} hideNames={routineHidesComputerNames(runAs, state.config?.viewer?.principalId)} canSeeComputers={!otherOwner} labeled={!runOnChoice} />
             );
   const runOnRow = isRoomGoal ? (
               <PanelRow data-routine-run-on="" label={t("routineEditor.runsOn")} help={t("routineCalendar.runsHereHelp")}><PanelValue>{t("routineCalendar.runsHere")}</PanelValue></PanelRow>

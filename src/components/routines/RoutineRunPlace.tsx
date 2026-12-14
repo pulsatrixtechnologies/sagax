@@ -66,9 +66,10 @@ function useSandboxConfigured(enabled: boolean): boolean {
   return configured;
 }
 
-function RoutineRunPlaceLive({ runOn, botComputer, hideNames, fallback, labeled = false }: {
+function RoutineRunPlaceLive({ runOn, botComputer, botOrder, hideNames, fallback, labeled = false }: {
   runOn?: string | null;
   botComputer?: RoutineBotComputer;
+  botOrder?: readonly string[] | null;
   hideNames: boolean;
   fallback: ReactNode;
   /** The editor, when its Runs on choice is hidden: the list is its own row. */
@@ -77,12 +78,15 @@ function RoutineRunPlaceLive({ runOn, botComputer, hideNames, fallback, labeled 
   const bridge = useDesktopBridgeStatus();
   const configured = useSandboxConfigured(bridge !== null);
   if (!bridge) return <>{fallback}</>;
+  // A Local VM the bot lists counts only on a computer whose app registered one.
+  const vmDesktops = new Set(bridge.desktops.filter((desktop) => desktop.capabilities?.localVm).map((desktop) => desktop.id));
   const devices = (bridge.devices ?? []).flatMap((device) => device.kind === "computer" && device.access
-    ? [{ key: device.key, name: device.name, online: device.online, access: device.access }]
+    ? [{ key: device.key, name: device.name, online: device.online, access: device.access, localVm: device.desktopId !== null && vmDesktops.has(device.desktopId) }]
     : []);
   const entries = routineRunPlace({
     runOn,
     botComputer: botComputer ?? null,
+    botOrder: botOrder ?? null,
     personOrder: bridge.order ?? null,
     devices,
     sandboxConfigured: configured,
@@ -96,9 +100,11 @@ function RoutineRunPlaceLive({ runOn, botComputer, hideNames, fallback, labeled 
 
 /** The configuration and profile rows. No bridge (a solo server, or not
  * loaded yet): `fallback`, the short label the row already had. */
-export function RoutineRunPlaceSlot({ runOn, botComputer, hideNames, canSeeComputers, fallback, entries }: {
+export function RoutineRunPlaceSlot({ runOn, botComputer, botOrder, hideNames, canSeeComputers, fallback, entries }: {
   runOn?: string | null;
   botComputer?: RoutineBotComputer;
+  /** The bot's own order: walked before the person's, as on a turn. */
+  botOrder?: readonly string[] | null;
   hideNames: boolean;
   /** False when the viewer is not the owner: their computers are not this routine's. */
   canSeeComputers: boolean;
@@ -108,18 +114,19 @@ export function RoutineRunPlaceSlot({ runOn, botComputer, hideNames, canSeeCompu
 }) {
   if (entries) return <RoutineRunPlace entries={entries} />;
   if (!canSeeComputers) return <>{fallback}</>;
-  return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} hideNames={hideNames} fallback={fallback} />;
+  return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} botOrder={botOrder} hideNames={hideNames} fallback={fallback} />;
 }
 
 /** Under the editor's Runs on choice, or as that row when the choice is hidden.
  * Nothing is added when there is no bridge, so a solo server stays as it is. */
-export function RoutineRunPlaceEditor({ runOn, botComputer, hideNames, canSeeComputers, labeled }: {
+export function RoutineRunPlaceEditor({ runOn, botComputer, botOrder, hideNames, canSeeComputers, labeled }: {
   runOn?: string | null;
   botComputer?: RoutineBotComputer;
+  botOrder?: readonly string[] | null;
   hideNames: boolean;
   canSeeComputers: boolean;
   labeled: boolean;
 }) {
   if (!canSeeComputers) return null;
-  return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} hideNames={hideNames} fallback={null} labeled={labeled} />;
+  return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} botOrder={botOrder} hideNames={hideNames} fallback={null} labeled={labeled} />;
 }

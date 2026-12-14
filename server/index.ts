@@ -20,6 +20,7 @@ import { withRequiredComputer } from "../shared/routine-readiness.ts";
 import { stripRequesterAddress } from "../shared/relay-reply.ts";
 import { RequestLanguages, requestLanguage } from "./people/request-language.ts";
 import { missingCitedPaths } from "./routines/routine-cited-paths.ts";
+import { createRoutineCitedPathWarnings } from "./routines/routine-cited-paths-place.ts";
 import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
@@ -21043,6 +21044,7 @@ async function routineEngineOnceDirectoryLoaded(routine: ReadinessRoutine, run: 
 let routineReadinessConfigRevision = 0;
 onConfigSaved(() => { routineReadinessConfigRevision += 1; });
 const routineReadinessComputers = createRoutineReadinessComputers(getLeafHost);
+const routineCitedPathWarnings = createRoutineCitedPathWarnings(getLeafHost);
 const routineReadinessDeps: RoutineReadinessDeps = {
   cacheKey: (routine, run) => {
     const bot = store.bot(run.botId);
@@ -24376,14 +24378,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
-    // #1996: cited paths are checked here only for a run on this machine;
-    // a cloud run or a bot on another computer sees another disk.
-    missingPaths: (routine) => {
-      if (routine.runOn === "cloud") return [];
-      const bot = store.bot(routine.botId);
-      if (!bot || approvalHostOf(bot).kind === "machine") return [];
-      return missingCitedPaths(routine.prompt);
-    },
+    // #1996, #7933: cited paths are looked for where the routine will run.
+    missingPaths: routineCitedPathWarnings,
     inFlight: routineRunInFlight,
     inFlightRun: routineInFlightRun,
     // #4201: only a turn the person started with their own words

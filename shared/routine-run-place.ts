@@ -1,9 +1,11 @@
 // Where an unattended routine run will land (D-20261207-056).
 // The page and the readiness check both call this, so they match a turn.
-// A routine has no order of its own: it follows the bot, which follows the
-// person's order until a bot order exists. A computer the person names is
+// A routine has no order of its own: it follows the bot. The bot's own
+// order comes first, walked as a turn walks it (effectiveBotOrder, then
+// resolveComputerOrder: what the bot did not list is not used). A bot
+// with no order follows the person's. A computer the person names is
 // not decided here (that stays in front of the order on the turn).
-import { resolveComputerOrder, type ComputerOrderCandidate, type ComputerOrderSkip } from "./computer-order.ts";
+import { effectiveBotOrder, resolveComputerOrder, type ComputerOrderCandidate, type ComputerOrderSkip } from "./computer-order.ts";
 
 export type RoutineBotComputer = "cloud" | "vm" | "local" | "browser" | "off" | null;
 
@@ -12,6 +14,8 @@ export interface RoutinePlaceDevice {
   name: string;
   online: boolean;
   access: "always" | "ask" | "never";
+  /** The app on it registered a Local VM. Absent: not known, so a Local VM the bot lists is not counted as usable. */
+  localVm?: boolean;
 }
 
 export interface RoutinePlaceEntry {
@@ -29,6 +33,8 @@ export interface RoutinePlaceInput {
   runOn?: string | null;
   /** Absent or "browser" is Auto. */
   botComputer?: RoutineBotComputer;
+  /** The bot's own stored order. Absent: its computer setting reads as its order. */
+  botOrder?: readonly string[] | null;
   /** Null: no record. The page then describes today's rule, not a full walk. */
   personOrder: readonly string[] | null;
   devices: readonly RoutinePlaceDevice[];
@@ -47,7 +53,7 @@ function entryFor(candidate: ComputerOrderCandidate, devices: ReadonlyMap<string
   return {
     token: candidate.token,
     place: candidate.place === "local_vm" ? "vm" : candidate.place,
-    name: candidate.place === "cloud" ? null : deviceName(device, hideNames),
+    name: candidate.place === "this_computer" ? deviceName(device, hideNames) : null,
     used,
     reason: used ? null : candidate.reason,
   };
@@ -88,9 +94,14 @@ export function routineRunPlace(input: RoutinePlaceInput): RoutinePlaceEntry[] {
   if (computer === "cloud" && input.sandboxConfigured) {
     return [{ token: "cloud", place: "cloud", name: null, used: true, reason: null }];
   }
+  // The bot's own order before the person's, as on a turn (#7933): a bot
+  // that lists the cloud after a place it cannot use starts in the cloud,
+  // not on the computer the person's order names first.
+  const botOrder = effectiveBotOrder({ computer, computerOrder: input.botOrder });
   const resolved = resolveComputerOrder({
     personOrder: input.personOrder,
-    devices: input.devices.map(({ key, online, access }) => ({ key, online, access })),
+    ...(botOrder ? { botOrder } : {}),
+    devices: input.devices.map(({ key, online, access, localVm }) => ({ key, online, access, ...(localVm === undefined ? {} : { localVm }) })),
     kind: "routine",
     sandboxConfigured: input.sandboxConfigured,
   });

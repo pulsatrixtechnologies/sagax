@@ -100,7 +100,9 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
   const resource = text.replace(/^\^?\/api\//, "").replace(/\$$/, "");
   // GET opens the writing socket, so it needs the same scope as clearing it.
   const pageSession = PAGE_SESSION.test(resource);
-  const reads = method === "GET" && !pageSession;
+  // The record lookup carries its id in a POST body. Only /add saves a fact.
+  const recordLookup = method === "POST" && route === "/api/internal/memory/record";
+  const reads = (method === "GET" && !pageSession) || recordLookup;
   const destructive = method === "DELETE" || DESTRUCTIVE.test(text);
   const billing = BILLING.test(text);
   const admin = !personalRoute(route) &&(destructive || billing || ADMIN_AREA.test(text) || ADMIN_PART.test(text));
@@ -109,7 +111,7 @@ export function classifyRoute(method: PolicyMethod, route: string): Omit<ToolPol
   const ownerScoped = tier === "admin" && destructive && ownerScopedRoute(route);
   return {
     tier,
-    readOnly: reads && !destructive,
+    readOnly: method === "GET" && reads && !destructive,
     scope: `${area}:${tier}`,
     // The Devices page manages live credentials for the person at the keyboard.
     defaultEnabled: tier !== "admin" && !DEVICE_SESSIONS.test(text) && !pageSession && !(reads && PAGE.test(resource)),

@@ -643,6 +643,21 @@ test("a hand-edited long legacy ID survives the reload, and a legacy ID that col
   assert.equal(reloaded.accounts.length, registry.accounts.length, "no record is lost at the next read");
 });
 
+test("findByIdentity answers only a live record that holds a verified identity", () => {
+  const identity = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
+  let registry = reg.parseRegistry("");
+  const added = reg.addAccount(registry, { kind: "remote", serverId: "s", alias: "Ada", identity }, () => "acc_a");
+  registry = { ...registry, accounts: [added.account] };
+  assert.equal(reg.findByIdentity(registry, identity).id, "acc_a");
+  // A provisional record whose identity is only claimed is not a match.
+  const opening = reg.addProvisional(registry, { serverId: "s", alias: "Ada", identity }, () => "acc_b");
+  const claimed = { ...registry, accounts: [...registry.accounts, opening.account] };
+  assert.equal(reg.findByIdentity(claimed, identity).id, "acc_a", "the claimed identity of an Add in progress answers nothing");
+  // A forgotten record is absent.
+  const forgotten = reg.forgetAccount(registry, "acc_a");
+  assert.equal(reg.findByIdentity(forgotten.registry, identity), null);
+});
+
 test("cancellation discards only the provisional record", () => {
   const provisioned = reg.addProvisional(reg.parseRegistry(""), { serverId: "s", alias: "Ada" });
   const kept = reg.addAccount(reg.parseRegistry(""), { kind: "remote", serverId: "s", alias: "Nimbus", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } });

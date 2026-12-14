@@ -162,10 +162,13 @@ function findAccount(registry, id) {
 }
 
 /** The account whose verified identity matches every part. An origin, an
- * alias, a bot ID or a provider login alone never identifies one. */
+ * alias, a bot ID or a provider login alone never identifies one. Only a
+ * live record answers: a forgotten one is absent, and a provisional record
+ * whose identity is only claimed (an Add in progress) answers nothing until
+ * its sign-in return is bound to it. */
 function findByIdentity(registry, parts) {
   const key = identityKey(parts ?? {});
-  return registry.accounts.find((entry) => entry.kind === "remote" && entry.identity && identityKey(entry.identity) === key) ?? null;
+  return registry.accounts.find((entry) => entry.kind === "remote" && entry.identity && entry.lifecycle !== "forgotten" && entry.lifecycle !== "unverified" && identityKey(entry.identity) === key) ?? null;
 }
 
 /** Add a verified membership as a new entry, even when it sits on a server

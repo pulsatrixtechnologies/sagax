@@ -5,9 +5,11 @@
  * organization server, and the person a signed-in session is. */
 export type Host = Record<string, any>;
 
-export function createResearchLeaves(getHost: () => Host, dataDir: any, identity: any, sessionPrincipal: any): any {
-  const researchHost = () => ({ dataDir, organization: identity.kind === "perspicax", sessionPrincipal });
-  void researchHost;
+import { researchHostRoutes } from "../research/wiring.ts";
+
+export { researchHostRoutes };
+
+export function createResearchLeaves(getHost: () => Host, researchHost: () => any): any {
   const stores = () => {
     const host = getHost();
     const conversationPerson = (botId, threadId) => {
@@ -35,9 +37,6 @@ export function createResearchLeaves(getHost: () => Host, dataDir: any, identity
       }
     };
   };
-  // The two routes the server root pushes: start_research behind the internal
-  // route, and the person's own list, read, stop and drop. Built once, when
-  // the server root binds them.
-  const routes = getHost().researchHostRoutes(researchHost, stores);
+  const routes = researchHostRoutes(researchHost, stores);
   return { internal: routes.internal, person: routes.person };
 }

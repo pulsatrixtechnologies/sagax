@@ -8818,7 +8818,7 @@ void reapOrphanEngineGroups(join(DATA_DIR, "engine-groups.json"), { log: (line) 
 const templateLinks = new TemplateLinks(DATA_DIR);
 /** Pages a bot proposed and the person published (server/pages/published-pages.ts):
  * on an organization server public links stay off until an admin turns them on. */
-const publishedPages = new PublishedPages(DATA_DIR, Date.now, () => IDENTITY.kind === "perspicax"), research = createResearchLeaves(getLeafHost, DATA_DIR, IDENTITY, sessionPrincipal);
+const publishedPages = new PublishedPages(DATA_DIR, Date.now, () => IDENTITY.kind === "perspicax"), researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal }));
 /** Who has a published page open, and its annotations as they change. */
 const pageLive = new PageLive();
 // An open page shows its new version at once (shared/page-changed.ts, D-20261210-026).
@@ -24165,7 +24165,7 @@ const personalRoutes = personalIntegrationDeps({
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
-  research.internal,
+  researchLeaves.internal,
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
     person: (capability) => {
@@ -30749,7 +30749,7 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
-ROUTES.push(...research.person);// Linked Grok (#2193): the person's own webhook URL and sealed key.
+ROUTES.push(...researchLeaves.person);// Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,
   store: grokBridgeStore,

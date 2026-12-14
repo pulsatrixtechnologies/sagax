@@ -140,8 +140,9 @@ function findByIdentity(registry, parts) {
 }
 
 /** Add a verified membership as a new entry, even when it sits on a server
- * an entry already references. A provisional (unverified) entry whose
- * identity now matches is refreshed IN PLACE: the same record, advanced
+ * an entry already references. The sign-in return of an Add in progress
+ * carries the record that started it (`provisional: { id, generation }`):
+ * only that record is refreshed IN PLACE, the same record, advanced
  * generation. Everything else appends; an exact verified match (the same
  * deployment, organization and principal) is returned as it is. */
 function addAccount(registry, input, makeId = accountId) {
@@ -162,11 +163,25 @@ function addAccount(registry, input, makeId = accountId) {
   // Only a live record answers an Add: a forgotten entry is absent, so the
   // same membership can be added again.
   const live = registry.accounts.filter((entry) => entry.kind === "remote" && entry.lifecycle !== "forgotten");
+  // A sign-in return is bound FIRST to the record that started it: its ID
+  // and the generation it started at. Only that record is refreshed: the
+  // same ID, the advanced generation, the verified identity, whatever
+  // identity any other record on that server already holds. A legacy entry
+  // with no owner is never one: the next sign-in on its server is a new
+  // record.
+  const binding = input?.provisional;
+  if (binding) {
+    const started = live.find((entry) => entry.id === binding.id);
+    if (!started) return { ok: false, error: "unknown_account" };
+    if (started.lifecycle !== "unverified") return { ok: false, error: "not_provisional" };
+    if (binding.generation !== started.generation) return { ok: false, error: "stale_generation" };
+    const account = { ...started, identity, state: "signed_in", lifecycle: "active", generation: started.generation + 1, alias: started.alias || alias };
+    return { ok: true, id: account.id, created: false, account };
+  }
   const sameIdentity = live.find((entry) => entry.identity && identityKey(entry.identity) === key);
   if (sameIdentity) return { ok: true, id: sameIdentity.id, created: false, account: sameIdentity };
-  // A provisional record is refreshed in place: the same ID, the advanced
-  // generation, the verified identity. A legacy entry with no owner is not
-  // one: the next sign-in on its server is a new record.
+  // With no binding, the one provisional record of that server takes the
+  // return.
   const provisioned = live.find(
     (entry) =>
       entry.lifecycle === "unverified" &&

@@ -101,21 +101,42 @@ test("two people on one server: a second membership is a separate entry, an exac
   assert.equal(reg.findByIdentity(registry, { deploymentId: "dep1" }), null, "an origin or an alias alone identifies nothing");
 });
 
-test("a duplicate: a provisional record is refreshed in place when its identity comes back", () => {
+test("a duplicate: a sign-in return refreshes the record that started it, and never another one", () => {
   const identity = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
-  let provisional = reg.addProvisional(reg.parseRegistry(""), { serverId: "srv_east", alias: "Ada" });
-  assert.equal(provisional.account.lifecycle, "unverified");
-  assert.equal(provisional.account.generation, 1);
+  let registry = reg.parseRegistry("");
+  const first = reg.addProvisional(registry, { serverId: "srv_east", alias: "Ada" }, () => "acc_a");
+  assert.equal(first.account.lifecycle, "unverified");
+  assert.equal(first.account.generation, 1);
+  // Two Adds in progress on one server. The return carries the record it
+  // started at (its ID and its generation), not "the first one on that
+  // server": it lands on acc_a even though acc_b is listed first.
+  const second = reg.addProvisional({ ...registry, accounts: [first.account] }, { serverId: "srv_east", alias: "Ada" }, () => "acc_b");
+  registry = { ...registry, accounts: [second.account, first.account] };
   const filled = reg.addAccount(
-    { ...provisional, accounts: [{ ...provisional.account, identity }] },
-    { kind: "remote", serverId: "srv_east", alias: "Ada", identity },
+    { ...registry, accounts: [{ ...second.account, identity }, first.account] },
+    { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: first.id, generation: 1 } },
     () => "acc_fixture9",
   );
-  assert.equal(filled.created, false, "the return of a provisional record updates that record");
-  assert.equal(filled.id, provisional.id);
-  assert.equal(filled.account.generation, 1, "the generation stays 1 until the sign-in return is bound to that record: the record itself says which generation started it (the binding test covers the refresh)");
-  assert.equal(filled.account.lifecycle, "unverified", "the record stays unverified until the return is bound to it: it only carries an identity, nothing says the sign-in finished");
+  assert.equal(filled.id, first.id, "the return updates the record it started at, not another one on the same server");
+  assert.equal(filled.account.generation, 2, "the generation advances so late results of the sign-in are stale");
+  assert.equal(filled.account.lifecycle, "active");
   assert.equal(filled.account.identity.principalId, "per1");
+  const withBoth = { ...registry, accounts: [{ ...second.account }, { ...filled.account }] };
+  assert.equal(reg.findAccount(withBoth, second.id).lifecycle, "unverified", "the other Add in progress is left as it is");
+  assert.equal(reg.findAccount(withBoth, second.id).identity, undefined);
+  // A return for a record that is no longer an Add in progress is refused;
+  // one that carries the wrong generation of that record never touches it.
+  const settled = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: first.id, generation: 1 } });
+  assert.equal(settled.error, "not_provisional");
+  // The other Add in progress still waits: a return bound to it with the
+  // wrong generation never touches it.
+  const wrongGeneration = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity, provisional: { id: second.id, generation: 3 } });
+  assert.equal(wrongGeneration.error, "stale_generation");
+  assert.equal(wrongGeneration.registry, undefined, "a refused return changes nothing");
+  // Without the binding, the old rule still answers: the only provisional
+  // record on that server.
+  const unbound = reg.addAccount(withBoth, { kind: "remote", serverId: "srv_east", alias: "Ada", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per2" } });
+  assert.equal(unbound.id, second.id, "with no binding, the one provisional record of that server takes the return");
 });
 
 test("rename changes the alias only; sign out and forget keep the record for a verified reconnect", () => {

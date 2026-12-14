@@ -3,7 +3,7 @@ import { CLIENT_ALLOW } from "../auth/client-allow.ts";
 // runs for the person behind the request and reads only their own sends. An
 // administrator, another person, a bot's shell or a service reaches none of
 // them. Each test fails without the change.
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -162,6 +162,35 @@ describe("the person's scheduled send routes", () => {
     const route = createScheduledSendRoutes(() => hostFor(dir));
     const out = await call(route, session("ada"), "GET", "/api/scheduled-sends/other");
     expect(out.pass).toBe(true);
+  });
+
+  it("reads no host and builds no store for a request that is not its own", async () => {
+    // the path is read before anything else: every other signed-in request
+    // goes to the next handler without a store being built for it
+    const route = createScheduledSendRoutes(() => { throw new Error("the host was read"); });
+    for (const [method, path] of [["GET", "/api/bots"], ["GET", "/api/scheduled-sends/other"], ["POST", "/api/scheduled-sends"], ["POST", "/api/scheduled-sends/journal"], ["GET", "/api/scheduled-sends/ss-1/cancel"]] as const) {
+      expect((await call(route, session("ada"), method, path)).pass).toBe(true);
+    }
+  });
+
+  it("answers what the store refuses with its own status, code and words", async () => {
+    // a history the store cannot read (a torn last line) is a refusal the
+    // person can read, on every route, never an exception that escapes as a
+    // generic server error
+    const dir = mkdtempSync(join(tmpdir(), "scheduled-send-routes-"));
+    dirs.push(dir);
+    const adaId = await seed(dir, "ada");
+    appendFileSync(join(dir, "principals", "ada", "scheduled-sends", "scheduled-send-journals", "journal.ndjson"), '{"events":[');
+    const route = createScheduledSendRoutes(() => hostFor(dir));
+    for (const [method, path] of [["GET", "/api/scheduled-sends"], ["GET", "/api/scheduled-sends/journal"], ["POST", `/api/scheduled-sends/${adaId}/cancel`]] as const) {
+      const out = await call(route, session("ada"), method, path);
+      expect(out.pass).toBe(false);
+      expect(out.status).toBe(409);
+      expect(out.body).toEqual({ error: "Incomplete scheduled send history.", code: "unreadable" });
+    }
+    // an id the store cannot hold is its own refusal too
+    const long = await call(route, session("bob"), "POST", `/api/scheduled-sends/${"x".repeat(65)}/cancel`);
+    expect(long.status).toBe(400);
   });
 });
 

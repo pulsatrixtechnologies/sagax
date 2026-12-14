@@ -86,6 +86,20 @@ function isActiveState(state: StoredSendState): boolean {
   return state === "scheduled" || state === "leaving";
 }
 
+/** What a committed state may become, and nothing else. A settled send
+ * (cancelled, sent, failed) never moves again (D-20261213-073): a cancelled
+ * revision stays cancelled and can never leave. A send that is leaving is
+ * sent or fails, never back to scheduled and never cancelled, and only a
+ * claimed send is sent. The store refuses the rest, whatever the caller
+ * passes. */
+const NEXT_STATES: Record<StoredSendState, readonly StoredSendState[]> = {
+  scheduled: ["leaving", "cancelled", "failed"],
+  leaving: ["sent", "failed"],
+  sent: [],
+  cancelled: [],
+  failed: [],
+};
+
 /** The stable identity of one row's source: whose draft, from which bot,
  * thread, message, with which draft identity. The content is NOT part of it:
  * an edited body stays the same message. */
@@ -221,8 +235,9 @@ export class ScheduledSendStore {
     id: string;
     actor: string;
     state: StoredSendState;
-    /** The state and revision the caller expects the record to still hold. */
-    expect?: { state: StoredSendState; revision: string };
+    /** The state and revision the caller read: the record must still hold
+     * them. Required: a move is always decided on a state that was read. */
+    expect: { state: StoredSendState; revision: string };
     attempt?: string;
     sentAt?: number;
     cancelledAt?: number;
@@ -245,11 +260,18 @@ export class ScheduledSendStore {
     this.serialize(() => {
       const current = this.read(input.id);
       if (!current) throw new ScheduledSendStoreError("not-found", 404, "no such scheduled send");
-      if (input.expect && (current.state !== input.expect.state || current.revision !== input.expect.revision)) {
+      // a caller that names nothing (untyped) is refused like one that
+      // names a state the record no longer holds
+      const expected = input.expect as { state: StoredSendState; revision: string } | undefined;
+      if (!expected || current.state !== expected.state || current.revision !== expected.revision) {
         throw new ScheduledSendStoreError("conflict", 409, "this scheduled send changed since you read it: reload to see the new version");
       }
-      if (!isActiveState(current.state) && isActiveState(input.state) && this.holdsSource(current)) {
-        throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
+      // checked on the committed row, under the writer: no caller can name
+      // its way around it (a matching `expect` is not a permission)
+      if (!NEXT_STATES[current.state].includes(input.state)) {
+        throw isActiveState(current.state)
+          ? new ScheduledSendStoreError("transition", 409, `a send that is ${current.state} cannot become ${input.state}`)
+          : new ScheduledSendStoreError("already-settled", 409, "this scheduled send already settled: it never moves again");
       }
       const next: StoredScheduledSend = {
         ...current,

@@ -429,7 +429,9 @@ export function recheckScheduledSendRules(store: ScheduledSendStore, id: string,
   const send = store.read(id);
   if (!send) return refusal(404, "not-found", "No such scheduled send.");
   if (!isOwnerRecord(send, actor)) return refusal(403, "not-owner", "Only the person this send belongs to can act on it.");
-  if (send.state !== "scheduled") return { ok: true, id: send.id, revision: send.revision, receipt: receiptOf(recordOf(send)), created: false };
+  // only a scheduled send can be claimed: a cancelled, failed, sent or
+  // leaving one never answers ok here, so no caller reads "go" for it
+  if (send.state !== "scheduled") return refusal(409, "already-settled", "This send is no longer scheduled.");
   const revision = send.revisionRecord as DraftRevision | undefined;
   if (!revision) return refusal(409, "stale-revision", "This scheduled send cannot be read: approve it again.");
   const verdict = policy(revision, rules);

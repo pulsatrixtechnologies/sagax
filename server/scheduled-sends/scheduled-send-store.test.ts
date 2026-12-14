@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { migrateLogFileSync } from "../encryption/content-at-rest.ts";
 import { configureContentEncryption } from "../messages/message-db.ts";
 
-import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend } from "./scheduled-send-store.ts";
+import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend, type StoredSendState } from "./scheduled-send-store.ts";
 
 const dirs: string[] = [];
 afterEach(() => { configureContentEncryption({ mode: "off", autoMigrate: false }); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -214,7 +214,7 @@ it.each([true, false])("rejects overlapping writes without scheduling them later
     if (!entered) {
       entered = true;
       try {
-        (same ? outer : s).commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled" });
+        (same ? outer : s).commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled", expect: { state: "scheduled", revision: "r1abc123" } });
       } catch (error) { failed = error instanceof ScheduledSendStoreError; }
     }
     return clock;
@@ -237,10 +237,62 @@ it("leaves no orphan record when journal persistence fails", () => {
 it("cannot consume a cancelled approval again under another id", () => {
   const s = store();
   s.create(record("first"), "approved");
-  s.commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled" });
+  s.commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled", expect: { state: "scheduled", revision: "r1abc123" } });
   expect(() => s.create(record("second"), "approved")).toThrow(/approval/);
   s.create(record("second", { approvalId: "fresh" }), "approved");
-  expect(() => s.commit({ id: "first", state: "leaving", actor: "ada", event: "claimed" })).toThrow(/already has/);
+  // the cancelled row never leaves: it is settled, whether or not another
+  // row holds its source (D-20261213-073)
+  expect(() => s.commit({ id: "first", state: "leaving", actor: "ada", event: "claimed", expect: { state: "cancelled", revision: "r1abc123" } })).toThrow(/already settled/);
+});
+
+// D-20261213-073: a cancelled revision stays cancelled, and so does every
+// settled send. The rule is the store's own: no caller can name its way
+// around it, with the settled state, with the state before it or with none.
+const HELD = { state: "scheduled" as StoredSendState, revision: "r1abc123" };
+const SETTLE: Record<"cancelled" | "failed" | "sent", (s: ScheduledSendStore) => void> = {
+  cancelled: s => s.commit({ id: "first", actor: "ada", state: "cancelled", expect: HELD, event: "cancelled" }),
+  failed: s => s.commit({ id: "first", actor: "ada", state: "failed", expect: HELD, event: "result" }),
+  sent: (s) => {
+    s.commit({ id: "first", actor: "ada", state: "leaving", expect: HELD, event: "claimed" });
+    s.commit({ id: "first", actor: "ada", state: "sent", expect: { ...HELD, state: "leaving" }, event: "result" });
+  },
+};
+const EVERY_STATE: StoredSendState[] = ["scheduled", "leaving", "sent", "cancelled", "failed"];
+
+it.each(["cancelled", "failed", "sent"] as const)("never moves a %s send again, whatever the caller passes", (settled) => {
+  const s = store();
+  s.create(record("first"), "approved");
+  SETTLE[settled](s);
+  const journal = s.journal();
+  for (const state of EVERY_STATE) {
+    // the caller names the settled state itself: the store answers settled
+    let refused: unknown;
+    try { s.commit({ id: "first", actor: "ada", state, expect: { ...HELD, state: settled }, event: "claimed" }); } catch (error) { refused = error; }
+    expect(refused).toBeInstanceOf(ScheduledSendStoreError);
+    expect((refused as ScheduledSendStoreError).code).toBe("already-settled");
+    // the caller names the state it once held, or names nothing at all
+    expect(() => s.commit({ id: "first", actor: "ada", state, expect: HELD, event: "claimed" })).toThrow(ScheduledSendStoreError);
+    expect(() => s.commit({ id: "first", actor: "ada", state, expect: undefined as never, event: "claimed" })).toThrow(ScheduledSendStoreError);
+  }
+  // nothing was written: the same state, the same journal
+  expect(s.read("first")?.state).toBe(settled);
+  expect(s.journal()).toEqual(journal);
+});
+
+it("lets a send that is leaving be sent or fail, never go back or be cancelled", () => {
+  const s = store();
+  s.create(record("first"), "approved");
+  // only a claimed send is sent: a scheduled one cannot skip the claim
+  expect(() => s.commit({ id: "first", actor: "ada", state: "sent", expect: HELD, event: "result" })).toThrow(/cannot become sent/);
+  s.commit({ id: "first", actor: "ada", state: "leaving", expect: HELD, event: "claimed" });
+  const leaving = { ...HELD, state: "leaving" as StoredSendState };
+  for (const state of ["scheduled", "cancelled", "leaving"] as const) {
+    expect(() => s.commit({ id: "first", actor: "ada", state, expect: leaving, event: "claimed" })).toThrow(/cannot become/);
+  }
+  expect(s.read("first")?.state).toBe("leaving");
+  expect(s.journal().map(row => row.event)).toEqual(["approved", "claimed"]);
+  s.commit({ id: "first", actor: "ada", state: "failed", expect: leaving, event: "result" });
+  expect(s.read("first")?.state).toBe("failed");
 });
 
 it("never writes plain content while the sealing scope is unavailable", () => {

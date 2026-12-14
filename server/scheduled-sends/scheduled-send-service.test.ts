@@ -22,7 +22,7 @@ import {
   type ScheduledSendSavedAnswer,
 } from "./scheduled-send-service.ts";
 import { scheduledSendOperationOf } from "./scheduled-send-rules.ts";
-import { ScheduledSendStore } from "./scheduled-send-store.ts";
+import { ScheduledSendStore, ScheduledSendStoreError } from "./scheduled-send-store.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -357,13 +357,34 @@ describe("cancel and replace", () => {
     store_ = store();
     await approve();
     const id = listScheduledSends(store_, ADA)[0]!.id;
-    cancelScheduledSend(store_, id, ADA);
-    // move it out of scheduled so a further cancel is refused as settled
-    store_.commit({ id, actor: "ada", state: "leaving", expect: { state: "cancelled", revision: store_.read(id)!.revision }, attempt: "attempt-1", event: "claimed" });
+    const revision = store_.read(id)!.revision;
+    // move it out of scheduled so a further cancel is refused as settled:
+    // the send is claimed, then sent. (The setup used to cancel the send and
+    // then claim the cancelled row; the store refuses that move now, a
+    // cancelled send never leaves, D-20261213-073.)
+    store_.commit({ id, actor: "ada", state: "leaving", expect: { state: "scheduled", revision }, attempt: "attempt-1", event: "claimed" });
+    store_.commit({ id, actor: "ada", state: "sent", expect: { state: "leaving", revision }, sentAt: APPROVED_AT, event: "result" });
     const result = cancelScheduledSend(store_, id, ADA);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.refusal.code).toBe("already-settled");
+    expect(scheduledSendReceipt(store_, id, ADA)?.state).toBe("sent");
+  });
+
+  it("never lets a cancelled send be claimed", async () => {
+    // D-20261213-073: nothing leaves after a cancel. The claim of a cancelled
+    // send is refused by the store whatever the claimer names, and the
+    // recheck before the claim does not answer ok for it either
+    store_ = store();
+    await approve();
+    const id = listScheduledSends(store_, ADA)[0]!.id;
+    const revision = store_.read(id)!.revision;
+    cancelScheduledSend(store_, id, ADA);
+    for (const state of ["cancelled", "scheduled"] as const) {
+      expect(() => store_.commit({ id, actor: "ada", state: "leaving", expect: { state, revision }, attempt: "attempt-1", event: "claimed" })).toThrow(ScheduledSendStoreError);
+    }
+    expect(scheduledSendReceipt(store_, id, ADA)?.state).toBe("cancelled");
+    expect(recheckScheduledSendRules(store_, id, ADA, NO_RULES)).toMatchObject({ ok: false, refusal: { code: "already-settled" } });
   });
 
   it("refuses a cancel of a send that is not there", () => {
@@ -388,6 +409,32 @@ it("rejects a changed first submission against the saved preview", async () => {
   const changed = { ...submission, draft: { ...DRAFT, subject: "changed" } };
   expect(await approveScheduledSend(store_, changed, NO_RULES)).toMatchObject({ ok: false });
   expect(store_.list()).toEqual([]);
+});
+
+it("refuses an approval saved for another draft of the same message", async () => {
+  // the person's Allow was given on the card of draft "one": the same
+  // content submitted for draft "two" with that approval is not what they
+  // approved, and nothing is stored
+  store_ = store();
+  savePreview(store_, { ...submission, draftKey: "one" });
+  expect(await approveScheduledSend(store_, { ...submission, draftKey: "two" }, NO_RULES))
+    .toMatchObject({ ok: false, refusal: { code: "approval-not-for-this-revision" } });
+  expect(store_.list()).toEqual([]);
+  // the draft it was given for takes it
+  expect(await approveScheduledSend(store_, { ...submission, draftKey: "one" }, NO_RULES)).toMatchObject({ ok: true, created: true });
+});
+
+it("answers the recheck ok only for a send that is still scheduled", async () => {
+  // a failed send stays failed, and the recheck never answers ok for it
+  // again, even once the rule that failed it is gone
+  store_ = store();
+  await approve();
+  const id = store_.list()[0]!.id;
+  expect(recheckScheduledSendRules(store_, id, ADA, NO_RULES)).toMatchObject({ ok: true, receipt: { state: "scheduled" } });
+  recheckScheduledSendRules(store_, id, ADA, { ...NO_RULES, customRules: () => [askRule] });
+  expect(store_.read(id)?.state).toBe("failed");
+  expect(recheckScheduledSendRules(store_, id, ADA, NO_RULES)).toMatchObject({ ok: false, refusal: { code: "already-settled" } });
+  expect(store_.read(id)?.state).toBe("failed");
 });
 
 it("consumes an approval once across cancellation, edits and late replay", async () => {

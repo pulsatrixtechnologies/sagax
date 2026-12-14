@@ -121,7 +121,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     <QuickCall root={root} grab={grab} bot={bot} call={voice.call} voice={voice} input={input} />
   );
   return (
-    <div ref={root} {...grab} className="mx-auto w-full max-w-[728px] p-6 text-ink" onKeyDown={event => {
+    <div ref={root} {...grab} className="mx-auto w-full max-w-[728px] p-6 text-ink [&_[data-dictation-chip]]:cursor-auto" onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === "Escape") {
         if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");

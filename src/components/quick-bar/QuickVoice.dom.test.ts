@@ -143,6 +143,8 @@ it("moves by the call bar's body, never by a chip or a slider, and the folded pi
   voice.dictation = { phase: "recording", text: "Hello", seconds: 4, levels: [1] };
   draw();
   pointer(node.querySelector("[data-dictation-chip]")!, "pointerdown", 5, 5);
+  // A chip keeps its presses, so the bar shows no hand over it.
+  expect(node.firstElementChild!.className).toContain("[&_[data-dictation-chip]]:cursor-auto");
   voice.dictation = { phase: "idle", seconds: 0, levels: [] };
   connect().phase = "listening";
   draw();

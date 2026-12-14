@@ -259,7 +259,17 @@ struct WatchChat: View {
                 }
             }
             .onChange(of: messages.last?.id) {
-                if !messages.isEmpty { reader.scrollTo("latest", anchor: .bottom) }
+                // The bot's last words open at their first line: on the
+                // smallest watch the suggestion under them took all the
+                // room below the owl. When what follows fits, the scroll
+                // view stops at the end as before.
+                guard !messages.isEmpty else { return }
+                let shown = messages.last { $0.message.card != nil || $0.message.text != nil }
+                if let shown, shown.message.role == .bot {
+                    reader.scrollTo(shown.id, anchor: .top)
+                } else {
+                    reader.scrollTo("latest", anchor: .bottom)
+                }
             }
             .onChange(of: talk.phase.showsTypingIndicator) { _, showing in
                 if showing { reader.scrollTo("latest", anchor: .bottom) }

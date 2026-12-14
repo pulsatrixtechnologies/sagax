@@ -265,6 +265,8 @@
   "sidebar.density.title": "Dichte der Seitenleiste",
   "sidebar.density.comfortable": "Komfortabel",
   "sidebar.density.compact": "Kompakt",
+  "sidebar.density.tight": "Minimal",
+  "sidebar.account.sidebarView": "Ansicht der Seitenleiste",
   "sidebar.density.iconsOnly": "Nur Avatare",
   "sidebar.new": "Neu",
   "sidebar.newOrShare": "Neu oder teilen",

@@ -134,7 +134,12 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps): RouteHandler {
       return json(res, 200, { artifact: summarizeArtifact(result.artifact) });
     }
     if (method === "DELETE") {
-      store.remove(artifact.id);
+      // answered and audited once the page is really gone: a delete that
+      // had to settle a writing session first is awaited, one that was
+      // stopped answers why, and one that failed throws like any failed write
+      const removed = await store.remove(artifact.id);
+      if (typeof removed === "object") return json(res, removed.status, { error: removed.error });
+      if (!removed) return json(res, 404, { error: "no such artifact" });
       deps.audit?.(auth, "artifact.delete", artifact);
       return json(res, 200, { ok: true });
     }
@@ -194,7 +199,9 @@ export function createArtifactInternalRoutes(deps: {
     if (tool === "list_pages" || tool === "list_artifacts" || tool === "delete_page" || tool === "delete_artifact") {
       if (tool === "list_pages" || tool === "list_artifacts") return json(res, 200, { pages: botPages(deps.pages, store, reach) });
       const id = typeof args.page_id === "string" ? args.page_id.trim() : typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
-      return deleteBotPage(deps.pages, store, reach, id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot and this person. list_pages gives their ids." });
+      const removed = await deleteBotPage(deps.pages, store, reach, id);
+      if (typeof removed === "object") return json(res, removed.status, { error: removed.error });
+      return removed ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot and this person. list_pages gives their ids." });
     }
     if (tool === "save_artifact") {
       const owner = deps.speaker?.(capability.threadId);

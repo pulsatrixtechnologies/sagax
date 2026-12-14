@@ -6,6 +6,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 ## Start
 
 - [Feature tour](features.md): every surface of the app, with captures.
+- [Roadmap](../ROADMAP.md): what is shipping now, being built, next and later.
 - [10-minute quickstart](quickstart-msp.md) (in French): from install to a first message.
 - [Terminal setup](cli-onboarding.md): the `sagax` command line.
 - [Install a server in one line](install.md), [self-hosting](self-hosting.md),

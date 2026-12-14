@@ -6,7 +6,7 @@ November 23 and December 3, 2026. They show what a bot on a
 [local model](local-models.md) can expect on similar hardware. Sagax's own
 time around a turn is not part of these figures.
 
-Back to the [README](../README.md#benchmarks).
+Back to the [README](../README.md#how-fast-is-a-local-model).
 
 ## The machine and the method
 

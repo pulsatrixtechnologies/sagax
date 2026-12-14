@@ -111,6 +111,29 @@ export interface BotsContentRouteDeps {
   skillUpdateFields?: (place: { scope: "bot" | "me" | "installation"; target: string }, skill: { name: string; importedAt: string; github?: GitHubSkillOrigin }) => Record<string, unknown>;
 }
 
+function listLibrarySkillsForResponse(store: BotsContentStore, deps: BotsContentRouteDeps): SkillsLibrarySkillWire[] {
+  const index = readSkillLibraryIndex();
+  const skills: SkillsLibrarySkillWire[] = listLibrarySkills()
+    .map((listing): SkillsLibrarySkillWire => ({
+      name: listing.name,
+      description: listing.description,
+      source: listing.source,
+      enabled: listing.enabled,
+      tags: listing.tags ?? [],
+      version: index[listing.name]?.package?.release ?? null,
+      importedAt: listing.importedAt,
+      ...(listing.license ? { license: listing.license } : {}),
+      ...(listing.compatibility ? { compatibility: listing.compatibility } : {}),
+      warnings: listing.warnings,
+      assignedBots: store.bots
+        .filter((entry) => entry.assignedSkills?.includes(listing.name))
+        .map((entry) => ({ id: entry.id, name: entry.name })),
+      ...deps.skillUpdateFields?.({ scope: "installation", target: "installation" }, listing),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  return skills;
+}
+
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
   /** Every bot assigned the library skill `from` is assigned `to` instead. Safe to run twice. */
   const moveAssignments = (from: string, to: string) => {
@@ -386,25 +409,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     m = path.match(/^\/api\/skills-library$/);
     if (m && method === "GET") {
       if (!skillsLibraryEnabled()) return json(res, 404, { error: "skills library is not enabled" });
-      const index = readSkillLibraryIndex();
-      const skills: SkillsLibrarySkillWire[] = listLibrarySkills()
-        .map((listing): SkillsLibrarySkillWire => ({
-          name: listing.name,
-          description: listing.description,
-          source: listing.source,
-          enabled: listing.enabled,
-          tags: listing.tags ?? [],
-          version: index[listing.name]?.package?.release ?? null,
-          importedAt: listing.importedAt,
-          ...(listing.license ? { license: listing.license } : {}),
-          ...(listing.compatibility ? { compatibility: listing.compatibility } : {}),
-          warnings: listing.warnings,
-          assignedBots: store.bots
-            .filter((entry) => entry.assignedSkills?.includes(listing.name))
-            .map((entry) => ({ id: entry.id, name: entry.name })),
-          ...deps.skillUpdateFields?.({ scope: "installation", target: "installation" }, listing),
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name));
+      const skills = listLibrarySkillsForResponse(store, deps);
       return json(res, 200, { skills });
     }
     if (m && method === "POST") {

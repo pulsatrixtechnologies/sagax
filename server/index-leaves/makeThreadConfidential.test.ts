@@ -10,9 +10,10 @@ import { createForgetThreadEngineSessions } from "./forgetThreadEngineSessions.t
 import { createMakeThreadConfidential } from "./makeThreadConfidential.ts";
 
 // what automatic recall found for the turn: passages of topic-b only
-vi.mock("../recall/recall.ts", () => ({
-  buildRecall: vi.fn(() => ({ text: "Recalled ... chat \"Harbour\": the harbour contract ...", notes: 0, conversations: 1, threadIds: ["topic-b"] })),
-}));
+vi.mock("../recall/recall.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../recall/recall.ts")>();
+  return { ...actual, buildRecall: vi.fn(() => ({ text: "Recalled ... chat \"Harbour\": the harbour contract ...", notes: 0, conversations: 1, threadIds: ["topic-b"] })) };
+});
 
 type Task = { threadId: string; title?: string; resumeCursors?: Record<string, unknown>; engineSessions?: string[]; carriedThreads?: string[]; confidential?: boolean; forgetSessionsAtNextTurn?: true };
 

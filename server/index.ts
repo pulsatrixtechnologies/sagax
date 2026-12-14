@@ -349,7 +349,9 @@ import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
 import { keyLast4 } from "./voice/voice-keys.ts";
-import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, resolveVoiceKeys, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { createVoiceModeRoutes, isVoiceSocketPath, resolveVoiceKey, type VoiceModeDeps, type VoiceSpeaker } from "./voice/voice-mode.ts";
+import { phoneLineVoice } from "./voice/phone-line-voice.ts";
+import { sharedBotSpeech } from "./voice/shared-bot-speech.ts";
 import { createVideoInternalRoutes } from "./routes/video-internal.ts";
 import { VideoGenerations, VideoJobError } from "./video/video-generation.ts";
 import { videoCredential } from "./video/video-credentials.ts";
@@ -953,7 +955,7 @@ import { resolveMailSettings } from "./mail/mail-config.ts";
 import { createCaptureMailer, createMailer, type Mailer } from "./mail/mailer.ts";
 import { createMailSettingsRoutes } from "./mail/mail-routes.ts";
 import { orgGrokAccess, type OrgGrokAccess } from "./voice/org-grok-account.ts";
-import { botSpeech, VOICE_MODE_STORAGE_KEY, VOICE_SERVER_ENGINE } from "../shared/voice-mode.ts";
+import { VOICE_MODE_STORAGE_KEY, VOICE_SERVER_ENGINE } from "../shared/voice-mode.ts";
 import { IMAGE_SERVER_ENGINE } from "../shared/image-generation.ts";
 import { orgXaiKeyAllowed, orgXaiMediaStatusFor, orgXaiRefusal, type OrgXaiMedia } from "./org/org-xai-media.ts";
 import { configuredKeyterms, VOICE_KEYTERM_RECENT_MESSAGES, voiceKeyterms } from "./voice/voice-keyterms.ts";
@@ -1283,6 +1285,7 @@ import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefr
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
+import { bindPageSessionUpgrade, isPageSessionPath } from "./routes/page-session.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
@@ -9117,6 +9120,15 @@ function masteryPrice(model: string | undefined): number | null {
   const price = model ? listPriceFor(model) : null;
   return price ? price.inputPerMillion + price.outputPerMillion : null;
 }
+// Restoring a parked question publishes picture support from a store listener
+// during boot. Its catalogue lookup must be ready before listeners run.
+// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
+// Auto never fetches (no phone-home).
+const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
+const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
+};
+const autoCatalogMemo = new Map<string, CatalogFacts | null>();
 /** The thread's running Auto pick and its payer, for the refusal memory.
  * Declared before the frame observers that read it: a restart re-parks open
  * questions from a store listener while the module still loads, and the
@@ -13007,7 +13019,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles } =
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
@@ -13137,7 +13149,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive,
+  live: pageLive, sessions: pageSessions,
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
@@ -15216,7 +15228,7 @@ const desktopViewer = createDesktopViewer({
   acceptsUpgrade: (path) =>
     isVoiceSocketPath(path)
     || isTerminalSessionWsPath(path)
-    || isRemoteControlPath(path),
+    || isRemoteControlPath(path) || isPageSessionPath(path),
   target: (id, auth) => {
     if (id === SANDBOX_VIEWER_TARGET) {
       // The caller's own server environment desktop, never anyone else's.
@@ -15261,6 +15273,7 @@ const desktopViewer = createDesktopViewer({
     return holds() ? holds : undefined;
   }
 });
+bindPageSessionUpgrade((req) => desktopViewer.upgradeOf(req));
 function terminalPrincipalId(auth: RequestAuth): string | undefined {
   const id = actorPrincipalId(auth).trim().toLowerCase();
   return id || undefined;
@@ -23627,15 +23640,6 @@ function orgPersonFacts(person: { subject?: { iss: string; sub: string }; disabl
   return { ...(sub ? { sub } : {}), ...(person?.disabledAt !== undefined && person?.disabledAt !== null ? { disabled: true as const } : {}) };
 }
 // ── Auto model (docs/plans/2026-10-08-auto-model.md) ────────────────────
-// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
-// Auto never fetches (no phone-home).
-const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
-const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
-  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
-};
-const autoCatalogMemo = new Map<string, CatalogFacts | null>();
-/** What models.dev knows of a model an engine lists: first under its
- * family's own provider, then anywhere (providers by id, so it is stable). */
 /** Models a refusal took out, per payer, for 30 minutes. */
 const AUTO_REFUSAL_TTL_MS = 30 * 60_000;
 const autoRefusals = new Map<string, number>();
@@ -34057,14 +34061,8 @@ const orgLink = createOrgLinkRoutes({
   grokSignIn: (principalId) => grokLiveAccessOf(principalId),
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
-  // The owner's decision of 2026-11-19: a phone line speaks on the keys the
-  // app's own voice would use for the person who owns it. The same function
-  // as every voice route of the app, called for that person: the same order,
-  // the same rights (`serverKeyAllowed` included), never another person's key.
-  // phoneLine keeps that person's accounts for call fallback. A paid key
-  // enters the list only when paidKeyConfirmed is set (same setting as the
-  // in-app voice).
-  voiceKeys: (principalId) => resolveVoiceKeys(voiceModeDeps, voiceSpeakerOf(principalId), undefined, { phoneLine: true })
+  // a phone line's voice: the app's own keys and chains for the person who owns it
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */
@@ -34671,7 +34669,7 @@ const agentApi = createAgentApi({
     settleMemberAutoLevels([bot.id]);
     return agentSummary(store.bot(bot.id) ?? bot);
   },
-  profile(caller, agentId) {
+  async profile(caller, agentId) {
     const bot = store.bot(agentId);
     if (!bot) return agentRefuse(404, "unknown_agent", "No such agent.");
     // The instructions: an organization admin, the owner, a person who can
@@ -34708,7 +34706,8 @@ const agentApi = createAgentApi({
       // page persona, and its speech with the caller's own voice preference
       persona: botPersona(bot),
       ...(caller.kind === "person" ? {
-        speech: botSpeech(voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), bot.id, bot.voiceLanguage, { voiceSpeed: bot.voiceSpeed, persona: bot.soul }),
+        speech: await sharedBotSpeech(voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), { id: bot.id, voiceLanguage: bot.voiceLanguage, voiceSpeed: bot.voiceSpeed, persona: bot.soul },
+          () => voiceModeRoutes.autoSpeakingProvider(voiceSpeakerOf(caller.id.trim().toLowerCase()))),
         // #4879: which of the person's paths to this bot is live now
         live_via: botLiveVia(bot, caller.id),
       } : {}),

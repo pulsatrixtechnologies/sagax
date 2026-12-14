@@ -164,10 +164,8 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     expect(roomLines).toBeGreaterThan(0);
     expect(store.messagesFor(gone.threadId).length).toBeGreaterThan(0);
     // the gone bot left bots.json, then the process stopped before its erasure
-    const internals = store as unknown as { bots: BotRecord[]; saveBots(bots?: BotRecord[]): void; nameConversations(ids: readonly string[]): void };
-    const written = internals.bots.filter((bot) => bot.id !== gone.id);
-    internals.nameConversations((gone.tasks ?? []).map((task) => task.threadId));
-    internals.saveBots(written);
+    const internals = store as unknown as { bots: BotRecord[]; saveBots(bots?: BotRecord[]): void };
+    internals.saveBots(internals.bots.filter((bot) => bot.id !== gone.id));
 
     const entries: unknown[] = [
       { botId: "", threadIds: [] },
@@ -226,16 +224,10 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     const shouting = store.createBot({ name: "Shouting" });
     const gone = store.createBot({ name: "Gone" });
     // bots.json edited by hand: one bot's ids in capitals, and the gone bot left it before a stop
-    const internals = store as unknown as { bots: BotRecord[]; saveBots(bots?: BotRecord[]): void; nameConversations(ids: readonly string[]): void };
+    const internals = store as unknown as { bots: BotRecord[]; saveBots(bots?: BotRecord[]): void };
     const upper = { id: shouting.id.toUpperCase(), threadId: shouting.threadId.toUpperCase() };
-    const written = internals.bots.filter((bot) => bot.id !== gone.id).map((bot) => bot.id !== shouting.id ? bot
-      : { ...bot, ...upper, tasks: bot.tasks!.map((task) => ({ ...task, threadId: upper.threadId })) });
-    internals.nameConversations([
-      ...(shouting.tasks ?? []).map((task) => task.threadId),
-      upper.threadId,
-      ...(gone.tasks ?? []).map((task) => task.threadId),
-    ]);
-    internals.saveBots(written);
+    internals.saveBots(internals.bots.filter((bot) => bot.id !== gone.id).map((bot) => bot.id !== shouting.id ? bot
+      : { ...bot, ...upper, tasks: bot.tasks!.map((task) => ({ ...task, threadId: upper.threadId })) }));
     // where a file system that ignores case has the files of each (seven paths a bot and its conversation keep)
     const ownPaths = (botId: string, threadId: string) => [
       sentinel(join(workspaceDir(botId), "notes.md")),
@@ -328,16 +320,13 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
 
   it("refuses whole a bot whose record names an id not in the store's form: still listed, nothing removed, the id named", () => {
     const store = new Store(selection);
-    const internals = store as unknown as { bots: BotRecord[]; saveBots(): void; nameConversations(ids: readonly string[]): void };
+    const internals = store as unknown as { bots: BotRecord[]; saveBots(): void };
     // bots.json edited by hand: a conversation id that could name a parent, one in capitals; a bot id in capitals
     for (const [field, odd] of [["threadId", "../keep"], ["threadId", "Upper-Case"], ["id", "UPPER-BOT"]] as const) {
       const bot = store.createBot({ name: `Odd ${odd}` });
       const record = internals.bots.find((candidate) => candidate.id === bot.id)!;
       if (field === "id") record.id = odd;
-      else {
-        record.tasks!.push({ ...bot.tasks![0]!, threadId: odd });
-        internals.nameConversations([odd]);
-      }
+      else record.tasks!.push({ ...bot.tasks![0]!, threadId: odd });
       internals.saveBots();
       const own = sentinel(join(workspaceDir(record.id), "notes.md"));
       const lines = store.messagesFor(bot.threadId).length;

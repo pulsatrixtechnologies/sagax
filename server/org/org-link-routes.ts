@@ -76,6 +76,14 @@
 //     `auth` how it is presented to xAI (`grok-account`: the xAI API root
 //     and its CLI token header, for the person's account and the
 //     organization's; `api-key`: api.x.ai);
+//   - when another provider also serves, the same answer adds `providers`:
+//     `[{provider, voice_keys: [{source, auth, key?}]}]`, the xAI entry
+//     matching `voice_keys` and each other provider from the app's own
+//     per-provider chain, for the people that chain serves in the app. An
+//     older console ignores the field. A computer and a declared server are
+//     named without a key: this server reaches them itself. The chains are
+//     awaited for a bounded time only; past it the answer is the xAI list
+//     alone. The legacy `voice_keys` stay xAI only;
 //   - no key serves that person: 200 with an empty `voice_keys` and `cause`,
 //     the app's own refusal cause (`no_credentials`,
 //     `server_engine_not_allowed`, `payer_disabled`, `perspicax_unreachable`);
@@ -115,8 +123,12 @@ import { readBody } from "../harness/http.ts";
 import type { GrokLiveAccess } from "../engines/principal-engine-logins.ts";
 import type { OrgGrokAccess } from "../voice/org-grok-account.ts";
 import { candidateProvider, voiceKeyAuth, type VoiceKeys } from "../voice/voice-keys.ts";
+import type { PhoneVoiceChain } from "../voice/voice-provider-routing.ts";
 
 export const ORG_LINK_PREFIX = "/api/org/link/";
+/** The longest a phone line's keys wait on the other providers' chains: well
+ * under the wait of the service that asks, so the xAI list always arrives. */
+export const VOICE_CHAINS_WAIT_MS = 2_500;
 export const DIRECTORY_REFRESH_PATH = "/api/org/link/directory-refresh";
 /** #4192: a person's Grok sign-in for one live call. */
 export const GROK_SIGN_IN_PATH = "/api/org/link/grok-sign-in";
@@ -240,6 +252,14 @@ export interface OrgLinkRoutesOptions {
    * its order (server/voice/voice-mode.ts resolveVoiceKeys), for a phone line
    * they own. Absent: the route answers the sign-in alone. */
   voiceKeys?: (principalId: string) => Promise<VoiceKeys>;
+  /** The other providers' speech chains for that same resolution
+   * (phoneVoiceChains). Absent, a failure, or no answer within
+   * `voiceChainsWaitMs`: the answer stays the xAI list alone, which an
+   * older console already understands. Who is served is that function's
+   * rule (the app's own), never a second one here. */
+  voiceChains?: (principalId: string, resolved: VoiceKeys) => Promise<PhoneVoiceChain[]>;
+  /** The longest the answer waits on `voiceChains` (VOICE_CHAINS_WAIT_MS). */
+  voiceChainsWaitMs?: number;
   /** #5200: the organization's own Grok account for one live use, or why
    * there is none. Absent: the route knows persons only. */
   orgAccount?: (candidate?: string) => Promise<OrgGrokAccess>;
@@ -281,14 +301,40 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
       log("org link: voice keys for a phone line (failed)");
       return send(res, 503, { error: "voice_keys_unavailable" });
     }
-    // the line's realtime voice is xAI's: another provider's key is not one of its credentials
+    // `voice_keys` stays the xAI chain an older console already reads.
+    // Another provider's key is never one of those credentials.
     const keys = resolved.ok ? resolved.keys.filter((candidate) => candidateProvider(candidate) === "xai") : [];
     const cause = resolved.ok ? "no_credentials" : resolved.cause;
-    log(`org link: voice keys for a phone line (${keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`})`);
+    const voice_keys = keys.map((candidate) => ({ source: candidate.source, auth: voiceKeyAuth(candidate), key: candidate.key }));
+    let providers: PhoneVoiceChain[] | undefined;
+    if (options.voiceChains) {
+      // The xAI list never waits on another provider: past the wait, or on
+      // a failure, the answer is that list alone.
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const late = new Promise<"late">((resolve) => { timer = setTimeout(() => resolve("late"), options.voiceChainsWaitMs ?? VOICE_CHAINS_WAIT_MS); });
+      try {
+        const asked = options.voiceChains(principalId, resolved);
+        asked.catch(() => {});
+        const chains = await Promise.race([asked, late]);
+        if (chains === "late") log("org link: voice keys for a phone line (other providers slow)");
+        else {
+          const others = chains.filter((chain) => chain.provider !== "xai" && chain.voice_keys.length > 0);
+          if (others.length) providers = [...(voice_keys.length ? [{ provider: "xai", voice_keys }] : []), ...others];
+        }
+      } catch {
+        log("org link: voice keys for a phone line (other providers failed)");
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const named = keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`;
+    const extra = providers?.filter((chain) => chain.provider !== "xai").map((chain) => `${chain.provider}: ${chain.voice_keys.map((entry) => entry.source).join(",")}`) ?? [];
+    log(`org link: voice keys for a phone line (${[named, ...extra].join("; ")})`);
     return send(res, 200, {
       provider: "xai",
-      voice_keys: keys.map((candidate) => ({ source: candidate.source, auth: voiceKeyAuth(candidate), key: candidate.key })),
+      voice_keys,
       ...(keys.length ? {} : { cause }),
+      ...(providers ? { providers } : {}),
     });
   };
   /** The organization's own Grok account: the value for the voice service,

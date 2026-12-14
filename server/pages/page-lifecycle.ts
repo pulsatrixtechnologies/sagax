@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import type { Store } from "../store.ts";
+import { redactSecretsInText } from "../redact.ts";
 import { PageDataApprovals } from "./page-data-approvals.ts";
 import { PageFiles } from "./page-files.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
+import { PageSessions } from "./page-session.ts";
 import { PageStore } from "./page-store.ts";
 import type { PublishedPages } from "./published-pages.ts";
 
@@ -18,7 +20,8 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   const pageStore = new PageStore(join(dataDir, "page-store"));
   // #3413 lot 5: the files a page's readers add, counted the same way
   const pageFiles = new PageFiles(join(dataDir, "page-files"));
-  publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId));
+  const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, redact: redactSecretsInText });
+  publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId) + pageSessions.bytes(pageId));
   publishedPages.onRevoked((pageId) => {
     pageLinkApprovals.forgetPage(pageId);
     pageStore.forget(pageId);
@@ -30,10 +33,11 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
     pageDataApprovals.forgetPage(pageId);
     pageStore.forget(pageId);
     pageFiles.forget(pageId);
+    pageSessions.forget(pageId);
   });
 
   store.onChange((change) => {
     if (change.type === "threads.deleted") publishedPages.removeConversationDrafts(change.threadIds);
   });
-  return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles };
+  return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions };
 }

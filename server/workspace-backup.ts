@@ -571,10 +571,15 @@ export function skillsLibraryIndexForBackup(dataDir: string): SkillsLibraryIndex
   }
 }
 
+/** Both the source module and the packaged server sit beside their backup worker. */
+export function workspaceBackupWorkerUrl(): URL {
+  const source = new URL("./workspace-backup.worker.ts", import.meta.url);
+  return existsSync(source) ? source : new URL("./workspace-backup.worker.js", import.meta.url);
+}
+
 /** The existing maintenance gate owns exclusivity until this worker has exited.
  * Keep synchronous file validation/fsync intact, but off the request thread. */
 export async function createWorkspaceBackup(dataDir: string, options: CreateWorkspaceBackupOptions): Promise<CreatedWorkspaceBackup> {
-  const source = new URL("./workspace-backup.worker.ts", import.meta.url);
   // Assign ownership before the worker can create staging, including crashes
   // too early to send a job-created message back to this process.
   const jobId = randomUUID();
@@ -583,7 +588,7 @@ export async function createWorkspaceBackup(dataDir: string, options: CreateWork
   // no file sealed or opened in place while the folder is copied
   const resumeAtRest = await pauseAtRestMigration();
   try {
-    worker = new Worker(existsSync(source) ? source : new URL("./workspace-backup.worker.js", import.meta.url), {
+    worker = new Worker(workspaceBackupWorkerUrl(), {
       workerData: { dataDir, options: { ...options, contentKeys: options.contentKeys ?? contentKeysForExport(), skillsLibraryIndex: options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir) }, jobId }, execArgv: [],
     });
     const result = await new Promise<CreatedWorkspaceBackup>((resolveBackup, reject) => {

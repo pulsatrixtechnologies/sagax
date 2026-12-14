@@ -11,7 +11,8 @@ import { PAGE_SOURCE_READ_BYTES, pageSourceRange } from "../pages/published-page
 import { pageMayEnter, pageAudienceOf, parsePageAudience } from "../../shared/page-audience.ts";
 import { PAGE_KINDS, PAGE_LIMITS, parsePageTitle, type PageKind, type PageTheme } from "../../shared/published-pages.ts";
 import { parsePageAnchor, parsePageInvites } from "../../shared/published-pages.ts";
-import { pageMayEdit, pageOwnedBy } from "../pages/published-page-access.ts";
+import type { RequestAuth } from "../auth/request-auth.ts";
+import { pageMayEdit, pageOwnedBy, type PageViewer } from "../pages/published-page-access.ts";
 import type { PublishedPageRouteDeps } from "./published-page-types.ts";
 import type { RouteHandler } from "./table.ts";
 
@@ -25,6 +26,15 @@ export function exportFilename(title: string, version: number): string {
 
 export type Extra = { route: "source" | "export" | "edit" | "comments" | "comment" | "uncomment" | "readerComments" | "readerApprove" | "readerRemove" | "share" | "place" | "invite"; match: RegExpExecArray };
 
+/** The signed-in reader the page routes already use. One path for the editor
+ * and for the writing session. */
+export function pageViewerOf(deps: PublishedPageRouteDeps, auth: RequestAuth): Exclude<PageViewer, null> {
+  const owner = deps.owner(auth);
+  return deps.reader?.(auth) ?? (owner !== undefined
+    ? { principalId: owner, computerOwner: false }
+    : { computerOwner: true });
+}
+
 /** Lot R8: the person's editor (source and own edit), their comments, and
  * the moderation of readers' comments. The same rules as the routes above: a
  * person only, their own pages only, another person's page reads exactly
@@ -37,9 +47,7 @@ export async function pageExtras(deps: PublishedPageRouteDeps, ctx: ExtrasContex
   const owner = deps.owner(auth);
   // reader() is the signed-in person; on a one-person server there is no
   // principal id and the computer owner manages every page
-  const viewer = deps.reader?.(auth) ?? (owner !== undefined
-    ? { principalId: owner, computerOwner: false }
-    : { computerOwner: true as const });
+  const viewer = pageViewerOf(deps, auth);
   const owned = Boolean(page && pageOwnedBy(page, viewer));
   const mayEdit = Boolean(page && pageMayEdit(page, viewer));
   const editorOnly = mayEdit && !owned && (route === "edit" || route === "source" || route === "export");
@@ -128,7 +136,12 @@ export async function pageExtras(deps: PublishedPageRouteDeps, ctx: ExtrasContex
       if (parsed === null) return json(res, 400, { error: `title: one line, 1 to ${PAGE_LIMITS.title} characters.`, code: "bad_title" });
       title = clean(parsed);
     }
-    const result = deps.pages.edit(page.id, { kind: kind as PageKind, content: clean(content), ...(title ? { title } : {}), ...(by ? { by } : {}) });
+    const input = { kind: kind as PageKind, content: clean(content), ...(title ? { title } : {}), ...(by ? { by } : {}) };
+    // An open writing session is the text. A full save must not replace it.
+    // With nobody connected, the save is the text and the live document is dropped.
+    const result = deps.sessions
+      ? await deps.sessions.commitAlone(page.id, () => deps.pages.edit(page.id, input))
+      : deps.pages.edit(page.id, input);
     if (!result.ok) return json(res, result.status, { error: result.error, code: result.code });
     const origin = deps.origin(req);
     return json(res, 201, { page: deps.pages.summary(result.page, origin, deps.reachable(origin)), version: result.version.n });

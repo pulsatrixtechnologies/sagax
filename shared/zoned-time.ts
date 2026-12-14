@@ -45,6 +45,11 @@ function offsetAt(at: number, timeZone: string): number {
   return wall - Math.floor(at / 1000) * 1000;
 }
 
+/** The same reading, named for the scheduled send's timing check. */
+export function zonedOffsetMs(at: number, timeZone: string): number {
+  return offsetAt(at, timeZone);
+}
+
 /** The instant the wall clock in `timeZone` shows this date and time. In a
  * spring-forward gap the time that does not exist lands an hour later; in a
  * fall-back overlap the first of the two instants is used. Day overflow

@@ -40,6 +40,7 @@ import { MessageBoundary, UnknownMessageCard, isUnknownMessageKind } from "../Me
 import { isCodeChangeWidget } from "../../../shared/widget-code-change";
 import { isQuizWidget } from "../../../shared/widget-quiz";
 import { isComparisonWidget } from "../../../shared/widget-comparison";
+import { MemoryLeanRefs } from "../widget/MemoryLeanRefs";
 import { WidgetSuggestions } from "../widget/WidgetSuggestions";
 import { isSuggestionsWidget } from "../../../shared/widget-suggestions";
 import { WidgetMessage } from "../widget/WidgetMessage";
@@ -620,6 +621,7 @@ function MessagesListItem({
       <div className="contents" data-mid={m.id}>
         {row}
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
+        {m.memoryLean?.length ? <MemoryLeanRefs entries={m.memoryLean} /> : null}
         {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}
       </div>
     </VirtualRow>

@@ -240,7 +240,7 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
         if (preset) {
           applyPresetToBot(bot.id, preset, {
             store: store as never,
-            skills: { install: installSkill, setEnabled: setSkillEnabled, installOrg: installOrgSkill },
+            skills: { install: (id, source, files) => installSkill(id, source, files, undefined, false, { template: true }), setEnabled: setSkillEnabled, installOrg: installOrgSkill },
             memory: { writeIndex: writeMemoryFile, writeTopic: writeMemoryTopic },
           });
         }
@@ -248,7 +248,7 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
           if (presetSkills.has(skill.name)) continue;
           const parsed = parseSkillMd(skill.text);
           if ("error" in parsed || parsed.name !== skill.name) throw Object.assign(new Error("Skill name does not match its contents"), { status: 400 });
-          const installed = installSkill(bot.id, skill.source, [{ path: "SKILL.md", content: skill.text }]);
+          const installed = installSkill(bot.id, skill.source, [{ path: "SKILL.md", content: skill.text }], undefined, false, { template: true });
           if ("error" in installed) throw Object.assign(new Error(installed.error), { status: 422 });
           if (skill.enabled) {
             const enabled = setSkillEnabled(bot.id, skill.name, true);

@@ -9,9 +9,11 @@ import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts
 import { parseTopicHeader } from "../memory/memory-topics.ts";
 import { type PersonEntryInput, aboutMeItems, companyItems, groupItems, libraryItems, personEntryItems } from "../person-memory/legacy-items.ts";
 import { createPersonMemoryHub, memoryOwnerOf, type BotNoteFile, type MemoryOwner } from "../person-memory/memory-hub.ts";
+import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { ownRooms, personLibraryGroups, type PersonLibraryBot, type PersonLibraryRoom } from "../routes/person-library.ts";
 import { createPersonMemoryRoutes } from "../routes/person-memory.ts";
 import type { ThreadFile } from "../threads/thread-files.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 export type Host = Record<string, any>;
 
 const key = (id: unknown) => (typeof id === "string" ? id.trim().toLowerCase() : "");
@@ -112,4 +114,35 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     },
   });
   getHost().ROUTES.push(createPersonMemoryRoutes(hub));
+  // The records a turn of this bot opens: its own person's, and only in a
+  // turn that is that person's. A room's thread opens them and shows only
+  // the facts marked for that room (server/person-memory/record-audience.ts).
+  // Anywhere else, two turns open nothing:
+  // - on a server several people use, a direct conversation that belongs to
+  //   someone other than the bot's own person (server/threads/thread-privacy.ts);
+  // - a turn another bot asked for, unless that bot is the same person's own
+  //   and, where several people sign in, does not speak for someone else. A
+  //   colleague's bot gets nothing of these records through this bot's answer.
+  const recordsForBot = (bot: { id?: string; ownerUserId?: unknown }, threadId?: string) => {
+    const host = getHost();
+    const ownerId = key(host.effectiveBotOwner(bot));
+    if (threadId && bot.id && !host.store.groupByThread(threadId)) {
+      const several = host.IDENTITY.kind === "perspicax";
+      if (several && threadOwner(host.store.taskByThread(bot.id, threadId), ownerId) !== ownerId) return null;
+      const speaker = host.turnSpeakers.get(threadId);
+      if (speaker?.origin === "peer") {
+        const asking = speaker.fromBotId ? host.store.bot(speaker.fromBotId) : null;
+        if (!asking || key(host.effectiveBotOwner(asking)) !== ownerId) return null;
+        if (several && key(speaker.principalId) && key(speaker.principalId) !== ownerId) return null;
+      }
+    }
+    const local = key(host.localPrincipalId());
+    const owner: MemoryOwner = !ownerId || ownerId === local ? { person: null } : { person: ownerId };
+    return hub.ofOwner(owner)?.records ?? null;
+  };
+  getHost().personRecordsForBot = recordsForBot;
+  registerTurnRecords((botId, threadId) => {
+    const bot = getHost().store.bot(botId);
+    return bot ? recordsForBot(bot, threadId) : null;
+  });
 }

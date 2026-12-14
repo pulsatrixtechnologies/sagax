@@ -833,6 +833,7 @@ import { cardSignalEnding, createTellPerson, settleCardSignals, settleKeyed, Sig
 import { alwaysChoiceOn, alwaysChoices, answeredCardText, answerHistory, answerLearningNote, answersOnKind, forgetAlwaysChoice, learnFromAnsweredCard, migrateAlwaysLines, type AnswerScope } from "./proactive/answer-learning.ts";
 import { clipReadable } from "../shared/routine-result.ts";
 import { createHeadlessTaskRunner } from "./headless-task-runner.ts";
+import { claimResearchOnBoot } from "./research/boot.ts";
 import * as vps from "./computer/vps-computer.ts";
 import { runAsRefusal } from "./routines/routine-run-as.ts";
 import { recordRoutineChange, recordRoutineToggle, routineToggleForViewer } from "./routines/routine-chat-events.ts";
@@ -1284,6 +1285,7 @@ import { pageOrgRule, composePageDataRefresh } from "./index-leaves/pageDataRefr
 import { createAppConnectorRoutes } from "./routes/app-connectors.ts";
 import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
+import { bindPageSessionUpgrade, isPageSessionPath } from "./routes/page-session.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
@@ -9118,6 +9120,15 @@ function masteryPrice(model: string | undefined): number | null {
   const price = model ? listPriceFor(model) : null;
   return price ? price.inputPerMillion + price.outputPerMillion : null;
 }
+// Restoring a parked question publishes picture support from a store listener
+// during boot. Its catalogue lookup must be ready before listeners run.
+// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
+// Auto never fetches (no phone-home).
+const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
+const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
+  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
+};
+const autoCatalogMemo = new Map<string, CatalogFacts | null>();
 /** The thread's running Auto pick and its payer, for the refusal memory.
  * Declared before the frame observers that read it: a restart re-parks open
  * questions from a store listener while the module still loads, and the
@@ -13008,7 +13019,7 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
-const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles } =
+const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
@@ -13138,7 +13149,7 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   },
   personName: (principalId) => pageThreadName(principalId),
   names: (ids) => Object.fromEntries(ids.map((id) => [id, pageThreadName(id)])),
-  live: pageLive,
+  live: pageLive, sessions: pageSessions,
   // someone else commented: the page's person hears it (Annotate)
   onComment: ({ page, by, text, reply }) => {
     const bot = store.bot(page.botId);
@@ -13402,7 +13413,7 @@ function personalSkillInputs(bot: { id: string; ownerUserId?: unknown }, princip
   const person = IDENTITY.kind === "perspicax" ? principal ?? effectiveBotOwner(bot) : localPrincipalId();
   if (!person) return [];
   const organizationNames = new Set(listBotSkills(store.bot(bot.id)!).filter((skill) => skill.enabled && skill.source.startsWith("org:")).map((skill) => skill.name));
-  return personalSkills.list(person).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
+  return personalSkills.list(person, bot.id).map((skill) => ({ ...skill, shadowed: organizationNames.has(skill.name) }));
 }
 /** The capability a selected plugin folder belongs to, by the same keys as
  * the resolved list: the organization's Flow is one capability whatever its
@@ -15217,7 +15228,7 @@ const desktopViewer = createDesktopViewer({
   acceptsUpgrade: (path) =>
     isVoiceSocketPath(path)
     || isTerminalSessionWsPath(path)
-    || isRemoteControlPath(path),
+    || isRemoteControlPath(path) || isPageSessionPath(path),
   target: (id, auth) => {
     if (id === SANDBOX_VIEWER_TARGET) {
       // The caller's own server environment desktop, never anyone else's.
@@ -15262,6 +15273,7 @@ const desktopViewer = createDesktopViewer({
     return holds() ? holds : undefined;
   }
 });
+bindPageSessionUpgrade((req) => desktopViewer.upgradeOf(req));
 function terminalPrincipalId(auth: RequestAuth): string | undefined {
   const id = actorPrincipalId(auth).trim().toLowerCase();
   return id || undefined;
@@ -23628,15 +23640,6 @@ function orgPersonFacts(person: { subject?: { iss: string; sub: string }; disabl
   return { ...(sub ? { sub } : {}), ...(person?.disabledAt !== undefined && person?.disabledAt !== null ? { disabled: true as const } : {}) };
 }
 // ── Auto model (docs/plans/2026-10-08-auto-model.md) ────────────────────
-// The catalogue is read from our cache, OpenCode's or the shipped snapshot;
-// Auto never fetches (no phone-home).
-const autoModelCatalog = new ModelCatalogStore({ dataDir: DATA_DIR, fetchDisabled: true });
-const AUTO_CATALOG_PROVIDERS: Readonly<Record<string, readonly string[]>> = {
-  anthropic: ["anthropic"], openai: ["openai"], xai: ["xai"], google: ["google"], moonshot: ["moonshotai"]
-};
-const autoCatalogMemo = new Map<string, CatalogFacts | null>();
-/** What models.dev knows of a model an engine lists: first under its
- * family's own provider, then anywhere (providers by id, so it is stable). */
 /** Models a refusal took out, per payer, for 30 minutes. */
 const AUTO_REFUSAL_TTL_MS = 30 * 60_000;
 const autoRefusals = new Map<string, number>();
@@ -36867,7 +36870,7 @@ ROUTES.push(createBotsContentRoutes({
   effectiveBotOwner,
   localPrincipalId,
   samePerson,
-  personalSkillsList: (person) => personalSkills.list(person),
+  personalSkills, skillAuthor: inboxPersonName,
   listBotSkills,
   listNativeBotSkills,
   listStagedSkillWrites,
@@ -38734,6 +38737,7 @@ const onListening = async () => {
   routines!.start();
   botWaits.start();
   headlessTasks.start();
+  try { claimResearchOnBoot(DATA_DIR); } catch (error) { reportBackgroundError(error); }
   limitFailover.start();
   limitReset.start();
   memoryUpkeep.start();

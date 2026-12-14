@@ -70,6 +70,9 @@ export interface PersonMemoryHubDeps {
   notes(owner: MemoryOwner): BotNoteFile[];
   /** The text of one of those files, for a search by words. */
   noteText(owner: MemoryOwner, botId: string, path: string): string;
+  /** The file itself, for a correction that also strikes the note. Only a
+   * bot this person owns. Unset in a test that does not write notes. */
+  noteFile?(owner: MemoryOwner, botId: string, path: string): string;
   /** Sources outside the records that exist for this person today (the
    * organization console's notes when the server is linked to one). */
   otherSources?(owner: MemoryOwner, auth: RequestAuth): string[];
@@ -92,7 +95,12 @@ export function createPersonMemoryHub(deps: PersonMemoryHubDeps): PersonMemoryHu
     if (!root) return null;
     let memory = open.get(root);
     if (!memory) {
-      const records = new PersonRecords({ root, seal: { scope: deps.sealScope(owner), label: owner.person ?? "operator" }, ...(deps.now ? { now: deps.now } : {}) });
+      const records = new PersonRecords({
+        root,
+        seal: { scope: deps.sealScope(owner), label: owner.person ?? "operator" },
+        ...(deps.now ? { now: deps.now } : {}),
+        ...(deps.noteFile ? { noteFile: (botId: string, path: string) => deps.noteFile!(owner, botId, path) } : {}),
+      });
       memory = { owner, records, migration: new RecordMigration(records, deps.now ? { now: deps.now } : {}) };
       open.set(root, memory);
     }

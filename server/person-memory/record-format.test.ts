@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { parseMemoryEntries } from "../memory/memory-entries.ts";
+import { factIdentity, parseMemoryEntries } from "../memory/memory-entries.ts";
 import { parseTopicHeader } from "../memory/memory-topics.ts";
 import {
   PROMISE_STATES,
@@ -160,6 +160,24 @@ describe("a fact of a record", () => {
     expect(addFact(doc, { date: "2026-12-09", source: "calendar", text: "Works at Acme", from: { source: "calendar", item: "ev-1", read: "2026-12-10", sure: 0.6 } }).changed).toBe(false);
   });
 
+  it("does not learn a fact again after it was corrected or erased", () => {
+    const doc = emptyRecord("person", "Ada Example");
+    const { mark } = addFact(doc, { date: "2026-12-01", source: "email", text: "Answers in the morning", from: { source: "mail", item: "m-1", sure: 0.9 } });
+    const fact = recordFacts(doc).find((item) => item.mark === mark)!;
+    fact.struck = true;
+    const again = addFact(doc, { date: "2026-12-13", source: "email", text: "Answers in the morning", from: { source: "mail", item: "m-2", sure: 0.9 } });
+    expect(again).toEqual({ mark: "", added: false, changed: false });
+    expect(recordFacts(doc).filter((item) => !item.struck)).toHaveLength(0);
+    const erased = emptyRecord("company", "Example Furniture");
+    addFact(erased, { date: "2026-12-01", source: "email", text: "Pays at 30 days", from: { source: "mail", item: "m-1" } });
+    erased.facts = [];
+    erased.header.refused = [factIdentity("Pays at 30 days")];
+    expect(addFact(erased, { date: "2026-12-13", source: "email", text: "Pays at 30 days", from: { source: "mail", item: "m-9" } }).changed).toBe(false);
+    expect(recordFacts(erased)).toHaveLength(0);
+    // a new wording is still learned
+    expect(addFact(doc, { date: "2026-12-13", source: "you", text: "Answers in the afternoon", from: { source: "you", sure: 1 } }).added).toBe(true);
+  });
+
   it("leaves with its last source line, and a record with no fact left is empty unless the person changed it", () => {
     const doc = emptyRecord("company", "Acme");
     const { mark } = addFact(doc, { date: "2026-12-01", source: "email", text: "Pays at 30 days", from: { source: "mail", item: "m-1" } });
@@ -232,6 +250,7 @@ const docArb: fc.Arbitrary<RecordDoc> = fc.record({
     links: fc.uniqueArray(fc.stringMatching(/^(people|companies|projects)\/[a-z0-9-]{1,12}$/), { maxLength: 3 }),
     edited: fc.boolean(),
     shared: fc.uniqueArray(fc.stringMatching(/^pr_[a-z0-9]{1,8}$/), { maxLength: 2 }),
+    refused: fc.uniqueArray(phrase, { maxLength: 2 }),
     owes: fc.option(phrase, { nil: undefined }),
     to: fc.option(phrase, { nil: undefined }),
     due: fc.option(day, { nil: undefined }),

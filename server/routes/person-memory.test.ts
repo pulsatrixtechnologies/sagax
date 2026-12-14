@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -44,7 +44,7 @@ const NOTES: Record<string, BotNoteFile[]> = {
 };
 const NOTE_TEXT: Record<string, string> = { "bot-ada": "- 2026-11-01 · from chat \"Day\" · Ada negotiates the walnut order", "bot-admin": "- 2026-11-01 · from chat \"Day\" · Budget review" };
 
-function serve(): { dataDir: string; call(auth: RequestAuth, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> } {
+function serve(options?: { noteRoot?: string; onChanged?: (paths: string[]) => void }): { dataDir: string; call(auth: RequestAuth, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> } {
   const dataDir = mkdtempSync(join(tmpdir(), "person-memory-routes-"));
   dirs.push(dataDir);
   const person = (owner: MemoryOwner) => owner.person ?? LOCAL;
@@ -59,6 +59,8 @@ function serve(): { dataDir: string; call(auth: RequestAuth, method: string, pat
     sealScope: (owner) => ({ owner: person(owner) }),
     notes: (owner) => NOTES[person(owner)] ?? [],
     noteText: (owner, botId) => ((NOTES[person(owner)] ?? []).some((note) => note.botId === botId) ? NOTE_TEXT[botId] ?? "" : ""),
+    ...(options?.noteRoot ? { noteFile: (_owner: MemoryOwner, botId: string, path: string) => join(options.noteRoot!, botId, path) } : {}),
+    ...(options?.onChanged ? { changed: (_memory: unknown, _auth: RequestAuth, paths: string[]) => options.onChanged!(paths) } : {}),
     otherSources: () => [],
     legacy: (owner) => ({
       "about-me": () => aboutMeItems({ title: person(owner) === "pr_ada" ? "Ada Example" : "Me", text: ABOUT[person(owner)] ?? "", learned: [], today: "2026-12-13" }),
@@ -105,7 +107,7 @@ describe("a person's own Memory", () => {
   it("is classed as the person's own: every route opens to a member's session, with or without an organization", () => {
     const routes: Array<[string, string]> = [
       ["GET", BASE], ["GET", `${BASE}/list`], ["GET", `${BASE}/record`], ["POST", `${BASE}/record`], ["PUT", `${BASE}/record`], ["DELETE", `${BASE}/record`],
-      ["GET", `${BASE}/search`], ["GET", `${BASE}/sources`], ["GET", `${BASE}/changes`], ["POST", `${BASE}/undo`], ["GET", `${BASE}/migration`], ["POST", `${BASE}/migration`],
+      ["GET", `${BASE}/search`], ["GET", `${BASE}/sources`], ["GET", `${BASE}/changes`], ["POST", `${BASE}/record-fact`], ["POST", `${BASE}/undo`], ["GET", `${BASE}/migration`], ["POST", `${BASE}/migration`],
     ];
     for (const [method, path] of routes) {
       expect(requiredScope(method, path, { orgDirectory: true, orgPairing: true }), `${method} ${path}`).toBe("client");
@@ -202,6 +204,51 @@ describe("a person's own Memory", () => {
     expect((await call(ADA, "DELETE", `${BASE}/record?id=projects/order-portal`)).body.ok).toBe(true);
     expect((await call(ADA, "GET", `${BASE}/record?id=projects/order-portal`)).status).toBe(404);
     expect((await call(ADA, "PATCH", `${BASE}/record`)).status).toBe(405);
+  });
+
+  it("corrects one fact once, strikes the bot note in the same row, and does not mirror the note", async () => {
+    const noteRoot = mkdtempSync(join(tmpdir(), "record-fact-notes-"));
+    dirs.push(noteRoot);
+    mkdirSync(join(noteRoot, "bot-ada"), { recursive: true });
+    const fact = "Approves purchases up to 5,000 $";
+    const next = "Approves purchases up to 2,000 $";
+    const notePath = join(noteRoot, "bot-ada", "MEMORY.md");
+    const noteText = `- 2026-12-01 · from email · ${fact} · ^b2c3\n`;
+    writeFileSync(notePath, noteText, { mode: 0o600 });
+    const seen: string[][] = [];
+    const { call } = serve({ noteRoot, onChanged: (paths) => { seen.push(paths); } });
+    const created = await call(ADA, "POST", `${BASE}/record`, { kind: "company", title: "Example Furniture" });
+    expect(created.status).toBe(201);
+    const saved = await call(ADA, "PUT", `${BASE}/record`, {
+      id: "companies/example-furniture",
+      text: created.body.record.text.replace("## Facts", `## Facts\n- 2026-12-01 · from email · ${fact}`),
+      expectedHash: created.body.record.hash,
+    });
+    expect(saved.status).toBe(200);
+    const mark = saved.body.record.facts[0].mark as string;
+    expect((await call(ADA, "POST", `${BASE}/record-fact`, { id: "companies/example-furniture", mark })).status).toBe(400);
+    seen.length = 0;
+    const corrected = await call(ADA, "POST", `${BASE}/record-fact`, { id: "companies/example-furniture", mark, text: next });
+    expect(corrected.status).toBe(200);
+    expect(corrected.body.changed).toBe(true);
+    expect(corrected.body.change.files).toEqual([
+      { path: "companies/example-furniture", kind: "edited" },
+      { path: "bot:bot-ada|MEMORY.md", kind: "edited" },
+    ]);
+    expect(corrected.body.change.label).toBe("Corrected one fact");
+    expect(corrected.body.change.summary).toEqual({ from: fact, to: next });
+    expect(JSON.stringify(corrected.body.change)).not.toContain("\"before\"");
+    expect(seen).toEqual([["companies/example-furniture"]]);
+    expect(corrected.body.record.facts.filter((row: { struck: boolean }) => !row.struck).map((row: { text: string }) => row.text)).toEqual([next]);
+    expect(readFileSync(notePath, "utf8")).toContain(`~~${fact}~~`);
+    expect(readFileSync(notePath, "utf8")).toContain(`from you · ${next}`);
+    const same = await call(ADA, "POST", `${BASE}/record-fact`, { id: "companies/example-furniture", previous: next, text: next });
+    expect(same.status).toBe(200);
+    expect(same.body.changed).toBe(false);
+    const undone = await call(ADA, "POST", `${BASE}/undo`, { id: corrected.body.change.id });
+    expect(undone.body.ok).toBe(true);
+    expect(readFileSync(notePath, "utf8")).toBe(noteText);
+    expect((await call(BOB, "POST", `${BASE}/record-fact`, { id: "companies/example-furniture", mark, text: "Something else entirely" })).status).toBe(404);
   });
 
   it("undoes the copy of the earlier memory, and runs it again when asked", async () => {

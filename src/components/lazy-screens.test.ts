@@ -179,7 +179,8 @@ describe("preloadScreens", () => {
     // PersonPanel, CommandPalette, OrgImport, StagedOrgImport, ArtifactsHost, ScreenPanel.
     // 2026-11-27: ArtifactSidePanel (#5448). 2026-12-02: MyProfileHost (#6130).
     // 2026-12-11: ArtifactSidePanel left, the page reader opens every page (D-20261211-001).
-    expect(preloads.length).toBe(31);
+    // 2026-12-13: MemoryRecordPanel joins the deferred screens, so the idle preload count is 32.
+    expect(preloads.length).toBe(32);
     const stop = preloadScreens();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     idle!();

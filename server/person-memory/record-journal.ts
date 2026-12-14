@@ -54,6 +54,8 @@ export interface PersonMemoryChange {
   undoes?: string;
   botId?: string;
   threadId?: string;
+  /** The words a correction changed, for the changes window. */
+  summary?: { from: string; to: string } | { erased: string };
 }
 
 export interface PersonMemoryChangeInput {
@@ -64,6 +66,7 @@ export interface PersonMemoryChangeInput {
   undoes?: string;
   botId?: string;
   threadId?: string;
+  summary?: { from: string; to: string } | { erased: string };
 }
 
 export const PERSON_JOURNAL_MAX_ROWS = 300;
@@ -175,6 +178,7 @@ export class PersonMemoryJournal {
       added,
       removed,
       canRevert,
+      ...(input.summary ? { summary: input.summary } : {}),
     };
     if (revertUnavailableReason) row.revertUnavailableReason = revertUnavailableReason;
     if (input.undoes) row.undoes = input.undoes;

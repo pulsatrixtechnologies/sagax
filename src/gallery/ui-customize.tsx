@@ -2,6 +2,8 @@
  * PR1: composer + sidebar. PR2: conversation header + bot page.
  * ?skin=&lang=&zone=composerBar|sidebar|conversationHeader|botPage&customize=1
  * &hidden=usage|search|title|card:settings&jiggleFrame=1&chrome=1
+ * &order=model,usage,voice,plus&left=0 seeds a saved message bar (the
+ * order and how many controls sit left of the text).
  */
 import { StrictMode, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -26,6 +28,7 @@ import {
   ComposerBelowDropZone,
   ComposerCustomizeChrome,
   ComposerMovable,
+  useComposerCustomizeLayout,
   type ComposerCustomizeApi,
 } from "../components/Composer.tsx-parts/ComposerCustomize";
 import { UiCustomizeChrome } from "../components/ui-customize/UiCustomizeChrome";
@@ -36,11 +39,7 @@ import { ConfirmProvider } from "../components/ConfirmProvider";
 import { ChatHeaderBar } from "../components/ChatHeaderBar";
 import { PillTabs } from "../components/PillTabs";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "../lib/circle-button";
-import {
-  composerBarSlots,
-  DEFAULT_COMPOSER_BAR_LAYOUT,
-  type ComposerBarItem,
-} from "../lib/composer-bar-layout";
+import { composerBarSlots, type ComposerBarItem } from "../lib/composer-bar-layout";
 import { chatBarChipLabel } from "../lib/model-mode";
 import { parseUsagePillPlacement } from "../lib/usage-pill-preferences";
 import { hideInZone } from "../lib/ui-layout/draft";
@@ -80,6 +79,9 @@ const place = parseUsagePillPlacement(params.get("place"));
 resetUiLayoutStoreForTests();
 let seed = defaultUiLayout();
 seed.zones.composerBar.usagePlacement = place;
+const savedOrder = (params.get("order") ?? "").split(",").filter((id) => ["plus", "model", "usage", "voice"].includes(id));
+if (savedOrder.length) seed.zones.composerBar.order = savedOrder;
+if (/^\d+$/.test(params.get("left") ?? "")) seed.zones.composerBar.left = Number(params.get("left"));
 for (const id of hiddenParam) {
   if (["plus", "model", "usage", "voice"].includes(id)) seed = hideInZone(seed, "composerBar", id);
   else if (["collapse", "search", "new", "pinnedTiles", "accountUsage", "builtin:general"].includes(id) || id.startsWith("section:")) {
@@ -175,14 +177,9 @@ function buildApi(dragging: ComposerBarItem | null): ComposerCustomizeApi {
 }
 
 function ComposerZone({ customizing }: { customizing: boolean }) {
-  const ui = useUiCustomize();
-  const zoneLayout = ui.draft.zones.composerBar;
-  const placement = zoneLayout.usagePlacement ?? "inBar";
-  const layout = {
-    order: zoneLayout.order.filter((id): id is ComposerBarItem =>
-      (DEFAULT_COMPOSER_BAR_LAYOUT.order as readonly string[]).includes(id)),
-    left: zoneLayout.left ?? 1,
-  };
+  // The message box's own reading: the saved layout while the mode is closed
+  // (the chat), the draft once it is open (the editor).
+  const { layout, placement } = useComposerCustomizeLayout();
   const slots = composerBarSlots(layout, placement);
   const api = useMemo(() => buildApi(null), []);
   const meter = <Meter />;

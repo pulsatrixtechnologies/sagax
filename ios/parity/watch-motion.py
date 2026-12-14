@@ -1,7 +1,9 @@
-"""Run with the directory of 40/46-turn.mp4 and 40/46-rise.mp4 demo captures.
+"""Run with the directory of 40/46-turn.mp4, 40/46-rise.mp4 and 40/46-deck.mp4
+demo captures.
 
 A page turn must carry Atlas out and back. Opening chat must bring the
-microphone in gradually, then remove it gradually after More closes.
+microphone in gradually, then remove it gradually after More closes. From a
+display card, Pixel's page must come over the card and leave it gradually.
 """
 import subprocess
 import sys
@@ -51,7 +53,33 @@ def check(video, turn):
     return passed
 
 
+def check_deck(video):
+    # Blue minus green counts Pixel's purple: a little on the white card,
+    # most on its page. The recording ends back on the card, whose level
+    # marks where the way in starts. The way back once emptied the page in
+    # one frame before the card returned.
+    values = signal(video, True)
+    try:
+        card = values[-1]
+        shown = next(i for i, v in enumerate(values) if v > 0.9 * card)
+        arrived = next(i for i in range(shown, len(values)) if values[i] > 0.8)
+        left = max(i for i, v in enumerate(values) if v > 0.8)
+        if not 0.05 < card < 0.8 or left == len(values) - 1:
+            raise ValueError
+    except (IndexError, StopIteration, ValueError):
+        print(video.name, "missing transition")
+        return False
+    passed = True
+    for direction, start, end in [("in", shown, arrived), ("back", left, len(values) - 1)]:
+        jump = max(abs(values[i + 1] - values[i]) for i in range(start, end))
+        print(video.name, direction, f"largest frame change {jump:.1%}")
+        passed &= jump < 0.5
+    return passed
+
+
 if __name__ == "__main__":
-    results = [check(Path(sys.argv[1]) / f"{size}-{scene}.mp4", scene == "turn")
+    folder = Path(sys.argv[1])
+    results = [check(folder / f"{size}-{scene}.mp4", scene == "turn")
                for size in (40, 46) for scene in ("turn", "rise")]
+    results += [check_deck(folder / f"{size}-deck.mp4") for size in (40, 46)]
     sys.exit(not all(results))

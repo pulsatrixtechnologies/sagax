@@ -132,6 +132,7 @@ private struct WatchHome: View {
     @State private var inlineBot: String?
     @State private var returning = false
     @State private var roseAt: Date?
+    @State private var leavingPages = false
     @Environment(\.watchReduceMotion) private var reduced
     @Environment(\.watchDimmed) private var dim
 
@@ -159,7 +160,7 @@ private struct WatchHome: View {
                         if path.contains(.pages) || (inlineBot == nil && (!pages.isEmpty || showEmptyDeck)) {
                             WatchDisplayStack(pages: pages)
                         } else {
-                            picker
+                            picker(fromDeck: false)
                         }
                     }
                 }
@@ -191,7 +192,7 @@ private struct WatchHome: View {
                         WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? WatchChat.home(of: bot), session: session)
                     }
                 case .pages:
-                    picker.navigationBarBackButtonHidden(true)
+                    WatchDeckPages(leaving: $leavingPages) { picker(fromDeck: true) }
                 }
             }
         }
@@ -234,7 +235,7 @@ private struct WatchHome: View {
                         try await Task.sleep(for: .seconds(2))
                         close()
                         try await Task.sleep(for: .seconds(2))
-                        withAnimation { path = [] }
+                        leavingPages = true
                     } catch { return }
                 } else if ["card-hero", "card-empty"].contains(WatchDemo.screen ?? ""), let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
@@ -338,12 +339,12 @@ private struct WatchHome: View {
                 set: { current = $0 })
     }
 
-    private var picker: some View {
+    private func picker(fromDeck: Bool) -> some View {
         TimelineView(.animation(paused: roseAt == nil)) { tick in
             let elapsed = roseAt.map { tick.date.timeIntervalSince($0) } ?? WatchRise.duration
             let flight = inlineBot == nil ? .resting : WatchFlight(elapsed: elapsed, returning: returning)
             ZStack {
-                pages(flight)
+                pages(flight, fromDeck: fromDeck)
                     .allowsHitTesting(inlineBot == nil)
                     .accessibilityHidden(inlineBot != nil)
                 if let row = WatchChosenBot.resolve(storedId: inlineBot, rows: rows) {
@@ -377,7 +378,7 @@ private struct WatchHome: View {
         roseAt = nil
     }
 
-    private func pages(_ flight: WatchFlight) -> some View {
+    private func pages(_ flight: WatchFlight, fromDeck: Bool) -> some View {
         let still = reduced || dim
         return GeometryReader { bounds in
             // A vertical TabView jumps on a binding change. Paging the
@@ -386,7 +387,7 @@ private struct WatchHome: View {
                 LazyVStack(spacing: 0) {
                     ForEach(rows) { row in
                         WatchBotRowView(row: row, flight: inlineBot == row.id ? flight : .resting,
-                                        recording: meeting.recording, fromDeck: path.contains(.pages)) {
+                                        recording: meeting.recording, fromDeck: fromDeck) {
                             open(row.id)
                         }
                         .frame(width: bounds.size.width, height: bounds.size.height)
@@ -440,8 +441,8 @@ private struct WatchHome: View {
             GeometryReader { bounds in
                 let scale = min(1, bounds.size.width / 208)
                 HStack(spacing: 4) {
-                    if path.contains(.pages) {
-                        Button { withAnimation { _ = path.popLast() } } label: {
+                    if fromDeck {
+                        Button { leavingPages = true } label: {
                             Image(systemName: "chevron.left")
                                 .frame(width: 34, height: 34)
                                 .background(.white.opacity(0.15), in: Circle())
@@ -473,6 +474,26 @@ private struct WatchHome: View {
         .ignoresSafeArea()
         .opacity(dim ? 0.45 : 1)
 
+    }
+
+    /// The pages a display card opens. Their way back is the stack's own
+    /// pop: it keeps the page drawn while it slides off the card. Taking
+    /// `.pages` out of the path empties the page in one frame instead and
+    /// leaves the system's back button alone on black until the card is back.
+    private struct WatchDeckPages<Content: View>: View {
+        @Binding var leaving: Bool
+        @ViewBuilder let content: Content
+        @Environment(\.dismiss) private var dismiss
+
+        var body: some View {
+            content
+                .navigationBarBackButtonHidden(true)
+                .onChange(of: leaving) { _, asked in
+                    guard asked else { return }
+                    leaving = false
+                    dismiss()
+                }
+        }
     }
 
     /// Why the roster is not on screen, with a way to ask again.

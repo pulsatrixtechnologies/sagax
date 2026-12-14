@@ -480,12 +480,13 @@ export class PublishedPages {
     // The person already published this page and allowed it to stay current.
     // The new version replaces the published one. Access, audience, expiry
     // and the link stay as the person left them. While people write, the
-    // settlement files the text they type after this version, so the version
-    // readers get is what they wrote (lot 2).
+    // published version stays until the person publishes (lot 2): the
+    // settlement files the text they type as a proposed version after this
+    // one, so what readers get changes only when they do.
     const inherited = nextActions.length ? inheritedActionConsent(page, nextActions, this.capabilities(page.id)?.actions ?? []) : undefined;
     fileProposedVersion(page, version, n, now, {
       inherited,
-      keep: replacePublishedVersion(page, input.author) && input.pageId !== undefined && Boolean(!nextActions.length || inherited),
+      keep: replacePublishedVersion(page, input.author) && input.pageId !== undefined && !writingNow && Boolean(!nextActions.length || inherited),
       notePersonalData: (numbers) => this.notePersonalData(page, numbers),
     });
     page.updatedAt = now;

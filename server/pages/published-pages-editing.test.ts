@@ -685,24 +685,26 @@ describe("a writing session and a solo save", () => {
     await phone.joined.push(insert(phone.joined.state, 6, "!"));
     const typed = "W" + HTML.slice(0, 6) + "!" + HTML.slice(6);
     expect(sessions.text(page.id)).toBe(typed);
-    // the bot's proposal is today's: it files and replaces, keepUpdated on.
-    // The carets keep the text being typed, and the room stays open.
+    // the bot's proposal files while people write: the carets keep the text
+    // being typed, the room stays open, and the version readers get stays
+    // the published one until the person publishes (review of #7910,
+    // finding 3: the bot's version waits like any other)
     const bot = pages.propose({ pageId: page.id, botId: "bot1", threadId: "t1", title: "Rapport v2", kind: "html", content: "<h1>v2</h1>" });
     expect(bot.ok && bot.version.n).toBe(2);
-    expect(bot.ok && bot.version.state).toBe("published");
-    expect(pages.get(page.id)!.currentVersion).toBe(2);
+    expect(bot.ok && bot.version.state).toBe("proposed");
+    expect(pages.get(page.id)!.currentVersion).toBe(1);
     expect(sessions.text(page.id)).toBe(typed);
     expect(sessions.openCount(page.id)).toBe(2);
     // the settlement files the text they are typing as version 3, a
-    // version like any other; the published one stays the one readers get
-    // until the person publishes (lot 2, question 5)
+    // proposed version like any other; the published one stays the one
+    // readers get until the person publishes (lot 2, question 5)
     for (let i = 0; i < 100; i += 1) {
       if (pages.get(page.id)?.versions.some((version) => version.n === 3)) break;
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     expect(pages.get(page.id)!.versions.find((version) => version.n === 3)?.state).toBe("proposed");
     expect(pages.content(page.id, 3)).toBe(typed);
-    expect(pages.get(page.id)!.currentVersion).toBe(2);
+    expect(pages.get(page.id)!.currentVersion).toBe(1);
     expect(sessions.openCount(page.id)).toBe(2);
     // the writer goes on, and their leaving files their text as version 4,
     // and nothing twice

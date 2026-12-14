@@ -6,11 +6,8 @@
 import type { MemoryDestination } from "../memory/memory-audience.ts";
 import { factStamp } from "../person-memory/record-audience.ts";
 import { addRecordFact, readRecordFor } from "../person-memory/record-lean.ts";
-import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
 import type { PersonRecords } from "../person-memory/record-store.ts";
-import type { InternalMemoryBot, InternalMemoryDeps } from "./internal-memory.ts";
-import type { InternalRouteContext } from "./internal-route.ts";
 
 const CONFIDENTIAL = "This is a confidential thread: nothing from it is saved to memory or the daily log. Keep it in this thread; do not retry.";
 const NARROW_ROOM = "This room is visible to fewer people than you are, so notes from it can't go into your memory. Keep them in the room.";
@@ -62,28 +59,4 @@ export function handleMemoryRecord(input: MemoryRecordCall): { status: number; b
   });
   if (!added.ok) return { status: added.status, body: { error: added.error } };
   return { status: 200, body: { ok: true, id: added.id, title: added.title, mark: added.mark, added: added.added } };
-}
-
-/** POST /api/internal/memory/record and /record/add. */
-export async function answerMemoryRecord(
-  deps: InternalMemoryDeps,
-  ctx: InternalRouteContext,
-  sender: InternalMemoryBot,
-  action: "read" | "add",
-): Promise<void> {
-  const { res, json, capability, readBody } = ctx;
-  const body = (await readBody()) ?? {};
-  const threadId = capability.threadId;
-  const room = deps.groupByThread(threadId);
-  const result = handleMemoryRecord({
-    action,
-    records: recordsForTurnBot(sender.id, threadId),
-    confidential: deps.isConfidentialThread(threadId),
-    memoryEnabled: sender.memoryEnabled !== false,
-    ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
-    threadId,
-    botId: sender.id,
-    body,
-  });
-  json(res, result.status, result.body);
 }

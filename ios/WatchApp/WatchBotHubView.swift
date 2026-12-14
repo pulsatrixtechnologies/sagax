@@ -1,71 +1,83 @@
 import CompanionCore
 import SwiftUI
 
-/// Hub for the kept bot (#5648): Talk, Call (#5649), Listen (#5650), History
-/// (#5651), and Change bot.
+/// The conversation owns this sheet. Dismiss it before navigating so
+/// History, calls and the inbox all return to the same transcript.
 struct WatchBotHubView: View {
     let row: WatchBotRow
-    @ObservedObject var session: WatchSession
-    let onChangeBot: () -> Void
+    let waitingCount: Int
+    let select: (WatchMore) -> Void
     @ObservedObject private var meeting = WatchMeeting.shared
     @ObservedObject private var call = WatchCallModel.shared
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.watchDimmed) private var dim
+    @ScaledMetric(relativeTo: .body) private var size = 15.5
 
     var body: some View {
-        List {
-            Section {
-                HStack(spacing: 10) {
-                    MascotCharacterView(bot: row.bot, size: 40)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: row.bot.name)
-                            .font(.headline)
-                            .lineLimit(1)
-                        if !row.bot.title.isEmpty {
-                            Text(verbatim: row.bot.title)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+        NavigationStack {
+            GeometryReader { bounds in
+                let compact = bounds.size.width < 180
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(WatchMore.actions(callAvailable: call.offered || call.isActive), id: \.self) { action in
+                            Button { select(action) } label: {
+                                item(action)
+                                    .frame(maxWidth: .infinity, minHeight: compact ? 26 : 34, alignment: .leading)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
                         }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-            Section {
-                NavigationLink(value: WatchDestination.chat(row.id, threadId: nil)) {
-                    Label("Talk", systemImage: "bubble.left.and.bubble.right")
-                }
-                if call.offered || call.isActive {
-                    NavigationLink(value: WatchDestination.call(row.id)) {
-                        if call.isActive {
-                            Label("On a call", systemImage: "phone.fill")
-                        } else {
-                            Label("Call", systemImage: "phone.fill")
+                        VStack(spacing: 4) {
+                            Text(verbatim: row.bot.name).bold()
+                            if !row.bot.title.isEmpty { Text(verbatim: row.bot.title) }
+                            Text(row.statusLabel)
+                            if let at = row.lastAt, at > 0 {
+                                Text(Date(timeIntervalSince1970: at / 1000), format: .dateTime.day().month().hour().minute())
+                            }
                         }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 18)
                     }
-                }
-                NavigationLink(value: WatchDestination.meeting(row.id)) {
-                    if meeting.isLive(botId: row.id) {
-                        WatchMeetingPill(compact: true)
-                    } else {
-                        Label(WatchListen.Copy.title, systemImage: "record.circle")
-                    }
-                }
-                NavigationLink(value: WatchDestination.history(row.id)) {
-                    Label("History", systemImage: "clock")
-                }
-                NavigationLink(value: WatchDestination.waiting) {
-                    Label("To answer", systemImage: "tray")
+                    .padding(.horizontal, compact ? 6 : 12)
+                    .font(.system(size: compact ? size * 0.88 : size, weight: .semibold, design: .rounded))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            Section {
-                Button(action: onChangeBot) {
-                    Label("Change bot", systemImage: "person.2")
+            .navigationTitle(row.bot.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close", systemImage: "xmark") { dismiss() }
+                        .tint(.white.opacity(0.15))
                 }
             }
         }
-        .navigationTitle(row.bot.name)
-        .task(id: session.identity) {
-            await call.check(bot: row.bot, client: session.client)
+        .opacity(dim ? 0.45 : 1)
+    }
+
+    @ViewBuilder private func item(_ action: WatchMore) -> some View {
+        switch action {
+        case .listen:
+            if meeting.isLive(botId: row.id) {
+                WatchMeetingPill(compact: true)
+            } else {
+                Label { Text(WatchListen.Copy.title) } icon: { Image(systemName: "record.circle").foregroundStyle(.red) }
+            }
+        case .call:
+            Label { Text(call.isActive ? "On a call" : "Call") } icon: { Image(systemName: "phone.fill").foregroundStyle(.green) }
+        case .history:
+            Label("History", systemImage: "clock")
+        case .waiting:
+            HStack {
+                Label("To answer", systemImage: "tray")
+                Spacer(minLength: 2)
+                Text(waitingCount, format: .number).font(.caption).foregroundStyle(.secondary)
+            }
+        case .changeBot:
+            Label("Change bot", systemImage: "person.2")
         }
     }
 }

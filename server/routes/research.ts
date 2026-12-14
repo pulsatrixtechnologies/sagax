@@ -21,6 +21,10 @@ export interface ResearchRouteDeps {
   dataDir(): string;
   /** Whose research this session reads: null when it names no person. */
   scope(auth: RequestAuth): ResearchScope | null;
+  /** Whether this request is made on the person's behalf (a bot acting as
+   * them, an AI client). A run that stays in its confidential conversation
+   * is not there for such a request: not listed, and 404 by id. */
+  delegated?(): boolean;
 }
 
 /** What a person is told of one of their runs. Pure. */
@@ -43,12 +47,14 @@ export function createResearchRoutes(deps: ResearchRouteDeps): RouteHandler {
     const scope = deps.scope(auth);
     if (!scope) return json(res, 401, { error: "Research belongs to one person: sign in first." });
     const store = createResearchStore(deps.dataDir());
+    const onBehalf = deps.delegated?.() === true;
     try {
       if (path === RESEARCH_ME_PATH) {
         if (method !== "GET") return json(res, 405, { error: "GET only" });
-        return json(res, 200, { runs: store.list(scope).map(researchSummary) });
+        return json(res, 200, { runs: store.list(scope).filter((run) => !(onBehalf && run.conversationOnly)).map(researchSummary) });
       }
       const id = ONE.exec(path)![1]!;
+      if (onBehalf && store.get(scope, id)?.conversationOnly) return json(res, 404, { error: "No research with that id." });
       if (ONE.exec(path)![2] === "/stop") {
         if (method !== "POST") return json(res, 405, { error: "POST only" });
         const stopped = store.stop(scope, id);

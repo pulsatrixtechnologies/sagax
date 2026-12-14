@@ -44,6 +44,10 @@ export interface ResearchRun {
   question: string;
   bootId: string | null;
   journal: ResearchStep[];
+  /** Started from a confidential conversation: the run stays in that
+   * conversation, as its page does. Once set it stays, and the run goes when
+   * the conversation is deleted. */
+  conversationOnly?: true;
 }
 
 export type ResearchScope = { organization: false } | { organization: true; principalId: string };
@@ -57,6 +61,7 @@ export interface ResearchDraft {
   question: string;
   bootId?: string | null;
   journal?: ResearchStep[];
+  conversationOnly?: true;
 }
 
 export class ResearchStoreError extends Error {
@@ -89,6 +94,9 @@ export interface ResearchStore {
   /** Drop one run of this person. The page it made is left: deleting the
    * page is delete_page, as it works today. */
   remove(scope: ResearchScope, id: string): boolean;
+  /** Deleted conversations take the runs that stayed in them, in every
+   * person's file. Any other run is left, as its page is. */
+  removeConversationRuns(conversations: readonly string[]): number;
   /** Running runs whose boot id is not this one. The same boot takes each run once. */
   claim(scope: ResearchScope, bootId: string): ResearchRun[];
   /** Every file under this data folder. A person's list is still only their own. */
@@ -226,7 +234,9 @@ function parseRun(value: unknown, person: string): ResearchRun | null {
     if (!parsed) return null;
     journal.push(parsed);
   }
-  return { id, person, bot, conversation, pageId, status, question, bootId, journal };
+  // a mark that is not `true` is a record this store did not write
+  if (row.conversationOnly !== undefined && row.conversationOnly !== true) return null;
+  return { id, person, bot, conversation, pageId, status, question, bootId, journal, ...(row.conversationOnly === true ? { conversationOnly: true as const } : {}) };
 }
 
 function stepToDisk(step: ResearchStep): ResearchStep {
@@ -254,6 +264,7 @@ function runToDisk(run: ResearchRun): ResearchRun {
     question: run.question,
     bootId: run.bootId,
     journal: run.journal.map(stepToDisk),
+    ...(run.conversationOnly ? { conversationOnly: true as const } : {}),
   };
 }
 
@@ -350,9 +361,15 @@ function runFrom(scope: ResearchScope, input: ResearchDraft & { id: string }): R
     question: input.question,
     bootId: input.bootId ?? null,
     journal: input.journal ?? [],
+    ...(input.conversationOnly ? { conversationOnly: true } : {}),
   }, personOf(scope));
   if (!run) throw new ResearchStoreError("The research record is not valid.", 400, "invalid_record");
   return run;
+}
+
+/** A run that stays in its conversation never loses that mark to a later write. */
+function keepingMark(before: ResearchRun, run: ResearchRun): ResearchRun {
+  return before.conversationOnly && !run.conversationOnly ? { ...run, conversationOnly: true } : run;
 }
 
 function requireBootId(bootId: string): string {
@@ -432,8 +449,9 @@ export function createResearchStore(dataDir: string): ResearchStore {
         if (!before) throw new ResearchStoreError("That research does not exist.", 404, "not_found");
         if (before.pageId !== null && before.pageId !== run.pageId) throw new ResearchStoreError("This research keeps its page.", 409, "page_kept");
         const next = runs.slice();
-        next[index] = run;
-        return { next, result: run, write: true };
+        const saved = keepingMark(before, run);
+        next[index] = saved;
+        return { next, result: saved, write: true };
       });
     },
     advance(scope, id, change) {
@@ -443,7 +461,7 @@ export function createResearchStore(dataDir: string): ResearchStore {
         const index = runs.findIndex((existing) => existing.id === id);
         const kept = index < 0 ? undefined : runs[index];
         if (!kept || kept.status !== "running") return { next: runs, result: { run: kept ?? null, written: false }, write: false };
-        const run = runFrom(checked, { ...change(kept), id: kept.id });
+        const run = keepingMark(kept, runFrom(checked, { ...change(kept), id: kept.id }));
         if (kept.pageId !== null && kept.pageId !== run.pageId) throw new ResearchStoreError("This research keeps its page.", 409, "page_kept");
         const next = runs.slice();
         next[index] = run;
@@ -474,6 +492,22 @@ export function createResearchStore(dataDir: string): ResearchStore {
         next.splice(index, 1);
         return { next, result: true, write: true };
       });
+    },
+    removeConversationRuns(conversations) {
+      const gone = new Set(conversations);
+      let removed = 0;
+      if (!gone.size) return removed;
+      for (const scope of scopesWithFile(dataDir)) {
+        try {
+          removed += mutate(dataDir, scope, (runs) => {
+            const next = runs.filter((run) => !(run.conversationOnly && gone.has(run.conversation)));
+            return { next, result: runs.length - next.length, write: next.length !== runs.length };
+          });
+        } catch (error) {
+          if (!(error instanceof ResearchStoreError)) throw error;
+        }
+      }
+      return removed;
     },
     claim,
     claimOnBoot(bootId) {

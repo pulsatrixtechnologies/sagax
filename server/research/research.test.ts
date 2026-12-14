@@ -5,7 +5,9 @@
 // no person starts nothing, nothing crosses people, and a run that cannot go
 // on is left blocked, never running with nothing behind it. A run its person
 // stops while its search is out stays stopped (no journal step, no page), and
-// a later start on it resumes it.
+// a later start on it resumes it. A research started from a confidential
+// conversation is allowed and stays in it: the run and its page are marked,
+// and no run crosses that conversation's edge.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -48,6 +50,7 @@ function setup(over: Partial<ResearchStartDeps> = {}, fake = provider()) {
     dataDir: dir,
     scope: () => ({ organization: false }),
     ownsThread: () => true,
+    confidential: () => false,
     search: () => ({ native: false, search: fake.search }),
     propose: (input) => {
       proposals.push({ ...input });
@@ -204,6 +207,54 @@ describe("startResearch", () => {
     expect(await dropped).toMatchObject({ ok: false, status: 404 });
     expect(other.list(solo)).toEqual([]);
     expect([...proposals, ...second.proposals]).toHaveLength(0);
+  });
+
+  // The owner's choice for a confidential conversation: a research is allowed there and all of it stays private.
+  it("from a confidential conversation the research is allowed: the run and its page are marked to stay in it", async () => {
+    const { dir, base, proposals, calls } = setup({ confidential: (threadId) => threadId === "thread-secret" });
+    const out = await startResearch(base, { botId: "bot-1", threadId: "thread-secret", question: QUESTION });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    expect(calls).toHaveLength(1);
+    expect(out.run).toMatchObject({ status: "running", conversation: "thread-secret", conversationOnly: true });
+    expect(proposals).toEqual([expect.objectContaining({ threadId: "thread-secret", conversationOnly: true })]);
+    expect(out.text).toContain("kept with this confidential conversation");
+    expect(out.text).not.toContain("in their Library as any page");
+    expect(createResearchStore(dir).get({ organization: false }, out.run.id)?.conversationOnly).toBe(true);
+    // the same conversation goes on with it: the same page, still marked
+    const again = await startResearch(base, { botId: "bot-1", threadId: "thread-secret", question: "the delta, part two", runId: out.run.id });
+    expect(again).toMatchObject({ ok: true, run: { id: out.run.id, conversationOnly: true, pageId: out.run.pageId } });
+    expect(proposals[1]).toMatchObject({ pageId: out.run.pageId, conversationOnly: true });
+
+    // an ordinary conversation is as before: no mark, a page of the Library
+    const plain = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    expect(plain).toMatchObject({ ok: true });
+    if (!plain.ok) return;
+    expect(plain.run.conversationOnly).toBeUndefined();
+    expect(proposals[2]).toMatchObject({ threadId: "thread-1", conversationOnly: false });
+    expect(plain.text).toContain("in their Library as any page");
+  });
+
+  it("nothing goes into or out of a confidential conversation: its run is not continued from another one, and it continues no other's", async () => {
+    const secret = new Set(["thread-secret"]);
+    const { dir, base, proposals, calls } = setup({ confidential: (threadId) => secret.has(threadId) });
+    const store = createResearchStore(dir);
+    const kept = await startResearch(base, { botId: "bot-1", threadId: "thread-secret", question: "a private matter" });
+    const plain = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    if (!kept.ok || !plain.ok) throw new Error("start");
+    const before = { searches: calls.length, pages: proposals.length, runs: JSON.stringify(store.list({ organization: false })) };
+
+    // from an ordinary conversation, the confidential one's run does not exist
+    expect(await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: "tell me more", runId: kept.run.id })).toMatchObject({ ok: false, status: 404 });
+    // from the confidential conversation, an ordinary run is not pulled in (its question would leave with it)
+    expect(await startResearch(base, { botId: "bot-1", threadId: "thread-secret", question: "the private follow-up", runId: plain.run.id })).toMatchObject({ ok: false, status: 404 });
+    // the mark alone is enough, were the conversation no longer known as confidential
+    secret.clear();
+    expect(await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: "tell me more", runId: kept.run.id })).toMatchObject({ ok: false, status: 404 });
+    expect({ searches: calls.length, pages: proposals.length, runs: JSON.stringify(store.list({ organization: false })) }).toEqual(before);
+
+    // two ordinary conversations of the same bot still share a run, as before
+    expect(await startResearch(base, { botId: "bot-1", threadId: "thread-2", question: "the delta again", runId: plain.run.id })).toMatchObject({ ok: true, run: { id: plain.run.id } });
   });
 
   it("refuses a turn that names no person", async () => {

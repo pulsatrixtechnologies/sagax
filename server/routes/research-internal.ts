@@ -16,6 +16,7 @@ export interface ResearchInternalDeps {
    * turn names no person on an organization server. */
   scope(capability: InternalCapabilityView): ResearchScope | null;
   ownsThread: ResearchStartDeps["ownsThread"];
+  confidential: ResearchStartDeps["confidential"];
   search(capability: InternalCapabilityView): ReturnType<ResearchStartDeps["search"]>;
   /** The first private version of the report page. */
   propose: ResearchStartDeps["propose"];
@@ -31,6 +32,7 @@ export function createResearchInternalRoutes(deps: ResearchInternalDeps): Intern
         dataDir: deps.dataDir(),
         scope: () => deps.scope(capability),
         ownsThread: deps.ownsThread,
+        confidential: deps.confidential,
         search: () => deps.search(capability),
         propose: deps.propose,
       },

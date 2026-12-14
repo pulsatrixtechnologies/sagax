@@ -37,6 +37,10 @@ export interface ResearchStartDeps {
   scope(): ResearchScope | null;
   /** Whether the conversation belongs to this bot. */
   ownsThread(botId: string, threadId: string): boolean;
+  /** Whether the conversation is confidential (server/threads/confidential-threads.ts).
+   * A research is allowed there and all of it stays in that conversation:
+   * the run, its question, its sources and its report page. */
+  confidential(threadId: string): boolean;
   search(): ResearchSearcher;
   /** The report page: a new private version of the run's page, or its first
    * version when the run has none yet. */
@@ -47,6 +51,9 @@ export interface ResearchStartDeps {
     pageId: string | undefined;
     title: string;
     content: string;
+    /** The page stays in its conversation: never published, shared or
+     * opened from another conversation, and deleted with it. */
+    conversationOnly: boolean;
   }): ResearchPageProposal;
 }
 
@@ -83,13 +90,18 @@ export async function startResearch(
   let run: ResearchRun;
   if (runId) {
     const existing = store.get(scope, runId);
-    if (!existing || existing.bot !== input.botId) {
+    // Nothing goes into or out of a confidential conversation: a run that
+    // stays in its conversation is continued only from there, and a
+    // confidential conversation continues only its own runs.
+    const elsewhere = existing !== null && existing.conversation !== input.threadId
+      && (existing.conversationOnly === true || deps.confidential(existing.conversation) || deps.confidential(input.threadId));
+    if (!existing || existing.bot !== input.botId || elsewhere) {
       return { ok: false, status: 404, error: `That research does not exist. ${RESEARCH_TOOL_NAME} without research_id starts a new one.` };
     }
     // A further request on the same subject: the same journal, the same page.
     run = store.save(scope, { ...existing, status: "running", question, pageId: existing.pageId });
   } else {
-    run = store.create(scope, { bot: input.botId, conversation: input.threadId, question });
+    run = store.create(scope, { bot: input.botId, conversation: input.threadId, question, ...(deps.confidential(input.threadId) ? { conversationOnly: true as const } : {}) });
   }
   // Every write after this point goes through `advance`: the person may stop
   // or drop the run while its search is out, and a run that is no longer
@@ -127,6 +139,7 @@ export async function startResearch(
     pageId: run.pageId ?? undefined,
     title: `Research: ${question}`.slice(0, 120),
     content: `# ${question}\n\n_Research started. This first version holds the question only._\n`,
+    conversationOnly: run.conversationOnly === true,
   });
   if (!proposed.ok) {
     store.advance(scope, startedId, (kept) => ({ ...kept, status: "blocked" }));
@@ -139,7 +152,11 @@ export async function startResearch(
   return {
     ok: true,
     run,
-    text: `Research ${run.id} started. Its report is page ${run.pageId}, private to this person and in their Library as any page.${
+    text: `Research ${run.id} started. Its report is page ${run.pageId}, ${
+      run.conversationOnly
+        ? "private to this person and kept with this confidential conversation: it is never published or shared, and it is deleted with the conversation."
+        : "private to this person and in their Library as any page."
+    }${
       searcher.native ? " This engine searches the web on its own, so no provider search ran." : found
     }`,
   };

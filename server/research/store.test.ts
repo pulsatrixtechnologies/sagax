@@ -1,6 +1,7 @@
 // The run file is per person. A missing file is an empty list. A boot claims
 // a run a dead boot left running once. Stop keeps the page id, and a step
-// that comes back after it writes nothing. The file stores no key.
+// that comes back after it writes nothing. The file stores no key. A run
+// started from a confidential conversation keeps its mark and goes with it.
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -160,6 +161,40 @@ describe("research record", () => {
     store.remove(solo, run.id);
     expect(store.advance(solo, run.id, (kept) => kept)).toEqual({ written: false, run: null });
     expect(store.list(solo)).toEqual([]);
+  });
+
+  // A research started from a confidential conversation stays in it: the mark is kept on disk, no later write
+  // takes it off, and the run goes when its conversation is deleted. Any other run is left, as its page is.
+  it("a run that stays in its conversation keeps that mark, and is removed with its conversation in every person's file", () => {
+    const { dir, store } = setup();
+    const ada = researchScope(true, "pr_ada");
+    const bob = researchScope(true, "pr_bob");
+    if (!ada || !bob) throw new Error("scope");
+    const kept = store.create(ada, draft({ question: "a private matter", conversation: "thread-secret", conversationOnly: true }));
+    const ordinary = store.create(ada, draft({ question: "how rivers form", conversation: "thread-secret" }));
+    const other = store.create(bob, draft({ question: "another private matter", conversation: "thread-other", conversationOnly: true }));
+    expect(kept.conversationOnly).toBe(true);
+    expect(ordinary.conversationOnly).toBeUndefined();
+    expect(JSON.parse(readFileSync(researchPath(dir, ada), "utf8")).runs.map((run: { conversationOnly?: unknown }) => run.conversationOnly)).toEqual([true, undefined]);
+    // a later write that leaves the mark out does not take it off
+    const { conversationOnly: _mark, ...unmarked } = kept;
+    expect(store.save(ada, { ...unmarked, status: "running" }).conversationOnly).toBe(true);
+    expect(store.advance(ada, kept.id, (run) => ({ ...run, conversationOnly: undefined, journal: [journal[0]!] }))).toMatchObject({ written: true, run: { conversationOnly: true } });
+    expect(store.stop(ada, kept.id)?.conversationOnly).toBe(true);
+    expect(store.get(ada, kept.id)?.conversationOnly).toBe(true);
+
+    expect(store.removeConversationRuns([])).toBe(0);
+    expect(store.removeConversationRuns(["thread-unknown"])).toBe(0);
+    expect(store.removeConversationRuns(["thread-secret", "thread-other"])).toBe(2);
+    expect(store.list(ada).map((run) => run.id)).toEqual([ordinary.id]);
+    expect(store.list(bob)).toEqual([]);
+    expect(readFileSync(researchPath(dir, ada), "utf8")).not.toContain("a private matter");
+    void other;
+
+    // a mark this store did not write is not read as "not kept": the record is refused
+    writeFileSync(researchPath(dir, bob), JSON.stringify({ version: 1, runs: [{ ...kept, conversationOnly: "yes" }] }));
+    expect(store.list(bob)).toEqual([]);
+    expect(() => store.create(bob, draft({ question: "next" }))).toThrow(/could not be read/);
   });
 
   // The record has no key field. A value planted beside the run is not kept.

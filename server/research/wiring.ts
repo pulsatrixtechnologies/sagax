@@ -31,6 +31,11 @@ export interface ResearchWiringDeps {
   fetch?: PersonSearchDeps["fetch"];
   /** Whether this bot's conversation store holds this thread. */
   ownsThread(botId: string, threadId: string): boolean;
+  /** Whether a conversation is confidential: its research stays in it. */
+  confidential(threadId: string): boolean;
+  /** Whether this request is made on the person's behalf (a bot acting as
+   * them, an AI client): such a request reaches no confidential conversation. */
+  delegated(): boolean;
   /** The page store propose_page uses. */
   proposePage: ResearchInternalDeps["propose"];
 }
@@ -51,6 +56,7 @@ export function researchRoutes(deps: ResearchWiringDeps): { internal: InternalRo
       dataDir: deps.dataDir,
       scope: (capability) => researchScopeOfTurn(deps.searchScope(capability.threadId)),
       ownsThread: deps.ownsThread,
+      confidential: deps.confidential,
       search: (capability) => ({
         // the engine's own search, recorded on the capability when the turn
         // was built: never also billed as a provider search
@@ -70,6 +76,7 @@ export function researchRoutes(deps: ResearchWiringDeps): { internal: InternalRo
     person: createResearchRoutes({
       dataDir: deps.dataDir,
       scope: (auth) => researchScope(deps.organization(), deps.sessionPrincipal(auth)),
+      delegated: deps.delegated,
     }),
   };
 }

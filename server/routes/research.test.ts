@@ -5,8 +5,9 @@
 // research with no search provider is blocked with the existing sentence
 // without writing a search step, the search goes through the address refusal
 // sagax_web_search applies, the run, its page and the key are the asker's, a
-// Stop while the search is out is kept, and an administrator reads nothing
-// of a member's research while its page is private.
+// Stop while the search is out is kept, an administrator reads nothing
+// of a member's research while its page is private, and a research started
+// from a confidential conversation stays in it and goes with it.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import type { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import type { WebSearchConfig } from "../web-search/providers.ts";
 import { webSearchScope, type WebSearchScope } from "../web-search/store.ts";
+import { attachPageLifecycle } from "../pages/page-lifecycle.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
 import { createResearchStore, researchScope } from "../research/store.ts";
 import { researchRoutes } from "../research/wiring.ts";
@@ -115,6 +117,8 @@ describe("/api/internal/research", () => {
         return new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] }, results: [{ title: "T", url: "https://t.example/", content: "s" }] }), { status: 200 });
       },
       ownsThread: () => true,
+      confidential: () => false,
+      delegated: () => false,
       proposePage: (input) => { proposals.push({ ...input }); return { ok: true, pageId: "page-x1y2z3", version: 1 }; },
     });
     const call = async (body: unknown) => {
@@ -193,6 +197,8 @@ describe("/api/internal/research", () => {
       searchConfig: () => ({ provider: "brave", key: "k" }),
       fetch: () => out,
       ownsThread: () => true,
+      confidential: () => false,
+      delegated: () => false,
       proposePage: (input) => { proposals.push(input); return { ok: true, pageId: "page-x1y2z3", version: 1 }; },
     });
     let status = 0;
@@ -232,6 +238,8 @@ describe("/api/internal/research", () => {
       searchConfig: () => ({ provider: "brave", key: "k" }),
       fetch: async () => new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] } }), { status: 200 }),
       ownsThread: () => true,
+      confidential: () => false,
+      delegated: () => false,
       // the page store the server hands the research (server/index-leaves/personSearchRoutes.ts)
       proposePage: ({ ownerId, pageId, botId, threadId, title, content }) => {
         const proposed = pages.propose({ ...(ownerId ? { ownerId } : {}), ...(pageId ? { pageId } : {}), botId, threadId, title, kind: "markdown", content });
@@ -291,6 +299,105 @@ describe("/api/internal/research", () => {
     expect((await mine("GET", RESEARCH_ME_PATH, member("pr_ada"))).text).toContain(QUESTION);
     expect((await page("GET", "/api/pages", member("pr_ada"))).text).toContain(`Research: ${QUESTION}`);
     expect(pages.get(pageId)?.status).toBe("draft");
+  });
+
+  // The owner's choice: a research started from a confidential conversation is allowed, and all of it stays
+  // private with that conversation: nobody else reads it, an administrator included.
+  it("a research from a confidential conversation stays in it: no administrator reads it, a request made on the person's behalf does not see it, and it goes with the conversation", async () => {
+    const dir = makeDataDir();
+    const pages = new PublishedPages(dir);
+    const QUESTION = "the diagnosis nobody else knows about";
+    let onBehalf = false;
+    const { internal: start, person } = researchRoutes({
+      dataDir: () => dir,
+      organization: () => true,
+      sessionPrincipal: (auth) => auth.kind === "session" ? (auth.session as { principalId?: string }).principalId ?? null : null,
+      searchScope: () => webSearchScope(true, "pr_ada"),
+      searchConfig: () => ({ provider: "brave", key: "k" }),
+      fetch: async () => new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] } }), { status: 200 }),
+      ownsThread: () => true,
+      confidential: (threadId) => threadId === "thread-secret",
+      delegated: () => onBehalf,
+      // the page store as the server hands it to the research (server/index-leaves/personSearchRoutes.ts)
+      proposePage: ({ ownerId, pageId, botId, threadId, title, content, conversationOnly }) => {
+        const proposed = pages.propose({ ...(ownerId ? { ownerId } : {}), ...(pageId ? { pageId } : {}), ...(conversationOnly ? { conversationOnly: true as const } : {}), botId, threadId, title, kind: "markdown", content });
+        return proposed.ok ? { ok: true, pageId: proposed.page.id, version: proposed.version.n } : { ok: false, status: proposed.status, error: proposed.error };
+      },
+    });
+    const pageRoutes = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? (auth.session as { principalId?: string }).principalId : undefined,
+      isPerson: () => true,
+      isAdmin: (auth) => auth.kind === "session" && (auth.session as { principalId?: string }).principalId === "pr_admin",
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+    });
+    const answer = (route: (ctx: never) => unknown) => async (method: string, path: string, auth: RequestAuth) => {
+      let status = 0;
+      let sent: unknown;
+      await route({
+        req: {} as never, res: { headersSent: false, writableEnded: false, setHeader() {} } as never, url: new URL(path, "http://x"), path, method, auth,
+        json: ((_r: unknown, code: number, payload: unknown) => { status = code; sent = payload; }) as unknown as typeof json,
+        readBody: (async () => ({})) as unknown as typeof readBody,
+      } as never);
+      return { status, text: JSON.stringify(sent ?? null) };
+    };
+    const page = answer(pageRoutes as never);
+    const mine = answer(person as never);
+    const ada = member("pr_ada");
+
+    let started: Record<string, unknown> = {};
+    let code = 0;
+    await start({
+      res: { headersSent: false, writableEnded: false } as never, path: RESEARCH_INTERNAL_PATH, method: "POST",
+      json: ((_r: unknown, status: number, payload: unknown) => { code = status; started = payload as Record<string, unknown>; }) as unknown as typeof json,
+      capability: { botId: "bot-1", threadId: "thread-secret", generation: "g" },
+      readBody: async () => ({ question: QUESTION }),
+    });
+    // allowed: the run is kept with its search, and its report page is made
+    expect(code).toBe(201);
+    const pageId = String(started.pageId);
+    const runId = String(started.researchId);
+    expect(runsOf(dir, "pr_ada")).toEqual([expect.objectContaining({ id: runId, conversationOnly: true, conversation: "thread-secret", journal: [expect.objectContaining({ kind: "search" })] })]);
+    expect(pages.get(pageId)).toMatchObject({ ownerId: "pr_ada", status: "draft", access: "private", conversationOnly: true, threadId: "thread-secret" });
+
+    // the report never leaves: its person cannot publish or share it either
+    expect(pages.publish(pageId, { version: 1, access: "org", expiresAt: null })).toMatchObject({ ok: false, status: 409, code: "conversation_only" });
+    expect(pages.share(pageId, { kind: "person" })).toMatchObject({ ok: false, status: 409, code: "conversation_only" });
+    expect(pages.get(pageId)?.status).toBe("draft");
+    // nobody else reads the question, the page or the conversation: an administrator, another member
+    const seen = [
+      await page("GET", "/api/admin/pages", member("pr_admin")),
+      await page("POST", `/api/admin/pages/${pageId}/revoke`, member("pr_admin")),
+      await page("GET", `/api/pages/${pageId}`, member("pr_admin")),
+      await mine("GET", RESEARCH_ME_PATH, member("pr_admin")),
+      await mine("GET", `${RESEARCH_ME_PATH}/${runId}`, member("pr_admin")),
+      await page("GET", "/api/pages", member("pr_bob")),
+      await mine("GET", `${RESEARCH_ME_PATH}/${runId}`, member("pr_bob")),
+    ];
+    for (const one of seen) {
+      expect(one.text).not.toContain(QUESTION);
+      expect(one.text).not.toContain("thread-secret");
+    }
+    // a bot acting as the person from another conversation, or an AI client: the run is not there
+    onBehalf = true;
+    expect(await mine("GET", RESEARCH_ME_PATH, ada)).toEqual({ status: 200, text: JSON.stringify({ runs: [] }) });
+    expect((await mine("GET", `${RESEARCH_ME_PATH}/${runId}`, ada)).status).toBe(404);
+    expect((await mine("POST", `${RESEARCH_ME_PATH}/${runId}/stop`, ada)).status).toBe(404);
+    expect((await mine("DELETE", `${RESEARCH_ME_PATH}/${runId}`, ada)).status).toBe(404);
+    onBehalf = false;
+    // the person, in the app, reads all of it and still stops it
+    expect(runsOf(dir, "pr_ada")).toEqual([expect.objectContaining({ id: runId, status: "running" })]);
+    expect((await mine("GET", `${RESEARCH_ME_PATH}/${runId}`, ada)).text).toContain(QUESTION);
+    expect((await page("GET", "/api/pages", ada)).text).toContain(`Research: ${QUESTION}`);
+    expect((await mine("POST", `${RESEARCH_ME_PATH}/${runId}/stop`, ada)).status).toBe(200);
+
+    // deleting the conversation takes the run and its page (server/pages/page-lifecycle.ts)
+    let deleted: (change: { type: "threads.deleted"; threadIds: string[] }) => void = () => {};
+    attachPageLifecycle(dir, { onChange: (listener) => { deleted = listener as typeof deleted; return () => {}; } }, pages, () => false);
+    deleted({ type: "threads.deleted", threadIds: ["thread-secret"] });
+    expect(runsOf(dir, "pr_ada")).toEqual([]);
+    expect(pages.get(pageId)).toBeNull();
   });
 
   it("a turn with no person is refused and writes nothing", async () => {

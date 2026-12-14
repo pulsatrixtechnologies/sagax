@@ -144,4 +144,37 @@ posixOnly("start_research through the real server", () => {
     expect((await api("GET", "/api/me/research")).body.runs).toEqual([]);
     expect((await api("GET", `/api/pages/${pageId}`)).status).toBe(200);
   }, 60_000);
+
+  // The owner's choice: a research started from a confidential conversation is
+  // allowed, and all of it stays private with that conversation.
+  it("from a confidential conversation: allowed, the report stays in the conversation and both go with it", async () => {
+    const address = `http://127.0.0.1:${(provider.address() as AddressInfo).port}`;
+    expect((await api("PUT", "/api/me/web-search", { provider: "searxng", baseUrl: address })).status).toBe(200);
+    const bot = (await api("POST", "/api/bots")).body.bot;
+    const opened = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Private", confidential: true });
+    expect(opened.status).toBe(201);
+    const threadId = opened.body.task.threadId as string;
+
+    const answer = await startResearch({ id: bot.id, threadId }, { question: "a private matter" });
+    expect(answer.isError).toBeFalsy();
+    expect(answer.text).toContain("kept with this confidential conversation");
+    const [run] = (await api("GET", "/api/me/research")).body.runs as Array<{ id: string; pageId: string; conversation: string }>;
+    expect(run).toMatchObject({ conversation: threadId });
+    expect((await api("GET", `/api/me/research/${run!.id}`)).body.run).toMatchObject({ conversationOnly: true, question: "a private matter" });
+    // the person reads their report; it is never published or shared
+    const page = await api("GET", `/api/pages/${run!.pageId}`);
+    expect(page.status).toBe(200);
+    expect(page.body.page).toMatchObject({ conversationOnly: true, status: "draft", threadId });
+    const published = await api("POST", `/api/pages/${run!.pageId}/publish`, { version: 1, access: "org" });
+    expect(published.status).toBe(409);
+    expect(published.body).toMatchObject({ code: "conversation_only" });
+    // an ordinary conversation of the same bot cannot go on with it
+    const elsewhere = await startResearch(bot, { question: "tell me more", research_id: run!.id });
+    expect(elsewhere.isError).toBe(true);
+
+    // deleting the conversation is the only way to end it: the run and the page go with it
+    expect((await api("DELETE", `/api/bots/${bot.id}/tasks/${threadId}`)).status).toBe(200);
+    expect((await api("GET", "/api/me/research")).body.runs).toEqual([]);
+    expect((await api("GET", `/api/pages/${run!.pageId}`)).status).toBe(404);
+  }, 60_000);
 });

@@ -25,11 +25,15 @@ export function createPersonSearchRoutes(getHost: () => Host): { internal: Inter
     searchConfig,
     refuseAddress,
     ownsThread: (botId, threadId) => Boolean(getHost().connectorThread(botId, threadId)),
+    confidential: (threadId) => getHost().store.isConfidentialThread(threadId) === true,
+    delegated: () => getHost().delegatedRequest() === true,
     // the page store propose_page uses; a report is a Markdown page
-    proposePage: ({ ownerId, pageId, botId, threadId, title, content }) => {
+    proposePage: ({ ownerId, pageId, botId, threadId, title, content, conversationOnly }) => {
       const proposed = getHost().publishedPages.propose({
         ...(ownerId ? { ownerId } : {}),
         ...(pageId ? { pageId } : {}),
+        // a confidential conversation's report stays in it (the page store's own rule)
+        ...(conversationOnly ? { conversationOnly: true } : {}),
         botId,
         threadId,
         title,

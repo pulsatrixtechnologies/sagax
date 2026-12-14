@@ -320,6 +320,17 @@ describe("composer controls (the reference app's prompt bar)", () => {
     expect(fixture.dispatch.mock.calls[1]![0]).toMatchObject({ sendId: send.sendId, text: send.text });
   });
 
+  // Words typed here left this box, which the send emptied: the send says
+  // so, and that is what lets a cancel before it leaves put them back. A
+  // chosen follow-up suggestion carries no such mark, so its cancel leaves
+  // the draft alone (src/lib/send-cancel.ts).
+  it("marks a typed message as coming from the message box", () => {
+    render(createElement(Composer, { bot: bot("teal") }));
+    type("Check the report");
+    flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(fixture.dispatch.mock.calls[0]![0]).toMatchObject({ type: "send", text: "Check the report", fromMessageBox: true });
+  });
+
   it("never stops an idle conversation on Escape", () => {
     render(createElement(Composer, { bot: bot("teal") }));
     flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));

@@ -37,6 +37,11 @@ export type SendAction = {
   /** Visible roles (2026-11-05): the Perspicax role the person picked in
    * the composer for this thread's next turn ("" = Moi); absent: none. */
   perspicaxRole?: string;
+  /** The words left this conversation's message box, which the send emptied:
+   * cancelling it before it leaves puts them back there. Absent (a chosen
+   * suggestion, a card, a shortcut): the box was never touched, so a cancel
+   * only removes the message and the draft and its files stay as they are. */
+  fromMessageBox?: true;
   /** the send was refused: the sentence to show where the words came back,
    * and the failure behind it. Return true to handle the notice locally. */
   onError?: (reason: string, failure?: unknown) => boolean | void;

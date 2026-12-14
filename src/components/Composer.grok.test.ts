@@ -55,6 +55,7 @@ const { Composer } = await import("./Composer");
 const { ComposerPlusMenu } = await import("./ComposerControls");
 const { setLocale } = await import("@/lib/i18n");
 const { commitDraftText } = await import("@/lib/drafts");
+const { showFollowUps } = await import("@/lib/follow-up-composer");
 const { setComposerVoiceMode } = await import("@/lib/composer-voice");
 const { openProviderKeyDialog } = await import("./settings/ProviderKeys");
 const { forgetVoiceModeStatus } = await import("@/lib/voice-mode/api");
@@ -318,6 +319,38 @@ describe("composer controls (the reference app's prompt bar)", () => {
     click(textarea());
     pressEnter();
     expect(fixture.dispatch.mock.calls[1]![0]).toMatchObject({ sendId: send.sendId, text: send.text });
+  });
+
+  // Words typed here left this box, which the send emptied: the send says
+  // so, and that is what lets a cancel before it leaves put them back. A
+  // chosen follow-up suggestion carries no such mark, so its cancel leaves
+  // the draft alone (src/lib/send-cancel.ts).
+  it("marks a typed message as coming from the message box", () => {
+    render(createElement(Composer, { bot: bot("teal") }));
+    type("Check the report");
+    flushSync(() => textarea().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect(fixture.dispatch.mock.calls[0]![0]).toMatchObject({ type: "send", text: "Check the report", fromMessageBox: true });
+  });
+
+  // D-20261214-002 (#7927): Tab in the empty box sends the first choice
+  // shown under the latest reply. The box docked on a page covers the
+  // conversation, so no choice is on screen there and Tab stays Tab.
+  it("sends the first shown follow-up choice on Tab, but never from the box docked on a page", () => {
+    const first = vi.fn();
+    // This isolated composer has no transcript. Model a visible choice.
+    const hide = showFollowUps("bot:bot:selected", first, () => true);
+    const tab = () => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+      flushSync(() => textarea().dispatchEvent(event));
+      return event.defaultPrevented;
+    };
+    render(createElement(Composer, { bot: bot("teal"), aboutPage: "Weekly report" }));
+    expect(tab()).toBe(false);
+    expect(first).not.toHaveBeenCalled();
+    render(createElement(Composer, { bot: bot("teal") }));
+    expect(tab()).toBe(true);
+    expect(first).toHaveBeenCalledTimes(1);
+    hide();
   });
 
   it("never stops an idle conversation on Escape", () => {

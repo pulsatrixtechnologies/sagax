@@ -9,7 +9,7 @@ import { RESEARCH_QUESTION_MAX, RESEARCH_TOOL_NAME } from "../../shared/research
 export const RESEARCH_TOOL_DEFINITION = {
   name: RESEARCH_TOOL_NAME,
   description:
-    "Start a deep research for the person: a kept report from several sources, written into a private Sagax page, kept after a restart and found in the Library as any page. Use it when they ask for a kept report on a subject; a quick lookup stays sagax_web_search or your own search. The research keeps going after your turn ends; tell the person it started.",
+    "Start a deep research for the person: a kept report from several sources, written into a private Sagax page, kept after a restart and found in the Library as any page. Use it when they ask for a kept report on a subject; a quick lookup stays your own search or the web search tool this catalog shows. The research keeps going after your turn ends; tell the person it started.",
   inputSchema: {
     type: "object",
     additionalProperties: false,

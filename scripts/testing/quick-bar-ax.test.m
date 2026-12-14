@@ -46,19 +46,42 @@ static AXError fakeAttribute(AXUIElementRef ref, CFStringRef key, CFTypeRef *out
 #define IsSecureEventInputEnabled() false
 #define AXUIElementCreateSystemWide() CFBridgingRetain(@{})
 #define AXUIElementCopyAttributeValue fakeAttribute
-// The windows under the point, front to back, and the app each hit was asked of.
+// What a press at the point would reach, front to back (the system's own answer), every window
+// on screen for a reader that would walk them itself, and the app each hit was asked of.
+static NSArray *reach;
 static NSArray *onScreen;
 static int asked;
-static NSDictionary *window(int pid, int layer, CGRect bounds) {
+static int silent;
+static NSPoint pressed;
+static CGPoint hitAt;
+static NSDictionary *window(int pid, int layer) {
     return @{@"kCGWindowOwnerPID":@(pid), @"kCGWindowLayer":@(layer), @"kCGWindowAlpha":@1,
-             @"kCGWindowBounds":CFBridgingRelease(CGRectCreateDictionaryRepresentation(bounds))};
+             @"kCGWindowBounds":CFBridgingRelease(CGRectCreateDictionaryRepresentation(CGRectMake(0, 0, 800, 600)))};
+}
+@interface FakeWindows : NSObject
++ (NSInteger)windowNumberAtPoint:(NSPoint)point belowWindowWithWindowNumber:(NSInteger)below;
+@end
+@implementation FakeWindows
++ (NSInteger)windowNumberAtPoint:(NSPoint)point belowWindowWithWindowNumber:(NSInteger)below {
+    pressed = point;
+    return below < (NSInteger)reach.count ? below + 1 : 0;
+}
+@end
+static CFArrayRef fakeWindows(CGWindowListOption options, CGWindowID number) {
+    if (!(options & kCGWindowListOptionIncludingWindow)) return (CFArrayRef)CFBridgingRetain(onScreen);
+    return (CFArrayRef)CFBridgingRetain(number >= 1 && number <= reach.count ? @[reach[number - 1]] : @[]);
 }
 static AXError fakeHit(AXUIElementRef app, float x, float y, AXUIElementRef *out) {
     asked = [((__bridge NSDictionary *)app)[@"pid"] intValue];
+    hitAt = CGPointMake(x, y);
+    if (asked == silent) return kAXErrorCannotComplete;
     *out = (AXUIElementRef)CFBridgingRetain(target());
     return kAXErrorSuccess;
 }
-#define CGWindowListCopyWindowInfo(options,relative) ((CFArrayRef)CFBridgingRetain(onScreen))
+#define NSWindow FakeWindows
+#define CGMainDisplayID() 0
+#define CGDisplayBounds(display) CGRectMake(0, 0, 800, 600)
+#define CGWindowListCopyWindowInfo fakeWindows
 #define AXUIElementCreateApplication(pid) ((AXUIElementRef)CFBridgingRetain(@{@"pid":@(pid)}))
 #define AXUIElementCopyElementAtPosition fakeHit
 #define AXUIElementGetPid(element,out) (*(out) = -1, kAXErrorSuccess)
@@ -67,17 +90,31 @@ static AXError fakeHit(AXUIElementRef app, float x, float y, AXUIElementRef *out
 int main(void) {
     @autoreleasepool {
         int own = NSProcessInfo.processInfo.processIdentifier;
-        CGRect screen = {{0, 0}, {800, 600}};
-        // This app's overlay is in front of everything: the hit goes to the app under it,
-        // past a window that is not under the point.
-        onScreen = @[window(own, kCGScreenSaverWindowLevel, screen), window(41, 0, CGRectMake(300, 300, 50, 50)),
-                    window(42, 0, screen), window(43, 0, screen)];
-        if (![inspect(@"hover", 0, 0)[@"frame"][@"width"] isEqual:@30] || asked != 42) return 7;
+        // This app's overlay is in front of everything and takes the press: the hit goes to the
+        // app under it, at the same point (the system counts a press up from the bottom of the screen).
+        reach = @[window(own, kCGScreenSaverWindowLevel), window(42, 0), window(43, 0)];
+        onScreen = reach;
+        if (![inspect(@"hover", 5, 100)[@"frame"][@"width"] isEqual:@30] || asked != 42) return 7;
+        if (pressed.x != 5 || pressed.y != 500 || hitAt.x != 5 || hitAt.y != 100) return 10;
         // A real window of this app in front is never looked through.
         asked = 0;
-        onScreen = @[window(own, kCGScreenSaverWindowLevel, screen), window(own, 0, screen), window(42, 0, screen)];
+        reach = @[window(own, kCGScreenSaverWindowLevel), window(own, 0), window(42, 0)];
         if (inspect(@"hover", 0, 0) || inspect(@"element", 0, 0) || asked) return 8;
-        onScreen = @[window(own, kCGScreenSaverWindowLevel, screen), window(42, 0, screen)];
+        // A surface the system keeps over the whole screen lets the pointer through, and its app
+        // answers a hit with something of its own: only the system's rule for a press says which
+        // window is under the pointer, never a walk of the windows on screen.
+        reach = @[window(own, kCGScreenSaverWindowLevel), window(42, 0)];
+        onScreen = @[window(own, kCGScreenSaverWindowLevel), window(77, 21), window(42, 0)];
+        if (![inspect(@"element", 0, 0)[@"app"] isEqual:@"Example"] || asked != 42) return 9;
+        // An app that cannot answer hides what is behind its window, and nothing under the point is nothing.
+        silent = 44;
+        reach = @[window(own, kCGScreenSaverWindowLevel), window(44, 0), window(42, 0)];
+        if (inspect(@"hover", 0, 0) || inspect(@"element", 0, 0) || asked != 44) return 11;
+        reach = @[window(own, kCGScreenSaverWindowLevel)];
+        asked = 0;
+        if (inspect(@"hover", 0, 0) || asked) return 12;
+        reach = @[window(own, kCGScreenSaverWindowLevel), window(42, 0)];
+        reads = 0;
         for (scenario = 1; scenario <= 4; scenario++) {
             if (inspect(@"element", 0, 0) || inspect(@"selection", 0, 0) || reads) return 1;
         }

@@ -50,31 +50,34 @@ static NSDictionary *geometry(id element) {
 }
 
 // While a person picks, this app's overlay covers the screen and takes the
-// pointer, so a system-wide hit would only ever name this app. Ask the app
-// that owns the first window under the point instead. Owners, levels and
-// bounds of windows need no screen grant. A window of this app below the
-// overlay's level is a real one: never look through it.
+// pointer, so a system-wide hit would only ever name this app. Ask the system
+// which window a press at this point would reach, then ask that window's app.
+// The system's rule passes through the surfaces that let the pointer through
+// (it keeps some over the whole screen, and their apps answer a hit with
+// something of their own). A window's owner and level need no screen grant.
+// A window of this app below the overlay's level is a real one: never look
+// through it, nor through the window of an app that cannot answer.
 static id elementUnder(double x, double y) {
     pid_t own = NSProcessInfo.processInfo.processIdentifier;
-    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
-    for (NSDictionary *window in windows) {
-        CGRect bounds;
-        NSDictionary *box = window[(__bridge NSString *)kCGWindowBounds];
-        if (![box isKindOfClass:NSDictionary.class] ||
-            !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)box, &bounds) ||
-            !CGRectContainsPoint(bounds, CGPointMake(x, y)) ||
-            [window[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0) continue;
+    // AppKit counts up from the bottom of the main display.
+    NSPoint point = NSMakePoint(x, CGDisplayBounds(CGMainDisplayID()).size.height - y);
+    NSInteger number = 0;
+    for (int depth = 0; depth < 16; depth++) {
+        number = [NSWindow windowNumberAtPoint:point belowWindowWithWindowNumber:number];
+        if (number <= 0) return nil;
+        NSArray *found = CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionIncludingWindow, (CGWindowID)number));
+        NSDictionary *window = found.firstObject;
+        if (![window isKindOfClass:NSDictionary.class]) return nil;
         pid_t pid = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+        if (pid <= 0) return nil;
         if (pid == own) {
             if ([window[(__bridge NSString *)kCGWindowLayer] intValue] >= kCGScreenSaverWindowLevel) continue;
             return nil;
         }
         id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
         AXUIElementRef hit = NULL;
-        if (app && AXUIElementCopyElementAtPosition((__bridge AXUIElementRef)app, x, y, &hit) == kAXErrorSuccess && hit) {
-            return CFBridgingRelease(hit);
-        }
+        if (!app || AXUIElementCopyElementAtPosition((__bridge AXUIElementRef)app, x, y, &hit) != kAXErrorSuccess) return nil;
+        return CFBridgingRelease(hit);
     }
     return nil;
 }

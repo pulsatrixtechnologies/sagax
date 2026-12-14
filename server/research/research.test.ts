@@ -27,7 +27,7 @@ const RESULTS: WebSearchResult[] = [
 function fakeProvider() {
   const calls: string[] = [];
   const real = globalThis.fetch;
-  const fetch = (async (url: string) => {
+  const fetch: typeof globalThis.fetch = (async (url: string) => {
     calls.push(url);
     return new Response(JSON.stringify({ web: { results: RESULTS.map((r) => ({ title: r.title, url: r.url, description: r.snippet })) } }), { status: 200 });
   }) as typeof fetch;
@@ -162,8 +162,10 @@ describe("startResearch", () => {
     const out = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
     expect(out.ok).toBe(true);
     const store = createResearchStore(dir);
-    expect(store.list(researchScope(true, "pr_ada"))).toHaveLength(1);
-    expect(store.list(researchScope(true, "pr_bob"))).toEqual([]);
+    const ada = researchScope(true, "pr_ada")!;
+    const bob = researchScope(true, "pr_bob")!;
+    expect(store.list(ada)).toHaveLength(1);
+    expect(store.list(bob)).toEqual([]);
   });
 
   it("refuses a conversation that is not this bot's, and a question that is empty", async () => {

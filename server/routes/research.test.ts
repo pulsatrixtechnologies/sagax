@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
+import type { WebSearchConfig } from "../web-search/providers.ts";
 import { createResearchStore, researchScope } from "../research/store.ts";
 import { createResearchRoutes, RESEARCH_ME_PATH } from "./research.ts";
 import { createResearchInternalRoutes, RESEARCH_INTERNAL_PATH } from "./research-internal.ts";
@@ -57,7 +58,7 @@ describe("/api/me/research", () => {
     const ada = member("pr_ada");
     // Ada starts a run in her own file.
     const store = createResearchStore(dir);
-    const run = store.create(researchScope(true, "pr_ada"), { bot: "bot-1", conversation: "thread-1", question: "the river delta", pageId: "page-x1y2z3" });
+    const run = store.create(researchScope(true, "pr_ada")!, { bot: "bot-1", conversation: "thread-1", question: "the river delta", pageId: "page-x1y2z3" });
     expect((await call("GET", RESEARCH_ME_PATH, ada)).body).toMatchObject({ runs: [{ id: run.id, pageId: "page-x1y2z3" }] });
     expect((await call("GET", RESEARCH_ME_PATH, member("pr_bob"))).body).toEqual({ runs: [] });
     expect((await call("GET", RESEARCH_ME_PATH, noPerson)).status).toBe(401);
@@ -69,21 +70,21 @@ describe("/api/me/research", () => {
     const call = personRoutes(true, dir);
     const ada = member("pr_ada");
     const store = createResearchStore(dir);
-    const run = store.create(researchScope(true, "pr_ada"), { bot: "bot-1", conversation: "thread-1", question: "x", pageId: "page-x1y2z3" });
+    const run = store.create(researchScope(true, "pr_ada")!, { bot: "bot-1", conversation: "thread-1", question: "x", pageId: "page-x1y2z3" });
     const stopped = await call("POST", `/api/me/research/${run.id}/stop`, ada);
     expect(stopped.status).toBe(200);
     expect(stopped.body).toMatchObject({ run: { status: "stopped", pageId: "page-x1y2z3" } });
     const deleted = await call("DELETE", `/api/me/research/${run.id}`, ada);
     expect(deleted.status).toBe(200);
     // The run is gone from the person's file; nothing in this route touches pages.
-    expect(store.list(researchScope(true, "pr_ada"))).toEqual([]);
+    expect(store.list(researchScope(true, "pr_ada")!)).toEqual([]);
     expect((await call("GET", `/api/me/research/${run.id}`, ada)).status).toBe(404);
     expect((await call("DELETE", "/api/me/research/nope", ada)).status).toBe(404);
   });
 });
 
 describe("/api/internal/research", () => {
-  function internal(over: { person?: string | null; native?: boolean; config?: unknown } = {}) {
+  function internal(over: { person?: string | null; native?: boolean; config?: WebSearchConfig | null } = {}) {
     const dir = makeDataDir();
     const proposals: Array<Record<string, unknown>> = [];
     const route = createResearchInternalRoutes({
@@ -114,7 +115,7 @@ describe("/api/internal/research", () => {
     expect(answer.status).toBe(201);
     expect(answer.body).toMatchObject({ status: "blocked" });
     expect(String(answer.body.text)).toContain("No web search provider is set up for this person");
-    const run = createResearchStore(h.dir).get(researchScope(true, "pr_ada"), String(answer.body.runId));
+    const run = createResearchStore(h.dir).get(researchScope(true, "pr_ada")!, String(answer.body.runId));
     expect(run?.journal).toEqual([]);
   });
 

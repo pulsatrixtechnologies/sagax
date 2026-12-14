@@ -274,7 +274,7 @@ export interface TelephonyRouteDeps {
   triggers(botId: string): string[];
   /** A conversation call's result (event call_result) for the person
    * `sub`. Absent: the event is refused like an unknown one. */
-  callResult?(input: { sub: string; result: CallResultBody }): "applied" | "unknown" | "not_yours" | "already";
+  callResult?(input: { sub: string; result: CallResultBody; /** The bot whose line the call was on. */ botId?: string }): "applied" | "unknown" | "not_yours" | "already";
   /** Mid-call live progress (event call_progress) for the line owner. */
   callProgress?(input: { sub: string; progress: CallProgressBody }): "applied" | "unknown" | "not_yours";
   /** The line owner texting or speaking to their bot from their own
@@ -457,7 +457,7 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
     if (event.event === "call_result") {
       if (!deps.callResult || !event.result) return send(res, 400, { error: "invalid" });
       if (seen.has(seenKey, now())) return send(res, 202, { event: event.event, applied: false, reason: "duplicate" });
-      const outcome = deps.callResult({ sub: assertion.sub, result: event.result });
+      const outcome = deps.callResult({ sub: assertion.sub, result: event.result, botId: bot.id });
       if (outcome === "not_yours") return send(res, 403, { error: "not_owner" });
       if (outcome === "unknown") return send(res, 404, { error: "no_call" });
       seen.add(seenKey, now());

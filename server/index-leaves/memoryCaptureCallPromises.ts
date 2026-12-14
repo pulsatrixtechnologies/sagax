@@ -10,7 +10,7 @@ import type { PersonRecords } from "../person-memory/record-store.ts";
 
 export interface CapturedCallHost {
   localPrincipal(): string;
-  bot(id: string): { id: string; ownerUserId?: unknown } | undefined;
+  bot(id: string): { id: string } | undefined;
   confidential(threadId: string): boolean;
   /** The person a thread belongs to (its owner principal), or "" when the
    * thread names none. */
@@ -29,11 +29,11 @@ export interface CapturedCallHost {
  * server/index-leaves/memoryUpkeepWiring.ts builds it, and reads every name
  * of the bag there, the one place the boot order guard lists. */
 export function buildCaptureCallDeps(
-  records: (botId: string) => PersonRecords | null,
+  records: (botId: string, threadId: string) => PersonRecords | null,
   callHost: CapturedCallHost,
 ): {
-  records: (botId: string) => PersonRecords | null;
-  remember: (sub: string, result: CallResultBody) => void;
+  records: (botId: string, threadId: string) => PersonRecords | null;
+  remember: (sub: string, result: CallResultBody, botId: string) => void;
   callPromises: (batches: readonly CaptureBatch[]) => Array<{ threadId: string; promises: readonly CallPromise[] }>;
 } {
   const promises = createCapturedCallPromises(callHost);
@@ -41,8 +41,9 @@ export function buildCaptureCallDeps(
 }
 
 export interface CapturedCallPromises {
-  /** A call that just finished: its commitments wait for the next capture. */
-  remember(sub: string, result: CallResultBody): void;
+  /** A call of this bot, for this person, that just finished: its
+   * commitments wait for the next capture of that bot and that person. */
+  remember(sub: string, result: CallResultBody, botId: string): void;
   /** Take, and call as a factory: every waiting batch's promises. */
   (batches: readonly CaptureBatch[]): Array<{ threadId: string; promises: readonly CallPromise[] }>;
 }
@@ -52,33 +53,31 @@ export function createCapturedCallPromises(host: CapturedCallHost): CapturedCall
   // read in server/index-leaves/memoryUpkeepWiring.ts, the one place the boot
   // order guard (server/boot-host-order.test.ts) lists them
   const ask = (name: string, ...args: readonly any[]) => (host[name as keyof CapturedCallHost] as (...values: readonly any[]) => any)(...args);
-  const pending: Array<{ principal: string; result: CallResultBody; at: number }> = [];
+  const keyOf = (value: unknown) => String(value ?? "").trim().toLowerCase();
+  const pending: Array<{ principal: string; botId: string; result: CallResultBody; at: number }> = [];
   const MAX = 20;
-  const remember = (sub: string, result: CallResultBody) => {
-    if (!result.commitments.length) return;
-    pending.unshift({ principal: sub.trim().toLowerCase(), result, at: ask("now") });
+  const remember = (sub: string, result: CallResultBody, botId: string) => {
+    if (!result.commitments.length || !botId) return;
+    pending.unshift({ principal: keyOf(sub), botId, result, at: ask("now") });
     if (pending.length > MAX) pending.length = MAX;
   };
   const take = (batches: readonly CaptureBatch[]): Array<{ threadId: string; promises: readonly CallPromise[] }> => {
     const out: Array<{ threadId: string; promises: readonly CallPromise[] }> = [];
-    const local = ask("localPrincipal").toLowerCase();
+    const local = keyOf(ask("localPrincipal"));
     for (const batch of batches) {
-      const bot = ask("bot", batch.botId);
-      if (!bot || ask("confidential", batch.threadId)) continue;
-      // The call's commitments go only to a capture of a conversation of the
-      // bot's own person: a thread another person owns belongs to their
-      // records, never to this bot's person's. The owner of the bot is the
-      // person; an id that is not a person's names none.
-      const owner = String(bot.ownerUserId ?? "").trim().toLowerCase();
-      if (owner && owner !== local && owner !== ask("ownerPrincipal", batch.threadId)) continue;
+      if (!ask("bot", batch.botId) || ask("confidential", batch.threadId)) continue;
+      // A call's commitments go only to a capture of the bot that made the
+      // call, in a conversation of the person the call is theirs: another
+      // bot's capture, or a thread another person owns, never takes them
+      // (their records are filled from their own conversations).
+      const threadPerson = keyOf(ask("ownerPrincipal", batch.threadId)) || local;
       for (let i = 0; i < pending.length;) {
         const call = pending[i]!;
-        const person = call.principal === local ? null : call.principal;
-        // the call belongs to this bot's person: its commitments name that
-        // person in the promise, and the right record is the person's own
-        // records, the same store a capture of this bot writes. The promise
-        // names them, never their id, which stays out of a record's text.
-        const name = (person ? ask("displayName", person) : ask("profileName")) || "the Person";
+        const callPerson = call.principal || local;
+        if (call.botId !== batch.botId || callPerson !== threadPerson) { i += 1; continue; }
+        // the promise names the person, never their id, which stays out of a
+        // record's text
+        const name = (callPerson === local ? ask("profileName") : ask("displayName", callPerson)) || "the Person";
         const promises = callCommitments(call.result, ask("day", call.at), name);
         pending.splice(i, 1);
         if (promises.length) out.push({ threadId: batch.threadId, promises });

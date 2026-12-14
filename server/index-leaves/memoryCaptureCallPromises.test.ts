@@ -20,7 +20,7 @@ const CALL: CallResultBody = {
 
 const calls = (): CapturedCallHost => ({
   localPrincipal: () => "local-user",
-  bot: (id) => (id === "bot-1" ? { id: "bot-1", ownerUserId: "local-user" } : undefined),
+  bot: (id) => (id === "bot-1" || id === "bot-2" ? { id } : undefined),
   confidential: () => false,
   ownerPrincipal: () => "local-user",
   displayName: (principal) => (principal === "someone-else" ? "Sam Lee" : "the Person"),
@@ -29,14 +29,15 @@ const calls = (): CapturedCallHost => ({
   now: () => 1_734_096_000_000,
 });
 
-/** A host where one member of a server several people use owns the bot, and
- * the waiting conversation is a thread that member opened with it. */
-const memberHost = (): CapturedCallHost => ({
+/** A server several people use: Ada's and Bob's conversations, each with
+ * their own bot, and one Bob opened with Ada's bot. */
+const sharedHost = (): CapturedCallHost => ({
   ...calls(),
   localPrincipal: () => "operator-user",
-  bot: (id) => (id === "bot-1" ? { id: "bot-1", ownerUserId: "pr-ada" } : undefined),
-  ownerPrincipal: (threadId) => (threadId === "chat-with-bob" ? "pr-bob" : "pr-ada"),
+  ownerPrincipal: (threadId) => (threadId.includes("bob") ? "pr-bob" : "pr-ada"),
+  displayName: (principal) => (principal === "pr-ada" ? "Ada" : principal === "pr-bob" ? "Bob" : ""),
 });
+const on = (botId: string, threadId: string) => ({ botId, threadId, turns: [] }) as unknown as CaptureBatch;
 
 const records = () => null;
 const batch = { botId: "bot-1", threadId: "chat-1", turns: [] } as unknown as CaptureBatch;
@@ -49,14 +50,14 @@ describe("the lot 4 upkeep deps", () => {
     expect(typeof deps.callPromises).toBe("function");
     // the records dep is the one the wiring built, called as it is
     let asked = "";
-    const mine = (botId: string) => { asked = botId; return null; };
-    expect(buildCaptureCallDeps(mine, calls()).records("bot-1")).toBeNull();
-    expect(asked).toBe("bot-1");
+    const mine = (botId: string, threadId: string) => { asked = `${botId} ${threadId}`; return null; };
+    expect(buildCaptureCallDeps(mine, calls()).records("bot-1", "chat-1")).toBeNull();
+    expect(asked).toBe("bot-1 chat-1");
   });
 
   it("remember files a finished call's commitments, and the next capture of its person's conversation reads them once", () => {
     const deps = buildCaptureCallDeps(records, calls());
-    deps.remember("local-user", CALL);
+    deps.remember("local-user", CALL, "bot-1");
     const taken = deps.callPromises([batch]);
     expect(taken).toHaveLength(1);
     expect(taken[0]!.threadId).toBe("chat-1");
@@ -66,30 +67,26 @@ describe("the lot 4 upkeep deps", () => {
     expect(deps.callPromises([batch])).toEqual([]);
   });
 
-  it("a call of another person is named by their own, never by their id", () => {
-    const deps = buildCaptureCallDeps(records, calls());
-    deps.remember("someone-else", CALL);
-    const taken = deps.callPromises([batch]);
-    expect(taken).toHaveLength(1);
-    expect(taken[0]!.promises[0]!.owed).toBe("Sam Lee");
-    expect(taken[0]!.promises[0]!.owed).not.toContain("someone-else");
-  });
-
-  it("a call of a member's bot becomes promises only in a conversation that member owns", () => {
-    const deps = buildCaptureCallDeps(records, memberHost());
-    deps.remember("pr-ada", CALL);
-    // a thread another member opened with that bot: no promise there
-    const theirs = deps.callPromises([{ botId: "bot-1", threadId: "chat-with-bob", turns: [] } as unknown as CaptureBatch]);
-    expect(theirs).toEqual([]);
-    // the member's own conversation takes them, in their own name
-    const mine = deps.callPromises([{ botId: "bot-1", threadId: "chat-1", turns: [] } as unknown as CaptureBatch]);
+  it("one person's call never becomes promises in another person's conversation, nor in another bot's", () => {
+    const deps = buildCaptureCallDeps(records, sharedHost());
+    deps.remember("pr-ada", CALL, "bot-1");
+    // Bob's own conversation with his bot, and the one he opened with Ada's
+    // bot: neither takes Ada's call
+    expect(deps.callPromises([on("bot-2", "chat-bob"), on("bot-1", "chat-with-bob")])).toEqual([]);
+    // Ada's conversation with another of her bots does not take it either
+    expect(deps.callPromises([on("bot-2", "chat-ada")])).toEqual([]);
+    // the bot that made the call, in her own conversation, takes it once, in
+    // her name, never her id
+    const mine = deps.callPromises([on("bot-1", "chat-ada")]);
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.promises[0]!.owed).not.toContain("pr-ada");
+    expect(mine[0]!.threadId).toBe("chat-ada");
+    expect(mine[0]!.promises[0]!.owed).toBe("Ada");
+    expect(deps.callPromises([on("bot-1", "chat-ada")])).toEqual([]);
   });
 
   it("a call with no commitments is not remembered", () => {
     const deps = buildCaptureCallDeps(records, calls());
-    deps.remember("local-user", { ...CALL, commitments: [] });
+    deps.remember("local-user", { ...CALL, commitments: [] }, "bot-1");
     expect(deps.callPromises([batch])).toEqual([]);
   });
 });

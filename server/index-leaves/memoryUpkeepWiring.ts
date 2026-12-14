@@ -7,6 +7,7 @@ import { createMemoryUpkeep, memoryUpkeepDeps, type UpkeepDeps } from "../memory
 import { roomMemoryCaptureEnabled } from "../config.ts";
 import { captureRoomTurnFor } from "./captureTurnFor.ts";
 import { buildCaptureCallDeps, type CapturedCallHost } from "./memoryCaptureCallPromises.ts";
+import { recordsForTurnBot } from "../person-memory/turn-records.ts";
 
 export type Host = Record<string, any>;
 
@@ -23,8 +24,11 @@ function roomCaptureAllowed(getHost: () => Host, room: any, bot: any): boolean {
 
 /** The lot 4 deps of the memory upkeep: the person's records a capture
  * fills, and the finished phone calls' commitments (remember reads them in
- * the telephony route, callPromises feeds a capture). */
-export function lotFourDeps(getHost: () => Host, records: NonNullable<UpkeepDeps["records"]>) {
+ * the telephony route, callPromises feeds a capture). The records are opened
+ * per conversation through their own module (server/person-memory/
+ * turn-records.ts), as a turn in that conversation opens them: a
+ * conversation that is not the bot's own person's opens none. */
+export function lotFourDeps(getHost: () => Host, records: NonNullable<UpkeepDeps["records"]> = recordsForTurnBot) {
   const calls = buildCaptureCallDeps(records, capturedCallHost(getHost));
   return { records: calls.records, remember: calls.remember, callPromises: calls.callPromises };
 }

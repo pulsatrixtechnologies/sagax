@@ -18058,11 +18058,7 @@ const sideJobs = createSideJobs({
 // deps of the single Memory (the person's records a capture fills, and the
 // finished phone calls' commitments) live in the leaf with it. The records
 // are the same store the bot's own person's turns read (server/person-memory/).
-const lotFourRecords = (botId: string) => {
-  const bot = store.bot(botId);
-  return bot ? personRecordsForBot?.(bot) ?? null : null;
-};
-const lotFour = lotFourDeps(getLeafHost, lotFourRecords);
+const lotFour = lotFourDeps(getLeafHost);
 const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost, lotFour);
 
 // A successful procedure becomes a short note in memory/procedures.md.
@@ -25597,7 +25593,7 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   callResult: (input) => {
     const outcome = outbound.callResult(input);
     // a finished call's commitments wait for the next capture (lot 4)
-    if (outcome === "applied" || outcome === "already") lotFour.remember(input.sub, input.result);
+    if (outcome === "applied" || outcome === "already") lotFour.remember(input.sub, input.result, input.botId);
     return outcome;
   },
   callProgress: (input) => outbound.callProgress({

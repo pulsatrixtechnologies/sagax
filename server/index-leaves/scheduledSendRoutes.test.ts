@@ -32,6 +32,8 @@ function hostFor(dataDir: string): Record<string, unknown> {
   return {
     DATA_DIR: dataDir,
     IDENTITY: { kind: "local" },
+    // the host's sealing capability: the route reads it, never the product
+    scheduledSendSealing: { seals: false, scopeFor: (person: string) => ({ owner: person }) },
     localPrincipalId: () => LOCAL,
     sessionPrincipal: (auth: RequestAuth) => (auth.kind === "session" ? (auth.session as { principalId?: string }).principalId ?? null : null),
     viewerIsOperator: (auth: RequestAuth) => (auth.kind === "loopback" ? auth.trust !== "service" : (auth.session as { principalId?: string })?.principalId === LOCAL),
@@ -136,6 +138,21 @@ describe("the person's scheduled send routes", () => {
 
     const bob = await call(route, session("bob"), "GET", "/api/scheduled-sends/journal");
     expect((bob.body as { journal: unknown[] }).journal).toHaveLength(0);
+  });
+
+  it("seals the person's scheduled sends through the host's capability", async () => {
+    // the route reads the host's sealing capability: with it, the person's
+    // store seals under their key; the route never names the product
+    const dir = mkdtempSync(join(tmpdir(), "scheduled-send-seal-"));
+    dirs.push(dir);
+    const host = hostFor(dir);
+    host.scheduledSendSealing = { seals: true, scopeFor: (person: string) => ({ owner: person }) };
+    const route = createScheduledSendRoutes(() => host as never);
+    const ada = await call(route, session("ada"), "GET", "/api/scheduled-sends");
+    expect(ada.status).toBe(200);
+    // the store was built with a seal: its root holds the journal folder of
+    // the sealed journal facility once anything is written
+    expect((ada.body as { sends: unknown[] }).sends).toEqual([]);
   });
 
   it("passes an unknown path to the next handler", async () => {

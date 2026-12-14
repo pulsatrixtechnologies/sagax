@@ -22,6 +22,16 @@ import { memoryOwnerOf } from "../person-memory/memory-hub.ts";
 
 export type Host = Record<string, any>;
 
+/** The person's sealing capability, passed by the host: the person's key
+ * seals their scheduled sends when the server seals content. The route does
+ * not name the product that provides it (it reads the host's own answer). */
+export interface SealingCapability {
+  /** Whether content is sealed under the person's key. */
+  seals: boolean;
+  /** Whose key a file of one person takes. */
+  scopeFor(person: string): { owner: string };
+}
+
 /** The person behind the request, or null: a bot's shell or a service has
  * no schedule of their own to read. */
 function personOf(host: Host, auth: unknown): ScheduledSendActor | null {
@@ -33,13 +43,15 @@ function personOf(host: Host, auth: unknown): ScheduledSendActor | null {
 }
 
 /** The person's store: their scheduled-sends folder, beside their Memory,
- * sealed under their key when the server seals content. */
+ * sealed under their key when the host's sealing capability seals it. The
+ * capability comes from the host: the route never names the product. */
 function storeFor(host: Host, person: string): ScheduledSendStore {
   const dataDir = host.DATA_DIR as string;
   const root = person === host.localPrincipalId()
     ? join(dataDir, "scheduled-sends")
     : join(dataDir, "principals", person, "scheduled-sends");
-  const seal = host.IDENTITY?.kind === "perspicax" ? { scope: { owner: person }, label: person } : undefined;
+  const sealing = (host.scheduledSendSealing ?? null) as SealingCapability | null;
+  const seal = sealing?.seals ? { scope: sealing.scopeFor(person), label: person } : undefined;
   return new ScheduledSendStore({ root, ...(seal ? { seal } : {}) });
 }
 

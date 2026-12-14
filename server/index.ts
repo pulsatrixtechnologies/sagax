@@ -5971,6 +5971,9 @@ bindLeafHost({
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
   get IDENTITY() { return IDENTITY; },
+  // the person's sealing capability for their scheduled sends (lot 2):
+  // the host answers, the route never names the product
+  get scheduledSendSealing() { return { seals: IDENTITY.kind === "perspicax", scopeFor: (person: string) => ({ owner: person }) }; },
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },

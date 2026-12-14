@@ -62,7 +62,7 @@ export function realtimeSocketUrl(passed: string): string {
   return LOOPBACK_WS.test(override) ? override : passed;
 }
 
-function socketHeaders(key: string): Record<string, string> {
+export function socketHeaders(key: string): Record<string, string> {
   const headers: Record<string, string> = { authorization: `Bearer ${key}` };
   if (accountVoice()) headers["X-XAI-Token-Auth"] = GROK_ACCOUNT_HEADER;
   return headers;

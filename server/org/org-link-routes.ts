@@ -82,8 +82,13 @@
 //     per-provider chain, for the people that chain serves in the app. An
 //     older console ignores the field. A computer and a declared server are
 //     named without a key: this server reaches them itself. The chains are
-//     awaited for a bounded time only; past it the answer is the xAI list
-//     alone. The legacy `voice_keys` stay xAI only;
+//     awaited for a bounded time only. The legacy `voice_keys` stay xAI only.
+//   - for an active person the offer is independent of provider discovery.
+//     Even when no key or chain arrives in time, the answer
+//     also carries `bridge`: `{path, ticket, expires_in}`, a short ticket that
+//     opens `GET /api/org/link/call-voice` (a WebSocket) for a call of that
+//     person with one of their bots (server/voice/phone-call-voice.ts). An
+//     older console ignores it;
 //   - no key serves that person: 200 with an empty `voice_keys` and `cause`,
 //     the app's own refusal cause (`no_credentials`,
 //     `server_engine_not_allowed`, `payer_disabled`, `perspicax_unreachable`);
@@ -122,7 +127,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { readBody } from "../harness/http.ts";
 import type { GrokLiveAccess } from "../engines/principal-engine-logins.ts";
 import type { OrgGrokAccess } from "../voice/org-grok-account.ts";
-import { candidateProvider, voiceKeyAuth, type VoiceKeys } from "../voice/voice-keys.ts";
+import { CALL_VOICE_PATH, candidateProvider, voiceKeyAuth, type VoiceKeys } from "../voice/voice-keys.ts";
 import type { PhoneVoiceChain } from "../voice/voice-provider-routing.ts";
 
 export const ORG_LINK_PREFIX = "/api/org/link/";
@@ -260,6 +265,15 @@ export interface OrgLinkRoutesOptions {
   voiceChains?: (principalId: string, resolved: VoiceKeys) => Promise<PhoneVoiceChain[]>;
   /** The longest the answer waits on `voiceChains` (VOICE_CHAINS_WAIT_MS). */
   voiceChainsWaitMs?: number;
+  /** The audio bridge of a call of the person with their bot
+   * (server/voice/phone-call-voice.ts): `offer` adds a ticket to the voice
+   * keys of every person who can act here (the socket decides what a call
+   * speaks with, from its bot's settings), and `open` takes the socket that
+   * presents it. Absent: no bridge is offered. */
+  callVoice?: {
+    offer(principalId: string): { path: string; ticket: string; expires_in: number } | undefined;
+    open(req: IncomingMessage, res: ServerResponse, ticket: string): Promise<boolean>;
+  };
   /** #5200: the organization's own Grok account for one live use, or why
    * there is none. Absent: the route knows persons only. */
   orgAccount?: (candidate?: string) => Promise<OrgGrokAccess>;
@@ -327,6 +341,10 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
         clearTimeout(timer);
       }
     }
+    // The bridge is offered to every person who can act here: what a call
+    // speaks with is decided at its socket, never from what answered above
+    // (a chain that came late or a computer asleep must not hide it).
+    const bridge = !resolved.ok && resolved.cause === "payer_disabled" ? undefined : options.callVoice?.offer(principalId);
     const named = keys.length ? keys.map((candidate) => candidate.source).join(", ") : `none: ${cause}`;
     const extra = providers?.filter((chain) => chain.provider !== "xai").map((chain) => `${chain.provider}: ${chain.voice_keys.map((entry) => entry.source).join(",")}`) ?? [];
     log(`org link: voice keys for a phone line (${[named, ...extra].join("; ")})`);
@@ -335,6 +353,7 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
       voice_keys,
       ...(keys.length ? {} : { cause }),
       ...(providers ? { providers } : {}),
+      ...(bridge ? { bridge } : {}),
     });
   };
   /** The organization's own Grok account: the value for the voice service,
@@ -382,6 +401,16 @@ export function createOrgLinkRoutes(options: OrgLinkRoutesOptions) {
   };
   return async (req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> => {
     if (!url.pathname.startsWith(ORG_LINK_PREFIX)) return false;
+    if (url.pathname === CALL_VOICE_PATH && options.callVoice && options.linked()) {
+      // The socket of a call: its credential is the ticket the voice keys
+      // answer gave for that person's line, never the link token itself.
+      if (req.method !== "GET") return send(res, 405, { error: "method_not_allowed" }, { allow: "GET" });
+      const from = req.socket.remoteAddress ?? "unknown";
+      if (limiter.blocked(from)) return send(res, 429, { error: "rate_limited" }, { "retry-after": "60" });
+      if (await options.callVoice.open(req, res, bearer(req))) return true;
+      limiter.fail(from);
+      return send(res, 401, { error: "unauthorized" });
+    }
     const grok = url.pathname === GROK_SIGN_IN_PATH && Boolean(options.person && options.grokSignIn);
     if ((url.pathname !== DIRECTORY_REFRESH_PATH && !grok) || !options.linked()) return send(res, 404, { error: "not_found" });
     if (req.method !== "POST") return send(res, 405, { error: "method_not_allowed" }, { allow: "POST" });

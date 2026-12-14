@@ -9,7 +9,7 @@ import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { DockedPanelResizeHandle, type DockedPanelSize } from "@/components/DockedPanelResize";
 import { PAGE_MENU_IN_PAGE, PAGE_PRIMARY_SMALL_BUTTON, PageMenuItem } from "@/components/content-page";
-import { DialogFrame, DialogLayer } from "@/components/SettingsPrimitives";
+import { ViewerDialog } from "@/components/ViewerDialog";
 import { RecordAvatar } from "@/components/record-window/RecordBlocks";
 import { MEMORY_QUIET_BUTTON } from "@/components/memory-manager/MemoryProfileRow";
 
@@ -74,7 +74,7 @@ export function RecordPanelFace({
   motion?: { "data-open-motion"?: string };
   asideRef?: Ref<HTMLElement>;
 }) {
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
   const open = model.facts.find((fact) => fact.key === model.openKey) ?? null;
   return (
     <aside
@@ -90,7 +90,7 @@ export function RecordPanelFace({
       <DockedPanelResizeHandle label={t("computer.resizeAria")} panel={panel} />
       <div className="content-topbar relative z-20 flex h-12 shrink-0 items-center justify-end gap-2 px-3">
         <div className="relative">
-          <button type="button" className={cn(CIRCLE_BUTTON, model.menu && "bg-circle-hover")} aria-label={t("memoryManager.record.menu")} aria-expanded={model.menu} aria-haspopup="menu" onClick={actions.onMenu} data-record-menu="">
+          <button ref={menuRef} type="button" className={cn(CIRCLE_BUTTON, model.menu && "bg-circle-hover")} aria-label={t("memoryManager.record.menu")} aria-expanded={model.menu} aria-haspopup="menu" onClick={actions.onMenu} data-record-menu="">
             <MoreHorizontal size={18} strokeWidth={1.75} />
           </button>
           {model.menu && (
@@ -108,7 +108,7 @@ export function RecordPanelFace({
         <div className="flex items-start gap-3 px-3 pb-3">
           <RecordAvatar name={model.title} size="lg" square={model.square} />
           <div className="min-w-0 pt-1">
-            <h2 id="memory-record-title" ref={titleRef} className="truncate text-[18px] font-medium">{model.title}</h2>
+            <h2 id="memory-record-title" className="truncate text-[18px] font-medium">{model.title}</h2>
             {model.subtitle && <p className="truncate text-[13px] text-ink-secondary">{model.subtitle}</p>}
           </div>
         </div>
@@ -143,30 +143,29 @@ export function RecordPanelFace({
         </div>
       )}
       {model.changes && (
-        <DialogLayer onBackdropMouseDown={actions.onDone}>
-          <DialogFrame
-            titleId="memory-record-changes-title"
-            title={t("memoryManager.record.changed")}
-            subtitle={model.title}
-            closeLabel={t("common.close")}
-            onClose={actions.onDone}
-            footer={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={actions.onDone} data-record-changes-done="">{t("memoryManager.record.done")}</button>}
-          >
-            <ul className="flex flex-col" data-record-changes="">
-              {model.changeRows.map((row) => (
-                <li key={row.id} className="flex items-center gap-3 border-b border-pane-edge px-1 py-3 last:border-0">
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[14px] font-medium [overflow-wrap:anywhere]">{row.what}</span>
-                    <span className="block text-[12px] text-ink-secondary">{row.when}</span>
-                  </span>
-                  <button type="button" className={MEMORY_QUIET_BUTTON} disabled={!row.canUndo || model.busy} onClick={() => actions.onUndoChange(row.id)} data-record-change-undo={row.id}>
-                    <Undo2 size={14} aria-hidden="true" />{t("memoryManager.record.undo")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </DialogFrame>
-        </DialogLayer>
+        <ViewerDialog
+          size="compact"
+          title={t("memoryManager.record.changed")}
+          onClose={actions.onDone}
+          returnFocus={menuRef.current}
+          bodyClassName="overflow-y-auto px-4 py-2"
+          actions={<button type="button" className={PAGE_PRIMARY_SMALL_BUTTON} onClick={actions.onDone} data-record-changes-done="">{t("memoryManager.record.done")}</button>}
+        >
+          <p className="text-[13px] text-ink-secondary [overflow-wrap:anywhere]">{model.title}</p>
+          <ul className="flex flex-col" data-record-changes="">
+            {model.changeRows.map((row) => (
+              <li key={row.id} className="flex items-center gap-3 border-b border-pane-edge px-1 py-3 last:border-0">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[14px] font-medium [overflow-wrap:anywhere]">{row.what}</span>
+                  <span className="block text-[12px] text-ink-secondary">{row.when}</span>
+                </span>
+                <button type="button" className={MEMORY_QUIET_BUTTON} disabled={!row.canUndo || model.busy} onClick={() => actions.onUndoChange(row.id)} data-record-change-undo={row.id}>
+                  <Undo2 size={14} aria-hidden="true" />{t("memoryManager.record.undo")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </ViewerDialog>
       )}
     </aside>
   );

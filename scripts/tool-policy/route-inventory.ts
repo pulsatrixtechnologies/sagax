@@ -22,8 +22,8 @@ function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const full = join(dir, name);
     if (statSync(full).isDirectory()) return name === "testing" || name === "node_modules" ? [] : sources(full);
-    // The member allowlist is split across modules. These three patterns
-    // authorize the handlers inventoried in server/routes/person-memory.ts.
+    // The member allowlist is split across modules. Memory rules authorize
+    // handlers inventoried separately under server/routes.
     if (full.endsWith(join("server", "auth", "client-memory-routes.ts"))) return [];
     return /\.(ts|mts)$/.test(name) && name !== "request-auth.ts" && name !== "client-allow.ts" && name !== "admin-routes.ts" && name !== "surface-bot-access.ts" && !/\.test\.|\.e2e\./.test(name) && !name.endsWith(".d.ts") ? [full] : [];
   });

@@ -73,22 +73,28 @@ function sameServer(a, b) {
 /* The versioned registry                                              */
 /* ------------------------------------------------------------------ */
 
-/** Parse the versioned registry file. Unknown or damaged content yields the
- * empty registry rather than an error. An older client reading a newer file
- * sees a version it does not know: it keeps its legacy single-session route
- * and never overwrites this file. */
+/** Parse the versioned registry file. Damaged content yields the empty
+ * registry marked read-only (`reason: "damaged"`): the caller sets it aside
+ * instead of replacing it. An older client reading a newer file sees a
+ * version it does not know (`readOnly: true`, `reason: "newer_version"`): it
+ * reads no content, keeps its legacy single-session route and never
+ * overwrites this file. A missing or empty file is empty and writable;
+ * `serializeRegistry` refuses any read-only registry. */
 function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
+  const empty = { version: JOURNAL_VERSION, accounts: [], activeAccountId: null };
   let value;
+  if (raw === undefined || raw === null || raw === "") return empty;
   try {
     value = typeof raw === "string" ? JSON.parse(raw) : raw;
   } catch {
-    return { version: JOURNAL_VERSION, accounts: [], activeAccountId: null };
+    // A file that is there but damaged: empty and read-only, so the caller
+    // sets it aside instead of replacing it with an empty registry.
+    return { ...empty, readOnly: true, reason: "damaged" };
   }
-  const empty = { version: JOURNAL_VERSION, accounts: [], activeAccountId: null };
   // A version this client does not know: it reads no content from the file,
   // so its own writes go to the legacy single-session route and never
   // overwrite this registry.
-  if (!knownVersions.has(value?.version)) return empty;
+  if (!knownVersions.has(value?.version)) return { ...empty, readOnly: true, reason: "newer_version" };
   const accounts = [];
   const seen = new Set();
   for (const entry of Array.isArray(value?.accounts) ? value.accounts : []) {
@@ -124,12 +130,20 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
   return { version: value.version, accounts, activeAccountId };
 }
 
+/** Serialize the registry, or null when the file it came from is read-only
+ * (a newer version, or damaged and set aside): the caller then leaves the
+ * file alone instead of writing version 1 over it. */
 function serializeRegistry(registry) {
+  if (registry?.readOnly) return null;
   return JSON.stringify({ version: registry.version ?? JOURNAL_VERSION, accounts: registry.accounts, activeAccountId: registry.activeAccountId }, null, 2) + "\n";
 }
 
+/** Find a record by ID. A forgotten record is absent: every live operation
+ * (Add, rename, reconnect, sign out, forget, completion, selection) skips
+ * it, and the same membership can be added again. */
 function findAccount(registry, id) {
-  return registry.accounts.find((entry) => entry.id === id) ?? null;
+  const entry = registry.accounts.find((candidate) => candidate.id === id);
+  return entry && entry.lifecycle !== "forgotten" ? entry : null;
 }
 
 /** The account whose verified identity matches every part. An origin, an
@@ -324,14 +338,27 @@ function cleanStep(entry) {
   };
 }
 
-function parseJournal(raw) {
+/** Read a journal file. A damaged or a newer journal reads as null for
+ * parseJournal; readJournal tells the two apart and marks them read-only,
+ * so the caller sets the file aside instead of retrying a conversion over
+ * it. runMigrationSteps refuses a read-only journal. */
+function readJournal(raw) {
   let value;
+  let damaged = false;
   try {
     value = typeof raw === "string" ? JSON.parse(raw) : raw;
   } catch {
-    return null;
+    damaged = true;
   }
-  if (!value || value.schema !== JOURNAL_SCHEMA || value.version !== JOURNAL_VERSION) return null;
+  if (damaged || !value) return { readOnly: true, reason: "damaged" };
+  if (value.version !== JOURNAL_VERSION) return { readOnly: true, reason: "newer_version" };
+  if (value.schema !== JOURNAL_SCHEMA) return { readOnly: true, reason: "unknown_schema" };
+  return null;
+}
+
+function parseJournal(raw) {
+  if (readJournal(raw)) return null;
+  const value = typeof raw === "string" ? JSON.parse(raw) : raw;
   const steps = (Array.isArray(value?.steps) ? value.steps : []).map(cleanStep).filter(Boolean);
   return {
     schema: JOURNAL_SCHEMA,
@@ -395,6 +422,7 @@ function migrationStep(name, run) {
  * @param {(journal: object) => void} [args.persist] called with the journal after each step
  */
 function runMigrationSteps({ journal, steps, persist }) {
+  if (journal && journal.readOnly) return { ok: false, error: journal.reason ?? "read_only", journal };
   if (!journal || !Array.isArray(journal.steps)) return { ok: false, error: "journal" };
   const done = new Set(journal.steps.filter((entry) => entry.ok).map((entry) => entry.name));
   let current = journal;
@@ -646,6 +674,7 @@ module.exports = {
   migrationSteps,
   parseJournal,
   parseRegistry,
+  readJournal,
   pendingSteps,
   randomId,
   recordStep,

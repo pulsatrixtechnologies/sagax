@@ -24,10 +24,26 @@ function migrateLegacy(extra = {}) {
 test("the versioned registry parses defensively and an unknown version is kept, never overwritten", () => {
   const parsed = reg.parseRegistry(JSON.stringify({ version: reg.JOURNAL_VERSION, accounts: [], activeAccountId: null }));
   assert.deepEqual(parsed, { version: 1, accounts: [], activeAccountId: null });
+  assert.equal(parsed.readOnly, undefined, "a file this client knows is writable");
   assert.deepEqual(reg.parseRegistry("{not json").accounts, []);
-  const newer = reg.parseRegistry(JSON.stringify({ version: 2, accounts: [{ id: "x" }], activeAccountId: null }));
-  assert.deepEqual(newer, { version: 1, accounts: [], activeAccountId: null }, "an older client reads no content from a newer registry");
-  assert.deepEqual(reg.parseRegistry(reg.serializeRegistry(parsed)), parsed);
+  const newer = reg.parseRegistry(JSON.stringify({ version: 2, accounts: [{ id: "x", kind: "remote", serverId: "s", alias: "X", lifecycle: "active", generation: 1 }], activeAccountId: null }));
+  assert.deepEqual(newer.accounts, [], "an older client reads no content from a newer registry");
+  assert.equal(newer.readOnly, true, "a newer file tells the caller not to write");
+  assert.equal(newer.reason, "newer_version");
+  // A newer file is never overwritten by an older app, even once an account
+  // was added to what it read: the write is refused.
+  const addedToNewer = reg.addAccount(newer, { kind: "remote", serverId: "srv", alias: "Ada", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } }, () => "acc_new");
+  assert.equal(addedToNewer.ok, true);
+  const written = reg.serializeRegistry({ ...newer, accounts: [...newer.accounts, addedToNewer.account] });
+  assert.equal(written, null, "serializeRegistry refuses a read-only registry instead of writing version 1 over a newer file");
+  // A damaged file is told apart from an empty one: set aside, not replaced.
+  const damagedFile = reg.parseRegistry("{not json");
+  assert.equal(damagedFile.readOnly, true, "a damaged file is set aside, not silently replaced");
+  assert.equal(damagedFile.reason, "damaged");
+  assert.equal(reg.serializeRegistry(damagedFile), null);
+  const emptyFile = reg.parseRegistry("");
+  assert.equal(emptyFile.readOnly, undefined, "a missing file is empty, not damaged: the caller writes it");
+  assert.ok(reg.serializeRegistry(emptyFile));
   const damaged = reg.parseRegistry(
     JSON.stringify({
       version: 1,
@@ -246,7 +262,23 @@ test("the journal parses defensively; a damaged journal is retried from scratch"
   const parsed = reg.parseJournal(reg.serializeJournal(journal));
   assert.deepEqual(parsed.steps.map((entry) => entry.name), journal.steps.map((entry) => entry.name));
   assert.equal(reg.parseJournal("{broken"), null);
-  assert.equal(reg.parseJournal(JSON.stringify({ schema: 99, version: 1, steps: [] })), null);
+  assert.equal(reg.parseJournal(JSON.stringify({ schema: 99, version: 1, steps: [] })), null, "a journal of another schema reads as nothing");
+  // A newer journal is told apart from a damaged one, and both are refused
+  // by the runner instead of being retried over it.
+  const newerJournal = reg.readJournal(JSON.stringify({ schema: 1, version: 2, steps: [] }));
+  assert.equal(newerJournal.readOnly, true);
+  assert.equal(newerJournal.reason, "newer_version");
+  const damagedJournal = reg.readJournal("{broken");
+  assert.equal(damagedJournal.readOnly, true);
+  assert.equal(damagedJournal.reason, "damaged");
+  const overNewer = reg.runMigrationSteps({ journal: newerJournal, steps: reg.migrationSteps({ legacy: LEGACY }) });
+  assert.equal(overNewer.ok, false);
+  assert.equal(overNewer.error, "newer_version");
+  assert.equal(overNewer.journal, newerJournal, "the newer journal is handed back untouched");
+  const overDamaged = reg.runMigrationSteps({ journal: damagedJournal, steps: reg.migrationSteps({ legacy: LEGACY }) });
+  assert.equal(overDamaged.error, "damaged");
+  const fresh = reg.runMigrationSteps({ journal: reg.freshJournal(LEGACY), steps: reg.migrationSteps({ legacy: LEGACY }) });
+  assert.equal(fresh.ok, true, "a fresh journal is writable");
   assert.deepEqual(reg.pendingSteps(reg.parseJournal(JSON.stringify({ schema: 1, version: 1, steps: [{ name: "a", ok: false }, { name: "b", ok: true }, { name: "a", ok: true }] }))), []);
 });
 

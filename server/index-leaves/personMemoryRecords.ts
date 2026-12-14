@@ -9,7 +9,7 @@ import { readGroupMemory, groupMemorySupported } from "../memory/group-memory.ts
 import { resolveMemoryPath } from "../memory/memory-store.ts";
 import { parseTopicHeader } from "../memory/memory-topics.ts";
 import { type PersonEntryInput, aboutMeItems, companyItems, groupItems, libraryItems, personEntryItems } from "../person-memory/legacy-items.ts";
-import { createPersonMemoryHub, memoryOwnerOf, type BotNoteFile, type MemoryOwner } from "../person-memory/memory-hub.ts";
+import { createPersonMemoryHub, memoryOwnerOf, type BotNoteFile, type MemoryOwner, type PersonMemoryHub } from "../person-memory/memory-hub.ts";
 import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { ownRooms, personLibraryGroups, type PersonLibraryBot, type PersonLibraryRoom } from "../routes/person-library.ts";
 import { createPersonMemoryRoutes } from "../routes/person-memory.ts";
@@ -119,15 +119,19 @@ export function wirePersonMemoryRecords(getHost: () => Host, libraryFiles: (thre
     },
   });
   getHost().ROUTES.push(createPersonMemoryRoutes(hub));
-  // The records a turn of this bot opens: its own person's, and only in a
-  // turn that is that person's. A room's thread opens them and shows only
-  // the facts marked for that room (server/person-memory/record-audience.ts).
-  // Anywhere else, two turns open nothing:
-  // - on a server several people use, a direct conversation that belongs to
-  //   someone other than the bot's own person (server/threads/thread-privacy.ts);
-  // - a turn another bot asked for, unless that bot is the same person's own
-  //   and, where several people sign in, does not speak for someone else. A
-  //   colleague's bot gets nothing of these records through this bot's answer.
+  return wireBotTurnRecords(getHost, hub);
+}
+
+/** The records a turn of this bot opens: its own person's, and only in a
+ * turn that is that person's. A room's thread opens them and shows only
+ * the facts marked for that room (server/person-memory/record-audience.ts).
+ * Anywhere else, two turns open nothing:
+ * - on a server several people use, a direct conversation that belongs to
+ *   someone other than the bot's own person (server/threads/thread-privacy.ts);
+ * - a turn another bot asked for, unless that bot is the same person's own
+ *   and, where several people sign in, does not speak for someone else. A
+ *   colleague's bot gets nothing of these records through this bot's answer. */
+export function wireBotTurnRecords(getHost: () => Host, hub: PersonMemoryHub) {
   const recordsForBot = (bot: { id?: string; ownerUserId?: unknown }, threadId?: string) => {
     const host = getHost();
     const ownerId = key(host.effectiveBotOwner(bot));

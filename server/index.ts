@@ -1325,7 +1325,6 @@ import { createGroupMemoryRoutes } from "./routes/group-memory.ts";
 import { createTtsProviderRoutes } from "./routes/tts-provider.ts";
 import { createPeopleDmRoutes } from "./routes/people-dms.ts";
 import { createPersonLibraryRoutes, personLibraryGroups } from "./routes/person-library.ts";
-import { wirePersonMemoryRecords } from "./index-leaves/personMemoryRecords.ts";
 import { createModerationRoutes, isReportPath } from "./routes/moderation.ts";
 import { createModerationStore } from "./safety/moderation.ts";
 import { createGroupFolderRoutes } from "./routes/group-folders.ts";
@@ -3749,7 +3748,6 @@ bindLeafHost({
   get computersRoutes() { return computersRoutes; },
   get confidentialBrowserSession() { return confidentialBrowserSession; },
   get configForViewer() { return configForViewer; },
-  get libraryThreadFiles() { return libraryThreadFiles; },
   get personAboutMe() { return personAboutMe; },
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
@@ -7669,6 +7667,7 @@ bindLeafHost({
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
+  get consoleMemoryMirror() { return consoleMemoryMirror; }, get libraryThreadFiles() { return libraryThreadFiles; }, // read by the research leaf when it wires the person's records
 });
 function bindLeafHost(table: object): void {
   for (const [name, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(table))) {
@@ -24160,7 +24159,7 @@ function connectorSetupContext(...args: any[]) {
 }
 // The coordinate_bots route, also reached by start_thread on a teammate
 // (internal-rooms-threads.ts), which the rooms routes answer through it.
-let internalBotChatRoute: InternalRouteHandler | undefined;
+const researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal })); let internalBotChatRoute: InternalRouteHandler | undefined;
 const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
@@ -30748,7 +30747,7 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
-const researchLeaves = createResearchLeaves(getLeafHost, () => ({ dataDir: DATA_DIR, organization: IDENTITY.kind === "perspicax", sessionPrincipal })); ROUTES.push(...researchLeaves.person);
+ROUTES.push(...researchLeaves.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,

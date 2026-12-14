@@ -238,14 +238,17 @@ function applyCompletion(registry, { accountId: id, generation, mutate }) {
   return { ok: true, registry: { ...registry, accounts: registry.accounts.map((entry) => (entry === target ? next : entry)) } };
 }
 
-/** Reconnect: resume private state only after the same owner verifies.
- * A different identity goes through Add and leaves this entry intact. */
+/** Reconnect: resume private state only after the same owner verifies. The
+ * verified identity is required and must be the entry's own: an entry with
+ * no identity cannot resume, and a bare ok flag proves nothing. A different
+ * identity goes through Add and leaves this entry intact. */
 function reconnectAccount(registry, id, verify) {
   const target = findAccount(registry, id);
   if (!target || target.kind !== "remote") return { ok: false, error: "unknown_account" };
+  if (verify?.ok !== true) return { ok: false, error: "unverified" };
   const identity = cleanIdentity(verify?.identity);
-  if (verify?.identity && (!identity || identityKey(identity) !== identityKey(target.identity ?? {}))) return { ok: false, error: "identity_changed" };
-  if (target.state !== "signed_in" && !verify?.ok) return { ok: false, error: "unverified" };
+  if (!identity) return { ok: false, error: "identity" };
+  if (identityKey(identity) !== identityKey(target.identity ?? {})) return { ok: false, error: "identity_changed" };
   return {
     ok: true,
     registry: {

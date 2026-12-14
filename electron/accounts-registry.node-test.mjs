@@ -45,6 +45,44 @@ test("the versioned registry parses defensively and an unknown version is kept, 
   assert.equal(damaged.activeAccountId, null);
 });
 
+test("reconnect: only the verified owner of that entry resumes; selection picks a live record", () => {
+  const identity = { deploymentId: "dep1", organizationId: "org1", principalId: "per1" };
+  let registry = reg.parseRegistry("");
+  const added = reg.addAccount(registry, { kind: "remote", serverId: "srv_east", alias: "Ada", identity }, () => "acc_a");
+  registry = { ...registry, accounts: [added.account] };
+  const out = reg.signOutAccount(registry, added.id);
+  assert.equal(out.registry.accounts[0].state, "signed_out");
+  // A bare ok flag is no identity: it resumes nothing.
+  const bare = reg.reconnectAccount(out.registry, added.id, { ok: true });
+  assert.equal(bare.ok, false, "a reconnect without the verified identity is refused");
+  assert.equal(bare.error, "identity");
+  const nothing = reg.reconnectAccount(out.registry, added.id);
+  assert.equal(nothing.ok, false);
+  // Another person: refused, the entry is left as it is.
+  const stranger = reg.reconnectAccount(out.registry, added.id, { ok: true, identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per2" } });
+  assert.equal(stranger.error, "identity_changed");
+  assert.equal(stranger.registry, undefined, "a refused reconnect changes nothing");
+  assert.equal(out.registry.accounts[0].state, "signed_out");
+  // The same owner, verified: the entry is active again, signed in, and the
+  // generation advanced so a late result of the sign-out is stale.
+  const same = reg.reconnectAccount(out.registry, added.id, { ok: true, identity });
+  assert.equal(same.ok, true, same.error);
+  assert.equal(same.registry.accounts[0].lifecycle, "active");
+  assert.equal(same.registry.accounts[0].state, "signed_in");
+  assert.equal(same.registry.accounts[0].generation, out.registry.accounts[0].generation + 1);
+  assert.equal(reg.applyCompletion(same.registry, { accountId: added.id, generation: out.registry.accounts[0].generation, mutate: (entry) => ({ ...entry, alias: "late" }) }).error, "stale_generation");
+  // An entry with no identity at all (a hand-edited record) cannot verify.
+  const faceless = reg.addProvisional(reg.parseRegistry(""), { serverId: "srv_east", alias: "Ada" });
+  const withFaceless = { ...faceless, accounts: [faceless.account], activeAccountId: faceless.id };
+  const refused = reg.reconnectAccount(withFaceless, faceless.id, { ok: true, identity });
+  assert.equal(refused.error, "identity_changed", "an entry with no identity of its own resumes for no one");
+  assert.equal(refused.registry, undefined);
+  // Selection: a live record is selected; an unknown ID selects nothing.
+  const selected = reg.selectAccount(registry, added.id);
+  assert.equal(selected.registry.activeAccountId, added.id);
+  assert.equal(reg.selectAccount(registry, "ghost").error, "unknown_account");
+});
+
 test("two people on one server: a second membership is a separate entry, an exact match is one", () => {
   let ids = 0;
   const makeId = () => `acc_fixture${++ids}`;

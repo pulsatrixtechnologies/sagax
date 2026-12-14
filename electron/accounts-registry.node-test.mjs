@@ -530,6 +530,51 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   assert.equal(wrongAccount.error, "not_legacy");
 });
 
+test("the pending write is on disk before the step runs: a step that ends the process leaves it pending", () => {
+  const read = [];
+  const endsInside = (journal) => {
+    // The step read the journal from disk: the pending write is already
+    // there. Then the process ends without marking the step done.
+    read.push(reg.parseJournal(reg.serializeJournal(journal)));
+    throw new Error("process ended");
+  };
+  let persisted = reg.serializeJournal(reg.freshJournal(LEGACY));
+  const result = reg.runMigrationSteps({
+    journal: reg.parseJournal(persisted),
+    steps: [reg.migrationStep("account:acc_legacy_srv1", endsInside)],
+    persist: (journal) => { persisted = reg.serializeJournal(journal); },
+  });
+  assert.equal(result.ok, false);
+  const onDisk = reg.parseJournal(persisted);
+  assert.deepEqual(
+    reg.pendingSteps(onDisk),
+    ["account:acc_legacy_srv1"],
+    "the step is on disk as pending before it ran, and stays pending when the process ends inside it",
+  );
+  // The journal the step read already held its pending write.
+  const readByStep = read.at(-1);
+  assert.equal(readByStep.steps.at(-1).name, "account:acc_legacy_srv1");
+  assert.equal(readByStep.steps.at(-1).ok, false);
+  // A run that records the step done BEFORE it runs (no pending write)
+  // leaves nothing pending when the process ends inside it: the retry
+  // would skip the step and the write would be lost.
+  const recordedFirst = reg.runMigrationSteps({
+    journal: reg.freshJournal(LEGACY),
+    steps: [reg.migrationStep("account:acc_legacy_srv1", endsInside)],
+    persist: (journal) => { persisted = reg.serializeJournal(journal); },
+  });
+  const wrongOrder = { ...recordedFirst.journal, steps: recordedFirst.journal.steps.map((entry) => ({ ...entry, ok: true })) };
+  assert.deepEqual(reg.pendingSteps(wrongOrder), [], "a step marked done before it ran hides its write from the retry");
+  // The retry runs exactly the pending step.
+  const retried = reg.runMigrationSteps({
+    journal: reg.parseJournal(persisted),
+    steps: [reg.migrationStep("account:acc_legacy_srv1", (journalNow) => { journalNow.accounts ??= []; journalNow.accounts.push({ id: "acc_legacy_srv1" }); })],
+    persist: (journal) => { persisted = reg.serializeJournal(journal); },
+  });
+  assert.equal(retried.ok, true);
+  assert.deepEqual(reg.pendingSteps(reg.parseJournal(persisted)), []);
+});
+
 test("cancellation discards only the provisional record", () => {
   const provisioned = reg.addProvisional(reg.parseRegistry(""), { serverId: "s", alias: "Ada" });
   const kept = reg.addAccount(reg.parseRegistry(""), { kind: "remote", serverId: "s", alias: "Nimbus", identity: { deploymentId: "d", organizationId: "o", principalId: "p" } });

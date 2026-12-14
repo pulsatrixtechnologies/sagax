@@ -509,8 +509,12 @@ function journalPostRollbackWrite({ journal, accountId, writeId, name, run, pers
     journal: next,
     steps: [
       migrationStep(stepName, (journalNow) => {
-        journalNow.laterWrites ??= [];
-        journalNow.laterWrites.push({ accountId, epoch, writeId, ...(name ? { name } : {}) });
+        // The write is on the journal BEFORE it runs, so a process that
+        // ends inside the write leaves it pending and the retry runs it;
+        // the write's own ID is the key, so a repeated name never hides
+        // one and a retry of the same write adds it once.
+        const entries = (journalNow.laterWrites ?? []).filter((entry) => entry.writeId !== writeId);
+        journalNow.laterWrites = [...entries, { accountId, epoch, writeId, ...(name ? { name } : {}) }];
         run?.(journalNow);
       }),
     ],

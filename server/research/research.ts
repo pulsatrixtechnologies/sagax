@@ -98,7 +98,7 @@ export async function startResearch(
       return { ok: false, status: 404, error: "That research does not exist. start_research without page_id starts a new one." };
     }
     // A further request on the same subject: the same journal, the same page.
-    run = store.save(ownScope, { ...existing, status: "running", question });
+    run = store.save(ownScope, { ...existing, status: "running", question, pageId: existing.pageId });
   } else {
     run = store.create(ownScope, { bot: input.botId, conversation: input.threadId, question });
   }

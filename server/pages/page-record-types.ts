@@ -144,3 +144,7 @@ export type PageError = { ok: false; status: 400 | 404 | 409; error: string; cod
 export type PageDropped = boolean | PageError;
 /** Leads the error of a delete stopped that way; the reason follows it. */
 export const PAGE_NOT_DELETED = "This page was not deleted: the text typed in it could not be saved as a version first.";
+/** Ends that error: what the Page's person can do alone, and what it costs.
+ * A full share is the usual reason, and "delete some first" is no way out
+ * of a delete that was just stopped. */
+export const PAGE_DELETE_WITHOUT_TEXT = "Its person can clear the live document, which drops that text, then delete the page.";

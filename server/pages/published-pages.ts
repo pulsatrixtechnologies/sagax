@@ -49,7 +49,7 @@ import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type Pa
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import type { PageSessions } from "./page-session.ts";
-import { PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
+import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
 export type { PageDropped, PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
@@ -1133,7 +1133,7 @@ export class PublishedPages {
    * files with the versions. Typed text that could not be filed stops it (PAGE_NOT_DELETED): the page stays whole. */
   drop(id: string, by?: string): PageDropped | Promise<PageDropped> {
     if (!this.live?.holds(id)) return this.remove(id);
-    return this.settle(id, by).then((unfiled) => unfiled ? refuse(unfiled.status, unfiled.code, `${PAGE_NOT_DELETED} ${unfiled.error}`) : this.remove(id));
+    return this.settle(id, by).then((unfiled) => unfiled ? refuse(unfiled.status, unfiled.code, `${PAGE_NOT_DELETED} ${unfiled.error} ${PAGE_DELETE_WITHOUT_TEXT}`) : this.remove(id));
   }
 
   remove(id: string): boolean {

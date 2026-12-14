@@ -391,7 +391,8 @@ describe("page writing session", () => {
     const remove = () => call(pages, sessions, "pr_alice", "DELETE", `/api/pages/${page.id}`);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     try {
-      expect(await remove()).toMatchObject({ status: 409, body: { code: "owner_full" } });
+      // the answer names the way out and what it costs; "delete some first" alone would send them in a circle
+      expect(await remove()).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(/ Its person can clear the live document, which drops that text, then delete the page\.$/) } });
     } finally {
       warn.mockRestore();
     }

@@ -29,8 +29,10 @@ export const TIGHT_ROW_ESTIMATE = 28;
 export const TIGHT_ROW = "h-7 gap-2 rounded-lg py-0 pl-2 pr-2";
 /** The avatar's state dot: 8px in a 1.5px ring of the ground. */
 export const TIGHT_DOT = "size-2 border-[1.5px]";
-/** The row's "..." (and New thread): 24px seats. */
-export const TIGHT_ACTION = "size-6";
+/** The row's "..." and New thread: 24px seats, 4px from the row's end and side
+ * by side. Set from the row's wrapper, so the two buttons keep the classes
+ * every density shares. */
+export const TIGHT_ACTION = "[&>button[aria-haspopup=menu]]:size-6 [&>button[data-sidebar-bot-new-thread]]:size-6 [&>button[data-sidebar-bot-new-thread]]:right-7";
 /** The Primary Bot's star on a 20px avatar: 9px, 2px out of the corner so the
  * face stays readable. The badge sets its own size inline, hence the "!". */
 export const TIGHT_AVATAR_SLOT = "[&_[data-testid=primary-bot-badge]]:!size-[9px] [&_[data-testid=primary-bot-badge]]:!-right-0.5 [&_[data-testid=primary-bot-badge]]:!-bottom-0.5";

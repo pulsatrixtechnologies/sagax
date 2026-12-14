@@ -341,7 +341,7 @@ export async function approveScheduledSend(
   // state that revision reached: the same draft at the same time through the
   // same connector and account is the same approval, on every device, and a
   // replay never gets a fresh id (a settled row keeps its own).
-    const existing = store.list().find((send) => isOwnerRecord(send, input.actor) && send.revision === revision.revision);
+  const existing = store.list().find((send) => isOwnerRecord(send, input.actor) && send.revision === revision.revision);
   if (existing) {
     return { ok: true, id: existing.id, revision: existing.revision, receipt: receiptOf(recordOf(existing)), approvalId: input.approvalId, created: false };
   }

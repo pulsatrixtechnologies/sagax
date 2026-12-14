@@ -571,7 +571,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -5972,7 +5972,7 @@ bindLeafHost({
   get z() { return z; },
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
-  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: IDENTITY.kind === "perspicax", scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
+  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: contentEncryptionOn(), scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },

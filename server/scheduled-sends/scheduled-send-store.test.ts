@@ -3,17 +3,18 @@
 // store: it reads back what was committed, refuses a write whose record
 // changed since the caller read it, keeps the journal beside the record, and
 // holds one active revision per source draft.
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { migrateLogFileSync } from "../encryption/content-at-rest.ts";
 import { configureContentEncryption } from "../messages/message-db.ts";
 
 import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend } from "./scheduled-send-store.ts";
 
 const dirs: string[] = [];
-afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+afterEach(() => { configureContentEncryption({ mode: "off", autoMigrate: false }); for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
 let clock = Date.parse("2026-12-13T12:00:00.000Z");
 function store(): ScheduledSendStore {
@@ -96,11 +97,12 @@ describe("a person's scheduled send store", () => {
     s.commit({ id: "ss-1", actor: "ada", state: "leaving", expect: { state: "scheduled", revision: "r1abc123" }, attempt: "attempt-1", event: "claimed" });
     expect(s.read("ss-1")).toMatchObject({ state: "leaving", attempt: "attempt-1" });
     // the file holds one row per act; reading takes the last committed one
-    const file = join(s.root, "sends", "ss-1.ndjson");
+    // State and audit now share that row so a torn write cannot split them.
+    const file = join(s.root, "scheduled-send-journals", "journal.ndjson");
     const lines = readFileSync(file, "utf8").trim().split("\n");
     expect(lines.length).toBe(2);
-    expect(JSON.parse(lines[0]!).state).toBe("scheduled");
-    expect(JSON.parse(lines[1]!).state).toBe("leaving");
+    expect(JSON.parse(lines[0]!).record.state).toBe("scheduled");
+    expect(JSON.parse(lines[1]!).record.state).toBe("leaving");
   });
 
   it("holds one active revision per source draft", () => {
@@ -161,13 +163,21 @@ describe("a person's scheduled send store", () => {
     const s = new ScheduledSendStore({ root, seal: { scope: { owner: "ada" }, label: "ada" }, now: () => clock });
     s.create(record("ss-1"), "approved", "appr-1");
     s.commit({ id: "ss-1", actor: "ada", state: "cancelled", expect: { state: "scheduled", revision: "r1abc123" }, cancelledAt: clock + 1000, event: "cancelled", reason: "the person stopped it" });
+    for (const name of readdirSync(root, { recursive: true, encoding: "utf8" })) {
+      if (name.endsWith(".ndjson")) expect(readFileSync(join(root, name), "utf8")).not.toContain("acct-server");
+    }
     const journalFile = join(root, "scheduled-send-journals", "journal.ndjson");
+    expect(migrateLogFileSync(journalFile)).not.toBe("skipped");
+    const reopened = new ScheduledSendStore({ root, seal: { scope: { owner: "ada" }, label: "ada" } });
+    reopened.create(record("ss-2", { approvalId: "appr-2" }), "approved");
+    expect(reopened.read("ss-1")?.state).toBe("cancelled");
     const raw = readFileSync(journalFile, "utf8");
+    expect(raw).not.toContain("acct-server");
     expect(raw).not.toContain("the person stopped it");
     expect(raw).not.toContain("appr-1");
     // the rows read back, sealed or not
-    const journal = s.journal();
-    expect(journal.map((row) => row.event)).toEqual(["approved", "cancelled"]);
+    const journal = reopened.journal();
+    expect(journal.map((row) => row.event)).toEqual(["approved", "cancelled", "approved"]);
     expect(journal[1]).toMatchObject({ actor: "ada" });
     // every line of the file is either a sealed block line or sealed JSON:
     // no plain row beside a sealed one
@@ -187,4 +197,55 @@ describe("a person's scheduled send store", () => {
     expect(s.list().map((row) => row.id).sort()).toEqual(["ss-1", "ss-2"]);
     expect(s.journal().map((row) => row.id).sort()).toEqual(["ss-1", "ss-2"]);
   });
+});
+
+it("requires a committed cancellation even when replaces names the active row", () => {
+  const s = store();
+  s.create(record("first"), "approved");
+  expect(() => s.create(record("next", { approvalId: "second", previous: "first" }), "approved", undefined, "first")).toThrow();
+});
+
+it.each([true, false])("rejects overlapping writes without scheduling them later, same instance %s", async (same) => {
+  const s = store();
+  s.create(record("first"), "approved");
+  let entered = false;
+  let failed = false;
+  const outer = new ScheduledSendStore({ root: s.root, now: () => {
+    if (!entered) {
+      entered = true;
+      try {
+        (same ? outer : s).commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled" });
+      } catch (error) { failed = error instanceof ScheduledSendStoreError; }
+    }
+    return clock;
+  } });
+  outer.commit({ id: "first", state: "leaving", actor: "ada", event: "claimed", expect: { state: "scheduled", revision: "r1abc123" } });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(failed).toBe(true);
+  expect(s.journal().map(row => row.event)).toEqual(["approved", "claimed"]);
+  expect(s.read("first")?.state).toBe("leaving");
+});
+
+it("leaves no orphan record when journal persistence fails", () => {
+  const s = store();
+  mkdirSync(join(s.root, "scheduled-send-journals", "journal.ndjson"), { recursive: true });
+  expect(() => s.create(record("first"), "approved")).toThrow();
+  rmSync(join(s.root, "scheduled-send-journals"), { recursive: true });
+  expect(new ScheduledSendStore({ root: s.root }).list()).toEqual([]);
+});
+
+it("cannot consume a cancelled approval again under another id", () => {
+  const s = store();
+  s.create(record("first"), "approved");
+  s.commit({ id: "first", state: "cancelled", actor: "ada", event: "cancelled" });
+  expect(() => s.create(record("second"), "approved")).toThrow(/approval/);
+  s.create(record("second", { approvalId: "fresh" }), "approved");
+  expect(() => s.commit({ id: "first", state: "leaving", actor: "ada", event: "claimed" })).toThrow(/already has/);
+});
+
+it("never writes plain content while the sealing scope is unavailable", () => {
+  configureContentEncryption({ mode: "on", autoMigrate: false });
+  const s = store();
+  expect(() => s.create(record("first"), "approved")).toThrow(/encryption/);
+  expect(s.list()).toEqual([]);
 });

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { CustomRule } from "../../shared/custom-rules.ts";
 import { draftContentOf, type ScheduledDraftContent } from "../../shared/scheduled-send.ts";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
-import { scheduledSendRuleVerdict } from "./scheduled-send-rules.ts";
+import { scheduledSendCall, scheduledSendRuleVerdict } from "./scheduled-send-rules.ts";
 
 const CONTENT: ScheduledDraftContent = draftContentOf({
   to: ["ada@acme.test"],
@@ -29,7 +29,7 @@ function ownerRule(behavior: OwnerRule["behavior"], tool = "acme_mail__send_emai
   return { id: `owner-${behavior}-${tool}`, ownerId: "ada", botId: null, tool, scope: {}, behavior, description: "", createdAt: 0, updatedAt: 0 };
 }
 
-const INPUT = { botId: "bot-nimbus", ownerId: "ada" };
+const INPUT = { accountId: "acct", botId: "bot-nimbus", ownerId: "ada" };
 // the connector the send leaves through: part of the operation the rules read
 const CONNECTOR = { kind: "smtp" as const, label: "Server mail", id: "acme_mail" };
 
@@ -92,7 +92,7 @@ describe("the organization's and the person's rules on a scheduled send", () => 
     // the rules name the tool, not the bot: a send through any bot reads the
     // same way, and an organization rule for every bot still refuses it
     const deny = customRule("jamais envoyer un courriel", "deny", { org: true, botId: null });
-    const verdict = scheduledSendRuleVerdict({ botId: "bot-ember", ownerId: "ada" }, CONTENT, CONNECTOR, { customRules: [deny], ownerRules: [] });
+    const verdict = scheduledSendRuleVerdict({ ...INPUT, botId: "bot-ember" }, CONTENT, CONNECTOR, { customRules: [deny], ownerRules: [] });
     expect(verdict).toMatchObject({ ok: false, code: "denied" });
   });
 
@@ -117,4 +117,20 @@ describe("the organization's and the person's rules on a scheduled send", () => 
     const held = scheduledSendRuleVerdict(INPUT, CONTENT, { kind: "smtp", label: "Acme Mail", id: "acme_mail" }, { customRules: [ask], ownerRules: [], products });
     expect(held).toMatchObject({ ok: false, code: "answer-required" });
   });
+});
+
+it("honors a pinned hyphenated server id", () => {
+  const deny = customRule("jamais envoyer un courriel", "deny", { org: true, products: ["acme-mail"] });
+  const rules = { customRules: [deny], ownerRules: [] };
+  expect(scheduledSendRuleVerdict(INPUT, CONTENT, { ...CONNECTOR, id: "acme-mail" }, rules)).toMatchObject({ code: "denied" });
+  expect(scheduledSendRuleVerdict(INPUT, CONTENT, CONNECTOR, rules).ok).toBe(true);
+});
+
+it("preserves the provider verb and account on the call shared by both rules", () => {
+  const connector = { ...CONNECTOR, id: "acme-mail", verb: "send_message" };
+  const call = scheduledSendCall(CONTENT, connector, "account-2");
+  expect(JSON.parse(call.input)).toMatchObject({ accountId: "account-2" });
+  expect(scheduledSendRuleVerdict(INPUT, CONTENT, connector, {
+    customRules: [], ownerRules: [ownerRule("deny", "acme-mail__send_message")],
+  })).toMatchObject({ code: "denied" });
 });

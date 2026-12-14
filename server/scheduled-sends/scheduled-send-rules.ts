@@ -15,7 +15,9 @@
 //
 // Pure: the caller hands the rules it read; no store, no disk.
 
-import { callFacts, evaluateCustomRules, type CallFacts, type CustomRule, type RuleProduct } from "../../shared/custom-rules.ts";
+import { createHash } from "node:crypto";
+import { canonicalJson } from "../../shared/canonical-json.ts";
+import { callFacts, evaluateCustomRules, type CustomRule, type RuleProduct } from "../../shared/custom-rules.ts";
 import { matchOwnerRule, type OwnerRule, type RuleCall } from "../approvals/owner-approval.ts";
 import { envelopeOf, type ScheduledDraftContent } from "../../shared/scheduled-send.ts";
 import { type EmailConnector } from "../../shared/email-draft-send.ts";
@@ -26,32 +28,11 @@ import { type EmailConnector } from "../../shared/email-draft-send.ts";
  * a rule that names a product covers only calls of that product) reads this
  * id: a Refuse or Ask first for one connector reaches a send that leaves
  * through it, and a send through another connector is not covered by it. */
-export function scheduledSendOperationOf(connector: EmailConnector): string {
-  const server = connector.id?.trim() || connector.label.trim();
-  const id = server.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
-  // a single connector id reads as the bare server the owner's saved rules
-  // match (normalizeRuleTool keeps `<server>__<tool>`), and behind the mcp
-  // prefix the product facts carry the connector as their product
-  return `mcp__${id || "mail"}__send_email`;
-}
+export type SendConnector = EmailConnector & { verb?: string };
 
-/** The facts the rules read for one send: the exact operation, the
- * recipients and the subject of the draft (never the body, never the Bcc
- * addresses, only how many), and the product the connector belongs to. The
- * connector's label stays in the operation id; no credential and no
- * sensitive argument enters the facts the deciders read. The body never
- * reaches the rules here or in the owner's rule call. */
-export function scheduledSendRuleFacts(draft: ScheduledDraftContent, connector: EmailConnector): CallFacts {
-  const envelope = envelopeOf(draft);
-  return callFacts({
-    tool: scheduledSendOperationOf(connector),
-    input: JSON.stringify({
-      to: envelope.to,
-      cc: envelope.cc,
-      ...(envelope.bcc.length ? { bccCount: envelope.bcc.length } : {}),
-      subject: envelope.subject,
-    }),
-  });
+export function scheduledSendOperationOf(connector: SendConnector): string {
+  const server = connector.id ?? connector.kind;
+  return `mcp__${server}__${connector.verb ?? "send_email"}`;
 }
 
 /** Which rules decided this send, and what the approval records: only the
@@ -62,7 +43,7 @@ export interface ScheduledSendRuleEvidence {
    * when no rule covers the send. */
   matched: Array<{ ruleId: string; decision: string }>;
   /** The rule that decided: none when no rule covers the send. */
-  decided?: { ruleId: string; decision: "allow" | "ask" | "deny" };
+  decided?: { version: string; ruleId: string; decision: "allow" | "ask" | "deny" };
 }
 
 export type ScheduledSendRuleVerdict =
@@ -75,25 +56,14 @@ export type ScheduledSendRuleVerdict =
 
 /** The card's own shape of this send, as the rules read it: the toolInput
  * of the draft card, without the Bcc addresses, only how many. */
-function ruleCallInput(draft: ScheduledDraftContent): string {
+export function scheduledSendCall(draft: ScheduledDraftContent, connector: SendConnector, accountId: string) {
   const envelope = envelopeOf(draft);
-  return JSON.stringify({
-    to: envelope.to,
-    cc: envelope.cc,
-    ...(envelope.bcc.length ? { bccCount: envelope.bcc.length } : {}),
-    subject: envelope.subject,
-  });
-}
-
-/** The operation as the owner's saved rules read it: the card's call, on the
- * canonical provider operation of the connector the send leaves through. */
-function ownerRuleCall(input: { botId: string; ownerId: string; botOwnerId?: string }, draft: ScheduledDraftContent, connector: EmailConnector): RuleCall {
   return {
-    ownerId: input.ownerId,
-    ...(input.botOwnerId ? { botOwnerId: input.botOwnerId } : {}),
-    botId: input.botId,
     tool: scheduledSendOperationOf(connector),
-    input: ruleCallInput(draft),
+    input: JSON.stringify({
+      accountId, to: envelope.to, cc: envelope.cc, subject: envelope.subject,
+      ...(envelope.bcc.length ? { bccCount: envelope.bcc.length } : {}),
+    }),
   };
 }
 
@@ -112,25 +82,30 @@ export interface ScheduledSendRuleRead {
  * (evaluateCustomRules orders them); a deny refuses, an ask keeps the
  * person's answer, whatever the owner's mode. */
 export function scheduledSendRuleVerdict(
-  input: { botId: string; ownerId: string; botOwnerId?: string },
+  input: { botId: string; ownerId: string; botOwnerId?: string; accountId: string },
   draft: ScheduledDraftContent,
-  connector: EmailConnector,
+  connector: SendConnector,
   read: ScheduledSendRuleRead,
 ): ScheduledSendRuleVerdict {
   // the connector is part of the operation the rules read: a rule that names
   // a product covers only the send that leaves through that product
-  const facts = scheduledSendRuleFacts(draft, connector);
+  const call: RuleCall = { ...input, ...scheduledSendCall(draft, connector, input.accountId) };
+  const facts = callFacts(call);
   const decision = evaluateCustomRules(read.customRules, facts, {
     botId: input.botId,
     ...(read.products ? { products: read.products } : {}),
   });
-  const owner = matchOwnerRule(read.ownerRules, ownerRuleCall(input, draft, connector));
+  const owner = matchOwnerRule(read.ownerRules, call);
   const matched: ScheduledSendRuleEvidence["matched"] = [];
   if (decision.kind !== "none") matched.push({ ruleId: decision.rule.id, decision: decision.kind });
   if (owner) matched.push({ ruleId: owner.id, decision: owner.behavior });
   const evidence: ScheduledSendRuleEvidence = { matched };
   // the decider: a deny first, then an ask, then an allow (deny > ask > allow)
-  const decided = (id: string, decisionOf: "allow" | "ask" | "deny"): ScheduledSendRuleEvidence => ({ matched, decided: { ruleId: id, decision: decisionOf } });
+  // Bind consent to both applicable policies, including edits under a stable id.
+  const version = createHash("sha256").update(canonicalJson([
+    decision.kind === "none" ? null : decision.rule, owner ?? null,
+  ])).digest("hex");
+  const decided = (id: string, decisionOf: "allow" | "ask" | "deny"): ScheduledSendRuleEvidence => ({ matched, decided: { version, ruleId: id, decision: decisionOf } });
   if (decision.kind === "deny" || owner?.behavior === "deny") return { ok: false, code: "denied", evidence: decided(decision.kind === "deny" ? decision.rule.id : owner!.id, "deny") };
   if (decision.kind === "ask" || owner?.behavior === "ask") return { ok: false, code: "answer-required", evidence: decided(decision.kind === "ask" ? decision.rule.id : owner!.id, "ask") };
   if (decision.kind === "allow" || owner?.behavior === "allow") return { ok: true, evidence: decided(decision.kind === "allow" ? decision.rule.id : owner!.id, "allow") };

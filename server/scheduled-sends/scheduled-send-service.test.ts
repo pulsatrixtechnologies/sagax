@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { savePreview, submit } from "./scheduled-send.fixture.ts";
 import type { CustomRule } from "../../shared/custom-rules.ts";
 import type { EmailDraftToSend } from "../../shared/email-draft-send.ts";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
@@ -41,10 +42,12 @@ const ACCOUNT = { id: "acct-server", label: "Server mail" };
 const TIME = { wall: "2026-12-15T09:00:00", timeZone: "America/Toronto", offsetMinutes: -300, at: Date.parse("2026-12-15T14:00:00.000Z") };
 const SOURCE = { botId: "bot-nimbus", threadId: "thread-1", messageId: "msg-1" };
 
+// One clock for every operation, including rules and cancellation after
+// the fixture date. Move that clock explicitly for later answers and replay.
 function store(): ScheduledSendStore {
   const dir = mkdtempSync(join(tmpdir(), "scheduled-send-service-"));
   dirs.push(dir);
-  return new ScheduledSendStore({ root: join(dir, "scheduled-sends"), now: () => Date.parse("2026-12-13T12:00:00.000Z") });
+  return new ScheduledSendStore({ root: join(dir, "scheduled-sends"), now: () => APPROVED_AT });
 }
 
 const NO_RULES = { customRules: () => [] as CustomRule[], ownerRules: () => [] as OwnerRule[] };
@@ -58,7 +61,7 @@ let store_: ScheduledSendStore;
 const APPROVED_AT = Date.parse("2026-12-13T12:00:00.000Z");
 
 function approve(overrides: Partial<Parameters<typeof approveScheduledSend>[1]> = {}) {
-  return approveScheduledSend(store_, {
+  return submit(store_, {
     actor: ADA,
     ...SOURCE,
     draft: DRAFT,
@@ -66,7 +69,6 @@ function approve(overrides: Partial<Parameters<typeof approveScheduledSend>[1]> 
     account: ACCOUNT,
     time: TIME,
     approvalId: "appr-1",
-    now: APPROVED_AT,
     ...overrides,
   }, NO_RULES);
 }
@@ -114,8 +116,8 @@ describe("the approval bound to one exact draft, connector, account and time", (
     // the receipt's scheduledAt is the approved revision's time.at, the same
     // instant the person approved, on creation and after a reload
     store_ = store();
-    const result = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT,
+    const result = await submit(store_, {
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1",
     }, NO_RULES);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -141,7 +143,7 @@ describe("the organization's rules on the scheduled send", () => {
   it("refuses a send the rules deny, and journals the refusal", async () => {
     store_ = store();
     const deny: CustomRule = { id: "rule-deny", ownerId: "ada", botId: null, when: "jamais envoyer un courriel", behavior: "deny", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0, org: true };
-    const result = await approveScheduledSend(store_, {
+    const result = await submit(store_, {
       actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1",
     }, { customRules: () => [deny], ownerRules: () => [] });
     expect(result.ok).toBe(false);
@@ -155,7 +157,7 @@ describe("the organization's rules on the scheduled send", () => {
   it("holds a send for the person's answer when a rule asks first", async () => {
     store_ = store();
     const ask: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
-    const unanswered = await approveScheduledSend(store_, {
+    const unanswered = await submit(store_, {
       actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1",
     }, { customRules: () => [ask], ownerRules: () => [] });
     expect(unanswered.ok).toBe(false);
@@ -165,10 +167,11 @@ describe("the organization's rules on the scheduled send", () => {
     // answered on the person's own durable record, the approval stands and
     // the answer is recorded on the record
     const ANSWERED_AT = Date.parse("2026-12-13T12:30:00.000Z");
-    const saved: ScheduledSendSavedAnswer = { person: "ada", ruleId: "rule-ask", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) };
-    const answered = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: ANSWERED_AT, answeredRule: { ruleId: "rule-ask" },
-    }, { customRules: () => [ask], ownerRules: () => [], answered: () => saved });
+
+    store_ = new ScheduledSendStore({ root: store_.root, now: () => ANSWERED_AT });
+    const answered = await submit(store_, {
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", answeredRule: { ruleId: "rule-ask" },
+    }, { customRules: () => [ask], ownerRules: () => [], answered: key => ({ ...key, behavior: "ask", allowed: true }) });
     expect(answered.ok).toBe(true);
     if (!answered.ok) return;
     expect(answered.receipt.state).toBe("scheduled");
@@ -185,11 +188,11 @@ describe("the organization's rules on the scheduled send", () => {
   it("refuses an answer to an Ask first rule that names another rule", async () => {
     store_ = store();
     const ask: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
-    const result = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT, answeredRule: { ruleId: "rule-autre" },
+    const result = await submit(store_, {
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", answeredRule: { ruleId: "rule-autre" },
     }, {
       customRules: () => [ask], ownerRules: () => [],
-      answered: () => ({ person: "ada", ruleId: "rule-autre", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
+      answered: key => ({ ...key, allowed: true, person: "ada", ruleId: "rule-autre", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
@@ -201,23 +204,23 @@ describe("the organization's rules on the scheduled send", () => {
   it("refuses an answer saved for another operation or another person", async () => {
     store_ = store();
     const ask: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
-    const base = { actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT, answeredRule: { ruleId: "rule-ask" } };
-    const otherOperation = await approveScheduledSend(store_, { ...base }, {
+    const base = { actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", answeredRule: { ruleId: "rule-ask" } };
+    const otherOperation = await submit(store_, { ...base }, {
       customRules: () => [ask], ownerRules: () => [],
-      answered: () => ({ person: "ada", ruleId: "rule-ask", behavior: "ask", operation: "other__send" }),
+      answered: key => ({ ...key, allowed: true, person: "ada", ruleId: "rule-ask", behavior: "ask", operation: "other__send" }),
     });
     expect(otherOperation.ok).toBe(false);
     if (otherOperation.ok) return;
     expect(otherOperation.refusal.code).toBe("rule-answer-required");
-    const otherPerson = await approveScheduledSend(store_, { ...base }, {
+    const otherPerson = await submit(store_, { ...base }, {
       customRules: () => [ask], ownerRules: () => [],
-      answered: () => ({ person: "bob", ruleId: "rule-ask", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
+      answered: key => ({ ...key, allowed: true, person: "bob", ruleId: "rule-ask", behavior: "ask", operation: scheduledSendOperationOf(CONNECTOR) }),
     });
     expect(otherPerson.ok).toBe(false);
     if (otherPerson.ok) return;
     expect(otherPerson.refusal.code).toBe("rule-answer-required");
     // no answer read at all: the submitted rule id alone is not taken
-    const unsaved = await approveScheduledSend(store_, { ...base }, { customRules: () => [ask], ownerRules: () => [] });
+    const unsaved = await submit(store_, { ...base }, { customRules: () => [ask], ownerRules: () => [] });
     expect(unsaved.ok).toBe(false);
     if (unsaved.ok) return;
     expect(unsaved.refusal.code).toBe("rule-answer-required");
@@ -282,8 +285,8 @@ describe("cancel and replace", () => {
     const oldId = first.id;
     // a changed body is a new revision to approve; it replaces the old one
     const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
-    const second = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: oldId,
+    const second = await submit(store_, {
+      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", previous: oldId,
     }, NO_RULES);
     expect(second.ok).toBe(true);
     if (!second.ok) return;
@@ -309,8 +312,9 @@ describe("cancel and replace", () => {
     store_.commit({ id: first.id, actor: "ada", state: "leaving", expect: { state: "scheduled", revision: first.revision }, attempt: "attempt-1", event: "claimed" });
     // the claim happens after the approval: the replacement is approved later
     const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
-    const second = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: Date.parse("2026-12-13T12:00:30.000Z"), previous: first.id,
+    store_ = new ScheduledSendStore({ root: store_.root, now: () => APPROVED_AT + 30_000 });
+    const second = await submit(store_, {
+      actor: ADA, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", previous: first.id,
     }, NO_RULES);
     expect(second.ok).toBe(false);
     if (second.ok) return;
@@ -326,8 +330,8 @@ describe("cancel and replace", () => {
     store_ = store();
     const first = await approve();
     if (!first.ok) throw new Error("the first approval must stand");
-    const second = await approveScheduledSend(store_, {
-      actor: ADA, ...SOURCE, messageId: "msg-2", draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: first.id,
+    const second = await submit(store_, {
+      actor: ADA, ...SOURCE, messageId: "msg-2", draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", previous: first.id,
     }, NO_RULES);
     expect(second.ok).toBe(false);
     if (second.ok) return;
@@ -341,8 +345,8 @@ describe("cancel and replace", () => {
     await approve();
     const id = listScheduledSends(store_, ADA)[0]!.id;
     const edited: EmailDraftToSend = { ...DRAFT, body: `${DRAFT.body}\n(edited)` };
-    const second = await approveScheduledSend(store_, {
-      actor: BOB, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", now: APPROVED_AT, previous: id,
+    const second = await submit(store_, {
+      actor: BOB, ...SOURCE, draft: edited, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-2", previous: id,
     }, NO_RULES);
     expect(second.ok).toBe(false);
     if (second.ok) return;
@@ -369,4 +373,112 @@ describe("cancel and replace", () => {
     if (result.ok) return;
     expect(result.refusal.code).toBe("not-found");
   });
+});
+
+const submission = { actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1" };
+
+it("requires a personal approved preview before the first submission", async () => {
+  store_ = store();
+  expect(await approveScheduledSend(store_, submission, NO_RULES)).toMatchObject({ ok: false });
+});
+
+it("rejects a changed first submission against the saved preview", async () => {
+  store_ = store();
+  savePreview(store_, submission);
+  const changed = { ...submission, draft: { ...DRAFT, subject: "changed" } };
+  expect(await approveScheduledSend(store_, changed, NO_RULES)).toMatchObject({ ok: false });
+  expect(store_.list()).toEqual([]);
+});
+
+it("consumes an approval once across cancellation, edits and late replay", async () => {
+  store_ = store();
+  const first = await approve();
+  if (!first.ok) throw Error("expected approval");
+  cancelScheduledSend(store_, first.id, ADA);
+  expect(await approve({ account: { ...ACCOUNT, id: "other" } })).toMatchObject({ ok: false });
+  store_ = new ScheduledSendStore({ root: store_.root, now: () => TIME.at + 1 });
+  expect(await approve()).toMatchObject({ ok: true, created: false, receipt: { state: "cancelled" } });
+  expect(store_.list()).toHaveLength(1);
+});
+
+it("distinguishes drafts on one message and refuses a cross-draft edit", async () => {
+  store_ = store();
+  const first = await approve({ draftKey: "one" });
+  if (!first.ok) throw Error("expected approval");
+  expect(await approve({ draftKey: "two", approvalId: "two" })).toMatchObject({ created: true });
+  expect(await approve({ draftKey: "three", approvalId: "three", previous: first.id })).toMatchObject({ ok: false, refusal: { code: "draft-changed" } });
+  expect(store_.read(first.id)?.state).toBe("scheduled");
+});
+
+it("commits just one complete approval event without a reason", async () => {
+  store_ = store();
+  await approve();
+  const audit = scheduledSendJournal(store_, ADA);
+  expect(audit).toHaveLength(1);
+  expect(audit[0]).toMatchObject({ event: "approved", digest: store_.list()[0]!.digest, approvalId: "appr-1" });
+  expect(audit[0]).not.toHaveProperty("reason");
+});
+
+it("takes cancellation time from the approval clock", async () => {
+  store_ = store();
+  await approve();
+  const id = store_.list()[0]!.id;
+  cancelScheduledSend(store_, id, ADA);
+  expect(store_.read(id)?.cancelledAt).toBe(APPROVED_AT);
+});
+
+it("settles an unanswered Ask at recheck", async () => {
+  store_ = store();
+  await approve();
+  const id = store_.list()[0]!.id;
+  recheckScheduledSendRules(store_, id, ADA, { ...NO_RULES, customRules: () => [askRule] });
+  expect(store_.read(id)?.state).toBe("failed");
+});
+
+const askRule: CustomRule = { id: "rule-ask", ownerId: "ada", botId: null, when: "envoi de courriel", behavior: "ask", riskScope: [], enabled: true, createdAt: 0, updatedAt: 0 };
+
+it.each([{ allowed: false }, { digest: "other" }, { approvalId: "other" }, { accountId: "other" }, { ruleVersion: "other" }])(
+  "refuses an unrelated or negative saved answer %j", async patch => {
+    store_ = store();
+    const result = await submit(store_, { ...submission, answeredRule: { ruleId: askRule.id } }, {
+      ...NO_RULES, customRules: () => [askRule],
+      answered: key => ({ ...key, behavior: "ask", allowed: true, ...patch }),
+    });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "rule-answer-required" } });
+  },
+);
+
+it("fails a send when the deciding rule changes under the same id", async () => {
+  store_ = store();
+  const rules = { ...NO_RULES, customRules: () => [askRule] };
+  const result = await submit(store_, { ...submission, answeredRule: { ruleId: askRule.id } }, {
+    ...rules, answered: (key): ScheduledSendSavedAnswer => ({ ...key, behavior: "ask", allowed: true }),
+  });
+  if (!result.ok) throw Error("expected approval");
+  expect(recheckScheduledSendRules(store_, result.id, ADA, rules).ok).toBe(true);
+  const changed = { ...rules, customRules: () => [{ ...askRule, updatedAt: 2 }] };
+  expect(recheckScheduledSendRules(store_, result.id, ADA, changed).ok).toBe(false);
+  expect(store_.read(result.id)?.state).toBe("failed");
+});
+
+it("rechecks a pinned provider on the stored operation", async () => {
+  store_ = store();
+  const first = await approve({ connector: { ...CONNECTOR, id: "acme-mail" } });
+  if (!first.ok) throw Error("expected approval");
+  const deny: CustomRule = { ...askRule, org: true, behavior: "deny", products: ["acme-mail"] };
+  expect(recheckScheduledSendRules(store_, first.id, ADA, { ...NO_RULES, customRules: () => [deny] })).toMatchObject({ ok: false });
+  expect(store_.read(first.id)?.state).toBe("failed");
+});
+
+it("does not replay an unrelated row sharing the short revision prefix", async () => {
+  store_ = store();
+  const first = await approve();
+  if (!first.ok) throw Error("expected approval");
+  const row = store_.read(first.id)!;
+  const other = { ...submission, messageId: "another", approvalId: "another" };
+  savePreview(store_, other);
+  const preview = store_.approval(ADA.person, other.approvalId)!.preview;
+  store_.create({ ...row, id: "unrelated", approvalId: "unrelated", messageId: "third",
+    revision: preview.revision, digest: preview.digest.slice(0, 7) + "0".repeat(57) }, "approved");
+  expect(await approveScheduledSend(store_, other, NO_RULES)).toMatchObject({ created: true, id: preview.revisionId });
 });

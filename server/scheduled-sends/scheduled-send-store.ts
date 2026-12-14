@@ -1,34 +1,13 @@
-// The protected storage of a person's scheduled sends (lot 2 of the
-// send-later plan): the durable record of one approved revision, per person.
-//
-//   <person>/scheduled-sends/
-//     sends/<send-id>.ndjson      one append-only row per act on the send:
-//                                 the record as committed at that moment
-//                                 (the journal the receipt is projected from)
-//     journal.ndjson              the sanitized journal lines (shared):
-//                                 creation, approval, cancellation,
-//                                 replacement, rejection and result
-//     .state/index.json           the active revision of each source draft
-//
-// One instance answers for one person: nothing here takes a person's id, and
-// an id of a send never leaves the folder (a file name and one id field, no
-// link followed). A write is atomic and owner-only, refused when the record
-// changed since the caller read it (the durable conditional update on owner,
-// id, revision and state), and it carries its journal row: the record and
-// the audit event commit together, the record first, so a torn write loses
-// the newest act and never the one before. The files are sealed at rest
-// under the person's key (registerAtRestRoot) and read with the app's own
-// sealed-log reader (server/encryption/content-at-rest.ts), so a sealed row
-// stays sealed.
-
+// One personal log. A state transition and its public audit projection are
+// written by the same atomic rename. Only journalLineOf leaves this store.
 import { randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-
-import { LogReader, noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, registerSealedLog, sealLogLines, type ContentScope } from "../encryption/content-at-rest.ts";
+import { DatabaseSync } from "node:sqlite";
+import { LogReader, registerSealedLog, sealLogLine, type ContentScope } from "../encryption/content-at-rest.ts";
+import { contentEncryptionOn } from "../messages/message-db.ts";
 import { writeFileAtomic } from "../atomic.ts";
-
-import { JOURNAL_REASON_MAX, type JournalLine } from "../../shared/scheduled-send.ts";
+import { journalLineOf, type JournalLine, type ScheduledSendPreview } from "../../shared/scheduled-send.ts";
 
 /** Bumped when the stored shape changes: a file of another version is
  * checked, not assumed. */
@@ -114,69 +93,43 @@ function sourceKey(send: Pick<StoredScheduledSend, "owner" | "botId" | "threadId
   return JSON.stringify([send.owner.trim().toLowerCase(), send.botId, send.threadId, send.messageId, send.draftKey]);
 }
 
-function sameSource(send: StoredScheduledSend, source: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string }): boolean {
+export function sameSource(send: StoredScheduledSend, source: { owner: string; botId: string; threadId: string; messageId: string; draftKey: string }): boolean {
   return sourceKey(send) === sourceKey(source);
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** The journal's own folder: every person's journal is a sealed log of the
- * app's sealed-log facility (server/encryption/content-at-rest.ts), so a
- * line appended to a sealed journal is sealed like the rest, and the whole
- * file seals under the person's key afterwards. */
+// Only per-line sealing. Whole-file migration would break subsequent appends.
 const JOURNAL_DIR = "scheduled-send-journals";
 
-/** What a sealed journal's clear projection keeps: when and on which send,
- * never the reason, the approval id or the body. */
-function journalProjection(record: Record<string, unknown>): Record<string, unknown> {
-  return { at: record.at, id: record.id, event: record.event };
-}
-
-/** The folder one person's journal is sealed under: its root, the app's
- * sealed-log folder of the person. Idempotent: the same folder keeps one
- * registration. */
 function registerJournalLog(root: string, scope: ContentScope): void {
   registerSealedLog({
     dir: join(root, JOURNAL_DIR),
     scope: () => scope,
-    projection: journalProjection,
+    projection: () => ({}),
   });
 }
 
-/** The store of one person's scheduled sends. */
+export interface PersonalApproval {
+  person: string;
+  draftKey: string;
+  preview: ScheduledSendPreview;
+}
+
+type Entry = { approval: PersonalApproval } | { events: JournalLine[]; record?: StoredScheduledSend };
+
 export class ScheduledSendStore {
   readonly root: string;
-  private readonly scope: ContentScope | undefined;
-  private readonly now: () => number;
+  readonly now: () => number;
+  private readonly file: string;
 
   constructor(options: ScheduledSendStoreOptions) {
     this.root = options.root;
-    this.scope = options.seal?.scope;
     this.now = options.now ?? Date.now;
+    this.file = join(this.root, JOURNAL_DIR, "journal.ndjson");
     if (options.seal) {
-      const context = `scheduled-sends/${options.seal.label}`;
-      const scope = options.seal.scope;
-      registerJournalLog(this.root, scope);
-      registerAtRestRoot({
-        id: `scheduled-sends:${options.seal.label}`,
-        dir: this.root,
-        context: () => context,
-        files: () => this.contentFiles().map((path) => ({ path, scope })),
-      });
+      registerJournalLog(this.root, options.seal.scope);
     }
-  }
-
-  private contentFiles(): string[] {
-    const files = [join(this.root, JOURNAL_DIR, "journal.ndjson"), join(this.root, ".state", "index.json")].filter((path) => existsSync(this.checked(path)));
-    const dir = join(this.root, "sends");
-    try {
-      if (!lstatSync(dir).isSymbolicLink()) {
-        for (const name of readdirSync(dir)) if (name.endsWith(".ndjson")) files.push(join(dir, name));
-      }
-    } catch {
-      // no folder yet: nothing to list
-    }
-    return files;
   }
 
   private checked(path: string): string {
@@ -190,34 +143,52 @@ export class ScheduledSendStore {
     return path;
   }
 
-  private sendFile(id: string): string {
-    if (!ID.test(id)) throw new ScheduledSendStoreError("id", 400, "no such scheduled send");
-    return this.checked(join(this.root, "sends", `${id}.ndjson`));
-  }
-
-  // ── reads ──────────────────────────────────────────────────────────────
-
-  /** Every send of this person, newest first by their newest act. */
-  list(): StoredScheduledSend[] {
-    const dir = join(this.root, "sends");
-    let names: string[] = [];
+  private text(): string {
     try {
-      if (!lstatSync(dir).isSymbolicLink()) names = readdirSync(dir).filter((name) => name.endsWith(".ndjson"));
-      // one read of the folder: the sends it holds
-    } catch {
-      return [];
+      return readFileSync(this.checked(this.file), "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+      throw error;
     }
-    const out: StoredScheduledSend[] = [];
-    for (const name of names) {
-      const send = this.readLast(join(dir, name));
-      if (send) out.push(send);
-    }
-    return out.sort((a, b) => b.committedAt - a.committedAt || a.id.localeCompare(b.id));
   }
 
-  /** The newest record of every source draft this person holds: the
-   * uniqueness check reads the committed rows, never content a caller edited
-   * (an edited body must not look like another message). */
+  private entries(): Entry[] {
+    const lines = this.text().split("\n");
+    if (lines.pop()) throw new ScheduledSendStoreError("unreadable", 409, "Incomplete scheduled send history.");
+    const reader = new LogReader(this.file);
+    return lines.map((_, index) => {
+      const entry = reader.at(lines, index) as Entry | null;
+      if (!entry || !("approval" in entry || "events" in entry)) {
+        throw new ScheduledSendStoreError("unreadable", 409, "Cannot read the scheduled send history.");
+      }
+      return entry;
+    });
+  }
+
+  // The trusted card handler saves the person's Allow independently of
+  // submission. A card cannot be rebound, even after cancellation.
+  saveApproval(approval: PersonalApproval): void {
+    this.serialize(() => {
+      if (!approval.preview.approvalId || this.approval(approval.person, approval.preview.approvalId)) {
+        throw new ScheduledSendStoreError("conflict", 409, "This card already has an approval.");
+      }
+      this.append({ approval });
+    });
+  }
+
+  approval(person: string, id: string): PersonalApproval | undefined {
+    for (const row of this.entries()) {
+      if ("approval" in row && sameFile(row.approval.person, person) && row.approval.preview.approvalId === id) return row.approval;
+    }
+    return undefined;
+  }
+
+  list(): StoredScheduledSend[] {
+    const latest = new Map<string, StoredScheduledSend>();
+    for (const row of this.entries()) if ("record" in row && row.record) latest.set(row.record.id, row.record);
+    return [...latest.values()].sort((a, b) => b.committedAt - a.committedAt || a.id.localeCompare(b.id));
+  }
+
   latestPerSource(): StoredScheduledSend[] {
     const newest = new Map<string, StoredScheduledSend>();
     for (const send of this.list()) {
@@ -230,16 +201,10 @@ export class ScheduledSendStore {
 
   /** The last committed record of one send, or null. */
   read(id: string): StoredScheduledSend | null {
-    try {
-      return this.readLast(this.sendFile(id));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
+    if (!ID.test(id)) throw new ScheduledSendStoreError("id", 400, "no such scheduled send");
+    return this.list().find(row => row.id === id) ?? null;
   }
 
-  /** The active revision of one source draft key, or null: one active
-   * revision per source draft (the send-later plan). */
   activeFor(draftKey: string): StoredScheduledSend | null {
     return this.list().find((send) => sameFile(send.draftKey, draftKey) && isActiveState(send.state)) ?? null;
   }
@@ -252,34 +217,6 @@ export class ScheduledSendStore {
     return this.list().find((send) => sameSource(send, source) && isActiveState(send.state)) ?? null;
   }
 
-  private readLast(file: string): StoredScheduledSend | null {
-    let text: string;
-    try {
-      text = readAtRestTextSync(this.checked(file));
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
-      throw error;
-    }
-    const reader = new LogReader(file);
-    const lines = text.length ? text.replace(/\n$/, "").split("\n") : [];
-    for (let index = lines.length - 1; index >= 0; index--) {
-      const line = lines[index]!;
-      if (!line) continue;
-      // a torn or unknown line is skipped, an erased one too; a locked key
-      // throws (ContentKeyUnavailable) rather than show a shorter history
-      const value: unknown = reader.at(lines, index);
-      if (value === null || value === undefined) continue;
-      const send = asStored(value);
-      if (send) return send;
-    }
-    return null;
-  }
-
-  // ── writes ─────────────────────────────────────────────────────────────
-
-  /** The act a write commits: the record's new state and its journal row,
-   * together. `expect` is the durable conditional update: the record must
-   * still hold the state and revision the caller read, or nothing changes. */
   commit(input: {
     id: string;
     actor: string;
@@ -306,11 +243,13 @@ export class ScheduledSendStore {
     // under the store's single writer, so two writers can never both observe
     // the old record and both report success for conflicting updates
     this.serialize(() => {
-      const file = this.sendFile(input.id);
-      const current = this.readLast(file);
+      const current = this.read(input.id);
       if (!current) throw new ScheduledSendStoreError("not-found", 404, "no such scheduled send");
       if (input.expect && (current.state !== input.expect.state || current.revision !== input.expect.revision)) {
         throw new ScheduledSendStoreError("conflict", 409, "this scheduled send changed since you read it: reload to see the new version");
+      }
+      if (!isActiveState(current.state) && isActiveState(input.state) && this.holdsSource(current)) {
+        throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
       }
       const next: StoredScheduledSend = {
         ...current,
@@ -325,191 +264,82 @@ export class ScheduledSendStore {
         ...(input.delivered !== undefined ? { delivered: input.delivered } : {}),
         ...(input.deliveryConfirmed !== undefined ? { deliveryConfirmed: input.deliveryConfirmed } : {}),
       };
-      // the record first, then the journal row: a torn write between the two
-      // loses the newest act, never the one before
-      this.append(file, next);
-      this.appendJournal({
-        event: input.event,
-        id: next.id,
-        revision: next.revision,
-        at: this.now(),
-        actor: input.actor,
-        ...(input.reason ? { reason: input.reason.slice(0, JOURNAL_REASON_MAX) } : {}),
-        ...(input.approvalId !== undefined ? { approvalId: input.approvalId } : {}),
-      });
+      this.append({ record: next, events: [journalLineOf({
+        event: input.event, id: next.id, revision: next.revision, digest: next.digest,
+        at: next.committedAt, actor: input.actor, approvalId: next.approvalId,
+        ...(input.reason ? { reason: input.reason } : {}),
+      })] });
     });
   }
 
-  /** Write a new record: its first row, and its journal row together. The
-   * source is unique: no second active row of the same owner, bot, thread,
-   * message and draft identity, in storage, whatever its id. `replaces` is
-   * the id of the row this record replaces ("Cancel and edit"): its source
-   * is freed by that cancellation, so the replacement stands beside it. */
-  create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string, replaces?: string): void {
-    // one critical section: the id check, the source uniqueness and the
-    // write run under the store's single writer, so two writers can never
-    // both create a record of the same source
+  create(send: StoredScheduledSend, event: JournalLine["event"], reason?: string, replaces = send.previous): void {
     this.serialize(() => {
-      if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "the send id is a short opaque name");
-      const file = this.sendFile(send.id);
-      if (this.readLast(file)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
-      const held = isActiveState(send.state) ? this.holdsSource(send) : null;
-      if (held && (!replaces || held.id !== replaces)) {
+      const rows = this.list();
+      if (!ID.test(send.id)) throw new ScheduledSendStoreError("id", 400, "no such scheduled send");
+      if (rows.some(row => row.id === send.id)) throw new ScheduledSendStoreError("exists", 409, "this scheduled send already exists");
+      if (isActiveState(send.state) && rows.some(row => isActiveState(row.state) && sameSource(row, send))) {
         throw new ScheduledSendStoreError("duplicate-source", 409, "this draft already has a scheduled send");
       }
-      this.append(file, send);
-      this.appendJournal({ event, id: send.id, revision: send.revision, at: this.now(), actor: send.approvedBy, ...(reason ? { reason: reason.slice(0, JOURNAL_REASON_MAX) } : {}) });
+      if (rows.some(row => sameFile(row.owner, send.owner) && row.approvalId === send.approvalId)) {
+        throw new ScheduledSendStoreError("conflict", 409, "This approval has already been used.");
+      }
+      if (replaces || send.previous) {
+        const old = rows.find(row => row.id === replaces);
+        if (!old || old.state !== "cancelled" || !sameSource(old, send) || send.previous !== replaces) {
+          throw new ScheduledSendStoreError("conflict", 409, "Cancel this draft before replacing it.");
+        }
+      }
+      const common = { id: send.id, revision: send.revision, digest: send.digest, at: send.committedAt,
+        actor: send.approvedBy, approvalId: send.approvalId };
+      const events: JournalLine[] = [];
+      if (replaces) events.push(journalLineOf({ ...common, event: "replaced", reason: replaces }));
+      events.push(journalLineOf({ ...common, event, ...(reason && event !== "approved" ? { reason } : {}) }));
+      this.append({ record: send, events });
     });
   }
 
-  private append(file: string, record: StoredScheduledSend): void {
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // the protected write of the app's at-rest facility: the record is sealed
-    // in place under the person's key (replaceInPlace, through
-    // noteAtRestWrite), never a plain full rewrite; a reader of the sealed
-    // file opens it with the same key (openIfSealed)
-    const existing = existsSync(file) ? readAtRestTextSync(file) : "";
-    writeFileAtomic(file, `${existing}${JSON.stringify(record)}\n`, { mode: 0o600 });
-    noteAtRestWrite(file, this.scope);
+  private append(entry: Entry): void {
+    const existing = this.text();
+    mkdirSync(dirname(this.file), { recursive: true, mode: 0o700 });
+    const raw = JSON.stringify(entry);
+    const line = sealLogLine(this.file, entry, raw);
+    // The general log helper can fall back to plain text while keys load.
+    // A draft must never hit disk in that interval.
+    if (contentEncryptionOn() && line === raw) {
+      throw new ScheduledSendStoreError("unavailable", 503, "Scheduled send encryption is unavailable.");
+    }
+    writeFileAtomic(this.file, existing + line + "\n", { mode: 0o600 });
   }
 
-  /** One writer at a time for this store: the condition of a conditional
-   * update spans the read, the check and the replacement, and two writers of
-   * one process must never both see the old record and both report success.
-   * Every act of this store runs under this single writer: the acts queue,
-   * and each sees the record the act before it committed. The writer holds
-   * one act while it runs: a second act waits for it and reads what it
-   * committed. */
-  private writer: { act: (() => void) | null } = { act: null };
-
-  /** Run one act under the store's single writer: the acts of this store are
-   * serialized, so the read, the condition and the replacement of one act
-   * are one critical section. The act is synchronous (the store reads and
-   * writes synchronously); it runs when the writer is free and its result
-   * is returned when it settles. */
+  // An empty SQLite database provides a crash-released, cross-process
+  // writer lock. No draft data enters SQLite. A busy writer never queues.
   private serialize<T>(act: () => T): T {
-    // the single writer: one act at a time. The first act runs at once and
-    // holds the writer while it runs; a second act (another writer of this
-    // store, on another tick) waits for it and then reads the record it
-    // committed. The store's acts are synchronous, so on one thread they
-    // cannot interleave; the writer keeps that order if an act ever yields.
-    if (this.writer.act) {
-      let settled = false;
-      let value!: T;
-      let failure: unknown;
-      let failed = false;
-      const queued = (): void => {
-        try {
-          value = act();
-          settled = true;
-        } catch (error) {
-          failure = error;
-          failed = true;
-          settled = true;
-        }
-      };
-      const before = this.writer.act;
-      const wait = (): void => {
-        if (this.writer.act !== before) {
-          // the act before this one settled: run this one now
-          this.writer.act = queued;
-          queued();
-          this.writer.act = null;
-          return;
-        }
-        setTimeout(wait, 0);
-      };
-      wait();
-      if (!settled) throw new ScheduledSendStoreError("writer", 500, "the store's writer did not settle");
-      if (failed) throw failure;
-      return value;
-    }
-    // the writer holds this act while it runs: a second act queued meanwhile
-    // waits (its setTimeout below) and reads what this one committed
-    this.writer.act = () => undefined;
+    this.checked(this.file);
+    mkdirSync(this.root, { recursive: true, mode: 0o700 });
+    const lock = new DatabaseSync(this.checked(join(this.root, "writer.sqlite")));
     try {
+      try {
+        lock.exec("BEGIN IMMEDIATE");
+      } catch (error) {
+        if ((error as { errcode?: number }).errcode !== 5) throw error;
+        throw new ScheduledSendStoreError("conflict", 409, "Another writer is updating this schedule.");
+      }
       return act();
     } finally {
-      this.writer.act = null;
+      lock.close();
     }
   }
 
-  private appendJournal(entry: ScheduledSendJournalEntry): void {
-    const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));
-    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-    // the journal row is as durable as the record it belongs to: a synchronous
-    // append, on disk when it returns, so a read right after a write never
-    // misses the act (the record's own write is synchronous for the same
-    // reason). The row goes through the app's sealed-log facility (one line
-    // per record, sealed in blocks under the person's key): a sealed journal
-    // stays sealed when a new act is appended, and the whole file seals at
-    // rest afterwards (noteAtRestWrite). The migration still reads plain rows.
-    const line = sealLogLines(file, [entry as unknown as Record<string, unknown>], [JSON.stringify(entry)]).join("\n");
-    appendFileSync(file, `${line}\n`, { mode: 0o600 });
-    noteAtRestWrite(file, this.scope);
+  note(entry: JournalLine): void {
+    this.serialize(() => this.append({ events: [journalLineOf(entry)] }));
   }
 
-  /** Record one act that changes no record: a rejection at approval, a
-   * replacement. It joins the same durable journal as the record's own acts,
-   * so the person's journal holds every act on their sends, not only the ones
-   * that moved a record. */
-  note(entry: Omit<ScheduledSendJournalEntry, "at"> & { at?: number }): void {
-    this.appendJournal({ ...entry, at: entry.at ?? this.now() });
+  journal(limit = 500): JournalLine[] {
+    const events = this.entries().flatMap(row => "events" in row ? row.events : []);
+    return limit > 0 ? events.slice(-limit) : events;
   }
 
-  /** The journal rows of this person, oldest first, at most `limit` of the
-   * newest. */
-  journal(limit = 500): ScheduledSendJournalEntry[] {
-    const file = this.checked(join(this.root, JOURNAL_DIR, "journal.ndjson"));
-    let text: string;
-    try {
-      text = readAtRestTextSync(file);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
-    }
-    const reader = new LogReader(file);
-    const lines = text.length ? text.replace(/\n$/, "").split("\n") : [];
-    const out: ScheduledSendJournalEntry[] = [];
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index]!;
-      if (!line) continue;
-      const value: unknown = reader.at(lines, index);
-      if (value === null || value === undefined) continue;
-      const entry = asJournal(value);
-      if (entry) out.push(entry);
-    }
-    return limit > 0 ? out.slice(-limit) : out;
-  }
-
-  /** A fresh opaque send id, never shown raw on a screen. */
   static newId(): string {
     return `ss-${randomUUID()}`;
   }
-}
-
-/** One journal row: what happened, when, by whom, on which send. */
-export interface ScheduledSendJournalEntry {
-  event: string;
-  id: string;
-  revision: string;
-  at: number;
-  actor: string;
-  reason?: string;
-  approvalId?: string;
-}
-
-function asStored(value: unknown): StoredScheduledSend | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  if (typeof row.id !== "string" || typeof row.revision !== "string") return null;
-  if (typeof row.state !== "string") return null;
-  return value as StoredScheduledSend;
-}
-
-function asJournal(value: unknown): ScheduledSendJournalEntry | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const row = value as Record<string, unknown>;
-  if (typeof row.event !== "string" || typeof row.id !== "string" || typeof row.at !== "number") return null;
-  return value as ScheduledSendJournalEntry;
 }

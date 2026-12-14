@@ -1,14 +1,15 @@
+import { CLIENT_ALLOW } from "../auth/client-allow.ts";
 // The routes of lot 2: a scheduled send belongs to the person. Each route
 // runs for the person behind the request and reads only their own sends. An
 // administrator, another person, a bot's shell or a service reaches none of
 // them. Each test fails without the change.
-import { mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { approveScheduledSend } from "../scheduled-sends/scheduled-send-service.ts";
+import { submit } from "../scheduled-sends/scheduled-send.fixture.ts";
 import { ScheduledSendStore } from "../scheduled-sends/scheduled-send-store.ts";
 import { PASS, type RouteContext } from "../routes/table.ts";
 import type { EmailDraftToSend } from "../../shared/email-draft-send.ts";
@@ -66,11 +67,11 @@ function call(route: (ctx: RouteContext) => Promise<typeof PASS | void>, auth: R
 async function seed(dataDir: string, person: string): Promise<string> {
   const root = person === LOCAL ? join(dataDir, "scheduled-sends") : join(dataDir, "principals", person, "scheduled-sends");
   const store = new ScheduledSendStore({ root, now: () => Date.parse("2026-12-13T12:00:00.000Z") });
-  const result = await approveScheduledSend(store, {
+  const result = await submit(store, {
     actor: { person, actor: person },
     botId: "bot-nimbus", threadId: "thread-1", messageId: "msg-1",
     draft: DRAFT, connector: { kind: "smtp", label: "Server mail" }, account: { id: "acct", label: "Server mail" },
-    time: TIME, approvalId: "appr-1", now: Date.parse("2026-12-13T12:00:00.000Z"),
+    time: TIME, approvalId: "appr-1",
   }, { customRules: () => [], ownerRules: () => [] });
   if (!result.ok) throw new Error("the seed approval must stand");
   return result.id;
@@ -162,4 +163,15 @@ describe("the person's scheduled send routes", () => {
     const out = await call(route, session("ada"), "GET", "/api/scheduled-sends/other");
     expect(out.pass).toBe(true);
   });
+});
+
+it("assigns exactly one client policy per scheduled read", () => {
+  for (const path of ["/api/scheduled-sends", "/api/scheduled-sends/journal"]) {
+    expect(CLIENT_ALLOW.filter(route => route.methods.includes("GET") && route.path.test(path))).toHaveLength(1);
+  }
+});
+
+it("uses the content encryption switch in the host", () => {
+  const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  expect(source.match(/get scheduledSendSealing.*$/m)?.[0]).toContain("contentEncryptionOn()");
 });

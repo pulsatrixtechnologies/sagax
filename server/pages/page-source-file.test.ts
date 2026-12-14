@@ -18,7 +18,22 @@ import type { InternalRouteContext } from "../routes/internal-route.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { readWorkspaceSourceFile, readWorkspaceText } from "../workspace/workspace-files.ts";
+import { applyUpdate, Doc } from "yjs";
+import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
 import { PublishedPages, pageSourceDigest, pageSourceSlice } from "./published-pages.ts";
+
+function insert(state: Uint8Array, index: number, text: string): Uint8Array {
+  const doc = new Doc();
+  const updates: Uint8Array[] = [];
+  doc.on("update", (update: Uint8Array) => updates.push(update));
+  applyUpdate(doc, state);
+  updates.length = 0;
+  doc.getText(PAGE_SESSION_TEXT).insert(index, text);
+  doc.destroy();
+  const update = updates[0];
+  if (!update) throw new Error("no update");
+  return update;
+}
 
 // multi-byte characters (2, 3 and 4 bytes), CRLF line ends and a trailing newline
 const SOURCE = "﻿<!doctype html>\r\n<h1>Été 漢字 😀</h1>\r\n<p>ligne\tdeux é</p>\n".repeat(40);
@@ -329,6 +344,28 @@ describe("the bot's internal routes", () => {
     expect(result).toMatchObject({ ok: true, bytes: Buffer.byteLength(SOURCE), sha256: sha(SOURCE) });
     const stored = pages.content(result.pageId!, 1)!;
     expect(Buffer.from(stored, "utf8").equals(readFileSync(join(workspaceDir(BOT), "docs", "page.html")))).toBe(true);
+  });
+
+  it("propose_page while a session is open files the version and keeps the text being typed", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-3488-live-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => 1_800_000_000_000);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    const made = pages.propose({ botId: BOT, threadId: "t-1", title: "R", kind: "html", content: "<h1>R</h1>", ownerId: "pr_owner" });
+    if (!made.ok) throw new Error(made.error);
+    const { propose } = harness(pages);
+    const joined = await sessions.join(made.page.id, { name: "Ada", by: "pr_owner" });
+    if (!joined.ok) throw new Error(joined.error);
+    const typed = "<h1>QR</h1>";
+    await joined.joined.push(insert(joined.joined.state, 4, "Q"));
+    expect(sessions.text(made.page.id)).toBe(typed);
+    const result = await propose({ title: "R v2", kind: "html", content: "<h1>v2</h1>", pageId: made.page.id });
+    expect(result).toMatchObject({ ok: true, version: 2 });
+    // the bot's version is stored; the carets keep the text being typed
+    expect(pages.content(made.page.id, 2)).toBe("<h1>v2</h1>");
+    expect(sessions.text(made.page.id)).toBe(typed);
+    await joined.joined.leave();
   });
 
   it("propose_page with path refuses an escape and another bot's workspace", async () => {

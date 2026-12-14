@@ -26,7 +26,7 @@
 // and Codex, server/drivers/codex-background-text.ts); on any other
 // engine the helper model writes them when one is set (server/side-jobs.ts),
 // and otherwise they are skipped and only the deterministic tidy steps run.
-import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost, type RecordCall } from "./memory-upkeep-phases.ts";
+import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost, type RecordAsk } from "./memory-upkeep-phases.ts";
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -107,9 +107,10 @@ export interface UpkeepDeps {
    * for a thread that became confidential while its turns waited
    * (server/threads/confidential-threads.ts). Absent: every thread. */
   capturable?: (threadId: string) => boolean;
-  /** The person's records this bot's person keeps. Absent or null: capture
-   * writes the bot's notes only, as before (lot 4). */
-  records?: (botId: string) => PersonRecords | null;
+  /** The person's records a conversation of this bot fills, opened with its
+   * thread as a turn in it opens them. Absent or null: capture writes the
+   * bot's notes only, as before (lot 4). */
+  records?: (botId: string, threadId: string) => PersonRecords | null;
   /** The commitments of the finished phone calls behind these batches, per
    * thread. Absent: no call is read as a promise. */
   callPromises?: (batches: readonly CaptureBatch[]) => ReadonlyArray<{ threadId: string; promises: readonly CallPromise[] }>;
@@ -412,52 +413,32 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
    * facts that survived, never before the checks. */
   async function captureCall(batches: readonly CaptureBatch[]): Promise<CaptureReport> {
     const waiting = deps.callPromises?.(batches) ?? [];
-    return captureCallPhase(phases, batches, waiting.map((entry) => ({ threadId: entry.threadId, promises: entry.promises })), (filed) => recordCallAnswers(batches, filed));
+    return captureCallPhase(phases, batches, waiting.map((entry) => ({ threadId: entry.threadId, promises: entry.promises })), recordFilingAnswers);
   }
 
   /** The second reading of a capture (lot 4): the person's records. For the
-   * facts that survived the capture's own checks, one more text call on the
-   * bot's own engine says which record each goes to, listing every fact with
-   * the number the capture answer gave it; each answer carries its fact's
-   * number back, and a fact whose number matches no filing files nothing
-   * (server/memory/record-capture-filing.ts). Both run only when the person
-   * has records to fill and the bot has a text engine; a call that does not
-   * answer files nothing. */
-  async function recordCallAnswers(batches: readonly CaptureBatch[], filed: readonly { at: number; candidate: Candidate }[]): Promise<RecordCall[] | undefined> {
-    const store = deps.records?.(batches[0]!.botId) ?? null;
-    if (!store) return undefined;
-    const conversations = [...new Map(batches.map((batch) => [batch.threadId, batch])).values()];
-    const byThread = new Map((deps.callPromises?.(batches) ?? []).map((entry) => [entry.threadId, entry.promises]));
-    if (!conversations.length && !byThread.size) return undefined;
-    const engine = deps.engine(batches[0]!.botId);
-    const known = store.list().map((record): KnownRecord => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
-    if (!engine?.generateText) return conversations.map((conversation) => ({ threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [] }));
-    const recordsText = known.length ? `Known records already (reuse their exact title when one fits):\n${known.slice(0, 60).map((record) => `- ${record.kind}: ${record.title}`).join("\n")}` : "(none yet)";
-    // Every fact of the call carries the number it keeps from the capture
-    // answer; the filing answer must carry the same number back, and a
-    // filing whose number matches no fact files nothing.
-    // a fact whose answer named no number still gets one: its place in the
-    // call's list, above every number the answers used
-    const used = filed.flatMap((item) => (item.candidate.id === undefined ? [] : [item.candidate.id]));
-    let spare = used.length ? Math.max(...used) + 1 : 1;
-    const keyOf = (item: { candidate: Candidate }) => {
-      const id = item.candidate.id ?? spare++;
-      return { id, text: item.candidate.text, ...(item.candidate.from !== undefined ? { from: item.candidate.from } : {}) };
-    };
+   * facts of each conversation that survived the capture's own checks, one
+   * more text call on the bot's own engine says which record each goes to.
+   * It lists every fact under its key, and each answer carries the key of
+   * its fact back (server/memory/record-capture-filing.ts). No text engine,
+   * or a call that does not answer: nothing is filed for that conversation. */
+  async function recordFilingAnswers(asking: readonly RecordAsk[]): Promise<ReadonlyMap<string, string>> {
+    const engine = deps.engine(asking[0]!.conversation.botId);
+    if (!engine?.generateText) return new Map();
     const today = memoryDate(now());
-    const answers = await Promise.all(conversations.map((conversation, at) => askModel(engine, recordFilingPrompt({
-      botName: deps.bot(conversation.botId)?.name ?? "",
-      conversations: [conversation.turns],
-      today,
-      known,
-      recordsText,
-      facts: filed.filter((item) => item.at === at).map(keyOf),
-    }))));
-    return conversations.map((conversation, i) => {
-      const entry: RecordCall = { threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [] };
-      if (answers[i] !== null) entry.answer = answers[i]!;
-      return entry;
-    });
+    const answers = await Promise.all(asking.map(({ conversation, store, facts }) => {
+      const known = store.list().map((record): KnownRecord => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
+      const recordsText = known.length ? `Known records already (reuse their exact title when one fits):\n${known.slice(0, 60).map((record) => `- ${record.kind}: ${record.title}`).join("\n")}` : "(none yet)";
+      return askModel(engine, recordFilingPrompt({
+        botName: deps.bot(conversation.botId)?.name ?? "",
+        conversations: [conversation.turns],
+        today,
+        known,
+        recordsText,
+        facts: facts.map((fact) => ({ id: fact.id!, text: fact.text })),
+      }));
+    }));
+    return new Map(asking.flatMap((entry, i) => (answers[i] === null || answers[i] === undefined ? [] : [[entry.conversation.threadId, answers[i]!] as const])));
   }
 
   const ownedBy = (batch: CaptureBatch) => batch.turns.every((turn) => turn.owner !== false);

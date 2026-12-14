@@ -14,7 +14,7 @@ import { DATA_DIR } from "../config.ts";
 import type { CallResultBody } from "../bots/telephony-event.ts";
 import { callCommitments, CALL_SOURCE } from "../person-memory/call-promises.ts";
 import { PersonRecords } from "../person-memory/record-store.ts";
-import { serializeRecord, emptyRecord, addFact } from "../person-memory/record-format.ts";
+import { OWN_RECORD_ID, serializeRecord, emptyRecord, addFact } from "../person-memory/record-format.ts";
 import { RECORD_MARKER } from "./record-capture-filing.ts";
 import { ORGANIZE_MARKER } from "./memory-organize.ts";
 import { createMemoryUpkeep, type UpkeepBot } from "./memory-upkeep.ts";
@@ -25,6 +25,16 @@ const TODAY = "2026-12-13";
 const ACK = "Got it, I'll keep that in mind.";
 const BOT: UpkeepBot = { id: "bot-fill", name: "Scout" };
 
+/** The filing answer for one fact of the prompt, as a model would write it:
+ * it names the fact by the number the prompt lists it under. */
+const filingOf = (prompt: string, filing: { record: string; name: string }) => {
+  const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
+  return id ? JSON.stringify([{ id: Number(id), ...filing }]) : "[]";
+};
+/** The facts the filing question lists: a model reads what is listed, never
+ * the words of the conversation above it. */
+const filingFacts = (prompt: string) => prompt.split("The facts just filed")[1] ?? "";
+
 describe("a conversation fills the records", () => {
   let root: string;
   let records: PersonRecords;
@@ -32,6 +42,8 @@ describe("a conversation fills the records", () => {
   let captures: { botId: string; prompt: string }[];
   let filingAnswer: (prompt: string) => string;
   let answer: (prompt: string) => string;
+  let open: (botId: string, threadId: string) => PersonRecords | null;
+  let confidential: Set<string>;
 
   const loop = () => createMemoryUpkeep({
     bots: () => [BOT],
@@ -52,9 +64,9 @@ describe("a conversation fills the records", () => {
     busy: () => false,
     addToAboutMe: () => 0,
     sourceLabel: (_botId, threadId) => `chat "${threadId}"`,
-    capturable: () => true,
+    capturable: (threadId) => !confidential.has(threadId),
     restoreTurn: () => null,
-    records: () => records,
+    records: (botId, threadId) => open(botId, threadId),
     callPromises: (batches) => {
       const found = [];
       for (const batch of batches) {
@@ -85,12 +97,12 @@ describe("a conversation fills the records", () => {
     filings = [];
     captures = [];
     pendingCalls.clear();
+    open = () => records;
+    confidential = new Set();
     // the fake answers read what the prompt says, like a model would: the
-    // capture numbers its facts, the filing answer names the fact by that number
-    filingAnswer = (prompt) => {
-      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
-      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
-    };
+    // capture numbers its facts, the filing answer names the fact by that
+    // number, and a fact about the person themself goes to their own record
+    filingAnswer = (prompt) => filingOf(prompt, /keeps bees/.test(filingFacts(prompt)) ? { record: "me", name: "Me" } : { record: "person", name: "Jane Doe" });
     answer = (prompt) => {
       const person = /Person: (.*)/.exec(prompt)?.[1] ?? "";
       return JSON.stringify([{ id: 1, text: person, kind: "fact", evidence: person }]);
@@ -124,10 +136,7 @@ describe("a conversation fills the records", () => {
   });
 
   it("the evidence rule: a fact no stated quote holds is not filed, whatever the filing call said", async () => {
-    filingAnswer = (prompt) => {
-      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
-      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
-    };
+    filingAnswer = (prompt) => filingOf(prompt, { record: "person", name: "Jane Doe" });
     answer = (prompt) => {
       const person = /Person: (.*)/.exec(prompt)?.[1] ?? "";
       return JSON.stringify([{ text: `${person} and the fee is 9,999 dollars`, kind: "fact", evidence: person }]);
@@ -191,10 +200,7 @@ describe("a conversation fills the records", () => {
     const doc = emptyRecord("person", "Jane Doe");
     addFact(doc, { date: "2026-12-01", source: "you", text: "Jane Doe approves purchases up to 5,000 dollars", from: { source: "you", read: "2026-12-01", sure: 1 } });
     records.save("people/jane-doe", serializeRecord(doc), { actor: "person", via: "seed", machine: true });
-    filingAnswer = (prompt) => {
-      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
-      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
-    };
+    filingAnswer = (prompt) => filingOf(prompt, { record: "person", name: "Jane Doe" });
     const upkeep = loop();
     const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-3", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars", bot: ACK }] });
     await upkeep.idle();
@@ -260,6 +266,91 @@ describe("a conversation fills the records", () => {
     expect(standing).toContain("2027-01-19");
     // the journal is one row for the whole filing
     expect(records.journal.lastStanding()?.files.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("a fact about the person fills their one own record, never a second one beside it", async () => {
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-me", turns: [{ person: "The person keeps bees on the roof, they said it twice.", bot: ACK }] });
+    await upkeep.idle();
+    expect(report.records).toBe(1);
+    // the person's own record holds it, whatever the filing called it
+    expect(readdirSync(join(root, "people"))).toEqual(["me.md"]);
+    const text = readFileSync(join(root, "people", "me.md"), "utf8");
+    expect(text).toContain("The person keeps bees on the roof");
+    expect(records.read(OWN_RECORD_ID)?.text).toContain("The person keeps bees on the roof");
+  });
+
+  it("a fact is kept once: the one a record keeps is not copied into the bot's notes, the one no record takes stays there", async () => {
+    filingAnswer = () => JSON.stringify([{ id: 1, record: "person", name: "Jane Doe" }]);
+    answer = () => JSON.stringify([
+      { id: 1, text: "Jane Doe approves purchases up to 5,000 dollars", kind: "fact", evidence: "Jane Doe approves purchases up to 5,000 dollars" },
+      { id: 2, text: "The person prefers short answers", kind: "preference", evidence: "I prefer short answers" },
+    ]);
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-once", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars. I prefer short answers.", bot: ACK }] });
+    await upkeep.idle();
+    expect(report.records).toBe(1);
+    expect(readFileSync(join(root, "people", "jane-doe.md"), "utf8")).toContain("Jane Doe approves purchases up to 5,000 dollars");
+    const notes = note(BOT.id);
+    expect(notes).not.toContain("Jane Doe approves");
+    expect(notes).toContain("The person prefers short answers");
+    expect(report.added).toBe(1);
+  });
+
+  it("a conversation another person wrote fills no one's records, never the bot owner's", async () => {
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-theirs", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars.", bot: ACK, owner: false }] });
+    await upkeep.idle();
+    // no filing question, nothing in the records the bot's person keeps
+    expect(filings).toHaveLength(0);
+    expect(report.records).toBeUndefined();
+    expect(records.list()).toEqual([]);
+  });
+
+  it("the records are opened per conversation, with its thread: a conversation they do not open fills nothing", async () => {
+    const asked: string[] = [];
+    open = (botId, threadId) => {
+      asked.push(`${botId} ${threadId}`);
+      return threadId === "chat-mine" ? records : null;
+    };
+    const upkeep = loop();
+    await upkeep.capture({ botId: BOT.id, threadId: "chat-not-mine", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars.", bot: ACK }] });
+    await upkeep.idle();
+    expect(asked).toContain(`${BOT.id} chat-not-mine`);
+    expect(filings).toHaveLength(0);
+    expect(records.list()).toEqual([]);
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-mine", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars.", bot: ACK }] });
+    await upkeep.idle();
+    expect(report.records).toBe(1);
+  });
+
+  it("a conversation that turned confidential while the capture read it is never sent in the filing question", async () => {
+    const said = answer;
+    answer = (prompt) => {
+      confidential.add("chat-secret");
+      return said(prompt);
+    };
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-secret", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars.", bot: ACK }] });
+    await upkeep.idle();
+    expect(report.note).toBe("the conversation is confidential");
+    expect(filings).toHaveLength(0);
+    expect(records.list()).toEqual([]);
+  });
+
+  it("a conversation that turned confidential while the filing question was out files nothing", async () => {
+    const filing = filingAnswer;
+    filingAnswer = (prompt) => {
+      confidential.add("chat-late");
+      return filing(prompt);
+    };
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-late", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars.", bot: ACK }] });
+    await upkeep.idle();
+    expect(filings).toHaveLength(1);
+    expect(report.note).toBe("the conversation is confidential");
+    expect(records.list()).toEqual([]);
+    expect(note(BOT.id)).not.toContain("Jane Doe approves");
   });
 
   it("a phone call's commitments become open promises, one record each", async () => {

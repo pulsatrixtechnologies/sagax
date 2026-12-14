@@ -104,26 +104,38 @@ export function captureItemLimit(conversations: number): number {
 
 const clip = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, LINE_MAX);
 
-/** One conversation per entry of `conversations`; `turns` is the same as a
- * single one, and reads exactly as before. A room turn shows the lines the
- * bot read there instead of `person`. */
-export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string; /** The person's records file these facts too: each one carries its number (lot 4). */ filesFacts?: boolean }): string {
+/** The words of one conversation as a reading prompt shows them: the Person's
+ * lines (a room turn: the lines the bot read there), then each bot line. Both readings of the capture (the bot's notes
+ * and the person's records) show the conversation through this one place. */
+export function captureTranscript(botName: string, turns: readonly CaptureTurn[]): string {
   const said = (line: RoomLine) =>
     line.by === "person" ? `Person: ${clip(line.text)}`
     : line.by === "other" ? `${clip(line.name).slice(0, 40)} (another person): ${clip(line.text)}`
     : `${clip(line.name).slice(0, 40)} (another bot): ${clip(line.text)}`;
-  const transcript = (turns: readonly CaptureTurn[]) => turns
+  return turns
     .flatMap((turn) => [
       ...(turn.room ? turn.room.filter((line) => line.text.trim()).map(said) : [turn.person.trim() ? `Person: ${clip(turn.person)}` : ""]),
-      turn.bot.trim() ? `${input.botName}: ${clip(turn.bot)}` : "",
+      turn.bot.trim() ? `${botName}: ${clip(turn.bot)}` : "",
     ])
     .filter(Boolean)
     .join("\n");
+}
+
+/** One conversation as a reading prompt shows it, numbered among its own. */
+export function captureConversations(botName: string, conversations: readonly (readonly CaptureTurn[])[]): string {
+  const many = conversations.length > 1;
+  return many
+    ? conversations.map((turns, i) => `Conversation ${i + 1}:\n${captureTranscript(botName, turns) || "(nothing)"}`).join("\n\n")
+    : captureTranscript(botName, conversations[0] ?? []);
+}
+
+/** One conversation per entry of `conversations`; `turns` is the same as a
+ * single one, and reads exactly as before. A room turn shows the lines the
+ * bot read there instead of `person`. */
+export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string; /** The person's records file these facts too: each one carries its number (lot 4). */ filesFacts?: boolean }): string {
   const conversations = input.conversations ?? [input.turns ?? []];
   const many = conversations.length > 1;
-  const conversation = many
-    ? conversations.map((turns, i) => `Conversation ${i + 1}:\n${transcript(turns) || "(nothing)"}`).join("\n\n")
-    : transcript(conversations[0] ?? []);
+  const conversation = captureConversations(input.botName, conversations);
   const limit = captureItemLimit(conversations.length);
   const room = conversations.some((turns) => turns.some((turn) => turn.room));
   const notebook = input.notebook.trim() ? input.notebook.trim().slice(-NOTEBOOK_MAX) : "(empty)";

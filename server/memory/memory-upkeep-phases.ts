@@ -12,7 +12,7 @@ import { recordMemoryChange } from "./memory-journal.ts";
 import { applyTidy, contradictionCandidates, contradictionPrompt, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
 import { ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, updateMemory, writeMemoryFile, writeMemoryTopic } from "../workspace/workspace.ts";
 import type { PersonRecords } from "../person-memory/record-store.ts";
-import { addFact, emptyRecord, parseRecord, serializeRecord, type RecordDoc, type RecordKind } from "../person-memory/record-format.ts";
+import { OWN_RECORD_ID, addFact, emptyRecord, parseRecord, serializeRecord, type RecordDoc, type RecordKind } from "../person-memory/record-format.ts";
 import { CALL_SOURCE, CALL_SOURCE_ID, CONVERSATION_SOURCE, CONVERSATION_SOURCE_ID, type CallPromise } from "../person-memory/call-promises.ts";
 import {
   MAX_RECORDS_PER_CALL,
@@ -80,9 +80,11 @@ interface PhaseDeps {
   capturable?: (threadId: string) => boolean;
   /** Whether this thread may still feed this bot's memory (Learn from group chats). */
   mayCapture?: (botId: string, threadId: string) => boolean;
-  /** The person's records this bot's person keeps. Null when they have
-   * none: capture then writes the bot's notes only, as before. */
-  records?: (botId: string) => PersonRecords | null;
+  /** The person's records a conversation of this bot fills, opened with
+   * its thread as a turn in it opens them. Null when the conversation is
+   * not the bot's own person's or they have none: its facts then go to the
+   * bot's notes only, as before. */
+  records?: (botId: string, threadId: string) => PersonRecords | null;
 }
 
 export interface MemoryPhaseHost {
@@ -162,14 +164,13 @@ export function fileCandidatesPhase(host: MemoryPhaseHost, botId: string, thread
 export async function captureCallPhase(
   host: MemoryPhaseHost,
   batches: readonly CaptureBatch[],
-  /** The finished phone calls' commitments; `answer` is filled below by
-   * `recordFiling`, asked once the capture's own checks ran. */
-  calls?: readonly (RecordCall & { answer?: string })[],
-  /** The second reading of the capture (lot 4): asked with the facts that
-   * survived the capture's own checks (each with its conversation), each
-   * answer carried back on its call. Asked only when something passed: a
-   * confidential or dropped conversation never reaches the prompt. */
-  recordFiling?: (filed: readonly { at: number; candidate: Candidate }[]) => Promise<readonly (RecordCall & { answer?: string })[] | undefined>,
+  /** The finished phone calls' commitments, per conversation. */
+  calls?: readonly RecordCall[],
+  /** The second reading of the capture (lot 4): which record each fact goes
+   * to, asked per conversation with the facts that survived the capture's
+   * own checks, each under its key. Returns the answer per thread. A
+   * confidential or dropped conversation never reaches it. */
+  recordFiling?: (asking: readonly RecordAsk[]) => Promise<ReadonlyMap<string, string>>,
 ): Promise<CaptureReport> {
   const { deps, now, log, pause, queue, record, writing, attribute, fileCandidates, organize, readRaw, askModel, upkeepEnabled, NO_TEXT_ENGINE } = host;
   const bot = deps.bot(batches[0]!.botId);
@@ -201,15 +202,21 @@ export async function captureCallPhase(
   }
   ensureWorkspace(bot.id);
   const today = memoryDate(now());
+  // The person's records each conversation fills (lot 4): only a
+  // conversation of the person themself (every turn theirs), opened with its
+  // thread as a turn in it opens them. Another person's conversation with
+  // this bot fills no one's records: never the bot owner's.
+  const stores = conversations.map((conversation) =>
+    (conversation.turns.every((turn) => turn.owner !== false) ? deps.records?.(bot.id, conversation.threadId) ?? null : null));
   // Each fact carries its number when the person's records file these facts
-  // too (lot 4): the filing answer pairs with them by that key.
+  // too: the filing answer pairs with them by that key.
   const answer = await askModel(engine, capturePrompt({
     botName: bot.name,
     conversations: conversations.map((conversation) => conversation.turns),
     notebook: readRaw(bot.id, "MEMORY.md") ?? "",
     today,
     topics: memoryTopicIndex(bot.id),
-    ...(deps.records?.(bot.id) ? { filesFacts: true } : {}),
+    ...(stores.some(Boolean) ? { filesFacts: true } : {}),
   }));
   if (answer === null) {
     const report = { at, added: 0, topics: 0, aboutMe: 0, note: "The capture call did not answer in time." };
@@ -245,24 +252,66 @@ export async function captureCallPhase(
     if (!checked) return [];
     return [{ ...item, candidate: checked, aboutMe: item.aboutMe && statedInConversation(checked, turns, true) }];
   });
-  // The same answer is read a second way (lot 4): each fact goes into the
-  // person's records, the conversation as their source, and a finished phone
-  // call's commitments become open promises. The filing question is asked
-  // now, after the checks above, with the facts that survived.
-  const recordCalls: RecordCall[] = calls ? [...calls.map((call) => ({ ...call }))] : [];
-  if (recordFiling && (filed.length || recordCalls.length)) {
-    for (const call of await recordFiling(filed) ?? []) {
-      const found = recordCalls.find((entry) => entry.threadId === call.threadId);
-      if (found) found.answer = call.answer;
-      else recordCalls.push({ ...call });
+  // The same answer is read a second way (lot 4): a fact that lands in the
+  // person's records is kept there, the conversation as its source, and only
+  // there; the rest goes to the bot's notes as before. One home per fact.
+  // The filing question is asked now, after the checks above, with the
+  // facts that survived, each under one key unique in this capture.
+  keyFacts(filed);
+  const asking: RecordAsk[] = recordFiling ? conversations.flatMap((conversation, i) => {
+    const facts = filed.filter((item) => item.at === i).map((item) => item.candidate);
+    const store = stores[i];
+    return store && facts.length ? [{ conversation, store, facts }] : [];
+  }) : [];
+  const filings = asking.length ? await recordFiling!(asking) : new Map<string, string>();
+  if (asking.length) {
+    // the same checks as after the capture answer: a backup, the switch, a
+    // thread that turned confidential while the filing question was out
+    if (pause.on) {
+      queue.unshift(...conversations.map((batch) => ({ batch })));
+      return { at, added: 0, topics: 0, aboutMe: 0, note: "deferred until the backup finishes" };
+    }
+    if (!upkeepEnabled(deps.bot(bot.id))) return off;
+    const again = conversations.map((conversation) => allowed(conversation.threadId));
+    if (!again.every(Boolean)) {
+      for (const [i, conversation] of conversations.entries()) if (again[i]) queue.push({ batch: conversation });
+      return refusal(conversations.filter((_, i) => !again[i]).map((conversation) => conversation.threadId));
     }
   }
+  // The person's records first: what the filing question placed, by each
+  // fact's key, and the finished phone calls' promises. An error in the
+  // records stops the filing, never the rest of the capture: its facts then
+  // go to the bot's notes.
+  let records = 0;
+  const kept = new Set<Candidate>();
+  try {
+    records = writing(bot.id, () => {
+      let filedCount = 0;
+      for (const [i, conversation] of conversations.entries()) {
+        const answer = filings.get(conversation.threadId);
+        const store = stores[i];
+        if (answer === undefined || !store) continue;
+        const items = filed.filter((item) => item.at === i).map((item) => item.candidate);
+        filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversation, today, bot, kept);
+      }
+      for (const call of calls ?? []) {
+        const at = conversations.findIndex((conversation) => conversation.threadId === call.threadId);
+        const store = at >= 0 ? stores[at] : null;
+        if (store) filedCount += writeCallPromises(store, call.promises, today, bot);
+      }
+      return filedCount;
+    });
+  } catch (error) {
+    kept.clear();
+    log(`memory upkeep: the records were not written for ${bot.id}: ${(error as Error).message}`);
+  }
+  const notes = filed.filter((item) => !kept.has(item.candidate));
   const { added, topics, known } = writing(bot.id, () => {
     let added = 0;
     let topics = 0;
     let known = 0;
     conversations.forEach((conversation, i) => {
-      const own = filed.filter((item) => item.at === i).map((item) => item.candidate);
+      const own = notes.filter((item) => item.at === i).map((item) => item.candidate);
       if (!own.length) return;
       const result = fileCandidates(bot.id, conversation.threadId, own);
       added += result.added;
@@ -273,33 +322,10 @@ export async function captureCallPhase(
   });
   // Every parsed fact counts for About me, not only new ones: the bot may
   // already have noted it in its own memory, and About me is where every
-  // other bot learns it.
-  const learned = filed.filter((item) => item.aboutMe).map((item) => item.candidate.text);
+  // other bot learns it. A fact the person's records keep is read from
+  // there by every bot, so it is not copied into About me.
+  const learned = notes.filter((item) => item.aboutMe).map((item) => item.candidate.text);
   const aboutMe = learned.length ? deps.addToAboutMe({ botId: bot.id, botName: bot.name }, learned) : 0;
-  // The person's records (lot 4): what the filing question placed, by each
-  // fact's own number, and the finished phone calls' promises. An error in
-  // the records stops the filing, never the rest of the capture: the notes
-  // were already written.
-  let records = 0;
-  const store = deps.records?.(bot.id) ?? null;
-  if (store && recordCalls.length) {
-    try {
-      records = writing(bot.id, () => {
-        let filedCount = 0;
-        for (const [i, conversation] of conversations.entries()) {
-          const answer = recordCalls.find((call) => call.threadId === conversation.threadId)?.answer;
-          if (answer === undefined) continue;
-          const items = filed.filter((item) => item.at === i);
-          if (!items.length) continue;
-          filedCount += writeRecordFilings(store, items.map((item) => ({ candidate: item.candidate })), parseRecordFilings(answer), conversation, today, bot);
-        }
-        for (const call of recordCalls) filedCount += writeCallPromises(store, call.promises, today, bot);
-        return filedCount;
-      });
-    } catch (error) {
-      log(`memory upkeep: the records were not written for ${bot.id}: ${(error as Error).message}`);
-    }
-  }
   // whoever wrote MEMORY.md (the bot, the person or this capture), detail
   // that is not core moves to its topic now, not only at night
   const organized = await organize(bot.id);
@@ -434,14 +460,34 @@ export async function runTidyPhase(host: MemoryPhaseHost, botId: string): Promis
 // ── the person's records (lot 4) ──────────────────────────────────────
 
 /** One finished phone call carried with a capture call: what was committed,
- * and the record filing call's answer about it when one was asked. */
+ * filed in the records of the conversation that took it. */
 export interface RecordCall {
-  /** The conversation this answer reads, matched by its thread. */
+  /** The conversation that took the call, matched by its thread. */
   threadId: string;
   /** The call's commitments, already cleaned. */
   promises: readonly CallPromise[];
-  /** The record filing call's answer, when one was asked. */
-  answer?: string;
+}
+
+/** One conversation whose facts the person's records may keep: the filing
+ * question is asked with these facts, each under its key (`id`). */
+export interface RecordAsk {
+  conversation: CaptureBatch;
+  /** The records this conversation fills: the ones the question lists. */
+  store: PersonRecords;
+  facts: readonly Candidate[];
+}
+
+/** Gives every fact of a capture one key, unique in it: the number the
+ * capture answer gave it, or the next free one when it gave none or gave the
+ * same to two facts. The filing answer names a fact by this key. */
+function keyFacts(filed: { candidate: Candidate }[]): void {
+  const used = new Set<number>();
+  let spare = Math.max(0, ...filed.map((item) => item.candidate.id ?? 0)) + 1;
+  for (const item of filed) {
+    const id = item.candidate.id;
+    if (id === undefined || used.has(id)) item.candidate = { ...item.candidate, id: spare++ };
+    used.add(item.candidate.id!);
+  }
 }
 
 /** The records this capture call may already know: every record of the
@@ -459,18 +505,19 @@ function readRecordText(store: PersonRecords, id: string): string | null {
 /** Writes what the record filing call placed: each item as a dated line of
  * its record, the conversation as its source, one journal row for the whole
  * filing. A fact a record already holds in the same words is not written
- * twice. Returns how many facts were filed. */
+ * twice. Returns how many facts were filed; `kept` gets every fact a record
+ * now keeps, new or already there, so it is kept nowhere else. */
 function writeRecordFilings(
   store: PersonRecords,
-  items: readonly { candidate: Candidate }[],
+  items: readonly Candidate[],
   filings: readonly RawFiling[],
   conversation: CaptureBatch,
   today: string,
   bot: { id: string; name: string },
+  kept: Set<Candidate>,
 ): number {
-
   const known = knownRecords(store);
-  const texts = items.map((item) => item.candidate.text);
+  const texts = items.map((item) => item.text);
   const context = contextNames(texts.map((text) => [text]), known);
   // a decision this filing stands in for, by name, in any conversation
   const replacements = new Map<number, string>();
@@ -500,21 +547,21 @@ function writeRecordFilings(
   const changed = new Set<string>();
   let count = 0;
   for (const filing of filings) {
-    // facts and records are paired by the fact's own number, which both
-    // answers carry; a filing whose number matches no fact files nothing,
+    // facts and records are paired by the fact's own key, which both
+    // answers carry; a filing whose key matches no fact files nothing,
     // never by position
-    const at = filing.id === undefined ? -1 : items.findIndex((item) => item.candidate.id === filing.id);
+    const at = filing.id === undefined ? -1 : items.findIndex((item) => item.id === filing.id);
     if (at < 0) continue;
-    // a filing placed in another conversation than the fact's never lands
-    if (filing.from !== undefined && filing.from !== at + 1) continue;
-    const text = texts[at];
-    if (text === undefined) continue;
-    const placement = resolveFiling({ candidate: items[at]!.candidate, filing }, { known, context, at });
+    const text = texts[at]!;
+    const placement = resolveFiling({ candidate: items[at]!, filing }, { known, context, at });
     if (!placement) continue;
     let id = placement.id;
     let file: { id: string; before: string | null; doc: RecordDoc | null };
     if (id) {
       file = fileOf(id);
+      // the person's own record is always there to fill, even before its
+      // file exists: a fact about them is never a second "me" beside it
+      if (file.doc === null && id === OWN_RECORD_ID) file.doc = emptyRecord("me", "Me");
       if (file.doc === null) continue;
     } else {
       // a new record: at most MAX_RECORDS_PER_CALL per filing
@@ -538,11 +585,15 @@ function writeRecordFilings(
     // the record already holds the wording, live or struck: nothing to file,
     // not even a second source line (addFact would tie it back and revive it)
     const held = doc.facts.some((item) => item.kind === "fact" && factIdentity(item.text) === factIdentity(text));
-    if (held) continue;
-    const from = { source: CONVERSATION_SOURCE_ID, item: conversation.threadId, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
+    if (held) {
+      kept.add(items[at]!);
+      continue;
+    }
+    const from = { source: CONVERSATION_SOURCE_ID, item: conversation.threadId, read: today, sure: 0.7, quote: items[at]!.evidence ?? null };
     const result = addFact(doc, { date: today, source: CONVERSATION_SOURCE, text, from });
     if (result.changed) {
       changed.add(id);
+      kept.add(items[at]!);
       if (result.added) count += 1;
     }
     // a promise's header says who owes what, to whom, for when

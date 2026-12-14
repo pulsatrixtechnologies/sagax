@@ -13,8 +13,8 @@
 // Pure here: prompt text, parsing, matching, planning. Writing lives in
 // memory-upkeep-phases.ts, through PersonRecords (server/person-memory/).
 import { factIdentity } from "./memory-entries.ts";
-import type { Candidate, CaptureTurn } from "./memory-capture.ts";
-import { parseRecord, recordSlug, type RecordHeaderKind, type RecordKind } from "../person-memory/record-format.ts";
+import { captureConversations, type Candidate, type CaptureTurn } from "./memory-capture.ts";
+import { OWN_RECORD_ID, parseRecord, recordSlug, type RecordHeaderKind, type RecordKind } from "../person-memory/record-format.ts";
 
 /** The kinds a captured fact may land in. A preference stays with the bot. */
 export const FILED_KINDS: readonly RecordHeaderKind[] = ["me", "person", "company", "project", "decision", "promise"];
@@ -113,20 +113,8 @@ export function recordFilingPrompt(input: {
 }): string {
   const { conversations } = input;
   const many = conversations.length > 1;
-  const transcript = (turns: readonly CaptureTurn[]) => turns
-    .flatMap((turn) => [
-      ...(turn.room ? turn.room.filter((line) => line.text.trim()).map((line) =>
-        line.by === "person" ? `Person: ${clip(line.text)}`
-        : line.by === "other" ? `${clip(line.name).slice(0, 40)} (another person): ${clip(line.text)}`
-        : `${clip(line.name).slice(0, 40)} (another bot): ${clip(line.text)}`)
-      : [turn.person.trim() ? `Person: ${clip(turn.person)}` : ""]),
-      turn.bot.trim() ? `${input.botName}: ${clip(turn.bot)}` : "",
-    ])
-    .filter(Boolean)
-    .join("\n");
-  const conversation = many
-    ? conversations.map((turns, i) => `Conversation ${i + 1}:\n${transcript(turns) || "(nothing)"}`).join("\n\n")
-    : transcript(conversations[0] ?? []);
+  // the same words as the capture call read of them (server/memory/memory-capture.ts)
+  const conversation = captureConversations(input.botName, conversations);
   const known = input.known.length
     ? input.known.slice(0, KNOWN_NAMES_MAX).map((record) => `- ${record.kind}: ${record.title}${record.aliases.length ? ` (also called ${record.aliases.join(", ")})` : ""}`).join("\n")
     : "(none yet)";
@@ -258,13 +246,18 @@ export interface FilingPlanEntry {
  * - context: a name said beside a known record's name in the same item;
  * - the record's name said in the item itself, as a new record;
  * - otherwise nothing: a wrong record is worse than no record.
- * `maybe` names another record that may be the same one. */
+ * `maybe` names another record that may be the same one. A fact about the
+ * person themselves ("me") always names their one own record, never a new
+ * one beside it (D-20261212-128). */
 export function resolveFiling(entry: FilingPlanEntry, options: { known: readonly KnownRecord[]; context: ReadonlyMap<number, string[]>; at: number }): { id: string | null; title: string; kind: RecordHeaderKind; aliases: string[]; maybe: string | null } | null {
   const { filing } = entry;
   const kind = filing.record as RecordHeaderKind;
+  // a fact about the person goes to their own record, however it is named
+  const named = kind === "me" ? OWN_RECORD_ID : null;
   const name = filing.name.replace(/\s+/g, " ").trim();
   if (!name) return null;
   const aliases = (filing.aliases ?? []).map((alias) => alias.trim()).filter((alias) => alias && foldName(alias) !== foldName(name));
+  if (named) return { id: named, title: name, kind: "me", aliases, maybe: null };
   const sameKind = options.known.filter((record) => record.kind === kind);
   const matched = matchRecords([name, ...aliases], sameKind);
   if (matched.length) {

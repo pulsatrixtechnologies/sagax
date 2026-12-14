@@ -40,6 +40,7 @@ export function useShellNavigation() {
     orgImportOpen: current.orgImportOpen,
     orgImportStaged: current.orgImportStaged,
     personPanelId: current.personPanelId,
+    memoryRecordId: current.memoryRecordId,
     artifactPanel: current.artifactPanel,
     personaEditor: current.personaEditor,
     pluginsOpen: current.pluginsOpen,

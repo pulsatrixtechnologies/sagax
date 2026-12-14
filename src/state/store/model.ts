@@ -1342,11 +1342,11 @@ export interface AppState {
    * null: the panel is the main chat's. One panel at a time; it clears when
    * the panel closes. */
   panelOwner: PanelOwner | null;
-  /** The person whose details fill the right panel (principal id), or null.
-   * Shares the right slot with bot settings, the computer and app settings. */
+  /** The person whose details fill the right panel (principal id), or null. */
   personPanelId: string | null;
-  /** Artifact open in the shared right docked panel (beside the chat), or null.
-   * Mutually exclusive with settings, computer, person, inspector and activity. */
+  /** A memory record open in the right panel, or null. One record at a time. */
+  memoryRecordId: string | null;
+  /** Artifact open in the shared right docked panel, or null. */
   artifactPanel: { botId: string; artifactId: string; title: string } | null;
   /** True while Capabilities (Connect apps) is open as its centred modal
    * (activeView "apps"). Kept in sync with activeView for callers that
@@ -1859,6 +1859,7 @@ export type Action =
   | { type: "openCodingChat"; target: import("../../lib/coding-chat").CodingChatTarget }
   | { type: "closeCodingChat" }
   | { type: "openPersonPanel"; personId: string | null }
+  | { type: "openMemoryRecord"; id: string | null }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
   /** Open a bot's panel on Details with one activity item shown
@@ -2498,15 +2499,15 @@ export function peopleDmReadTarget(group: Partial<Pick<Group, "threadId" | "task
  * a person's or a bot's panel open, selecting a direct conversation with a
  * person shows that person, and selecting a bot or a group shows its own
  * panel. With no panel open, nothing opens. */
-export function panelFollowsSelection(state: Pick<AppState, "personPanelId" | "settingsOpen" | "groups" | "config">, id: string): Partial<Pick<AppState, "personPanelId" | "settingsOpen">> {
+export function panelFollowsSelection(state: Pick<AppState, "personPanelId" | "settingsOpen" | "groups" | "config">, id: string): Partial<Pick<AppState, "personPanelId" | "settingsOpen" | "memoryRecordId">> {
   if (!state.personPanelId && !state.settingsOpen) return {};
   const group = state.groups.find((candidate) => candidate.id === id);
   if (group?.peopleDm) {
     const me = state.config?.viewer?.principalId?.trim().toLowerCase();
     const other = (group.humanIds ?? []).find((human) => human.trim().toLowerCase() !== me);
-    return other ? { personPanelId: other, settingsOpen: false } : {};
+    return other ? { personPanelId: other, settingsOpen: false, memoryRecordId: null } : {};
   }
-  return state.personPanelId ? { personPanelId: null, settingsOpen: !group?.dm } : {};
+  return state.personPanelId ? { personPanelId: null, settingsOpen: !group?.dm, memoryRecordId: null } : {};
 }
 
 /** Drop the way-back once the remembered conversation is the one on screen. */
@@ -2544,7 +2545,7 @@ export function closeBotCatalog(): Action {
 /** What the Computer section's screen window shows (#4208). */
 export type ComputerWindowView = "screen" | "browser" | "teach";
 
-export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "artifactPanel">;
+export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
 
 export type PanelOwner =
   | { leafId: string; botId: string; groupId?: undefined }
@@ -2601,6 +2602,7 @@ export const initialState: AppState = {
   settingsOpen: false,
   panelOwner: null,
   personPanelId: null,
+  memoryRecordId: null,
   artifactPanel: null,
   pluginsOpen: false,
   pluginsSurface: "apps",

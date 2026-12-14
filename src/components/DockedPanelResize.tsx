@@ -37,6 +37,14 @@ export const BOT_PANEL_BOUNDS: DockedPanelBounds = {
   fallback: 308,
 };
 
+/** A record remembers its own width. Same limits as the bot panel, opening wider. */
+export const RECORD_PANEL_BOUNDS: DockedPanelBounds = {
+  key: "sagax-record-panel-width",
+  min: 308,
+  max: DOCKED_PANEL_MAX_WIDTH,
+  fallback: 640,
+};
+
 export function readDockedPanelWidth(bounds: DockedPanelBounds = DOCKED_PANEL_BOUNDS): number {
   try {
     const stored = Number(localStorage.getItem(bounds.key));

@@ -291,6 +291,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"GET","kind":"exact","route":"/api/me/memory-records/record","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/me/memory-records/record","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"PUT","kind":"exact","route":"/api/me/memory-records/record","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
+  {"method":"POST","kind":"exact","route":"/api/me/memory-records/record-fact","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/me/memory-records/search","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/me/memory-records/sources","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/me/memory-records/undo","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},

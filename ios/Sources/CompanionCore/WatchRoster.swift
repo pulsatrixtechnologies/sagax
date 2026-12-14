@@ -38,13 +38,30 @@ public struct WatchBotRow: Equatable, Identifiable, Sendable {
     /// When that conversation last moved (ms since 1970), nil when it never has.
     public let lastAt: Double?
 
+    /// Keep the conversation timestamp separate from the bot's own reply.
+    public let spokenAt: Double?
+    public let lastWords: String
+
+    public var pose: OwlState {
+        switch state {
+        case .cardToAnswer: return .alert
+        case .working: return bot.activity == "thinking" ? .thinking : .working
+        case .standingBy:
+            if bot.waitingOnTeammate == true { return .thinking }
+            if bot.unread { return .success }
+            return OwlState.forMaus(bot.mascotExpression)
+        }
+    }
+
     public var id: String { bot.id }
 
-    public init(bot: Bot, state: WatchBotState, preview: String, lastAt: Double?) {
+    public init(bot: Bot, state: WatchBotState, preview: String, lastAt: Double?, lastWords: String = "", spokenAt: Double? = nil) {
         self.bot = bot
         self.state = state
         self.preview = preview
         self.lastAt = lastAt
+        self.lastWords = lastWords
+        self.spokenAt = spokenAt
     }
 }
 
@@ -107,6 +124,13 @@ public enum WatchRoster {
         return false
     }
 
+    /// Turning the crown browses without changing the kept bot.
+    public static func page(in rows: [WatchBotRow], current: String?, kept: String) -> String? {
+        WatchChosenBot.retainedId(storedId: current, rows: rows)
+            ?? WatchChosenBot.retainedId(storedId: kept, rows: rows)
+            ?? rows.first?.id
+    }
+
     /// The rows, in the order given (the list keeps the server's order).
     /// - Parameters:
     ///   - transcripts: the fleet hydrated as the phone does it.
@@ -122,12 +146,28 @@ public enum WatchRoster {
     ) -> [WatchBotRow] {
         bots.map { bot in
             let messages = transcripts.visibleTranscript(forThread: bot.threadId)
+            let reply = messages.last {
+                $0.role == .bot && ($0.kind == .text || $0.kind == .options)
+                    && !isSettledPermission($0) && !previewText(of: $0).isEmpty
+            }
             return WatchBotRow(
                 bot: bot,
                 state: WatchBotState(bot.rosterStatus(hasPendingCard: cardBots.contains(bot.id))),
                 preview: rosterPreviewLine(messages, detail: detail).text,
-                lastAt: messages.last?.at
+                lastAt: messages.last?.at,
+                lastWords: reply.map(previewText(of:)) ?? "",
+                spokenAt: reply?.at
             )
         }
+    }
+}
+
+public enum WatchMore: Hashable, Sendable {
+    case listen, call, history, waiting, changeBot
+
+    public static func actions(callAvailable: Bool) -> [Self] {
+        var items: [Self] = [.listen]
+        if callAvailable { items.append(.call) }
+        return items + [.history, .waiting, .changeBot]
     }
 }

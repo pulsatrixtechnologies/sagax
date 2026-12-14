@@ -152,6 +152,8 @@ describe("a conversation fills the records", () => {
     const text = readFileSync(join(root, "people", "jane-doe.md"), "utf8");
     expect(text.match(/source sagax-chat/g) ?? []).toHaveLength(0);
     expect(text.match(/Jane Doe approves purchases up to 5,000 dollars/g)).toHaveLength(1);
+    // the record does not read as changed by hand: the Memory wrote it
+    expect(records.read("people/jane-doe")!.edited).toBe(false);
   });
 
   it("two people of the same name are not merged: the second gets a new record marked may be the same as", async () => {

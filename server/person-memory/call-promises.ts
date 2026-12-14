@@ -38,7 +38,9 @@ const DATE = /\b\d{4}-\d{2}-\d{2}\b/;
 
 /** The commitments of one finished call, in order, each as a promise.
  * A commitment is kept as stated: the call already decided what belongs in
- * the list, so no further reading judges it. */
+ * the list, so no further reading judges it. The person is the one the
+ * promise names, never their id: a promise's header holds a name a person
+ * reads, and the record it is filed under already says whose it is. */
 export function callCommitments(result: CallResultBody, date: string, personName: string, callerName?: string): CallPromise[] {
   if (result.outcome !== "completed") return [];
   return result.commitments.map((raw) => {

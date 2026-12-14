@@ -18056,9 +18056,14 @@ const sideJobs = createSideJobs({
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
 // suggestions and the nightly tidy-up, for bots with the switch on. The lot 4
 // deps of the single Memory (the person's records a capture fills, and the
-// finished phone calls' commitments) live in the leaf with it.
-const lotFour = lotFourDeps(getLeafHost());
-const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost);
+// finished phone calls' commitments) live in the leaf with it. The records
+// are the same store the bot's own person's turns read (server/person-memory/).
+const lotFourRecords = (botId: string) => {
+  const bot = store.bot(botId);
+  return bot ? personRecordsForBot?.(bot) ?? null : null;
+};
+const lotFour = lotFourDeps(getLeafHost, lotFourRecords);
+const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost, lotFour);
 
 // A successful procedure becomes a short note in memory/procedures.md.
 // The file is the record. No model is retrained from it.

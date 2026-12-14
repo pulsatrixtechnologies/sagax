@@ -321,6 +321,31 @@ export interface MemoryUpkeep {
   idle(): Promise<void>;
 }
 
+/** The upkeep's deps from the host bag, minus what only the wiring knows:
+ * which room may feed a bot (its membership and visibility may have
+ * changed), and the turn still waiting at a shutdown. */
+export function memoryUpkeepDeps(host: () => Record<string, any>, lot: Pick<UpkeepDeps, "records" | "callPromises">): Omit<UpkeepDeps, "mayCapture" | "restoreTurn"> {
+  return {
+    bots: () => host().store.bots,
+    bot: (id: string) => host().store.bot(id) ?? undefined,
+    engine: (botId: string) => host().sideJobs.text("memory", botId),
+    busy: (botId: string) => host().botHasActiveTurn(botId),
+    // #3424: what a bot learns lands in its own person's About me, never the
+    // operator's for a member's bot
+    addToAboutMe: (from, texts) => {
+      const bot = host().store.bot(from.botId);
+      const owner = bot ? host().personAboutMe.ofBot(host().effectiveBotOwner(bot)) : null;
+      return owner ? host().personAboutMe.learn(owner, from, texts, host().memoryDate()) : 0;
+    },
+    sourceLabel: (botId, threadId) => host().memorySourceLabel({ room: host().store.groupByThread(threadId), task: host().store.taskByThread(botId, threadId), threadId }),
+    // A confidential thread is never captured, even a turn queued before it became one.
+    capturable: (threadId: string) => !host().store.isConfidentialThread(threadId),
+    quietMs: () => host().captureQuietMs(host().cfg),
+    tidyHour: () => host().tidyHour(host().cfg),
+    ...lot,
+  };
+}
+
 export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   const now = () => deps.now?.() ?? new Date();
   const log = (line: string) => deps.log?.(line);

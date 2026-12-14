@@ -536,7 +536,9 @@ function writeRecordFilings(
     const file = files.get(rid)!;
     return { id: rid, text: serializeRecord(file.doc!) };
   });
-  if (rows.length) store.apply(rows, { actor: "upkeep", via: "capture-records", botId: bot.id, label: `${rows.length} record(s) from a conversation` });
+  // machine: a fact filed from a conversation is the Memory's own writing,
+  // never a change the person made by hand (record-store.ts)
+  if (rows.length) store.apply(rows, { actor: "upkeep", via: "capture-records", machine: true, botId: bot.id, label: `${rows.length} record(s) from a conversation` });
   return count;
 }
 
@@ -572,6 +574,6 @@ function writeCallPromises(store: PersonRecords, promises: readonly CallPromise[
     count += 1;
     rows.push({ id, text: serializeRecord(doc) });
   }
-  if (rows.length) store.apply(rows, { actor: "upkeep", via: "call-promises", botId: bot.id, label: `${rows.length} promise(s) from a phone call` });
+  if (rows.length) store.apply(rows, { actor: "upkeep", via: "call-promises", machine: true, botId: bot.id, label: `${rows.length} promise(s) from a phone call` });
   return count;
 }

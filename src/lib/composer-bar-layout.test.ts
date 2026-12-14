@@ -106,6 +106,17 @@ describe("composer bar layout (D-20261126-014)", () => {
     });
   });
 
+  it("keeps a saved split of 0: every control right of the text, none pulled back left (#7928)", () => {
+    // The chat read a saved 0 as the default split and drew the first control
+    // left of the text, where the Customize editor drew it on the right.
+    setComposerBarLayout({ order: ["model", "usage", "voice", "plus"], left: 0 });
+    expect(getComposerBarLayout()).toEqual({ order: ["model", "usage", "voice", "plus"], left: 0 });
+    expect(composerBarSlots(getComposerBarLayout(), "inBar")).toEqual({
+      left: [],
+      right: ["model", "usage", "voice", "plus"],
+    });
+  });
+
   it("hides usage from the bar slots when placement is above or below", () => {
     const layout = resetComposerBarLayout();
     expect(composerBarSlots(layout, "inBar")).toEqual({

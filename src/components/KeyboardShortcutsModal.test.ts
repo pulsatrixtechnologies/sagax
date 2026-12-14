@@ -60,6 +60,15 @@ describe("KeyboardShortcutsModal", () => {
     expect(keys(html, "switch-bot")).toEqual(["Ctrl", "Shift", "[", "]"]);
   });
 
+  // D-20261214-002 (#7927): Tab in the empty message box sends the first
+  // follow-up suggestion; the sheet says so with the other chat keys.
+  it("lists Tab for the first suggestion in the Chat group", () => {
+    const html = render();
+    expect(keys(html, "send-suggestion")).toEqual(["Tab"]);
+    const chat = shortcutSheetGroups(SHORTCUT_GROUPS, true).find((group) => group.id === "chat")!;
+    expect(chat.rows.at(-1)).toMatchObject({ id: "send-suggestion", label: "Send first suggestion", keys: ["Tab"] });
+  });
+
   it("lists Settings in Essentials on macOS only, before Keyboard shortcuts (#4097)", () => {
     const essentials = (isMac: boolean) => shortcutSheetGroups(SHORTCUT_GROUPS, isMac)[0]!;
     const mac = essentials(true);

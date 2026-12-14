@@ -143,7 +143,12 @@ if [ -f package.json ]; then
     if has_script typecheck; then add_check typecheck "$PM run -s typecheck"
     elif [ -f tsconfig.json ] && [ -x "$BIN/tsc" ]; then add_check typecheck "$(q "$BIN/tsc") --noEmit"
     fi
-    LINTABLE="$(printf '%s\n' "$JS" | grep -vE '(^|/)(dist|build|node_modules)/' || true)"
+    # The generated resources oxlint ignores (.oxlintrc.json ignorePatterns) are
+    # dropped too: a bundle-only change (for example a regenerated
+    # ios/.../Resources/*.js) has nothing for oxlint to lint, and an oxlint run
+    # on an all-ignored path exits non-zero ("No files found to lint"), which
+    # would mark the gate red on a change oxlint never meant to check.
+    LINTABLE="$(printf '%s\n' "$JS" | grep -vE '(^|/)(dist|build|node_modules|third_party|release|electron/vendor|electron/resources|ios/Sources/CompanionCore/Resources)/' || true)"
     if [ -n "$LINTABLE" ]; then
       if [ -x "$BIN/oxlint" ]; then add_check lint "$(q "$BIN/oxlint") --deny-warnings$(printf '%s\n' "$LINTABLE" | qlist)"
       elif [ -x "$BIN/eslint" ]; then add_check lint "$(q "$BIN/eslint") --max-warnings 0$(printf '%s\n' "$LINTABLE" | qlist)"

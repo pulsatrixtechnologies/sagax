@@ -45,12 +45,12 @@ import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
-import { openAddress, pageSummaryLinks, pageVersions, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import { pageDataSchedule } from "./page-data-refresh.ts";
-import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
-export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
+import type { PageSessions } from "./page-session.ts";
+import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
+export type { PageDropped, PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import { keptPagesPolicy, PublicLinksPolicy, storedPagesPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
@@ -66,7 +66,6 @@ import {
   type PageComment,
   type PageInvites,
   type PageKind,
-  type PageVersionSummary,
   type PagesPolicy,
   type PublishedPageSummary,
   type ReaderComment,
@@ -445,7 +444,7 @@ export class PublishedPages {
   /** A bot's proposal: a new page, or a new version of one of this
    * conversation's pages (or of this bot's page for the same person). Never
    * published here. */
-  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; conversationOnly?: true; designSystem?: string; designTokens?: unknown }):
+  propose(input: { pageId?: string; ownerId?: string; botId: string; threadId: string; title: string; kind: PageKind; content: string; author?: "person"; by?: string; hold?: true; conversationOnly?: true; designSystem?: string; designTokens?: unknown }):
     { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
     if (input.kind === "design" && !input.author) {
       const owner = input.pageId ? this.get(input.pageId)?.ownerId ?? input.ownerId : input.ownerId;
@@ -510,9 +509,12 @@ export class PublishedPages {
     page.history.push(input.author ? { at: now, action: "edit", version: n, ...(input.by ? { by: input.by } : {}) } : { at: now, action: "propose", version: n });
     // The person already published this page and allowed it to stay current.
     // The new version replaces the published one. Access, audience, expiry
-    // and the link stay as the person left them.
+    // and the link stay as the person left them. Not while people write in
+    // the page, and never for the text they typed (`hold`): those versions
+    // wait for the page's person, and readers keep the one they publish.
     const inherited = nextActions.length ? inheritedActionConsent(page, nextActions, this.capabilities(page.id)?.actions ?? []) : undefined;
-    if (page.keepUpdated === true && page.status === "published" && page.currentVersion !== null && (!nextActions.length || inherited)) {
+    const waits = input.hold === true || this.live?.busy(page.id) === true;
+    if (!waits && page.keepUpdated === true && page.status === "published" && page.currentVersion !== null && (!nextActions.length || inherited)) {
       if (inherited) version.actionConsent = inherited;
       for (const entry of page.versions) if (entry.state === "published" && entry.n !== version.n) entry.state = "proposed";
       version.state = "published";
@@ -529,7 +531,7 @@ export class PublishedPages {
 
   /** The person's own edit: a new version they wrote, stored as proposed
    * (it waits for their Publish like any other), under the same caps. */
-  edit(id: string, input: { kind: PageKind; content: string; title?: string; by?: string }): { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
+  edit(id: string, input: { kind: PageKind; content: string; title?: string; by?: string; hold?: true }): { ok: true; page: PageRecord; version: PageVersionRecord } | PageError {
     const page = this.get(id);
     if (!page) return refuse(404, "not_found", "This page does not exist.");
     const last = page.versions.at(-1);
@@ -543,6 +545,7 @@ export class PublishedPages {
       content: input.content,
       author: "person",
       ...(input.by ? { by: input.by } : {}),
+      ...(input.hold ? { hold: true as const } : {}),
     });
   }
 
@@ -979,9 +982,10 @@ export class PublishedPages {
     });
   }
 
-  /** The person's list of who else may edit this page (#1704). Replaces it. */
+  /** The person's list of who else may edit this page (#1704). Replaces it.
+   * A person taken off it loses their open writing session at once. */
   setEditors(id: string, editors: string[], by?: string): PageRecord | PageError {
-    return this.mutate(id, (page, now) => {
+    const result = this.mutate(id, (page, now) => {
       if (page.conversationOnly && editors.length > 0) return conversationOnlyPage();
       const before = page.editors ?? [];
       if (JSON.stringify(before) !== JSON.stringify(editors)) {
@@ -992,6 +996,8 @@ export class PublishedPages {
       }
       return page;
     });
+    if (!("ok" in result)) this.live?.refreshAccess(id);
+    return result;
   }
 
   dataRefresh(id: string): PageDataRefreshRecord | null { return this.get(id)?.dataRefresh ?? null; }
@@ -1105,6 +1111,31 @@ export class PublishedPages {
     }
   }
 
+  /** The live document several people write (page-session.ts), bound by page-lifecycle.ts. */
+  private live?: Pick<PageSessions, "busy" | "holds" | "snapshotAndClose" | "refreshAccess">;
+  bindLive(live: PublishedPages["live"]): void { this.live = live; }
+
+  /** Before a revoke or a delete: text typed since the last version becomes
+   * one more version and the sockets close. Answers why it could not be
+   * filed; that text then stays in the live files (page-session.ts). */
+  private async settle(id: string, by?: string): Promise<PageError | null> {
+    const settled = await this.live?.snapshotAndClose(id, by);
+    return settled && !settled.ok ? settled : null;
+  }
+
+  /** Revoke as every caller runs it: settled first, then revoke(), which keeps the live files (unfiled text never stops it). */
+  async revokeSettled(id: string, by?: string): Promise<PageRecord | PageError> {
+    await this.settle(id, by).catch(() => null);
+    return this.revoke(id, by);
+  }
+
+  /** Delete as every caller runs it, one ordered operation: settled first, then remove(), which takes the live
+   * files with the versions. Typed text that could not be filed stops it (PAGE_NOT_DELETED): the page stays whole. */
+  drop(id: string, by?: string): PageDropped | Promise<PageDropped> {
+    if (!this.live?.holds(id)) return this.remove(id);
+    return this.settle(id, by).then((unfiled) => unfiled ? refuse(unfiled.status, unfiled.code, `${PAGE_NOT_DELETED} ${unfiled.error} ${PAGE_DELETE_WITHOUT_TEXT}`) : this.remove(id));
+  }
+
   remove(id: string): boolean {
     const pages = this.snapshot();
     const kept = pages.filter((page) => page.id !== id);
@@ -1132,42 +1163,11 @@ export class PublishedPages {
   removeConversationDrafts(threadIds: readonly string[]): void {
     const deleted = new Set(threadIds);
     for (const page of this.load()) {
-      if (page.conversationOnly && deleted.has(page.threadId)) this.remove(page.id);
+      if (page.conversationOnly && deleted.has(page.threadId)) Promise.resolve(this.drop(page.id)).then((gone) => { if (typeof gone === "object") throw gone; }).catch(() => console.warn(`[pages] the draft ${page.id} of a deleted conversation was not removed`));
     }
   }
 
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    const versions: PageVersionSummary[] = pageVersions(page);
-    const current = page.versions.find((entry) => entry.n === page.currentVersion) ?? page.versions.at(-1);
-    const live = page.status === "published" && Boolean(page.linkId);
-    const links = pageSummaryLinks(page, (linkId) => this.path(linkId), live, origin);
-    return {
-      id: page.id,
-      title: page.title ?? current?.title ?? "",
-      status: page.status,
-      access: page.access,
-      expiresAt: page.expiresAt,
-      currentVersion: page.currentVersion,
-      botId: page.botId,
-      threadId: page.threadId,
-      createdAt: page.createdAt,
-      updatedAt: page.updatedAt,
-      expired: page.expiresAt !== null && page.expiresAt <= this.clock(),
-      audience: pageAudienceOf(page.audience),
-      pinned: page.pinned === true,
-      keepUpdated: page.keepUpdated === true,
-      ...(page.dataRefresh ? { dataRefresh: pageDataSchedule(page.dataRefresh) } : {}),
-      appearance: page.appearance === "own" ? "own" : "application",
-      botShared: page.botShared === true,
-      ...(page.conversationOnly ? { conversationOnly: true } : {}),
-      invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
-      editors: [...(page.editors ?? [])],
-      versions,
-      ...(page.comments?.length ? { comments: page.comments.length } : {}),
-      ...(page.readerComments ? { readerComments: true } : {}),
-      ...((page.readerNotes ?? []).some((entry) => entry.status === "pending") ? { pendingReaderComments: page.readerNotes!.filter((entry) => entry.status === "pending").length } : {}),
-      ...links,
-      ...(links.path ? { reachable } : {}),
-    };
+    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), origin, reachable);
   }
 }

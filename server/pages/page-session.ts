@@ -186,11 +186,17 @@ export class PageSessions {
   }
 
   /** POST /versions while nobody is connected: the new version is the text,
-   * so the live document must not keep the previous one. */
-  commitAlone<T extends { ok: true } | PageError>(pageId: string, edit: () => T): Promise<T | PageError> {
+   * so the live document must not keep the previous one. The edit rights are
+   * checked again in the queue, on the record this turn reads: an editor
+   * removed while the request's body was being read does not commit over
+   * the text the removal just filed (review of #7910, finding 2). */
+  commitAlone<T extends { ok: true } | PageError>(pageId: string, edit: (page: PageRecord) => T, viewer?: PageViewer): Promise<T | PageError> {
     return this.enqueue(pageId, () => {
       if (this.openCount(pageId) > 0) return refuse(409, "live_session", LIVE_SESSION);
-      const result = edit();
+      const page = this.deps.pages.get(pageId);
+      if (!page) return refuse(404, "not_found", "This page does not exist.");
+      if (viewer !== undefined && !this.mayEdit(page, viewer)) return refuse(404, "not_found", "This page does not exist.");
+      const result = edit(page);
       if (result.ok) this.drop(pageId);
       return result;
     });

@@ -124,9 +124,10 @@ export interface PageSessionAccess {
   /** After the editors list changed: a person who may no longer write
    * leaves the live room at once. */
   refreshAccess?(pageId: string): void;
-  /** POST /versions right now: its queued turn sees whether the caller may
-   * still write (a removal that landed while the body was read refuses it). */
-  commitAlone?<T extends { ok: true } | PageSessionRefusal>(pageId: string, edit: () => T): Promise<T | PageSessionRefusal>;
+  /** POST /versions right now: its queued turn re-reads the Page and checks
+   * the viewer's edit rights on it (a removal that landed while the body was
+   * read refuses the save). The edit runs on the record this turn read. */
+  commitAlone?<T extends { ok: true } | PageSessionRefusal>(pageId: string, edit: (page: PageRecord) => T, viewer?: PageViewer): Promise<T | PageSessionRefusal>;
 }
 
 /** A store refusal a session commit can hand back. */

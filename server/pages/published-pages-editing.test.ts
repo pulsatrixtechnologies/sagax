@@ -580,6 +580,61 @@ describe("a writing session and a solo save", () => {
     expect(sessions.stored(lived.id)).toBe(false);
   });
 
+  it("an editor removed while the save's body is being read does not commit: 404, and no version over the removal's text", async () => {
+    const { pages, sessions } = opened();
+    const page = proposed(pages);
+    pages.setEditors(page.id, ["pr_bo"]);
+    // Bo opens a writing session, then types
+    const joined = await sessions.join(page.id, { name: "Bo", by: "pr_bo" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "B"));
+    expect(sessions.text(page.id)).toBe("B" + HTML);
+    const handler = routes(pages, { sessions });
+    // the save goes out with its body still to arrive; the rights were
+    // checked before the wait, and the removal lands during it
+    const { req, res, done } = request(`/api/pages/${page.id}/versions`, "POST", { "content-type": "application/json" });
+    req.push(`{"kind":"html","content":"`);
+    const saving = handler({ req, res, url: new URL(`/api/pages/${page.id}/versions`, "http://x"), path: `/api/pages/${page.id}/versions`, method: "POST", auth: bob, json, readBody });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // the person takes Bo off the list: Bo's connection closes and the
+    // typed text is filed as version 2, while the save waits for its body
+    const answered = await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { editors: [] });
+    expect(answered.status).toBe(200);
+    // the rest of the save's body arrives. The owner's save is dispatched
+    // in the same window: its commit runs first in the queue (the save
+    // commits and drops the live files), so the removed editor's commit
+    // runs last, on a room that is empty again. Its turn re-reads the
+    // record and rechecks the right to edit; it must not commit over the
+    // text the removal filed (#7910, finding 2).
+    req.push("Bo" + HTML.slice(6) + `","title":"Rapport"}`);
+    req.push(null);
+    const ownerReq = request(`/api/pages/${page.id}/versions`, "POST", { "content-type": "application/json" });
+    ownerReq.req.push(JSON.stringify({ kind: "html", content: "<h1>Owner</h1>" }));
+    ownerReq.req.push(null);
+    const ownerSaving = handler({ req: ownerReq.req, res: ownerReq.res, url: new URL(`/api/pages/${page.id}/versions`, "http://x"), path: `/api/pages/${page.id}/versions`, method: "POST", auth: alice, json, readBody });
+    // Bo's save commits first in the queue; the owner's save runs right
+    // after it, on the room the first one left empty
+    const ownerAnswered = await ownerReq.done;
+    await ownerSaving;
+    const ownerSaved = { status: ownerAnswered.status, body: ownerAnswered.body ? JSON.parse(ownerAnswered.body) as Record<string, any> : null };
+    expect(ownerSaved.status).toBe(201);
+    await saving;
+    const answer = await done;
+    const saved = { status: answer.status, body: answer.body ? JSON.parse(answer.body) as Record<string, any> : null };
+    // the save is refused, not committed over the text the removal filed
+    expect(saved.status).toBe(404);
+    expect(pages.get(page.id)!.versions).toHaveLength(3);
+    expect(pages.content(page.id, 2)).toBe("B" + HTML);
+    expect(pages.content(page.id, 3)).toBe("<h1>Owner</h1>");
+    // the next writer reloads what is on disk: the owner's text, and the
+    // refused save's text never became a version
+    const again = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!again.ok) throw new Error(again.error);
+    expect(sessions.text(page.id)).toBe("<h1>Owner</h1>");
+    await again.joined.leave();
+    expect(pages.get(page.id)!.versions).toHaveLength(3);
+  });
+
   it("a second connection makes POST /versions return 409 and leaves the version file unchanged", async () => {
     const { dir, pages, sessions } = opened();
     const page = proposed(pages);

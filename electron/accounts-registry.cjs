@@ -26,8 +26,14 @@ const LEGACY_PROFILE_ID = "prof_default";
 /** Lifecycle states of an account record. `unverified` is provisional
  * (created by Add before its return is bound). `legacy_unverified` is a
  * legacy entry with no owner yet: it stays separate from a provisional
- * record, so neither a sign-in return nor a cancellation can take it. */
-const LIFECYCLE_STATES = new Set(["active", "unverified", "legacy_unverified", "signed_out", "forgotten"]);
+ * record, so neither a sign-in return nor a cancellation can take it.
+ * `unassigned` is a local profile with no verified principal yet: its data
+ * stays in place, and only evidence from its own session verifies it. */
+const LIFECYCLE_STATES = new Set(["active", "unverified", "legacy_unverified", "unassigned", "signed_out", "forgotten"]);
+/** The legacy entry of "This computer" (the default data dir): PERSONAL.
+ * The saved-environments module addresses it with the same ID. */
+const LEGACY_PERSONAL_ID = require("./environments.cjs").LOCAL_ID;
+const LOCAL_ID = LEGACY_PERSONAL_ID;
 /** The state a remote account record holds: `signed_out` keeps the saved
  * association for a verified reconnect. */
 const REMOTE_STATES = new Set(["signed_in", "signed_out"]);
@@ -317,9 +323,24 @@ function forgetAccount(registry, id) {
 /** Selection holds one account ID per window or tab. An ID no record holds
  * selects nothing (the caller restores the last available account or the
  * existing welcome screen). */
+/** The record a legacy ID names: "local" is Personal, a saved entry's ID is
+ * its own record. A record no live entry holds is nothing. */
+function recordForLegacyId(registry, id) {
+  if (id === LOCAL_ID) return findAccount(registry, `acc_legacy_${LEGACY_PERSONAL_ID}`);
+  return findAccount(registry, `acc_legacy_${id}`);
+}
+
+/** Selection holds one account ID per window or tab. An ID no record holds
+ * selects nothing (the caller restores the last available account or the
+ * existing welcome screen). A legacy ID ("local" for Personal, a saved
+ * entry's ID for a named folder) selects the record that holds it. */
 function selectAccount(registry, id) {
-  if (id !== null && !findAccount(registry, id)) return { ok: false, error: "unknown_account" };
-  return { ok: true, registry: { ...registry, activeAccountId: id } };
+  if (id !== null) {
+    const target = findAccount(registry, id) ?? recordForLegacyId(registry, id);
+    if (!target) return { ok: false, error: "unknown_account" };
+    return { ok: true, registry: { ...registry, activeAccountId: target.id } };
+  }
+  return { ok: true, registry: { ...registry, activeAccountId: null } };
 }
 
 /* ------------------------------------------------------------------ */
@@ -515,6 +536,23 @@ function legacyServerRecord(entry, id) {
   };
 }
 
+/** A local profile becomes a local account record: its owner is the profile
+ * on this computer, no principal needed. Its shape is one: no identity, no
+ * state, the fields parseRegistry keeps. A profile with no verified principal
+ * stays `unassigned`: its data stays in place and only evidence from its own
+ * session verifies it. */
+function legacyLocalAccount(entry, ids, alias, owner) {
+  return {
+    id: `acc_legacy_${entry.id}`,
+    kind: "local",
+    alias,
+    profileId: ids.profileId,
+    ...(owner?.principalId ? { identity: { deploymentId: "", organizationId: "", principalId: owner.principalId } } : {}),
+    lifecycle: owner?.principalId ? "active" : "unassigned",
+    generation: 1,
+  };
+}
+
 /** The account a legacy remote entry becomes. An origin, an alias or a bot
  * ID proves nothing: without evidence linking the entry to a verified
  * membership (deployment, organization, principal) the record stays
@@ -570,12 +608,14 @@ function interruptedJournal() {
  *
  * @param {object} args
  * @param {object} args.legacy parsed legacy state ({environments, activeId})
+ * @param {string} [args.personalDir] the folder "This computer" runs on, the
+ *        caller's default data dir; null when the caller has none
  * @param {(legacyId: string) => ({deploymentId: string, organizationId: string, principalId: string} | null | undefined)} [args.remoteEvidence]
  *        evidence linking a legacy remote entry to its verified membership
  * @param {(profileId: string) => ({principalId: string} | null | undefined)} [args.localEvidence]
  *        evidence linking a profile's authenticated session to its principal
  */
-function migrationSteps({ legacy, remoteEvidence, localEvidence } = {}) {
+function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } = {}) {
   if (!legacy || !Array.isArray(legacy.environments)) return [];
   const accounts = [];
   const servers = [];
@@ -589,20 +629,12 @@ function migrationSteps({ legacy, remoteEvidence, localEvidence } = {}) {
       if (!profiles.some((profile) => profile.profileId === ids.profileId)) {
         const profile = { profileId: ids.profileId, name: entry.name, dataDir: entry.dataDir };
         profiles.push(profile);
-        // Unattributed: no account record until evidence links the profile's
-        // own authenticated session to a principal. Never the next sign-in's.
+        // Every named folder holds a local account record. With no verified
+        // principal it stays unassigned: its data stays in place and only
+        // evidence from its own session verifies it. Never the next
+        // sign-in's.
         const owner = localEvidence ? localEvidence(ids.profileId) : null;
-        if (!owner?.principalId) continue;
-        const account = {
-          id: `acc_legacy_${entry.id}`,
-          kind: "local",
-          alias: entry.name,
-          profileId: ids.profileId,
-          identity: { deploymentId: "", organizationId: "", principalId: owner.principalId },
-          state: "signed_in",
-          lifecycle: "active",
-          generation: 1,
-        };
+        const account = legacyLocalAccount(entry, ids, entry.name, owner);
         accounts.push(account);
         byLegacyId.set(entry.id, account);
       }
@@ -636,25 +668,15 @@ function migrationSteps({ legacy, remoteEvidence, localEvidence } = {}) {
     if (account) server.deploymentId = account.identity.deploymentId;
   }
 
-  // The default dir stays "this computer": its own profile, kept in place,
-  // unattributed like every unverified local data until evidence links it.
+  // "This computer" (Personal) is its own profile, kept in place, mapped to
+  // the caller's current folder. With no verified principal it stays
+  // unassigned until evidence from its own session links it.
   if (!profiles.some((profile) => profile.profileId === LEGACY_PROFILE_ID)) {
-    profiles.push({ profileId: LEGACY_PROFILE_ID, name: "This computer", dataDir: null });
+    profiles.push({ profileId: LEGACY_PROFILE_ID, name: "This computer", dataDir: personalDir ?? null });
     const owner = localEvidence ? localEvidence(LEGACY_PROFILE_ID) : null;
-    if (owner?.principalId) {
-      const account = {
-        id: "acc_legacy_default",
-        kind: "local",
-        alias: "This computer",
-        profileId: LEGACY_PROFILE_ID,
-        identity: { deploymentId: "", organizationId: "", principalId: owner.principalId },
-        state: "signed_in",
-        lifecycle: "active",
-        generation: 1,
-      };
-      accounts.push(account);
-      byLegacyId.set("local", account);
-    }
+    const account = legacyLocalAccount({ id: LEGACY_PERSONAL_ID }, { profileId: LEGACY_PROFILE_ID }, "This computer", owner);
+    accounts.push(account);
+    byLegacyId.set(LEGACY_PERSONAL_ID, account);
   }
 
   const target = byLegacyId.get(legacy.activeId) ?? null;
@@ -712,6 +734,8 @@ module.exports = {
   JOURNAL_VERSION,
   LIFECYCLE_STATES,
   LEGACY_PROFILE_ID,
+  LEGACY_PERSONAL_ID,
+  LOCAL_ID,
   MAX_ALIAS,
   addAccount,
   addProvisional,

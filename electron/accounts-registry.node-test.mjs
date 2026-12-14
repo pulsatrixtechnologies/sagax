@@ -242,8 +242,8 @@ test("an interrupted write leaves the step pending; a retry runs exactly it and 
   // The unattributed local profile holds no account record: only the remote
   // entry's step lands, once.
   const accounts = finished.steps.filter((entry) => entry.name.startsWith("account:"));
-  assert.deepEqual(accounts.map((entry) => entry.name), ["account:acc_legacy_srv1"], "the interrupted step ran exactly once");
-  assert.deepEqual(finished.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1"]);
+  assert.deepEqual(accounts.map((entry) => entry.name), ["account:acc_legacy_srv1", "account:acc_legacy_loc1", "account:acc_legacy_local"], "the interrupted step ran exactly once, and every profile holds its local record");
+  assert.deepEqual(finished.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", "acc_legacy_loc1", "acc_legacy_local"]);
   const registry = reg.journalRegistry(finished);
   assert.ok(registry.accounts.length >= 1);
   assert.ok(registry.accounts.every((entry) => entry.id.startsWith("acc_legacy_")));
@@ -371,23 +371,53 @@ test("unknown owner: a legacy entry with no evidence stays unverified and the ne
   assert.equal(named.name, "Cedar");
 });
 
-test("unknown owner on a local profile: unattributed data stays out of the registry and is never given to the next sign-in", () => {
-  const journal = migrateLegacy();
-  const registry = reg.journalRegistry(journal);
-  assert.equal(registry.accounts.some((entry) => entry.kind === "local"), false, "an unattributed profile holds no account record");
-  const profile = journal.profiles.find((entry) => entry.profileId === "prof_loc1");
-  assert.equal(profile.dataDir, "/data/cedar", "the folder stays where it is, intact");
-  const defaultProfile = journal.profiles.find((entry) => entry.profileId === reg.LEGACY_PROFILE_ID);
-  assert.equal(defaultProfile.name, "This computer", "the default data keeps its own profile");
+test("every local profile becomes a local account record; the selection maps to it and survives a reload", () => {
+  const personalDir = "/data/personal";
+  const journal = reg.runMigrationSteps({
+    journal: reg.freshJournal(LEGACY),
+    steps: reg.migrationSteps({ legacy: LEGACY, personalDir }),
+  });
+  assert.equal(journal.ok, true, journal.error);
+  const registry = reg.journalRegistry(journal.journal);
+  // Personal and the named folder each hold a local account record, with one
+  // shape: no identity, no state, the same fields parseRegistry keeps.
+  const cedar = registry.accounts.find((entry) => entry.id === "acc_legacy_loc1");
+  assert.equal(cedar.kind, "local", "a named folder holds a local account record");
+  assert.equal(cedar.profileId, "prof_loc1");
+  assert.equal(cedar.alias, "Cedar");
+  const personal = registry.accounts.find((entry) => entry.id === `acc_legacy_${reg.LOCAL_ID}`);
+  assert.equal(personal.kind, "local", "Personal holds a local account record");
+  assert.equal(personal.alias, "This computer");
+  assert.equal(personal.profileId, reg.LEGACY_PROFILE_ID);
+  for (const entry of registry.accounts.filter((item) => item.kind === "local")) {
+    assert.deepEqual(Object.keys(entry).sort(), ["alias", "generation", "id", "kind", "lifecycle", "profileId"], "a local record has one shape");
+  }
+  // The selection maps "local" and a named folder to their records.
+  const selected = reg.selectAccount(registry, "loc1");
+  assert.equal(selected.registry.activeAccountId, "acc_legacy_loc1", "selecting a named folder selects its record");
+  const selectedPersonal = reg.selectAccount(registry, reg.LOCAL_ID);
+  assert.equal(selectedPersonal.registry.activeAccountId, `acc_legacy_${reg.LOCAL_ID}`, "selecting Personal selects its record");
+  // Personal's folder comes from the caller and is kept.
+  const personalProfile = journal.journal.profiles.find((entry) => entry.profileId === reg.LEGACY_PROFILE_ID);
+  assert.equal(personalProfile.dataDir, personalDir, "Personal maps to its current folder");
+  const namedProfile = journal.journal.profiles.find((entry) => entry.profileId === "prof_loc1");
+  assert.equal(namedProfile.dataDir, "/data/cedar", "a named folder keeps its place");
+  // The records survive a reload: the same shape, the selection kept.
+  const chosen = reg.selectAccount(reg.selectAccount(registry, "loc1").registry, reg.LOCAL_ID).registry;
+  const reloaded = reg.parseRegistry(reg.serializeRegistry(chosen));
+  assert.deepEqual(reloaded.accounts.map((entry) => entry.id), registry.accounts.map((entry) => entry.id));
+  assert.equal(reloaded.activeAccountId, `acc_legacy_${reg.LOCAL_ID}`);
+  assert.equal(reg.findByIdentity(reloaded, { deploymentId: "d", organizationId: "o", principalId: "p" }), null, "a local record holds no remote identity");
+  // A local profile is never given to a sign-in: only its own profile's
+  // evidence (localEvidence) verifies it, and it stays a local record.
   const withOwner = reg.runMigrationSteps({
     journal: reg.freshJournal(LEGACY),
-    steps: reg.migrationSteps({ legacy: LEGACY, localEvidence: (id) => (id === "prof_loc1" ? { principalId: "per9" } : null) }),
+    steps: reg.migrationSteps({ legacy: LEGACY, personalDir, localEvidence: (id) => (id === "prof_loc1" ? { principalId: "per9" } : null) }),
   });
   const owned = reg.journalRegistry(withOwner.journal);
-  const cedar = owned.accounts.find((entry) => entry.id === "acc_legacy_loc1");
-  assert.equal(cedar.identity.principalId, "per9");
-  assert.equal(cedar.kind, "local");
-  assert.equal(cedar.profileId, "prof_loc1");
+  const ownedCedar = owned.accounts.find((entry) => entry.id === "acc_legacy_loc1");
+  assert.equal(ownedCedar.kind, "local", "evidence never turns a local record into a remote one");
+  assert.equal(ownedCedar.profileId, "prof_loc1");
 });
 
 test("an interrupted migration retried after a rollback keeps the same records", () => {
@@ -489,7 +519,7 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   const withOpening = { ...after, accounts: [...after.accounts, opening.account] };
   const cancelledOpening = reg.discardProvisional(withOpening, opening.id);
   assert.equal(cancelledOpening.ok, true, cancelledOpening.error);
-  assert.deepEqual(cancelledOpening.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", next.id]);
+  assert.deepEqual(cancelledOpening.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", "acc_legacy_loc1", "acc_legacy_local", next.id]);
   // Only evidence from its OWN session verifies a legacy entry: the
   // sign-in return of that session, matched to the entry, never a new one.
   const verified = reg.verifyLegacyAccount(registry, { accountId: "acc_legacy_srv1", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } });

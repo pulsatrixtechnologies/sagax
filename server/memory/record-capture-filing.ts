@@ -162,13 +162,26 @@ export interface KnownRecord {
   aliases: readonly string[];
 }
 
-/** A name as a record matches it: case, width and accents aside. */
+/** A name as a record matches it: case, width and accents aside, and the
+ * leading article dropped (twice: "The old" carries two). */
 export function foldName(name: string): string {
-  return name.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\s]+/g, " ").replace(/^(?:the|a|an)\s+/, "").trim();
+  const article = /^(?:the|a|an)\s+/;
+  let text = name.normalize("NFKC").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+  for (let pass = 0; pass < 2; pass += 1) {
+    const next = text.replace(article, "");
+    if (next === text) break;
+    text = next;
+  }
+  return text;
 }
 
-/** The records a name matches, best first: its title, then another name.
- * A single-word name matches a record only on the whole word. */
+const NAME_WORDS = (name: string) => foldName(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** The records a name matches, best first: its title or another name whole
+ * (rank 0), then every word of the name held by that record's title or
+ * another name (rank 2): "Keep the old catalogue" matches the decision that
+ * says "The old catalogue closes on 2026-12-15". A one-word name matches on
+ * the whole word only. */
 export function matchRecords<T extends KnownRecord>(names: readonly string[], records: readonly T[]): T[] {
   const wanted = names.map(foldName).filter(Boolean);
   if (!wanted.length) return [];
@@ -178,8 +191,11 @@ export function matchRecords<T extends KnownRecord>(names: readonly string[], re
     let rank = 4;
     for (const name of wanted) {
       if (own.some((held) => held === name)) { rank = Math.min(rank, 0); continue; }
-      const held = own.find((other) => other && name.length >= 4 && other.length >= 4 && (other.includes(name) || name.includes(other)));
-      if (held) rank = Math.min(rank, 2);
+      const words = NAME_WORDS(name);
+      // an article is nobody's name: dropping it from the name is free
+      const whole = own.find((held) => words.length > 1 && words.every((word) => word === "the" || word === "a" || word === "an" || held.includes(word)));
+      const partial = !whole && own.find((held) => held && name.length >= 4 && (held.includes(name) || name.includes(held)));
+      if (whole || partial) rank = Math.min(rank, 2);
     }
     if (rank < 4) scored.push({ rank, record });
   }
@@ -237,7 +253,12 @@ export function resolveFiling(entry: FilingPlanEntry, options: { known: readonly
   const sameKind = options.known.filter((record) => record.kind === kind);
   const matched = matchRecords([name, ...aliases], sameKind);
   if (matched.length) {
-    const maybe = filing.maybe ? matchRecords([filing.maybe], options.known).find((record) => record.id !== matched[0]!.id) : undefined;
+    // the record that may be the same one, other than this one: by another
+    // name, or by the same title (two people of the same name never merge)
+    const sameTitle = matched[0]!.title;
+    const byAnotherName = filing.maybe ? matchRecords([filing.maybe], options.known).find((record) => record.id !== matched[0]!.id) : undefined;
+    const bySameTitle = byAnotherName ? undefined : options.known.find((record) => record.id !== matched[0]!.id && record.kind === kind && record.title === sameTitle);
+    const maybe = byAnotherName ?? bySameTitle;
     return { id: matched[0]!.id, title: matched[0]!.title, kind: matched[0]!.kind, aliases, maybe: maybe?.id ?? null };
   }
   // context: the conversation said this name beside a record it already knows

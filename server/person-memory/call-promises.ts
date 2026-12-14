@@ -10,6 +10,9 @@ import type { CallResultBody } from "../bots/telephony-event.ts";
 /** The source word of a call's fact line, and the id of its source. */
 export const CALL_SOURCE = "phone call";
 export const CALL_SOURCE_ID = "phone-call";
+/** The source word of a chat's fact line, and the id of its source. */
+export const CONVERSATION_SOURCE = "conversation";
+export const CONVERSATION_SOURCE_ID = "sagax-chat";
 
 /** One commitment of a finished call, for the records' writer. */
 export interface CallPromise {

@@ -13,7 +13,7 @@ import { applyTidy, contradictionCandidates, contradictionPrompt, parseContradic
 import { ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, updateMemory, writeMemoryFile, writeMemoryTopic } from "../workspace/workspace.ts";
 import type { PersonRecords } from "../person-memory/record-store.ts";
 import { addFact, emptyRecord, parseRecord, serializeRecord, type RecordDoc, type RecordKind } from "../person-memory/record-format.ts";
-import { CALL_SOURCE, CALL_SOURCE_ID, type CallPromise } from "../person-memory/call-promises.ts";
+import { CALL_SOURCE, CALL_SOURCE_ID, CONVERSATION_SOURCE, CONVERSATION_SOURCE_ID, type CallPromise } from "../person-memory/call-promises.ts";
 import {
   MAX_RECORDS_PER_CALL,
   MAYBE_LINE,
@@ -489,14 +489,22 @@ function writeRecordFilings(
       file.doc = emptyRecord(placement.kind, placement.title);
       for (const alias of placement.aliases) if (!file.doc.header.aliases.includes(alias)) file.doc.header.aliases.push(alias);
     }
+    // the person may have corrected the record while the model answered:
+    // the file on disk decides, never what was read before
+    const now = store.read(id);
+    if (now) file.doc = parseRecord(now.text);
     const doc = file.doc!;
     // "may be the same as": a mark the person merges or ignores in one click
     if (placement.maybe && placement.maybe !== id) {
       const line = MAYBE_LINE(placement.maybe);
       if (!doc.header.extra.includes(line)) doc.header.extra.push(line);
     }
-    const from = { source: "sagax-chat", item: conversation.threadId, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
-    const result = addFact(doc, { date: today, source: "conversation", text, from });
+    // the record already holds the wording, live or struck: nothing to file,
+    // not even a second source line (addFact would tie it back and revive it)
+    const held = doc.facts.some((item) => item.kind === "fact" && factIdentity(item.text) === factIdentity(text));
+    if (held) continue;
+    const from = { source: CONVERSATION_SOURCE_ID, item: conversation.threadId, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
+    const result = addFact(doc, { date: today, source: CONVERSATION_SOURCE, text, from });
     if (result.changed) {
       changed.add(id);
       if (result.added) count += 1;
@@ -512,7 +520,11 @@ function writeRecordFilings(
     const old = replacements.get(at);
     if (old && old !== id) {
       const previous = fileOf(old);
-      const fact = previous.doc?.facts.find((item) => item.kind === "fact" && !item.struck && matchRecords([filing.replaces ?? ""], [{ id: old, kind: "decision", title: item.text, aliases: [] }]).length > 0);
+      const oldDoc = previous.doc;
+      const held = oldDoc ? oldDoc.facts.filter((item): item is Extract<typeof item, { kind: "fact" }> => item.kind === "fact" && !item.struck) : [];
+      // the decision's own line, when the conversation named no older decision
+      const named = filing.replaces && oldDoc ? matchRecords([filing.replaces], [{ id: old, kind: "decision", title: oldDoc.header.title, aliases: [] }]).length > 0 : false;
+      const fact = oldDoc && (filing.replaces === undefined || named) ? held[0] : held.find((item) => matchRecords([oldDoc!.header.title], [{ id: old, kind: "decision", title: item.text, aliases: [] }]).length > 0);
       if (previous.doc && fact && fact.kind === "fact" && fact.mark && !fact.replacedBy) {
         fact.struck = true;
         fact.replacedBy = result.mark || fact.mark;
@@ -520,9 +532,9 @@ function writeRecordFilings(
       }
     }
   }
-  const rows = [...changed].map((id) => {
-    const file = files.get(id)!;
-    return { id, text: serializeRecord(file.doc!) };
+  const rows = [...changed].map((rid) => {
+    const file = files.get(rid)!;
+    return { id: rid, text: serializeRecord(file.doc!) };
   });
   if (rows.length) store.apply(rows, { actor: "upkeep", via: "capture-records", botId: bot.id, label: `${rows.length} record(s) from a conversation` });
   return count;

@@ -71,6 +71,16 @@ never shows on another's.
 For the planned extension to several sign-ins per server and concurrent local
 profiles, see [Several accounts in one window](../plans/several-accounts.md).
 
+The versioned account records and the migration journal are
+`electron/accounts-registry.cjs` (tests: `electron/accounts-registry.node-test.mjs`):
+a versioned registry beside the saved-environments file holds server, account,
+local profile and selection records (an opaque random ID, a verified identity
+of deployment, organization and principal, a lifecycle state and a
+generation); the journal records each conversion step, retries an interrupted
+step, rolls back to the snapshot it keeps, and keeps a later write across a
+rollback. Legacy data with no evidence stays under the legacy identity and is
+never given to the next sign-in. Nothing a person sees uses it yet.
+
 Decision: "passer du compte personnel à un serveur d'organisation, ou d'un
 serveur à un autre, ne doit JAMAIS déconnecter", instant like a chat app's
 workspace switch.

@@ -37,8 +37,6 @@ function randomId(prefix) {
 }
 
 const accountId = () => randomId("acc");
-const serverId = () => randomId("srv");
-const profileId = () => randomId("prof");
 
 function cleanAlias(value, fallback) {
   const alias = typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, MAX_ALIAS) : "";

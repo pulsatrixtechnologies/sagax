@@ -110,6 +110,22 @@ describe("the approval bound to one exact draft, connector, account and time", (
     expect(later.refusal.code).toBe("duplicate-active");
   });
 
+  it("reports the approved moment on the receipt, the same on creation and reload", async () => {
+    // the receipt's scheduledAt is the approved revision's time.at, the same
+    // instant the person approved, on creation and after a reload
+    store_ = store();
+    const result = await approveScheduledSend(store_, {
+      actor: ADA, ...SOURCE, draft: DRAFT, connector: CONNECTOR, account: ACCOUNT, time: TIME, approvalId: "appr-1", now: APPROVED_AT,
+    }, NO_RULES);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.receipt.scheduledAt).toBe(TIME.at);
+    // the same instant after a reload of the same store
+    const reloaded = listScheduledSends(store_, ADA)[0]!;
+    expect(reloaded.receipt.scheduledAt).toBe(TIME.at);
+    expect(reloaded.receipt.id).toBe(result.id);
+  });
+
   it("refuses a time already in the past", async () => {
     store_ = store();
     const result = await approve({

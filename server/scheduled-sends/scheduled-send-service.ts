@@ -217,7 +217,7 @@ function recordOf(send: StoredScheduledSend): ScheduledSendRecord {
     digest: send.digest,
     connector: send.connector,
     state: send.state,
-    scheduledAt: send.approvedAt,
+    scheduledAt: ((send.revisionRecord as { time?: { at?: number } } | undefined)?.time?.at ?? send.approvedAt),
     ...(send.attempt !== undefined ? { attempt: send.attempt } : {}),
     ...(send.sentAt !== undefined ? { sentAt: send.sentAt } : {}),
     ...(send.cancelledAt !== undefined ? { cancelledAt: send.cancelledAt } : {}),
@@ -501,4 +501,3 @@ export function recheckScheduledSendRules(store: ScheduledSendStore, id: string,
   }
   return { ok: true, id: send.id, revision: send.revision, receipt: receiptOf(recordOf(send)), created: false };
 }
-

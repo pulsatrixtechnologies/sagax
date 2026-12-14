@@ -171,10 +171,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   const secret = randomBytes(32);
   /** The voices a person was already told gave way: said once per state. */
   const told = new Set<string>();
-  /** What each call this server carried resolved, by its id: who spoke, with
-   * which bot, where, and on which model. Its summary is written from this
-   * and from nothing asked later. */
-  const carried = new Map<string, { principalId: string; botId: string; threadId: string; model?: CallModel }>();
+  const carried = carriedCalls();
   const log = (line: string) => (deps.voice.log ?? console.warn)(line);
 
   const sign = (payload: string) => createHmac("sha256", secret).update(payload).digest("base64url");
@@ -372,8 +369,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     const person = speaker.disabled ? null : deps.personAuth(principalId);
     if (start?.type === "summary") {
       // the call is over: its summary, by the model its bot's turns ran on, for the person who was on it
-      const parts = Array.isArray(start.calls) ? start.calls.filter((id): id is string => typeof id === "string") : [];
-      const kept = parts.map((id) => carried.get(id)).findLast((call) => call?.principalId === principalId && call.botId === botId);
+      const kept = carried.of(start.calls, principalId, botId);
       let allowed = false;
       try { allowed = Boolean(botId && person && !("status" in deps.voice.target(person.auth, botId, kept?.threadId))); } finally { person?.release(); }
       const written = allowed && kept ? await callSummary(deps, { botId, threadId: kept.threadId, speaker, ...(kept.model ? { model: kept.model } : {}) }, start) : null;
@@ -531,8 +527,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         return { run: answer.run, covers: answer.covers === true };
       });
       const model = deps.callModel?.(target.botId, target.threadId);
-      carried.set(callId, { principalId, botId: target.botId, threadId: target.threadId, ...(model ? { model } : {}) });
-      if (carried.size > CARRIED_MAX) carried.delete(carried.keys().next().value!);
+      carried.keep(callId, { principalId, botId: target.botId, threadId: target.threadId, ...(model ? { model } : {}) });
       const spoken = made.language ?? "auto";
       deps.voice.callSession?.start(target, callId, spoken, person.auth);
       beat = setInterval(() => deps.voice.callSession?.start(target, callId, spoken, person.auth, true), HEARTBEAT_MS);
@@ -566,6 +561,26 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   }
 
   return { offer, open, personOf };
+}
+
+/** What a call this server carried resolved: who spoke, with which bot, where, and on which model. */
+interface CarriedCall { principalId: string; botId: string; threadId: string; model?: CallModel }
+
+/** The calls this server carried, by their id. A call's summary is written
+ * from what is kept here and from nothing asked later. */
+function carriedCalls() {
+  const kept = new Map<string, CarriedCall>();
+  return {
+    keep(callId: string, call: CarriedCall): void {
+      kept.set(callId, call);
+      if (kept.size > CARRIED_MAX) kept.delete(kept.keys().next().value!);
+    },
+    /** Of the parts named, the last one this person had with this bot. */
+    of(ids: unknown, principalId: string, botId: string): CarriedCall | undefined {
+      const parts = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+      return parts.map((id) => kept.get(id)).findLast((call) => call?.principalId === principalId && call.botId === botId);
+    },
+  };
 }
 
 interface StartFrame { type: "start" | "summary"; bot?: unknown; language?: unknown; checks?: unknown; v?: unknown; calls?: unknown; instruction?: unknown; text?: unknown }

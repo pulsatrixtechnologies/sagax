@@ -44,7 +44,7 @@ const api = async (method: string, path: string, body?: unknown): Promise<{ stat
 async function startResearch(bot: { id: string; threadId: string }, args: Record<string, unknown>) {
   const minted = await fetch(`${BASE}/api/testing/internal-capability`, {
     method: "POST",
-    headers: { "content-type": "application/json", "x-openmausbot-test-capability": CAPABILITY_KEY },
+    headers: { "content-type": "application/json", "x-sagax-test-capability": CAPABILITY_KEY },
     body: JSON.stringify({ botId: bot.id, threadId: bot.threadId, kind: "agents" }),
   });
   expect(minted.status).toBe(201);

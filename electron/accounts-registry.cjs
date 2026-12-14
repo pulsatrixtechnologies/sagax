@@ -374,7 +374,22 @@ function parseJournal(raw) {
     ...(typeof value?.activeAccountId === "string" || value?.activeAccountId === null ? { activeAccountId: value.activeAccountId } : {}),
     ...(value?.registry && typeof value.registry === "object" ? { registry: value.registry } : {}),
     ...(Array.isArray(value?.rollbackSteps) ? { rollbackSteps: value.rollbackSteps.filter(isId) } : {}),
+    ...(Array.isArray(value?.laterWrites) ? { laterWrites: value.laterWrites.map(cleanLaterWrite).filter(Boolean) } : {}),
   };
+}
+
+/** A write that landed after a rollback. Each one names the account it
+ * belongs to and its own ID, so a reload keeps every write of that account
+ * and a repeated step name never hides one. */
+function cleanLaterWrite(entry) {
+  if (!entry || typeof entry !== "object" || !isId(entry.accountId) || !isId(entry.writeId)) return null;
+  if (!(Number.isInteger(entry.epoch) && entry.epoch >= 1)) return null;
+  return { accountId: entry.accountId, epoch: entry.epoch, writeId: entry.writeId, ...(entry.name ? { name: String(entry.name) } : {}) };
+}
+
+/** The later writes of one account, in the order the journal holds them. */
+function journalLaterWrites(journal, accountId) {
+  return (journal?.laterWrites ?? []).filter((entry) => entry.accountId === accountId);
 }
 
 function serializeJournal(journal) {
@@ -446,10 +461,37 @@ function runMigrationSteps({ journal, steps, persist }) {
 }
 
 /** A write that lands after a rollback: journaled at the current epoch so a
- * retry of the migrated steps never re-runs it and the rollback keeps it. */
-function journalPostRollbackWrite(journal, name, run) {
-  const next = { ...journal, epoch: journal.epoch + 1 };
-  return runMigrationSteps({ journal: next, steps: [migrationStep(name, run)] });
+ * retry of the migrated steps never re-runs it and the rollback keeps it.
+ * The write names the account it belongs to and its own ID; the journal is
+ * persisted at every step, so the write survives a reload and a second
+ * write of the same name is a new entry, never a skipped one.
+ *
+ * @param {object} args
+ * @param {object} args.journal the journal after the rollback
+ * @param {string} args.accountId the account the write belongs to
+ * @param {string} args.writeId a unique ID of this write
+ * @param {string} [args.name] the step name (defaults to the write's own key)
+ * @param {(journal: object) => void} args.run the write itself
+ * @param {(journal: object) => void} [args.persist] called with the journal after each step
+ */
+function journalPostRollbackWrite({ journal, accountId, writeId, name, run, persist }) {
+  if (!isId(accountId)) return { ok: false, error: "account" };
+  if (!isId(writeId)) return { ok: false, error: "write" };
+  if (!journal || !Array.isArray(journal.steps)) return { ok: false, error: "journal" };
+  const epoch = (Number.isInteger(journal.epoch) && journal.epoch >= 1 ? journal.epoch : 1) + 1;
+  const next = { ...journal, epoch };
+  const stepName = name || `later:${writeId}`;
+  return runMigrationSteps({
+    journal: next,
+    steps: [
+      migrationStep(stepName, (journalNow) => {
+        journalNow.laterWrites ??= [];
+        journalNow.laterWrites.push({ accountId, epoch, writeId, ...(name ? { name } : {}) });
+        run?.(journalNow);
+      }),
+    ],
+    persist,
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -666,6 +708,7 @@ module.exports = {
   interruptedJournal,
   journalPathFor,
   journalPostRollbackWrite,
+  journalLaterWrites,
   journalRegistry,
   legacyRemoteAccount,
   legacyServerRecord,

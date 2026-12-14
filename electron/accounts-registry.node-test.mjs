@@ -245,15 +245,41 @@ test("a rollback reopens the previous registry and a later write stays journaled
   assert.equal(failed.error, "disk full");
   assert.deepEqual(failed.snapshot, before, "the journal keeps the previous registry to reopen");
   assert.deepEqual(reg.pendingSteps(failed.journal), ["account:acc_broken"], "the snapshot is already done and never re-runs");
-  // A write that lands after the rollback is kept: it is journaled at a later
-  // epoch and a retry of the migration never re-runs it.
-  const kept = reg.journalPostRollbackWrite(failed.journal, "post-rollback:acc_draft", (journalNow) => {
-    journalNow.laterWrites ??= [];
-    journalNow.laterWrites.push({ id: "acc_draft" });
+  // A write that lands after the rollback is kept: it is journaled on its
+  // account, at a later epoch, and a retry of the migration never re-runs
+  // it. The journal is written at every step (persist).
+  const saved = reg.serializeJournal(failed.journal);
+  let persisted = saved;
+  const kept = reg.journalPostRollbackWrite({
+    journal: reg.parseJournal(saved),
+    accountId: "acc_a",
+    writeId: "write_1",
+    persist: (journal) => { persisted = reg.serializeJournal(journal); },
   });
-  assert.equal(kept.ok, true);
+  assert.equal(kept.ok, true, kept.error);
   assert.equal(kept.journal.epoch, failed.journal.epoch + 1);
-  assert.deepEqual(kept.journal.laterWrites, [{ id: "acc_draft" }]);
+  // The journal is reloaded from disk, as the next startup would.
+  const reloaded = reg.parseJournal(persisted);
+  assert.deepEqual(
+    reloaded.laterWrites,
+    [{ accountId: "acc_a", epoch: kept.journal.epoch, writeId: "write_1" }],
+    "the write survives a reload with its account, its epoch and its ID",
+  );
+  assert.equal(
+    reg.journalLaterWrites(reloaded, "acc_a").length,
+    1,
+    "the writes of an account are read back per account",
+  );
+  // A second write of the SAME name is a different write, not a skipped one:
+  // both stay, keyed by the write's ID.
+  const second = reg.journalPostRollbackWrite({ journal: reloaded, accountId: "acc_a", writeId: "write_2", name: "post-rollback" });
+  assert.equal(second.ok, true);
+  assert.deepEqual(
+    reg.journalLaterWrites(reg.parseJournal(reg.serializeJournal(second.journal)), "acc_a").map((entry) => entry.writeId),
+    ["write_1", "write_2"],
+  );
+  // An account with no later write reads as none.
+  assert.deepEqual(reg.journalLaterWrites(reg.parseJournal(reg.serializeJournal(second.journal)), "acc_b"), []);
   assert.equal(reg.recordStep(kept.journal, "account:acc_broken", true).steps.at(-1).ok, true);
 });
 

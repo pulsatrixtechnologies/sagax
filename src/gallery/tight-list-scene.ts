@@ -18,7 +18,7 @@ const TEAMS: Array<[fr: string, en: string, Entry[]]> = [
   ["My team", "My team", [
     ["lina", "Lina", "pick", "teal", ["Courriels", "Email"], ["Trois courriels attendent ta réponse.", "Three emails are waiting for your answer."], "unread"],
     ["pepin", "Pépin", "hexagon", "orange", ["Comptes rendus", "Minutes"], ["Le compte rendu de lundi est prêt.", "Monday's minutes are ready."], "waiting"],
-    ["margot", "Margot", "squircle", "pink", ["Rédaction", "Writing"], ["Voici une deuxième version, plus courte.", "Here is a second, shorter version."]],
+    ["margot", "Margot", "bubble", "pink", ["Rédaction", "Writing"], ["Voici une deuxième version, plus courte.", "Here is a second, shorter version."]],
     ["quartz", "Quartz", "circle", "purple", ["Recherche", "Research"], ["Cinq sources trouvées, deux sont solides.", "Five sources found, two are solid."], "unread"],
     ["orme", "Orme", "pill", "orange", ["Rappels", "Reminders"], ["Je relance les trois clients en retard.", "Following up with the three late clients."], "working"],
     ["fanal", "Fanal", "hexagon", "blue", ["Veille", "Watch"], ["Rien de neuf ce matin.", "Nothing new this morning."]],
@@ -26,13 +26,13 @@ const TEAMS: Array<[fr: string, en: string, Entry[]]> = [
   ["Ventes", "Sales", [
     ["tisane", "Tisane", "circle", "green", ["Soumissions", "Quotes"], ["La soumission est partie.", "The quote is sent."]],
     ["balise", "Balise", "pick", "pink", ["Suivi des clients", "Client follow-up"], ["Deux clients à rappeler cette semaine.", "Two clients to call back this week."]],
-    ["colibri", "Colibri", "squircle", "blue", ["Prospection", "Prospecting"], ["Douze nouveaux contacts ajoutés.", "Twelve new contacts added."]],
+    ["colibri", "Colibri", "bubble", "blue", ["Prospection", "Prospecting"], ["Douze nouveaux contacts ajoutés.", "Twelve new contacts added."]],
     ["galet", "Galet", "hexagon", "teal", ["Prix", "Pricing"], ["Je compare les prix des trois fournisseurs.", "Comparing the three suppliers' prices."], "working"],
     ["capucine", "Capucine", "pill", "purple", ["Contrats", "Contracts"], ["Le contrat est signé.", "The contract is signed."]],
     ["rivet", "Rivet", "circle", "orange", ["Commandes", "Orders"], ["La commande 418 est confirmée.", "Order 418 is confirmed."]],
   ]],
   ["Soutien", "Support", [
-    ["mesange", "Mésange", "squircle", "teal", ["Billets", "Tickets"], ["Un billet urgent vient d'arriver.", "An urgent ticket just came in."], "unread"],
+    ["mesange", "Mésange", "bubble", "teal", ["Billets", "Tickets"], ["Un billet urgent vient d'arriver.", "An urgent ticket just came in."], "unread"],
     ["cactus", "Cactus", "pick", "green", ["Garanties", "Warranties"], ["La garantie est encore valide.", "The warranty is still valid."]],
     ["ficelle", "Ficelle", "pill", "pink", ["Retours", "Returns"], ["Le retour est remboursé.", "The return is refunded."]],
     ["ecluse", "Écluse", "hexagon", "purple", ["Rendez-vous", "Appointments"], ["Technicien réservé pour mardi.", "Technician booked for Tuesday."]],
@@ -42,12 +42,12 @@ const TEAMS: Array<[fr: string, en: string, Entry[]]> = [
   ["Comptabilité", "Accounting", [
     ["sarrasin", "Sarrasin", "pill", "blue", ["Factures", "Invoices"], ["La facture de novembre est prête.", "November's invoice is ready."], "unread"],
     ["truffe", "Truffe", "hexagon", "green", ["Paie", "Payroll"], ["La paie de vendredi est calculée.", "Friday's payroll is computed."]],
-    ["plume", "Plume", "squircle", "orange", ["Dépenses", "Expenses"], ["Il manque deux reçus.", "Two receipts are missing."], "unread"],
+    ["plume", "Plume", "bubble", "orange", ["Dépenses", "Expenses"], ["Il manque deux reçus.", "Two receipts are missing."], "unread"],
     ["lichen", "Lichen", "circle", "teal", ["Taxes", "Taxes"], ["La remise de taxes est due le 31.", "The tax remittance is due on the 31st."]],
     ["pivoine", "Pivoine", "pick", "purple", ["Budget", "Budget"], ["Le budget tient pour le trimestre.", "The budget holds for the quarter."]],
   ]],
 ];
-const HELPER: Entry = ["carnet", "Carnet", "squircle", "purple", ["Aide", "Help"], ["Pose-moi une question sur l'app.", "Ask me a question about the app."]];
+const HELPER: Entry = ["carnet", "Carnet", "bubble", "purple", ["Aide", "Help"], ["Pose-moi une question sur l'app.", "Ask me a question about the app."]];
 
 export function readTightCast(params: URLSearchParams): "organization" | "personal" | null {
   const cast = params.get("cast");

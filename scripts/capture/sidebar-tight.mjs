@@ -34,9 +34,10 @@ const lang = arg("--lang", "fr");
 const onlyDensities = process.argv.includes("--only-densities");
 const chrome = process.env.SAGAX_CHROMIUM || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
+// the default skin and its light twin, the two the design was drawn in
 const themes = [
   { theme: "dark", skin: "pulsatrix" },
-  { theme: "light", skin: "daylight" },
+  { theme: "light", skin: "pulsatrix-light" },
 ];
 const WIDE = { width: 1280, height: 720 };
 const row = (id) => `aside[data-sidebar] [data-sidebar-bot-row="${id}"][role="button"]`;

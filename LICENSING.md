@@ -30,9 +30,9 @@ disagree, the license file wins. Attribution notices are in
 | Third-party components | [`third_party/`](third_party/) and [NOTICE](NOTICE) | each component's own license |
 
 The root [LICENSE](LICENSE) and
-[ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md) cover the whole
-repository. The `business/` and `ios/` directories carry their own copies
-of the same two texts.
+[ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md) apply to the whole
+repository, except `business/` and `ios/`, which carry their own copies of
+the same two texts.
 
 In a file that carries lines from the original project, those lines keep
 the Apache License 2.0 and its notices, and the lines written by Pulsatrix

@@ -212,9 +212,14 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   `src/components/ChatView.turn-fold.dom.test.ts` et
   `src/components/StepRow.test.ts`.
 - Suggestions de suite : jusqu'à trois pastilles sous la dernière bulle écrite
-  d'un tour terminé, après les actions de la réponse. Un appui remplit le
-  compositeur et place le curseur à la fin. Un nouvel envoi retire les
-  pastilles. Réglages > Apparence > Conversation donne le choix de les afficher.
+  d'un tour terminé, après les actions de la réponse. Un appui envoie la
+  suggestion tout de suite comme prochain message ; le brouillon du compositeur
+  ne bouge pas. Une pastille montre tout son texte : une suggestion longue
+  passe sur plusieurs lignes, jamais coupée, jamais en défilement de côté ;
+  sous 640 px les pastilles s'empilent. Une ligne garde la pilule de 32 px
+  (36 px sous 640 px). Tab dans le compositeur vide envoie la première. Un
+  nouvel envoi retire les pastilles. Réglages > Apparence > Conversation donne
+  le choix de les afficher.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu

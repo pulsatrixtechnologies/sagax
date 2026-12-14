@@ -133,3 +133,36 @@ it("offers the microphone action beside the failure", () => {
   click("[role=alert] button");
   expect(input).toHaveBeenCalledWith({ kind: "voiceHelp", action: "microphone", botId: "a" });
 });
+
+it("moves by the call bar's body, never by a chip or a slider, and the folded pill stays put", () => {
+  const { node, input, voice, connect, draw, click } = mount();
+  const pointer = (target: Element, type: string, x: number, y: number) => flushSync(() => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, buttons: 1, pointerId: 1, screenX: x, screenY: y }));
+  });
+  const moves = () => input.mock.calls.map(([action]) => action).filter(action => action.kind === "grab" || action.kind === "move");
+  voice.dictation = { phase: "recording", text: "Hello", seconds: 4, levels: [1] };
+  draw();
+  pointer(node.querySelector("[data-dictation-chip]")!, "pointerdown", 5, 5);
+  voice.dictation = { phase: "idle", seconds: 0, levels: [] };
+  connect().phase = "listening";
+  draw();
+  const row = node.querySelector("[data-voice-pill-row]")!;
+  expect((node.firstElementChild as HTMLElement).style.cursor).toBe("grab");
+  pointer(row.querySelector("button")!, "pointerdown", 5, 5);
+  click("[data-voice-gear]");
+  pointer(node.querySelector('[role="slider"]')!, "pointerdown", 5, 5);
+  expect(moves()).toEqual([]);
+  // The settings card scrolls, so it keeps its presses and shows no hand.
+  expect(node.querySelector('[role="slider"]')!.closest(".overflow-auto")!.className).toContain("cursor-auto");
+  pointer(row, "pointerdown", 400, 300);
+  pointer(row, "pointermove", 420, 340);
+  expect(moves()).toEqual([{ kind: "grab", x: 400, y: 300 }, { kind: "move", x: 420, y: 340 }]);
+  pointer(row, "pointerup", 420, 340);
+  voice.folded = true;
+  draw();
+  const pill = node.firstElementChild as HTMLElement;
+  expect(pill.style.cursor).toBe("");
+  pointer(pill.firstElementChild!, "pointerdown", 600, 20);
+  pointer(pill.firstElementChild!, "pointermove", 700, 90);
+  expect(moves()).toHaveLength(2);
+});

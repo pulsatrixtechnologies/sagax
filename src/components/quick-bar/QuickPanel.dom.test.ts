@@ -147,3 +147,77 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
     host.remove();
   }
 });
+
+it("grabs the bar by its body only, keeps the keyboard in the field and reports the pointer until release", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }], selected: "a", locale: "en", app: "Sagax",
+    answer: { busy: false, error: false, waiting: false, lines: [{ id: "1", text: "Welcome", user: false }] },
+  };
+  const pointer = (target: Element, type: string, x: number, y: number, held = true, button = 0) => flushSync(() => {
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, button, buttons: held ? 1 << (button && 1) : 0, pointerId: 1, screenX: x, screenY: y }));
+  });
+  const press = (target: Element) => {
+    const event = new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const moves = () => input.mock.calls.map(([action]) => action).filter(action => action.kind === "grab" || action.kind === "move");
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    const bar = host.firstElementChild as HTMLElement;
+    const form = host.querySelector("form")!;
+    const field = host.querySelector("input")!;
+    expect(bar.style.cursor).toBe("grab");
+    expect(host.querySelector('[role="log"]')!.className).toContain("cursor-auto");
+    // The field, the mascot's button and the answer's text take the press for themselves.
+    for (const own of [field, form.querySelector("button")!, host.querySelector('[role="log"]')!.firstElementChild!]) {
+      expect(press(own)).toBe(false);
+      pointer(own, "pointerdown", 10, 10);
+      pointer(own, "pointermove", 50, 50);
+      pointer(own, "pointerup", 50, 50, false);
+    }
+    pointer(form, "pointerdown", 10, 10, true, 2);
+    pointer(form, "pointermove", 50, 50, true, 2);
+    pointer(form, "pointerup", 50, 50, false, 2);
+    expect(moves()).toEqual([]);
+    // On the body the press moves no focus, and the shell hears where the pointer is on the screen.
+    expect(document.activeElement).toBe(field);
+    expect(press(form)).toBe(true);
+    expect(press(host.querySelector("header strong")!)).toBe(true);
+    // The bar keeps the pointer for itself, so it still hears it when the pointer runs ahead of the window.
+    const capture = bar.setPointerCapture = vi.fn();
+    pointer(form, "pointerdown", 400, 300);
+    expect(capture).toHaveBeenCalledWith(1);
+    expect(bar.style.cursor).toBe("grabbing");
+    pointer(form, "pointermove", 460, 280);
+    pointer(form, "pointerup", 460, 280, false);
+    expect(bar.style.cursor).toBe("grab");
+    pointer(form, "pointermove", 500, 500, false);
+    expect(moves()).toEqual([{ kind: "grab", x: 400, y: 300 }, { kind: "move", x: 460, y: 280 }]);
+    expect(document.activeElement).toBe(field);
+    pointer(form, "pointerdown", 30, 30);
+    pointer(form, "pointercancel", 30, 30, false);
+    expect(bar.style.cursor).toBe("grab");
+    // A release the page never saw ends the hold at the next move, so the bar never follows a free pointer.
+    pointer(form, "pointerdown", 20, 20);
+    pointer(form, "pointermove", 90, 90, false);
+    await vi.waitFor(() => expect(bar.style.cursor).toBe("grab"));
+    expect(moves().at(-1)).toEqual({ kind: "grab", x: 20, y: 20 });
+    // A list that scrolls keeps the press, which may be on its scrollbar.
+    flushSync(() => form.querySelector("button")!.click());
+    const list = host.querySelector<HTMLElement>("[aria-pressed]")!.parentElement!;
+    expect(list.className).toContain("cursor-auto");
+    expect(press(list)).toBe(true);
+    list.style.overflowY = "auto";
+    expect(press(list)).toBe(false);
+    pointer(list, "pointerdown", 30, 30);
+    expect(moves()).toHaveLength(4);
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});

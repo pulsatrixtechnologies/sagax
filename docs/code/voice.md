@@ -14,6 +14,14 @@ The call uses the same bot, call store, provider choices and settings as the
 chat. Escape reduces the same window to a pill. Closing the pill by hanging
 up ends the call. The keyboard shortcut expands it again during a call.
 
+A press on the panel grabs the bar, except on a control, a chip, the answer's
+text or an area that scrolls. The page only reports where the pointer is on
+the screen (`grab`, then `move`); the shell moves the window, whole inside the
+work area of the screen under the pointer, and the field keeps the keyboard.
+What shows under a moved bar resizes from that place. The folded pill keeps
+the top of the bar's screen and the call returns to where the bar was. The
+place is never stored: a new bar always opens at the centre.
+
 Writing in a realtime call sends one `text` frame on the call socket.
 `RealtimeCallBridge` feeds it to the same turn handler as a final transcript.
 On a local call the chat's normal send already triggers speech.

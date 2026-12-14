@@ -13021,8 +13021,10 @@ const personalHostChecks = new Map<string, PersonalHostCheck>();
 // the pages routes so a reader who is not signed in reads `sign_in`. The
 // sources are registered where their own wiring lives (team-board below).
 const pageSources = new PageSources();
+// the live document checkpoints through the same cleaner as the routes' saves
+const pageSessionRedact = (text: string) => redactSecretsInText(text);
 const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
-  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
+  attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow, { redact: pageSessionRedact });
 const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
@@ -13130,8 +13132,9 @@ const publishedPageRouteDeps: PublishedPageRouteDeps = {
   isAdmin: (auth) => IDENTITY.kind === "perspicax" ? orgAdminCaller(auth) || callerCan(auth, "people.manage") : computerOwner(auth),
   mayActOn: (auth, owner) => IDENTITY.kind !== "perspicax" || mayActOnPerson(auth, owner),
   audit: (auth, req, row) => appendAdminAction(DATA_DIR, { category: "security", ...row, actor: adminActorFor(auth, req) }),
-  // a person's own edit loses secret-shaped text, as a bot's proposal does
-  redact: redactSecretsInText,
+  // a person's own edit loses secret-shaped text, as a bot's proposal does;
+  // the live document checkpoints through the same cleaner
+  redact: pageSessionRedact,
   // annotations from the reader's bar: the signed-in reader, as a reading
   // link sees them (publishedPageViewer), and the names in a page's threads
   reader: (auth) => pageReaderFor(auth),

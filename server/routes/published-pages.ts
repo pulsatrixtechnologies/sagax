@@ -1024,7 +1024,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       if (!failed(result) && dataRefresh?.ok) result = setPageDataRefresh(deps.pages, page, dataRefresh.value);
       if (!failed(result) && appearance !== undefined) result = deps.pages.setAppearance(page.id, appearance, by);
       if (!failed(result) && botShared !== undefined) result = deps.pages.setBotShared(page.id, botShared, by);
-      if (!failed(result) && editors !== undefined) result = deps.pages.setEditors(page.id, editors, by);
+      if (!failed(result) && editors !== undefined) {
+        result = deps.pages.setEditors(page.id, editors, by);
+        // a person taken off the list loses their open writing session at
+        // once, whoever their connection was signed in as
+        if (!failed(result)) deps.sessions?.refreshAccess?.(page.id);
+      }
       return answer(result);
     }
     if (method !== "POST") return PASS;

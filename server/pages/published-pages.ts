@@ -82,6 +82,9 @@ const CONTENT_CACHE_BYTES = 16 * 1024 * 1024;
  * Structural, so this file keeps no import of the session module. */
 export interface PageLiveSettle {
   snapshotAndClose(pageId: string, by?: string): Promise<void>;
+  /** Called after the editors list changed (page-session.ts): a person who
+   * may no longer write leaves the live room at once. */
+  refreshAccess?(pageId: string): void;
 }
 
 /** The person a page proposed in this conversation belongs to. Pure. */
@@ -122,6 +125,9 @@ export class PublishedPages {
   private readonly designs: PageDesignSystems;
   private indexUnreadable = false;
   private looksUnreadable = false;
+  /** The index as this process last wrote it: the next read trusts it, so
+   * two writes within the same millisecond never serve an older record. */
+  private written: { pages: PageRecord[]; policy: StoredPagesPolicy; stamp: { mtimeMs: number; size: number } } | null = null;
 
   readonly thumbnails: PageThumbnails;
 
@@ -189,18 +195,41 @@ export class PublishedPages {
     return given.length === expected.length && timingSafeEqual(given, expected) ? viewer : null;
   }
 
-  /** The index, read again only when the file changed. */
+  /** The index, read again only when the file changed. The index as this
+   * process last wrote it is trusted whatever its stamp: two writes within
+   * the same millisecond can leave the stamp of an older read. */
   private load(): PageRecord[] {
-    let stat: { mtimeMs: number; size: number };
-    try {
-      stat = statSync(this.file);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.refuseUnreadable("index");
+    const stat = this.stamp();
+    if (!stat) {
       this.indexUnreadable = false;
       this.cached = null;
+      this.written = null;
       return [];
     }
+    if (this.written && this.written.stamp.mtimeMs === stat.mtimeMs && this.written.stamp.size === stat.size) {
+      this.cached = { mtimeMs: stat.mtimeMs, size: stat.size, pages: structuredClone(this.written.pages), policy: this.written.policy };
+      return this.cached.pages;
+    }
     if (this.cached && this.cached.mtimeMs === stat.mtimeMs && this.cached.size === stat.size) return this.cached.pages;
+    const { pages, policy } = this.parse();
+    this.indexUnreadable = false;
+    this.cached = { mtimeMs: stat.mtimeMs, size: stat.size, pages, policy };
+    return pages;
+  }
+
+  /** The file's stamp; null when there is no file. */
+  private stamp(): { mtimeMs: number; size: number } | null {
+    try {
+      const stat = statSync(this.file);
+      return { mtimeMs: stat.mtimeMs, size: stat.size };
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") this.refuseUnreadable("index");
+      return null;
+    }
+  }
+
+  /** Read and check the index file itself (load() calls it after its stat). */
+  private parse(): { pages: PageRecord[]; policy: StoredPagesPolicy } {
     let pages: PageRecord[] = [];
     let policy: StoredPagesPolicy = {};
     try {
@@ -212,9 +241,7 @@ export class PublishedPages {
     } catch {
       this.refuseUnreadable("index");
     }
-    this.indexUnreadable = false;
-    this.cached = { mtimeMs: stat.mtimeMs, size: stat.size, pages, policy };
-    return pages;
+    return { pages, policy };
   }
 
   private looks(): Record<string, PageLook> {
@@ -305,6 +332,7 @@ export class PublishedPages {
   private save(pages: PageRecord[], policy: StoredPagesPolicy = this.storedPolicy()): void {
     // only what an admin set is written: an index without it reads as the default
     writeFileAtomic(this.file, JSON.stringify({ version: 2, pages, ...keptPagesPolicy(policy) }, null, 2), { mode: 0o600 });
+    this.written = { pages, policy, stamp: this.stamp() ?? { mtimeMs: -1, size: -1 } };
     this.cached = null;
   }
 
@@ -678,6 +706,12 @@ export class PublishedPages {
     await this.live?.snapshotAndClose(id, by);
   }
 
+  /** Tell the live document the editors list changed: every connection of a
+   * person who may no longer edit closes at once. */
+  private accessChanged(id: string): void {
+    try { this.live?.refreshAccess?.(id); } catch { /* the update drops on its own */ }
+  }
+
   /** Every byte one person's pages keep: versions, store and files. */
   ownerBytes(ownerId: string | undefined): number {
     return this.snapshot()
@@ -1002,9 +1036,11 @@ export class PublishedPages {
     });
   }
 
-  /** The person's list of who else may edit this page (#1704). Replaces it. */
+  /** The person's list of who else may edit this page (#1704). Replaces it.
+   * A person taken off the list loses their open writing session at once. */
   setEditors(id: string, editors: string[], by?: string): PageRecord | PageError {
-    return this.mutate(id, (page, now) => {
+    let changed = false;
+    const result = this.mutate(id, (page, now) => {
       if (page.conversationOnly && editors.length > 0) return conversationOnlyPage();
       const before = page.editors ?? [];
       if (JSON.stringify(before) !== JSON.stringify(editors)) {
@@ -1012,9 +1048,14 @@ export class PublishedPages {
         if (editors.length) page.editors = [...editors];
         else delete page.editors;
         page.history.push({ at: now, action: "editors", addedEditors, ...(by ? { by } : {}) });
+        changed = true;
       }
       return page;
     });
+    // the live document checks the new list itself (the routes call it too,
+    // for connections whose reader is not the person on the record)
+    if (changed) this.accessChanged(id);
+    return result;
   }
 
   dataRefresh(id: string): PageDataRefreshRecord | null { return this.get(id)?.dataRefresh ?? null; }

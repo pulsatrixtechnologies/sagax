@@ -13,11 +13,12 @@
 // write is not acknowledged. An unreadable log refuses the session; the
 // Page's person clears only the live files and the versions keep serving.
 import { randomBytes } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { applyUpdate, Doc, encodeStateAsUpdate } from "yjs";
+import { applyUpdate, Doc, encodeStateAsUpdate, type Transaction } from "yjs";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { pageMayEdit, pageOwnedBy, type PageViewer } from "./published-page-access.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
 import type { PageError, PageRecord, PublishedPages } from "./published-pages.ts";
 
@@ -59,6 +60,9 @@ export interface PageSessionDeps {
   pages: PublishedPages;
   /** Secret-shaped text out of a checkpoint, the same cleaner as POST /versions. */
   redact?(text: string): string;
+  /** A checkpoint that files the text could not be kept: the route's own
+   * settlement answers with it instead of dropping it quietly. */
+  onCheckpointRefused?(error: PageError): void;
 }
 
 const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
@@ -75,6 +79,8 @@ interface Conn {
   id: string;
   name: string;
   by?: string;
+  /** The reader this connection joined as: what pageMayEdit reads again. */
+  viewer: PageViewer;
   caret: PageCaret | null;
   onUpdate: (update: Uint8Array) => void;
   onWriters: (writers: PageSessionWriter[]) => void;
@@ -140,6 +146,22 @@ export class PageSessions {
     });
   }
 
+  /** An editor was taken off the Page's list (or the list changed): every
+   * connection of a person who may no longer edit settles and closes at
+   * once; the people who stay keep writing. */
+  refreshAccess(pageId: string): void {
+    if (!PAGE_ID.test(pageId)) return;
+    void this.enqueue(pageId, () => {
+      const room = this.rooms.get(pageId);
+      const page = this.deps.pages.get(pageId);
+      if (!room || !page) return;
+      const gone = room.conns.filter((conn) => !this.mayEdit(page, conn.viewer));
+      if (!gone.length) return;
+      for (const conn of gone) this.withdraw(room, conn);
+      if (!room.conns.length) this.tryCheckpoint(pageId, room);
+    });
+  }
+
   /** The Page's person drops the live files. Refused while someone is connected. */
   clear(pageId: string): Promise<{ ok: true } | PageError> {
     return this.enqueue(pageId, () => {
@@ -167,31 +189,48 @@ export class PageSessions {
    * disk. */
   snapshotAndClose(pageId: string, by?: string): Promise<void> {
     return this.enqueue(pageId, () => {
+      // a text left on disk with nobody connected (a removal that closed
+      // the room) is filed first, so a revoke or a delete settles everything
+      this.dropUnwritten(pageId);
       const room = this.rooms.get(pageId);
       if (!room) return;
-      this.checkpoint(pageId, room, by);
+      // a refused update the room still holds stays in the log until the
+      // next writer reconnects; a settlement files what is on disk
+      this.tryCheckpoint(pageId, room, by);
       const conns = room.conns.splice(0);
       for (const conn of conns) conn.onClose();
     });
   }
 
   /** Open one connection. The caller already decided this person may edit. */
-  join(pageId: string, input: { name: string; by?: string }): Promise<{ ok: true; joined: PageSessionJoin } | PageError> {
+  join(pageId: string, input: { name: string; by?: string; viewer?: PageViewer }): Promise<{ ok: true; joined: PageSessionJoin } | PageError> {
     return this.enqueue(pageId, () => {
       if (!PAGE_ID.test(pageId)) return refuse(404, "not_found", "This page does not exist.");
-      const page = this.deps.pages.get(pageId);
+      let page = this.deps.pages.get(pageId);
       if (!page) return refuse(404, "not_found", "This page does not exist.");
       let room = this.rooms.get(pageId);
-      if (!room) {
+      // a text left on disk with nobody connected (a removal that closed
+      // the room) is kept first: nothing of the removed person is lost here
+      this.dropUnwritten(pageId);
+      if (!this.rooms.has(pageId)) {
         const opened = this.openRoom(page);
         if ("ok" in opened) return opened;
         room = opened;
         this.rooms.set(pageId, room);
+      } else {
+        room = this.rooms.get(pageId)!;
       }
+      // membership again here, in the queue, on the record the kept text
+      // was read against: a join that waited behind a removal of its person
+      // does not land after it
+      page = this.deps.pages.get(pageId)!;
+      const viewer = input.viewer ?? (input.by ? { principalId: input.by, computerOwner: false } : { computerOwner: true });
+      if (!this.mayEdit(page, viewer)) return refuse(404, "not_found", "This page does not exist.");
       const conn: Conn = {
         id: randomBytes(9).toString("base64url"),
         name: input.name,
         ...(input.by ? { by: input.by } : {}),
+        viewer,
         caret: null,
         onUpdate: () => {},
         onWriters: () => {},
@@ -231,7 +270,13 @@ export class PageSessions {
     if (!room || !room.conns.includes(conn)) return;
     const page = this.deps.pages.get(pageId);
     if (!page) return;
-    const error = this.apply(page, room, update);
+    // removed between the send and this turn of the queue: the update is
+    // dropped, nothing of theirs is written after the removal
+    if (!this.mayEdit(page, conn.viewer)) {
+      this.withdraw(room, conn);
+      return;
+    }
+    const error = this.apply(pageId, page, room, update);
     if (error) {
       conn.onError(error);
       return;
@@ -264,7 +309,61 @@ export class PageSessions {
       this.tell(room);
       return;
     }
-    try { this.checkpoint(pageId, room, conn.by); } catch { /* the log still has the text */ }
+    this.tryCheckpoint(pageId, room, conn.by);
+  }
+
+  /** A text left on disk while nobody was connected becomes one more
+   * version, like the last writer's leaving (a removal that closed the
+   * room, a save refused after a restart). */
+  private dropUnwritten(pageId: string): void {
+    const room = this.rooms.get(pageId);
+    if (room && room.conns.length === 0) {
+      this.tryCheckpoint(pageId, room);
+      return;
+    }
+    if (room) return;
+    const page = this.deps.pages.get(pageId);
+    const loaded = this.read(pageId);
+    if (loaded === "broken") return;
+    const latest = page?.versions.at(-1);
+    const stored = page && latest ? this.deps.pages.content(pageId, latest.n) : null;
+    const text = loaded ? loaded.getText(PAGE_SESSION_TEXT).toString() : null;
+    const clean = text !== null && this.deps.redact ? this.deps.redact(text) : text;
+    const same = text !== null && stored !== null && (clean ?? text) === stored;
+    if (!loaded || text === null || !page || !latest || same) {
+      loaded?.destroy();
+      return;
+    }
+    const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean ?? text });
+    // a cap the log passed or a refused edit: the text stays on disk, and
+    // the next attempt hears about it instead of losing it quietly
+    if (!edited.ok) this.deps.onCheckpointRefused?.(edited);
+    if (clean !== text) {
+      const doc = new Doc();
+      doc.getText(PAGE_SESSION_TEXT).insert(0, clean!);
+      loaded.destroy();
+      return;
+    }
+    loaded.destroy();
+    this.compact(page, { doc: loaded, conns: [] });
+  }
+
+  private mayEdit(page: PageRecord, viewer: PageViewer): boolean {
+    return pageMayEdit(page, viewer) || pageOwnedBy(page, viewer);
+  }
+
+  /** A person who may no longer write leaves the room at once: their update
+   * in flight is dropped (the document keeps what was already merged), and
+   * their connection closes. Their text stays for the people who remain;
+   * when the room empties it becomes one more version as it does when the
+   * last writer leaves of their own. */
+  private withdraw(room: Room, conn: Conn): void {
+    const index = room.conns.indexOf(conn);
+    if (index < 0) return;
+    room.conns.splice(index, 1);
+    if (room.conns.length > 0) this.tell(room);
+    conn.onError({ code: "access_lost", error: "This person no longer writes in this page." });
+    conn.onClose();
   }
 
   private openRoom(page: PageRecord): Room | PageError {
@@ -298,7 +397,7 @@ export class PageSessions {
     return doc;
   }
 
-  private apply(page: PageRecord, room: Room, update: Uint8Array): PageError | null {
+  private apply(pageId: string, page: PageRecord, room: Room, update: Uint8Array): PageError | null {
     if (update.byteLength < 1) return refuse(400, "bad_update", "The update could not be applied.");
     if (update.byteLength > PAGE_LIMITS.contentBytes) return refuse(400, "too_large", TOO_LARGE);
     const trial = new Doc();
@@ -314,9 +413,60 @@ export class PageSessions {
     if (Buffer.byteLength(text) > PAGE_LIMITS.contentBytes) return refuse(400, "too_large", TOO_LARGE);
     const full = this.deps.pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: 4 + update.byteLength });
     if (full) return full;
-    try { this.append(page.id, update); } catch { return refuse(409, "live_persist", PERSIST); }
-    applyUpdate(room.doc, update);
+    // the document first, like a save that is only stored once it is valid:
+    // an update the merged document cannot take is refused, and its log
+    // record (the last, already written) is cut again, so a replay of it
+    // after a restart replays into nothing
+    const cut = this.logBytes(page.id);
+    // the merged transaction is observed while it runs: an update applied
+    // inside it (a bot's write, in the same turn of the queue) is undone
+    // from this document, so the live document keeps the text being typed
+    let merged = false;
+    const observe = (transaction: Transaction, doc: Doc) => {
+      if (merged || transaction.origin !== pageId || !transaction.local) return;
+      merged = true;
+      try { applyUpdate(doc, update); } finally { merged = false; }
+    };
+    room.doc.on("afterTransaction", observe);
+    try {
+      applyUpdate(room.doc, update);
+    } catch {
+      room.doc.off("afterTransaction", observe);
+      this.truncate(page.id, cut);
+      return refuse(400, "bad_update", "The update could not be applied.");
+    }
+    room.doc.off("afterTransaction", observe);
+    try { this.append(page.id, update); } catch {
+      this.truncate(page.id, cut);
+      return refuse(409, "live_persist", PERSIST);
+    }
     return null;
+  }
+
+  private logBytes(pageId: string): number {
+    try { return statSync(join(this.folder(pageId), "log")).size; } catch { return 0; }
+  }
+
+  /** Cut the log back to `bytes`: an update cut from the document is cut
+   * from the log with it. Best effort; a failed cut is a record the next
+   * read replays into nothing. */
+  private truncate(pageId: string, bytes: number): void {
+    try {
+      const fd = openSync(join(this.folder(pageId), "log"), "r+");
+      try {
+        if (bytes === 0) writeFileSync(fd, Buffer.alloc(0));
+        else ftruncateSync(fd, bytes);
+        fsyncSync(fd);
+      } finally {
+        closeSync(fd);
+      }
+    } catch { /* the previous log still loads */ }
+  }
+
+  /** checkpoint() with a failure kept out of the caller: the log on disk
+   * keeps the text, and onCheckpointRefused heard about a refused one. */
+  private tryCheckpoint(pageId: string, room: Room, by?: string): void {
+    try { this.checkpoint(pageId, room, by); } catch { /* the log still has the text */ }
   }
 
   /** The last connection left. A different text becomes the next version
@@ -334,7 +484,9 @@ export class PageSessions {
       return;
     }
     const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean, ...(by ? { by } : {}) });
-    if (!edited.ok) return;
+    // a cap the log passed or a refused edit: the text stays in the log, and
+    // the settlement that was asked for is refused, so it is not lost quietly
+    if (!edited.ok) this.deps.onCheckpointRefused?.(edited);
     if (clean !== text) {
       const doc = new Doc();
       doc.getText(PAGE_SESSION_TEXT).insert(0, clean);

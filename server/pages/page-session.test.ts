@@ -212,6 +212,71 @@ describe("page writing session", () => {
     expect(pages.get(page.id)!.versions[1]).toMatchObject({ kind: "html", author: "person" });
   });
 
+  it("a writer removed from the editors list loses its connections at once, and nothing of theirs lands after", async () => {
+    const { pages, sessions, page } = opened();
+    const { port } = await listen(pages, sessions);
+    pages.setEditors(page.id, ["pr_bo"]);
+    const bo = await connect(port, page.id, "pr_bo");
+    const owner = await connect(port, page.id, "pr_alice");
+    const closed = new Promise<void>((resolve) => bo.ws.on("close", () => resolve()));
+    // an update Bo sent just before the removal is in flight; it must be dropped
+    bo.ws.send(insert(bo.state, 3, "!"));
+    await until(() => sessions.text(page.id) === "abc!def");
+    const answered = await call(pages, sessions, "pr_alice", "PATCH", `/api/pages/${page.id}`, { editors: ["pr_carol"] });
+    expect(answered.status).toBe(200);
+    await closed;
+    // the owner, still on the list, stays in the room
+    expect(sessions.openCount(page.id)).toBe(1);
+    // Bo may not come back in: their Page reads as missing
+    await expect(connect(port, page.id, "pr_bo")).rejects.toMatchObject({ status: 404 });
+    // and Bo is gone from the writers list the owner sees
+    await until(() => owner.texts.some((frame) => frame.type === "writers" && !frame.writers?.some((writer) => writer.name === "Bo")));
+    // the owner goes on writing in the room that is left
+    owner.ws.send(insert(owner.state, 0, "O"));
+    await until(() => sessions.text(page.id) === "Oabc!def");
+    expect(sessions.text(page.id)).toBe("Oabc!def");
+    owner.ws.close();
+    // when the last writer leaves, the text left is kept as one more version
+    await until(() => pages.get(page.id)!.versions.length === 2);
+    expect(pages.content(page.id, 2)).toBe("Oabc!def");
+    expect(sessions.stored(page.id)).toBe(true);
+  });
+
+  it("a refused update leaves the document and the log untouched", async () => {
+    const { dir, pages, page } = opened();
+    const life = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false);
+    const sessions = life.pageSessions;
+    const joined = await sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    if (!joined.ok) throw new Error(joined.error);
+    // the person's share filled to just above the live document's bytes: an
+    // update passes the log's own check but not the Page's room, so it is
+    // refused and the text already stored stays
+    const versionBytes = page.versions.reduce((sum, version) => sum + version.bytes, 0);
+    const live = sessions.bytes(page.id);
+    expect(live).toBeGreaterThan(0);
+    const kept = PAGE_LIMITS.bytesPerOwner - versionBytes - live + 1;
+    pages.countKeptBytes(() => kept);
+    expect(pages.room({ pageId: page.id, ownerId: page.ownerId, botId: page.botId, bytes: 64 })?.code).toBe("owner_full");
+    const errors: string[] = [];
+    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => {}, error: (error) => errors.push(error.code) });
+    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+    expect(errors).toContain("owner_full");
+    expect(sessions.text(page.id)).toBe("abcdef");
+    expect(sessions.bytes(page.id)).toBe(live);
+    // with room again the same connection's next update lands, and leaving
+    // files it as version 2
+    pages.countKeptBytes(() => 0);
+    await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+    expect(sessions.text(page.id)).toBe("Zabcdef");
+    await joined.joined.leave();
+    expect(pages.content(page.id, 2)).toBe("Zabcdef");
+    // a settlement of a session with nobody connected (a restart before a
+    // delete) files nothing new: the text left is version 2
+    await sessions.snapshotAndClose(page.id, "pr_alice");
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+    expect(sessions.stored(page.id)).toBe(true);
+  });
+
   it("a third principal gets 404 and none of the document", async () => {
     const { pages, sessions, page } = opened();
     const { port } = await listen(pages, sessions);

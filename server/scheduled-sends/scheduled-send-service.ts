@@ -272,7 +272,7 @@ export async function approveScheduledSend(
     return refusal(409, "invalid", error instanceof Error ? error.message : "the draft or the time cannot be approved");
   }
   // the organization's rules and the person's own, on this exact operation
-  const verdict = scheduledSendRuleVerdict({ botId: input.botId, ownerId: input.actor.person }, content, {
+  const verdict = scheduledSendRuleVerdict({ botId: input.botId, ownerId: input.actor.person }, content, input.connector, {
     customRules: rules.customRules(),
     ownerRules: rules.ownerRules(),
     ...(rules.products ? { products: rules.products() } : {}),
@@ -444,7 +444,7 @@ export function recheckScheduledSendRules(store: ScheduledSendStore, id: string,
   if (send.state !== "scheduled") return { ok: true, id: send.id, revision: send.revision, receipt: receiptOf(recordOf(send)), created: false };
   const revision = send.revisionRecord as DraftRevision | undefined;
   if (!revision) return refusal(409, "stale-revision", "This scheduled send cannot be read: approve it again.");
-  const verdict = scheduledSendRuleVerdict({ botId: send.botId, ownerId: actor.person }, revision.draft, {
+  const verdict = scheduledSendRuleVerdict({ botId: send.botId, ownerId: actor.person }, revision.draft, revision.connector, {
     customRules: rules.customRules(),
     ownerRules: rules.ownerRules(),
     ...(rules.products ? { products: rules.products() } : {}),

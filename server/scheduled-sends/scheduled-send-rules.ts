@@ -15,14 +15,48 @@
 //
 // Pure: the caller hands the rules it read; no store, no disk.
 
-import { callFacts, evaluateCustomRules, type CustomRule, type RuleProduct } from "../../shared/custom-rules.ts";
+import { callFacts, evaluateCustomRules, type CallFacts, type CustomRule, type RuleProduct } from "../../shared/custom-rules.ts";
 import { matchOwnerRule, type OwnerRule, type RuleCall } from "../approvals/owner-approval.ts";
 import { envelopeOf, type ScheduledDraftContent } from "../../shared/scheduled-send.ts";
+import { type EmailConnector } from "../../shared/email-draft-send.ts";
 
 /** The tool name the rules read: the same name the draft card's approval
  * carries (server/index-leaves/requestEmailDraftSend.ts), so an organization
  * or person rule that names this send reads it as the send it is. */
 export const SCHEDULED_SEND_RULE_TOOL = "send_email_draft";
+
+/** The canonical provider operation of one send, as the rules read it: the
+ * connector the send leaves through, named as an MCP server, with the send
+ * verb. The product scoping of the organization's rules (shared/custom-rules.ts:
+ * a rule that names a product covers only calls of that product) reads this
+ * id: a Refuse or Ask first for one connector reaches a send that leaves
+ * through it, and a send through another connector is not covered by it. */
+export function scheduledSendOperationOf(connector: EmailConnector): string {
+  const server = connector.id?.trim() || connector.label.trim();
+  const id = server.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  // a single connector id reads as the bare server the owner's saved rules
+  // match (normalizeRuleTool keeps `<server>__<tool>`), and behind the mcp
+  // prefix the product facts carry the connector as their product
+  return `mcp__${id || "mail"}__send_email`;
+}
+
+/** The facts the rules read for one send: the exact operation, the recipients
+ * and the subject of the draft (never the body, never the Bcc addresses,
+ * only how many), and the product the connector belongs to. The connector's
+ * label stays in the operation id; no credential and no sensitive argument
+ * enters the facts the deciders read. */
+export function scheduledSendRuleFacts(draft: ScheduledDraftContent, connector: EmailConnector): CallFacts {
+  const envelope = envelopeOf(draft);
+  return callFacts({
+    tool: scheduledSendOperationOf(connector),
+    input: JSON.stringify({
+      to: envelope.to,
+      cc: envelope.cc,
+      ...(envelope.bcc.length ? { bccCount: envelope.bcc.length } : {}),
+      subject: envelope.subject,
+    }),
+  });
+}
 
 /** Which rules decided this send, and what the approval records: only the
  * rule ids and their decision, never their words (the journal keeps bodies
@@ -55,13 +89,14 @@ function ruleCallInput(draft: ScheduledDraftContent): string {
   });
 }
 
-/** The operation as the owner's saved rules read it: the card's call. */
-function ownerRuleCall(input: { botId: string; ownerId: string; botOwnerId?: string }, draft: ScheduledDraftContent): RuleCall {
+/** The operation as the owner's saved rules read it: the card's call, on the
+ * canonical provider operation of the connector the send leaves through. */
+function ownerRuleCall(input: { botId: string; ownerId: string; botOwnerId?: string }, draft: ScheduledDraftContent, connector: EmailConnector): RuleCall {
   return {
     ownerId: input.ownerId,
     ...(input.botOwnerId ? { botOwnerId: input.botOwnerId } : {}),
     botId: input.botId,
-    tool: SCHEDULED_SEND_RULE_TOOL,
+    tool: scheduledSendOperationOf(connector),
     input: ruleCallInput(draft),
   };
 }
@@ -83,13 +118,17 @@ export interface ScheduledSendRuleRead {
 export function scheduledSendRuleVerdict(
   input: { botId: string; ownerId: string; botOwnerId?: string },
   draft: ScheduledDraftContent,
+  connector: EmailConnector,
   read: ScheduledSendRuleRead,
 ): ScheduledSendRuleVerdict {
-  const decision = evaluateCustomRules(read.customRules, callFacts({ tool: SCHEDULED_SEND_RULE_TOOL, input: ruleCallInput(draft) }), {
+  // the connector is part of the operation the rules read: a rule that names
+  // a product covers only the send that leaves through that product
+  const facts = scheduledSendRuleFacts(draft, connector);
+  const decision = evaluateCustomRules(read.customRules, facts, {
     botId: input.botId,
     ...(read.products ? { products: read.products } : {}),
   });
-  const owner = matchOwnerRule(read.ownerRules, ownerRuleCall(input, draft));
+  const owner = matchOwnerRule(read.ownerRules, ownerRuleCall(input, draft, connector));
   const matched: ScheduledSendRuleEvidence["matched"] = [];
   if (decision.kind !== "none") matched.push({ ruleId: decision.rule.id, decision: decision.kind });
   if (owner) matched.push({ ruleId: owner.id, decision: owner.behavior });

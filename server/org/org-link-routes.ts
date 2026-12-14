@@ -82,11 +82,9 @@
 //     per-provider chain, for the people that chain serves in the app. An
 //     older console ignores the field. A computer and a declared server are
 //     named without a key: this server reaches them itself. The chains are
-//     awaited for a bounded time only; past it the answer is the xAI list
-//     alone. The legacy `voice_keys` stay xAI only;
-//   - when a call of that person can be taken here (the xAI list serves
-//     them, or one of those other providers is one this server reaches
-//     itself: the person's computer, a declared speech server), the answer
+//     awaited for a bounded time only. The legacy `voice_keys` stay xAI only.
+//   - for an active person the offer is independent of provider discovery.
+//     Even when no key or chain arrives in time, the answer
 //     also carries `bridge`: `{path, ticket, expires_in}`, a short ticket that
 //     opens `GET /api/org/link/call-voice` (a WebSocket) for a call of that
 //     person with one of their bots (server/voice/phone-call-voice.ts). An

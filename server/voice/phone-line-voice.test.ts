@@ -34,7 +34,7 @@ describe("phonePersonAuth", () => {
     const opened: Array<{ id: string; principalId: string; idp?: unknown; label: string }> = [];
     const revoked: string[] = [];
     const host = (): PhoneLineHost => ({
-      IDENTITY: { kind: "perspicax", issuer: "https://issuer.example.test" },
+      IDENTITY: { issuer: "https://issuer.example.test" },
       principals: { byId: () => ({ name: "Ada" }) },
       sessions: {
         actAs: (input) => {

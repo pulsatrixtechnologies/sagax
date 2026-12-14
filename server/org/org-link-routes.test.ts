@@ -721,7 +721,7 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     expect(answer.bridge).toEqual({ path: "/api/org/link/call-voice", ticket: expect.any(String), expires_in: 120 });
     // the ticket names that person and carries no key
     expect(voice.personOf(answer.bridge.ticket)).toBe("pr_ada");
-    for (const key of [ADA_PERSPICAX, ORG_KEY, TOKEN]) expect(answer.bridge.ticket).not.toContain(key);
+    for (const key of [...today.voice_keys.map((entry: { key: string }) => entry.key), ORG_KEY, TOKEN]) expect(answer.bridge.ticket).not.toContain(key);
     expect(local.lines.join("\n")).not.toContain(answer.bridge.ticket);
     // the xAI list serves them: a call of a bot on that vendor is taken here too, so the bot's own
     // turn writes its replies; the rest of the answer is the answer of before
@@ -729,18 +729,19 @@ describe("POST /api/org/link/grok-sign-in with voice_keys: the app's own order f
     expect(voice.personOf(realtime.bridge.ticket)).toBe("pr_ada");
     expect({ ...realtime, bridge: undefined }).toEqual({ ...today, bridge: undefined });
     // no xAI credential and a vendor's chain alone: still offered, the socket refuses what it does not speak for
-    const bare = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] });
-    const vendor = (await (await start(bare)).call({ sub: "sub-ada", voice_keys: true })).body!;
+    const unkeyed = { callVoice, orgVoice: new Set(["pr_new"]), orgKey: undefined, people: { "sub-new": { principalId: "pr_new", active: true } } };
+    const bare = world({ ...unkeyed, voiceChains: async () => [{ provider: "openai", voice_keys: [{ source: "voice-key", auth: "api-key", key: "sk-test-openai-voice-chain" }] }] });
+    const vendor = (await (await start(bare)).call({ sub: "sub-new", voice_keys: true })).body!;
     expect(vendor).toMatchObject({ voice_keys: [], cause: "no_credentials" });
-    expect(voice.personOf(vendor.bridge.ticket)).toBe("pr_ada");
+    expect(voice.personOf(vendor.bridge.ticket)).toBe("pr_new");
     // the chains came late, or their computer did not show in them: the bridge is offered all the same
-    const late = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChainsWaitMs: 20, voiceChains: () => new Promise(() => {}) });
-    expect(voice.personOf((await (await start(late)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
-    const asleep = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [] });
-    expect(voice.personOf((await (await start(asleep)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
+    const late = world({ ...unkeyed, voiceChainsWaitMs: 20, voiceChains: () => new Promise(() => {}) });
+    expect(voice.personOf((await (await start(late)).call({ sub: "sub-new", voice_keys: true })).body!.bridge.ticket)).toBe("pr_new");
+    const asleep = world({ ...unkeyed, voiceChains: async () => [] });
+    expect(voice.personOf((await (await start(asleep)).call({ sub: "sub-new", voice_keys: true })).body!.bridge.ticket)).toBe("pr_new");
     // their computer alone: the bridge, with no xAI credential at all
-    const alone = world({ callVoice, orgKey: undefined, perspicaxKeys: {}, voiceChains: async () => [{ provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] }] });
-    expect(voice.personOf((await (await start(alone)).call({ sub: "sub-ada", voice_keys: true })).body!.bridge.ticket)).toBe("pr_ada");
+    const alone = world({ ...unkeyed, voiceChains: async () => [{ provider: "computer", voice_keys: [{ source: "computer", auth: "api-key" }] }] });
+    expect(voice.personOf((await (await start(alone)).call({ sub: "sub-new", voice_keys: true })).body!.bridge.ticket)).toBe("pr_new");
     // a person who is turned off gets none
     expect((await local.call({ sub: "sub-off", voice_keys: true })).body).not.toHaveProperty("bridge");
   });

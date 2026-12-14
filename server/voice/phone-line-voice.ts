@@ -30,7 +30,7 @@ export interface PhoneLineHost {
     authenticate(token: string): (RequestAuth & { kind: "session" })["session"] | null;
     revoke(sessionId: string): unknown;
   };
-  IDENTITY: { kind: string; issuer?: string };
+  IDENTITY: { issuer?: string };
   principals: { byId(principalId: string): { name?: string } | null | undefined };
 }
 
@@ -46,7 +46,7 @@ export function phonePersonAuth(host: () => PhoneLineHost, speaker: VoiceSpeaker
     const opened = sessions.actAs({
       principalId: speaker.principalId, scopes: ["client"],
       label: String(principals.byId(speaker.principalId)?.name ?? "").trim().slice(0, 80) || "Phone call",
-      ...(IDENTITY.kind === "perspicax" && IDENTITY.issuer && speaker.sub ? { idp: { iss: IDENTITY.issuer, sub: speaker.sub, role: "employee" } } : {}),
+      ...(IDENTITY.issuer && speaker.sub ? { idp: { iss: IDENTITY.issuer, sub: speaker.sub, role: "employee" } } : {}),
     });
     const record = opened ? sessions.authenticate(opened.token) : null;
     if (!opened || !record) return null;
@@ -73,6 +73,6 @@ export function phoneLineVoice(deps: VoiceModeDeps, speakerOf: (principalId: str
   return {
     voiceKeys: (principalId) => resolveVoiceKeys(deps, speakerOf(principalId), undefined, { phoneLine: true }),
     voiceChains: (principalId, resolved) => phoneVoiceChains(deps, speakerOf(principalId), resolved),
-    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) }) } : {}),
+    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => deps.organization ? phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) : null }) } : {}),
   };
 }

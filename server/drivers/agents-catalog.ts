@@ -30,6 +30,7 @@ import { healthToolDefinitions, healthToolsFromEnv, phoneToolDefinition, phoneTo
 import { videoToolDefinition } from "./agents-video.ts";
 import { imageToolDefinition } from "./agents-image.ts";
 import { WEB_SEARCH_TOOL_DEFINITION } from "./agents-web-search-tools.ts";
+import { RESEARCH_TOOL_DEFINITION } from "./agents-research-tools.ts";
 import { isOpenApiTool, openApiToolDefinition, openApiToolsFromEnv } from "../mcp/openapi-tools.ts";
 import { VAULT_HTTP_TOOL } from "./agents-vault-http-tools.ts";
 import { HEALTH_TOOLS, PHONE_TOOLS, type HealthToolId, type PhoneToolId } from "../../shared/phone-tools.ts";
@@ -655,6 +656,9 @@ function catalogTools(profile: CatalogProfile) {
     ...(profile.phoneTools?.length && !profile.externalRuntime ? [phoneToolDefinition(profile.phoneTools)] : []),
     ...(profile.healthTools?.length && !profile.externalRuntime ? healthToolDefinitions(profile.healthTools) : []),
     ...(profile.webSearch === true && !profile.externalRuntime ? [WEB_SEARCH_TOOL_DEFINITION] : []),
+    // start_research (deep research lot 2): on every engine, with or without
+    // a saved provider; the route answers the missing-search sentence.
+    ...(profile.externalRuntime ? [] : [RESEARCH_TOOL_DEFINITION]),
     ...(profile.openapiTools?.length && !profile.externalRuntime ? profile.openapiTools.map(openApiToolDefinition) : []),
     ...(profile.vaultHttp && !profile.externalRuntime ? [VAULT_HTTP_TOOL] : []),
   ];

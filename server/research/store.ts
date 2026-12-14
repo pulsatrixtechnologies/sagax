@@ -79,6 +79,9 @@ export interface ResearchStore {
   save(scope: ResearchScope, run: ResearchRun): ResearchRun;
   /** Status becomes stopped. The page id stays. The in-flight boot id is cleared. */
   stop(scope: ResearchScope, id: string): ResearchRun | null;
+  /** Drop one run of this person. The page it made is left: deleting the
+   * page is delete_page, as it works today. */
+  remove(scope: ResearchScope, id: string): boolean;
   /** Running runs whose boot id is not this one. The same boot takes each run once. */
   claim(scope: ResearchScope, bootId: string): ResearchRun[];
   /** Every file under this data folder. A person's list is still only their own. */
@@ -438,6 +441,17 @@ export function createResearchStore(dataDir: string): ResearchStore {
         const next = runs.slice();
         next[index] = stopped;
         return { next, result: stopped, write: true };
+      });
+    },
+    remove(scope, id) {
+      const checked = checkedScope(scope);
+      if (!token(id, RUN_ID) || fileKind(researchPath(dataDir, checked)) !== "file") return false;
+      return mutate(dataDir, checked, (runs) => {
+        const index = runs.findIndex((existing) => existing.id === id);
+        if (index < 0) return { next: runs, result: false, write: false };
+        const next = runs.slice();
+        next.splice(index, 1);
+        return { next, result: true, write: true };
       });
     },
     claim,

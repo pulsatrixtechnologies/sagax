@@ -194,6 +194,27 @@ describe("conversation rows beside the JSON", () => {
     kept.close();
   });
 
+  it("the rows file runs WAL with durability NORMAL while the JSON is the source", async () => {
+    const { store } = await fixture();
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
+    const db = new DatabaseSync(join(DATA_DIR, REGISTRY_FILE));
+    try {
+      // The connection the store holds runs WAL with NORMAL durability, so its
+      // row commits never sync on the event loop. (A second connection reads
+      // the journal mode from the file header but holds its own synchronous
+      // setting, so the durability is read on the store's own connection.)
+      const held = store.conversationRows.rows.heldConnection();
+      const journal = held.prepare("PRAGMA journal_mode").get() as { journal_mode?: string } | undefined;
+      const sync = held.prepare("PRAGMA synchronous").get() as { synchronous?: number } | undefined;
+      expect(journal?.journal_mode).toBe("wal");
+      // FULL is 2 (every commit syncs); NORMAL is 1, the durability the plan
+      // asks for while the JSON is still complete.
+      expect(Number(sync?.synchronous ?? 0)).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
+
   it("the doctor line reads what the rows hold", async () => {
     const { store } = await fixture();
     await store.conversationRows.rows.rebuildStore(store.bots, store.groups);

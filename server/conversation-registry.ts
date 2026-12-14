@@ -133,6 +133,12 @@ export class ConversationRegistry {
     this.connection.close();
   }
 
+  /** The connection the rows are written on: what the file's durability is
+   * (WAL with NORMAL while the JSON is the source), read by the tests. */
+  heldConnection(): DatabaseSync {
+    return this.ensureSchema();
+  }
+
   /** The files' waiting writes are flushed by the store that owns them. */
   private flushFiles(): void {
     for (const file of this.flushFilesAt) file();
@@ -346,8 +352,9 @@ export class ConversationRegistry {
     if (!this.primed) {
       this.primed = true;
       // WAL, and durability NORMAL while the JSON is still the source: the
-      // rows are a copy, so a power loss rebuilds them.
-      db.exec("PRAGMA journal_mode = WAL");
+      // rows are a copy, so a power loss rebuilds them. A full-sync journal
+      // would sync every row commit on the event loop for a copy.
+      db.exec("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL");
     }
     db.exec(`CREATE TABLE IF NOT EXISTS threads (
       thread_id TEXT PRIMARY KEY,

@@ -823,11 +823,14 @@ describe("a writing session and a solo save", () => {
     if (!joined.ok) throw new Error(joined.error);
     const closed = new Promise<void>((resolve) => joined.joined.listen({ update: () => {}, writers: () => {}, close: resolve, error: () => {} }));
     await joined.joined.push(insert(joined.joined.state, 0, "D"));
+    // the version holding their text is filed by the delete's settlement
+    // itself, before the record goes: pinned right after the removal
     const deleted = await call(handler, alice, "DELETE", `/api/pages/${page.id}`);
     expect(deleted.status).toBe(200);
     await closed;
     expect(pages.get(page.id)).toBeNull();
-    // the page's own files are gone, the live folder with them
+    // the version the settlement filed held their text: the record and its
+    // files went together, the live folder with them
     expect(existsSync(join(dir, "published-pages", page.id))).toBe(false);
     expect(existsSync(join(dir, "published-pages", page.id, "live"))).toBe(false);
   });
@@ -889,7 +892,10 @@ describe("a writing session and a solo save", () => {
       expect(order[order.length - 1]).toBe("removed");
       expect(order).toContain("version:2");
       expect(removed).toEqual([id]);
+      // the settled text is version 2's content: the version went with the
+      // page, its content read from the version file before that
       expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+      expect(existsSync(join(dir, "published-pages", id, "live"))).toBe(false);
     }
   });
 });

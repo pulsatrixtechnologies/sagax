@@ -75,8 +75,8 @@ test("a duplicate: a provisional record is refreshed in place when its identity 
   );
   assert.equal(filled.created, false, "the return of a provisional record updates that record");
   assert.equal(filled.id, provisional.id);
-  assert.equal(filled.account.generation, 2, "the generation advances so late results of the sign-in are stale");
-  assert.equal(filled.account.lifecycle, "active");
+  assert.equal(filled.account.generation, 1, "the generation stays 1 until the sign-in return is bound to that record: the record itself says which generation started it (the binding test covers the refresh)");
+  assert.equal(filled.account.lifecycle, "unverified", "the record stays unverified until the return is bound to it: it only carries an identity, nothing says the sign-in finished");
   assert.equal(filled.account.identity.principalId, "per1");
 });
 
@@ -195,7 +195,7 @@ test("unknown owner: a legacy entry with no evidence stays unverified and the ne
   const journal = migrateLegacy();
   const registry = reg.journalRegistry(journal);
   const legacy = registry.accounts.find((entry) => entry.id === "acc_legacy_srv1");
-  assert.equal(legacy.lifecycle, "unverified", "an origin, a label and a bot ID prove nothing");
+  assert.equal(legacy.lifecycle, "legacy_unverified", "an origin, a label and a bot ID prove nothing; the entry keeps its own legacy state, never a provisional one");
   assert.equal(legacy.state, "signed_out");
   assert.equal(legacy.identity, undefined);
   assert.equal(registry.activeAccountId, null, "the legacy selection points at an unverified entry: nothing is selected until it verifies");
@@ -205,7 +205,7 @@ test("unknown owner: a legacy entry with no evidence stays unverified and the ne
   assert.equal(next.created, true, "an unverified legacy entry is not the new sign-in's record");
   assert.equal(reg.findByIdentity({ ...registry, accounts: [...registry.accounts, next.account] }, next.account.identity).id, next.id);
   const stillUnverified = registry.accounts.find((entry) => entry.id === legacy.id);
-  assert.equal(stillUnverified.lifecycle, "unverified");
+  assert.equal(stillUnverified.lifecycle, "legacy_unverified");
   const verifiedJournal = reg.runMigrationSteps({
     journal: reg.freshJournal(LEGACY),
     steps: reg.migrationSteps({ legacy: LEGACY, remoteEvidence: () => ({ deploymentId: "dep1", organizationId: "org1", principalId: "per1" }) }),
@@ -249,6 +249,50 @@ test("an interrupted migration retried after a rollback keeps the same records",
   const second = reg.runMigrationSteps({ journal: reg.freshJournal(LEGACY), steps: reg.migrationSteps({ legacy: LEGACY }) });
   assert.deepEqual(second.journal.registry, first.journal.registry, "the migration is deterministic: a retry matches the first run");
   assert.equal(reg.journalRegistry(first.journal).activeAccountId, null, "an unverified entry selects nothing");
+});
+
+test("unknown owner on the same server: the next sign-in gets nothing of the legacy entry", () => {
+  const registry = reg.journalRegistry(migrateLegacy());
+  const legacy = registry.accounts.find((entry) => entry.id === "acc_legacy_srv1");
+  assert.equal(legacy.lifecycle, "legacy_unverified");
+  // The next sign-in happens on the SAME server the legacy entry sits on. It
+  // proves nothing about that entry: a new record, the legacy entry untouched.
+  const stranger = { deploymentId: "dep1", organizationId: "org1", principalId: "stranger" };
+  const next = reg.addAccount(registry, { kind: "remote", serverId: "srv_srv1", alias: "Ada", identity: stranger });
+  assert.equal(next.created, true, "a legacy entry with no owner is never the next sign-in's record");
+  assert.notEqual(next.id, "acc_legacy_srv1");
+  assert.equal(next.account.identity.principalId, "stranger");
+  const after = { ...registry, accounts: [...registry.accounts, next.account] };
+  const kept = reg.findAccount(after, "acc_legacy_srv1");
+  assert.equal(kept.lifecycle, "legacy_unverified", "the legacy entry keeps its state");
+  assert.equal(kept.identity, undefined, "the stranger's identity never lands in it");
+  assert.equal(kept.alias, "East team", "and it keeps its name");
+  assert.equal(kept.serverId, "srv_srv1");
+  // A second person signing in later is the same: a new record, the legacy
+  // entry still untouched.
+  const later = reg.addAccount(after, { kind: "remote", serverId: "srv_srv1", alias: "Nimbus", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per2" } });
+  assert.equal(later.created, true);
+  assert.equal(reg.findAccount({ ...after, accounts: [...after.accounts, later.account] }, "acc_legacy_srv1").identity, undefined);
+  // The record a finished sign-in left behind is not provisional either:
+  // only an Add in progress is.
+  const cancelled = reg.discardProvisional(after, next.id);
+  assert.equal(cancelled.ok, false, "a record whose sign-in finished is not provisional");
+  assert.equal(cancelled.error, "not_provisional");
+  // Cancelling a sign-in that was never finished discards its record, never
+  // the legacy one.
+  const opening = reg.addProvisional(after, { serverId: "srv_srv1", alias: "Ada" });
+  const withOpening = { ...after, accounts: [...after.accounts, opening.account] };
+  const cancelledOpening = reg.discardProvisional(withOpening, opening.id);
+  assert.equal(cancelledOpening.ok, true, cancelledOpening.error);
+  assert.deepEqual(cancelledOpening.registry.accounts.map((entry) => entry.id), ["acc_legacy_srv1", next.id]);
+  // Only evidence from its OWN session verifies a legacy entry: the
+  // sign-in return of that session, matched to the entry, never a new one.
+  const verified = reg.verifyLegacyAccount(registry, { accountId: "acc_legacy_srv1", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } });
+  assert.equal(verified.ok, true, verified.error);
+  assert.equal(verified.registry.accounts[0].lifecycle, "active");
+  assert.equal(verified.registry.accounts[0].identity.principalId, "per1");
+  const wrongAccount = reg.verifyLegacyAccount(registry, { accountId: "other", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } });
+  assert.equal(wrongAccount.error, "not_legacy");
 });
 
 test("cancellation discards only the provisional record", () => {

@@ -24,9 +24,10 @@ const MAX_ALIAS = 60;
 const LEGACY_PROFILE_ID = "prof_default";
 
 /** Lifecycle states of an account record. `unverified` is provisional
- * (created by Add before its return is bound): it stays separate from every
- * verified entry. */
-const LIFECYCLE_STATES = new Set(["active", "unverified", "signed_out", "forgotten"]);
+ * (created by Add before its return is bound). `legacy_unverified` is a
+ * legacy entry with no owner yet: it stays separate from a provisional
+ * record, so neither a sign-in return nor a cancellation can take it. */
+const LIFECYCLE_STATES = new Set(["active", "unverified", "legacy_unverified", "signed_out", "forgotten"]);
 /** The state a remote account record holds: `signed_out` keeps the saved
  * association for a verified reconnect. */
 const REMOTE_STATES = new Set(["signed_in", "signed_out"]);
@@ -158,15 +159,16 @@ function addAccount(registry, input, makeId = accountId) {
   const identity = cleanIdentity(input?.identity);
   if (!identity) return { ok: false, error: "identity" };
   const key = identityKey(identity);
-  const sameIdentity = registry.accounts.find(
-    (entry) => entry.kind === "remote" && entry.lifecycle !== "unverified" && entry.identity && identityKey(entry.identity) === key,
-  );
+  // Only a live record answers an Add: a forgotten entry is absent, so the
+  // same membership can be added again.
+  const live = registry.accounts.filter((entry) => entry.kind === "remote" && entry.lifecycle !== "forgotten");
+  const sameIdentity = live.find((entry) => entry.identity && identityKey(entry.identity) === key);
   if (sameIdentity) return { ok: true, id: sameIdentity.id, created: false, account: sameIdentity };
   // A provisional record is refreshed in place: the same ID, the advanced
-  // generation, the verified identity.
-  const provisioned = registry.accounts.find(
+  // generation, the verified identity. A legacy entry with no owner is not
+  // one: the next sign-in on its server is a new record.
+  const provisioned = live.find(
     (entry) =>
-      entry.kind === "remote" &&
       entry.lifecycle === "unverified" &&
       entry.serverId === input.serverId &&
       (!entry.identity || identityKey(entry.identity) === key),
@@ -207,7 +209,8 @@ function addProvisional(registry, input, makeId = accountId) {
 }
 
 /** Cancellation discards ONLY the provisional record: no other entry and no
- * selection is touched but the one that pointed at it. */
+ * selection is touched but the one that pointed at it. A legacy entry with
+ * no owner is not provisional and survives it. */
 function discardProvisional(registry, id) {
   const target = findAccount(registry, id);
   if (!target || target.lifecycle !== "unverified") return { ok: false, error: "not_provisional" };
@@ -436,9 +439,22 @@ function legacyRemoteAccount(entry, ids, evidence) {
     serverId: ids.serverId,
     ...(identity ? { identity } : {}),
     state: identity ? "signed_in" : "signed_out",
-    lifecycle: identity ? "active" : "unverified",
+    lifecycle: identity ? "active" : "legacy_unverified",
     generation: 1,
   };
+}
+
+/** The sign-in return of a LEGACY entry's own session verifies it: the
+ * verified identity is matched to that entry alone. A sign-in elsewhere is
+ * never enough, and an entry that already holds another identity is left as
+ * it is. */
+function verifyLegacyAccount(registry, { accountId: id, identity }) {
+  const target = findAccount(registry, id);
+  if (!target || target.kind !== "remote" || target.lifecycle !== "legacy_unverified") return { ok: false, error: "not_legacy" };
+  const verified = cleanIdentity(identity);
+  if (!verified) return { ok: false, error: "identity" };
+  const account = { ...target, identity: verified, state: "signed_in", lifecycle: "active", generation: target.generation + 1 };
+  return { ok: true, registry: { ...registry, accounts: registry.accounts.map((entry) => (entry === target ? account : entry)) } };
 }
 
 /** A fresh journal for a migration of `legacy`: the old registry is recorded
@@ -623,4 +639,5 @@ module.exports = {
   serializeJournal,
   serializeRegistry,
   signOutAccount,
+  verifyLegacyAccount,
 };

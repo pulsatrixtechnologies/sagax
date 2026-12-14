@@ -159,7 +159,18 @@ export function fileCandidatesPhase(host: MemoryPhaseHost, botId: string, thread
   return { added, topics, known };
 }
 
-export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly CaptureBatch[], calls?: readonly RecordCall[]): Promise<CaptureReport> {
+export async function captureCallPhase(
+  host: MemoryPhaseHost,
+  batches: readonly CaptureBatch[],
+  /** The finished phone calls' commitments; `answer` is filled below by
+   * `recordFiling`, asked once the capture's own checks ran. */
+  calls?: readonly (RecordCall & { answer?: string })[],
+  /** The second reading of the capture (lot 4): asked with the facts that
+   * survived the capture's own checks (each with its conversation), each
+   * answer carried back on its call. Asked only when something passed: a
+   * confidential or dropped conversation never reaches the prompt. */
+  recordFiling?: (filed: readonly { at: number; candidate: Candidate }[]) => Promise<readonly (RecordCall & { answer?: string })[] | undefined>,
+): Promise<CaptureReport> {
   const { deps, now, log, pause, queue, record, writing, attribute, fileCandidates, organize, readRaw, askModel, upkeepEnabled, NO_TEXT_ENGINE } = host;
   const bot = deps.bot(batches[0]!.botId);
   const at = now().getTime();
@@ -190,12 +201,15 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
   }
   ensureWorkspace(bot.id);
   const today = memoryDate(now());
+  // Each fact carries its number when the person's records file these facts
+  // too (lot 4): the filing answer pairs with them by that key.
   const answer = await askModel(engine, capturePrompt({
     botName: bot.name,
     conversations: conversations.map((conversation) => conversation.turns),
     notebook: readRaw(bot.id, "MEMORY.md") ?? "",
     today,
     topics: memoryTopicIndex(bot.id),
+    ...(deps.records?.(bot.id) ? { filesFacts: true } : {}),
   }));
   if (answer === null) {
     const report = { at, added: 0, topics: 0, aboutMe: 0, note: "The capture call did not answer in time." };
@@ -231,6 +245,18 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
     if (!checked) return [];
     return [{ ...item, candidate: checked, aboutMe: item.aboutMe && statedInConversation(checked, turns, true) }];
   });
+  // The same answer is read a second way (lot 4): each fact goes into the
+  // person's records, the conversation as their source, and a finished phone
+  // call's commitments become open promises. The filing question is asked
+  // now, after the checks above, with the facts that survived.
+  const recordCalls: RecordCall[] = calls ? [...calls.map((call) => ({ ...call }))] : [];
+  if (recordFiling && (filed.length || recordCalls.length)) {
+    for (const call of await recordFiling(filed) ?? []) {
+      const found = recordCalls.find((entry) => entry.threadId === call.threadId);
+      if (found) found.answer = call.answer;
+      else recordCalls.push({ ...call });
+    }
+  }
   const { added, topics, known } = writing(bot.id, () => {
     let added = 0;
     let topics = 0;
@@ -250,27 +276,29 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
   // other bot learns it.
   const learned = filed.filter((item) => item.aboutMe).map((item) => item.candidate.text);
   const aboutMe = learned.length ? deps.addToAboutMe({ botId: bot.id, botName: bot.name }, learned) : 0;
-  // The same answer is read a second way (lot 4): a fact the bot's own
-  // notes already hold is the bot's working fact; everything else is filed
-  // into the person's records, the conversation as their source. And a
-  // finished phone call's commitments become open promises.
+  // The person's records (lot 4): what the filing question placed, by each
+  // fact's own number, and the finished phone calls' promises. An error in
+  // the records stops the filing, never the rest of the capture: the notes
+  // were already written.
   let records = 0;
   const store = deps.records?.(bot.id) ?? null;
-  if (store) {
-    records = writing(bot.id, () => {
-      let filedCount = 0;
-      if (filed.length) {
+  if (store && recordCalls.length) {
+    try {
+      records = writing(bot.id, () => {
+        let filedCount = 0;
         for (const [i, conversation] of conversations.entries()) {
-          const answer = calls?.find((call) => call.threadId === conversation.threadId)?.answer;
+          const answer = recordCalls.find((call) => call.threadId === conversation.threadId)?.answer;
           if (answer === undefined) continue;
           const items = filed.filter((item) => item.at === i);
           if (!items.length) continue;
-          filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversation, today, bot);
+          filedCount += writeRecordFilings(store, items.map((item) => ({ candidate: item.candidate })), parseRecordFilings(answer), conversation, today, bot);
         }
-      }
-      if (calls?.length) filedCount += writeCallPromises(store, calls.flatMap((call) => [...call.promises]), today, bot);
-      return filedCount;
-    });
+        for (const call of recordCalls) filedCount += writeCallPromises(store, call.promises, today, bot);
+        return filedCount;
+      });
+    } catch (error) {
+      log(`memory upkeep: the records were not written for ${bot.id}: ${(error as Error).message}`);
+    }
   }
   // whoever wrote MEMORY.md (the bot, the person or this capture), detail
   // that is not core moves to its topic now, not only at night
@@ -440,6 +468,7 @@ function writeRecordFilings(
   today: string,
   bot: { id: string; name: string },
 ): number {
+
   const known = knownRecords(store);
   const texts = items.map((item) => item.candidate.text);
   const context = contextNames(texts.map((text) => [text]), known);
@@ -470,7 +499,14 @@ function writeRecordFilings(
   };
   const changed = new Set<string>();
   let count = 0;
-  for (const [at, filing] of filings.entries()) {
+  for (const filing of filings) {
+    // facts and records are paired by the fact's own number, which both
+    // answers carry; a filing whose number matches no fact files nothing,
+    // never by position
+    const at = filing.id === undefined ? -1 : items.findIndex((item) => item.candidate.id === filing.id);
+    if (at < 0) continue;
+    // a filing placed in another conversation than the fact's never lands
+    if (filing.from !== undefined && filing.from !== at + 1) continue;
     const text = texts[at];
     if (text === undefined) continue;
     const placement = resolveFiling({ candidate: items[at]!.candidate, filing }, { known, context, at });

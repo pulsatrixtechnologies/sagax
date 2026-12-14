@@ -49,6 +49,10 @@ export interface RecordFiling {
 
 export interface RawFiling extends RecordFiling {
   from?: number;
+  /** The capture answer's own number for this fact ("id" in the capture
+   * prompt): the key facts and records are paired by. A filing whose id
+   * matches no fact files nothing. */
+  id?: number;
 }
 
 export function parseRecordFilings(text: string, max = MAX_FILED): RawFiling[] {
@@ -58,7 +62,7 @@ export function parseRecordFilings(text: string, max = MAX_FILED): RawFiling[] {
   const out: RawFiling[] = [];
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
-    const { record, name, aliases, maybe, owed, to, due, replaces, replacesFrom, superseded, from } = item as Record<string, unknown>;
+    const { record, name, aliases, maybe, owed, to, due, replaces, replacesFrom, superseded, from, id: rawId } = item as Record<string, unknown>;
     if (typeof record !== "string" || !FILED_KINDS.includes(record as RecordHeaderKind)) continue;
     if (typeof name !== "string" || !name.trim()) continue;
     const filing: RawFiling = { record: record as RecordHeaderKind, name: name.replace(/\s+/g, " ").trim().slice(0, 120) };
@@ -80,6 +84,8 @@ export function parseRecordFilings(text: string, max = MAX_FILED): RawFiling[] {
     const supersedes = word(superseded, 40);
     if (supersedes) filing.superseded = supersedes;
     if (typeof from === "number" && Number.isInteger(from) && from >= 1) filing.from = from;
+    const factId = typeof rawId === "number" && Number.isInteger(rawId) && rawId >= 1 ? rawId : undefined;
+    if (factId !== undefined) filing.id = factId;
     out.push(filing);
     if (out.length >= max) break;
   }
@@ -101,6 +107,9 @@ export function recordFilingPrompt(input: {
   today: string;
   known: ReadonlyArray<{ kind: string; title: string; aliases: readonly string[] }>;
   recordsText: string;
+  /** The facts just captured for these conversations, each with the number
+   * the capture answer gave it. A filing may only name one of these keys. */
+  facts?: readonly { id: number; text: string; from?: number }[];
 }): string {
   const { conversations } = input;
   const many = conversations.length > 1;
@@ -122,6 +131,7 @@ export function recordFilingPrompt(input: {
     ? input.known.slice(0, KNOWN_NAMES_MAX).map((record) => `- ${record.kind}: ${record.title}${record.aliases.length ? ` (also called ${record.aliases.join(", ")})` : ""}`).join("\n")
     : "(none yet)";
   const room = conversations.some((turns) => turns.some((turn) => turn.room));
+  const factKeys = (input.facts ?? []).slice(0, MAX_FILED).map((fact) => `${fact.id}. ${clip(fact.text)}`);
   return [
     `${RECORD_MARKER} for an assistant named ${input.botName}. You have no tools. Read only what is below.`,
     "",
@@ -146,10 +156,15 @@ export function recordFilingPrompt(input: {
     "",
     input.recordsText.trim(),
     ...(many ? ['Give every item "from": the number of the conversation it came from.'] : []),
+    // The facts under the numbers the capture answer gave them, so facts and
+    // records are paired by that key and never by position.
+    ...(factKeys.length
+      ? [`The facts just filed, each under its number. Give every item "id": the number of the fact it is about. A number that matches no fact files nothing.`, ...factKeys]
+      : []),
     `Answer with a JSON list and nothing else, at most ${MAX_FILED} items. Answer [] when the conversation says nothing for the records:`,
     many
-      ? '[{"from": 1, "record": "me|person|company|project|decision|promise", "name": "...", "aliases": ["..."], "maybe": "omit or a name", "owed": "omit", "to": "omit", "due": "omit or YYYY-MM-DD", "replaces": "omit", "superseded": "omit"}]'
-      : '[{"record": "me|person|company|project|decision|promise", "name": "...", "aliases": ["..."], "maybe": "omit or a name", "owed": "omit", "to": "omit", "due": "omit or YYYY-MM-DD", "replaces": "omit", "superseded": "omit"}]',
+      ? '[{"id": 1, "from": 1, "record": "me|person|company|project|decision|promise", "name": "...", "aliases": ["..."], "maybe": "omit or a name", "owed": "omit", "to": "omit", "due": "omit or YYYY-MM-DD", "replaces": "omit", "superseded": "omit"}]'
+      : '[{"id": 1, "record": "me|person|company|project|decision|promise", "name": "...", "aliases": ["..."], "maybe": "omit or a name", "owed": "omit", "to": "omit", "due": "omit or YYYY-MM-DD", "replaces": "omit", "superseded": "omit"}]',
   ].join("\n");
 }
 

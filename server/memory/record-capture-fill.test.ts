@@ -4,7 +4,7 @@
 // fact and stays there. Each new fact carries the conversation as its
 // source. A phone call's commitments become open promises. The evidence
 // rule holds for every filed fact.
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -85,10 +85,15 @@ describe("a conversation fills the records", () => {
     filings = [];
     captures = [];
     pendingCalls.clear();
-    filingAnswer = () => JSON.stringify([{ record: "person", name: "Jane Doe" }]);
+    // the fake answers read what the prompt says, like a model would: the
+    // capture numbers its facts, the filing answer names the fact by that number
+    filingAnswer = (prompt) => {
+      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
+      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
+    };
     answer = (prompt) => {
       const person = /Person: (.*)/.exec(prompt)?.[1] ?? "";
-      return JSON.stringify([{ text: person, kind: "fact", evidence: person }]);
+      return JSON.stringify([{ id: 1, text: person, kind: "fact", evidence: person }]);
     };
   });
   afterEach(() => {
@@ -119,7 +124,10 @@ describe("a conversation fills the records", () => {
   });
 
   it("the evidence rule: a fact no stated quote holds is not filed, whatever the filing call said", async () => {
-    filingAnswer = () => JSON.stringify([{ record: "person", name: "Jane Doe" }]);
+    filingAnswer = (prompt) => {
+      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
+      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
+    };
     answer = (prompt) => {
       const person = /Person: (.*)/.exec(prompt)?.[1] ?? "";
       return JSON.stringify([{ text: `${person} and the fee is 9,999 dollars`, kind: "fact", evidence: person }]);
@@ -133,17 +141,60 @@ describe("a conversation fills the records", () => {
     });
     const report = await stuck;
     await upkeep.idle();
-    // the filing call was asked, but the fact failed the quote check: nothing was filed
-    expect(filings).toHaveLength(1);
+    // the fact failed the quote check: it never reached the filing question,
+    // and nothing was filed
+    expect(filings).toHaveLength(0);
     expect(report.records).toBeUndefined();
     expect(records.list("person")).toEqual([]);
+  });
+
+  it("facts and records are paired by the fact's number, never by position: two facts land in the two records each names", async () => {
+    filingAnswer = () => JSON.stringify([
+      { id: 2, record: "person", name: "Sam Lee" },
+      { id: 1, record: "company", name: "Example Furniture" },
+    ]);
+    answer = () => JSON.stringify([
+      { id: 1, text: "Example Furniture renewed its contract for 2027", kind: "fact", evidence: "Example Furniture renewed its contract for 2027, the manager said" },
+      { id: 2, text: "Sam Lee now leads the north region", kind: "fact", evidence: "Sam Lee now leads the north region, the manager said" },
+    ]);
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-key", turns: [{ person: "Example Furniture renewed its contract for 2027, the manager said. Sam Lee now leads the north region, the manager said.", bot: ACK }] });
+    await upkeep.idle();
+    expect(report.records).toBe(2);
+    // each fact is under the record its filing named, however the two answers
+    // were ordered against each other
+    const companies = readFileSync(join(root, "companies", "example-furniture.md"), "utf8");
+    expect(companies).toContain("Example Furniture renewed its contract for 2027");
+    expect(companies).not.toContain("Sam Lee now leads");
+    const people = readFileSync(join(root, "people", "sam-lee.md"), "utf8");
+    expect(people).toContain("Sam Lee now leads the north region");
+    expect(people).not.toContain("renewed its contract");
+  });
+
+  it("a filing whose number matches no fact files nothing, never by position", async () => {
+    filingAnswer = () => JSON.stringify([{ id: 2, record: "person", name: "Jane Doe" }, { id: 3, record: "company", name: "Example Furniture" }]);
+    answer = () => JSON.stringify([
+      { id: 1, text: "Jane Doe approves purchases up to 5,000 dollars", kind: "fact", evidence: "Jane Doe approves purchases up to 5,000 dollars" },
+      { id: 3, text: "Example Furniture renewed its contract", kind: "fact", evidence: "Example Furniture renewed its contract" },
+    ]);
+    const upkeep = loop();
+    const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-nomatch", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars. Example Furniture renewed its contract.", bot: ACK }] });
+    await upkeep.idle();
+    // the filing for number 2 matches no fact: dropped. Position pairing
+    // would have filed it against the first fact instead.
+    expect(report.records).toBe(1);
+    expect(readdirSync(join(root, "companies"))).toEqual(["example-furniture.md"]);
+    expect(existsSync(join(root, "people"))).toBe(false);
   });
 
   it("a record the file already keeps the wording in is not written twice", async () => {
     const doc = emptyRecord("person", "Jane Doe");
     addFact(doc, { date: "2026-12-01", source: "you", text: "Jane Doe approves purchases up to 5,000 dollars", from: { source: "you", read: "2026-12-01", sure: 1 } });
     records.save("people/jane-doe", serializeRecord(doc), { actor: "person", via: "seed", machine: true });
-    filingAnswer = () => JSON.stringify([{ record: "person", name: "Jane Doe" }]);
+    filingAnswer = (prompt) => {
+      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
+      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe" }]) : "[]";
+    };
     const upkeep = loop();
     const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-3", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars", bot: ACK }] });
     await upkeep.idle();
@@ -164,7 +215,10 @@ describe("a conversation fills the records", () => {
     };
     seed("people/jane-doe", "Jane Doe");
     seed("people/jane-doe-2", "Jane Doe Furniture");
-    filingAnswer = () => JSON.stringify([{ record: "person", name: "Jane Doe", maybe: "Jane Doe Furniture" }]);
+    filingAnswer = (prompt) => {
+      const id = /The facts just filed[\s\S]*?\n(\d+)\. /.exec(prompt)?.[1];
+      return id ? JSON.stringify([{ id: Number(id), record: "person", name: "Jane Doe", maybe: "Jane Doe Furniture" }]) : "[]";
+    };
     const upkeep = loop();
     const report = await upkeep.capture({ botId: BOT.id, threadId: "chat-4", turns: [{ person: "Jane Doe approves purchases up to 5,000 dollars and joined the project last week.", bot: ACK }] });
     await upkeep.idle();
@@ -182,10 +236,14 @@ describe("a conversation fills the records", () => {
     const doc = emptyRecord("decision", "Keep the old catalogue");
     addFact(doc, { date: "2026-11-12", source: "email", text: "The old catalogue closes on 2026-12-15", from: { source: "mail", item: "msg-1", read: "2026-11-12", sure: 0.9 } });
     records.save("decisions/keep-the-old-catalogue", serializeRecord(doc), { actor: "person", via: "seed", machine: true });
-    filingAnswer = () => JSON.stringify([{ record: "decision", name: "Close the old catalogue now", replaces: "Keep the old catalogue" }]);
+    filingAnswer = (prompt) => {
+      // the answer names the fact by its number, as the prompt lists it
+      const id = /The facts just filed[\s\S]*?\n(\d+)\. We decided to close/.exec(prompt)?.[1];
+      return id ? JSON.stringify([{ id: Number(id), record: "decision", name: "Close the old catalogue now", replaces: "Keep the old catalogue" }]) : "[]";
+    };
     answer = (prompt) => {
       const person = /Person: (.*)/.exec(prompt)?.[1] ?? "";
-      return JSON.stringify([{ text: "We decided to close the old catalogue now: the old catalogue closes on 2027-01-19", kind: "decision", evidence: person }]);
+      return JSON.stringify([{ id: 1, text: "We decided to close the old catalogue now: the old catalogue closes on 2027-01-19", kind: "decision", evidence: person }]);
     };
     const upkeep = loop();
     const report = await upkeep.capture({

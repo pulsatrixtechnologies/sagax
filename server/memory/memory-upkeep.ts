@@ -407,36 +407,57 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
 
   /** One model call for one bot's waiting threads, each read as its own
    * conversation. A thread that may not be captured (confidential) is left
-   * out before the prompt is built and checked again after the answer. */
+   * out before the prompt is built and checked again after the answer. The
+   * second reading of the capture (lot 4) is asked after that answer, on the
+   * facts that survived, never before the checks. */
   async function captureCall(batches: readonly CaptureBatch[]): Promise<CaptureReport> {
-    return captureCallPhase(phases, batches, await recordCallAnswers(batches));
+    const waiting = deps.callPromises?.(batches) ?? [];
+    return captureCallPhase(phases, batches, waiting.map((entry) => ({ threadId: entry.threadId, promises: entry.promises })), (filed) => recordCallAnswers(batches, filed));
   }
 
-  /** The second reading of a capture (lot 4): the person's records. For each
-   * finished conversation, one more text call on the bot's own engine says
-   * which record each fact goes to (server/memory/record-capture-filing.ts);
-   * a finished phone call is read the same way from its commitments. Both
-   * run only when the person has records to fill and the bot has a text
-   * engine; a call that does not answer files nothing. */
-  async function recordCallAnswers(batches: readonly CaptureBatch[]): Promise<RecordCall[] | undefined> {
+  /** The second reading of a capture (lot 4): the person's records. For the
+   * facts that survived the capture's own checks, one more text call on the
+   * bot's own engine says which record each goes to, listing every fact with
+   * the number the capture answer gave it; each answer carries its fact's
+   * number back, and a fact whose number matches no filing files nothing
+   * (server/memory/record-capture-filing.ts). Both run only when the person
+   * has records to fill and the bot has a text engine; a call that does not
+   * answer files nothing. */
+  async function recordCallAnswers(batches: readonly CaptureBatch[], filed: readonly { at: number; candidate: Candidate }[]): Promise<RecordCall[] | undefined> {
     const store = deps.records?.(batches[0]!.botId) ?? null;
     if (!store) return undefined;
     const conversations = [...new Map(batches.map((batch) => [batch.threadId, batch])).values()];
     const byThread = new Map((deps.callPromises?.(batches) ?? []).map((entry) => [entry.threadId, entry.promises]));
     if (!conversations.length && !byThread.size) return undefined;
     const engine = deps.engine(batches[0]!.botId);
-    const today = memoryDate(now());
     const known = store.list().map((record): KnownRecord => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
     if (!engine?.generateText) return conversations.map((conversation) => ({ threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [] }));
     const recordsText = known.length ? `Known records already (reuse their exact title when one fits):\n${known.slice(0, 60).map((record) => `- ${record.kind}: ${record.title}`).join("\n")}` : "(none yet)";
-    const answers = await Promise.all(conversations.map((conversation) => askModel(engine, recordFilingPrompt({
+    // Every fact of the call carries the number it keeps from the capture
+    // answer; the filing answer must carry the same number back, and a
+    // filing whose number matches no fact files nothing.
+    // a fact whose answer named no number still gets one: its place in the
+    // call's list, above every number the answers used
+    const used = filed.flatMap((item) => (item.candidate.id === undefined ? [] : [item.candidate.id]));
+    let spare = used.length ? Math.max(...used) + 1 : 1;
+    const keyOf = (item: { candidate: Candidate }) => {
+      const id = item.candidate.id ?? spare++;
+      return { id, text: item.candidate.text, ...(item.candidate.from !== undefined ? { from: item.candidate.from } : {}) };
+    };
+    const today = memoryDate(now());
+    const answers = await Promise.all(conversations.map((conversation, at) => askModel(engine, recordFilingPrompt({
       botName: deps.bot(conversation.botId)?.name ?? "",
       conversations: [conversation.turns],
       today,
       known,
       recordsText,
+      facts: filed.filter((item) => item.at === at).map(keyOf),
     }))));
-    return conversations.map((conversation, i) => ({ threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [], ...(answers[i] !== null ? { answer: answers[i]! } : {}) }));
+    return conversations.map((conversation, i) => {
+      const entry: RecordCall = { threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [] };
+      if (answers[i] !== null) entry.answer = answers[i]!;
+      return entry;
+    });
   }
 
   const ownedBy = (batch: CaptureBatch) => batch.turns.every((turn) => turn.owner !== false);

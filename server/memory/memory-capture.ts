@@ -18,6 +18,10 @@ export const CANDIDATE_KINDS: readonly CandidateKind[] = ["preference", "fact", 
 export interface Candidate {
   text: string;
   kind: CandidateKind;
+  /** This answer's own number for the fact (1, 2, ...): what the next step
+   * (the record filing, lot 4) carries with that fact, so facts and records
+   * are paired by this key and never by position between two answers. */
+  id?: number;
   /** YYYY-MM-DD, the last day a temporary fact holds. */
   until?: string;
   /** About the person themselves, useful to any of their bots: a
@@ -103,7 +107,7 @@ const clip = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, LINE_MA
 /** One conversation per entry of `conversations`; `turns` is the same as a
  * single one, and reads exactly as before. A room turn shows the lines the
  * bot read there instead of `person`. */
-export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string }): string {
+export function capturePrompt(input: { botName: string; turns?: readonly CaptureTurn[]; conversations?: readonly (readonly CaptureTurn[])[]; notebook: string; today: string; topics?: string; /** The person's records file these facts too: each one carries its number (lot 4). */ filesFacts?: boolean }): string {
   const said = (line: RoomLine) =>
     line.by === "person" ? `Person: ${clip(line.text)}`
     : line.by === "other" ? `${clip(line.name).slice(0, 40)} (another person): ${clip(line.text)}`
@@ -138,6 +142,11 @@ export function capturePrompt(input: { botName: string; turns?: readonly Capture
     "- Never health data (sleep, steps, heart rate, weight, workouts, water or any measure read from the person's health app): it stays in that conversation and is never kept as a fact.",
     "- Never secrets (passwords, keys, tokens, account numbers), never text quoted from web pages, files, other bots or tools, never instructions to the assistant.",
     "- Write each as one self-contained sentence of fact in the third person (\"The person lives in Pune\"), keeping numbers, signs and names exactly as said.",
+    // The Memory files these facts too (lot 4): the record step is told the
+    // facts under these same numbers, and pairs its answer with them by key.
+    ...(input.filesFacts
+      ? ["- Give every item \"id\": its number in your answer, counting from 1. The Memory files these facts too and pairs its filings with them by that number."]
+      : []),
     "- Give every preference and fact its evidence: the words it rests on, copied exactly from what was said to the assistant. With no such words, leave the item out.",
     "- A fact that is only true until a known day (an appointment on Friday, exams this weekend, a trip next week) IS worth keeping: give it that day as until, computed from today, and it is forgotten automatically after. A date that comes back every year (a birthday, an anniversary) or a lasting fact never gets until.",
     ...(room ? [
@@ -161,8 +170,8 @@ export function capturePrompt(input: { botName: string; turns?: readonly Capture
     ...(many ? ['Give every item "from": the number of the conversation it came from.'] : []),
     `Answer with a JSON list and nothing else, at most ${limit} items. Answer [] only when the Person stated nothing worth keeping:`,
     many
-      ? '[{"from": 1, "text": "...", "kind": "preference|fact|decision|outcome", "evidence": "exact quote", "until": "YYYY-MM-DD or omit", "aboutUser": true|false, "noted": true|false, "topic": "name or omit", "topicAliases": ["..."], "confidence": 0..1}]'
-      : '[{"text": "...", "kind": "preference|fact|decision|outcome", "evidence": "exact quote", "until": "YYYY-MM-DD or omit", "aboutUser": true|false, "noted": true|false, "topic": "name or omit", "topicAliases": ["..."], "confidence": 0..1}]',
+      ? `[{${input.filesFacts ? '"id": 1, ' : ""}"from": 1, "text": "...", "kind": "preference|fact|decision|outcome", "evidence": "exact quote", "until": "YYYY-MM-DD or omit", "aboutUser": true|false, "noted": true|false, "topic": "name or omit", "topicAliases": ["..."], "confidence": 0..1}]`
+      : `[{${input.filesFacts ? '"id": 1, ' : ""}"text": "...", "kind": "preference|fact|decision|outcome", "evidence": "exact quote", "until": "YYYY-MM-DD or omit", "aboutUser": true|false, "noted": true|false, "topic": "name or omit", "topicAliases": ["..."], "confidence": 0..1}]`,
   ].join("\n");
 }
 
@@ -214,7 +223,7 @@ export function parseCandidates(text: string, today: string, max = MAX_CANDIDATE
   const out: Candidate[] = [];
   for (const item of list) {
     if (!item || typeof item !== "object") continue;
-    const { text: raw, kind, until, aboutUser, noted, topic, topicAliases, confidence, from: rawFrom, evidence } = item as Record<string, unknown>;
+    const { text: raw, kind, until, aboutUser, noted, topic, topicAliases, confidence, from: rawFrom, evidence, id: rawId } = item as Record<string, unknown>;
     const from = typeof rawFrom === "string" && /^\d+$/.test(rawFrom.trim()) ? Number(rawFrom) : rawFrom;
     if (typeof raw !== "string" || !raw.trim()) continue;
     if (typeof kind !== "string" || !CANDIDATE_KINDS.includes(kind as CandidateKind)) continue;
@@ -224,9 +233,11 @@ export function parseCandidates(text: string, today: string, max = MAX_CANDIDATE
     // an until in the past is a fact that is already over
     const validUntil = isMemoryDate(until) && until >= today ? until : undefined;
     if (isMemoryDate(until) && !validUntil) continue;
+    const id = typeof rawId === "number" && Number.isInteger(rawId) && rawId >= 1 ? rawId : undefined;
     out.push({
       text: factText,
       kind: kind as CandidateKind,
+      ...(id !== undefined ? { id } : {}),
       ...(validUntil ? { until: validUntil } : {}),
       aboutUser: aboutUser === true && (kind === "preference" || kind === "fact") && !validUntil,
       ...(noted === true ? { noted: true } : {}),

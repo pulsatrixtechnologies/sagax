@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Candidate } from "./memory-capture.ts";
+import { capturePrompt } from "./memory-capture.ts";
 import {
   MAYBE_LINE,
   contextNames,
@@ -80,6 +81,28 @@ describe("the filing call", () => {
     expect(filings[1]).toEqual({ record: "promise", name: "Send the quote", owed: "the Person", to: "Jane Doe", due: "2026-12-20" });
     expect(parseRecordFilings("no json here")).toEqual([]);
     expect(parseRecordFilings(JSON.stringify({ facts: [{ record: "me", name: "Me" }] }))).toEqual([{ record: "me", name: "Me" }]);
+  });
+
+  it("the facts are listed with their numbers, and a filing pairs with its fact by that key, never by position", () => {
+    const prompt = recordFilingPrompt({
+      botName: "Scout",
+      conversations: [[{ person: "Jane Doe at Example Furniture approved 5,000 $.", bot: "Noted." }]],
+      today: TODAY,
+      known: [],
+      recordsText: "(none yet)",
+      facts: [{ id: 1, text: "Jane Doe approves purchases up to 5,000 dollars" }, { id: 2, text: "Example Furniture renewed its contract" }],
+    });
+    expect(prompt).toContain("1. Jane Doe approves purchases up to 5,000 dollars");
+    expect(prompt).toContain("2. Example Furniture renewed its contract");
+    expect(prompt).toContain('Give every item "id": the number of the fact it is about. A number that matches no fact files nothing.');
+    // no facts: no listing, and no key asked
+    const bare = recordFilingPrompt({ botName: "Scout", conversations: [[{ person: "x", bot: "y" }]], today: TODAY, known: [], recordsText: "(none yet)" });
+    expect(bare).not.toContain("The facts just filed");
+    // the capture prompt asks for the key only when the records file the facts too
+    const capture = capturePrompt({ botName: "Scout", turns: [{ person: "x", bot: "y" }], notebook: "", today: TODAY, filesFacts: true });
+    expect(capture).toContain('"id": its number in your answer, counting from 1');
+    expect(capturePrompt({ botName: "Scout", turns: [{ person: "x", bot: "y" }], notebook: "", today: TODAY }).split("filesFacts").length).toBe(1);
+    expect(capturePrompt({ botName: "Scout", turns: [{ person: "x", bot: "y" }], notebook: "", today: TODAY })).not.toContain("counts from 1");
   });
 
   it("the prompt shows the conversation, the known records, and asks for one record per fact", () => {

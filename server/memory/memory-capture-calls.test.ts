@@ -32,8 +32,14 @@ describe("the capture prompt", () => {
     expect(prompt).toContain("2 separate conversations, each oldest first. The Person in one may not be the Person in another");
     expect(prompt).toContain("Conversation 1:\nPerson: I'm vegetarian\nScout: Noted.\n\nConversation 2:\nPerson: The launch moved to Friday\nScout: Noted.");
     expect(prompt).toContain('Give every item "from": the number of the conversation it came from.');
+    // the prompt asks which conversation each item came from, not its number
+    expect(prompt).not.toContain("counts from 1");
     expect(prompt).toContain(`at most ${2 * MAX_CANDIDATES} items`);
-    expect(prompt).toContain('[{"from": 1, "text"');
+    // without a records step the answer carries no "id"; the key is asked
+    // only when the person's records file these facts too (lot 4)
+    expect(prompt).not.toContain('"id"');
+    const filed = capturePrompt({ botName: "Scout", conversations: [[{ person: "I'm vegetarian", bot: "Noted." }], [{ person: "The launch moved to Friday", bot: "Noted." }]], notebook: "", today: TODAY, filesFacts: true });
+    expect(filed).toContain('[{"id": 1, "from": 1, "text"');
 
     const one = capturePrompt({ botName: "Scout", conversations: [[{ person: "I'm vegetarian", bot: "Noted." }]], notebook: "", today: TODAY });
     expect(one).toBe(capturePrompt({ botName: "Scout", turns: [{ person: "I'm vegetarian", bot: "Noted." }], notebook: "", today: TODAY }));

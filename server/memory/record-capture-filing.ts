@@ -248,9 +248,12 @@ export function resolveFiling(entry: FilingPlanEntry, options: { known: readonly
     if (!first) continue;
     return { id: first.id, title: first.title, kind: first.kind, aliases: [name, ...aliases], maybe: filing.maybe?.trim() || (second && second.id !== first.id ? second.id : null) };
   }
-  // a new record, named only when the item itself says the name
-  const said = matchRecords([name], [{ id: "", kind, title: name, aliases }]);
-  if (!said.length) return null;
+  // a new record, created only when the item itself says the name: the
+  // model may have named a record the conversation never mentions, and a
+  // fact filed under a record the words never said is the wrong record.
+  const itemText = foldName(entry.candidate.text);
+  const saidName = foldName(name);
+  if (!saidName || !itemText.includes(saidName)) return null;
   const maybe = filing.maybe ? matchRecords([filing.maybe], options.known).find((record) => record.id) : undefined;
   return { id: null, title: name, kind, aliases, maybe: maybe?.id ?? null };
 }

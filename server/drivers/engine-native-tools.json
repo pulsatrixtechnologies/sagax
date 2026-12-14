@@ -7,8 +7,8 @@
   ],
   "engines": {
     "claude": {
-      "version": "2.1.337",
-      "captured": "2026-12-06",
+      "version": "2.1.346",
+      "captured": "2026-12-14",
       "how": "init event of `claude -p` with an MCP server and the permission prompt tool, tool search on; org: the driver's --tools and --disallowedTools",
       "solo": [
         "AskUserQuestion",
@@ -258,8 +258,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.29.10",
-      "captured": "2026-12-13",
+      "version": "0.30.0",
+      "captured": "2026-12-14",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

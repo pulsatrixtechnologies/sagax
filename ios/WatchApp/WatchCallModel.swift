@@ -51,7 +51,7 @@ final class WatchCallModel: ObservableObject {
 
     func check(bot: Bot, client: CompanionClient?) async {
         #if DEBUG
-        if Self.demoShouldConnect { offered = true; return }
+        if Self.demoShouldConnect || ["rise", "dim-more"].contains(WatchDemo.screen ?? "") { offered = true; return }
         #endif
         guard let client else { offered = false; return }
         offered = await voices(for: client).continuousCall(botId: bot.id)

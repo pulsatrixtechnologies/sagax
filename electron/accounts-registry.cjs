@@ -3,7 +3,7 @@
 // "Compatibility and recovery").
 //
 // A Server record holds a stable deployment identity and verified endpoints;
-// several accounts can reference it. An Account record holds an opaque random
+// several accounts can reference it. An Account record holds a stable
 // ID, a server or profile reference, a display alias, a lifecycle state and a
 // generation; its verified identity is the combination of deployment,
 // organization and principal IDs, never an origin, an alias, a bot ID or a
@@ -127,7 +127,9 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
           derivedId("acc_legacy", entry.legacyIds[0]) !== entry.id || derivedId("srv", entry.legacyIds[0]) !== entry.serverId)) continue;
     } else {
       if (!isId(entry.profileId) || entry.state !== undefined || !["active", "unassigned", "forgotten"].includes(entry.lifecycle)) continue;
-      if (entry.identity !== undefined && (entry.lifecycle === "unassigned" || !isId(entry.identity?.principalId))) continue;
+      if (entry.lifecycle === "active" && !entry.identity) continue;
+      if (entry.identity !== undefined && (entry.lifecycle === "unassigned" ||
+          typeof entry.identity?.principalId !== "string" || !entry.identity.principalId)) continue;
     }
     seen.add(entry.id);
     accounts.push({
@@ -147,8 +149,9 @@ function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
       generation: entry.generation,
     });
   }
-  const activeAccountId = findAccount({ accounts }, value.activeAccountId)?.id ?? null;
-  const damaged = accounts.length !== value.accounts?.length || activeAccountId !== (value.activeAccountId ?? null);
+  const selected = findAccount({ accounts }, value.activeAccountId);
+  const activeAccountId = selectable(selected) ? selected.id : null;
+  const damaged = !Array.isArray(value.accounts) || accounts.length !== value.accounts.length || activeAccountId !== (value.activeAccountId ?? null);
   return { version: value.version, accounts, activeAccountId, ...(damaged ? { readOnly: true, reason: "damaged" } : {}) };
 }
 
@@ -330,10 +333,14 @@ function recordForLegacyId(registry, id) {
   return owner ?? findAccount(registry, derivedId("acc_legacy", id));
 }
 
+function selectable(target) {
+  return target && target.lifecycle !== "unverified" && target.lifecycle !== "legacy_unverified";
+}
+
 function selectAccount(registry, id) {
   if (id !== null) {
     const target = findAccount(registry, id) ?? recordForLegacyId(registry, id);
-    if (!target) return { ok: false, error: "unknown_account" };
+    if (!selectable(target)) return { ok: false, error: "unknown_account" };
     return { ok: true, registry: { ...registry, activeAccountId: target.id } };
   }
   return { ok: true, registry: { ...registry, activeAccountId: null } };
@@ -384,6 +391,17 @@ function readJournal(raw) {
   if (damaged || !value) return { readOnly: true, reason: "damaged" };
   if (value.version !== JOURNAL_VERSION) return { readOnly: true, reason: "newer_version" };
   if (value.schema !== JOURNAL_SCHEMA) return { readOnly: true, reason: "unknown_schema" };
+  const invalid = { readOnly: true, reason: "damaged" };
+  if (value.readOnly || !Array.isArray(value.steps) || !value.steps.every((step) => cleanStep(step) && typeof step.ok === "boolean")) return invalid;
+  if (value.epoch !== undefined && (!Number.isSafeInteger(value.epoch) || value.epoch < 1)) return invalid;
+  if (value.revision !== undefined && !isId(value.revision)) return invalid;
+  for (const [key, field] of [["servers", "serverId"], ["profiles", "profileId"], ["accounts", "id"]]) {
+    if (value[key] !== undefined && (!Array.isArray(value[key]) || !value[key].every((record) => isId(record?.[field])))) return invalid;
+  }
+  if (value.registryBefore != null && (typeof value.registryBefore !== "object" || Array.isArray(value.registryBefore))) return invalid;
+  if (value.registry !== undefined && (!value.registry || parseRegistry(value.registry).readOnly)) return invalid;
+  if (value.activeAccountId != null && !isId(value.activeAccountId)) return invalid;
+  if (value.laterWrites !== undefined && (!Array.isArray(value.laterWrites) || !value.laterWrites.every(cleanLaterWrite))) return invalid;
   return null;
 }
 
@@ -396,6 +414,7 @@ function parseJournal(raw) {
     version: JOURNAL_VERSION,
     epoch: Number.isInteger(value?.epoch) && value.epoch >= 1 ? value.epoch : 1,
     registryBefore: value?.registryBefore ?? null,
+    ...(value.revision ? { revision: value.revision } : {}),
     steps,
     // The records a conversion produced live in the journal itself, so a
     // retry after an interruption keeps exactly what already landed.
@@ -423,6 +442,7 @@ function journalLaterWrites(journal, accountId) {
 }
 
 function serializeJournal(journal) {
+  if (readJournal(journal)) return null;
   return JSON.stringify(journal, null, 2) + "\n";
 }
 
@@ -464,28 +484,46 @@ function migrationStep(name, run) {
  * @param {object} args
  * @param {object} args.journal a journal parsed with parseJournal (or a fresh one)
  * @param {Array} args.steps migrationStep records
- * @param {(journal: object) => void} [args.persist] called with the journal after each step
+ * @param {(journal: object) => void} [args.persist] synchronously saves pending and completed steps
  */
 function runMigrationSteps({ journal, steps, persist }) {
   if (journal && journal.readOnly) return { ok: false, error: journal.reason ?? "read_only", journal };
   if (!journal || !Array.isArray(journal.steps)) return { ok: false, error: "journal" };
-  const done = new Set(journal.steps.filter((entry) => entry.ok).map((entry) => entry.name));
+  if (readJournal(journal)) return { ok: false, error: "journal", journal };
+  const plan = steps?.[0]?.plan;
   let current = journal;
+  if (plan && plan.revision !== journal.revision) {
+    // A changed conversion replaces its derived records as a unit. Later
+    // writes belong to accounts and survive every conversion revision.
+    const writes = new Set(journal.laterWrites?.map(laterWriteKey));
+    current = {
+      ...freshJournal(plan.legacy), revision: plan.revision, epoch: journal.epoch,
+      steps: journal.steps.filter((step) => writes.has(step.name)),
+      ...(journal.laterWrites ? { laterWrites: journal.laterWrites } : {}),
+    };
+  }
+  const done = new Set(current.steps.filter((entry) => entry.ok).map((entry) => entry.name));
   for (const step of steps ?? []) {
     if (done.has(step.name)) continue;
-    // Record the step as pending on disk BEFORE it runs: a crash inside the
-    // step leaves it in the journal as not done, and the retry runs it.
     current = recordStep(current, step.name, false);
-    if (persist) persist(current);
     try {
-      step.run(current);
+      persist?.(current);
+      // Keep the pending snapshot intact if execution or the done write fails.
+      const working = structuredClone(current);
+      try {
+        step.run(working);
+      } catch (error) {
+        current = recordStep(current, step.name, false, error);
+        persist?.(current);
+        throw error;
+      }
+      const completed = recordStep(working, step.name, true);
+      persist?.(completed);
+      current = completed;
+      done.add(step.name);
     } catch (error) {
-      current = recordStep(current, step.name, false, error);
-      if (persist) persist(current);
       return { ok: false, error: error?.message ?? String(error), journal: current, snapshot: current.registryBefore };
     }
-    current = recordStep(current, step.name, true);
-    if (persist) persist(current);
   }
   return { ok: true, journal: current, snapshot: current.registryBefore };
 }
@@ -500,32 +538,27 @@ function runMigrationSteps({ journal, steps, persist }) {
  * @param {object} args.journal the journal after the rollback
  * @param {string} args.accountId the account the write belongs to
  * @param {string} args.writeId a unique ID of this write
- * @param {string} [args.name] the step name (defaults to the write's own key)
+ * @param {string} [args.name] optional display name
  * @param {(journal: object) => void} args.run the write itself
- * @param {(journal: object) => void} [args.persist] called with the journal after each step
+ * @param {(journal: object) => void} [args.persist] synchronously saves pending and completed steps
  */
 function journalPostRollbackWrite({ journal, accountId, writeId, name, run, persist }) {
   if (!isId(accountId)) return { ok: false, error: "account" };
   if (!isId(writeId)) return { ok: false, error: "write" };
-  if (!journal || !Array.isArray(journal.steps)) return { ok: false, error: "journal" };
-  const epoch = (Number.isInteger(journal.epoch) && journal.epoch >= 1 ? journal.epoch : 1) + 1;
-  const next = { ...journal, epoch };
-  const stepName = name || `later:${writeId}`;
+  if (readJournal(journal)) return { ok: false, error: "journal", journal };
+  const previous = journalLaterWrites(journal, accountId).find((entry) => entry.writeId === writeId);
+  const epoch = (journal.epoch ?? 1) + 1;
+  const write = previous ?? { accountId, writeId, epoch, ...(name ? { name } : {}) };
+  const next = previous ? journal : { ...journal, epoch, laterWrites: [...(journal.laterWrites ?? []), write] };
   return runMigrationSteps({
     journal: next,
-    steps: [
-      migrationStep(stepName, (journalNow) => {
-        // The write is on the journal BEFORE it runs, so a process that
-        // ends inside the write leaves it pending and the retry runs it;
-        // the write's own ID is the key, so a repeated name never hides
-        // one and a retry of the same write adds it once.
-        const entries = (journalNow.laterWrites ?? []).filter((entry) => entry.writeId !== writeId);
-        journalNow.laterWrites = [...entries, { accountId, epoch, writeId, ...(name ? { name } : {}) }];
-        run?.(journalNow);
-      }),
-    ],
+    steps: [migrationStep(laterWriteKey(write), (current) => run?.(current))],
     persist,
   });
+}
+
+function laterWriteKey({ accountId, writeId }) {
+  return "later:" + JSON.stringify([accountId, writeId]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -547,8 +580,8 @@ function legacyServerRecord(entry, id) {
 }
 
 /** A local profile becomes a local account record: its owner is the profile
- * on this computer. Only the verified local principal is optional. A profile with no verified principal
- * stays `unassigned`: its data stays in place and only evidence from its own
+ * on this computer. A profile with no verified principal
+ * stays `unassigned`. Its data stays in place and only evidence from its own
  * session verifies it. */
 function legacyLocalAccount(entry, ids, alias, owner) {
   return {
@@ -687,13 +720,11 @@ function migrationSteps({ legacy, personalDir, remoteEvidence, localEvidence } =
   const target = byLegacyId.get(legacy.activeId) ?? null;
   const registry = { version: JOURNAL_VERSION, accounts, activeAccountId: target ? target.id : null };
 
+  const revision = crypto.createHash("sha256").update(JSON.stringify([legacy, servers, profiles, registry])).digest("base64url");
+  const snapshot = migrationStep("snapshot", (journal) => { journal.registryBefore = legacy; });
+  snapshot.plan = { legacy, revision };
   return [
-    // The snapshot records the legacy registry before any change: an
-    // interrupted run retries it, and the retry of a finished migration never
-    // re-runs it.
-    migrationStep("snapshot", (journal) => {
-      journal.registryBefore = legacy;
-    }),
+    snapshot,
     ...servers.map((server) =>
       migrationStep(`server:${server.serverId}`, (journal) => {
         journal.servers ??= [];

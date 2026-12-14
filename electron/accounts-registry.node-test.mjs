@@ -160,7 +160,7 @@ test("a duplicate: a sign-in return refreshes the record that started it, and ne
   const west = reg.addProvisional(withBoth, { windowId: "main", serverId: "srv_west", alias: "Cedar" }, () => "acc_west");
   const twoServers = { ...withBoth, accounts: [...withBoth.accounts, west.account] };
   const elsewhere = reg.addAccount(twoServers, { kind: "remote", serverId: "srv_west", alias: "Cedar", identity: { deploymentId: "dep2", organizationId: "org1", principalId: "per3" } });
-  assert.notEqual(elsewhere.id, "acc_west", "an unbound return cannot take either server’s pending Add");
+  assert.notEqual(elsewhere.id, "acc_west", "an unbound return cannot take a pending Add on either server");
   assert.equal(reg.findAccount(twoServers, second.id).lifecycle, "unverified", "the Add in progress on the other server is untouched");
 });
 
@@ -320,7 +320,7 @@ test("a rollback reopens the previous registry and a later write stays journaled
   assert.equal(reg.recordStep(kept.journal, "account:acc_broken", true).steps.at(-1).ok, true);
 });
 
-test("the journal parses defensively; a damaged journal is retried from scratch", () => {
+test("the journal parser sets a damaged journal aside", () => {
   const journal = migrateLegacy();
   const parsed = reg.parseJournal(reg.serializeJournal(journal));
   assert.deepEqual(parsed.steps.map((entry) => entry.name), journal.steps.map((entry) => entry.name));
@@ -555,11 +555,10 @@ test("unknown owner on the same server: the next sign-in gets nothing of the leg
   assert.equal(reg.verifyLegacyAccount(ended.registry, { accountId: "acc_legacy_srv1", identity: { deploymentId: "dep1", organizationId: "org1", principalId: "per1" } }).error, "not_legacy", "a forgotten legacy entry is absent");
 });
 
-test("the pending write is on disk before the step runs: a step that ends the process leaves it pending", () => {
+test("the persisted bytes show pending before the step runs and after it throws", () => {
   const read = [];
   const endsInside = () => {
-    // The step read the journal from disk: the pending write is already
-    // there. Then the process ends without marking the step done.
+    // Read only bytes saved by persist. The in-memory step argument would mask a missing save.
     read.push(reg.parseJournal(persisted));
     throw new Error("process ended");
   };
@@ -574,7 +573,7 @@ test("the pending write is on disk before the step runs: a step that ends the pr
   assert.deepEqual(
     reg.pendingSteps(onDisk),
     ["account:acc_legacy_srv1"],
-    "the step is on disk as pending before it ran, and stays pending when the process ends inside it",
+    "the persisted step stays pending when execution stops",
   );
   // The journal the step read already held its pending write.
   const readByStep = read.at(-1);
@@ -678,6 +677,7 @@ test("findByIdentity answers only a live record that holds a verified identity",
   assert.equal(reg.findByIdentity(registry, identity).id, "acc_a");
   // A provisional record whose identity is only claimed is not a match.
   const opening = reg.addProvisional(registry, { windowId: "main", serverId: "s", alias: "Ada", identity }, () => "acc_b");
+  // Put the claim first so a verified match cannot mask a lookup regression.
   const claimed = { ...registry, accounts: [opening.account, ...registry.accounts] };
   assert.equal(reg.findByIdentity(claimed, identity).id, "acc_a", "the claimed identity of an Add in progress answers nothing");
   // A forgotten record is absent.
@@ -811,4 +811,103 @@ test("inconsistent states and forgotten pointers cannot be restored", () => {
     assert.equal(parse(patch).readOnly, true);
   }
   assert.equal(parse({ lifecycle: "forgotten", state: "signed_out" }).activeAccountId, null);
+});
+
+test("a read-only journal cannot be serialized over its source", () => {
+  for (const raw of ["{", { version: 2 }, { version: 1, schema: 2 }]) {
+    assert.equal(reg.serializeJournal(reg.readJournal(raw)), null);
+  }
+});
+
+test("malformed journal structures cannot become writable empty steps", () => {
+  for (const patch of [{ steps: 42 }, { steps: [{}] }, { laterWrites: [{}] }, { accounts: 1 }, { registry: [] }, { epoch: 0 }]) {
+    const raw = { ...reg.freshJournal(LEGACY), ...patch };
+    assert.equal(reg.readJournal(raw)?.reason, "damaged");
+    assert.equal(reg.parseJournal(raw), null);
+    assert.equal(reg.serializeJournal(raw), null);
+  }
+});
+
+test("repeated labels keep distinct writes and retry each account and write ID once", () => {
+  let journal = reg.freshJournal(LEGACY);
+  const calls = [];
+  for (const [accountId, writeId] of [["a", "1"], ["a", "2"], ["b", "1"], ["a", "1"]]) {
+    const result = reg.journalPostRollbackWrite({ journal, accountId, writeId, name: "draft", run: () => calls.push(accountId + writeId) });
+    journal = reg.parseJournal(reg.serializeJournal(result.journal));
+  }
+  assert.deepEqual(calls, ["a1", "a2", "b1"]);
+  assert.deepEqual(journal.laterWrites.map((w) => [w.accountId, w.writeId, w.epoch]), [["a", "1", 2], ["a", "2", 3], ["b", "1", 4]]);
+  assert.equal(journal.epoch, 4);
+});
+
+test("the pending bytes carry recovery metadata before the write and reuse its epoch", () => {
+  let bytes;
+  let interrupted;
+  const write = { accountId: "a", writeId: "w", name: "draft" };
+  reg.journalPostRollbackWrite({
+    journal: reg.freshJournal(LEGACY), ...write,
+    persist: (j) => { bytes = reg.serializeJournal(j); },
+    run: () => { interrupted = reg.parseJournal(bytes); throw new Error("stop"); },
+  });
+  assert.deepEqual(interrupted.laterWrites, [{ ...write, epoch: 2 }]);
+  assert.equal(reg.pendingSteps(interrupted).length, 1);
+  const retried = reg.journalPostRollbackWrite({ journal: interrupted, ...write });
+  assert.deepEqual(retried.journal.laterWrites, interrupted.laterWrites);
+  assert.deepEqual(reg.pendingSteps(retried.journal), []);
+});
+
+for (const phase of ["pending", "failure", "done"]) {
+  test(`a persist error at ${phase} returns a snapshot and a retryable journal`, () => {
+    let calls = 0;
+    let writes = 0;
+    const result = reg.runMigrationSteps({
+      journal: reg.freshJournal(LEGACY),
+      steps: [reg.migrationStep("work", () => {
+        calls++;
+        if (phase === "failure") throw new Error("stop");
+      })],
+      persist: () => { if (++writes === (phase === "pending" ? 1 : 2)) throw new Error("disk full"); },
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.error, "disk full");
+    assert.equal(calls, phase === "pending" ? 0 : 1);
+    assert.deepEqual(result.snapshot, LEGACY);
+    assert.deepEqual(reg.pendingSteps(result.journal), ["work"]);
+  });
+}
+
+test("completed migration reconciles changed selection, records and later writes together", () => {
+  const run = (legacy, journal) => reg.runMigrationSteps({
+    journal: reg.parseJournal(reg.serializeJournal(journal)),
+    steps: reg.migrationSteps({ legacy, remoteEvidence: membership }),
+  }).journal;
+  const first = endpoints(["1"], "1");
+  const completed = run(first, reg.freshJournal(first));
+  const kept = reg.journalPostRollbackWrite({ journal: completed, accountId: "acc_legacy_1", writeId: "draft" }).journal;
+  const grown = run(endpoints(["1", "2"], "2"), kept);
+  assert.equal(grown.registry.activeAccountId, "acc_legacy_2");
+  assert.deepEqual(grown.accounts, grown.registry.accounts);
+  const selected = run(endpoints(["1", "2"], "1"), grown);
+  assert.equal(selected.registry.activeAccountId, "acc_legacy_1");
+  const reduced = run(first, selected);
+  assert.deepEqual(reduced.registry, completed.registry);
+  assert.deepEqual(reduced.servers, completed.servers);
+  assert.deepEqual(reduced.laterWrites, kept.laterWrites);
+  assert.deepEqual(run(first, reduced), reduced);
+});
+
+test("a local record keeps a full principal and cannot be active without one", () => {
+  const principalId = "p".repeat(80);
+  const { registry } = migrateLegacy({ localEvidence: () => ({ principalId }) });
+  assert.deepEqual(reg.parseRegistry(reg.serializeRegistry(registry)), registry);
+  const local = registry.accounts.find((a) => a.kind === "local");
+  assert.equal(reg.parseRegistry({ ...registry, accounts: [{ ...local, identity: undefined }] }).readOnly, true);
+});
+
+test("a pending Add or unknown legacy owner cannot become the shared selection", () => {
+  for (const registry of [pendingAdd().registry, migrateLegacy().registry]) {
+    const id = registry.accounts[0].id;
+    assert.equal(reg.selectAccount(registry, id).ok, false);
+    assert.equal(reg.parseRegistry({ ...registry, activeAccountId: id }).activeAccountId, null);
+  }
 });

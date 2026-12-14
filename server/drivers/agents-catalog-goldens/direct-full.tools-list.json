@@ -4365,6 +4365,28 @@
         },
         "required": []
       }
+    },
+    {
+      "name": "start_research",
+      "description": "Start a deep research for the person: a kept report from several sources, written into a private Sagax page, kept after a restart and found in the Library as any page. Use it when they ask for a kept report on a subject; a quick lookup stays sagax_web_search or your own search. The research keeps going after your turn ends; tell the person it started.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "What the report is about, as the person asked it."
+          },
+          "page_id": {
+            "type": "string",
+            "description": "The run id, to go further on the same subject: the same report page gains a version."
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
     }
   ]
 }

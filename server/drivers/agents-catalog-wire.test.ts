@@ -200,6 +200,10 @@ const FULL = { direct: "direct+skills+shared+voice", room: "room+own-thread+skil
 // sources / boundaries, folded into the teammate brief. Every room and external
 // profile grows by 394 bytes, the direct catalog unchanged; baselines move with it
 // (measured wire).
+// 2026-12-13: start_research joins every catalog that is not an external
+// runtime. The direct profiles absorb it inside their 2% margin, so their
+// baselines stay; the room profiles grow past theirs and move to the measured
+// wire (+2,054 bytes, +2,129 where a profile also lists skills).
 const BUDGET_BASELINE: Record<string, number> = {
   // #6339: three coding session tools, measured with the full tool wire.
   // #2909: ask_choice says its answers must answer the question and takes
@@ -253,22 +257,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+voice": 107899,
   "direct+skills+shared": 108829,
   "direct+skills+shared+voice": 109793,
-  "room": 99534,
-  "room+voice": 100498,
-  "room+shared": 101428,
-  "room+shared+voice": 102392,
-  "room+skills": 100895,
-  "room+skills+voice": 101859,
-  "room+skills+shared": 102789,
-  "room+skills+shared+voice": 103753,
-  "room+own-thread": 101230,
-  "room+own-thread+voice": 102194,
-  "room+own-thread+shared": 103124,
-  "room+own-thread+shared+voice": 104088,
-  "room+own-thread+skills": 102591,
-  "room+own-thread+skills+voice": 103555,
-  "room+own-thread+skills+shared": 104485,
-  "room+own-thread+skills+shared+voice": 105449,
+  "room": 101588,
+  "room+voice": 102552,
+  "room+shared": 103482,
+  "room+shared+voice": 104446,
+  "room+skills": 103024,
+  "room+skills+voice": 103988,
+  "room+skills+shared": 104918,
+  "room+skills+shared+voice": 105882,
+  "room+own-thread": 103284,
+  "room+own-thread+voice": 104248,
+  "room+own-thread+shared": 105248,
+  "room+own-thread+shared+voice": 106212,
+  "room+own-thread+skills": 104720,
+  "room+own-thread+skills+voice": 105684,
+  "room+own-thread+skills+shared": 106614,
+  "room+own-thread+skills+shared+voice": 107578,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 94773,
@@ -280,22 +284,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+non-chief": 98028,
   "direct+skills+shared+voice+non-chief": 98992,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
-  "room+non-chief": 88727,
-  "room+voice+non-chief": 89691,
-  "room+shared+non-chief": 90621,
-  "room+shared+voice+non-chief": 91585,
-  "room+skills+non-chief": 90088,
-  "room+skills+voice+non-chief": 91052,
-  "room+skills+shared+non-chief": 91982,
-  "room+skills+shared+voice+non-chief": 92946,
-  "room+own-thread+non-chief": 90423,
-  "room+own-thread+voice+non-chief": 91387,
-  "room+own-thread+shared+non-chief": 92317,
-  "room+own-thread+shared+voice+non-chief": 93281,
-  "room+own-thread+skills+non-chief": 91784,
-  "room+own-thread+skills+voice+non-chief": 92748,
-  "room+own-thread+skills+shared+non-chief": 93678,
-  "room+own-thread+skills+shared+voice+non-chief": 94642,
+  "room+non-chief": 90781,
+  "room+voice+non-chief": 91745,
+  "room+shared+non-chief": 92675,
+  "room+shared+voice+non-chief": 93639,
+  "room+skills+non-chief": 92217,
+  "room+skills+voice+non-chief": 93181,
+  "room+skills+shared+non-chief": 94111,
+  "room+skills+shared+voice+non-chief": 95075,
+  "room+own-thread+non-chief": 92477,
+  "room+own-thread+voice+non-chief": 93441,
+  "room+own-thread+shared+non-chief": 94371,
+  "room+own-thread+shared+voice+non-chief": 95335,
+  "room+own-thread+skills+non-chief": 93913,
+  "room+own-thread+skills+voice+non-chief": 94877,
+  "room+own-thread+skills+shared+non-chief": 95807,
+  "room+own-thread+skills+shared+voice+non-chief": 96771,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).

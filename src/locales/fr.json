@@ -5779,6 +5779,8 @@
   "sidebar.density.collapseAria": "Réduire la barre latérale aux avatars",
   "sidebar.density.comfortable": "Confortable",
   "sidebar.density.compact": "Compacte",
+  "sidebar.density.tight": "Minimaliste",
+  "sidebar.account.sidebarView": "Affichage de la barre",
   "sidebar.density.expand": "Déplier la barre latérale",
   "sidebar.density.iconsOnly": "Avatars seuls",
   "sidebar.density.title": "Densité de la barre latérale",

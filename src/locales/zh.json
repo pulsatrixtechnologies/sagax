@@ -177,6 +177,8 @@
   "sidebar.density.title": "侧边栏密度",
   "sidebar.density.comfortable": "宽松",
   "sidebar.density.compact": "紧凑",
+  "sidebar.density.tight": "极简",
+  "sidebar.account.sidebarView": "侧边栏视图",
   "sidebar.density.iconsOnly": "仅头像",
   "sidebar.new": "新建",
   "sidebar.newOrShare": "新建或分享",

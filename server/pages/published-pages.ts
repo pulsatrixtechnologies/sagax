@@ -48,8 +48,7 @@ import { pageAudienceOf, samePageAudience, type PageAudience } from "../../share
 import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
-import type { PageSessions } from "./page-session.ts";
-import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
+import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageLiveSessions, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
 export type { PageDropped, PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
@@ -1112,8 +1111,8 @@ export class PublishedPages {
   }
 
   /** The live document several people write (page-session.ts), bound by page-lifecycle.ts. */
-  private live?: Pick<PageSessions, "busy" | "holds" | "snapshotAndClose" | "refreshAccess">;
-  bindLive(live: PublishedPages["live"]): void { this.live = live; }
+  private live?: PageLiveSessions;
+  bindLive(live: PageLiveSessions | undefined): void { this.live = live; }
 
   /** Before a revoke or a delete: text typed since the last version becomes
    * one more version and the sockets close. Answers why it could not be

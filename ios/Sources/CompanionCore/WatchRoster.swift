@@ -38,13 +38,42 @@ public struct WatchBotRow: Equatable, Identifiable, Sendable {
     /// When that conversation last moved (ms since 1970), nil when it never has.
     public let lastAt: Double?
 
+    /// Keep the conversation timestamp separate from the bot's own reply.
+    public let spokenAt: Double?
+    public let lastWords: String
+
+    public func replyTime(now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard let spokenAt, spokenAt > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: spokenAt / 1000)
+        var format = Date.FormatStyle().hour().minute()
+        format.timeZone = calendar.timeZone
+        let time = date.formatted(format)
+        guard !calendar.isDate(date, inSameDayAs: now) else { return time }
+        var day = Date.FormatStyle().day().month(.defaultDigits)
+        day.timeZone = calendar.timeZone
+        return date.formatted(day) + " " + time
+    }
+
+    public var pose: OwlState {
+        switch state {
+        case .cardToAnswer: return .alert
+        case .working: return bot.activity == "thinking" ? .thinking : .working
+        case .standingBy:
+            if bot.waitingOnTeammate == true { return .thinking }
+            if bot.unread { return .success }
+            return OwlState.forMaus(bot.mascotExpression)
+        }
+    }
+
     public var id: String { bot.id }
 
-    public init(bot: Bot, state: WatchBotState, preview: String, lastAt: Double?) {
+    public init(bot: Bot, state: WatchBotState, preview: String, lastAt: Double?, lastWords: String = "", spokenAt: Double? = nil) {
         self.bot = bot
         self.state = state
         self.preview = preview
         self.lastAt = lastAt
+        self.lastWords = lastWords
+        self.spokenAt = spokenAt
     }
 }
 
@@ -107,6 +136,13 @@ public enum WatchRoster {
         return false
     }
 
+    /// Turning the crown browses without changing the kept bot.
+    public static func page(in rows: [WatchBotRow], current: String?, kept: String) -> String? {
+        WatchChosenBot.retainedId(storedId: current, rows: rows)
+            ?? WatchChosenBot.retainedId(storedId: kept, rows: rows)
+            ?? rows.first?.id
+    }
+
     /// The rows, in the order given (the list keeps the server's order).
     /// - Parameters:
     ///   - transcripts: the fleet hydrated as the phone does it.
@@ -122,12 +158,67 @@ public enum WatchRoster {
     ) -> [WatchBotRow] {
         bots.map { bot in
             let messages = transcripts.visibleTranscript(forThread: bot.threadId)
+            let reply = messages.last {
+                $0.role == .bot && ($0.kind == .text || $0.kind == .options)
+                    && !isSettledPermission($0) && !previewText(of: $0).isEmpty
+            }
             return WatchBotRow(
                 bot: bot,
                 state: WatchBotState(bot.rosterStatus(hasPendingCard: cardBots.contains(bot.id))),
                 preview: rosterPreviewLine(messages, detail: detail).text,
-                lastAt: messages.last?.at
+                lastAt: messages.last?.at,
+                lastWords: reply.map(previewText(of:)) ?? "",
+                spokenAt: reply?.at
             )
         }
     }
+}
+
+public enum WatchMore: Hashable, Sendable {
+    case listen, call, history, waiting, changeBot
+
+    public static func actions(callAvailable: Bool) -> [Self] {
+        var items: [Self] = [.listen]
+        if callAvailable { items.append(.call) }
+        return items + [.history, .waiting, .changeBot]
+    }
+}
+
+/// Piecewise linear stops from the watch prototype's spring. The rise
+/// crosses a change of scroll container, so sample one clock throughout.
+public enum WatchRise {
+    public static let duration = 0.62
+    private static let stops: [(Double, Double)] = [
+        (0, 0), (0.0105, 0.009), (0.021, 0.035), (0.044, 0.141),
+        (0.129, 0.723), (0.167, 0.938), (0.186, 1.017), (0.205, 1.077),
+        (0.224, 1.121), (0.243, 1.149), (0.257, 1.159), (0.271, 1.163),
+        (0.285, 1.161), (0.299, 1.154), (0.328, 1.129), (0.396, 1.051),
+        (0.431, 1.017), (0.4705, 0.991), (0.51, 0.977), (0.538, 0.974),
+        (0.571, 0.975), (0.698, 0.997), (0.769, 1.003), (0.838, 1.004), (1, 1)
+    ]
+
+    public static func progress(_ elapsed: Double) -> Double {
+        let t = max(0, elapsed / duration)
+        for (a, b) in zip(stops, stops.dropFirst()) where t <= b.0 {
+            return a.1 + (b.1 - a.1) * (t - a.0) / (b.0 - a.0)
+        }
+        return 1
+    }
+}
+
+/// The page and chat stay mounted together until the return settles.
+public struct WatchFlight: Equatable, Sendable {
+    public let travel: Double
+    public let chat: Double
+    public var page: Double { 1 - chat }
+
+    public init(elapsed: Double, returning: Bool) {
+        let spring = WatchRise.progress(elapsed)
+        let t = min(1, max(0, elapsed / 0.26))
+        let fade = t * t * (3 - 2 * t)
+        travel = returning ? 1 - spring : spring
+        chat = returning ? 1 - fade : fade
+    }
+
+    public static let resting = Self(elapsed: 0, returning: false)
 }

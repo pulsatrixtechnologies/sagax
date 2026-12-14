@@ -156,7 +156,7 @@ it("moves by the call bar's body, never by a chip or a slider, and the folded pi
   expect(node.querySelector('[role="slider"]')!.closest(".overflow-auto")!.className).toContain("cursor-auto");
   pointer(row, "pointerdown", 400, 300);
   pointer(row, "pointermove", 420, 340);
-  expect(moves()).toEqual([{ kind: "grab", x: 400, y: 300 }, { kind: "move", x: 420, y: 340 }]);
+  expect(moves()).toEqual([{ kind: "grab" }, { kind: "move" }]);
   pointer(row, "pointerup", 420, 340);
   voice.folded = true;
   draw();

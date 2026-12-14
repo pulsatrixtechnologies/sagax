@@ -25,7 +25,7 @@ type Bridge = NonNullable<Window["quickPanel"]>;
 // What takes a press for its own use: a control, a chip, the answer's text. Anywhere else, the press grabs the bar.
 const OWN = 'input, button, [data-dictation-chip], [role="log"], [role="slider"]';
 
-// The shell moves the window: the page only says where the pointer is on the screen while it holds the bar.
+// The shell moves the window and reads the pointer itself: the page only says when the pointer takes the bar and moves.
 function useGrab(input: Bridge["input"]) {
   const [held, setHeld] = useState<number>();
   const free = (event: React.MouseEvent) => {
@@ -45,11 +45,11 @@ function useGrab(input: Bridge["input"]) {
       if (!free(event)) return;
       try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* a pointer already gone */ }
       setHeld(event.pointerId);
-      input({ kind: "grab", x: event.screenX, y: event.screenY });
+      input({ kind: "grab" });
     },
     onPointerMove: (event: React.PointerEvent) => {
       if (event.pointerId !== held) return;
-      if (event.buttons & 1) input({ kind: "move", x: event.screenX, y: event.screenY });
+      if (event.buttons & 1) input({ kind: "move" });
       else drop();
     },
     onPointerUp: drop,

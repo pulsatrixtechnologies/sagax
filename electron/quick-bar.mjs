@@ -40,14 +40,18 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   function close() {
     panel?.destroy();
   }
-  // The page reports the pointer in screen points. The bar follows it by the spot it was grabbed at,
-  // whole inside the work area of the screen the pointer is on, so it crosses to any screen and never leaves them all.
-  function drag({ kind, x, y }) {
-    if (folded || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  // The page says when the pointer takes the bar and when it moves; the shell reads where the pointer is,
+  // in the points the window's bounds use. The bar follows by the spot it was grabbed at (kept from its middle,
+  // so a change of width under the hold moves nothing), whole inside the work area of the screen the pointer
+  // is on: it crosses to any screen and never leaves them all.
+  function drag(kind) {
+    if (folded) return;
+    const { x, y } = screen.getCursorScreenPoint();
     const bounds = panel.getBounds();
-    if (kind === "grab") grip = { x: bounds.x - x, y: bounds.y - y };
+    if (kind === "grab") grip = { x: bounds.x + bounds.width / 2 - x, y: bounds.y - y };
     else if (grip) {
-      const next = clampToDisplays({ ...bounds, x: x + grip.x, y: y + grip.y }, [screen.getDisplayNearestPoint({ x, y }).workArea]);
+      const next = clampToDisplays({ ...bounds, x: x + grip.x - bounds.width / 2, y: y + grip.y },
+        [screen.getDisplayNearestPoint({ x, y }).workArea]);
       place = { x: next.x + next.width / 2, y: next.y };
       panel.setBounds(next);
     }
@@ -135,7 +139,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       if (action?.kind === "expand") return fold(false);
       if (action?.kind === "fold") return fold(true);
       if (action?.kind === "close") return view?.voice?.call ? fold(true) : close();
-      if (action?.kind === "grab" || action?.kind === "move") return drag(action);
+      if (action?.kind === "grab" || action?.kind === "move") return drag(action.kind);
       if (!folded && action?.kind === "size" && Number.isFinite(action.height)) {
         const bounds = panel.getBounds();
         const area = screen.getDisplayMatching(bounds).workArea;

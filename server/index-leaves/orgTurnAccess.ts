@@ -150,13 +150,18 @@ async function orgTurnAccess(threadId: string, bot: BotRecord, instance: { insta
 
 /** #3519: the account a one-shot call of a bot (skill review, memory
  * upkeep, summaries, titles, the permission review) signs in with: the one
- * its owner's turn with that bot runs on, resolved by the same function. */
+ * its owner's turn with that bot runs on, resolved by the same function.
+ * `turn`: signed in as a turn of that person in that conversation on that
+ * model is, instead of the owner's (the summary of a phone call: its
+ * caller, its conversation and the model it ran on,
+ * server/voice/phone-call-summary.ts). It records nothing as the
+ * conversation's turn. */
 export function createBotOneShotAccess(getHost: () => Host): any {
-async function botOneShotAccess(bot: BotRecord, instance: { instanceId: string; driverKind: string }) {
+async function botOneShotAccess(bot: BotRecord, instance: { instanceId: string; driverKind: string }, turn?: { speaker: TurnSpeaker; model: string | null | undefined; threadId: string }) {
   const host = getHost();
   if (host.IDENTITY.kind !== "perspicax") return { access: soloPiTurnAccess(instance), ranOn: undefined };
-  const speaker = { origin: "person" as const, principalId: host.effectiveBotOwner(bot) };
-  return resolveBotEngineAccess(host, bot, instance, speaker, bot.modelSelection?.model);
+  const speaker = turn?.speaker ?? { origin: "person" as const, principalId: host.effectiveBotOwner(bot) };
+  return resolveBotEngineAccess(host, bot, instance, speaker, turn ? turn.model : bot.modelSelection?.model, turn?.threadId);
 }
   return botOneShotAccess;
 }

@@ -67,7 +67,7 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
       clearTimeout(timeout);
       if (idleTimer) clearTimeout(idleTimer);
       signal.removeEventListener("abort", aborted);
-      resolve(result);
+      resolve(messageId && result.kind !== "card" ? { ...result, request: messageId } : result);
     };
     // the call's thread: what the bot writes after the request is its answer
     // (a reply that names another request is not ours)
@@ -105,7 +105,7 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
         const { tool, mcpTool, toolInput: input } = message.card;
         const summary = message.card.subtitle || message.card.title;
         const call = { ...(tool ? { tool } : {}), ...(mcpTool ? { mcpTool } : {}), ...(input ? { input } : {}), ...(summary ? { summary } : {}) };
-        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card), call }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
+        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card), call, ...(messageId ? { request: messageId } : {}) }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
         return;
       }
       if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) answer(message.text.trim());

@@ -17,7 +17,8 @@
 // (server/voice/phone-call-voice.ts). The summary of such a call is written
 // by the bot's own model (server/voice/phone-call-summary.ts).
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { botOwnText, type BotTextHost } from "./phone-call-summary.ts";
+import { engineOperationsShown } from "../runtime/capabilities.ts";
+import { botOwnText, type BotTextHost, type CallModel } from "./phone-call-summary.ts";
 import { createPhoneCallVoice, type PersonAuth } from "./phone-call-voice.ts";
 import type { VoiceKeys } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
@@ -65,6 +66,39 @@ export function phonePersonAuth(host: () => PhoneLineHost, speaker: VoiceSpeaker
   return { auth, release: () => { if (current) host().sessions.revoke(current.id); } };
 }
 
+/** What a call reads of the bot it speaks for: its engine and model in that
+ * conversation, and the level its turns run at there. */
+export interface CallBotHost {
+  store: {
+    bot(botId: string): { modelSelection: CallModel } | undefined;
+    projectBotForTask(botId: string, threadId: string): { modelSelection: CallModel } | null;
+  };
+  registry: { get(instanceId: string): { driverKind: string } | undefined };
+  approvalModeForTurn(bot: unknown, peerInitiated: boolean, threadId: string): string;
+}
+
+/** The engine and model that bot's turns run on in this conversation. */
+export function callModel(host: () => CallBotHost, botId: string, threadId: string): CallModel | undefined {
+  const { store } = host();
+  const selection = (store.projectBotForTask(botId, threadId) ?? store.bot(botId))?.modelSelection;
+  return selection?.instanceId ? { instanceId: selection.instanceId, ...(selection.model ? { model: selection.model } : {}) } : undefined;
+}
+
+/** Whether every operation a turn of that bot runs in this conversation
+ * reaches this server before it runs (runtime/capabilities.ts). An engine
+ * that asks before each one does so at Ask, which is where a call's turn
+ * runs it when the bot is at Full access (index-leaves/rulesHoldTurn.ts);
+ * at a level where the engine answers some itself, they are not seen. */
+export function operationsShown(host: () => CallBotHost, botId: string, threadId: string): boolean {
+  const { store, registry, approvalModeForTurn } = host();
+  const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
+  const shown = bot ? engineOperationsShown(registry.get(bot.modelSelection.instanceId)?.driverKind) : undefined;
+  if (!bot || !shown) return false;
+  if (shown === "server") return true;
+  const level = approvalModeForTurn(bot, false, threadId);
+  return level === "full" || level === "ask";
+}
+
 /** The answers of the organization link's voice routes
  * (server/org/org-link-routes.ts), bound to this server's voice. */
 export function phoneLineVoice(deps: VoiceModeDeps, speakerOf: (principalId: string) => VoiceSpeaker, host?: () => Record<string, unknown>): {
@@ -75,6 +109,6 @@ export function phoneLineVoice(deps: VoiceModeDeps, speakerOf: (principalId: str
   return {
     voiceKeys: (principalId) => resolveVoiceKeys(deps, speakerOf(principalId), undefined, { phoneLine: true }),
     voiceChains: (principalId, resolved) => phoneVoiceChains(deps, speakerOf(principalId), resolved),
-    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => deps.organization ? phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) : null, botText: botOwnText(host as unknown as () => BotTextHost) }) } : {}),
+    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => deps.organization ? phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) : null, botText: botOwnText(host as unknown as () => BotTextHost, deps), operationsShown: (botId, threadId) => operationsShown(host as unknown as () => CallBotHost, botId, threadId), callModel: (botId, threadId) => callModel(host as unknown as () => CallBotHost, botId, threadId) }) } : {}),
   };
 }

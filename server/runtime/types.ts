@@ -29,6 +29,9 @@ export interface Origin {
   /** Who the work is for when a bot acts for a named person (Cloud guest,
    * external interface with an identity). */
   onBehalfOf?: string;
+  /** Said on a call: the call's id and the id of the line that asked, when
+   * kind is "person" (peer-provenance.ts WorkOrigin.call). */
+  call?: { id: string; request: string };
 }
 
 export type RequesterKind = "person" | "bot_turn" | "routine_run" | "external_runtime";

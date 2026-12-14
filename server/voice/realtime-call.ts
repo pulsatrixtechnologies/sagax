@@ -81,14 +81,17 @@ export interface RealtimeCard {
   prompt: string;
   /** What the card asks to run, as the card names it (a phone line is shown it before a spoken yes counts). */
   call?: { tool?: string; mcpTool?: string; input?: string; summary?: string };
+  /** The line of the person whose request opened the card (its message id), when known. */
+  request?: string;
 }
 
+/** `request`: the line of the person the turn answered (its message id), when known. */
 export type RealtimeWorkResult =
-  | { kind: "answer"; text: string }
+  | { kind: "answer"; text: string; request?: string }
   /** the turn waits on the person: `next` resolves once it goes on */
   | { kind: "card"; card: RealtimeCard; next: () => Promise<RealtimeWorkResult> }
-  | { kind: "failed"; reason: string }
-  | { kind: "timeout" };
+  | { kind: "failed"; reason: string; request?: string }
+  | { kind: "timeout"; request?: string };
 
 export interface RealtimeBridgeDeps {
   /** Opens the upstream realtime session with the key (Authorization header). */

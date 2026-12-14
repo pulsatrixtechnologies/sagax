@@ -3,7 +3,7 @@ import type { AddressInfo, Socket } from "node:net";
 import { describe, expect, it } from "vitest";
 
 import { CALL_VOICE_PATH } from "./phone-call-voice.ts";
-import { phoneLineVoice, phonePersonAuth, type PhoneLineHost } from "./phone-line-voice.ts";
+import { callModel, operationsShown, phoneLineVoice, phonePersonAuth, type CallBotHost, type PhoneLineHost } from "./phone-line-voice.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
 
 describe("phoneLineVoice", () => {
@@ -30,7 +30,14 @@ describe("phoneLineVoice", () => {
     expect(phoneLineVoice(deps, (principalId) => ({ principalId }), () => ({})).callVoice).toBeDefined();
   });
 
-  it("writes a call's summary with the bot's own engine and model, through the server's own one-off call for a bot", async () => {
+  // Changed with the second review of this lot: this case used to expect a
+  // summary written from the bot id alone, on the bot's settings of the
+  // moment. A summary is now written only from what a call this server
+  // carried kept (its caller, its conversation, its model), so a summary
+  // that names no such call is refused and no model is asked. The summary
+  // of a carried call is proven in phone-call-voice.test.ts, and its
+  // account rule in phone-call-summary.test.ts.
+  it("writes no summary for a call it did not carry: the bot's settings of the moment are never asked in its place", async () => {
     const written: unknown[] = [];
     const pending = new Map<IncomingMessage, { socket: Socket; head: Buffer; release(): void }>();
     const deps = {
@@ -39,18 +46,16 @@ describe("phoneLineVoice", () => {
       upgrade: (req: IncomingMessage) => pending.get(req),
       log: () => {},
     } as unknown as VoiceModeDeps;
-    const instance = { instanceId: "engine-own", driverKind: "openai-compat", generateText: async () => "unused" };
-    // what the server's host gives: the person's session, the bot, its engine and the one-off call
+    const instance = { instanceId: "engine-own", driverKind: "openai-compat", generateText: async (prompt: string) => { written.push(prompt); return "A summary."; } };
+    // what the server's host gives: the person's session, the bot and its engine
     const host = () => ({
       IDENTITY: {}, principals: { byId: () => ({ name: "Ada" }) },
       sessions: { actAs: () => ({ token: "s1", session: { id: "s1" } }), authenticate: () => ({ id: "s1", principalId: "pr_ada", scopes: ["client"], expiresAt: Date.now() + 60_000 }), revoke: () => {} },
-      store: { bot: (botId: string) => (botId === "bot_local" ? { id: botId, name: "Nimbus", modelSelection: { instanceId: "engine-own", model: "own-model" } } : undefined) },
+      store: { bot: (botId: string) => (botId === "bot_local" ? { id: botId, name: "Nimbus", modelSelection: { instanceId: "engine-own", model: "own-model" } } : undefined), projectBotForTask: () => null },
       registry: { get: (instanceId: string) => (instanceId === "engine-own" ? instance : undefined) },
       policyModelRefusal: () => undefined,
-      bookedOneShot: (bot: { id: string }, used: { instanceId: string }, purpose: string) => async (prompt: string, options: { model?: string }) => {
-        written.push({ bot: bot.id, instance: used.instanceId, purpose, prompt, model: options.model });
-        return "Ada asked for the time.";
-      },
+      backgroundUsage: () => undefined,
+      speakerAccess: async () => { written.push("resolved"); return {}; },
     });
     const voice = phoneLineVoice(deps, (principalId) => ({ principalId }), host).callVoice!;
     const server = createServer((_req, res) => { res.writeHead(404).end(); });
@@ -62,17 +67,55 @@ describe("phoneLineVoice", () => {
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
-      const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}${CALL_VOICE_PATH}`, { headers: { authorization: `Bearer ${voice.offer("pr_ada")!.ticket}` } } as unknown as string[]);
-      const answer = new Promise<unknown>((resolve) => socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))));
-      await new Promise((resolve) => socket.addEventListener("open", resolve));
-      socket.send(JSON.stringify({ type: "summary", bot: "bot_local", instruction: "Summarize.", text: "user: quelle heure est-il" }));
-      expect(await answer).toEqual({ type: "summary", text: "Ada asked for the time." });
-      expect(written).toEqual([{ bot: "bot_local", instance: "engine-own", purpose: "call-summary", prompt: "Summarize.\n\nTranscript:\nuser: quelle heure est-il", model: "own-model" }]);
-      socket.close();
+      for (const calls of [undefined, ["a-call-of-another-server"]]) {
+        const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}${CALL_VOICE_PATH}`, { headers: { authorization: `Bearer ${voice.offer("pr_ada")!.ticket}` } } as unknown as string[]);
+        const answer = new Promise<unknown>((resolve) => socket.addEventListener("message", (event) => resolve(JSON.parse(String(event.data)))));
+        await new Promise((resolve) => socket.addEventListener("open", resolve));
+        socket.send(JSON.stringify({ type: "summary", bot: "bot_local", ...(calls ? { calls } : {}), instruction: "Summarize.", text: "user: quelle heure est-il" }));
+        expect(await answer).toEqual({ type: "refused", code: "no_summary" });
+        socket.close();
+      }
+      expect(written).toEqual([]);
     } finally {
       server.closeAllConnections();
       await new Promise((done) => server.close(done));
     }
+  });
+});
+
+describe("what a call reads of the bot it speaks for", () => {
+  const bots: Record<string, { modelSelection: { instanceId: string; model?: string } }> = {
+    bot_chat: { modelSelection: { instanceId: "engine-chat", model: "chat-model" } },
+    bot_asks: { modelSelection: { instanceId: "engine-asks" } },
+    bot_unseen: { modelSelection: { instanceId: "engine-unseen", model: "m" } },
+    bot_lost: { modelSelection: { instanceId: "engine-gone", model: "m" } },
+  };
+  const kinds: Record<string, string> = { "engine-chat": "openai-compat", "engine-asks": "claudeAgent", "engine-unseen": "codex", "engine-task": "openai-compat" };
+  const host = (level = "full", task?: { modelSelection: { instanceId: string; model?: string } }): CallBotHost => ({
+    store: { bot: (botId) => bots[botId], projectBotForTask: () => task ?? null },
+    registry: { get: (instanceId) => (kinds[instanceId] ? { driverKind: kinds[instanceId]! } : undefined) },
+    approvalModeForTurn: () => level,
+  });
+
+  it("says every operation is shown only for an engine that lets this server see each one before it runs", () => {
+    // this server runs each tool of a chat engine itself, at every level
+    for (const level of ["ask", "auto", "full"]) expect(operationsShown(() => host(level), "bot_chat", "t")).toBe(true);
+    // an engine that asks before each one does so at Ask, where a call's turn runs it from Full access
+    expect(operationsShown(() => host("full"), "bot_asks", "t")).toBe(true);
+    expect(operationsShown(() => host("ask"), "bot_asks", "t")).toBe(true);
+    // at a level where that engine answers some by itself, they are not seen
+    expect(operationsShown(() => host("auto"), "bot_asks", "t")).toBe(false);
+    // an engine that runs its own file and shell operations with no word here, an engine that is gone, no such bot
+    for (const botId of ["bot_unseen", "bot_lost", "bot_unknown"]) expect(operationsShown(() => host("full"), botId, "t"), botId).toBe(false);
+    // the conversation's own model wins over the bot's
+    expect(operationsShown(() => host("full", bots.bot_unseen), "bot_chat", "t")).toBe(false);
+  });
+
+  it("keeps the engine and model the bot's turns run on in that conversation", () => {
+    expect(callModel(() => host(), "bot_chat", "t")).toEqual({ instanceId: "engine-chat", model: "chat-model" });
+    expect(callModel(() => host(), "bot_asks", "t")).toEqual({ instanceId: "engine-asks" });
+    expect(callModel(() => host("full", { modelSelection: { instanceId: "engine-task", model: "task-model" } }), "bot_chat", "t")).toEqual({ instanceId: "engine-task", model: "task-model" });
+    expect(callModel(() => host(), "bot_unknown", "t")).toBeUndefined();
   });
 });
 

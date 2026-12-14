@@ -251,6 +251,12 @@ export function onThisKey<T>(candidate: { source: string }, run: () => T): T {
   return withVoiceAuth(voiceKeyAuth(candidate), run);
 }
 
+/** Whether the organization's means may serve this person's voice: the
+ * administrator allowed them for members, and this person holds the grant. */
+export function orgMeansServe(deps: Pick<VoiceModeDeps, "orgMeansForMembers" | "serverKeyAllowed">, speaker: VoiceSpeaker): boolean {
+  return deps.orgMeansForMembers?.() === true && (!deps.serverKeyAllowed || deps.serverKeyAllowed(speaker));
+}
+
 /** Every key that may serve this person, in the order above (their connected
  * Grok account, their voice key, their Perspicax key, the organization's
  * Grok account, the organization's key), or why none does. Never returns a
@@ -283,8 +289,7 @@ export async function resolveVoiceKeys(deps: KeyDeps, speaker: VoiceSpeaker, thr
   // #5675: org means for a member's voice only when Perspicax admin allowed
   // them (`voice_allow_org_for_members`, default off). Then also the
   // per-person grant (`sagax_server_engines` / `serverKeyAllowed`).
-  const orgMeansOk = deps.orgMeansForMembers?.() === true;
-  const orgAllowed = orgMeansOk && (!deps.serverKeyAllowed || deps.serverKeyAllowed(speaker));
+  const orgAllowed = orgMeansServe(deps, speaker);
   // #5200: the organization's Grok account, under the same grant as its key
   // (one verdict with #5675): an account before a key at each level.
   // The organization pays (`via`), and a sign-in that renews shows no last

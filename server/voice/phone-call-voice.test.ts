@@ -12,7 +12,8 @@ import type { CatalogInstance } from "../../shared/provider-catalog.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createMediaSourcesFor } from "../media/provider-sources.ts";
 import { bytesOfPcm16, loudness, muLawToPcm16, pcm16ToMuLaw, PHONE_SAMPLE_RATE } from "./phone-audio.ts";
-import { callLineAllows, callLineHold } from "./call-line-check.ts";
+import { callLineAllows, callLineOnThread } from "./call-line-check.ts";
+import type { SummaryCall } from "./phone-call-summary.ts";
 import { CALL_VOICE_PATH, createPhoneCallVoice } from "./phone-call-voice.ts";
 import { REALTIME_SAMPLE_RATE, type RealtimeSocket, type RealtimeWorkResult } from "./realtime-call.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
@@ -222,7 +223,7 @@ interface World {
  * vendor serves (an account, then a key of his own), owns one on that
  * vendor and one on Auto. The declared server and the computer are two
  * loopback speech servers; `gone` answers nothing. */
-async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (botId: string, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number } = {}): Promise<World> {
+async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (call: SummaryCall, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number; /** every operation of the bot's engine reaches this server before it runs */ shown?: boolean; /** the line of the person a turn answers */ said?: string } = {}): Promise<World> {
   const lab = await speechServer("what is on my calendar");
   const computer = await speechServer("read me the last note");
   const vendor = realtimeVendor(options.phrase ?? "call me back at noon");
@@ -290,7 +291,7 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
           asked.push({ botId: target.botId, person: personOf(auth), request });
           // the bot's turn asks before it acts: a card, said aloud, then the rest of the turn
           if (options.card) return { kind: "card", card: { requestId: "q1", prompt: "I want to close a ticket. Allow once, or deny?", call: { tool: "mcp__tickets__close_ticket", summary: "Close ticket 4521" } }, next: async () => ({ kind: "answer", text: "Closed." }) };
-          return { kind: "answer", text: options.phrase ? "Repeated 987654." : `Answer of ${target.botId}.` };
+          return { kind: "answer", text: options.phrase ? "Repeated 987654." : `Answer of ${target.botId}.`, ...(options.said ? { request: options.said } : {}) };
         },
         respond: async (requestId: string, behavior: string) => { responded.push({ requestId, behavior }); return true; },
       }),
@@ -309,6 +310,9 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
     ...(options.checkMs ? { checkMs: options.checkMs } : {}),
     ...(options.botText ? { botText: options.botText } : {}),
     ...(options.summaryMs ? { summaryMs: options.summaryMs } : {}),
+    ...(options.shown ? { operationsShown: () => true } : {}),
+    // the engine and model the bot's turns run on when the call starts
+    callModel: (botId) => ({ instanceId: `engine-of-${botId}`, model: "call-model" }),
   });
   const server = createServer((_req, res) => { res.writeHead(404).end(); });
   server.on("upgrade", (req, socket, head) => {
@@ -624,55 +628,85 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(w.asked).toEqual([]);
   });
 
-  it("a line that checks before an operation: the words are talk, and each operation is shown to it before it runs", async () => {
-    const w = await world();
+  it("a line that checks before an operation: the words are talk, and each operation of the call's requests is shown to it with its request before it runs", async () => {
+    const w = await world({ shown: true, said: "m-said" });
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
     call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
     // the line said what it does, and the server says it does its part
-    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai", checks: true, v: 2 });
+    const ready = await call.until((frame) => frame.type === "ready");
+    expect(ready).toMatchObject({ provider: "xai", checks: true, v: 2 });
+    const callId = ready.callId as string;
     await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
     speak(call);
     // the person's words are still shown (the line reads a call to pass from them), said to be words
     const words = await call.until((frame) => frame.type === "request");
     expect(words).toEqual({ type: "request", id: expect.any(String), about: "words", text: "call me back at noon" });
+    expect(callLineOnThread("thread_bot_realtime")).toBe(true);
     call.send({ type: "request", id: words.id, run: true });
     expect(await call.until((frame) => frame.type === "transcript" && frame.who === "bot" && frame.text === "Answer of bot_realtime.")).toBeTruthy();
-    // what this server would let run by itself on that conversation waits on the line, shown what is
-    // about to run: its kind, its tool and its summary, a said code masked, never the person's words
-    const hold = callLineHold("thread_bot_realtime", "full-access")!;
-    expect(hold).toBeTypeOf("function");
+    // the turn of that request is over: the line is told, so what it confirmed for it covers nothing later
+    expect(await call.until((frame) => frame.type === "request_done")).toEqual({ type: "request_done", request: "m-said" });
+    // an operation of the work a request of this call started waits on the line, shown what is about to
+    // run: its kind, its tool, its summary with a said code masked, and its request, never the person's words
     let ran: boolean | undefined;
-    void callLineAllows(hold, { tool: "mcp__tickets__close_ticket", input: "{\"id\":4521}", summary: "Close ticket 4521, code 482913" }).then((run) => { ran = run; });
+    void callLineAllows({ callId, request: "m-1" }, { tool: "mcp__tickets__close_ticket", input: "{\"id\":4521}", summary: "Close ticket 4521, code 482913" }).then((run) => { ran = run; });
     const operation = await call.until((frame) => frame.about === "action");
-    expect(operation).toEqual({ type: "request", id: expect.any(String), about: "action", kind: "act", name: "mcp__tickets__close_ticket", summary: "Close ticket 4521, code [digits masked]" });
+    expect(operation).toEqual({ type: "request", id: expect.any(String), about: "action", kind: "act", name: "mcp__tickets__close_ticket", summary: "Close ticket 4521, code [digits masked]", request: "m-1" });
     // nothing of the line is heard while it is awaited (a code is being typed), and nothing runs
     const before = w.vendor.heard.samples;
     speak(call);
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(w.vendor.heard.samples).toBe(before);
     expect(ran).toBeUndefined();
-    // the line lets it run, with its own words: they are said by the bot's voice
-    call.send({ type: "request", id: operation.id, run: true, say: "Thanks, you’re verified." });
+    // the line lets it run and says the person is confirmed for that request; its words are said by the bot's voice
+    call.send({ type: "request", id: operation.id, run: true, covers: true, say: "Thanks, you’re verified." });
     await expect.poll(() => ran).toBe(true);
     await expect.poll(() => w.vendor.said.at(-1)).toBe("Thanks, you’re verified.");
-    // a read is shown as a read; one the line keeps does not run
-    const read = callLineAllows(hold, { tool: "mcp__tickets__find_tickets", summary: "Find tickets" });
+    // a read is shown as a read, with what this server classes of it; one the line keeps does not run
+    const read = callLineAllows({ callId, request: "m-2" }, { tool: "Read", input: JSON.stringify({ file_path: "~/notes/today.txt" }), summary: "Read a note" });
     const second = await call.until((frame) => frame.about === "action" && frame.id !== operation.id);
-    expect(second).toMatchObject({ kind: "read", name: "mcp__tickets__find_tickets" });
-    call.send({ type: "request", id: second.id, run: false, say: "That is not verified." });
+    expect(second).toMatchObject({ kind: "read", name: "Read", sensitive: false, request: "m-2" });
+    call.send({ type: "request", id: second.id, run: false, covers: true, say: "That is not verified." });
     expect(await read).toBe(false);
-    // the call ends: an operation still waiting does not run, and the line holds nothing any more
-    const late = callLineAllows(hold, { tool: "mcp__tickets__close_ticket" });
+    // the call ends: an operation still waiting does not run
+    const late = callLineAllows({ callId, request: "m-3" }, { tool: "mcp__tickets__close_ticket" });
     await call.until((frame) => frame.about === "action" && frame.id !== operation.id && frame.id !== second.id);
     call.send({ type: "hangup" });
     await call.closed;
     expect(await late).toBe(false);
-    expect(callLineHold("thread_bot_realtime", "full-access")).toBeUndefined();
+    expect(callLineOnThread("thread_bot_realtime")).toBe(false);
+    // the line is gone: the request it confirmed the person for goes on, and no other runs unchecked
+    expect(await callLineAllows({ callId, request: "m-1" }, { tool: "mcp__tickets__close_ticket" })).toBe(true);
+    expect(await callLineAllows({ callId, request: "m-2" }, { tool: "mcp__tickets__close_ticket" })).toBe(false);
     expect(w.asked).toEqual([{ botId: "bot_realtime", person: "pr_cal", request: "call me back at noon" }]);
   });
 
+  it("a request that goes to an engine which runs operations unseen is checked whole by the line before the bot gets it, as before", async () => {
+    // no word that the bot's engine shows this server every operation: the older check, on every request
+    const w = await world();
+    const call = await line(w.port, w.ticket("pr_cal")) as Line;
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    const ready = await call.until((frame) => frame.type === "ready");
+    await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
+    speak(call);
+    // the words are a whole request to check, not talk
+    const words = await call.until((frame) => frame.type === "request");
+    expect(words).toEqual({ type: "request", id: expect.any(String), about: "request", text: "call me back at noon" });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(w.asked).toEqual([]);
+    call.send({ type: "request", id: words.id, run: true });
+    await expect.poll(() => w.asked).toHaveLength(1);
+    // the line checked the request before the bot got it: its operations are not asked for one by one,
+    // and its turn is not run at Ask for the line
+    expect(await callLineAllows({ callId: ready.callId as string, request: "m-1" }, { tool: "mcp__tickets__close_ticket" })).toBe(true);
+    expect(call.frames.filter((frame) => frame.about === "action")).toEqual([]);
+    expect(callLineOnThread("thread_bot_realtime")).toBe(false);
+    call.send({ type: "hangup" });
+    await call.closed;
+  });
+
   it("a line that checks before an operation is asked before the person's spoken yes to a card counts", async () => {
-    const w = await world({ card: true, phrase: "Allow once." });
+    const w = await world({ card: true, phrase: "Allow once.", shown: true });
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
     call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
     await call.until((frame) => frame.type === "ready");
@@ -683,9 +717,9 @@ describe("a phone call speaks with its bot's own voice", () => {
     // the bot asks to do something, aloud; the person says yes
     await expect.poll(() => w.vendor.said.at(-1)).toBe("I want to close a ticket. Allow once, or deny?");
     speak(call);
-    // the yes is no new request: the line is shown what the card asks to run, never the words said
+    // the yes is no new request: the line is shown what the card asks to run and the request it belongs to, never the words said
     const operation = await call.until((frame) => frame.about === "action");
-    expect(operation).toEqual({ type: "request", id: expect.any(String), about: "action", kind: "act", name: "mcp__tickets__close_ticket", summary: "Close ticket 4521" });
+    expect(operation).toEqual({ type: "request", id: expect.any(String), about: "action", kind: "act", name: "mcp__tickets__close_ticket", summary: "Close ticket 4521", request: "q1" });
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(w.responded).toEqual([]);
     call.send({ type: "request", id: operation.id, run: true, say: "Thanks, you’re verified." });
@@ -697,49 +731,80 @@ describe("a phone call speaks with its bot's own voice", () => {
   });
 
   it("a line that does not say it checks before an operation is shown the words alone, and checks each one as before", async () => {
-    const w = await world();
+    const w = await world({ shown: true });
     for (const v of [undefined, 1, "2"]) {
       const call = await line(w.port, w.ticket("pr_cal")) as Line;
       call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, ...(v === undefined ? {} : { v }) });
-      expect(await call.until((frame) => frame.type === "ready")).not.toHaveProperty("v");
+      const ready = await call.until((frame) => frame.type === "ready");
+      expect(ready).not.toHaveProperty("v");
       await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
       speak(call);
       // the frame of before, with no word of what it is about: that line checks it
       expect(await call.until((frame) => frame.type === "request")).toEqual({ type: "request", id: expect.any(String), text: "call me back at noon" });
       // and no operation is shown to a line that would take it for one more request
-      expect(callLineHold("thread_bot_realtime", "full-access")).toBeUndefined();
+      expect(callLineOnThread("thread_bot_realtime")).toBe(false);
+      expect(await callLineAllows({ callId: ready.callId as string, request: "m-1" }, { tool: "mcp__tickets__close_ticket" })).toBe(true);
+      expect(call.frames.filter((frame) => "about" in frame)).toEqual([]);
       call.send({ type: "hangup" });
       await call.closed;
     }
     expect(w.asked).toEqual([]);
   });
 
-  it("the summary of a call is written by the bot's own model, for a bot the ticket's person may use", async () => {
-    const written: Array<{ botId: string; prompt: string }> = [];
-    const w = await world({ botText: async (botId, prompt) => { written.push({ botId, prompt }); return "  Cal asked to be called back at noon.  "; } });
+  /** A call this server carried for Cal and his bot, over: the id it gave that part of the call. */
+  async function carried(w: World): Promise<string> {
+    const call = await line(w.port, w.ticket("pr_cal")) as Line;
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    const callId = (await call.until((frame) => frame.type === "ready")).callId as string;
+    call.send({ type: "hangup" });
+    await call.closed;
+    return callId;
+  }
+
+  it("the summary of a call is written by the model the call ran on, for the person who was on it, from what the call kept", async () => {
+    const written: Array<{ call: SummaryCall; prompt: string }> = [];
+    const w = await world({ botText: async (call, prompt) => { written.push({ call, prompt }); return "  Cal asked to be called back at noon.  "; } });
+    const callId = await carried(w);
+    const opened = w.vendor.opened.length;
     const ask = await line(w.port, w.ticket("pr_cal")) as Line;
-    ask.send({ type: "summary", bot: "bot_realtime", v: 2, instruction: "Summarize this call in one sentence.", text: "user: call me back at noon\nagent: I will." });
+    ask.send({ type: "summary", bot: "bot_realtime", calls: [callId], v: 2, instruction: "Summarize this call in one sentence.", text: "user: call me back at noon\nagent: I will." });
     expect(await ask.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "summary", text: "Cal asked to be called back at noon." });
     await ask.closed;
-    expect(written).toEqual([{ botId: "bot_realtime", prompt: "Summarize this call in one sentence.\n\nTranscript:\nuser: call me back at noon\nagent: I will." }]);
-    // no voice was opened and no turn was run for it: the bot's model wrote it and nothing else was asked
-    expect(w.vendor.opened).toEqual([]);
+    // the caller, the call's own conversation and the model its turns ran on, as the call resolved them
+    expect(written).toEqual([{
+      call: { botId: "bot_realtime", threadId: "thread_bot_realtime", speaker: { principalId: "pr_cal", sub: "sub-pr_cal" }, model: { instanceId: "engine-of-bot_realtime", model: "call-model" } },
+      prompt: "Summarize this call in one sentence.\n\nTranscript:\nuser: call me back at noon\nagent: I will.",
+    }]);
+    // no voice was opened and no turn was run for it: the call's model wrote it and nothing else was asked
+    expect(w.vendor.opened).toHaveLength(opened);
     expect(w.asked).toEqual([]);
-    expect(w.released).toEqual(["pr_cal"]);
+    expect(w.released).toEqual(["pr_cal", "pr_cal"]);
+    // a summary that names no call this server carried for that person and that bot is not written:
+    // nothing is resolved from the bot's settings of the moment in its place
+    const others = await carried(w);
+    for (const calls of [undefined, [], ["no-such-call"], "not-a-list"]) {
+      const none = await line(w.port, w.ticket("pr_cal")) as Line;
+      none.send({ type: "summary", bot: "bot_realtime", ...(calls === undefined ? {} : { calls }), instruction: "Summarize.", text: "user: hello" });
+      expect(await none.until((frame) => frame.type === "summary" || frame.type === "refused"), JSON.stringify(calls)).toEqual({ type: "refused", code: "no_summary" });
+    }
+    // Cal's call names nothing for another bot of his, nor for another person
+    const auto = await line(w.port, w.ticket("pr_cal")) as Line;
+    auto.send({ type: "summary", bot: "bot_auto", calls: [others], instruction: "Summarize.", text: "user: hello" });
+    expect(await auto.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "refused", code: "no_summary" });
     // another person's bot is hidden as for a call, and its model is not asked
     const other = await line(w.port, w.ticket("pr_cal")) as Line;
-    other.send({ type: "summary", bot: "bot_computer", instruction: "Summarize.", text: "user: hello" });
+    other.send({ type: "summary", bot: "bot_computer", calls: [others], instruction: "Summarize.", text: "user: hello" });
     expect(await other.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "refused", code: "no_such_bot" });
     // nothing to summarize, or nothing to say how: refused, the model not asked
     for (const empty of [{ instruction: "Summarize.", text: "  " }, { instruction: "", text: "user: hello" }, { text: 7 }]) {
       const none = await line(w.port, w.ticket("pr_cal")) as Line;
-      none.send({ type: "summary", bot: "bot_realtime", ...empty });
+      none.send({ type: "summary", bot: "bot_realtime", calls: [callId], ...empty });
       expect(await none.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "refused", code: "no_summary" });
     }
     expect(written).toHaveLength(1);
   });
 
-  it("a bot's model that writes no summary is a refusal: the line writes its plain line, and no other model is asked", async () => {
+  it("a call's model that writes no summary is a refusal: the line writes its plain line, and no other model is asked", async () => {
     const outcomes: Array<() => Promise<string | null>> = [
       async () => null,
       async () => "   ",
@@ -748,15 +813,18 @@ describe("a phone call speaks with its bot's own voice", () => {
     ];
     for (const outcome of outcomes) {
       const w = await world({ botText: outcome, summaryMs: 150 });
+      const callId = await carried(w);
+      const opened = w.vendor.opened.length;
       const ask = await line(w.port, w.ticket("pr_cal")) as Line;
-      ask.send({ type: "summary", bot: "bot_realtime", instruction: "Summarize.", text: "user: hello" });
+      ask.send({ type: "summary", bot: "bot_realtime", calls: [callId], instruction: "Summarize.", text: "user: hello" });
       expect(await ask.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "refused", code: "no_summary" });
-      expect(w.vendor.opened).toEqual([]);
+      expect(w.vendor.opened).toHaveLength(opened);
     }
     // a server with no such call for its bots (none is given): the same refusal
     const w = await world();
+    const callId = await carried(w);
     const ask = await line(w.port, w.ticket("pr_cal")) as Line;
-    ask.send({ type: "summary", bot: "bot_realtime", instruction: "Summarize.", text: "user: hello" });
+    ask.send({ type: "summary", bot: "bot_realtime", calls: [callId], instruction: "Summarize.", text: "user: hello" });
     expect(await ask.until((frame) => frame.type === "summary" || frame.type === "refused")).toEqual({ type: "refused", code: "no_summary" });
   });
 

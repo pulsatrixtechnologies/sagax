@@ -47,7 +47,14 @@ const REQUEST_QUOTE_MAX = 400;
  * never from model text: the user's own request, quoted, or anything else.
  * Work handed on again keeps the origin of the work it came from. */
 export const workOriginSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX) }),
+  z.object({
+    kind: z.literal("user"), request: z.string().min(1).max(REQUEST_QUOTE_MAX),
+    /** Said on a call: the call's id and the id of the line that asked
+     * (Message.callId, Message.id). Work handed on keeps it, so a phone
+     * line's own check names the call and the request an operation belongs
+     * to (server/voice/call-line-check.ts). */
+    call: z.object({ id: z.string().min(1).max(120), request: z.string().min(1).max(120) }).optional(),
+  }),
   z.object({ kind: z.literal("outside") }),
 ]);
 export type WorkOrigin = z.infer<typeof workOriginSchema>;
@@ -61,7 +68,7 @@ export function quoteInNote(text: string, max: number): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
-type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed" | "aside" | "via">;
+type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed" | "aside" | "via"> & Partial<Pick<Message, "id" | "callId">>;
 
 /** The origin of the work a line starts. Only a person's own line, typed or
  * spoken in a client, is the user's request. A line an external interface
@@ -70,7 +77,9 @@ type RequestLine = Pick<Message, "role" | "kind" | "text" | "peerAsk" | "relayed
 export function workOrigin(line: RequestLine | undefined): WorkOrigin {
   if (line?.role !== "user" || line.kind !== "text" || line.peerAsk || line.relayed || line.aside || line.via === "api") return OUTSIDE;
   const request = quoteInNote(line.text ?? "", REQUEST_QUOTE_MAX);
-  return request ? { kind: "user", request } : OUTSIDE;
+  if (!request) return OUTSIDE;
+  const call = line.via === "call" && line.callId && line.id ? { id: line.callId.slice(0, 120), request: line.id.slice(0, 120) } : undefined;
+  return { kind: "user", request, ...(call ? { call } : {}) };
 }
 
 /** Where a request a conversation admits started, decided once when it is

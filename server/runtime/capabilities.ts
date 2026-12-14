@@ -39,15 +39,25 @@ const CHAT_STEP_CAP = 64;
 
 /** transcript: the engine sends the thread as SendTurnInput.transcript
  * messages, so the turn text must not replay it inline a second time. */
-type EngineRow = Pick<EngineCapabilities, "resume" | "stepCap"> & { transcript?: true };
+type EngineRow = Pick<EngineCapabilities, "resume" | "stepCap"> & { transcript?: true; operations?: OperationsShown };
 
-const CHAT_ROW: EngineRow = { resume: false, stepCap: CHAT_STEP_CAP, transcript: true };
+/** How every operation of a turn reaches this server before it runs, for
+ * an engine that lets it: `server`, this server runs each tool itself (the
+ * chat-completions family, openai-chat-turn.ts); `asked`, the engine asks
+ * before each one it runs itself once it runs at Ask (Claude:
+ * can-use-tool.ts; what it reads in its own launch folder is not asked).
+ * Absent: some operations run with no word here at every level (a sandbox
+ * that runs commands unasked, reads an engine's gate lets through, an
+ * engine never checked for it). */
+export type OperationsShown = "server" | "asked";
+
+const CHAT_ROW: EngineRow = { resume: false, stepCap: CHAT_STEP_CAP, transcript: true, operations: "server" };
 
 /** Per engine, what approval-mode.ts does not say. Keys are the drivers'
  * `driverKind` values (server/drivers/builtIn.ts registers them). */
 const ENGINES: Readonly<Record<string, EngineRow>> = {
   // Native sessions a later turn resumes through resumeCursor.
-  claudeAgent: { resume: true }, // claude.ts:1546 `--resume <sessionId>`
+  claudeAgent: { resume: true, operations: "asked" }, // claude.ts:1546 `--resume <sessionId>`
   codex: { resume: true }, // codex.ts:1885 thread/resume with the codex thread id
   piAgent: { resume: true }, // pi.ts:1175 switch_session with the session file
   antigravityAgent: { resume: true }, // antigravity.ts:78 resumeMethod "resume", through acp/core.ts:1930
@@ -89,6 +99,11 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
  * (the chat-completions family), so the turn text must not carry it too. */
 export function replaysTranscriptNatively(driverKind: string | undefined): boolean {
   return driverKind !== undefined && Object.hasOwn(ENGINES, driverKind) && ENGINES[driverKind]!.transcript === true;
+}
+
+/** How that engine shows this server each operation before it runs, if it does. */
+export function engineOperationsShown(driverKind: string | undefined): OperationsShown | undefined {
+  return driverKind !== undefined && Object.hasOwn(ENGINES, driverKind) ? ENGINES[driverKind]!.operations : undefined;
 }
 
 /** The engines with a row, for the table test. */

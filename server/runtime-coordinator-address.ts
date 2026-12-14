@@ -27,7 +27,7 @@ export const kindOf = (groupId: string | undefined, parent: Assignment | undefin
  * is the user's; an empty quote is no origin; anything else is outside. */
 export function legacyOrigin(origin: Origin): WorkOrigin | undefined {
   if (origin.kind !== "person") return { kind: "outside" };
-  return origin.quote ? { kind: "user", request: origin.quote } : undefined;
+  return origin.quote ? { kind: "user", request: origin.quote, ...(origin.call ? { call: origin.call } : {}) } : undefined;
 }
 
 /** The root's first turn is the host's own (begin(), executions 1): the
@@ -38,6 +38,6 @@ export const hostFirstTurn = (a: Assignment): boolean => !a.parentId && a.status
 /** The legacy origin of a requesting turn as the runtime records it. */
 export function runtimeOrigin(origin: WorkOrigin | undefined, source: RoomAddress): Origin {
   return origin?.kind === "user"
-    ? { kind: "person", source: "chat", ref: source.threadId, quote: origin.request }
+    ? { kind: "person", source: "chat", ref: source.threadId, quote: origin.request, ...(origin.call ? { call: origin.call } : {}) }
     : { kind: "outside", source: "chat", ref: source.threadId };
 }

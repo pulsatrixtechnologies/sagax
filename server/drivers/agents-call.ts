@@ -16,6 +16,7 @@ import { missingFieldsError, unknownToolError } from "../../shared/actionable-to
 import { appToolArguments } from "../../shared/record-link-tools.ts";
 import { isOpenApiTool } from "../mcp/openapi-tools.ts";
 import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
+import { ASK_CHOICE_TOOL } from "../../shared/options-card.ts";
 import { callCardTool, CARD_TOOL_NAMES } from "./agents-call-cards.ts";
 import { callHealthTool, callPhoneTool, PHONE_TOOL_NAME } from "./agents-phone-tools.ts";
 import { isHealthTool } from "../../shared/phone-tools.ts";
@@ -32,7 +33,7 @@ import { SETTINGS_TOOL_NAMES } from "./agents-settings-tools.ts";
 import { APPROVALS_TOOL_NAMES } from "./agents-approvals-tools.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { catalogProfileFromEnv, everyAgentToolName } from "./agents-catalog.ts";
-import { harnessClientFromEnv } from "./agents-client.ts";
+import { clientForTool, harnessClientFromEnv } from "./agents-client.ts";
 import type { Json } from "./agents-client.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call-types.ts";
 import { remoteSupportFromEnv } from "../remote-support/remote-support-local.ts";
@@ -88,9 +89,18 @@ export function toolCallContextFromEnv(env: NodeJS.ProcessEnv): ToolCallContext 
 }
 
 
-export async function callTool(calledName: string, rawArgs: Json, context: ToolCallContext): Promise<ToolCallResult> {
+/** Talk with the person, never an operation: a question put to them on a
+ * card they answer, and the end of the call they are on. */
+const TALK_TOOLS: ReadonlySet<string> = new Set(["create_options_card", ASK_CHOICE_TOOL, "end_call"]);
+
+export async function callTool(calledName: string, rawArgs: Json, base: ToolCallContext): Promise<ToolCallResult> {
   // a renamed tool's old name runs the new one (shared/agent-tool-renames.ts)
   const name = currentAgentToolName(calledName);
+  // Each request of this call names its tool: on a phone call the harness
+  // shows the line what is about to run before the route runs
+  // (server/voice/call-line-check.ts callLineToolRefusal).
+  const context: ToolCallContext = TALK_TOOLS.has(name) ? base
+    : Object.create(base, { client: { value: clientForTool(base.client, name), enumerable: true } }) as ToolCallContext;
   // Strict tool-calling engines fill every optional field with "" or null
   // when they mean to leave it out (upstream #5141).
   const given = dropBlankArguments(name, rawArgs);

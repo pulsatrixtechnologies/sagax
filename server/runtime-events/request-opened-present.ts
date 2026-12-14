@@ -17,7 +17,7 @@ import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../sh
 import { questionNotificationWords } from "./question-notification-words.ts";
 import { repeatsWaitingCard } from "../approvals/repeats-waiting-card.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
-import { CALL_LINE_REFUSAL, callLineAllows, callLineHold } from "../voice/call-line-check.ts";
+import { CALL_LINE_REFUSAL, callLineCheck } from "../voice/call-line-check.ts";
 
 /** M-20261210-001: the linked copy of an approval's arguments that are the
  * id of a record the turn's person read in this conversation, by the
@@ -71,12 +71,13 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         // Claiming approval first and correcting later means a moment
         // where the transcript says "approved" over a request nothing
         // answered — and if the provider is gone entirely, forever.
-        // A phone line that holds this conversation's call is asked before the
-        // operation runs (voice/call-line-check.ts): kept there, it is refused
-        // here, never run unchecked. No call: nothing is waited on.
-        const line = callLineHold(event.threadId, verdict.source);
+        // A turn that works for a request said on a phone call: the call's
+        // line is asked before the operation runs (voice/call-line-check.ts).
+        // Kept there, it is refused here, never run unchecked. Any other
+        // turn of the conversation: nothing is waited on.
+        const line = callLineCheck(host, event.threadId);
         void (async () => {
-          if (line && !(await callLineAllows(line, event))) {
+          if (line && !(await line(event))) {
             await instance?.adapter.respondToRequest(event.threadId, requestId, { behavior: "deny", message: CALL_LINE_REFUSAL, source: "auto" }).catch(() => undefined);
             if (!isCurrent()) return;
             pushMessage({ role: "bot", kind: "activity", tool: { name: `Not run: ${String(summary ?? tool).slice(0, 120)} (the phone line did not confirm the caller).`, ok: false } });

@@ -25,6 +25,11 @@ function harness() {
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// Changed with the second review of the phone call lot: a result that is
+// not a card now also names the line of the person the turn answered
+// (`request`, the id `send` gave), so a phone line can be told that
+// request is over. The four exact results below carry it; nothing else of
+// what they assert changed.
 describe("realtime work", () => {
   it("sends the request as one turn and resolves with the turn's final answer only", async () => {
     const h = harness();
@@ -33,7 +38,7 @@ describe("realtime work", () => {
     expect(h.sent).toEqual(["Latest mail?"]);
     h.emit({ text: "partial", turnTerminal: false });
     h.emit({ text: "From Mathieu, unread.", turnTerminal: true, requestMessageId: "u1" });
-    await expect(result).resolves.toEqual({ kind: "answer", text: "From Mathieu, unread." });
+    await expect(result).resolves.toEqual({ kind: "answer", text: "From Mathieu, unread.", request: "u1" });
     expect(h.listeners.size).toBe(0);
   });
 
@@ -48,7 +53,7 @@ describe("realtime work", () => {
     const rest = first.next();
     await tick();
     h.emit({ text: "Sent.", turnTerminal: true });
-    await expect(rest).resolves.toEqual({ kind: "answer", text: "Sent." });
+    await expect(rest).resolves.toEqual({ kind: "answer", text: "Sent.", request: "u1" });
   });
 
   it("an approval card names the call it asks to run, for a phone line that checks before a yes counts", async () => {
@@ -81,11 +86,11 @@ describe("realtime work", () => {
     const result = h.work("Hi", new AbortController().signal);
     await tick();
     h.idle();
-    await expect(result).resolves.toEqual({ kind: "failed", reason: "no answer" });
+    await expect(result).resolves.toEqual({ kind: "failed", reason: "no answer", request: "u1" });
     const abort = new AbortController();
     const waiting = h.work("Hi", abort.signal);
     await tick();
     abort.abort();
-    await expect(waiting).resolves.toEqual({ kind: "failed", reason: "hung up" });
+    await expect(waiting).resolves.toEqual({ kind: "failed", reason: "hung up", request: "u1" });
   });
 });

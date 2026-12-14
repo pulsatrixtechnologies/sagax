@@ -104,13 +104,13 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         field.current?.focus();
       }
     }}>
-      <form hidden={card} className={"menu-edge bg-composer shadow-xl " + (view.picks ? "rounded-[26px]" : "rounded-full")}
+      <div hidden={card} data-quick-field className={"menu-edge bg-composer shadow-xl " + (view.picks ? "rounded-[26px]" : "rounded-full")}>
+      {view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />}
+      <form className="flex h-16 items-center gap-2 px-2.5"
         onSubmit={event => {
           event.preventDefault();
           if (!active) send(draft);
         }}>
-        {view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />}
-        <div className="flex h-16 items-center gap-2 px-2.5">
         <button type="button" className="grid size-[46px] place-items-center rounded-2xl hover:bg-ink/5"
           disabled={active} aria-expanded={menu} aria-label={t("floatingBots.menu.switch")} onClick={() => setMenu(!menu)}>
           <BotAvatar bot={bot} size={34} state="idle" animated={false} />
@@ -124,8 +124,8 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           className="grid size-10 place-items-center rounded-full" style={{ backgroundColor: color, color: accentInk(color) }}>
           <ArrowUp size={19} />
         </button>}
-        </div>
       </form>
+      </div>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
       <div hidden={card}>
       {view.pickNote && <PickNote note={view.pickNote} />}

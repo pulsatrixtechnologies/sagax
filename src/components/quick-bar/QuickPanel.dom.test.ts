@@ -161,7 +161,7 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
   const draw = (component: typeof QuickBar = QuickBar) => flushSync(() => root.render(createElement(component, { input, view })));
   try {
     draw();
-    const form = host.querySelector("form")!;
+    const form = host.querySelector<HTMLElement>("[data-quick-field]")!;
     expect(form.className).toContain("rounded-full");
     expect(host.querySelector("[data-pick-chip]")).toBeNull();
     expect(host.querySelector("[data-pick-note]")).toBeNull();

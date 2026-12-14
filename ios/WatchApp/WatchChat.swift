@@ -7,6 +7,13 @@ struct WatchChat: View {
     /// Past conversation to open (#5651); nil opens the bot's live home.
     var threadId: String? = nil
     @ObservedObject var session: WatchSession
+    var presence: WatchBotRow?
+    var waitingCount = 0
+    var flight = WatchFlight(elapsed: WatchRise.duration, returning: false)
+    var navigate: ((WatchMore) -> Void)?
+    @State private var more = false
+    @State private var pending: WatchMore?
+    @Environment(\.watchDimmed) private var dim
     @Environment(\.scenePhase) private var phase
     private struct Line: Identifiable {
         let message: Message
@@ -60,8 +67,17 @@ struct WatchChat: View {
 
     var body: some View {
         VStack(spacing: WatchCardTokens.compactSpace) {
+            if presence != nil {
+                VStack(spacing: 1) {
+                    header
+                    Text(verbatim: bot.name)
+                        .font(.caption2.bold()).foregroundStyle(Color(palette.accentText))
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
             ZStack {
                 transcript
+                    .clipped()
                     .opacity(talk.phase.showsListeningDisk ? 0 : 1)
                     .accessibilityHidden(talk.phase.showsListeningDisk)
                     .allowsHitTesting(!talk.phase.showsListeningDisk)
@@ -87,27 +103,64 @@ struct WatchChat: View {
                 WatchTalkStatus(talk: talk)
             }
 
-            HStack(spacing: WatchCardTokens.smallSpace) {
-                Button("Reply") { compose() }
-                    .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
-                WatchTalkButton(talk: talk, accent: Color(palette.accent), accentInk: Color(palette.accentInk),
-                                dictate: { compose() }, release: {
-                    let identity = session.identity
-                    talk.release(bot: bot, threadId: activeThreadId, client: session.client,
-                                 sameSession: { session.identity == identity }) { await refresh() }
-                })
+            if presence == nil {
+                HStack(spacing: WatchCardTokens.smallSpace) {
+                    Button("Reply") { compose() }
+                        .buttonStyle(WatchCardControlStyle(fill: WatchCardTokens.surface))
+                    microphone
+                }
+                .disabled(sending)
             }
-            .disabled(sending)
+            if presence != nil {
+                HStack(spacing: 0) {
+                    Button("Reply", systemImage: "keyboard") { compose() }.disabled(sending)
+                    Spacer()
+                    microphone.disabled(sending)
+                    Spacer()
+                    Button("More", systemImage: "ellipsis") { more = true }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(WatchBarButton())
+                .padding(.horizontal, 8)
+                .offset(y: 60 * (1 - flight.travel))
+            }
         }
+        .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
+        .sheet(isPresented: $more, onDismiss: {
+            if let pending { navigate?(pending) }
+            pending = nil
+        }) {
+            if let presence {
+                WatchBotHubView(row: presence, waitingCount: waitingCount) {
+                    pending = $0
+                    more = false
+                }
+                .background(Color.black.opacity(0.94).ignoresSafeArea())
+            }
+        }
+        #if DEBUG
+        .task {
+            guard presence != nil else { return }
+            if WatchDemo.screen == "rise" {
+                do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
+                more = true
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                more = false
+                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                navigate?(.changeBot)
+            } else if ["dim-more", "hub"].contains(WatchDemo.screen ?? "") { more = true }
+        }
+        #endif
+        .opacity(dim ? 0.45 : 1)
         .padding(.horizontal, WatchCardTokens.compactSpace)
-        .background(WatchCardTokens.canvas.ignoresSafeArea())
+        .background((presence == nil ? WatchCardTokens.canvas : Color.clear).ignoresSafeArea())
         .sheet(isPresented: $showTextInput) {
             List {
                 TextFieldLink("Reply") { text in submitInput(text) }
             }
         }
-        .navigationTitle(bot.name)
-        .tint(Color(palette.accentText))
+        .navigationTitle(presence == nil ? bot.name : "")
+        .tint(presence == nil ? Color(palette.accentText) : .white)
         .task(id: session.identity) {
             await talk.check(bot: bot, client: session.client)
             await call.check(bot: bot, client: session.client)
@@ -123,6 +176,33 @@ struct WatchChat: View {
                 return await refresh()
             }
         }
+    }
+
+    private var microphone: some View {
+        WatchTalkButton(talk: talk, accent: Color(palette.accent), accentInk: Color(palette.accentInk),
+                        dictate: { compose() }, release: {
+            let identity = session.identity
+            talk.release(bot: bot, threadId: activeThreadId, client: session.client,
+                         sameSession: { session.identity == identity }) { await refresh() }
+        })
+    }
+
+    private var header: some View {
+        ZStack {
+            Color.clear
+                .frame(width: 60, height: 60)
+            HStack {
+                Button("Change bot", systemImage: "chevron.left") { navigate?(.changeBot) }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .frame(width: 34, height: 34)
+                    .background(.white.opacity(0.15), in: Circle())
+                Spacer()
+            }
+            .padding(.leading, 10)
+            .offset(y: -9)
+        }
+        .padding(.top, 9)
     }
 
     private var transcript: some View {
@@ -173,12 +253,23 @@ struct WatchChat: View {
                         WatchTypingIndicator(accent: Color(palette.accent))
                     }
                     Color.clear.frame(height: 0).id("latest")
-                    conversationLinks
-                        .padding(.top, WatchCardTokens.inset)
+                    if presence == nil || meeting.isLive(botId: bot.id) {
+                        conversationLinks.padding(.top, WatchCardTokens.inset)
+                    }
                 }
             }
             .onChange(of: messages.last?.id) {
-                if !messages.isEmpty { reader.scrollTo("latest", anchor: .bottom) }
+                // The bot's last words open at their first line: on the
+                // smallest watch the suggestion under them took all the
+                // room below the owl. When what follows fits, the scroll
+                // view stops at the end as before.
+                guard !messages.isEmpty else { return }
+                let shown = messages.last { $0.message.card != nil || $0.message.text != nil }
+                if let shown, shown.message.role == .bot {
+                    reader.scrollTo(shown.id, anchor: .top)
+                } else {
+                    reader.scrollTo("latest", anchor: .bottom)
+                }
             }
             .onChange(of: talk.phase.showsTypingIndicator) { _, showing in
                 if showing { reader.scrollTo("latest", anchor: .bottom) }
@@ -188,7 +279,7 @@ struct WatchChat: View {
 
     @ViewBuilder private var conversationLinks: some View {
         // Continuous call and Listen keep their existing entry points.
-        if isLiveHome, call.offered || call.isActive {
+        if presence == nil, isLiveHome, call.offered || call.isActive {
             NavigationLink(value: WatchDestination.call(bot.id)) {
                 Label(call.isActive ? "On a call" : "Call", systemImage: "phone.fill")
             }
@@ -434,7 +525,8 @@ private struct WatchTalkStatus: View {
 
 private struct WatchTypingIndicator: View {
     let accent: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.watchDimmed) private var dim
+    @Environment(\.watchReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: WatchCardTokens.compactSpace) {
@@ -442,7 +534,7 @@ private struct WatchTypingIndicator: View {
                 Image(systemName: "circle.fill")
                     .font(WatchCardTokens.indicator)
                     .foregroundStyle(index == 1 ? accent : WatchCardTokens.inkMuted)
-                    .symbolEffect(.pulse, options: .repeating, isActive: index == 1 && !reduceMotion)
+                    .symbolEffect(.pulse, options: .repeating, isActive: index == 1 && !reduceMotion && !dim)
             }
         }
         .padding(.horizontal, WatchCardTokens.space)
@@ -455,7 +547,8 @@ private struct WatchTypingIndicator: View {
 
 private struct WatchListeningDisk: View {
     let accent: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.watchDimmed) private var dim
+    @Environment(\.watchReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -478,10 +571,19 @@ private struct WatchListeningDisk: View {
             Image(systemName: "circle.fill")
                 .font(.system(size: 20))
                 .foregroundStyle(accent)
-                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+                .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !dim)
         }
         .frame(width: 68, height: 68)
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
+    }
+}
+
+private struct WatchBarButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(.white.opacity(configuration.isPressed ? 0.3 : 0.15), in: Circle())
     }
 }

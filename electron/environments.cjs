@@ -503,6 +503,9 @@ function bridgeEnvironment(environmentsState) {
 
 module.exports = {
   bridgeEnvironment,
+  /** The name-cleaning rule of the whole app (trim, collapse spaces, MAX_NAME). */
+  cleanName,
+  MAX_NAME,
   LOCAL_ID,
   activeEnvironment,
   activeLocalDataDir,

@@ -97,6 +97,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("codingsessions:list", "read", "list_coding_sessions"),
   p("codingsessions:reply", "read", "read_coding_session_reply"),
   // Own work
+  p("memory:read", "read", "memory_record"),
+  p("memory:add", "own", "memory_record_add"),
   p("memory:save", "own", "memory_update"),
   p("memory:log", "own", "memory_log"),
   p("groupmemory:save", "own", "group_memory_update"),

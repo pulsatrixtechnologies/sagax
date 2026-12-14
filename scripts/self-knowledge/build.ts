@@ -139,7 +139,7 @@ function toolSections(): KnowledgeSection[] {
       title: `Tool ${tool.name}`,
       where: `bot tool${when.length ? `, ${when.join("; ")}` : ", every conversation"}`,
       access,
-      keywords: tool.name.replace(/_/g, " "),
+      keywords: tool.name === "session_search" ? "session search past conversations threads" : tool.name.replace(/_/g, " "),
       text: clip(tool.description, 1600),
       source: perm?.source === "perspicax" || PERSPICAX_TOOLS.some((entry: Tool) => entry.name === tool.name) ? "server/drivers/agents-catalog.ts (PERSPICAX_TOOLS)" : "server/drivers/agents-catalog.ts",
     });

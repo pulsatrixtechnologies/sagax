@@ -26,7 +26,8 @@ import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
-import { answerMemoryRecord } from "./internal-memory-records.ts";
+import { recordsForTurnBot } from "../person-memory/turn-records.ts";
+import { handleMemoryRecord } from "./internal-memory-records.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
 
@@ -641,4 +642,28 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
     }
     return PASS;
   };
+}
+
+/** POST /api/internal/memory/record and /record/add. */
+async function answerMemoryRecord(
+  deps: InternalMemoryDeps,
+  ctx: InternalRouteContext,
+  sender: InternalMemoryBot,
+  action: "read" | "add",
+): Promise<void> {
+  const { res, json, capability, readBody } = ctx;
+  const body = (await readBody()) ?? {};
+  const threadId = capability.threadId;
+  const room = deps.groupByThread(threadId);
+  const result = handleMemoryRecord({
+    action,
+    records: recordsForTurnBot(sender.id, threadId),
+    confidential: deps.isConfidentialThread(threadId),
+    memoryEnabled: sender.memoryEnabled !== false,
+    ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
+    threadId,
+    botId: sender.id,
+    body,
+  });
+  json(res, result.status, result.body);
 }

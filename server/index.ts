@@ -2500,6 +2500,7 @@ import { createTeamMemoryScope } from "./index-leaves/teamMemoryScope.ts";
 // #1388: shared host bag for index-leaves / runtime-events factories.
 // getHost runs per call (after module init), never at create*() time.
 let cliToolUpdates: ReturnType<typeof createHostCliToolUpdates> | undefined;
+let personRecordsForBot: ReturnType<typeof wirePersonMemoryRecords> | undefined;
 const leafHostBindings: Record<string, any> = Object.create(null);
 function getLeafHost(): Record<string, any> { return leafHostBindings; }
 // #2436: the whole leaf host is bound here, before the first top-level await
@@ -3748,6 +3749,7 @@ bindLeafHost({
   get computersRoutes() { return computersRoutes; },
   get confidentialBrowserSession() { return confidentialBrowserSession; },
   get configForViewer() { return configForViewer; },
+  get personRecordsForBot() { return personRecordsForBot; },
   get personAboutMe() { return personAboutMe; },
   get configureContentEncryption() { return configureContentEncryption; },
   get configuredKeyterms() { return configuredKeyterms; },
@@ -28284,7 +28286,7 @@ ROUTES.push(createPersonLibraryRoutes({
     return files.map((file) => (pinned.has(file.id) ? { ...file, pinned: true } : file));
   }
 }));
-wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
+personRecordsForBot = wirePersonMemoryRecords(getLeafHost, libraryThreadFiles, { issuer: IDENTITY.kind === "perspicax" ? IDENTITY.issuer : "", linked: () => Boolean(perspicaxDirectory?.linkBearer()), client: memoryNotesClient, mirror: consoleMemoryMirror.mirror }); // a person's Memory in records (server/person-memory/)
 // Content between people (App Store 1.2, server/safety/moderation.ts): reports to
 // the admins, each person's own blocked people, the terms accepted once.
 const moderationStore = createModerationStore(DATA_DIR);
@@ -34062,7 +34064,7 @@ const orgLink = createOrgLinkRoutes({
   // #5200: the organization's own Grok account, for what names no person
   orgAccount: orgGrokAccountAccess,
   // a phone line's voice: the app's own keys and chains for the person who owns it
-  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf),
+  ...phoneLineVoice(voiceModeDeps, voiceSpeakerOf, getLeafHost),
 });
 /** Lot C.3: the words each bot is writing now, for the member API's
  * streamed turn (server/people/member-live-text.ts). */

@@ -1,5 +1,6 @@
 export { macCardOptions } from "./quick-bar-card.mjs";
 import { permissionCard } from "./quick-bar-card.mjs";
+import { clampToDisplays } from "./retro-assistant-window.mjs";
 import { createCaptureHotkey } from "./screen-capture-hotkey.mjs";
 
 const shortcut = "Alt+Space";
@@ -13,6 +14,9 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   const key = createCaptureHotkey({ name: "quick bar", globalShortcut, onPress: () => toggle(), log });
   let view, expanded;
   let folded = false;
+  // Where the person dragged this bar (its top and its middle), and the pointer's hold on it.
+  // A new bar has neither: it always opens at the centre.
+  let place, grip;
   // The page's view goes out with the guide's state beside it, when this Mac has a guide.
   function send(data) {
     panel.webContents.send("quick:view", card ? { ...data, permission: card.view() } : data);
@@ -23,6 +27,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   function fold(next) {
     if (!panel || (next && !view?.voice?.call) || next === folded) return;
     folded = next;
+    if (next) expanded = panel.getBounds();
     const area = screen.getDisplayMatching(expanded).workArea;
     const width = Math.min(216, area.width);
     panel.setBounds(next
@@ -34,6 +39,22 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   }
   function close() {
     panel?.destroy();
+  }
+  // The page says when the pointer takes the bar and when it moves; the shell reads where the pointer is,
+  // in the points the window's bounds use. The bar follows by the spot it was grabbed at (kept from its middle,
+  // so a change of width under the hold moves nothing), whole inside the work area of the screen the pointer
+  // is on: it crosses to any screen and never leaves them all.
+  function drag(kind) {
+    if (folded) return;
+    const { x, y } = screen.getCursorScreenPoint();
+    const bounds = panel.getBounds();
+    if (kind === "grab") grip = { x: bounds.x + bounds.width / 2 - x, y: bounds.y - y };
+    else if (grip) {
+      const next = clampToDisplays({ ...bounds, x: x + grip.x - bounds.width / 2, y: y + grip.y },
+        [screen.getDisplayNearestPoint({ x, y }).workArea]);
+      place = { x: next.x + next.width / 2, y: next.y };
+      panel.setBounds(next);
+    }
   }
   function toggle(botId, initial) {
     if (!mac || !roster || !page()) return;
@@ -50,13 +71,13 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     const win = new BrowserWindow({
       x: area.x + Math.round((area.width - width) / 2), y, width, height: 112,
       show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
-      focusable: true, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true,
+      focusable: true, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, acceptFirstMouse: true,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
     panel = win;
     folded = false;
     view = null;
-    expanded = { x: area.x + Math.round((area.width - width) / 2), y, width, height: 156 };
+    place = grip = undefined;
     const guide = permissions && permissionCard(permissions, win.webContents, render, initial);
     card = guide;
     win.setAlwaysOnTop(true, "floating");
@@ -118,15 +139,17 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       if (action?.kind === "expand") return fold(false);
       if (action?.kind === "fold") return fold(true);
       if (action?.kind === "close") return view?.voice?.call ? fold(true) : close();
+      if (action?.kind === "grab" || action?.kind === "move") return drag(action.kind);
       if (!folded && action?.kind === "size" && Number.isFinite(action.height)) {
         const bounds = panel.getBounds();
         const area = screen.getDisplayMatching(bounds).workArea;
         const floating = action.card === true;
         const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
-        const top = floating ? area.height - height - 30 : Math.floor(area.height * 0.24);
         const width = Math.min(floating ? 488 : 728, area.width);
-        panel.setBounds({ width, height, x: area.x + Math.round((area.width - width) / 2),
-          y: area.y + Math.max(0, Math.min(top, area.height - height)) });
+        // What shows under a moved bar hangs from where the bar is; an unmoved one keeps its centre places.
+        const spot = place ?? { x: area.x + area.width / 2,
+          y: area.y + (floating ? area.height - height - 30 : Math.floor(area.height * 0.24)) };
+        panel.setBounds(clampToDisplays({ x: Math.round(spot.x - width / 2), y: spot.y, width, height }, [area]));
       }
       if (["choose", "send", "open", "call", "callText", "dictate", "voiceHelp"].includes(action?.kind)) owner.send("quick:action", action);
       if (action?.kind === "open" || (action?.kind === "voiceHelp" && action.action === "open-connections")) {

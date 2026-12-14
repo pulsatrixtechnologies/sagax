@@ -24,6 +24,41 @@ const helpLabels = {
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
+// What takes a press for its own use: a control, a chip, the answer's text. Anywhere else, the press grabs the bar.
+const OWN = 'input, button, [data-dictation-chip], [role="log"], [role="slider"]';
+
+// The shell moves the window and reads the pointer itself: the page only says when the pointer takes the bar and moves.
+function useGrab(input: Bridge["input"]) {
+  const [held, setHeld] = useState<number>();
+  const free = (event: React.MouseEvent) => {
+    if (event.button !== 0) return false;
+    for (let node = event.target as Element | null; node && node !== event.currentTarget; node = node.parentElement) {
+      // An area that scrolls keeps the press too: it may be on its scrollbar.
+      if (node.matches(OWN) || /auto|scroll/.test(getComputedStyle(node).overflowY)) return false;
+    }
+    return true;
+  };
+  const drop = () => setHeld(undefined);
+  return {
+    style: { cursor: held === undefined ? "grab" : "grabbing" },
+    // The press moves no focus: the field keeps the keyboard during and after the move.
+    onMouseDown: (event: React.MouseEvent) => { if (free(event)) event.preventDefault(); },
+    onPointerDown: (event: React.PointerEvent) => {
+      if (!free(event)) return;
+      try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* a pointer already gone */ }
+      setHeld(event.pointerId);
+      input({ kind: "grab" });
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      if (event.pointerId !== held) return;
+      if (event.buttons & 1) input({ kind: "move" });
+      else drop();
+    },
+    onPointerUp: drop,
+    onPointerCancel: drop,
+  };
+}
+
 export function QuickPanel() {
   const [view, setView] = useState<QuickView>();
   useEffect(() => window.quickPanel?.subscribe(setView), []);
@@ -36,6 +71,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const [draft, setDraft] = useState("");
   const [menu, setMenu] = useState(false);
   const [, refresh] = useState(0);
+  const grab = useGrab(input);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const picker = useRef<HTMLButtonElement>(null);
@@ -54,13 +90,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     applyFloatingTheme(theme);
     if (activeLocale() !== locale) void loadLocale(locale).then(() => refresh(n => n + 1));
   }, [locale, theme]);
+  const inCall = Boolean(voice?.call);
+  // A call draws its own root, and so does its folded pill: watch the one on screen.
   useLayoutEffect(() => {
     const element = root.current!;
     const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, card, voice?.folded]);
-  const inCall = Boolean(voice?.call);
+  }, [input, card, inCall, voice?.folded]);
   useLayoutEffect(() => {
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
     else if (inCall && !voice?.folded) root.current?.focus();
@@ -86,10 +123,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     field.current?.focus();
   };
   if (voice?.call) return (
-    <QuickCall root={root} bot={bot} call={voice.call} voice={voice} input={input} />
+    <QuickCall root={root} grab={grab} bot={bot} call={voice.call} voice={voice} input={input} />
   );
   return (
-    <div ref={root} className="mx-auto w-full max-w-[728px] p-6 text-ink" onKeyDown={event => {
+    <div ref={root} {...grab} className="mx-auto w-full max-w-[728px] p-6 text-ink [&_[data-dictation-chip]]:cursor-auto" onKeyDown={event => {
       if (event.nativeEvent.isComposing) return;
       if (event.key === "Escape") {
         if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
@@ -138,7 +175,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         </button>)}
       </div>}
       {menu ? (
-        <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
+        <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
           {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
             className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>
             <BotAvatar bot={choice} size={24} state="idle" animated={false} />
@@ -155,7 +192,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
               onClick={() => input({ kind: "open", botId: selected })}><Expand size={14} />{t("floatingBots.open", { app })}</button>
             <button aria-label={t("common.close")} onClick={() => input({ kind: "close" })}><X size={18} /></button>
           </header>
-          <div role="log" ref={transcript} className="flex max-h-72 flex-col gap-3 overflow-auto p-4 text-[15px]">
+          <div role="log" ref={transcript} className="flex max-h-72 cursor-auto flex-col gap-3 overflow-auto p-4 text-[15px]">
             {answer.lines.map(line => line.user ?
               <div key={line.id} className="max-w-[85%] self-end rounded-2xl bg-bubble-user px-3 py-2 whitespace-pre-wrap break-words">{line.text}</div> :
               <div key={line.id} className="chat-text break-words"><ChatMarkdown text={line.text} inert /></div>)}

@@ -9,6 +9,12 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
   const ipcMain = new EventEmitter();
   const calls = [];
   const windows = [];
+  // One screen unless a test plugs in another; a point on no screen falls on the first.
+  const displays = [{ workArea: { x: 0, y: 0, width: 1200, height: 900 } }];
+  // Where the pointer is on the screens: the shell reads it there, never from a page.
+  let pointer;
+  const on = point => displays.find(({ workArea: a }) => point &&
+    point.x >= a.x && point.x < a.x + a.width && point.y >= a.y && point.y < a.y + a.height) ?? displays[0];
   const source = Object.assign(new EventEmitter(), {
     isDestroyed: () => false, mainFrame: {}, send: (...args) => calls.push(args),
   });
@@ -26,7 +32,8 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
     show() { this.visible = true; }
     blur() { this.focused = false; }
     setBounds(bounds) { this.bounds = bounds; Object.assign(this.options, bounds); }
-    getBounds() { return this.bounds ?? this.options; }
+    // A fresh rectangle on every read, as the real window gives: a caller may keep it across a later setBounds.
+    getBounds() { const { x, y, width, height } = this.bounds ?? this.options; return { x, y, width, height }; }
     focus() { this.focused = true; }
     destroy() { this.closed = true; this.emit("closed"); }
     async loadURL() { this.webContents.emit("did-finish-load"); this.emit("ready-to-show"); }
@@ -35,7 +42,10 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
     log: line => logs.push(line), nativeImage: { createFromDataURL: () => ({ resize: () => "image" }) },
     permissions, platform, BrowserWindow: Panel, ipcMain, page: () => source, session: () => null, url: () => "about:blank",
     Menu: { buildFromTemplate: items => items }, focusMain: () => calls.push("focus"), usage: () => calls.push("usage"),
-    screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }), getCursorScreenPoint() {}, getDisplayNearestPoint: () => ({ workArea: { x: 0, y: 0, width: 1200, height: 900 } }) },
+    screen: {
+      getDisplayMatching: box => on({ x: box.x + box.width / 2, y: box.y + box.height / 2 }),
+      getCursorScreenPoint: () => pointer, getDisplayNearestPoint: on,
+    },
     globalShortcut: {
       register(key, fn) { if (conflict) return false; keys.set(key, fn); return true; },
       unregister(key) { keys.delete(key); },
@@ -46,7 +56,12 @@ function setup(platform = "darwin", conflict = false, enabled = true, permission
   let items = [];
   const menu = () => { bar.click({ popUpContextMenu: entries => { items = entries; } }); return items; };
   const emit = (channel, sender, action) => ipcMain.emit(channel, { sender, senderFrame: sender.mainFrame }, action);
-  return { logs, bar, keys, menu, calls, windows, emit, source, roster };
+  // The pointer goes to a place, then a page says what it does there: it takes the bar, or it moves holding it.
+  const point = (x, y, kind, sender = windows.at(-1).webContents) => {
+    pointer = { x, y };
+    if (kind) emit("quick:input", sender, { kind });
+  };
+  return { logs, bar, keys, menu, calls, windows, emit, source, roster, displays, point };
 }
 
 test("the existing shortcut and tray toggle one focused panel, with a menu fallback on conflict", () => {
@@ -237,4 +252,122 @@ test("a terminal failure restores the folded panel with the explanation and acti
   assert.deepEqual(calls.at(-1), ["quick:view", failure]);
   emit("quick:input", win.webContents, { kind: "voiceHelp", action: "add-key", botId: "a" });
   assert.equal(calls.at(-1)[0], "quick:action");
+});
+
+test("a press on the bar drags it whole across the screens, never off them, and only its own page moves it", () => {
+  const { keys, windows, source, displays, point } = setup();
+  keys.get("Alt+Space")();
+  const win = windows[0];
+  const at = () => win.getBounds();
+  // A press reaches the bar while another app is in front, so the first drag already moves it.
+  assert.equal(win.options.acceptFirstMouse, true);
+  point(900, 700, "move");
+  assert.deepEqual(at(), { x: 236, y: 216, width: 728, height: 112 });
+  point(300, 250, "grab");
+  point(900, 700, "move", source);
+  assert.deepEqual(at(), { x: 236, y: 216, width: 728, height: 112 });
+  point(350, 300, "move");
+  assert.deepEqual(at(), { x: 286, y: 266, width: 728, height: 112 });
+  // Held at an edge, the bar stays whole on the screen and follows again from the spot it was grabbed at.
+  point(-5000, -5000, "move");
+  assert.deepEqual(at(), { x: 0, y: 0, width: 728, height: 112 });
+  point(1199, 899, "move");
+  assert.deepEqual(at(), { x: 472, y: 788, width: 728, height: 112 });
+  point(320, 260, "move");
+  assert.deepEqual(at(), { x: 256, y: 226, width: 728, height: 112 });
+  // The pointer crosses to a second screen: the bar goes with it, inside that screen's work area.
+  displays.push({ workArea: { x: 1200, y: 25, width: 1000, height: 775 } });
+  point(1210, 30, "move");
+  assert.deepEqual(at(), { x: 1200, y: 25, width: 728, height: 112 });
+  point(1400, 400, "move");
+  assert.deepEqual(at(), { x: 1336, y: 366, width: 728, height: 112 });
+  point(2190, 790, "move");
+  assert.deepEqual(at(), { x: 1472, y: 688, width: 728, height: 112 });
+});
+
+test("the shell reads the pointer itself: a place written by a page moves nothing", () => {
+  const { keys, windows, emit, point } = setup();
+  keys.get("Alt+Space")();
+  const win = windows[0];
+  point(300, 250, "grab");
+  point(350, 300);
+  emit("quick:input", win.webContents, { kind: "move", x: 5000, y: 5000 });
+  assert.deepEqual(win.getBounds(), { x: 286, y: 266, width: 728, height: 112 });
+});
+
+test("what shows under a moved bar resizes from where the bar is, and comes back up when it would leave the screen", () => {
+  const { keys, windows, emit, point } = setup();
+  keys.get("Alt+Space")();
+  const win = windows[0];
+  const page = win.webContents;
+  point(300, 250, "grab");
+  point(350, 300, "move");
+  emit("quick:input", page, { kind: "size", height: 300 });
+  assert.deepEqual(win.bounds, { x: 286, y: 266, width: 728, height: 300 });
+  // The permission card is narrower: it stays under the middle of the bar, at the bar's top.
+  emit("quick:input", page, { kind: "size", card: true, height: 300 });
+  assert.deepEqual(win.bounds, { x: 406, y: 266, width: 488, height: 300 });
+  // The width changed under the hold: the next move keeps the middle where the pointer holds it.
+  point(360, 300, "move");
+  assert.deepEqual(win.bounds, { x: 416, y: 266, width: 488, height: 300 });
+  point(350, 300, "move");
+  emit("quick:input", page, { kind: "size", card: false, height: 160 });
+  assert.deepEqual(win.bounds, { x: 286, y: 266, width: 728, height: 160 });
+  // An answer too tall for the room under the bar lifts it, and the bar returns to its spot after.
+  point(300, 270, "grab");
+  point(300, 604, "move");
+  emit("quick:input", page, { kind: "size", height: 400 });
+  assert.deepEqual(win.bounds, { x: 286, y: 500, width: 728, height: 400 });
+  emit("quick:input", page, { kind: "size", height: 160 });
+  assert.deepEqual(win.bounds, { x: 286, y: 600, width: 728, height: 160 });
+});
+
+test("a bar closed after a move opens again at the centre of the pointer's screen and forgets the place and the hold", async () => {
+  const { keys, windows, emit, displays, point } = setup();
+  displays.push({ workArea: { x: 1200, y: 25, width: 1000, height: 775 } });
+  const toggle = async () => { keys.get("Alt+Space")(); await new Promise(resolve => setImmediate(resolve)); };
+  await toggle();
+  point(300, 250, "grab");
+  point(400, 600, "move");
+  assert.deepEqual([windows[0].bounds.x, windows[0].bounds.y], [336, 566]);
+  await toggle();
+  assert.ok(windows[0].closed);
+  await toggle();
+  const win = windows[1];
+  assert.deepEqual([win.options.x, win.options.y], [236, 216]);
+  emit("quick:input", win.webContents, { kind: "size", height: 300 });
+  assert.deepEqual(win.bounds, { x: 236, y: 216, width: 728, height: 300 });
+  point(900, 700, "move");
+  assert.deepEqual(win.bounds, { x: 236, y: 216, width: 728, height: 300 });
+  // Left on the second screen, it opens at that screen's centre place, not where it was left.
+  point(900, 700, "grab");
+  point(2000, 700, "move");
+  assert.deepEqual(win.bounds, { x: 1336, y: 216, width: 728, height: 300 });
+  await toggle();
+  await toggle();
+  assert.deepEqual([windows[2].options.x, windows[2].options.y], [1336, 211]);
+});
+
+test("a folded call keeps its pill at the top of the bar's screen and returns to where the bar was moved", () => {
+  const { keys, windows, emit, source, displays, point } = setup();
+  displays.push({ workArea: { x: 1200, y: 25, width: 1000, height: 775 } });
+  keys.get("Alt+Space")();
+  const win = windows[0];
+  const page = win.webContents;
+  emit("quick:snapshot", source, { selected: "a", voice: { call: { phase: "listening" } } });
+  point(300, 250, "grab");
+  point(1400, 400, "move");
+  const moved = { x: 1336, y: 366, width: 728, height: 112 };
+  assert.deepEqual(win.bounds, moved);
+  emit("quick:input", page, { kind: "fold" });
+  const pill = { x: 1592, y: 25, width: 216, height: 68 };
+  assert.deepEqual(win.bounds, pill);
+  // The pill is not the bar: a drag does not move it.
+  point(1600, 40, "grab");
+  point(1700, 300, "move");
+  assert.deepEqual(win.bounds, pill);
+  emit("quick:input", page, { kind: "expand" });
+  assert.deepEqual(win.bounds, moved);
+  emit("quick:input", page, { kind: "size", height: 200 });
+  assert.deepEqual(win.bounds, { ...moved, height: 200 });
 });

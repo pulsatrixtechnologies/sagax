@@ -83,7 +83,7 @@ export type QuickAction =
 declare global {
   interface Window {
     quickPanel?: {
-      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "fold" | "expand" } | { kind: "size"; height: number; card?: boolean } | { kind: "permission"; action: PermissionAction }): void;
+      input(action: Exclude<QuickAction, { kind: "start" }> | { kind: "fold" | "expand" | "grab" | "move" } | { kind: "size"; height: number; card?: boolean } | { kind: "permission"; action: PermissionAction }): void;
       subscribe(cb: (view: QuickView) => void): () => void;
     };
   }

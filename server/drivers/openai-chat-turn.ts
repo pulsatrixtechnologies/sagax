@@ -11,7 +11,7 @@ import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/ph
 import { ChatToolSessionError, mountChatTools, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, type ChatContentPart } from "./chat-images.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
-import { callLineOnThread } from "../voice/call-line-check.ts";
+import { callLineTurn } from "../voice/call-line-check.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 import { appendNative } from "./native.ts";
 import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY_MAX_ATTEMPTS } from "./retry.ts";
@@ -777,7 +777,8 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // isolation holds it; never auto-accept here with empty
             // facts (that skipped those holds). Reads with ask:false
             // still run without a card.
-            const asked = shown.ask ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool) : undefined;
+            // A phone call's turn asks for Messages too: its reads are the person's (voice/call-line-check.ts).
+            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool) : undefined;
             const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
@@ -936,7 +937,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
       // isolation). #2091's Always allow on every card still applies through
       // index.ts request.opened (ownerRule); this set is only the driver's
       // in-conversation memory.
-      granted: turn.guestConfined || callLineOnThread(turn.threadId) ? undefined : granted, // a phone line is asked before each operation: no session grant answers ahead of it
+      granted: turn.guestConfined || callLineTurn(turn) ? undefined : granted, // a phone line is asked before each operation: no session grant answers ahead of it
       // #1982: always emit; Full is answered in index.ts request.opened
       // (org/person rules, safety, isolation still hold). Never short-
       // circuit MCP asks in this driver the way Codex #1977 used to.

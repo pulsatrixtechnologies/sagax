@@ -3892,6 +3892,37 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(instance.adapter.capabilities.localComputerMcp).toBe(true);
   });
 
+  // A phone call's turn whose line is asked before each operation
+  // (voice/call-line-check.ts): the mounts pre-allowed at every level that
+  // run operations, and the instance's standing allow rules, ask like any
+  // tool there, so the line is asked first. Any other turn keeps them.
+  it("pre-allows no mount that runs operations, nor the instance's allow rules, on a phone call's turn", async () => {
+    process.env.SAGAX_CLAUDE_ALLOW = '["Bash(git status)"]';
+    try {
+      await create();
+      const dump = join(scratch, "call-line-dump.json");
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      const stdio = (name: string) => ({ command: process.execPath, args: [`/fake/${name}.js`], env: {} });
+      const integrations = { localComputer: stdio("computer"), phone: stdio("phone"), messages: stdio("messages"), dweb: { url: "http://127.0.0.1:1" } };
+      const seenFor = async (threadId: string, callLine: boolean) => {
+        const { turnId } = await instance.adapter.sendTurn({ threadId, text: "hi", approvalMode: "ask", integrations, ...(callLine ? { callLine: true as const } : {}) });
+        await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+        const seen = JSON.parse(readFileSync(dump, "utf8"));
+        return { allowed: String(seen.argv[seen.argv.indexOf("--allowedTools") + 1]).split(","), allow: seen.settings.permissions?.allow };
+      };
+      const mounts = ["mcp__computer", "mcp__phone", "mcp__messages", "mcp__dweb"];
+      const plain = await seenFor("t-no-call", false);
+      expect(plain.allowed).toEqual(expect.arrayContaining(mounts));
+      expect(plain.allow).toEqual(["Bash(git status)"]);
+      const call = await seenFor("t-call-line", true);
+      for (const mount of mounts) expect(call.allowed).not.toContain(mount);
+      expect(call.allowed).toContain("mcp__ogb");
+      expect(call.allow).toBeUndefined();
+    } finally {
+      delete process.env.SAGAX_CLAUDE_ALLOW;
+    }
+  });
+
   it("resumes with --resume when a cursor exists and reports that session id", async () => {
     await create();
     const dump = join(scratch, "dump.json");

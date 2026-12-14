@@ -56,6 +56,12 @@ describe("startTurn characterization (#1388 w4 step 3)", () => {
     expect(stream).toMatch(/drainQueuedSends\(\)/);
     expect(stream).toMatch(/startScreenPoller\(/);
   });
+  it("marks a turn that works for a phone call whose line is asked before each operation, for its engine", () => {
+    // the driver then pre-allows nothing that runs an operation (voice/call-line-check.ts)
+    const dispatch = readFileSync(join(here, "start-turn-dispatch.ts"), "utf8");
+    expect(dispatch).toMatch(/import \{ callLineAsksTurn \} from "\.\.\/voice\/call-line-check\.ts"/);
+    expect(dispatch).toMatch(/\.\.\.\(callLineAsksTurn\(host, state\.threadId\) \? \{ callLine: true \} : \{\}\)/);
+  });
 
   it("cancellation during setup becomes DirectTurnSetupCancelled and abandons handoffs", () => {
     const body = startTurnBody(startTurnSrc);

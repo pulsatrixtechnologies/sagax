@@ -373,7 +373,12 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   the operations of a request it had confirmed still run.
 - A turn that works for such a call runs its engine at Ask
   (`server/index-leaves/rulesHoldTurn.ts`), so the engine asks before each
-  operation it runs itself. `engineOperationsShown`
+  operation it runs itself. Such a turn is marked for its engine
+  (`SendTurnInput.callLine`, set in `server/turns/start-turn-dispatch.ts`):
+  the Claude driver then pre-allows no mount that runs operations at every
+  level (the isolated computer, the phone, Messages, the dweb daemon) nor
+  the instance's standing allow rules, and the chat family asks for
+  Messages too, so each of those reaches the line first. `engineOperationsShown`
   (`server/runtime/capabilities.ts`) says which engines show every
   operation; a request that goes to any other engine is shown whole
   (`about: request`) and checked by the line before the bot gets it, as

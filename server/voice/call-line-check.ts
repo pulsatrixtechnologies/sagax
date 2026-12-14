@@ -211,6 +211,13 @@ export function callLineOnThread(threadId: string): boolean {
   return false;
 }
 
+/** Whether a driver's turn works for such a call: marked so when it started
+ * (start-turn-dispatch.ts), or the call is live on its conversation (words
+ * steered into a turn already running). */
+export function callLineTurn(turn: { callLine?: true; threadId: string }): boolean {
+  return turn.callLine === true || callLineOnThread(turn.threadId);
+}
+
 /** Asks the line of the call this work belongs to whether `call` may run.
  * A line that fails did not let it run. */
 export async function callLineAllows(turn: TurnCall, call: OperationCall): Promise<boolean> {

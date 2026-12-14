@@ -45,8 +45,9 @@ type EngineRow = Pick<EngineCapabilities, "resume" | "stepCap"> & { transcript?:
  * an engine that lets it: `server`, this server runs each tool itself (the
  * chat-completions family, its shared turn loop); `asked`, the engine asks
  * before each one it runs itself once it runs at Ask (its driver's
- * can-use-tool callback; what it reads in its own launch folder with its
- * own read tools is not asked).
+ * can-use-tool callback, with no mount pre-allowed that runs operations on
+ * a call's turn, SendTurnInput.callLine; what it reads in its own launch
+ * folder with its own read tools is not asked).
  * Absent: some operations run with no word here at every level (a sandbox
  * that runs commands unasked, reads an engine's gate lets through, an
  * engine never checked for it). */

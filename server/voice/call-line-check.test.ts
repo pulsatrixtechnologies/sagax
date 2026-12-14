@@ -8,7 +8,7 @@ import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { legacyOrigin, runtimeOrigin } from "../runtime-coordinator-address.ts";
 import {
-  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineOnThread, callLineToolRefusal, holdCallLine, lineOperation, onlyReads,
+  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineOnThread, callLineToolRefusal, callLineTurn, holdCallLine, lineOperation, onlyReads,
   ownToolOperation, turnCall, type LineOperation, type LineVerdict, type TurnCallHost,
 } from "./call-line-check.ts";
 
@@ -229,6 +229,19 @@ describe("asking the line before an operation", () => {
     expect(callLineAsksTurn(conversation({ messageId: "m-2", outside: true }), "thread-f")).toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
     line.letGo();
+  });
+
+  it("marks a driver's turn as the call's when it started for the call, or when the call is live on its conversation", () => {
+    // marked at its start (start-turn-dispatch.ts): work handed on runs in another conversation
+    expect(callLineTurn({ callLine: true, threadId: "thread-handed-on" })).toBe(true);
+    expect(callLineTurn({ threadId: "thread-g" })).toBe(false);
+    const line = holdCallLine("call-g", "thread-g", async () => ({ run: true }));
+    expect(callLineTurn({ threadId: "thread-g" })).toBe(true);
+    // a request the line checked whole before the bot got it: nothing more is asked
+    line.words(true);
+    expect(callLineTurn({ threadId: "thread-g" })).toBe(false);
+    line.letGo();
+    expect(callLineTurn({ threadId: "thread-g" })).toBe(false);
   });
 });
 

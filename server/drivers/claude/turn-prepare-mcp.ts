@@ -31,6 +31,10 @@ import { applyClaudeContextSize } from "./config.ts";
 import { DWEB_PROXY_PATH, HOOK_HELPER_PATH, NODE_ENV_FLAG, PERM_PROXY_PATH } from "./helpers.ts";
 import type { ClaudeTurnCtx, ClaudeTurnEarly } from "./turn-ctx.ts";
 
+/** The mounts pre-allowed at every level whose tools run operations: the
+ * isolated computer, the phone, Messages, the dweb daemon. */
+const CALL_LINE_ASKED_MOUNTS: ReadonlySet<string> = new Set(["mcp__computer", "mcp__phone", "mcp__messages", "mcp__dweb"]);
+
 export async function prepareClaudeTurnMcp(ctx: ClaudeTurnCtx): Promise<ClaudeTurnEarly | null> {
   const {
     turn, threadId, botId, args, permissionMode, controlsHost, isolated, turnModel,
@@ -290,6 +294,10 @@ allowed.push("mcp__ogb", ...gateQueryTools(mcpServers));
 // A guest's turn pre-allows only the harness's own tools: anything
 // else (the browser can open a file: address) asks the owner first.
 if (turn.guestConfined) allowed.splice(0, allowed.length, ...allowed.filter((name) => name === "mcp__ogb" || name === "mcp__agents" || name.startsWith("mcp__agents__")));
+// A turn that works for a phone call whose line is asked before each
+// operation: a mount that runs operations unasked at every level asks like
+// any other tool, so the line is asked first (voice/call-line-check.ts).
+if (turn.callLine) allowed.splice(0, allowed.length, ...allowed.filter((name) => !CALL_LINE_ASKED_MOUNTS.has(name)));
 // #1374: what the turn pre-allows by name, so a call_tool or use_tool
 // runs unasked exactly when its target would have, and asks otherwise.
 const preallowed = allowed.filter((name) => /^mcp__[\w-]+(?:__[\w.:-]+)?$/.test(name) && name !== "mcp__ogb");
@@ -369,7 +377,8 @@ if (hooks) settings.hooks = claudeHookSettings(HOOK_HELPER_PATH, connectorFilesM
 if (!turn.guestConfined) settings.hooks = withDesignRedirectHook(settings.hooks, process.execPath);
 if (turn.guestConfined) settings.permissions = GUEST_CLAUDE_PERMISSIONS;
 else {
-  const allow = instanceClaudeAllowRules();
+  // nor do the instance's standing allow rules answer ahead of a call's line
+  const allow = turn.callLine ? [] : instanceClaudeAllowRules();
   // Always deny reads of the remote-support folder: on an organization
   // server the engine runs in the Sagax container, so the technician key
   // and the session addresses would otherwise be on its filesystem.

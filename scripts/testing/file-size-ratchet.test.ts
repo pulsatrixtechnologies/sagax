@@ -52,11 +52,11 @@ const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
-  // 2026-12-13: start_research and the person's research routes (deep
-  // research lot 2) build their routes and their stores in
-  // server/index-leaves/researchLeaves.ts, so server/index.ts keeps its size.
-  // The person's route allow list crosses 1,000 lines with its one new row.
-  "server/auth/client-allow.ts": 1004,
+  // 2026-12-14, after merging main: the route allow list no longer crosses
+  // 1,000 lines (main shrank client-allow.ts), so a pin would make it a new
+  // pin, which must match a file of 1,001 to 2,000 lines. Pin removed;
+  // server/index.ts keeps its 39,070 pin because lot 2 still moves its
+  // research wiring into server/index-leaves/researchLeaves.ts.
   "server/routines/routines.ts": 6056,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,

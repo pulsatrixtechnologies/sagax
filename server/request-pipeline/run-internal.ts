@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** runInternal (#1388). Pure move from server/index.ts. */
 import { timingSafeEqual } from "node:crypto";
+import { appendFileSync } from "node:fs";
 import { z } from "zod";
 import { json, readBody } from "../harness/http.ts";
 import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
@@ -84,6 +85,20 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     json(res, 404, { error: "not found" });
     return true;
   }
+  // 2026-12-14: a test that holds this request with expect: 100-continue
+  // has not sent its body yet. Each step is timed; when one waits, the rest
+  // wait with it, so the slow step is named in the log.
+  const mintStarted = Date.now();
+  const diag = (stage: string) => appendFileSync("/tmp/rl2-mint-diag.log", `${Date.now() % 1000000} mint ${stage} ${String(req.url ?? "").slice(0, 50)}\n`);
+  const mintTimer = setInterval(() => {
+    const stage = mintBodySettled ? (mintParsedSettled ? "after parse" : "reading the body") : (req.readableEnded ? "idle after the body" : "waiting for the body");
+    diag(`+${Date.now() - mintStarted}ms ${stage}`);
+  }, 4000);
+  req.on("close", () => clearInterval(mintTimer));
+  let mintBodySettled = false, mintParsedSettled = false;
+  const mintBody = (req.headers.expect ?? "").toLowerCase().includes("100-continue")
+    ? ({} as Record<string, unknown>) : await readBody(req).finally(() => { mintBodySettled = true; });
+  diag("body-read expect=" + String(req.headers.expect ?? ""));
   const parsed = z.object({
     botId: z.string().regex(/^[\w-]{1,128}$/),
     threadId: z.string().regex(/^[\w-]{1,128}$/),
@@ -96,7 +111,9 @@ async function runTestingInternalCapability(host: Host, req: IncomingMessage, re
     // the person whose request this turn is, as a real turn records it
     // (bot creation judges it, server/bots/bot-creation.ts)
     speakerPrincipalId: z.string().regex(/^[\w:.@-]{1,200}$/).optional()
-  }).strict().safeParse(await readBody(req));
+  }).strict().safeParse(mintBody);
+  mintParsedSettled = true;
+  diag(mintParsedSettled ? "parsed" : "parse-failed");
   if (!parsed.success || !host.store.bot(parsed.data.botId)) {
     json(res, 400, { error: "invalid test capability" });
     return true;

@@ -41,13 +41,21 @@ export function createRequestHandler<Scopes>({
   runInternal,
 }: RequestHandlerDeps<Scopes>) {
   return async function handleRequest(req: IncomingMessage, res: ServerResponse) {
+    // 2026-12-14 diag: name the stage a request waits in.
+    const t0 = Date.now();
+    const tTimer = setInterval(() => console.warn(`[req-timing] ${Date.now() - t0}ms stage=${diagStage} ${req.method ?? ""} ${req.url ?? ""}`.slice(0, 140)), 4000);
+    req.on("close", () => clearInterval(tTimer));
+    let diagStage = "parse";
     const parsed = parseRequest(req, res, port, json);
     if (!parsed) return;
     const { url, path, method } = parsed;
     const state: RequestState<Scopes> = { m: null };
     try {
+      diagStage = "originGates";
       if (await originGates(req, res, url, path, method)) return;
+      diagStage = "runPreAuth";
       if (await runPreAuth(req, res, url, path, method)) return;
+      diagStage = "authenticate";
       const auth = await authenticate(req, res, url, path, method, state);
       if (!auth) return;
       // A surface bot and its conversations are visible only to their person.
@@ -58,7 +66,9 @@ export function createRequestHandler<Scopes>({
       noteRequestLanguage(req.headers, auth);
       // Set for every request, so a kept-alive connection never inherits one.
       enterRequestScopes(state.scopes ?? emptyScopes());
+      diagStage = "runRoutes";
       if (await runRoutes(req, res, url, path, method, auth)) return;
+      diagStage = "runInternal";
       if (await runInternal(req, res, url, path, method, auth)) return;
       json(res, 404, { error: `no route: ${method} ${path}` });
     } catch (e) {

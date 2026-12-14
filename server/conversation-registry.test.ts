@@ -12,6 +12,7 @@ import { DATA_DIR } from "./config.ts";
 import { flushOwnedFiles } from "./atomic.ts";
 import { Store } from "./store.ts";
 import { ConversationRegistry, REGISTRY_FILE, registryDoctorLine } from "./conversation-registry.ts";
+import { ConversationRowsBesideJson } from "./conversation-rows.ts";
 import { savedRoster } from "./testing/saved-roster.ts";
 
 const selection = () => ({ instanceId: "engine-a", model: "model-a" });
@@ -53,7 +54,7 @@ describe("conversation rows beside the JSON", () => {
 
   it("writes the changed rows after the JSON save, and the JSON stays the source", async () => {
     const { store, bot, task } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const first = rows();
     expect(first.length).toBeGreaterThanOrEqual(2);
     expect(first.some((row) => row.thread_id === task.threadId)).toBe(true);
@@ -72,25 +73,25 @@ describe("conversation rows beside the JSON", () => {
     const second = rows();
     expect(second.find((entry) => entry.thread_id === task.threadId)!.record).toContain("Quarter plan");
     expect(savedRoster(DATA_DIR)).toContain("Quarter plan");
-    expect(store.conversationRows.verifyStore(store.bots, store.groups)).toBe(true);
-    expect(store.conversationRows.state.stale).toBe(false);
-    expect(store.conversationRows.state.complete).toBe(true);
+    expect(store.conversationRows.rows.verifyStore(store.bots, store.groups)).toBe(true);
+    expect(store.conversationRows.rows.state.stale).toBe(false);
+    expect(store.conversationRows.rows.state.complete).toBe(true);
   });
 
   it("running the rebuild twice gives the same rows", async () => {
     const { store } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const first = rows();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const second = rows();
     expect(second).toEqual(first);
-    expect(store.conversationRows.verifyStore(store.bots, store.groups)).toBe(true);
+    expect(store.conversationRows.rows.verifyStore(store.bots, store.groups)).toBe(true);
   });
 
   it("a failed row write throws nothing and marks the rows stale", async () => {
     const { store, bot, opened } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
-    const registry = (store as unknown as { conversationRows: ConversationRegistry }).conversationRows;
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
+    const registry = store.conversationRows.rows;
     const failure = vi.spyOn(registry, "verify").mockImplementation(() => true);
     // The next row write fails inside its transaction: the rows table is
     // rebuilt with an extra NOT NULL column the writes do not fill, so every
@@ -111,30 +112,30 @@ describe("conversation rows beside the JSON", () => {
     failure.mockRestore();
     // The JSON holds the rename either way: the JSON is the source.
     expect(savedRoster(DATA_DIR)).toContain("Renamed once");
-    const state = store.conversationRows.state;
+    const state = store.conversationRows.rows.state;
     expect(state.stale).toBe(true);
     expect(state.complete).toBe(false);
   });
 
   it("a crash between the JSON rename and the row commit leaves rows the next start rebuilds", async () => {
     const { store, bot, opened } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const before = rows();
     // The rename lands in the JSON; the process stops before the rows commit.
     store.renameTask(bot.id, opened, "Half saved");
     store.persistEngineSessions();
     const restarted = new Store(selection);
-    await restarted.conversationRows.beginStore();
-    await restarted.conversationRows.rebuildStore(restarted.bots, restarted.groups);
+    await restarted.conversationRows.rows.beginStore();
+    await restarted.conversationRows.rows.rebuildStore(restarted.bots, restarted.groups);
     const after = rows();
     expect(after.find((row) => row.thread_id === opened)?.record).toContain("Half saved");
     expect(after.length).toBe(before.length);
-    expect(restarted.conversationRows.verifyStore(restarted.bots, restarted.groups)).toBe(true);
+    expect(restarted.conversationRows.rows.verifyStore(restarted.bots, restarted.groups)).toBe(true);
   });
 
   it("a disposable damaged file is rebuilt only while the version is below 2", async () => {
     const { store } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const path = join(DATA_DIR, REGISTRY_FILE);
     // Version 1 is disposable: damaged, it is rebuilt.
     rmSync(path, { force: true });
@@ -195,7 +196,7 @@ describe("conversation rows beside the JSON", () => {
 
   it("the doctor line reads what the rows hold", async () => {
     const { store } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const line = registryDoctorLine(DATA_DIR);
     expect(line.present).toBe(true);
     expect(line.version).toBe(2);
@@ -207,14 +208,14 @@ describe("conversation rows beside the JSON", () => {
 
   it("touches no byte of the JSON files", async () => {
     const { store, bot, task } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     // The bots file is a database copy (bots.json lives in bot-registry.db
     // since the store moved its serialization there) and the rooms file is
     // JSON: a rebuild writes no byte to either, and a save writes only what
     // the save itself changes.
     const botsBefore = savedRoster(DATA_DIR);
     const groupsBefore = readFileSync(join(DATA_DIR, "groups.json"), "utf8");
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     expect(savedRoster(DATA_DIR)).toBe(botsBefore);
     expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(groupsBefore);
     store.renameTask(bot.id, task.threadId, "Same bytes");
@@ -225,7 +226,7 @@ describe("conversation rows beside the JSON", () => {
 
   it("an unreadable bots file never wipes the rows", async () => {
     const { store, bot, task } = await fixture();
-    await store.conversationRows.rebuildStore(store.bots, store.groups);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
     const before = rows();
     const internals = store as unknown as { botsUnreadable: boolean };
     internals.botsUnreadable = true;
@@ -235,5 +236,30 @@ describe("conversation rows beside the JSON", () => {
     const after = rows();
     expect(after.length).toBe(before.length);
     expect(after.some((row) => row.record.includes("Budget notes"))).toBe(true);
+  });
+});
+
+describe("the rows wiring stays behind the store's gateway", () => {
+  it("a save writes the rows through the gateway the store already calls", async () => {
+    const store = new Store(selection);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    const gateway = store.conversationRows.rows;
+    const afterSave = vi.spyOn(gateway, "afterSave");
+    await gateway.rebuildStore(store.bots, store.groups);
+    const bot = store.createBot({ name: "Nia" }, { seedMessages: false });
+    await settleStore(store);
+    store.nameConversations([bot.threadId]);
+    store.patchTask(bot.id, bot.threadId, { alwaysAllow: ["secret-allow"] });
+    await settleStore(store);
+    expect(afterSave.mock.calls.length).toBeGreaterThanOrEqual(2);
+    // Every call names one file. The bots file save names only the id it
+    // changed: the row is current right after the save.
+    const botSave = afterSave.mock.calls.find(([file, changed]) => file === "bots" && changed.includes(bot.threadId))!;
+    expect(botSave).toBeDefined();
+    for (const [file] of afterSave.mock.calls) expect(["bots", "groups"]).toContain(file);
+    expect(store.conversationRows.rows.verifyStore(store.bots, store.groups)).toBe(true);
+    // The server never touches the rows directly: index.ts calls only startStore.
+    const wiring = new ConversationRowsBesideJson(store);
+    expect(typeof wiring.startStore).toBe("function");
   });
 });

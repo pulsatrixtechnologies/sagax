@@ -11827,8 +11827,6 @@ const store = new Store(
   true,
 );
 storeReady = true;
-// The conversation rows beside the JSON: the file's version, read off the event loop.
-store.conversationRows.beginStore();
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
 // first tick, so those turns resume as the person they spoke for.
@@ -38757,14 +38755,12 @@ const onListening = async () => {
     }
   }
   importLegacyDelegations();
-  // #3517: the waiting rows' age expiry at the start, after the server
-  // listens, never holding the start.
+  // #3517: the waiting rows' age expiry at the start, after the server // listens, never holding the start.
+  store.conversationRows.startStore();
   setImmediate(() => {
     const aged = runPendingApprovalExpirySweep.waitingRows();
     if (aged > 0) console.log(`[approval] expired ${aged} waiting card(s) older than the configured age`);
   });
-  // The conversation rows beside the JSON (plan lot 2): rebuilt in slices after the server listens.
-  void store.conversationRows.rebuildStore(store.bots, store.groups);
   // #3612: the marketplaces with an installed plugin are pulled in the
   // background (first past five minutes, then daily, spread, one at a time),
   // so the existing update badge is true without a click

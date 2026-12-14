@@ -12,7 +12,7 @@ import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
 import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
-import { ConversationRegistry } from "./conversation-registry.ts";
+import { ConversationRowsBesideJson } from "./conversation-rows.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
 import { OwnedFile, writeFileAtomic } from "./atomic.ts";
 import { PROACTIVE_MODE_DEFAULT, normalizeProactiveMode } from "../shared/proactive-mode.ts";
@@ -620,7 +620,14 @@ export class Store {
   private get saveNames(): ConversationSaveNames {
     return this.conversationNames ??= new ConversationSaveNames();
   }
-  readonly conversationRows = new ConversationRegistry(DATA_DIR);
+  readonly conversationRows = new ConversationRowsBesideJson(this);
+  get dataDir(): string {
+    return DATA_DIR;
+  }
+  flushSavedFiles(): void {
+    this.botsFile.flushSync();
+    this.groupsFile.flushSync();
+  }
 
   constructor(
     defaultSelection: () => ModelSelection,
@@ -1223,7 +1230,6 @@ export class Store {
     this.repairDuplicatePairConversations();
     this.registeringInitialSections = false;
     this.saveNames.armNamingCheck(this.bots, this.groups);
-    this.conversationRows.adoptFlush(() => { this.botsFile.flushSync(); this.groupsFile.flushSync(); });
   }
 
 
@@ -1379,7 +1385,7 @@ export class Store {
       const { text, overrides } = this.botsText(bots);
       const named = this.saveNames.lastBotSaveIds;
       this.saveNames.finishBotSave(bots, overrides);
-      this.conversationRows.afterSave("bots", named, bots, this.groups);
+      this.conversationRows.rows.afterSave("bots", named, this.bots, this.groups);
       return text;
     });
   }
@@ -1402,7 +1408,7 @@ export class Store {
     this.botsFile.write(text);
     const named = this.saveNames.lastBotSaveIds;
     this.saveNames.finishBotSave(bots, overrides);
-    this.conversationRows.afterSave("bots", named, bots, this.groups);
+    this.conversationRows.rows.afterSave("bots", named, this.bots, this.groups);
   }
 
   private botsWritable() {
@@ -1434,7 +1440,7 @@ export class Store {
       const text = this.groupsText(groups);
       const named = this.saveNames.lastGroupSaveIds;
       this.saveNames.finishGroupSave(groups);
-      this.conversationRows.afterSave("groups", named, this.bots, groups);
+      this.conversationRows.rows.afterSave("groups", named, this.bots, this.groups);
       return text;
     });
   }
@@ -1445,7 +1451,7 @@ export class Store {
     this.groupsFile.write(this.groupsText(groups, registerSections));
     const named = this.saveNames.lastGroupSaveIds;
     this.saveNames.finishGroupSave(groups);
-    this.conversationRows.afterSave("groups", named, this.bots, groups);
+    this.conversationRows.rows.afterSave("groups", named, this.bots, this.groups);
   }
 
   private groupsWritable() {

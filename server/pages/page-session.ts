@@ -175,11 +175,6 @@ export class PageSessions {
     });
   }
 
-  /** Whether anyone is connected to this Page's live document. */
-  open(pageId: string): boolean {
-    return this.openCount(pageId) > 0;
-  }
-
   /** Open one connection. The caller already decided this person may edit. */
   join(pageId: string, input: { name: string; by?: string }): Promise<{ ok: true; joined: PageSessionJoin } | PageError> {
     return this.enqueue(pageId, () => {
@@ -338,10 +333,7 @@ export class PageSessions {
       this.compact(page, room);
       return;
     }
-    // A revoke or a delete snapshots under the version's own title: the new
-    // version keeps the name readers and the list already show.
-    const title = latest.title || page.title || undefined;
-    const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean, ...(title ? { title } : {}), ...(by ? { by } : {}) });
+    const edited = this.deps.pages.edit(pageId, { kind: latest.kind, content: clean, ...(by ? { by } : {}) });
     if (!edited.ok) return;
     if (clean !== text) {
       const doc = new Doc();

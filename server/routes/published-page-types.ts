@@ -109,7 +109,7 @@ export interface PublishedPageRouteDeps {
   /** Who has a page open, and its annotations as they change. */
   live?: PageLive;
   /** The live document several people write. Absent: POST /versions is unchanged. */
-  sessions?: PageSessions;
+  sessions?: Pick<PageSessions, "openCount" | "snapshotAndClose">;
   /** Someone other than the page's person commented or replied: tell its
    * person (a notification). */
   onComment?(input: { page: PageRecord; by: string; text: string; reply: boolean }): void;

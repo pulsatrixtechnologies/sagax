@@ -194,7 +194,7 @@ export function createArtifactInternalRoutes(deps: {
     if (tool === "list_pages" || tool === "list_artifacts" || tool === "delete_page" || tool === "delete_artifact") {
       if (tool === "list_pages" || tool === "list_artifacts") return json(res, 200, { pages: botPages(deps.pages, store, reach) });
       const id = typeof args.page_id === "string" ? args.page_id.trim() : typeof args.artifact_id === "string" ? args.artifact_id.trim() : "";
-      return deleteBotPage(deps.pages, store, reach, id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot and this person. list_pages gives their ids." });
+      return await deleteBotPage(deps.pages, store, reach, id) ? json(res, 200, { ok: true }) : json(res, 404, { error: "No page with that id for this bot and this person. list_pages gives their ids." });
     }
     if (tool === "save_artifact") {
       const owner = deps.speaker?.(capability.threadId);

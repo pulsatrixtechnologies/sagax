@@ -12,6 +12,10 @@ import { sameOwner } from "../pages/page-reach.ts";
 export interface BotPageRegistry {
   list(ownerId: undefined): PageRecord[];
   remove(id: string): boolean;
+  /** Settle a Page's live document before it is deleted: the text someone
+   * may still be typing becomes one more version, then the sockets close.
+   * Absent (no live document): the delete is as it always was. */
+  settle?(id: string, by?: string): Promise<void>;
 }
 
 /** The bot, and the person this conversation reaches: null on a one-person
@@ -60,12 +64,16 @@ export function botPages(pages: BotPageRegistry | undefined, store: Pick<Artifac
 
 /** Delete one of the bot's pages for this person. A page that refreshes
  * itself goes through its store (its kept data and live frame); any other
- * page through the registry, which drops its link and its contents. */
-export function deleteBotPage(pages: BotPageRegistry | undefined, store: Pick<ArtifactStore, "get" | "remove">, reach: PageReach, id: string): boolean {
+ * page through the registry, which drops its link and its contents. When a
+ * live document exists, its text becomes one more version and its sockets
+ * close first; a failed snapshot does not stop the delete. */
+export async function deleteBotPage(pages: BotPageRegistry | undefined, store: Pick<ArtifactStore, "get" | "remove">, reach: PageReach, id: string): Promise<boolean> {
   if (!id) return false;
   const page = pages?.list(undefined).find((entry) => entry.id === id);
   if (page) {
     if (page.conversationOnly || !botReachesPage(page, reach)) return false;
+    // The page's person, as every history entry of this page records.
+    await pages!.settle?.(page.id, page.ownerId).catch(() => undefined);
     return page.selfRefresh ? store.remove(id, reach.botId) : pages!.remove(id);
   }
   const artifact = store.get(id);

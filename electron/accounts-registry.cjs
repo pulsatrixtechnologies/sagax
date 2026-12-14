@@ -77,13 +77,6 @@ function identityKey(parts) {
   return JSON.stringify([parts?.deploymentId ?? null, parts?.organizationId ?? null, parts?.principalId ?? null]);
 }
 
-/** Two records reference the same server when their deployment IDs match,
- * whatever their origin: one deployment can answer at several endpoints and
- * still be one server. */
-function sameServer(a, b) {
-  return Boolean(a?.deploymentId) && a.deploymentId === b.deploymentId;
-}
-
 /* ------------------------------------------------------------------ */
 /* The versioned registry                                              */
 /* ------------------------------------------------------------------ */
@@ -805,7 +798,6 @@ module.exports = {
   reconnectAccount,
   renameAccount,
   runMigrationSteps,
-  sameServer,
   selectAccount,
   serializeJournal,
   serializeRegistry,

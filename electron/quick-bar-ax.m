@@ -49,6 +49,36 @@ static NSDictionary *geometry(id element) {
                                       @"width":@(s.width), @"height":@(s.height)}};
 }
 
+// While a person picks, this app's overlay covers the screen and takes the
+// pointer, so a system-wide hit would only ever name this app. Ask the app
+// that owns the first window under the point instead. Owners, levels and
+// bounds of windows need no screen grant. A window of this app below the
+// overlay's level is a real one: never look through it.
+static id elementUnder(double x, double y) {
+    pid_t own = NSProcessInfo.processInfo.processIdentifier;
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *window in windows) {
+        CGRect bounds;
+        NSDictionary *box = window[(__bridge NSString *)kCGWindowBounds];
+        if (![box isKindOfClass:NSDictionary.class] ||
+            !CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)box, &bounds) ||
+            !CGRectContainsPoint(bounds, CGPointMake(x, y)) ||
+            [window[(__bridge NSString *)kCGWindowAlpha] doubleValue] <= 0) continue;
+        pid_t pid = [window[(__bridge NSString *)kCGWindowOwnerPID] intValue];
+        if (pid == own) {
+            if ([window[(__bridge NSString *)kCGWindowLayer] intValue] >= kCGScreenSaverWindowLevel) continue;
+            return nil;
+        }
+        id app = CFBridgingRelease(AXUIElementCreateApplication(pid));
+        AXUIElementRef hit = NULL;
+        if (app && AXUIElementCopyElementAtPosition((__bridge AXUIElementRef)app, x, y, &hit) == kAXErrorSuccess && hit) {
+            return CFBridgingRelease(hit);
+        }
+    }
+    return nil;
+}
+
 static NSDictionary *inspect(NSString *mode, double x, double y) {
     if (!AXIsProcessTrusted() || IsSecureEventInputEnabled()) return nil;
     id system = CFBridgingRelease(AXUIElementCreateSystemWide());
@@ -59,9 +89,7 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
         if (!front) return nil;
         element = attribute(front, kAXFocusedUIElementAttribute, NULL);
     } else {
-        AXUIElementRef hit = NULL;
-        AXUIElementCopyElementAtPosition((__bridge AXUIElementRef)system, x, y, &hit);
-        element = CFBridgingRelease(hit);
+        element = elementUnder(x, y);
     }
     if (!element || !safeTarget(element)) return nil;
     pid_t pid;

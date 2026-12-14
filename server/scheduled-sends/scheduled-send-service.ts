@@ -31,6 +31,7 @@ import {
 import { emailDraftKey, type EmailConnector, type EmailDraftToSend } from "../../shared/email-draft-send.ts";
 import type { CustomRule, RuleProduct } from "../../shared/custom-rules.ts";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
+import type { Message } from "../store.ts";
 import { ScheduledSendStore, ScheduledSendStoreError, type StoredScheduledSend } from "./scheduled-send-store.ts";
 import { scheduledSendRuleVerdict } from "./scheduled-send-rules.ts";
 
@@ -98,6 +99,15 @@ export interface ScheduledSendApproval {
   /** The person's answer to an Ask first rule for this exact send, when
    * the rules hold one: the approval covers it with that answer. */
   answeredRule?: { ruleId: string };
+}
+
+/** What one answer on a draft card carries: the card's message and the
+ * person answering it. */
+export interface ScheduledSendCardAnswer {
+  threadId: string;
+  requestId: string;
+  /** The person answering: the bot's owner, never another person. */
+  actor: ScheduledSendActor;
 }
 
 export interface ScheduledSendApproveInput {
@@ -309,6 +319,22 @@ export function listScheduledSends(store: ScheduledSendStore, actor: ScheduledSe
     .list()
     .filter((send) => isOwnerRecord(send, actor))
     .map((send) => ({ id: send.id, receipt: receiptOf(recordOf(send)), botId: send.botId, threadId: send.threadId, messageId: send.messageId }));
+}
+
+/** The schedule of the send of one of the person's cards: the receipt the
+ * card shows, rebuilt from the committed record so a lost UI update cannot
+ * claim more than the record says. Null when the card holds no schedule. */
+export function scheduledSendForCard(store: ScheduledSendStore, message: Message | undefined | null, actor: ScheduledSendActor): ScheduledSendReceipt | null {
+  const id = message?.card?.scheduledSend?.id;
+  if (!id) return null;
+  return scheduledSendReceipt(store, id, actor);
+}
+
+/** The receipt the schedule of one of the person's cards shows today: the
+ * committed record's, rebuilt. Null when the record is gone from this
+ * person's space: the card then shows nothing, never a stale claim. */
+export function scheduledSendReceiptOfCard(store: ScheduledSendStore, message: Message | undefined | null, actor: ScheduledSendActor): ScheduledSendReceipt | null {
+  return scheduledSendForCard(store, message, actor);
 }
 
 /** The journal of the person's sends: creation, approval, cancellation,

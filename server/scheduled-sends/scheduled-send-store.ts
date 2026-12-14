@@ -130,7 +130,7 @@ export class ScheduledSendStore {
     const dir = join(this.root, "sends");
     try {
       if (!lstatSync(dir).isSymbolicLink()) {
-        for (const name of readdirSync(dir)) if (/\.ndjson$/.test(name)) files.push(join(dir, name));
+        for (const name of readdirSync(dir)) if (name.endsWith(".ndjson")) files.push(join(dir, name));
       }
     } catch {
       // no folder yet: nothing to list
@@ -162,6 +162,7 @@ export class ScheduledSendStore {
     let names: string[] = [];
     try {
       if (!lstatSync(dir).isSymbolicLink()) names = readdirSync(dir).filter((name) => name.endsWith(".ndjson"));
+      // one read of the folder: the sends it holds
     } catch {
       return [];
     }

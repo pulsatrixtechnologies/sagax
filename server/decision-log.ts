@@ -104,7 +104,10 @@ export type DecisionSource =
   | "exec-target"
   /** a Sagax tool that does not exist (a name the model made up): refused at
    * once, never a card (#1426) */
-  | "unknown-tool";
+  | "unknown-tool"
+  /** on a phone call, the line did not let an operation run that this server
+   * would have answered by itself (server/voice/call-line-check.ts) */
+  | "call-line";
 
 /** Who answered a card, for `source: "user"` rows: a signed-in session (its
  * id, device label, and account email or id when it has one; a portal

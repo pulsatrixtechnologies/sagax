@@ -102,7 +102,10 @@ export function realtimeWork(deps: RealtimeWorkDeps) {
           return;
         }
         const at = message.at;
-        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card) }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
+        const { tool, mcpTool, toolInput: input } = message.card;
+        const summary = message.card.subtitle || message.card.title;
+        const call = { ...(tool ? { tool } : {}), ...(mcpTool ? { mcpTool } : {}), ...(input ? { input } : {}), ...(summary ? { summary } : {}) };
+        finish({ kind: "card", card: { requestId, prompt: spokenApprovalPrompt(message.card), call }, next: () => wait(request, at, Promise.resolve(messageId ? { messageId } : null), signal) });
         return;
       }
       if (message.kind === "text" && (message.turnTerminal || (messageId && message.parallelTask?.role === "result" && message.parallelTask.requestMessageId === messageId)) && message.text?.trim()) answer(message.text.trim());

@@ -14,8 +14,10 @@
 //
 // `callVoice` is the audio bridge of a call of that person with their bot,
 // where this server hears, runs the bot's own turn and speaks
-// (server/voice/phone-call-voice.ts).
+// (server/voice/phone-call-voice.ts). The summary of such a call is written
+// by the bot's own model (server/voice/phone-call-summary.ts).
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { botOwnText, type BotTextHost } from "./phone-call-summary.ts";
 import { createPhoneCallVoice, type PersonAuth } from "./phone-call-voice.ts";
 import type { VoiceKeys } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
@@ -73,6 +75,6 @@ export function phoneLineVoice(deps: VoiceModeDeps, speakerOf: (principalId: str
   return {
     voiceKeys: (principalId) => resolveVoiceKeys(deps, speakerOf(principalId), undefined, { phoneLine: true }),
     voiceChains: (principalId, resolved) => phoneVoiceChains(deps, speakerOf(principalId), resolved),
-    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => deps.organization ? phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) : null }) } : {}),
+    ...(host ? { callVoice: createPhoneCallVoice({ voice: deps, speakerOf, personAuth: (principalId) => deps.organization ? phonePersonAuth(host as unknown as () => PhoneLineHost, speakerOf(principalId)) : null, botText: botOwnText(host as unknown as () => BotTextHost) }) } : {}),
   };
 }

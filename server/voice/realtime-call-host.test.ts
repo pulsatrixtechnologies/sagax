@@ -51,6 +51,17 @@ describe("realtime work", () => {
     await expect(rest).resolves.toEqual({ kind: "answer", text: "Sent." });
   });
 
+  it("an approval card names the call it asks to run, for a phone line that checks before a yes counts", async () => {
+    const h = harness();
+    const result = h.work("Reply to Mathieu", new AbortController().signal);
+    await tick();
+    h.emit({ kind: "options", card: { requestId: "q1", tool: "other", mcpTool: "mail__send_mail", toolInput: "{\"to\":\"m\"}", title: "Send", subtitle: "to Mathieu", options: ["Allow once", "Deny"] } as never });
+    const first = await result;
+    expect(first.kind === "card" && first.card.call).toEqual({ tool: "other", mcpTool: "mail__send_mail", input: "{\"to\":\"m\"}", summary: "to Mathieu" });
+    // the person's own words are never part of it
+    expect(JSON.stringify(first)).not.toContain("Reply to Mathieu");
+  });
+
   it("a question the bot asked is answered by the person's next request", async () => {
     const h = harness();
     const first = h.work("Book a room", new AbortController().signal);

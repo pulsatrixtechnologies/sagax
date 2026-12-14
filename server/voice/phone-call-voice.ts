@@ -35,19 +35,32 @@
 //     answered, and a request the line keeps never reaches the bot. What
 //     the line checks is its own business (a code on its keypad, a call it
 //     passes to another bot); its words are said as they come;
+//   - a line that says `v` 2 checks before an operation, not before every
+//     sentence: the person's words are still shown to it (`about: words`,
+//     it reads a call to pass from them), and so is each operation the
+//     bot's turn is about to run, before it runs (`about: action`, with
+//     what is about to run and never the person's words:
+//     call-line-check.ts). A line that does not say it is shown the words
+//     alone and checks each one, as before: never fewer checks;
+//   - the summary of a call is written by the bot's own model when the line
+//     asks for it (`summary`, phone-call-summary.ts): nothing of the call
+//     goes to another model for it;
 //   - no key leaves: this server holds the address and the key, and only
 //     audio and the call's words cross the socket.
 //
 // The socket, after the upgrade:
-//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true}   first, once
+//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true,"v":2}   first, once
+//        or {"type":"summary","bot":"<bot id>","instruction":"...","text":"..."}   first, once: answered, then the close
 //        binary frames                                            mu-law 8 kHz
 //        {"type":"request","id","run":true|false,"say":"..."}     the line's answer to a request
 //        {"type":"say","text":"..."}                              words of the line, said as they come
 //        {"type":"interrupt"} {"type":"hangup"} {"type":"ping"}
-//   out  {"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true}
+//   out  {"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true,"v":2}
 //        or {"type":"refused","code"} then the close
+//        or {"type":"summary","text":"..."} then the close
 //        binary frames                                            mu-law 8 kHz
-//        {"type":"request","id","text":"..."}                     a request, before it reaches the bot
+//        {"type":"request","id","text":"...","about":"words"}     a request, before it reaches the bot
+//        {"type":"request","id","about":"action","kind","name","summary"}   an operation, before it runs (`v` 2)
 //        the call bridge's own frames: clear, transcript, ended, ...
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -61,9 +74,11 @@ import { catalogVoiceIn } from "../tts/catalog-voice-words.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
 import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
+import { holdCallLine, lineOperation } from "./call-line-check.ts";
 import { createLocalRealtimeSocket, type LocalVoiceEngine } from "./local-realtime-socket.ts";
 import { bytesOfPcm16, createResampler, muLawToPcm16, pcm16Of, pcm16ToMuLaw, PHONE_SAMPLE_RATE } from "./phone-audio.ts";
-import { maskPhoneDigits, RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBridgeDeps, type RealtimeSocket } from "./realtime-call.ts";
+import { callSummary, type CallSummaryDeps } from "./phone-call-summary.ts";
+import { maskPhoneDigits, RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBridgeDeps, type RealtimeCard, type RealtimeSocket } from "./realtime-call.ts";
 import { CALL_VOICE_PATH, candidateProvider, retriesOnDefaultVoice, type VoiceKeyCandidate } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker, VoiceTarget } from "./voice-mode-types.ts";
 import { onThisKey, resolveVoiceKeys, usageModel } from "./voice-mode.ts";
@@ -91,7 +106,11 @@ export interface PersonAuth {
   release(): void;
 }
 
-export interface PhoneCallVoiceDeps {
+/** What a line says it does, and is told back: 2, it checks before an
+ * operation only and asks this server for the call's summary. */
+export const CALL_VOICE_V = 2;
+
+export interface PhoneCallVoiceDeps extends CallSummaryDeps {
   voice: VoiceModeDeps;
   speakerOf(principalId: string): VoiceSpeaker;
   /** Acts as that person, as the app does for them; null when they cannot act here. */
@@ -291,7 +310,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     });
     /** One request at a time, in the order heard: the line has one keypad. */
     let turn: Promise<unknown> = Promise.resolve();
-    const check = (request: string, signal: AbortSignal): Promise<LineAnswer> => {
+    const ask = (shown: Record<string, unknown>, signal: AbortSignal): Promise<LineAnswer> => {
       const answer = turn.then(() => new Promise<LineAnswer>((resolve) => {
         if (gone || signal.aborted) { resolve({ run: false }); return; }
         const id = randomUUID();
@@ -307,11 +326,13 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         timer.unref();
         signal.addEventListener("abort", ended, { once: true });
         asked.set(id, settle);
-        line.sendText(JSON.stringify({ type: "request", id, text: request }));
+        line.sendText(JSON.stringify({ type: "request", id, ...shown }));
       }));
       turn = answer;
       return answer;
     };
+    /** The call is over: nothing waits on the line past it. */
+    const over = new AbortController();
     if (head.length) socket.unshift(head);
     const refuse = (code: string) => {
       log(`[call-voice] refused (${code})`);
@@ -325,10 +346,21 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     const deadline = Date.now() + (deps.answerMs ?? ANSWER_MS);
     const checks = start?.checks === true;
     const botId = typeof start?.bot === "string" ? start.bot : "";
-    if (!botId || !checks) { refuse("invalid_start"); return; }
     const speaker = deps.speakerOf(principalId);
     const person = speaker.disabled ? null : deps.personAuth(principalId);
-    if (!person || !deps.voice.realtime) { refuse("person_unavailable"); return; }
+    if (start?.type === "summary") {
+      // the call is over: its summary, by the bot's own model, for a bot this person may use
+      let allowed = false;
+      try { allowed = Boolean(botId && person && !("status" in deps.voice.target(person.auth, botId, undefined))); } finally { person?.release(); }
+      const written = allowed ? await callSummary(deps, botId, start) : null;
+      if (written) { line.sendText(JSON.stringify({ type: "summary", text: written })); line.close(1000); } else refuse(allowed ? "no_summary" : "no_such_bot");
+      return;
+    }
+    if (!botId || !checks) { person?.release(); refuse("invalid_start"); return; }
+    if (!person || !deps.voice.realtime) { person?.release(); refuse("person_unavailable"); return; }
+    /** The line checks before an operation only: it is shown each one, and the words are talk to it. */
+    const beforeOperation = typeof start?.v === "number" && start.v >= CALL_VOICE_V;
+    let letGo: (() => void) | undefined;
     let live = false;
     try {
       const target = deps.voice.target(person.auth, botId, undefined);
@@ -378,6 +410,8 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
           onEnd: () => {
             if (!on) return;
             hello.abort();
+            over.abort();
+            letGo?.();
             clearInterval(beat);
             unbindBotEnd?.();
             deps.voice.callSession?.end(target, callId, person.auth);
@@ -386,7 +420,8 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
             person.release();
           },
           ...(made.language ? { language: made.language } : {}),
-          check,
+          check: (request, signal) => ask({ text: request, ...(beforeOperation ? { about: "words" } : {}) }, signal),
+          ...(beforeOperation ? { checkCard: (card: RealtimeCard, signal: AbortSignal) => ask({ about: "action", ...lineOperation(card.call ?? { summary: card.prompt }) }, signal) } : {}),
           log,
           now,
           ...extra,
@@ -451,12 +486,18 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
       const early = taken.take();
       bridge = voiced;
       unbindBotEnd = link.onBotEnd?.(() => voiced.finishByBot());
+      // what this server would let run by itself on this conversation waits on the line first
+      if (beforeOperation) letGo = holdCallLine(target.threadId, async (operation) => {
+        const answer = await ask({ about: "action", ...operation }, over.signal);
+        if (answer.say) voiced.say(answer.say);
+        return answer.run;
+      });
       const spoken = made.language ?? "auto";
       deps.voice.callSession?.start(target, callId, spoken, person.auth);
       beat = setInterval(() => deps.voice.callSession?.start(target, callId, spoken, person.auth, true), HEARTBEAT_MS);
       beat.unref();
       log(`[call-voice] a phone call speaks with ${made.provider === "computer" ? "the person's computer" : made.provider === "xai" ? "the realtime voice, its bot's own turn writing" : "a declared server"}`);
-      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw", checks: true }));
+      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw", checks: true, ...(beforeOperation ? { v: CALL_VOICE_V } : {}) }));
       for (const frame of early) line.sendText(JSON.stringify(frame));
       if (!greeted) {
         // the realtime voice says the greeting itself, as it says every reply
@@ -486,16 +527,16 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   return { offer, open, personOf };
 }
 
-interface StartFrame { bot?: unknown; language?: unknown; checks?: unknown }
+interface StartFrame { type: "start" | "summary"; bot?: unknown; language?: unknown; checks?: unknown; v?: unknown; instruction?: unknown; text?: unknown }
 /** The line's answer to one request: whether the bot gets it, and the line's own words. */
 interface LineAnswer { run: boolean; say?: string }
 const SAY_MAX = 600;
 
-/** The first frame of the socket, when it is a start. */
+/** The first frame of the socket, when it is a start or the ask for a call's summary. */
 function startFrame(text: string): StartFrame | null {
   try {
-    const frame = JSON.parse(text) as ({ type?: unknown } & StartFrame) | null;
-    return frame?.type === "start" ? frame : null;
+    const frame = JSON.parse(text) as (Omit<StartFrame, "type"> & { type?: unknown }) | null;
+    return frame?.type === "start" || frame?.type === "summary" ? frame as StartFrame : null;
   } catch {
     return null;
   }

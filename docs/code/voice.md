@@ -338,6 +338,38 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   keep their existing path. Phone transcripts mask long digit sequences
   before a request enters the conversation. Both speech and transcription
   use the selected credential's transport, budget and usage attribution.
+- A line that says `v` 2 in its `start` checks before an operation, not
+  before every sentence, and `ready` says `v` 2 back. The person's words
+  are still shown to it, said to be words
+  (`{"type":"request","id","text","about":"words"}`: it reads a call to pass
+  from them). Each operation the bot's turn is about to run is shown to it
+  before it runs (`{"type":"request","id","about":"action","kind","name","summary"}`,
+  never the person's words): an answer this server would give by itself to
+  a permission request of that conversation while the call is live
+  (`callLineHold` in `server/runtime-events/request-opened-present.ts`; kept
+  by the line, the request is refused and a decision row `call-line` is
+  written), and the person's spoken yes to a card
+  (`RealtimeBridgeDeps.checkCard`; kept, the card waits as it was). `kind` is
+  `read` when the app's own rules read the call as nothing but a read
+  (`callFacts`), `act` otherwise; what needs the line's check is the line's
+  own rule (`server/voice/call-line-check.ts`). Not shown: what this server
+  answers at every level for the bot's own things (its own tools, its own
+  files, a choice among the person's computers, a coordination lease). Not
+  seen: what an engine runs without asking this server (its own shell and
+  file tools at Full access). A line that does not say `v` 2 is shown the
+  words alone and checks each one, as before. Tests:
+  `server/voice/call-line-check.test.ts`,
+  `server/runtime-events/request-opened-call-line.test.ts`,
+  `server/voice/realtime-call.test.ts`, `server/voice/phone-call-voice.test.ts`.
+- The summary of such a call is written by the bot's own model. The line
+  asks on the same path and ticket with a first frame
+  `{"type":"summary","bot","instruction","text"}` and gets
+  `{"type":"summary","text"}` or `{"type":"refused","code"}`
+  (`server/voice/phone-call-summary.ts`): the bot's own engine and model
+  through the server's one-off call for a bot (`bookedOneShot`, usage booked
+  as `call-summary`), for a bot the ticket's person may use. An engine with
+  no such call, a model that gives nothing or does not answer within
+  `SUMMARY_MS` is a refusal (`no_summary`); no other model is asked.
 - The audio: mu-law at 8 kHz both ways on the socket
   (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
   across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the

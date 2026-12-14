@@ -56,14 +56,17 @@ function researchQuestionOf(raw: unknown): string | null {
   return question;
 }
 
+export type StartResearchOutcome = { ok: true; run: ResearchRun; text: string } | { ok: false; status: number; error: string };
+
 /** Start a research for the person who asked. Pure of side effects beyond
  * the store, the search and the page store. A run that cannot go on (no
  * search, a refused address, a provider error, a page the store refuses) is
- * left blocked, never running with nothing behind it. */
+ * left blocked, never running with nothing behind it. A run its person
+ * stopped while it searched stays stopped: no journal step, no page. */
 export async function startResearch(
   deps: ResearchStartDeps,
   input: { botId: string; threadId: string; question?: unknown; runId?: unknown },
-): Promise<{ ok: true; run: ResearchRun; text: string } | { ok: false; status: number; error: string }> {
+): Promise<StartResearchOutcome> {
   if (!deps.ownsThread(input.botId, input.threadId)) {
     return { ok: false, status: 403, error: "source conversation does not belong to sender" };
   }
@@ -88,20 +91,30 @@ export async function startResearch(
   } else {
     run = store.create(scope, { bot: input.botId, conversation: input.threadId, question });
   }
-  const blocked = () => store.save(scope, { ...run, status: "blocked" });
+  // Every write after this point goes through `advance`: the person may stop
+  // or drop the run while its search is out, and a run that is no longer
+  // running takes no journal step, no page and no new state. Stopped stays
+  // stopped; a later start with its research_id resumes it.
+  const startedId = run.id;
+  const halted = (kept: ResearchRun | null): StartResearchOutcome => kept
+    ? { ok: true, run: kept, text: `Research ${kept.id} was stopped by its person while it searched. Nothing was written after the stop, and it stays stopped until it is resumed.` }
+    : { ok: false, status: 404, error: "That research was dropped by its person while it searched. Nothing was written." };
 
   const searcher = deps.search();
   let found = "";
   if (!searcher.native) {
     const outcome = await searcher.search(question);
     if (!outcome.ok) {
-      run = blocked();
+      const blocked = store.advance(scope, startedId, (kept) => ({ ...kept, status: "blocked" }));
+      if (!blocked.written) return halted(blocked.run);
       // No provider: the sentence Settings already uses, as the tool's answer.
-      if (outcome.status === 404) return { ok: true, run, text: outcome.error };
+      if (outcome.status === 404) return { ok: true, run: blocked.run, text: outcome.error };
       return { ok: false, status: outcome.status, error: outcome.error };
     }
     const results = outcome.results.map((result) => ({ title: result.title, address: result.url, excerpt: result.snippet }));
-    run = store.save(scope, { ...run, journal: [...run.journal, { kind: "search", query: question, results, done: true }] });
+    const searched = store.advance(scope, startedId, (kept) => ({ ...kept, journal: [...kept.journal, { kind: "search", query: question, results, done: true }] }));
+    if (!searched.written) return halted(searched.run);
+    run = searched.run;
     found = ` Its first search is kept in its journal. ${wrapUntrusted("web search", formatWebSearchResults(question, outcome.provider, outcome.results))}`;
   }
 
@@ -116,10 +129,12 @@ export async function startResearch(
     content: `# ${question}\n\n_Research started. This first version holds the question only._\n`,
   });
   if (!proposed.ok) {
-    blocked();
+    store.advance(scope, startedId, (kept) => ({ ...kept, status: "blocked" }));
     return { ok: false, status: proposed.status, error: proposed.error };
   }
-  run = store.save(scope, { ...run, pageId: proposed.pageId });
+  const paged = store.advance(scope, startedId, (kept) => ({ ...kept, pageId: proposed.pageId }));
+  if (!paged.written) return halted(paged.run);
+  run = paged.run;
 
   return {
     ok: true,

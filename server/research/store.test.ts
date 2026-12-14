@@ -1,6 +1,6 @@
 // The run file is per person. A missing file is an empty list. A boot claims
-// a run a dead boot left running once. Stop keeps the page id. The file
-// stores no key.
+// a run a dead boot left running once. Stop keeps the page id, and a step
+// that comes back after it writes nothing. The file stores no key.
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -141,6 +141,25 @@ describe("research record", () => {
     const saved = store.save(solo, { ...current, journal: [...journal, { kind: "plan", note: "more", done: false }] });
     expect(saved.pageId).toBe("pagekeep01");
     expect(saved.journal.at(-1)).toEqual({ kind: "plan", note: "more", done: false });
+  });
+
+  // A step that waited writes back only while the run is still running: a stop or a drop made meanwhile is never written over.
+  it("advance writes a running run as it is kept now, and leaves a stopped or dropped one alone", () => {
+    const { store } = setup();
+    const solo = researchScope(false, null);
+    if (!solo) throw new Error("scope");
+    const run = store.create(solo, draft({ question: "how rivers form" }));
+    // a step saved by another write since this pass read the run is kept
+    store.save(solo, { ...run, journal: [journal[0]!] });
+    const advanced = store.advance(solo, run.id, (kept) => ({ ...kept, journal: [...kept.journal, journal[1]!] }));
+    expect(advanced).toMatchObject({ written: true, run: { status: "running", journal: [journal[0], journal[1]] } });
+    store.stop(solo, run.id);
+    const after = store.advance(solo, run.id, (kept) => ({ ...kept, status: "blocked", pageId: "pagekeep01", journal: [] }));
+    expect(after).toMatchObject({ written: false, run: { status: "stopped", pageId: null, journal: [journal[0], journal[1]] } });
+    expect(store.get(solo, run.id)).toMatchObject({ status: "stopped", pageId: null, journal: [journal[0], journal[1]] });
+    store.remove(solo, run.id);
+    expect(store.advance(solo, run.id, (kept) => kept)).toEqual({ written: false, run: null });
+    expect(store.list(solo)).toEqual([]);
   });
 
   // The record has no key field. A value planted beside the run is not kept.

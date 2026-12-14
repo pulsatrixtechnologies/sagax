@@ -806,8 +806,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     return { ...rest, ownerId: page.ownerId ?? null };
   };
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
-    // Organization admins: every page, and Revoke (audited). Never publish,
-    // change access or read another person's content from here.
+    // Organization admins: every published page, and Revoke (audited). Never
+    // publish, change access or read another person's content from here. A
+    // page its person has not published (a draft, a revoked page) is theirs
+    // alone: not listed, and not revoked by id, so its title and its
+    // versions reach no admin answer and no admin activity row.
     if (path === "/api/admin/pages" || path.startsWith("/api/admin/pages/")) {
       res.setHeader("cache-control", "no-store");
       if (!deps.isAdmin?.(auth)) return json(res, 403, { error: "Only an organization admin manages every page.", code: "admin_only" });
@@ -830,12 +833,12 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return json(res, 200, after);
       }
       if (path === "/api/admin/pages" && method === "GET") {
-        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => !page.conversationOnly).map((page) => adminWire(page, req)) });
+        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => page.status === "published" && !page.conversationOnly).map((page) => adminWire(page, req)) });
       }
       const revoke = /^\/api\/admin\/pages\/([\w-]+)\/revoke$/.exec(path);
       if (revoke && method === "POST") {
         const page = deps.pages.get(revoke[1]!);
-        if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+        if (!page || page.conversationOnly || page.status !== "published") return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
         const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));

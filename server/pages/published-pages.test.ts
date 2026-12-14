@@ -1177,6 +1177,42 @@ describe("a disabled or deleted person's pages, and admin revoke (review of #646
   });
 });
 
+describe("a page its person has not published stays out of an admin's reach", () => {
+  it("an admin's list and revoke never answer a private draft or a page its person took back: no title, no version, no activity row", async () => {
+    const { pages } = store();
+    const draft = pages.propose({ botId: "bot1", threadId: "t-private", title: "Research: a private question", kind: "markdown", content: "# a private question\n", ownerId: "pr_alice" });
+    if (!draft.ok) throw new Error(draft.error);
+    const live = published(pages, "link", "pr_alice");
+    const back = published(pages, "org", "pr_alice");
+    pages.revoke(back.id, "pr_alice");
+    const rows: unknown[] = [];
+    const handler = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? auth.session.principalId : undefined,
+      isPerson: () => true,
+      isAdmin: (auth) => auth.kind === "session" && auth.session.principalId === "pr_admin",
+      audit: (_auth, _req, row) => rows.push(row),
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+      now: () => now,
+    });
+    const listed = await call(handler, session("pr_admin"), "GET", "/api/admin/pages");
+    expect(listed.body!.pages.map((page: { id: string }) => page.id)).toEqual([live.id]);
+    expect(JSON.stringify(listed.body)).not.toContain("a private question");
+    expect(JSON.stringify(listed.body)).not.toContain("t-private");
+    for (const id of [draft.page.id, back.id]) {
+      const refused = await call(handler, session("pr_admin"), "POST", `/api/admin/pages/${id}/revoke`);
+      expect(refused.status).toBe(404);
+      expect(JSON.stringify(refused.body)).not.toContain("a private question");
+    }
+    expect(rows).toEqual([]);
+    // the draft is untouched, and its person still reads it in their own list
+    expect(pages.get(draft.page.id)).toMatchObject({ status: "draft", versions: [expect.objectContaining({ title: "Research: a private question" })] });
+    const own = await call(handler, session("pr_alice"), "GET", "/api/pages");
+    expect(own.body!.pages.map((page: { id: string }) => page.id)).toContain(draft.page.id);
+  });
+});
+
 describe("per-person bytes and the pages host (review of #646, round 2)", () => {
   it("a person's pages are capped in bytes, for new pages and new versions alike", () => {
     const { pages } = store();

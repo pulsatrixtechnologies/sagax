@@ -70,6 +70,8 @@ export class ResearchStoreError extends Error {
   }
 }
 
+export type ResearchAdvance = { written: true; run: ResearchRun } | { written: false; run: ResearchRun | null };
+
 export interface ResearchStore {
   list(scope: ResearchScope): ResearchRun[];
   get(scope: ResearchScope, id: string): ResearchRun | null;
@@ -77,6 +79,11 @@ export interface ResearchStore {
   create(scope: ResearchScope, draft: ResearchDraft): ResearchRun;
   /** Replace one run this person owns. A page id, once set, stays. */
   save(scope: ResearchScope, run: ResearchRun): ResearchRun;
+  /** Change one run only while it is still running, read as it is kept now
+   * under the file's lock: what a step that waited (a search) writes when it
+   * comes back. A run its person stopped or dropped meanwhile is left as it
+   * is, `written` false, with the kept record (null when it is gone). */
+  advance(scope: ResearchScope, id: string, change: (kept: ResearchRun) => ResearchRun): ResearchAdvance;
   /** Status becomes stopped. The page id stays. The in-flight boot id is cleared. */
   stop(scope: ResearchScope, id: string): ResearchRun | null;
   /** Drop one run of this person. The page it made is left: deleting the
@@ -427,6 +434,20 @@ export function createResearchStore(dataDir: string): ResearchStore {
         const next = runs.slice();
         next[index] = run;
         return { next, result: run, write: true };
+      });
+    },
+    advance(scope, id, change) {
+      const checked = checkedScope(scope);
+      if (!token(id, RUN_ID) || fileKind(researchPath(dataDir, checked)) !== "file") return { run: null, written: false };
+      return mutate<ResearchAdvance>(dataDir, checked, (runs) => {
+        const index = runs.findIndex((existing) => existing.id === id);
+        const kept = index < 0 ? undefined : runs[index];
+        if (!kept || kept.status !== "running") return { next: runs, result: { run: kept ?? null, written: false }, write: false };
+        const run = runFrom(checked, { ...change(kept), id: kept.id });
+        if (kept.pageId !== null && kept.pageId !== run.pageId) throw new ResearchStoreError("This research keeps its page.", 409, "page_kept");
+        const next = runs.slice();
+        next[index] = run;
+        return { next, result: { run, written: true }, write: true };
       });
     },
     stop(scope, id) {

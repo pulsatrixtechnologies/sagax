@@ -3,7 +3,9 @@
 // second page, a person with no search provider is blocked with the existing
 // sentence, a native engine never runs the provider search, a turn that names
 // no person starts nothing, nothing crosses people, and a run that cannot go
-// on is left blocked, never running with nothing behind it.
+// on is left blocked, never running with nothing behind it. A run its person
+// stops while its search is out stays stopped (no journal step, no page), and
+// a later start on it resumes it.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { startResearch, type ResearchStartDeps } from "./research.ts";
 import { createResearchStore, researchScope } from "./store.ts";
-import { NO_WEB_SEARCH_PROVIDER, personWebSearch } from "../web-search/person-search.ts";
+import { NO_WEB_SEARCH_PROVIDER, personWebSearch, type PersonSearchOutcome } from "../web-search/person-search.ts";
 import type { WebSearchConfig, WebSearchResult } from "../web-search/providers.ts";
 
 const KEY = "test-key-not-real-1111-lmno";
@@ -145,6 +147,63 @@ describe("startResearch", () => {
     expect(out).toEqual({ ok: false, status: 409, error: "The pages are full." });
     const [run] = createResearchStore(dir).list({ organization: false });
     expect(run).toMatchObject({ status: "blocked", pageId: null });
+  });
+
+  /** A search that stays out until the test lets it come back. */
+  function heldSearch(outcome: PersonSearchOutcome = { ok: true, provider: "brave", results: RESULTS }) {
+    let release = () => {};
+    const out = new Promise<PersonSearchOutcome>((resolve) => { release = () => resolve(outcome); });
+    return { release, searcher: () => ({ native: false, search: () => out }) };
+  }
+
+  it("a run its person stops while it searches stays stopped: no journal step, no page; a later start resumes it", async () => {
+    const held = heldSearch();
+    const { dir, base, proposals } = setup({ search: held.searcher });
+    const store = createResearchStore(dir);
+    const solo = { organization: false } as const;
+    const pending = startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    const [started] = store.list(solo);
+    expect(started).toMatchObject({ status: "running" });
+    // the person's Stop, through the store their route calls
+    expect(store.stop(solo, started!.id)).toMatchObject({ status: "stopped" });
+    held.release();
+    const out = await pending;
+    expect(out).toMatchObject({ ok: true, run: { id: started!.id, status: "stopped", pageId: null, journal: [] } });
+    if (out.ok) {
+      expect(out.text).toContain("stopped");
+      expect(out.text).not.toContain("https://example.com/delta");
+    }
+    expect(proposals).toHaveLength(0);
+    expect(store.list(solo)).toEqual([expect.objectContaining({ id: started!.id, status: "stopped", pageId: null, journal: [] })]);
+
+    // Retry: the same run goes on, with its search and its one page
+    const { base: again, proposals: later } = setup({ dataDir: dir });
+    const resumed = await startResearch(again, { botId: "bot-1", threadId: "thread-1", question: QUESTION, runId: started!.id });
+    expect(resumed).toMatchObject({ ok: true, run: { id: started!.id, status: "running", pageId: "page-1-x1y2z3" } });
+    expect(later).toHaveLength(1);
+    expect(store.list(solo)[0]?.journal.filter((step) => step.kind === "search")).toHaveLength(1);
+  });
+
+  it("a stop during a search that then fails stays stopped, never blocked; a run dropped meanwhile is not written back", async () => {
+    const failing = heldSearch({ ok: false, status: 502, error: "The web search failed." });
+    const { dir, base, proposals } = setup({ search: failing.searcher });
+    const store = createResearchStore(dir);
+    const solo = { organization: false } as const;
+    const pending = startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    store.stop(solo, store.list(solo)[0]!.id);
+    failing.release();
+    expect(await pending).toMatchObject({ ok: true, run: { status: "stopped" } });
+    expect(store.list(solo)).toEqual([expect.objectContaining({ status: "stopped", pageId: null, journal: [] })]);
+
+    const held = heldSearch();
+    const second = setup({ search: held.searcher });
+    const other = createResearchStore(second.dir);
+    const dropped = startResearch(second.base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    expect(other.remove(solo, other.list(solo)[0]!.id)).toBe(true);
+    held.release();
+    expect(await dropped).toMatchObject({ ok: false, status: 404 });
+    expect(other.list(solo)).toEqual([]);
+    expect([...proposals, ...second.proposals]).toHaveLength(0);
   });
 
   it("refuses a turn that names no person", async () => {

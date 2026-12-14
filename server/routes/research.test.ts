@@ -4,20 +4,23 @@
 // administrator token with no person is refused, stop keeps the page id, a
 // research with no search provider is blocked with the existing sentence
 // without writing a search step, the search goes through the address refusal
-// sagax_web_search applies, and the run, its page and the key are the
-// asker's.
+// sagax_web_search applies, the run, its page and the key are the asker's, a
+// Stop while the search is out is kept, and an administrator reads nothing
+// of a member's research while its page is private.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { json, readBody } from "../harness/http.ts";
 import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import type { WebSearchConfig } from "../web-search/providers.ts";
 import { webSearchScope, type WebSearchScope } from "../web-search/store.ts";
+import { PublishedPages } from "../pages/published-pages.ts";
 import { createResearchStore, researchScope } from "../research/store.ts";
 import { researchRoutes } from "../research/wiring.ts";
+import { createPublishedPageRoutes } from "./published-pages.ts";
 import { createResearchRoutes, RESEARCH_ME_PATH } from "./research.ts";
 import { RESEARCH_INTERNAL_PATH } from "./research-internal.ts";
 
@@ -173,6 +176,121 @@ describe("/api/internal/research", () => {
     expect(answer.status).toBe(201);
     expect(h.keysRead).toEqual([]);
     expect(h.fetched).toEqual([]);
+  });
+
+  it("Stop from the person's route while the search is out: the answer says stopped, and no page is made", async () => {
+    const dir = makeDataDir();
+    const proposals: unknown[] = [];
+    let back = () => {};
+    const out = new Promise<Response>((resolve) => {
+      back = () => resolve(new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] } }), { status: 200 }));
+    });
+    const { internal: start } = researchRoutes({
+      dataDir: () => dir,
+      organization: () => true,
+      sessionPrincipal: () => null,
+      searchScope: () => webSearchScope(true, "pr_ada"),
+      searchConfig: () => ({ provider: "brave", key: "k" }),
+      fetch: () => out,
+      ownsThread: () => true,
+      proposePage: (input) => { proposals.push(input); return { ok: true, pageId: "page-x1y2z3", version: 1 }; },
+    });
+    let status = 0;
+    let sent: Record<string, unknown> = {};
+    const pending = start({
+      res: { headersSent: false, writableEnded: false } as never, path: RESEARCH_INTERNAL_PATH, method: "POST",
+      json: ((_r: unknown, code: number, payload: unknown) => { status = code; sent = payload as Record<string, unknown>; }) as unknown as typeof json,
+      capability: { botId: "bot-1", threadId: "thread-1", generation: "g" },
+      readBody: async () => ({ question: "the river delta" }),
+    });
+    // the route reads its body first: wait until the run is kept and its search is out
+    const run = await vi.waitFor(() => {
+      const [kept] = runsOf(dir, "pr_ada");
+      expect(kept).toMatchObject({ status: "running" });
+      return kept;
+    });
+    const stopped = await personRoutes(true, dir)("POST", `/api/me/research/${run!.id}/stop`, member("pr_ada"));
+    expect(stopped.body).toMatchObject({ run: { status: "stopped" } });
+    back();
+    await pending;
+    expect(status).toBe(201);
+    expect(sent).toMatchObject({ researchId: run!.id, status: "stopped", pageId: null });
+    expect(String(sent.text)).not.toContain("https://t.example/");
+    expect(proposals).toEqual([]);
+    expect(runsOf(dir, "pr_ada")).toEqual([expect.objectContaining({ id: run!.id, status: "stopped", pageId: null, journal: [] })]);
+  });
+
+  it("an administrator reads nothing of a member's research while its page is private: not its question, its title or its conversation", async () => {
+    const dir = makeDataDir();
+    const pages = new PublishedPages(join(dir, "pages"));
+    const QUESTION = "the merger nobody else knows about";
+    const { internal: start, person } = researchRoutes({
+      dataDir: () => dir,
+      organization: () => true,
+      sessionPrincipal: (auth) => auth.kind === "session" ? (auth.session as { principalId?: string }).principalId ?? null : null,
+      searchScope: () => webSearchScope(true, "pr_ada"),
+      searchConfig: () => ({ provider: "brave", key: "k" }),
+      fetch: async () => new Response(JSON.stringify({ web: { results: [{ title: "T", url: "https://t.example/", description: "s" }] } }), { status: 200 }),
+      ownsThread: () => true,
+      // the page store the server hands the research (server/index-leaves/personSearchRoutes.ts)
+      proposePage: ({ ownerId, pageId, botId, threadId, title, content }) => {
+        const proposed = pages.propose({ ...(ownerId ? { ownerId } : {}), ...(pageId ? { pageId } : {}), botId, threadId, title, kind: "markdown", content });
+        return proposed.ok ? { ok: true, pageId: proposed.page.id, version: proposed.version.n } : { ok: false, status: proposed.status, error: proposed.error };
+      },
+    });
+    const rows: unknown[] = [];
+    const pageRoutes = createPublishedPageRoutes({
+      pages,
+      owner: (auth) => auth.kind === "session" ? (auth.session as { principalId?: string }).principalId : undefined,
+      isPerson: () => true,
+      isAdmin: (auth) => auth.kind === "session" && (auth.session as { principalId?: string }).principalId === "pr_admin",
+      audit: (_auth, _req, row) => rows.push(row),
+      origin: () => "https://sagax.example.com",
+      reachable: () => true,
+    });
+    const answer = (route: (ctx: never) => unknown) => async (method: string, path: string, auth: RequestAuth) => {
+      let status = 0;
+      let sent: unknown;
+      await route({
+        req: {} as never, res: { headersSent: false, writableEnded: false, setHeader() {} } as never, url: new URL(path, "http://x"), path, method, auth,
+        json: ((_r: unknown, code: number, payload: unknown) => { status = code; sent = payload; }) as unknown as typeof json,
+        readBody: (async () => ({})) as unknown as typeof readBody,
+      } as never);
+      return { status, text: JSON.stringify(sent ?? null) };
+    };
+    const page = answer(pageRoutes as never);
+    const mine = answer(person as never);
+
+    let started: Record<string, unknown> = {};
+    await start({
+      res: { headersSent: false, writableEnded: false } as never, path: RESEARCH_INTERNAL_PATH, method: "POST",
+      json: ((_r: unknown, _code: number, payload: unknown) => { started = payload as Record<string, unknown>; }) as unknown as typeof json,
+      capability: { botId: "bot-1", threadId: "thread-private", generation: "g" },
+      readBody: async () => ({ question: QUESTION }),
+    });
+    const pageId = String(started.pageId);
+    expect(pages.get(pageId)).toMatchObject({ ownerId: "pr_ada", status: "draft", access: "private" });
+
+    const admin = member("pr_admin");
+    const listed = await page("GET", "/api/admin/pages", admin);
+    expect(listed).toEqual({ status: 200, text: JSON.stringify({ pages: [] }) });
+    const revoked = await page("POST", `/api/admin/pages/${pageId}/revoke`, admin);
+    expect(revoked.status).toBe(404);
+    const direct = await page("GET", `/api/pages/${pageId}`, admin);
+    expect(direct.status).toBe(404);
+    const adminRuns = await mine("GET", RESEARCH_ME_PATH, admin);
+    const adminRun = await mine("GET", `${RESEARCH_ME_PATH}/${String(started.researchId)}`, admin);
+    expect(adminRuns.text).toBe(JSON.stringify({ runs: [] }));
+    expect(adminRun.status).toBe(404);
+    for (const seen of [listed, revoked, direct, adminRuns, adminRun]) {
+      expect(seen.text).not.toContain(QUESTION);
+      expect(seen.text).not.toContain("thread-private");
+    }
+    expect(rows).toEqual([]);
+    // their person reads it all: the run with its question, and the page in their own list
+    expect((await mine("GET", RESEARCH_ME_PATH, member("pr_ada"))).text).toContain(QUESTION);
+    expect((await page("GET", "/api/pages", member("pr_ada"))).text).toContain(`Research: ${QUESTION}`);
+    expect(pages.get(pageId)?.status).toBe("draft");
   });
 
   it("a turn with no person is refused and writes nothing", async () => {

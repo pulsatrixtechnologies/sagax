@@ -9,6 +9,7 @@ struct WatchChat: View {
     @ObservedObject var session: WatchSession
     var presence: WatchBotRow?
     var waitingCount = 0
+    var flight = WatchFlight(elapsed: WatchRise.duration, returning: false)
     var navigate: ((WatchMore) -> Void)?
     @State private var more = false
     @State private var pending: WatchMore?
@@ -110,21 +111,21 @@ struct WatchChat: View {
                 }
                 .disabled(sending)
             }
-        }
-        .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
-        .toolbar {
             if presence != nil {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    Button("Reply", systemImage: "keyboard") { compose() }
-                        .tint(.white.opacity(0.15)).disabled(sending).opacity(dim ? 0.45 : 1)
+                HStack(spacing: 0) {
+                    Button("Reply", systemImage: "keyboard") { compose() }.disabled(sending)
                     Spacer()
-                    microphone.disabled(sending).opacity(dim ? 0.45 : 1)
+                    microphone.disabled(sending)
                     Spacer()
                     Button("More", systemImage: "ellipsis") { more = true }
-                        .tint(.white.opacity(0.15)).opacity(dim ? 0.45 : 1)
                 }
+                .labelStyle(.iconOnly)
+                .buttonStyle(WatchBarButton())
+                .padding(.horizontal, 8)
+                .offset(y: 60 * (1 - flight.travel))
             }
         }
+        .ignoresSafeArea(.container, edges: presence == nil ? [] : .top)
         .sheet(isPresented: $more, onDismiss: {
             if let pending { navigate?(pending) }
             pending = nil
@@ -134,6 +135,7 @@ struct WatchChat: View {
                     pending = $0
                     more = false
                 }
+                .background(Color.black.opacity(0.94).ignoresSafeArea())
             }
         }
         #if DEBUG
@@ -142,12 +144,16 @@ struct WatchChat: View {
             if WatchDemo.screen == "rise" {
                 do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
                 more = true
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                more = false
+                do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
+                navigate?(.changeBot)
             } else if ["dim-more", "hub"].contains(WatchDemo.screen ?? "") { more = true }
         }
         #endif
         .opacity(dim ? 0.45 : 1)
         .padding(.horizontal, WatchCardTokens.compactSpace)
-        .background(WatchCardTokens.canvas.ignoresSafeArea())
+        .background((presence == nil ? WatchCardTokens.canvas : Color.clear).ignoresSafeArea())
         .sheet(isPresented: $showTextInput) {
             List {
                 TextFieldLink("Reply") { text in submitInput(text) }
@@ -183,7 +189,7 @@ struct WatchChat: View {
 
     private var header: some View {
         ZStack {
-            Color.clear.anchorPreference(key: OwlAnchor.self, value: .bounds) { $0 }
+            Color.clear
                 .frame(width: 60, height: 60)
             HStack {
                 Button("Change bot", systemImage: "chevron.left") { navigate?(.changeBot) }
@@ -560,5 +566,14 @@ private struct WatchListeningDisk: View {
         .frame(width: 68, height: 68)
         .frame(maxWidth: .infinity)
         .accessibilityHidden(true)
+    }
+}
+
+private struct WatchBarButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(.white)
+            .frame(width: 34, height: 34)
+            .background(.white.opacity(configuration.isPressed ? 0.3 : 0.15), in: Circle())
     }
 }

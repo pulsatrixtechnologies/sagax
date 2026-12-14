@@ -42,6 +42,18 @@ public struct WatchBotRow: Equatable, Identifiable, Sendable {
     public let spokenAt: Double?
     public let lastWords: String
 
+    public func replyTime(now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard let spokenAt, spokenAt > 0 else { return nil }
+        let date = Date(timeIntervalSince1970: spokenAt / 1000)
+        var format = Date.FormatStyle().hour().minute()
+        format.timeZone = calendar.timeZone
+        let time = date.formatted(format)
+        guard !calendar.isDate(date, inSameDayAs: now) else { return time }
+        var day = Date.FormatStyle().day().month(.defaultDigits)
+        day.timeZone = calendar.timeZone
+        return date.formatted(day) + " " + time
+    }
+
     public var pose: OwlState {
         switch state {
         case .cardToAnswer: return .alert
@@ -192,4 +204,21 @@ public enum WatchRise {
         }
         return 1
     }
+}
+
+/// The page and chat stay mounted together until the return settles.
+public struct WatchFlight: Equatable, Sendable {
+    public let travel: Double
+    public let chat: Double
+    public var page: Double { 1 - chat }
+
+    public init(elapsed: Double, returning: Bool) {
+        let spring = WatchRise.progress(elapsed)
+        let t = min(1, max(0, elapsed / 0.26))
+        let fade = t * t * (3 - 2 * t)
+        travel = returning ? 1 - spring : spring
+        chat = returning ? 1 - fade : fade
+    }
+
+    public static let resting = Self(elapsed: 0, returning: false)
 }

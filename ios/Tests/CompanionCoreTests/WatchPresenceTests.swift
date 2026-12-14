@@ -62,4 +62,37 @@ final class WatchPresenceTests: XCTestCase {
         XCTAssertEqual(WatchMore.actions(callAvailable: true), [.listen, .call, .history, .waiting, .changeBot])
         XCTAssertEqual(WatchMore.actions(callAvailable: false), [.listen, .history, .waiting, .changeBot])
     }
+
+    // The first chat frame used to remove the whole page. Both layers must
+    // overlap, including on the way back, even after a delayed first frame.
+    func testFlightSharesTheSpringAndCrossfadeInBothDirections() {
+        for frame in 0...40 {
+            let elapsed = Double(frame) / 60
+            let rise = WatchFlight(elapsed: elapsed, returning: false)
+            let fall = WatchFlight(elapsed: elapsed, returning: true)
+            XCTAssertEqual(rise.travel, WatchRise.progress(elapsed))
+            XCTAssertEqual(fall.travel, 1 - rise.travel, accuracy: 0.0001)
+            XCTAssertEqual(fall.chat, rise.page, accuracy: 0.0001)
+            if frame > 0 && elapsed < 0.26 {
+                XCTAssertGreaterThan(rise.chat, 0)
+                XCTAssertGreaterThan(rise.page, 0)
+            } else if elapsed >= 0.26 {
+                XCTAssertEqual(rise.chat, 1)
+            }
+        }
+        XCTAssertEqual(WatchFlight(elapsed: -1, returning: false), .resting)
+        XCTAssertEqual(WatchFlight(elapsed: 1, returning: true), .resting)
+    }
+
+    // A time alone makes yesterday's last words look like today's.
+    func testReplyTimeIncludesTheDayAcrossLocalMidnight() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let row = WatchBotRow(bot: bot("Scout"), state: .standingBy, preview: "", lastAt: nil,
+                              spokenAt: 86_399_000)
+        let today = row.replyTime(now: Date(timeIntervalSince1970: 86_399), calendar: calendar)
+        let older = row.replyTime(now: Date(timeIntervalSince1970: 86_400), calendar: calendar)
+        XCTAssertNotNil(today)
+        XCTAssertNotEqual(today, older)
+    }
 }

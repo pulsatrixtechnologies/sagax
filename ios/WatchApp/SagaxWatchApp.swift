@@ -70,10 +70,12 @@ enum WatchDemo {
         return server
     }()
 
+    static var offersCall: Bool { ["call", "rise", "dim-more"].contains(screen ?? "") }
+
     static var opensInboxReply: Bool { screen == "inbox-reply" }
 
     private static var cards: [WatchDisplayCard] {
-        guard screen == "card-hero", let card = WatchDisplayCard(
+        guard ["card-hero", "deck"].contains(screen ?? ""), let card = WatchDisplayCard(
             id: "demo-confirmation", botId: "demo-pixel", template: .hero,
             title: String(localized: "Review outline"),
             subtitle: String(localized: "Reminder created"),
@@ -109,7 +111,7 @@ enum WatchDestination: Hashable {
     case history(String)
     case waiting
     case meeting(String)
-    case hub
+    case pages
 }
 
 private struct WatchHome: View {
@@ -128,7 +130,7 @@ private struct WatchHome: View {
     @State private var current: String?
     @State private var waitingCount = 0
     @State private var inlineBot: String?
-    @State private var restingBox = CGRect.zero
+    @State private var returning = false
     @State private var roseAt: Date?
     @Environment(\.watchReduceMotion) private var reduced
     @Environment(\.watchDimmed) private var dim
@@ -154,7 +156,7 @@ private struct WatchHome: View {
                         // while no bot is kept; the deck then stands on its
                         // own, its grid button the way to the chooser.
                         let pages = WatchDisplayPage.active(cards: displayCards, bots: rows.map(\.bot), at: .now)
-                        if (inlineBot == nil || path.contains(.hub)) && (!pages.isEmpty || showEmptyDeck) {
+                        if path.contains(.pages) || (inlineBot == nil && (!pages.isEmpty || showEmptyDeck)) {
                             WatchDisplayStack(pages: pages)
                         } else {
                             picker
@@ -188,8 +190,8 @@ private struct WatchHome: View {
                     if let bot = rows.first(where: { $0.id == id })?.bot {
                         WatchMeetingView(bot: bot, threadId: meeting.queue?.threadId ?? WatchChat.home(of: bot), session: session)
                     }
-                case .hub:
-                    picker
+                case .pages:
+                    picker.navigationBarBackButtonHidden(true)
                 }
             }
         }
@@ -222,6 +224,18 @@ private struct WatchHome: View {
                     path = [.waiting]
                 } else if WatchDemo.screen == "hub" {
                     open("demo-pixel")
+                } else if WatchDemo.screen == "deck" {
+                    choose("demo-pixel")
+                    do {
+                        try await Task.sleep(for: .seconds(2))
+                        withAnimation { path.append(.pages) }
+                        try await Task.sleep(for: .seconds(2))
+                        open("demo-pixel")
+                        try await Task.sleep(for: .seconds(2))
+                        close()
+                        try await Task.sleep(for: .seconds(2))
+                        withAnimation { path = [] }
+                    } catch { return }
                 } else if ["card-hero", "card-empty"].contains(WatchDemo.screen ?? ""), let pixel = rows.first(where: { $0.id == "demo-pixel" }) {
                     choose(pixel.id)
                 } else if let screen = WatchDemo.screen, ["pick", "turn", "rise", "dim", "dim-chat", "dim-more", "reduced", "large"].contains(screen) {
@@ -231,7 +245,9 @@ private struct WatchHome: View {
                         do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
                     }
                     if screen == "turn" {
-                        withAnimation(.snappy(duration: 0.35)) { current = "demo-scout" }
+                        withAnimation(.easeInOut(duration: 0.7)) { current = "demo-scout" }
+                        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                        withAnimation(.easeInOut(duration: 0.7)) { current = "demo-atlas" }
                     } else if room {
                         open("demo-pixel")
                     }
@@ -261,6 +277,10 @@ private struct WatchHome: View {
         }
         .onChange(of: notifications.openInbox, initial: true) { _, open in
             guard open, session.client != nil else { return }
+            if path.contains(.pages) {
+                inlineBot = nil
+                settle()
+            }
             path = [.waiting]
             notifications.openInbox = false
         }
@@ -287,24 +307,28 @@ private struct WatchHome: View {
 
     private func open(_ id: String) {
         choose(id)
-        // A navigation zoom scales the whole destination, including the
-        // transcript. Keep the two endpoints in one layout for an owl-only zoom.
-        // Hold the launch frame until the chat has laid out its header.
-        // Otherwise loading the transcript consumes the start of the spring.
-        if !reduced && !dim && !restingBox.isEmpty { roseAt = .distantFuture }
+        returning = false
+        roseAt = reduced || dim ? nil : .distantFuture
         inlineBot = id
     }
 
-    private func conversation(_ row: WatchBotRow) -> some View {
-        WatchChat(bot: row.bot, session: session, presence: row, waitingCount: waitingCount) { action in
+    private func close() {
+        if reduced || dim {
+            inlineBot = nil
+        } else {
+            returning = true
+            roseAt = .now
+        }
+    }
+
+    private func conversation(_ row: WatchBotRow, flight: WatchFlight) -> some View {
+        WatchChat(bot: row.bot, session: session, presence: row, waitingCount: waitingCount, flight: flight) { action in
             switch action {
             case .listen: path.append(.meeting(row.id))
             case .call: path.append(.call(row.id))
             case .history: path.append(.history(row.id))
             case .waiting: path.append(.waiting)
-            case .changeBot:
-                roseAt = nil
-                inlineBot = nil
+            case .changeBot: close()
             }
         }
     }
@@ -315,119 +339,123 @@ private struct WatchHome: View {
     }
 
     private var picker: some View {
-        ZStack { content }
-            .overlayPreferenceValue(OwlAnchor.self) { anchor in
-                GeometryReader { geometry in
-                    if let anchor, let row = WatchChosenBot.resolve(storedId: inlineBot ?? selection.wrappedValue, rows: rows) {
-                        let box = geometry[anchor]
-                        let origin = geometry.frame(in: .global).origin
-                        let flight = reduced || dim ? nil : roseAt
-                        TimelineView(.animation(paused: flight == nil)) { tick in
-                            let start = restingBox.offsetBy(dx: -origin.x, dy: -origin.y)
-                            let progress = flight.map { WatchRise.progress(tick.date.timeIntervalSince($0)) } ?? 1
-                            let width = start.width + (box.width - start.width) * progress
-                            WatchPresence(row: row, size: 120, compact: inlineBot != nil)
-                                .frame(width: 120, height: 120)
-                                .scaleEffect(width / 120)
-                                .position(x: box.midX, y: start.midY + (box.midY - start.midY) * progress)
-                                .opacity(dim ? 0.45 : 1)
+        TimelineView(.animation(paused: roseAt == nil)) { tick in
+            let elapsed = roseAt.map { tick.date.timeIntervalSince($0) } ?? WatchRise.duration
+            let flight = inlineBot == nil ? .resting : WatchFlight(elapsed: elapsed, returning: returning)
+            ZStack {
+                pages(flight)
+                    .allowsHitTesting(inlineBot == nil)
+                    .accessibilityHidden(inlineBot != nil)
+                if let row = WatchChosenBot.resolve(storedId: inlineBot, rows: rows) {
+                    conversation(row, flight: flight)
+                        .opacity(flight.chat)
+                        .allowsHitTesting(roseAt == nil)
+                }
+            }
+        }
+        .onChange(of: dim || reduced) { _, still in
+            if still { settle() }
+        }
+        .task(id: roseAt) {
+            guard let start = roseAt else { return }
+            do {
+                // Mount the transcript before starting the clock.
+                if start == .distantFuture {
+                    try await Task.sleep(for: .milliseconds(33))
+                    roseAt = .now
+                } else {
+                    try await Task.sleep(for: .seconds(WatchRise.duration))
+                    settle()
+                }
+            } catch { return }
+        }
+    }
+
+    private func settle() {
+        if returning { inlineBot = nil }
+        returning = false
+        roseAt = nil
+    }
+
+    private func pages(_ flight: WatchFlight) -> some View {
+        let still = reduced || dim
+        return GeometryReader { bounds in
+            // A vertical TabView jumps on a binding change. Paging the
+            // scroll view lets crown, swipe and selection share the track.
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        WatchBotRowView(row: row, flight: inlineBot == row.id ? flight : .resting,
+                                        recording: meeting.recording, fromDeck: path.contains(.pages)) {
+                            open(row.id)
                         }
-                        .onChange(of: box, initial: true) { _, rect in
-                            if inlineBot == nil {
-                                restingBox = rect.offsetBy(dx: origin.x, dy: origin.y)
-                            }
+                        .frame(width: bounds.size.width, height: bounds.size.height)
+                        .scrollTransition(.interactive, axis: .vertical) { effect, phase in
+                            effect.scaleEffect(phase.isIdentity || still ? 1 : 0.86)
+                                .opacity(phase.isIdentity || still ? 1 : 0)
                         }
+                        .id(row.id)
                     }
                 }
-                .allowsHitTesting(false)
+                .scrollTargetLayout()
             }
-            .overlay(alignment: .top) {
-                if inlineBot == nil, meeting.recording, let botId = meeting.queue?.botId {
+            .scrollDisabled(inlineBot != nil)
+            .modifier(WatchPageEdges())
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: selection, anchor: .center)
+            .overlay(alignment: .bottom) {
+                if meeting.recording, let botId = meeting.queue?.botId {
                     NavigationLink(value: WatchDestination.meeting(botId)) {
                         WatchMeetingPill(compact: true, botName: rows.first(where: { $0.id == botId })?.bot.name)
                     }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 48)
-                    .ignoresSafeArea()
-                    .opacity(dim ? 0.45 : 1)
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 6)
+                    .opacity(flight.page)
                 }
             }
-            .onChange(of: dim || reduced) { _, still in
-                if still { roseAt = nil }
+            .overlay(alignment: .trailing) {
+                let scale = max(1, bounds.size.width) / 208
+                let index = rows.firstIndex { $0.id == selection.wrappedValue } ?? 0
+                let capacity = max(1, Int(bounds.size.height * 0.6 / (8 * scale)))
+                let start = max(0, min(index - capacity / 2, rows.count - capacity))
+                VStack(spacing: 4 * scale) {
+                    ForEach(rows.dropFirst(start).prefix(capacity)) { row in
+                        let active = row.id == selection.wrappedValue
+                        Capsule().fill(.white.opacity(active ? 1 : 0.3))
+                            .frame(width: 4 * scale, height: (active ? 11 : 4) * scale)
+                    }
+                }
+                .animation(still ? nil : .easeInOut(duration: 0.3), value: index)
+                .opacity(flight.page)
+                .padding(.trailing, 5 * scale)
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
             }
-            .task(id: inlineBot) {
-                guard inlineBot != nil, roseAt != nil else { return }
-                do {
-                    try await Task.sleep(for: .milliseconds(33))
-                    guard roseAt != nil else { return }
-                    roseAt = .now
-                    try await Task.sleep(for: .seconds(WatchRise.duration))
-                    roseAt = nil
-                } catch { return }
-            }
-    }
-
-    @ViewBuilder private var content: some View {
-        if let row = WatchChosenBot.resolve(storedId: inlineBot, rows: rows) {
-            conversation(row)
-                .opacity(roseAt == .distantFuture && !dim && !reduced ? 0 : 1)
-                .animation(reduced || dim ? nil : .easeOut(duration: 0.26), value: roseAt == .distantFuture)
-                .transition(.identity)
-        } else {
-            let still = reduced || dim
+        }
+        .ignoresSafeArea()
+        .background(Color.black.ignoresSafeArea())
+        .overlay(alignment: .topLeading) {
             GeometryReader { bounds in
-                // A vertical TabView jumps on a binding change. Paging the
-                // scroll view lets crown, swipe and selection share the track.
-                ScrollView(.vertical) {
-                    LazyVStack(spacing: 0) {
-                        ForEach(rows) { row in
-                            WatchBotRowView(row: row, selected: selection.wrappedValue == row.id) {
-                                open(row.id)
-                            }
-                            .frame(width: bounds.size.width, height: bounds.size.height)
-                            .scrollTransition(.interactive, axis: .vertical) { effect, phase in
-                                effect.scaleEffect(phase.isIdentity || still ? 1 : 0.86)
-                                    .opacity(phase.isIdentity || still ? 1 : 0)
-                            }
-                            .id(row.id)
+                let scale = min(1, bounds.size.width / 208)
+                HStack(spacing: 4) {
+                    if path.contains(.pages) {
+                        Button { withAnimation { _ = path.popLast() } } label: {
+                            Image(systemName: "chevron.left")
+                                .frame(width: 34, height: 34)
+                                .background(.white.opacity(0.15), in: Circle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Close")
                     }
-                    .scrollTargetLayout()
-                }
-                .modifier(WatchPageEdges())
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: selection, anchor: .center)
-                .overlay(alignment: .trailing) {
-                    let scale = max(1, bounds.size.width) / 208
-                    let index = rows.firstIndex { $0.id == selection.wrappedValue } ?? 0
-                    let capacity = max(1, Int(bounds.size.height * 0.6 / (8 * scale)))
-                    let start = max(0, min(index - capacity / 2, rows.count - capacity))
-                    VStack(spacing: 4 * scale) {
-                        ForEach(rows.dropFirst(start).prefix(capacity)) { row in
-                            let active = row.id == selection.wrappedValue
-                            Capsule().fill(.white.opacity(active ? 1 : 0.3))
-                                .frame(width: 4 * scale, height: (active ? 11 : 4) * scale)
-                        }
-                    }
-                    .padding(.trailing, 5 * scale)
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-                }
-            }
-            .ignoresSafeArea()
-            .background(Color.black.ignoresSafeArea())
-            .overlay(alignment: .topLeading) {
-                GeometryReader { bounds in
-                    let scale = min(1, bounds.size.width / 208)
                     NavigationLink(value: WatchDestination.waiting) {
                         HStack(spacing: 4) {
                             Image(systemName: "tray")
                             Text(waitingCount, format: .number)
                         }
                         .font(.footnote.bold().monospacedDigit())
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, 10 * scale)
                         .frame(minHeight: 34)
                         .background(.white.opacity(0.15), in: Capsule())
                         .overlay(Capsule().strokeBorder(.white.opacity(0.2), lineWidth: 0.5))
@@ -435,15 +463,16 @@ private struct WatchHome: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("To answer")
                     .accessibilityValue(Text(waitingCount, format: .number))
-                    .scaleEffect(scale, anchor: .topLeading)
-                    .padding(.leading, 14 * scale)
-                    .padding(.top, 11 * scale)
+                    .scaleEffect(1 - 0.5 * flight.travel)
                 }
+                .opacity(flight.page)
+                .padding(.leading, 14 * scale)
+                .padding(.top, 11 * scale)
             }
-            .ignoresSafeArea()
-            .opacity(dim ? 0.45 : 1)
-            .transition(.identity)
         }
+        .ignoresSafeArea()
+        .opacity(dim ? 0.45 : 1)
+
     }
 
     /// Why the roster is not on screen, with a way to ask again.

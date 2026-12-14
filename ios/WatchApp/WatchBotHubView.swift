@@ -22,7 +22,7 @@ struct WatchBotHubView: View {
                         ForEach(WatchMore.actions(callAvailable: call.offered || call.isActive), id: \.self) { action in
                             Button { select(action) } label: {
                                 item(action)
-                                    .frame(maxWidth: .infinity, minHeight: compact ? 26 : 34, alignment: .leading)
+                                    .frame(maxWidth: .infinity, minHeight: compact ? 28 : 34, alignment: .leading)
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)

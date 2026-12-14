@@ -52,6 +52,27 @@ const bot = { id: "b1", name: "Helper", threadId: "main-b1", modelSelection: { i
 const instance = { instanceId: "claude", driverKind: "claudeAgent" };
 
 describe("a bot's one-shot account (#3519)", () => {
+  it("signs the one-off text of a phone call in as a turn of its caller is, on the call's model and conversation, never as the bot's owner", async () => {
+    const { host, speakers } = orgHost();
+    const models: unknown[] = [];
+    const policies: unknown[][] = [];
+    const asked = { ...host, piLocalModel: (row: unknown) => { models.push(row); return false; }, credentialPolicyFor: (...given: unknown[]) => { policies.push(given); return undefined; } };
+    const caller = { origin: "person" as const, principalId: "p2" };
+    const text = await createBotOneShotAccess(() => asked)(bot, instance, { speaker: caller, model: "call-model", threadId: "thread-call" });
+    // the caller, not the owner (p1), is who the account is resolved for
+    expect(speakers).toEqual([caller]);
+    expect(text.ranOn).toMatchObject({ payerPrincipalId: "p2" });
+    // the model the call ran on, not the one the bot is set to now, in the call's own conversation
+    expect(models).toEqual([{ instanceId: "claude", model: "call-model" }]);
+    expect(policies[0]![0]).toBe("thread-call");
+    // with no call named: the owner's account, on the bot's own model, as before
+    models.length = 0;
+    speakers.length = 0;
+    await createBotOneShotAccess(() => asked)(bot, instance);
+    expect(speakers).toEqual([{ origin: "person", principalId: "p1" }]);
+    expect(models).toEqual([{ instanceId: "claude", model: "claude-sonnet" }]);
+  });
+
   it("is the account its owner's turn with that bot resolves, by the same function", async () => {
     const { host, speakers } = orgHost();
     const oneShot = await createBotOneShotAccess(() => host)(bot, instance);

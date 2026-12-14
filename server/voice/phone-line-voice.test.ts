@@ -2,6 +2,7 @@ import { createServer, ServerResponse, type IncomingMessage } from "node:http";
 import type { AddressInfo, Socket } from "node:net";
 import { describe, expect, it } from "vitest";
 
+import { ENGINE_KINDS, engineOperationsShown } from "../runtime/capabilities.ts";
 import { CALL_VOICE_PATH } from "./phone-call-voice.ts";
 import { callModel, operationsShown, phoneLineVoice, phonePersonAuth, type CallBotHost, type PhoneLineHost } from "./phone-line-voice.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
@@ -46,7 +47,7 @@ describe("phoneLineVoice", () => {
       upgrade: (req: IncomingMessage) => pending.get(req),
       log: () => {},
     } as unknown as VoiceModeDeps;
-    const instance = { instanceId: "engine-own", driverKind: "openai-compat", generateText: async (prompt: string) => { written.push(prompt); return "A summary."; } };
+    const instance = { instanceId: "engine-own", driverKind: "demo-engine", generateText: async (prompt: string) => { written.push(prompt); return "A summary."; } };
     // what the server's host gives: the person's session, the bot and its engine
     const host = () => ({
       IDENTITY: {}, principals: { byId: () => ({ name: "Ada" }) },
@@ -90,7 +91,9 @@ describe("what a call reads of the bot it speaks for", () => {
     bot_unseen: { modelSelection: { instanceId: "engine-unseen", model: "m" } },
     bot_lost: { modelSelection: { instanceId: "engine-gone", model: "m" } },
   };
-  const kinds: Record<string, string> = { "engine-chat": "openai-compat", "engine-asks": "claudeAgent", "engine-unseen": "codex", "engine-task": "openai-compat" };
+  // one engine of each kind the capability table knows (runtime/capabilities.ts), by what the table says of it
+  const kindThat = (shown: ReturnType<typeof engineOperationsShown>) => ENGINE_KINDS.find((kind) => engineOperationsShown(kind) === shown)!;
+  const kinds: Record<string, string> = { "engine-chat": kindThat("server"), "engine-asks": kindThat("asked"), "engine-unseen": kindThat(undefined), "engine-task": kindThat("server") };
   const host = (level = "full", task?: { modelSelection: { instanceId: string; model?: string } }): CallBotHost => ({
     store: { bot: (botId) => bots[botId], projectBotForTask: () => task ?? null },
     registry: { get: (instanceId) => (kinds[instanceId] ? { driverKind: kinds[instanceId]! } : undefined) },

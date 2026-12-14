@@ -622,3 +622,21 @@ describe("coordinate_bots destinations", () => {
     expect(calls[0]?.body.groupId).toBe("room-9");
   });
 });
+
+describe("the requests of one call of a tool", () => {
+  it("name their tool to the harness, and talk with the person names none", async () => {
+    const named: Array<string | undefined> = [];
+    const seen = (init?: RequestInit) => { named.push(new Headers(init?.headers).get("x-sagax-agent-tool") ?? undefined); };
+    const client = {
+      api: async (_path: string, init?: RequestInit) => { seen(init); return {}; },
+      apiResponse: async (_path: string, init?: RequestInit) => { seen(init); return { ok: true, status: 200, body: {} }; },
+    };
+    await callTool("list_bots", {}, context({ client }));
+    expect(named.length).toBeGreaterThan(0);
+    expect(new Set(named)).toEqual(new Set(["list_bots"]));
+    // the end of the call the person is on is talk with them, never an operation shown to a phone line
+    named.length = 0;
+    await callTool("end_call", {}, context({ client })).catch(() => undefined);
+    expect(named.filter(Boolean)).toEqual([]);
+  });
+});

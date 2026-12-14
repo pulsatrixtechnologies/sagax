@@ -16,7 +16,7 @@ function host(overrides: { generateText?: unknown; refusal?: string; account?: {
   const texts: Array<{ engine: string; prompt: string; options: Record<string, unknown> }> = [];
   const resolved: unknown[] = [];
   const engine = (instanceId: string) => ({
-    instanceId, driverKind: "openai-compat", ...(overrides.personalOwner ? { personalOwner: overrides.personalOwner } : {}),
+    instanceId, driverKind: "demo-engine", ...(overrides.personalOwner ? { personalOwner: overrides.personalOwner } : {}),
     generateText: "generateText" in overrides ? overrides.generateText as never : async (prompt: string, options?: Record<string, unknown>) => { texts.push({ engine: instanceId, prompt, options: { ...options } }); return "The summary."; },
   });
   const engines: Record<string, ReturnType<typeof engine>> = { "engine-call": engine("engine-call"), "engine-now": engine("engine-now") };

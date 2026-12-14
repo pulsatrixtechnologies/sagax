@@ -43,7 +43,7 @@ export function createRoutineReadinessComputers(getHost: () => Host) {
     const sandbox = Boolean(host.userSandbox);
     const cloudOnly = Boolean(org && sandbox && host.cloudOnlyBot?.(bot.id));
     const place = org && sandbox && typeof host.desktopBridges.orderOf === "function"
-      ? { runOn, botComputer: bot.computer ?? null, botOrder: bot.computerOrder ?? null, personOrder: host.desktopBridges.orderOf(principal), devices: routinePlaceDevices(host, principal), sandboxConfigured: true, hideNames: false }
+      ? { runOn, botComputer: bot.computer ?? null, botOrder: bot.computerOrder ?? null, personOrder: host.desktopBridges.orderOf(principal), devices: routinePlaceDevices(host, principal), sandboxConfigured: true, hideNames: false, cloudOnly }
       : null;
     if (place && routineOrderCloudCovers(place) && !rows.some((row) => row.name === "Cloud computer")) {
       rows.push({ name: "Cloud computer", online: true });

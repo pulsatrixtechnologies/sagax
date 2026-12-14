@@ -3,7 +3,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-import { cleanOrderTokens, computerToken, preferredComputerKeys, resolveComputerOrder, type ComputerOrderDevice, type ComputerOrderKind } from "../../shared/computer-order.ts";
+import { cleanOrderTokens, computerToken, preferredComputerKeys } from "../../shared/computer-order.ts";
 import { writeFileAtomic } from "../atomic.ts";
 
 const MAX_TOKENS = 40;
@@ -103,16 +103,5 @@ export function preferredHosts(order: readonly string[] | null, devices: readonl
   return preferredComputerKeys(order, devices);
 }
 
-/** True when a routine's first usable entry is a computer. Cloud counts as
- * available here; the turn itself passes the real sandbox flag. */
-export function routineUsesComputer(order: readonly string[], devices: readonly ComputerOrderDevice[]): boolean {
-  return resolveComputerOrder({ personOrder: order, devices, kind: "routine", sandboxConfigured: true }).first?.place === "this_computer";
-}
-
-export function turnOrderChoice(order: readonly string[] | null, devices: readonly ComputerOrderDevice[], kind: ComputerOrderKind, sandboxConfigured: boolean): { first: "this_computer" | "cloud" | null; key: string | null } | null {
-  if (!order) return null;
-  const resolved = resolveComputerOrder({ personOrder: order, devices, kind, sandboxConfigured });
-  // A person's order never names a Local VM. That place belongs to a bot's own order.
-  const place = resolved.first?.place === "this_computer" || resolved.first?.place === "cloud" ? resolved.first.place : null;
-  return { first: place, key: place === "this_computer" ? resolved.first?.key ?? null : null };
-}
+// Moved to shared/computer-order.ts with the rest of the turn start (#7933).
+export { routineUsesComputer, turnOrderChoice } from "../../shared/computer-order.ts";

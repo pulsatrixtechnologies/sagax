@@ -1,9 +1,8 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: startTurn prepare leaf. Never imports server/index.ts.
 import { randomUUID } from "node:crypto";
-import { carryAutoComputerMoves, workspaceStart } from "../computer/auto-computer.ts";
-import { admitBotOrder } from "../computer/bot-order-turn.ts";
-import { turnOrderChoice } from "../computer/computer-order-store.ts";
+import { carryAutoComputerMoves } from "../computer/auto-computer.ts";
+import { turnStart } from "../../shared/turn-start.ts";
 import { namedComputerIn, turnComputersOf } from "../computer/device-choice.ts";
 import { turnLanguage } from "./turn-language.ts";
 import { turnClockIn } from "./turn-clock.ts";
@@ -287,8 +286,6 @@ export function createPrepareAdmitStartTurn(
   // in Always allow, stays one computer_select away. A place forced on the
   // turn and the bot's own Local VM or This computer stay fixed (#2842).
   const turnWorksPinned = turnWorksOn(state.plan, turnRemote.forceCloud);
-  const turnPinnedStart = IDENTITY.kind === "perspicax" ? workspaceStart(turnWorksPinned, { forced: turnRemote.forceCloud, pinned: Boolean(state.plan.pinned) }) : null;
-  let turnWorks = turnPinnedStart ? { auto: true } : turnWorksPinned;
   state.turnPrincipal = sandboxPrincipalForTurn({
     botOwnerPrincipalId: effectiveBotOwner(state.bot),
     confidentialOwnerPrincipalId: confidentialThreadOwner(state.threadId),
@@ -327,24 +324,33 @@ export function createPrepareAdmitStartTurn(
     : [];
   const vmKeys = typeof desktopBridges.localVmKeys === "function" ? desktopBridges.localVmKeys(turnPersonId) : null;
   const turnOrderDevices = vmKeys ? turnDevices.map((device: { key: string }) => ({ ...device, localVm: vmKeys.has(device.key) })) : turnDevices;
-  const botAdmission = !turnRemote.forceCloud && IDENTITY.kind === "perspicax" && turnPersonId
-    ? admitBotOrder({ bot: state.bot, works: turnWorks, personOrder: typeof desktopBridges.orderOf === "function" ? desktopBridges.orderOf(turnPersonId) : null, devices: turnOrderDevices, kind: turnKind, sandboxConfigured: Boolean(userSandbox) })
-    : null;
-  if (botAdmission) turnWorks = botAdmission.works;
-  const turnAutoWanted = turnPinnedStart ?? (turnWorks.auto ? autoWorkspaceWanted(state.bot, state.threadId) : null);
-  const turnOrder = !botAdmission && turnWorks.auto && IDENTITY.kind === "perspicax" && turnPersonId && typeof desktopBridges.orderOf === "function"
-    ? turnOrderChoice(desktopBridges.orderOf(turnPersonId), turnDevices, turnKind, Boolean(userSandbox))
-    : null;
-  const turnAutoStart = turnWorks.auto && IDENTITY.kind === "perspicax" && state.turnPrincipal ? autoStartTarget({
-    wanted: turnAutoWanted,
-    routine: routineLineage(state.speaker),
-    personAsked: turnPersonAsked,
-    desktopConnected: desktopBridges.connected(turnPersonId),
-    desktopUnattended: desktopBridges.unattended?.(turnPersonId) ?? true,
+  // Where this turn starts: one rule (shared/turn-start.ts), which a
+  // routine's settings, its editor and its check also read (#7933). The
+  // pinned start, the bot's own order, the person's saved order, then Auto.
+  const turnBegins = turnStart({
+    organization: IDENTITY.kind === "perspicax",
+    forcedCloud: turnRemote.forceCloud,
+    person: Boolean(turnPersonId),
+    principal: Boolean(state.turnPrincipal),
+    bot: state.bot,
+    worksOn: turnWorksPinned,
+    pinned: Boolean(state.plan.pinned),
+    wanted: () => autoWorkspaceWanted(state.bot, state.threadId),
+    personOrder: typeof desktopBridges.orderOf === "function" ? desktopBridges.orderOf(turnPersonId) : null,
+    devices: turnOrderDevices,
+    kind: turnKind,
     sandboxConfigured: Boolean(userSandbox),
+    desktopConnected: () => desktopBridges.connected(turnPersonId),
+    desktopUnattended: () => desktopBridges.unattended?.(turnPersonId) ?? true,
     browserAvailable: state.plan.browser,
-    ...(botAdmission?.order ? { order: botAdmission.order } : turnOrder ? { order: { first: turnOrder.first } } : {}),
-  }) : null;
+    autoStart: autoStartTarget,
+  });
+  const turnPinnedStart = turnBegins.pinnedStart;
+  const turnWorks = turnBegins.works;
+  const botAdmission = turnBegins.admission;
+  const turnAutoWanted = turnBegins.wanted;
+  const turnOrder = turnBegins.order;
+  const turnAutoStart = turnBegins.start;
   state.turnPlace = decideWorkplace({
     desktopTargeted: turnAutoStart ? turnAutoStart.target === "this_computer" || turnAutoStart.target === "local_vm" : turnWorks.fixed === "local" || turnWorks.fixed === "vm",
     routine: routineLineage(state.speaker),

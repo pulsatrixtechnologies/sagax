@@ -56,9 +56,18 @@ describe("routine run place", () => {
     expect(entries.find((entry) => entry.used)?.token).toBe("computer:tower");
   });
 
-  it("keeps This computer fixed, including when that computer asks each time", () => {
+  // This test first expected Laptop with two computers connected: the page
+  // took the first computer that was on, and read Ask as no skip on a bot
+  // kept on This computer. The turn start does skip it for a routine (the
+  // bot's order is walked with nobody there to answer a card,
+  // shared/bot-order-turn.ts), and holds the run on Tower. The review of
+  // #7933 asked the page to say what the turn does. A bot whose only
+  // computer asks each time still stays on it: nothing else is in its order.
+  it("keeps This computer fixed: on the first computer a routine may use, or on the only one when it asks each time", () => {
     const entries = routineRunPlace({ runOn: "maus", botComputer: "local", personOrder: order, devices: [laptop, tower], sandboxConfigured: true, hideNames: false });
-    expect(entries).toEqual([expect.objectContaining({ name: "Laptop", used: true, reason: null, place: "this_computer" })]);
+    expect(entries).toEqual([expect.objectContaining({ name: "Tower", used: true, reason: null, place: "this_computer" })]);
+    const alone = routineRunPlace({ runOn: "maus", botComputer: "local", personOrder: ["computer:laptop", "cloud"], devices: [laptop], sandboxConfigured: true, hideNames: false });
+    expect(alone).toEqual([expect.objectContaining({ name: "Laptop", used: true, reason: null, place: "this_computer" })]);
   });
 
   it("a Cloud bot with a configured cloud starts there and does not walk the order", () => {

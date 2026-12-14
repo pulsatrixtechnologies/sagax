@@ -191,7 +191,10 @@ const newerFrame = <B>(frames: B[], answer: B, written: string[]): B | undefined
   const field = (value: B, key: string) => JSON.stringify((value as Record<string, unknown>)[key]);
   const sameAsAnswer = (frame: B) => written.every((key) => field(frame, key) === field(answer, key));
   const first = frames.findIndex(sameAsAnswer);
-  return first !== -1 && first < frames.length - 1 ? { ...answer, ...frames.at(-1)! } : undefined;
+  // The newest frame whole: a field it leaves out (a bot moved out of every
+  // section, a computer unset) was removed after the answer, so the answer
+  // must not bring it back.
+  return first !== -1 && first < frames.length - 1 ? frames.at(-1)! : undefined;
 };
 
 const isAbortError = (error: unknown): boolean =>

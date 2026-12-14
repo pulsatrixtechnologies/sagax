@@ -458,6 +458,17 @@ describe("bot patch queue", () => {
       expect(lane.shown().managedSections).toEqual(["Research"]);
     });
 
+    it("does not bring back a field the newer frame left out", async () => {
+      const lane = await saving();
+      lane.frame(bot({ managedSections: ["Empty delivery", "Research"], section: "Launch" }));
+      const moved = bot({ managedSections: ["Research"] });
+      delete (moved as { section?: string }).section;
+      lane.frame(moved);
+      await lane.settle(bot({ managedSections: ["Empty delivery", "Research"], section: "Launch" }));
+      expect(lane.shown().managedSections).toEqual(["Research"]);
+      expect(lane.shown().section).toBeUndefined();
+    });
+
     it("takes the answer when every frame came before the save", async () => {
       const lane = await saving();
       lane.frame(bot({ managedSections: ["Empty delivery", "Engineering", "Research"], name: "Older" }));

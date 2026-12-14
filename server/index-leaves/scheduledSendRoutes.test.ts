@@ -70,7 +70,7 @@ async function seed(dataDir: string, person: string): Promise<string> {
     actor: { person, actor: person },
     botId: "bot-nimbus", threadId: "thread-1", messageId: "msg-1",
     draft: DRAFT, connector: { kind: "smtp", label: "Server mail" }, account: { id: "acct", label: "Server mail" },
-    time: TIME, approvalId: "appr-1",
+    time: TIME, approvalId: "appr-1", now: Date.parse("2026-12-13T12:00:00.000Z"),
   }, { customRules: () => [], ownerRules: () => [] });
   if (!result.ok) throw new Error("the seed approval must stand");
   return result.id;

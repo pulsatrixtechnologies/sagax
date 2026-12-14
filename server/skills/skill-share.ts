@@ -11,7 +11,7 @@
 // A person's private skill never reaches another person unless its owner
 // shares it into Organisation. Unshare materializes a private copy for
 // that bot so it can diverge; other linked bots keep the shared bytes.
-import { linked } from "./skill-links.ts";
+import { linked } from "./skill-visibility.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { AnonymizeNames } from "../feedback/anonymize.ts";

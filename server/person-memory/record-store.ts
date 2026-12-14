@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { noteAtRestWrite, readAtRestTextSync, registerAtRestRoot, type ContentScope } from "../encryption/content-at-rest.ts";
 import { foldForMatch } from "../memory/memory-entries.ts";
-import { MemoryStoreError, hashMemoryText } from "../memory/memory-store.ts";
+import { MemoryStoreError, hashMemoryText, parseMemoryPath } from "../memory/memory-store.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { MEMORY_FILE_MAX_BYTES } from "../workspace/workspace.ts";
 import {
@@ -103,6 +103,8 @@ export interface WriteMeta {
   botId?: string;
   threadId?: string;
   undoes?: string;
+  /** The words a correction changed, kept on the journal row. */
+  summary?: { from: string; to: string } | { erased: string };
 }
 
 export interface PersonRecordsOptions {
@@ -111,6 +113,9 @@ export interface PersonRecordsOptions {
   /** Whose key seals the files, and the name their sealed context carries. */
   seal?: { scope: ContentScope; label: string };
   now?: () => number;
+  /** Where one of this person's own bots keeps a note (`MEMORY.md`, `memory/<topic>.md`).
+   * Unset: a note id is refused, so a test never writes a real workspace. */
+  noteFile?: (botId: string, path: string) => string;
 }
 
 /** The words of a search, folded like the text they are matched against:
@@ -127,6 +132,7 @@ export class PersonRecords {
   readonly root: string;
   readonly journal: PersonMemoryJournal;
   private readonly scope: ContentScope | undefined;
+  private readonly noteFile: ((botId: string, path: string) => string) | undefined;
   private readonly cache = new Map<string, { mtimeMs: number; size: number; record: StoredRecord }>();
   /** The hash of each file as the Memory last wrote it on its own; a file
    * that no longer matches was changed by the person in an editor. */
@@ -135,6 +141,7 @@ export class PersonRecords {
   constructor(options: PersonRecordsOptions) {
     this.root = options.root;
     this.scope = options.seal?.scope;
+    this.noteFile = options.noteFile;
     this.journal = new PersonMemoryJournal(() => this.checked(join(this.root, ".journal", "changes.ndjson")), { scope: this.scope, now: options.now });
     if (options.seal) {
       const context = `person-memory/${options.seal.label}`;
@@ -377,16 +384,44 @@ export class PersonRecords {
 
   // ── writing ─────────────────────────────────────────────────────────
 
-  private put(path: string, text: string | null): void {
+  private put(path: string, text: string | null, scope: ContentScope | undefined = this.scope): void {
     if (text === null) {
       try { unlinkSync(path); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       return;
     }
     writeFileAtomic(path, text, { mode: 0o600 });
-    noteAtRestWrite(path, this.scope);
+    noteAtRestWrite(path, scope);
+  }
+
+  /** A bot note named `bot:<botId>|<relative path>`, or null when `id` is a record. */
+  private noteOf(id: string): { botId: string; rel: string } | null {
+    const match = /^bot:([^|]+)\|([^|]+)$/.exec(id);
+    if (!match) return null;
+    const botId = match[1]!;
+    const rel = match[2]!;
+    if (!/^[\w-]{1,128}$/.test(botId)) throw new MemoryStoreError("path", 400, "no such record");
+    parseMemoryPath(rel);
+    return { botId, rel };
+  }
+
+  /** The text of one of this person's bot notes, or null when it cannot be read. */
+  noteBytes(id: string): string | null {
+    try {
+      if (!this.noteOf(id)) return null;
+      return this.textAt(this.pathFor(id));
+    } catch {
+      return null;
+    }
   }
 
   private pathFor(file: string): string {
+    const note = this.noteOf(file);
+    if (note) {
+      if (!this.noteFile) throw new MemoryStoreError("path", 400, "no such record");
+      const path = this.noteFile(note.botId, note.rel);
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      return this.checked(path);
+    }
     if (file === SOURCES_FILE) return this.checked(join(this.root, SOURCES_FILE));
     const ref = this.refOf(file);
     const path = this.pathOf(ref);
@@ -394,7 +429,8 @@ export class PersonRecords {
     return path;
   }
 
-  private plan(change: { id: string; text: string | null; expectedHash?: string }): { id: string; path: string; before: string | null; after: string | null } {
+  private plan(change: { id: string; text: string | null; expectedHash?: string }): { id: string; path: string; before: string | null; after: string | null; scope?: ContentScope } {
+    const note = this.noteOf(change.id);
     const path = this.pathFor(change.id);
     const before = this.textAt(path);
     const after = change.text === null ? null : redactSecretsInText(change.text);
@@ -405,13 +441,13 @@ export class PersonRecords {
     if (change.expectedHash !== undefined && change.expectedHash !== currentHash) {
       throw new MemoryStoreError("conflict", 409, "this record changed since you opened it: reload to see the new version, or save again to overwrite it", { currentHash, current: before ?? "" });
     }
-    return { id: change.id, path, before, after };
+    return { id: change.id, path, before, after, ...(note ? { scope: { bot: note.botId } } : {}) };
   }
 
   /** Writes one planned file. A write the Memory makes on its own records
    * the file's hash, so the file does not read as edited by hand. */
-  private commit(change: { id: string; path: string; before: string | null; after: string | null }, machine: boolean): boolean {
-    if (change.before !== change.after) this.put(change.path, change.after);
+  private commit(change: { id: string; path: string; before: string | null; after: string | null; scope?: ContentScope }, machine: boolean): boolean {
+    if (change.before !== change.after) this.put(change.path, change.after, change.scope);
     this.cache.delete(change.id);
     const hashes = this.machineHashes();
     const next = change.after === null ? undefined : machine ? hashMemoryText(change.after) : hashes[change.id];
@@ -430,6 +466,7 @@ export class PersonRecords {
       ...(meta.undoes ? { undoes: meta.undoes } : {}),
       ...(meta.botId ? { botId: meta.botId } : {}),
       ...(meta.threadId ? { threadId: meta.threadId } : {}),
+      ...(meta.summary ? { summary: meta.summary } : {}),
     });
   }
 

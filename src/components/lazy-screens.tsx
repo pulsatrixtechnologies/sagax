@@ -36,6 +36,7 @@ export const PersonaEditorModal = lazyScreen("PersonaEditorModal", async () => (
 /** The person's pages and the samples, from the account menu. */
 export const PublishedPagesPage = lazyScreen("PublishedPagesPage", async () => (await import("./PublishedPagesPage")).PublishedPagesPage);
 export const PersonPanel = lazyScreen("PersonPanel", async () => (await import("./PersonPanel")).PersonPanel);
+export const MemoryRecordPanel = lazyScreen("MemoryRecordPanel", async () => (await import("./memory-record/MemoryRecordPanel")).MemoryRecordPanel);
 export const RemoteAgentSettingsPanel = lazyScreen("RemoteAgentSettingsPanel", async () => (await import("./RemoteAgentSettingsPanel")).RemoteAgentSettingsPanel);
 export const RemoteDesktopPanel = lazyScreen("RemoteDesktopPanel", async () => (await import("./remote-desktop-panel")).RemoteDesktopPanel);
 export const ScreenPanel = lazyScreen("ScreenPanel", async () => (await import("./ScreenPanel")).ScreenPanel);
@@ -44,7 +45,7 @@ export const TriggersPanel = lazyScreen("TriggersPanel", async () => (await impo
 
 const SCREENS = [
   AchievementsScreen, ActivityPanel, ArtifactsHost, BotCatalogModal, BotCatalogPane, BotSettingsDialog, BotWizard, BulkEditBotsDialog, CodePage, CommandPalette, InboxTray, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace, MemoryManagerPanel, MyProfileHost, NewBotDialog,
-  OrgImportDialog, PersonaEditorModal, PersonPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
+  OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, RemoteSessionsAdminPage, RoutinesPage, ScreenPanel, SettingsModal, StagedOrgImport, TeamMapPage, TriggersPanel,
 ];
 
 // A window opened onto Settings (?desktop-settings=…: the desktop app's

@@ -3,7 +3,7 @@
 import { join, posix } from "node:path";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
 import { principalDir, type PersonCapabilities } from "../people/person-connections.ts";
-import { linked } from "./skill-links.ts";
+import { linked } from "./skill-visibility.ts";
 import { readSkillLibraryIndex, deleteLibrarySkill, installLibrarySkill, listLibrarySkills, readLibrarySkillFile, setLibrarySkillReviewState, settleLibrarySkillRenames, updateLibrarySkill } from "./skill-library.ts";
 import type { FetchedSkill } from "./skill-fetch.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";

@@ -2132,7 +2132,7 @@ import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
-import { lotFourUpkeepDeps, type FinishedCallHost } from "./index-leaves/finishedCallPromises.ts";
+import { createMemoryUpkeepWiring, lotFourDeps } from "./index-leaves/memoryUpkeepWiring.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -18054,73 +18054,11 @@ const sideJobs = createSideJobs({
 });
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
-// suggestions and the nightly tidy-up, for bots with the switch on.
-// The lot 4 deps of the memory upkeep: the person's records a capture
-// fills, and the finished phone calls' commitments (remember reads them in
-// the telephony route, callPromises feeds a capture).
-const lotFour = lotFourUpkeepDeps({
-  localPrincipal: () => localPrincipalId(),
-  bot: (id) => store.bot(id),
-  confidential: (threadId) => store.isConfidentialThread(threadId),
-  owner: (bot) => effectiveBotOwner(bot),
-  conversation: (bot, person) => conversationThreadFor(bot, person),
-  displayName: (person) => personDisplayName(principals.byId(person)),
-  profileName: () => cfg.profile?.name?.trim(),
-  day: (at) => memoryDate(new Date(at)),
-  now: () => Date.now(),
-} as FinishedCallHost, {
-  records: (botId) => {
-    const bot = store.bot(botId);
-    return bot && getLeafHost().personRecordsForBot ? getLeafHost().personRecordsForBot(bot) : null;
-  },
-});
-
-const memoryUpkeep = createMemoryUpkeep({
-  bots: () => store.bots,
-  bot: (id) => store.bot(id) ?? undefined,
-  engine: (botId) => sideJobs.text("memory", botId),
-  busy: (botId) => botHasActiveTurn(botId),
-  // #3424: what a bot learns lands in its own person's About me, never the
-  // operator's for a member's bot
-  addToAboutMe: (from, texts) => {
-    const bot = store.bot(from.botId);
-    const owner = bot ? personAboutMe.ofBot(effectiveBotOwner(bot)) : null;
-    return owner ? personAboutMe.learn(owner, from, texts, memoryDate()) : 0;
-  },
-  sourceLabel: (botId, threadId) => memorySourceLabel({ room: store.groupByThread(threadId), task: store.taskByThread(botId, threadId), threadId }),
-  // A confidential thread is never captured, even a turn queued before it became one.
-  capturable: (threadId) => !store.isConfidentialThread(threadId),
-  // A room turn is asked again when its batch is captured: the switch, the
-  // room's members or who can see the bot may have changed since.
-  mayCapture: (botId, threadId) => {
-    const room = store.groupByThread(threadId);
-    return !room || roomCaptureAllowed(room, store.bot(botId));
-  },
-  // Turns still waiting at the last shutdown, read back from the transcript.
-  // The checks that need only stored state run again; the in-memory ones
-  // (internal, unattended) already passed before the turn was queued.
-  restoreTurn: (botId, threadId, turnId) => {
-    if (routines?.runForThread(threadId)) return null;
-    if (store.isConfidentialThread(threadId)) return null;
-    const room = store.groupByThread(threadId);
-    if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(store.activePath(threadId), botId, turnId) : null;
-    if (store.botByThread(threadId)?.id !== botId) return null;
-    return captureTurnFor(threadId, turnId);
-  },
-  // The person's records a capture fills (lot 4): the bot's own person's,
-  // the same store its turns read (server/person-memory/).
-  records: (botId) => {
-    const bot = store.bot(botId);
-    return bot && (getLeafHost() as Record<string, any>).personRecordsForBot ? (getLeafHost() as Record<string, any>).personRecordsForBot(bot) : null;
-  },
-  // A finished phone call's commitments become promises in the records.
-  // The call has no conversation of its own, so the next capture of the
-  // bot's own person's conversation reads them, once.
-  callPromises: lotFour.callPromises,
-  quietMs: () => captureQuietMs(cfg),
-  tidyHour: () => tidyHour(cfg),
-  log: (line) => console.log(line)
-});
+// suggestions and the nightly tidy-up, for bots with the switch on. The lot 4
+// deps of the single Memory (the person's records a capture fills, and the
+// finished phone calls' commitments) live in the leaf with it.
+const lotFour = lotFourDeps(getLeafHost());
+const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost);
 
 // A successful procedure becomes a short note in memory/procedures.md.
 // The file is the record. No model is retrained from it.

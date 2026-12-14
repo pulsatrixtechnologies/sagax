@@ -1,0 +1,628 @@
+// Versioned account records and the migration journal, pure and testable
+// (docs/plans/several-accounts.md, "Identity and ownership" and
+// "Compatibility and recovery").
+//
+// A Server record holds a stable deployment identity and verified endpoints;
+// several accounts can reference it. An Account record holds an opaque random
+// ID, a server or profile reference, a display alias, a protected session
+// reference (kept in the existing protected store, never here), a lifecycle
+// state and a generation; its verified identity is the combination of
+// deployment, organization and principal IDs, never an origin, an alias, a
+// bot ID or a provider login. A Local profile record holds a stable profile
+// ID bound to a canonical folder reference; folder aliases are resolved
+// through `resolvePath` before matching. The active account ID is stored
+// separately, per window.
+//
+// Everything a person sees stays behind the existing registry
+// (environments.cjs): this module changes no screen and nothing a person
+// sees yet.
+const crypto = require("node:crypto");
+
+const JOURNAL_SCHEMA = 1;
+const JOURNAL_VERSION = 1;
+const MAX_ALIAS = 60;
+const LEGACY_PROFILE_ID = "prof_default";
+
+/** Lifecycle states of an account record. `unverified` is provisional
+ * (created by Add before its return is bound): it stays separate from every
+ * verified entry. */
+const LIFECYCLE_STATES = new Set(["active", "unverified", "signed_out", "forgotten"]);
+/** The state a remote account record holds: `signed_out` keeps the saved
+ * association for a verified reconnect. */
+const REMOTE_STATES = new Set(["signed_in", "signed_out"]);
+
+/** The random ID alphabet of a generated record: opaque, label-safe. */
+function randomId(prefix) {
+  return `${prefix}_${crypto.randomBytes(12).toString("base64url")}`;
+}
+
+const accountId = () => randomId("acc");
+const serverId = () => randomId("srv");
+const profileId = () => randomId("prof");
+
+function cleanAlias(value, fallback) {
+  const alias = typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, MAX_ALIAS) : "";
+  return alias || fallback || "";
+}
+
+function isId(value) {
+  return typeof value === "string" && value.length > 0 && value.length <= 64;
+}
+
+function cleanIdentity(value) {
+  if (!value || typeof value !== "object") return null;
+  const deploymentId = typeof value.deploymentId === "string" ? value.deploymentId : null;
+  const organizationId = typeof value.organizationId === "string" ? value.organizationId : null;
+  const principalId = typeof value.principalId === "string" ? value.principalId : null;
+  if (!deploymentId || !organizationId || !principalId) return null;
+  return { deploymentId, organizationId, principalId };
+}
+
+/** Compare identity triples by their three parts, so key order never matters. */
+function identityKey(parts) {
+  return JSON.stringify([parts?.deploymentId ?? null, parts?.organizationId ?? null, parts?.principalId ?? null]);
+}
+
+/** Two records reference the same server when their deployment IDs match,
+ * whatever their origin: one deployment can answer at several endpoints and
+ * still be one server. */
+function sameServer(a, b) {
+  return Boolean(a?.deploymentId) && a.deploymentId === b.deploymentId;
+}
+
+/* ------------------------------------------------------------------ */
+/* The versioned registry                                              */
+/* ------------------------------------------------------------------ */
+
+/** Parse the versioned registry file. Unknown or damaged content yields the
+ * empty registry rather than an error. An older client reading a newer file
+ * sees a version it does not know: it keeps its legacy single-session route
+ * and never overwrites this file. */
+function parseRegistry(raw, knownVersions = new Set([JOURNAL_VERSION])) {
+  let value;
+  try {
+    value = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return { version: JOURNAL_VERSION, accounts: [], activeAccountId: null };
+  }
+  const empty = { version: JOURNAL_VERSION, accounts: [], activeAccountId: null };
+  // A version this client does not know: it reads no content from the file,
+  // so its own writes go to the legacy single-session route and never
+  // overwrite this registry.
+  if (!knownVersions.has(value?.version)) return empty;
+  const accounts = [];
+  const seen = new Set();
+  for (const entry of Array.isArray(value?.accounts) ? value.accounts : []) {
+    if (!entry || typeof entry !== "object") continue;
+    if (!isId(entry.id) || seen.has(entry.id)) continue;
+    if (!LIFECYCLE_STATES.has(entry.lifecycle)) continue;
+    if (entry.kind !== "remote" && entry.kind !== "local") continue;
+    if (entry.generation !== 1 && !(Number.isInteger(entry.generation) && entry.generation > 1)) continue;
+    if (typeof entry.alias !== "string") continue;
+    if (entry.kind === "remote") {
+      if (!isId(entry.serverId)) continue;
+      if (!REMOTE_STATES.has(entry.state ?? "signed_out")) continue;
+      if (entry.identity !== undefined && !cleanIdentity(entry.identity)) continue;
+    }
+    if (entry.kind === "local" && !isId(entry.profileId)) continue;
+    seen.add(entry.id);
+    accounts.push({
+      id: entry.id,
+      kind: entry.kind,
+      alias: entry.alias,
+      ...(entry.kind === "remote"
+        ? {
+            serverId: entry.serverId,
+            state: entry.state === "signed_in" ? "signed_in" : "signed_out",
+            ...(entry.identity ? { identity: cleanIdentity(entry.identity) } : {}),
+          }
+        : { profileId: entry.profileId }),
+      lifecycle: entry.lifecycle,
+      generation: entry.generation,
+    });
+  }
+  const activeAccountId = typeof value?.activeAccountId === "string" && seen.has(value.activeAccountId) ? value.activeAccountId : null;
+  return { version: value.version, accounts, activeAccountId };
+}
+
+function serializeRegistry(registry) {
+  return JSON.stringify({ version: registry.version ?? JOURNAL_VERSION, accounts: registry.accounts, activeAccountId: registry.activeAccountId }, null, 2) + "\n";
+}
+
+function findAccount(registry, id) {
+  return registry.accounts.find((entry) => entry.id === id) ?? null;
+}
+
+/** The account whose verified identity matches every part. An origin, an
+ * alias, a bot ID or a provider login alone never identifies one. */
+function findByIdentity(registry, parts) {
+  const key = identityKey(parts ?? {});
+  return registry.accounts.find((entry) => entry.kind === "remote" && entry.identity && identityKey(entry.identity) === key) ?? null;
+}
+
+/** Add a verified membership as a new entry, even when it sits on a server
+ * an entry already references. A provisional (unverified) entry whose
+ * identity now matches is refreshed IN PLACE: the same record, advanced
+ * generation. Everything else appends; an exact verified match (the same
+ * deployment, organization and principal) is returned as it is. */
+function addAccount(registry, input, makeId = accountId) {
+  const alias = cleanAlias(input?.alias, "");
+  if (!alias) return { ok: false, error: "alias" };
+  if (input?.kind === "local") {
+    if (!isId(input?.profileId)) return { ok: false, error: "profile" };
+    const existing = registry.accounts.find((entry) => entry.kind === "local" && entry.profileId === input.profileId);
+    if (existing) return { ok: true, id: existing.id, created: false, account: existing };
+    const id = makeId();
+    return { ok: true, id, created: true, account: { id, kind: "local", alias, profileId: input.profileId, lifecycle: "active", generation: 1 } };
+  }
+  if (input?.kind !== "remote") return { ok: false, error: "kind" };
+  if (!isId(input?.serverId)) return { ok: false, error: "server" };
+  const identity = cleanIdentity(input?.identity);
+  if (!identity) return { ok: false, error: "identity" };
+  const key = identityKey(identity);
+  const sameIdentity = registry.accounts.find(
+    (entry) => entry.kind === "remote" && entry.lifecycle !== "unverified" && entry.identity && identityKey(entry.identity) === key,
+  );
+  if (sameIdentity) return { ok: true, id: sameIdentity.id, created: false, account: sameIdentity };
+  // A provisional record is refreshed in place: the same ID, the advanced
+  // generation, the verified identity.
+  const provisioned = registry.accounts.find(
+    (entry) =>
+      entry.kind === "remote" &&
+      entry.lifecycle === "unverified" &&
+      entry.serverId === input.serverId &&
+      (!entry.identity || identityKey(entry.identity) === key),
+  );
+  if (provisioned) {
+    const account = { ...provisioned, identity, state: "signed_in", lifecycle: "active", generation: provisioned.generation + 1, alias: provisioned.alias || alias };
+    return { ok: true, id: account.id, created: false, account };
+  }
+  const id = makeId();
+  return {
+    ok: true,
+    id,
+    created: true,
+    account: { id, kind: "remote", alias, serverId: input.serverId, identity, state: "signed_in", lifecycle: "active", generation: 1 },
+  };
+}
+
+/** The provisional record Add creates before its sign-in or pairing return
+ * comes back: unverified, separate from every verified entry. */
+function addProvisional(registry, input, makeId = accountId) {
+  if (!isId(input?.serverId)) return { ok: false, error: "server" };
+  const id = makeId();
+  return {
+    ok: true,
+    id,
+    created: true,
+    account: {
+      id,
+      kind: "remote",
+      alias: cleanAlias(input?.alias, ""),
+      serverId: input.serverId,
+      ...(cleanIdentity(input?.identity) ? { identity: cleanIdentity(input.identity) } : {}),
+      state: "signed_out",
+      lifecycle: "unverified",
+      generation: 1,
+    },
+  };
+}
+
+/** Cancellation discards ONLY the provisional record: no other entry and no
+ * selection is touched but the one that pointed at it. */
+function discardProvisional(registry, id) {
+  const target = findAccount(registry, id);
+  if (!target || target.lifecycle !== "unverified") return { ok: false, error: "not_provisional" };
+  const accounts = registry.accounts.filter((entry) => entry !== target);
+  return { ok: true, registry: { ...registry, accounts, activeAccountId: registry.activeAccountId === id ? null : registry.activeAccountId } };
+}
+
+/** Rename changes the selected entry's local alias only: its ID, folder,
+ * server, membership and the other entries stay intact. */
+function renameAccount(registry, id, alias) {
+  const target = findAccount(registry, id);
+  const next = cleanAlias(alias, "");
+  if (!target || !next) return { ok: false, error: "alias" };
+  return { ok: true, registry: { ...registry, accounts: registry.accounts.map((entry) => (entry === target ? { ...entry, alias: next } : entry)) } };
+}
+
+/** A completion carries the account ID and the generation it started at.
+ * Applied only while the record still holds that generation: a stale
+ * completion after replacement or invalidation mutates nothing. */
+function applyCompletion(registry, { accountId: id, generation, mutate }) {
+  const target = findAccount(registry, id);
+  if (!target) return { ok: false, error: "unknown_account" };
+  if (target.generation !== generation) return { ok: false, error: "stale_generation" };
+  const next = mutate ? mutate(target) ?? target : target;
+  return { ok: true, registry: { ...registry, accounts: registry.accounts.map((entry) => (entry === target ? next : entry)) } };
+}
+
+/** Reconnect: resume private state only after the same owner verifies.
+ * A different identity goes through Add and leaves this entry intact. */
+function reconnectAccount(registry, id, verify) {
+  const target = findAccount(registry, id);
+  if (!target || target.kind !== "remote") return { ok: false, error: "unknown_account" };
+  const identity = cleanIdentity(verify?.identity);
+  if (verify?.identity && (!identity || identityKey(identity) !== identityKey(target.identity ?? {}))) return { ok: false, error: "identity_changed" };
+  if (target.state !== "signed_in" && !verify?.ok) return { ok: false, error: "unverified" };
+  return {
+    ok: true,
+    registry: {
+      ...registry,
+      accounts: registry.accounts.map((entry) => (entry === target ? { ...entry, lifecycle: "active", state: "signed_in", generation: entry.generation + 1 } : entry)),
+    },
+  };
+}
+
+/** Sign out revokes only that session: the entry is kept for a verified
+ * reconnect; the advanced generation invalidates every completion in flight. */
+function signOutAccount(registry, id) {
+  const target = findAccount(registry, id);
+  if (!target || target.kind !== "remote" || target.state === "signed_out") return { ok: false, error: "unknown_account" };
+  return {
+    ok: true,
+    registry: {
+      ...registry,
+      accounts: registry.accounts.map((entry) => (entry === target ? { ...entry, state: "signed_out", lifecycle: "signed_out", generation: entry.generation + 1 } : entry)),
+    },
+  };
+}
+
+/** Forget: the device association leaves the registry after its unsynced
+ * work is protected (the caller's job); remote history and the local data
+ * folder stay. */
+function forgetAccount(registry, id) {
+  const target = findAccount(registry, id);
+  if (!target) return { ok: false, error: "unknown_account" };
+  const accounts = registry.accounts.map((entry) => (entry === target ? { ...entry, lifecycle: "forgotten" } : entry));
+  return { ok: true, registry: { ...registry, accounts, activeAccountId: registry.activeAccountId === id ? null : registry.activeAccountId } };
+}
+
+/** Selection holds one account ID per window or tab. An ID no record holds
+ * selects nothing (the caller restores the last available account or the
+ * existing welcome screen). */
+function selectAccount(registry, id) {
+  if (id !== null && !findAccount(registry, id)) return { ok: false, error: "unknown_account" };
+  return { ok: true, registry: { ...registry, activeAccountId: id } };
+}
+
+/* ------------------------------------------------------------------ */
+/* The migration journal                                               */
+/* ------------------------------------------------------------------ */
+
+/** The journal lives beside the registry file it converts. */
+function journalPathFor(registryFile) {
+  return `${registryFile}.migration.json`;
+}
+
+function cleanStep(entry) {
+  if (!entry || typeof entry !== "object" || typeof entry.name !== "string" || !entry.name) return null;
+  return {
+    name: entry.name,
+    ok: entry.ok === true,
+    ...(entry.error !== undefined ? { error: String(entry.error) } : {}),
+    at: Number.isFinite(entry.at) ? entry.at : 0,
+  };
+}
+
+function parseJournal(raw) {
+  let value;
+  try {
+    value = typeof raw === "string" ? JSON.parse(raw) : raw;
+  } catch {
+    return null;
+  }
+  if (!value || value.schema !== JOURNAL_SCHEMA || value.version !== JOURNAL_VERSION) return null;
+  const steps = (Array.isArray(value?.steps) ? value.steps : []).map(cleanStep).filter(Boolean);
+  return {
+    schema: JOURNAL_SCHEMA,
+    version: JOURNAL_VERSION,
+    epoch: Number.isInteger(value?.epoch) && value.epoch >= 1 ? value.epoch : 1,
+    registryBefore: value?.registryBefore ?? null,
+    steps,
+    // The records a conversion produced live in the journal itself, so a
+    // retry after an interruption keeps exactly what already landed.
+    ...(Array.isArray(value?.servers) ? { servers: value.servers } : {}),
+    ...(Array.isArray(value?.profiles) ? { profiles: value.profiles } : {}),
+    ...(Array.isArray(value?.accounts) ? { accounts: value.accounts } : {}),
+    ...(typeof value?.activeAccountId === "string" || value?.activeAccountId === null ? { activeAccountId: value.activeAccountId } : {}),
+    ...(value?.registry && typeof value.registry === "object" ? { registry: value.registry } : {}),
+    ...(Array.isArray(value?.rollbackSteps) ? { rollbackSteps: value.rollbackSteps.filter(isId) } : {}),
+  };
+}
+
+function serializeJournal(journal) {
+  return JSON.stringify(journal, null, 2) + "\n";
+}
+
+/** Record a step's outcome in the journal. Steps land as pending BEFORE they
+ * run and are marked done after: an interrupted run leaves them pending and
+ * the next retry runs exactly the pending steps. */
+function recordStep(journal, name, ok, error) {
+  const step = { name: String(name), ok: ok === true, at: Date.now() };
+  if (!ok) step.error = error === undefined || error === null ? "interrupted" : String(error);
+  const others = journal.steps.filter((entry) => entry.name !== name);
+  return { ...journal, steps: [...others, step] };
+}
+
+/** The steps an interrupted migration must retry: every pending step, in
+ * order. A step already done is never re-run. */
+function pendingSteps(journal) {
+  const done = new Set(journal.steps.filter((entry) => entry.ok).map((entry) => entry.name));
+  return journal.steps.filter((entry) => !done.has(entry.name)).map((entry) => entry.name);
+}
+
+/** A conversion step. `run` returns its own journal (a conversion that adds
+ * records returns the registry with them); a run that throws leaves the step
+ * pending and the migration fails without writing the registry. */
+function migrationStep(name, run) {
+  return { name, run };
+}
+
+/**
+ * Run the pending steps of the migration under `journal`.
+ * Each step is journaled pending before it runs; an interrupted step retries
+ * idempotently on the next call; every step lands in the journal, so the
+ * conversion is versioned step by step.
+ * When a step throws, the journal keeps the failed step and the caller gets
+ * `snapshot`, the registry the journal recorded before its steps ran, to
+ * reopen. Writes that land AFTER such a rollback are journaled with the same
+ * journal at a later epoch (journalPostRollbackWrite), so the rollback keeps
+ * them and a later retry never re-runs them.
+ *
+ * @param {object} args
+ * @param {object} args.journal a journal parsed with parseJournal (or a fresh one)
+ * @param {Array} args.steps migrationStep records
+ * @param {(journal: object) => void} [args.persist] called with the journal after each step
+ */
+function runMigrationSteps({ journal, steps, persist }) {
+  if (!journal || !Array.isArray(journal.steps)) return { ok: false, error: "journal" };
+  const done = new Set(journal.steps.filter((entry) => entry.ok).map((entry) => entry.name));
+  let current = journal;
+  for (const step of steps ?? []) {
+    if (done.has(step.name)) continue;
+    // Record the step as pending on disk BEFORE it runs: a crash inside the
+    // step leaves it in the journal as not done, and the retry runs it.
+    current = recordStep(current, step.name, false);
+    if (persist) persist(current);
+    try {
+      step.run(current);
+    } catch (error) {
+      current = recordStep(current, step.name, false, error?.message ?? error);
+      if (persist) persist(current);
+      return { ok: false, error: error?.message ?? String(error), journal: current, snapshot: current.registryBefore };
+    }
+    current = recordStep(current, step.name, true);
+    if (persist) persist(current);
+  }
+  return { ok: true, journal: current, snapshot: current.registryBefore };
+}
+
+/** A write that lands after a rollback: journaled at the current epoch so a
+ * retry of the migrated steps never re-runs it and the rollback keeps it. */
+function journalPostRollbackWrite(journal, name, run) {
+  const next = { ...journal, epoch: journal.epoch + 1 };
+  return runMigrationSteps({ journal: next, steps: [migrationStep(name, run)] });
+}
+
+/* ------------------------------------------------------------------ */
+/* Migrating the legacy registry                                       */
+/* ------------------------------------------------------------------ */
+
+/** A server record from a legacy entry, with its endpoint, mode settings and
+ * alias kept. `deploymentId` stays empty until verified evidence links it. */
+function legacyServerRecord(entry, id) {
+  return {
+    serverId: id,
+    deploymentId: "",
+    endpoint: entry.origin,
+    org: entry.org === true,
+    microphone: entry.microphone === true,
+    ...(entry.label ? { label: entry.label } : {}),
+    ...(entry.orgName ? { orgName: entry.orgName } : {}),
+  };
+}
+
+/** The account a legacy remote entry becomes. An origin, an alias or a bot
+ * ID proves nothing: without evidence linking the entry to a verified
+ * membership (deployment, organization, principal) the record stays
+ * unverified under the legacy identity and is never given to the next
+ * sign-in. */
+function legacyRemoteAccount(entry, ids, evidence) {
+  const verified = evidence ? evidence(ids) : null;
+  const identity = cleanIdentity(verified);
+  return {
+    id: `acc_legacy_${entry.id}`,
+    kind: "remote",
+    alias: entry.label || entry.name,
+    serverId: ids.serverId,
+    ...(identity ? { identity } : {}),
+    state: identity ? "signed_in" : "signed_out",
+    lifecycle: identity ? "active" : "unverified",
+    generation: 1,
+  };
+}
+
+/** A fresh journal for a migration of `legacy`: the old registry is recorded
+ * before any change, so a rollback reopens it. Its steps run through
+ * runMigrationSteps, whose first step is the snapshot. */
+function freshJournal(legacy) {
+  return { schema: JOURNAL_SCHEMA, version: JOURNAL_VERSION, epoch: 1, registryBefore: legacy, steps: [] };
+}
+
+/** A migration interrupted before its snapshot landed (the process ended
+ * between creating the journal file and running its first step). */
+function interruptedJournal() {
+  return { schema: JOURNAL_SCHEMA, version: JOURNAL_VERSION, epoch: 1, registryBefore: null, steps: [cleanStep({ name: "snapshot", ok: false, error: "interrupted", at: Date.now() })] };
+}
+
+/**
+ * The steps that convert a legacy registry (electron/environments.cjs parse
+ * result) into the versioned records: one server per distinct saved origin,
+ * one profile per named folder and one for the default dir, one account per
+ * legacy entry, then the selection. Every record is deterministic from the
+ * legacy IDs, so a retry produces the same records and never duplicates one.
+ *
+ * @param {object} args
+ * @param {object} args.legacy parsed legacy state ({environments, activeId})
+ * @param {(legacyId: string) => ({deploymentId: string, organizationId: string, principalId: string} | null | undefined)} [args.remoteEvidence]
+ *        evidence linking a legacy remote entry to its verified membership
+ * @param {(profileId: string) => ({principalId: string} | null | undefined)} [args.localEvidence]
+ *        evidence linking a profile's authenticated session to its principal
+ */
+function migrationSteps({ legacy, remoteEvidence, localEvidence } = {}) {
+  if (!legacy || !Array.isArray(legacy.environments)) return [];
+  const accounts = [];
+  const servers = [];
+  const profiles = [];
+  const byLegacyId = new Map();
+  const idsFor = (entry) => (entry.kind === "local" ? { profileId: `prof_${entry.id}` } : { serverId: `srv_${entry.id}` });
+
+  for (const entry of legacy.environments) {
+    const ids = idsFor(entry);
+    if (entry.kind === "local") {
+      if (!profiles.some((profile) => profile.profileId === ids.profileId)) {
+        const profile = { profileId: ids.profileId, name: entry.name, dataDir: entry.dataDir };
+        profiles.push(profile);
+        // Unattributed: no account record until evidence links the profile's
+        // own authenticated session to a principal. Never the next sign-in's.
+        const owner = localEvidence ? localEvidence(ids.profileId) : null;
+        if (!owner?.principalId) continue;
+        const account = {
+          id: `acc_legacy_${entry.id}`,
+          kind: "local",
+          alias: entry.name,
+          profileId: ids.profileId,
+          identity: { deploymentId: "", organizationId: "", principalId: owner.principalId },
+          state: "signed_in",
+          lifecycle: "active",
+          generation: 1,
+        };
+        accounts.push(account);
+        byLegacyId.set(entry.id, account);
+      }
+      continue;
+    }
+    if (!servers.some((server) => server.serverId === ids.serverId)) {
+      servers.push(legacyServerRecord(entry, ids.serverId));
+    }
+    const account = legacyRemoteAccount(entry, ids, remoteEvidence ? () => remoteEvidence(entry.id) : null);
+    accounts.push(account);
+    byLegacyId.set(entry.id, account);
+    // A provisional record with no evidence keeps no account record: its
+    // data stays intact under the legacy identity, unassigned.
+    if (!account.identity) byLegacyId.set(entry.id, null);
+  }
+  for (const server of servers) {
+    const account = accounts.find((entry) => entry.kind === "remote" && entry.serverId === server.serverId && entry.identity);
+    if (account) server.deploymentId = account.identity.deploymentId;
+  }
+
+  // The default dir stays "this computer": its own profile, kept in place,
+  // unattributed like every unverified local data until evidence links it.
+  if (!profiles.some((profile) => profile.profileId === LEGACY_PROFILE_ID)) {
+    profiles.push({ profileId: LEGACY_PROFILE_ID, name: "This computer", dataDir: null });
+    const owner = localEvidence ? localEvidence(LEGACY_PROFILE_ID) : null;
+    if (owner?.principalId) {
+      const account = {
+        id: "acc_legacy_default",
+        kind: "local",
+        alias: "This computer",
+        profileId: LEGACY_PROFILE_ID,
+        identity: { deploymentId: "", organizationId: "", principalId: owner.principalId },
+        state: "signed_in",
+        lifecycle: "active",
+        generation: 1,
+      };
+      accounts.push(account);
+      byLegacyId.set("local", account);
+    }
+  }
+
+  const target = byLegacyId.get(legacy.activeId) ?? null;
+  const registry = { version: JOURNAL_VERSION, accounts, activeAccountId: target ? target.id : null };
+
+  return [
+    // The snapshot records the legacy registry before any change: an
+    // interrupted run retries it, and the retry of a finished migration never
+    // re-runs it.
+    migrationStep("snapshot", (journal) => {
+      journal.registryBefore = legacy;
+    }),
+    ...servers.map((server) =>
+      migrationStep(`server:${server.serverId}`, (journal) => {
+        journal.servers ??= [];
+        journal.servers.push(server);
+      }),
+    ),
+    ...profiles.map((profile) =>
+      migrationStep(`profile:${profile.profileId}`, (journal) => {
+        journal.profiles ??= [];
+        journal.profiles.push(profile);
+      }),
+    ),
+    ...accounts.map((account) =>
+      migrationStep(`account:${account.id}`, (journal) => {
+        journal.accounts ??= [];
+        if (!journal.accounts.some((entry) => entry.id === account.id)) journal.accounts.push(account);
+      }),
+    ),
+    migrationStep("selection", (journal) => {
+      journal.activeAccountId = registry.activeAccountId;
+    }),
+    migrationStep("registry", (journal) => {
+      journal.registry = {
+        version: JOURNAL_VERSION,
+        accounts: (journal.accounts ?? []).filter((entry) => entry !== null),
+        activeAccountId: journal.activeAccountId ?? null,
+      };
+      journal.servers ??= [];
+      journal.profiles ??= [];
+    }),
+  ];
+}
+
+/** The registry a completed journal produced, or null while any step is
+ * pending. */
+function journalRegistry(journal) {
+  if (!journal || pendingSteps(journal).length > 0) return null;
+  return journal.registry ?? null;
+}
+
+module.exports = {
+  JOURNAL_SCHEMA,
+  JOURNAL_VERSION,
+  LIFECYCLE_STATES,
+  LEGACY_PROFILE_ID,
+  MAX_ALIAS,
+  addAccount,
+  addProvisional,
+  applyCompletion,
+  discardProvisional,
+  findByIdentity,
+  findAccount,
+  forgetAccount,
+  freshJournal,
+  interruptedJournal,
+  journalPathFor,
+  journalPostRollbackWrite,
+  journalRegistry,
+  legacyRemoteAccount,
+  legacyServerRecord,
+  migrate: runMigrationSteps,
+  migrationStep,
+  migrationSteps,
+  parseJournal,
+  parseRegistry,
+  pendingSteps,
+  randomId,
+  recordStep,
+  reconnectAccount,
+  renameAccount,
+  runMigrationSteps,
+  sameServer,
+  selectAccount,
+  serializeJournal,
+  serializeRegistry,
+  signOutAccount,
+};

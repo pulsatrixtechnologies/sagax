@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -72,4 +73,24 @@ test("a hand launch, an unset or off choice, and other platforms still open the 
   assert.equal(wasOpenedAtLogin(hand), false);
   assert.equal(wasOpenedAtLogin(broken), false);
   assert.equal(wasOpenedAtLogin({}), false);
+});
+
+// Electron keeps wasOpenedAtLogin true even after the first window closes.
+// Exercise createWindow through its visibility decision without opening native UI.
+test("a second window is shown after a quiet login even before link handling is ready", () => {
+  const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
+  const start = main.indexOf("function mainPageWebPreferences()");
+  const end = main.indexOf("const primary = screen.getPrimaryDisplay()", start);
+  assert.ok(start >= 0 && end > start);
+  let reads = 0;
+  const createWindow = runInNewContext(main.slice(start, end) + "return !stayHidden; } createWindow", {
+    process: { platform: "darwin" },
+    app: { getPath: () => "userData" },
+    mainHiddenForPageLink: false,
+    openWindowForLink: null,
+    quietLoginHidesFirstWindow() { reads += 1; return true; },
+  });
+  assert.equal(createWindow(), false);
+  assert.equal(createWindow(), true);
+  assert.equal(reads, 1);
 });

@@ -1,16 +1,13 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { PersonalSkills } from "./personal-skills.ts";
-import { installLibrarySkill, readSkillLibraryIndex, setPersonalLink, type SkillLibraryEntry } from "./skill-library.ts";
+import { installLibrarySkill, readSkillLibraryIndex, setPersonalLink } from "./skill-library.ts";
 import { readFileNoFollow } from "./native-skills.ts";
 import { afterBotSkillRemoved } from "./skill-person-edit.ts";
 import { listMigratableSkills, readSkillFile, removeSkill } from "./skills.ts";
 import { notePluginFolderChanged } from "../sandbox/sandbox-plugin-digests.ts";
 
-export function linked(entry: SkillLibraryEntry | undefined, bot: string) {
-  const links = entry?.links;
-  return !links || (links.mode === "only") === links.bots.includes(bot);
-}
+export { linked } from "./skill-visibility.ts";
 
 function savePrivate(root: string, bot: string, name: string) {
   const copy = listMigratableSkills(bot).find(s => s.name === name);

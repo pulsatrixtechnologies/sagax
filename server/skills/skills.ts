@@ -52,7 +52,7 @@ import { z } from "zod";
 
 import { writeFileAtomic, writeFileAtomicIfChanged } from "../atomic.ts";
 import type { MigratableSkillCopy } from "./migratable-skill.ts";
-import { unshadowedNativeSkills } from "./native-skills.ts";
+import { unshadowedNativeSkills } from "./skill-visibility.ts";
 import { recordUses } from "./skill-usage.ts";
 import { DATA_DIR } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";

@@ -1,4 +1,4 @@
-import { useContext, useState, type CSSProperties } from "react";
+import { useContext, useRef, useState, type CSSProperties } from "react";
 import { CornerDownRight } from "lucide-react";
 import { FollowUpComposer } from "@/lib/follow-up-composer";
 import { t } from "@/lib/i18n";
@@ -13,11 +13,19 @@ export function WidgetSuggestions(props: { root: WidgetNode } | { reply: Message
 function ReplySuggestions({ reply }: { reply: Message }) {
   const composer = useContext(FollowUpComposer);
   if (!composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
-  return <SuggestionChips choices={reply.followUpSuggestions} fill={composer.fill} />;
+  return <SuggestionChips choices={reply.followUpSuggestions} send={composer.send} />;
 }
 
-function SuggestionChips({ choices, fill }: { choices: readonly string[]; fill: (text: string) => void }) {
+function SuggestionChips({ choices, send }: { choices: readonly string[]; send: (text: string) => void }) {
   const [selected, setSelected] = useState<string>();
+  // A choice is sent once, even on a double click that lands before the next render.
+  const sent = useRef(false);
+  const choose = (choice: string) => {
+    if (sent.current) return;
+    sent.current = true;
+    setSelected(choice);
+    send(choice);
+  };
   return (
     <div role="group" aria-label={t("widget.aria.suggestions")} className="follow-up-choices mt-2 flex min-w-0 flex-wrap gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto">
       {choices.slice(0, 3).map((choice, index) => (
@@ -27,7 +35,8 @@ function SuggestionChips({ choices, fill }: { choices: readonly string[]; fill: 
           aria-pressed={selected === choice}
           className="follow-up-choice inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-hairline bg-transparent px-3 text-[13px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:h-9 max-sm:shrink-0 max-sm:text-sm"
           style={{ "--follow-up-index": index } as CSSProperties}
-          onClick={() => { setSelected(choice); fill(choice); }}
+          disabled={selected !== undefined && selected !== choice}
+          onClick={() => choose(choice)}
         >
           <CornerDownRight size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
           <span dir="auto" className="truncate">{choice}</span>

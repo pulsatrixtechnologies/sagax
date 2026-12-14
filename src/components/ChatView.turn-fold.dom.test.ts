@@ -239,17 +239,24 @@ describe("follow-up choices beneath a finished reply", () => {
   const thread = [ask, early, answer];
   const chips = () => host.querySelectorAll<HTMLButtonElement>(".follow-up-choice");
 
-  it("uses only the newest completed reply and fills the composer without sending", () => {
+  // Changed on the owner's decision (D-20261208-095 "Envoie tout de suite",
+  // said again in M-20261214-012): a chosen suggestion is sent at once. This
+  // test used to expect the choice to fill the message box and wait for Send.
+  it("uses only the newest completed reply and sends the chosen suggestion at once, leaving the draft alone", () => {
     render({ ...bot, messages: thread });
     expect([...chips()].map((chip) => chip.textContent)).toEqual(answer.followUpSuggestions);
     expect(chips()[0]!.closest("[data-mid]")?.getAttribute("data-mid")).toBe(answer.id);
     const input = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    const draft = input.value;
     fixture.dispatch.mockClear();
     chips()[0]!.click();
-    expect(input.value).toBe("Log the time");
-    expect(document.activeElement).toBe(input);
-    expect(input.selectionStart).toBe(input.value.length);
-    expect(fixture.dispatch).not.toHaveBeenCalled();
+    expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time" });
+    expect(input.value).toBe(draft);
+    // one choice, sent once: a second click and the other chips send nothing
+    chips()[0]!.click();
+    chips()[1]!.click();
+    expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     render({ ...bot, messages: [...thread, { ...ask, id: "next", at: 4_000 }] });
     expect(chips()).toHaveLength(0);
   });

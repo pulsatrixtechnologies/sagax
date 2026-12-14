@@ -234,7 +234,7 @@ export function ChatViewShell(m: Record<string, any>) {
           {windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn) && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
-            <FollowUpComposerProvider draftId={`bot:${bot.id}:${bot.threadId}`} dock={composerDockRef}
+            <FollowUpComposerProvider send={(text) => dispatch({ type: "send", botId: bot.id, threadId: bot.threadId, text })}
               messages={messages} unavailable={busy || canWrite === false || Boolean(preview) || Boolean(m.pendingQueued?.[bot.threadId]?.length)}>
             <MessagesList
               confidential={confidential}

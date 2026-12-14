@@ -1,8 +1,5 @@
-import { createContext, useCallback, useMemo, type ReactNode, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { createContext, useMemo, type ReactNode } from "react";
 import type { Message } from "@/state/store";
-import { focusComposer } from "./composer-focus";
-import { replaceComposerDraft } from "./drafts";
 import { followUpSuggestions } from "./follow-up-preference";
 
 export function latestFollowUpReply(messages: readonly Message[], busy: boolean): Message | undefined {
@@ -12,22 +9,20 @@ export function latestFollowUpReply(messages: readonly Message[], busy: boolean)
   return undefined;
 }
 
-export const FollowUpComposer = createContext<{ replyId: string; fill: (text: string) => void } | null>(null);
+/** The newest finished reply's choices and how one is sent. A chosen
+ * suggestion is the person's next message: it is sent at once, and whatever
+ * they were typing in the message box stays there (owner's decision). */
+export const FollowUpComposer = createContext<{ replyId: string; send: (text: string) => void } | null>(null);
 
-export function FollowUpComposerProvider({ draftId, dock, messages, unavailable, children }: {
-  draftId: string;
-  dock: RefObject<HTMLElement | null>;
+export function FollowUpComposerProvider({ messages, unavailable, send, children }: {
   messages: readonly Message[];
   unavailable: boolean;
+  /** Sends `text` as the person's message in this conversation. */
+  send: (text: string) => void;
   children: ReactNode;
 }) {
   const enabled = followUpSuggestions.use() === "on";
   const reply = useMemo(() => latestFollowUpReply(messages, unavailable || !enabled), [messages, unavailable, enabled]);
-  const fill = useCallback((text: string) => {
-    if (!dock.current) return;
-    flushSync(() => replaceComposerDraft(draftId, text));
-    focusComposer(dock.current);
-  }, [dock, draftId]);
-  const context = useMemo(() => reply ? { replyId: reply.id, fill } : null, [reply, fill]);
+  const context = useMemo(() => reply ? { replyId: reply.id, send } : null, [reply, send]);
   return <FollowUpComposer value={context}>{children}</FollowUpComposer>;
 }

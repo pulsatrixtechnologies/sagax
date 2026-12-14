@@ -974,8 +974,9 @@ text. The conversation renders the choices from the completed reply's
 by default and the next send's prompt reads the sender's choice.
 
 The existing `WidgetSuggestions` component draws the reply's chips. Selecting
-one fills the composer and focuses the end of the draft. A later send hides
-the previous choices. The gallery at `src/gallery/follow-up-suggestions.html`
+one sends it at once as the person's next message, in a bot's conversation
+and in a room; the draft in the message box is left as it is, and a choice is
+sent only once. A later send hides the previous choices. The gallery at `src/gallery/follow-up-suggestions.html`
 uses the production ChatView, with `skin`, `lang`, `running`, `without`,
 `suggestions=off` and `motion=off` to verify its states.
 

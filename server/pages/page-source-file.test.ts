@@ -18,6 +18,8 @@ import type { InternalRouteContext } from "../routes/internal-route.ts";
 import { createPublishedPageRoutes } from "../routes/published-pages.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { readWorkspaceSourceFile, readWorkspaceText } from "../workspace/workspace-files.ts";
+import { insert } from "../testing/page-live-updates.ts";
+import { PageSessions } from "./page-session.ts";
 import { PublishedPages, pageSourceDigest, pageSourceSlice } from "./published-pages.ts";
 
 // multi-byte characters (2, 3 and 4 bytes), CRLF line ends and a trailing newline
@@ -329,6 +331,38 @@ describe("the bot's internal routes", () => {
     expect(result).toMatchObject({ ok: true, bytes: Buffer.byteLength(SOURCE), sha256: sha(SOURCE) });
     const stored = pages.content(result.pageId!, 1)!;
     expect(Buffer.from(stored, "utf8").equals(readFileSync(join(workspaceDir(BOT), "docs", "page.html")))).toBe(true);
+  });
+
+  it("propose_page while a session is open files its version and leaves the text being typed; with none it is what it was", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-pages-3488-live-"));
+    dirs.push(dir);
+    const pages = new PublishedPages(dir, () => 1_800_000_000_000);
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    const made = pages.propose({ botId: BOT, threadId: "t-1", title: "R", kind: "html", content: "<h1>R</h1>", ownerId: "pr_owner" });
+    if (!made.ok) throw new Error(made.error);
+    const id = made.page.id;
+    // published and kept updated: with nobody writing, the bot's version is the one readers get
+    pages.publish(id, { version: 1, access: "org", expiresAt: null });
+    pages.setKeepUpdated(id, true, "pr_owner");
+    const { propose } = harness(pages);
+    const joined = await sessions.join(id, { name: "Ada", by: "pr_owner" });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 4, "Q"));
+    expect(await propose({ title: "R v2", kind: "html", content: "<h1>v2</h1>", pageId: id })).toMatchObject({ ok: true, version: 2 });
+    // the bot's version is stored and waits; the session and its text are as they were
+    expect(pages.content(id, 2)).toBe("<h1>v2</h1>");
+    expect(pages.get(id)).toMatchObject({ currentVersion: 1 });
+    expect(pages.get(id)!.versions).toHaveLength(2);
+    expect(sessions.text(id)).toBe("<h1>QR</h1>");
+    expect(sessions.openCount(id)).toBe(1);
+    await joined.joined.leave();
+    // the typed text is the next version and waits too
+    expect(pages.content(id, 3)).toBe("<h1>QR</h1>");
+    expect(pages.get(id)).toMatchObject({ currentVersion: 1 });
+    // the session is closed: propose_page is what it was, keep updated included
+    expect(await propose({ title: "R v4", kind: "html", content: "<h1>v4</h1>", pageId: id })).toMatchObject({ ok: true, version: 4 });
+    expect(pages.get(id)).toMatchObject({ currentVersion: 4 });
   });
 
   it("propose_page with path refuses an escape and another bot's workspace", async () => {

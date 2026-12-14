@@ -520,6 +520,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -26489,6 +26490,9 @@ ROUTES.push(createSecurityKeyRoutes({
 // 2026-10-16: an email draft's Send: an approval card, then the send on Allow
 // (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
 ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus }));
+// D-20261213-034 lot 2: a scheduled send belongs to the person: their own
+// list, cancel and journal, never an administrator's (server/index-leaves/scheduledSendRoutes.ts).
+ROUTES.push(createScheduledSendRoutes(getLeafHost));
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));

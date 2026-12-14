@@ -26,7 +26,7 @@
 // and Codex, server/drivers/codex-background-text.ts); on any other
 // engine the helper model writes them when one is set (server/side-jobs.ts),
 // and otherwise they are skipped and only the deterministic tidy steps run.
-import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost } from "./memory-upkeep-phases.ts";
+import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost, type RecordCall } from "./memory-upkeep-phases.ts";
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -34,6 +34,9 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { CaptureBuffer, captureSize, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn } from "./memory-capture.ts";
+import type { PersonRecords } from "../person-memory/record-store.ts";
+import type { CallPromise } from "../person-memory/call-promises.ts";
+import { recordFilingPrompt, type KnownRecord } from "./record-capture-filing.ts";
 import { factIdentity, isExpired, lineFactIdentity, notebookIdentities, parseMemoryEntries } from "./memory-entries.ts";
 import { mergeTopicText } from "./memory-topics.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
@@ -104,6 +107,12 @@ export interface UpkeepDeps {
    * for a thread that became confidential while its turns waited
    * (server/threads/confidential-threads.ts). Absent: every thread. */
   capturable?: (threadId: string) => boolean;
+  /** The person's records this bot's person keeps. Absent or null: capture
+   * writes the bot's notes only, as before (lot 4). */
+  records?: (botId: string) => PersonRecords | null;
+  /** The commitments of the finished phone calls behind these batches, per
+   * thread. Absent: no call is read as a promise. */
+  callPromises?: (batches: readonly CaptureBatch[]) => ReadonlyArray<{ threadId: string; promises: readonly CallPromise[] }>;
   quietMs: () => number;
   tidyHour: () => number;
   /** Wraps each synchronous burst of writes this makes to one bot's memory
@@ -149,6 +158,8 @@ export interface CaptureReport {
   topics: number;
   /** Facts added to the shared About me. */
   aboutMe: number;
+  /** Facts filed into the person's records, and promises from phone calls. */
+  records?: number;
   /** MEMORY.md entries moved into topic files afterwards. */
   organized?: number;
   /** Facts the model found that memory already held: the "N already known"
@@ -373,7 +384,34 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
    * conversation. A thread that may not be captured (confidential) is left
    * out before the prompt is built and checked again after the answer. */
   async function captureCall(batches: readonly CaptureBatch[]): Promise<CaptureReport> {
-    return captureCallPhase(phases, batches);
+    return captureCallPhase(phases, batches, await recordCallAnswers(batches));
+  }
+
+  /** The second reading of a capture (lot 4): the person's records. For each
+   * finished conversation, one more text call on the bot's own engine says
+   * which record each fact goes to (server/memory/record-capture-filing.ts);
+   * a finished phone call is read the same way from its commitments. Both
+   * run only when the person has records to fill and the bot has a text
+   * engine; a call that does not answer files nothing. */
+  async function recordCallAnswers(batches: readonly CaptureBatch[]): Promise<RecordCall[] | undefined> {
+    const store = deps.records?.(batches[0]!.botId) ?? null;
+    if (!store) return undefined;
+    const conversations = [...new Map(batches.map((batch) => [batch.threadId, batch])).values()];
+    const byThread = new Map((deps.callPromises?.(batches) ?? []).map((entry) => [entry.threadId, entry.promises]));
+    if (!conversations.length && !byThread.size) return undefined;
+    const engine = deps.engine(batches[0]!.botId);
+    const today = memoryDate(now());
+    const known = store.list().map((record): KnownRecord => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
+    if (!engine?.generateText) return conversations.map((conversation) => ({ threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [] }));
+    const recordsText = known.length ? `Known records already (reuse their exact title when one fits):\n${known.slice(0, 60).map((record) => `- ${record.kind}: ${record.title}`).join("\n")}` : "(none yet)";
+    const answers = await Promise.all(conversations.map((conversation) => askModel(engine, recordFilingPrompt({
+      botName: deps.bot(conversation.botId)?.name ?? "",
+      conversations: [conversation.turns],
+      today,
+      known,
+      recordsText,
+    }))));
+    return conversations.map((conversation, i) => ({ threadId: conversation.threadId, promises: byThread.get(conversation.threadId) ?? [], ...(answers[i] !== null ? { answer: answers[i]! } : {}) }));
   }
 
   const ownedBy = (batch: CaptureBatch) => batch.turns.every((turn) => turn.owner !== false);

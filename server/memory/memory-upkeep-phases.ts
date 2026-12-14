@@ -260,15 +260,15 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
     records = writing(bot.id, () => {
       let filedCount = 0;
       if (filed.length) {
-        for (const [i] of conversations.entries()) {
-          const answer = calls?.[i]?.answer;
+        for (const [i, conversation] of conversations.entries()) {
+          const answer = calls?.find((call) => call.threadId === conversation.threadId)?.answer;
           if (answer === undefined) continue;
           const items = filed.filter((item) => item.at === i);
           if (!items.length) continue;
-          filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversations, today, bot);
+          filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversation, today, bot);
         }
       }
-      if (calls?.length) filedCount += writeCallPromises(store, calls, today, bot);
+      if (calls?.length) filedCount += writeCallPromises(store, calls.flatMap((call) => [...call.promises]), today, bot);
       return filedCount;
     });
   }
@@ -408,9 +408,11 @@ export async function runTidyPhase(host: MemoryPhaseHost, botId: string): Promis
 /** One finished phone call carried with a capture call: what was committed,
  * and the record filing call's answer about it when one was asked. */
 export interface RecordCall {
+  /** The conversation this answer reads, matched by its thread. */
+  threadId: string;
   /** The call's commitments, already cleaned. */
   promises: readonly CallPromise[];
-  /** The record filing call's answer about this call, when there is one. */
+  /** The record filing call's answer, when one was asked. */
   answer?: string;
 }
 
@@ -434,7 +436,7 @@ function writeRecordFilings(
   store: PersonRecords,
   items: readonly { candidate: Candidate }[],
   filings: readonly RawFiling[],
-  conversations: readonly CaptureBatch[],
+  conversation: CaptureBatch,
   today: string,
   bot: { id: string; name: string },
 ): number {
@@ -493,7 +495,7 @@ function writeRecordFilings(
       const line = MAYBE_LINE(placement.maybe);
       if (!doc.header.extra.includes(line)) doc.header.extra.push(line);
     }
-    const from = { source: "sagax-chat", item: conversations[at]?.threadId ?? null, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
+    const from = { source: "sagax-chat", item: conversation.threadId, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
     const result = addFact(doc, { date: today, source: "conversation", text, from });
     if (result.changed) {
       changed.add(id);
@@ -529,8 +531,7 @@ function writeRecordFilings(
 /** A phone call's commitments as open promises, one record each, one
  * journal row for all of them. A commitment the person's records already
  * hold is not written twice. */
-function writeCallPromises(store: PersonRecords, calls: readonly RecordCall[], today: string, bot: { id: string; name: string }): number {
-  const promises = calls.flatMap((call) => call.promises);
+function writeCallPromises(store: PersonRecords, promises: readonly CallPromise[], today: string, bot: { id: string; name: string }): number {
   if (!promises.length) return 0;
   const known = knownRecords(store);
   const created = new Set<string>(store.recordIds());

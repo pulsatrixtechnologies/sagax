@@ -247,7 +247,7 @@ function phoneLineKeys(resolved: Extract<VoiceKeys, { ok: true }>, policy: Crede
 
 /** A connected Grok account speaks on the xAI API root. Every other
  * source stays an API key on api.x.ai. */
-function onThisKey<T>(candidate: { source: string }, run: () => T): T {
+export function onThisKey<T>(candidate: { source: string }, run: () => T): T {
   return withVoiceAuth(voiceKeyAuth(candidate), run);
 }
 

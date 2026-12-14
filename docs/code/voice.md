@@ -334,7 +334,10 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   may also have words said at any time (`{"type":"say","text"}`). What the
   line checks is its own business (a code typed on its keypad before each
   action, a call it passes to another bot): this server holds none of it.
-  A line that does not ask for checks gets none, as an in-app call.
+  The phone socket refuses a start without explicit checks. In-app calls
+  keep their existing path. Phone transcripts mask long digit sequences
+  before a request enters the conversation. Both speech and transcription
+  use the selected credential's transport, budget and usage attribution.
 - The audio: mu-law at 8 kHz both ways on the socket
   (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
   across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the

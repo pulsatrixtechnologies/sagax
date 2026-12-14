@@ -1584,8 +1584,8 @@ Content-Type: application/json
   `{"type":"request","id","run":true|false,"say":"..."}`: `run` false keeps
   the request from the bot, `say` is said word for word. The line may have
   words said at any time with `{"type":"say","text"}`. `ready` repeats
-  `checks` when the server keeps them; without `checks` in the start no
-  request is shown.
+  `checks: true`. A start without that flag is refused before opening
+  the voice so the line can answer on its own.
   `provider` is the bot's own: `computer`, `server:<id>`, or `xai` when the
   realtime vendor hears and speaks while the bot's own turn writes. After
   `ready`, binary frames are mu-law at 8 kHz both ways, and the text frames

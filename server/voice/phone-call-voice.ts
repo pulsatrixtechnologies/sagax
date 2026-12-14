@@ -29,7 +29,7 @@
 //   - the socket is answered in time (`ANSWER_MS`), a `ready` or a refusal:
 //     a voice slow to show is refused and noted, never left to the line's
 //     own wait;
-//   - the line keeps its own checks: when its `start` says `checks`, every
+//   - the line keeps its own checks: its `start` must say `checks`. Every
 //     request of the person is shown to the line before it reaches the bot
 //     (`request`), no audio of the line is heard while the line has not
 //     answered, and a request the line keeps never reaches the bot. What
@@ -63,10 +63,10 @@ import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
 import { createLocalRealtimeSocket, type LocalVoiceEngine } from "./local-realtime-socket.ts";
 import { bytesOfPcm16, createResampler, muLawToPcm16, pcm16Of, pcm16ToMuLaw, PHONE_SAMPLE_RATE } from "./phone-audio.ts";
-import { RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBridgeDeps, type RealtimeSocket } from "./realtime-call.ts";
+import { maskPhoneDigits, RealtimeCallBridge, REALTIME_SAMPLE_RATE, type RealtimeBridgeDeps, type RealtimeSocket } from "./realtime-call.ts";
 import { CALL_VOICE_PATH, candidateProvider, retriesOnDefaultVoice, type VoiceKeyCandidate } from "./voice-keys.ts";
 import type { VoiceModeDeps, VoiceSpeaker, VoiceTarget } from "./voice-mode-types.ts";
-import { resolveVoiceKeys } from "./voice-mode.ts";
+import { onThisKey, resolveVoiceKeys, usageModel } from "./voice-mode.ts";
 import { voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
 
 export { CALL_VOICE_PATH };
@@ -193,32 +193,33 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     }
     if (!isCatalogVoiceProvider(provider)) return { refused: "not_selected" };
     const device = { botId: target.botId, threadId: target.threadId, answers: new Map<string, Promise<boolean>>() };
-    const resolved = await resolveVoiceKeys(deps.voice, speaker, target.threadId);
+    const resolved = await resolveVoiceKeys(deps.voice, speaker, target.threadId, { phoneLine: true });
     const routes = await voiceProviderRoutes(deps.voice, speaker, { tts: provider, stt: choice.stt }, resolved, { device });
-    let speech: VoiceCandidate[] = [];
-    try { speech = withinVoiceBudget(deps.voice, [...(routes.speech.serving.get(provider) ?? [])]); } catch { speech = []; }
-    speech = speech.filter((candidate) => voiceAdapter(deps.voice, candidate)?.synthesizeStream);
-    // hearing: the bot's choice alone when it names a computer or a server
-    // (the app's local call), else the route's order, else the voice's own source
-    let hearing: VoiceCandidate[] = isCatalogVoiceProvider(choice.stt) ? routes.sttKeys.filter((candidate) => candidateProvider(candidate) === choice.stt) : routes.sttKeys;
-    if (!hearing.length && choice.stt === "auto") {
+    const affordable = (keys: VoiceCandidate[]) => {
+      try { return withinVoiceBudget(deps.voice, keys); } catch { return []; }
+    };
+    const speech = affordable((routes.speech.serving.get(provider) ?? []).filter((candidate) => voiceAdapter(deps.voice, candidate)?.synthesizeStream));
+    const canHear = (candidate: VoiceCandidate) => Boolean(voiceAdapter(deps.voice, candidate)?.transcribe);
+    const hearing = routes.sttKeys.filter((candidate) => canHear(candidate)
+      && (!isCatalogVoiceProvider(choice.stt) || candidateProvider(candidate) === choice.stt));
+    // Auto can reach the cap mid-call. Keep the computer behind the metered route.
+    if (choice.stt === "auto" && (!hearing.length || provider === "computer")) {
       const own = await voiceProviderRoutes(deps.voice, speaker, { tts: provider, stt: provider as VoiceSttChoice }, resolved, { device });
-      hearing = own.sttKeys.filter((candidate) => candidateProvider(candidate) === provider);
+      hearing.push(...own.sttKeys.filter((candidate) => candidateProvider(candidate) === provider && canHear(candidate)));
     }
-    hearing = hearing.filter((candidate) => voiceAdapter(deps.voice, candidate)?.transcribe);
     const label = speech[0]?.providerLabel ?? voiceProviderLabel(provider);
     // nothing of that provider answers for this person now: the app's own sentence for it
-    if (!speech.length || !hearing.length) return { refused: "voice_unreachable", provider, label, words: catalogVoiceIn("unreachable", personLanguageCode(spoken)) };
+    if (!speech.length || !affordable(hearing).length) return { refused: "voice_unreachable", provider, label, words: catalogVoiceIn("unreachable", personLanguageCode(spoken)) };
     const voice = choice.voices[provider] || undefined;
     const usage = (candidate: VoiceCandidate, role: "tts" | "stt", input: number) => deps.voice.recordUsage({
-      target, speaker, via: candidate.via, input, provider,
-      model: `${provider === "computer" ? "computer" : "server"}-${role}`,
+      target, speaker, via: candidate.via, input, provider: candidateProvider(candidate),
+      model: usageModel(candidateProvider(candidate), role),
       ...(candidate.payerPrincipalId ? { payerPrincipalId: candidate.payerPrincipalId } : {}),
     });
     const each = async <T>(candidates: VoiceCandidate[], attempt: (candidate: VoiceCandidate) => Promise<T>): Promise<T> => {
       let last: unknown = new Error("no source");
-      for (const candidate of candidates) {
-        try { return await attempt(candidate); } catch (error) { last = error; }
+      for (const candidate of withinVoiceBudget(deps.voice, candidates)) {
+        try { return await onThisKey(candidate, () => attempt(candidate)); } catch (error) { last = error; }
       }
       throw last;
     };
@@ -324,7 +325,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     const deadline = Date.now() + (deps.answerMs ?? ANSWER_MS);
     const checks = start?.checks === true;
     const botId = typeof start?.bot === "string" ? start.bot : "";
-    if (!botId) { refuse("invalid_start"); return; }
+    if (!botId || !checks) { refuse("invalid_start"); return; }
     const speaker = deps.speakerOf(principalId);
     const person = speaker.disabled ? null : deps.personAuth(principalId);
     if (!person || !deps.voice.realtime) { refuse("person_unavailable"); return; }
@@ -385,7 +386,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
             person.release();
           },
           ...(made.language ? { language: made.language } : {}),
-          ...(checks ? { check } : {}),
+          check,
           log,
           now,
           ...extra,
@@ -426,7 +427,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         // fault: the same credential is asked once more on its default voice.
         credentials: for (const candidate of made.keys) {
           for (const name of made.voice ? [made.voice, undefined] : [undefined]) {
-            const tried = attempt(() => deps.voice.realtime!.openUpstream(candidate.key), {
+            const tried = attempt(() => onThisKey(candidate, () => deps.voice.realtime!.openUpstream(candidate.key)), {
               ...(name ? { voice: name } : {}),
               usage: (seconds) => deps.voice.recordUsage({
                 target, speaker, via: candidate.via, model: "grok-realtime", input: Math.round(seconds.input + seconds.output),
@@ -455,7 +456,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
       beat = setInterval(() => deps.voice.callSession?.start(target, callId, spoken, person.auth, true), HEARTBEAT_MS);
       beat.unref();
       log(`[call-voice] a phone call speaks with ${made.provider === "computer" ? "the person's computer" : made.provider === "xai" ? "the realtime voice, its bot's own turn writing" : "a declared server"}`);
-      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw", ...(checks ? { checks: true } : {}) }));
+      line.sendText(JSON.stringify({ type: "ready", callId, provider: made.provider, sampleRate: PHONE_SAMPLE_RATE, encoding: "mulaw", checks: true }));
       for (const frame of early) line.sendText(JSON.stringify(frame));
       if (!greeted) {
         // the realtime voice says the greeting itself, as it says every reply
@@ -463,7 +464,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         return;
       }
       const first = greeted;
-      line.sendText(JSON.stringify({ type: "transcript", who: "bot", id: randomUUID(), text: words, final: true }));
+      line.sendText(JSON.stringify({ type: "transcript", who: "bot", id: randomUUID(), text: maskPhoneDigits(words), final: true }));
       void (async () => {
         let odd: number | null = null;
         for (let part = first.head; !part.done && !hello.signal.aborted; part = await first.reader.read()) {

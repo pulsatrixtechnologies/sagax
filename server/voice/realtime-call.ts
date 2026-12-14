@@ -9,6 +9,11 @@ import { spokenConsent } from "../../shared/call-consent.ts";
 import { speakable } from "../tts/speech-text.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
 
+/** A keypad code spoken aloud or repeated by the bot must not enter the phone transcript. */
+export function maskPhoneDigits(text: string): string {
+  return text.replace(/(?:\p{Nd}[\s.-]*){5,}\p{Nd}/gu, "[digits masked]");
+}
+
 /** xAI's Voice Agent API. Tests point SAGAX_XAI_REALTIME_URL at a loopback fake. */
 export const XAI_REALTIME_URL = "wss://api.x.ai/v1/realtime";
 /** PCM16 mono at this rate both ways (the page resamples once). */
@@ -366,7 +371,7 @@ export class RealtimeCallBridge {
         const state = this.responses.get(id);
         const text = String(event.transcript ?? "").trim();
         if (!state || !text) return;
-        this.deps.sendText({ type: "transcript", who: "bot", id: id || randomUUID(), text, final: true, ...(state?.cancelled ? { interrupted: true } : {}) });
+        this.deps.sendText({ type: "transcript", who: "bot", id: id || randomUUID(), text: this.deps.check ? maskPhoneDigits(text) : text, final: true, ...(state?.cancelled ? { interrupted: true } : {}) });
         return;
       }
       case "response.done": {
@@ -427,6 +432,7 @@ export class RealtimeCallBridge {
 
   private acceptWords(id: string, text: string): void {
     if (this.heard.has(id)) return;
+    if (this.deps.check) text = maskPhoneDigits(text);
     this.heard.add(id);
     if (this.heard.size > 2_000) this.heard.delete(this.heard.values().next().value!);
     this.deps.sendText({ type: "transcript", who: "you", id, text, final: true });

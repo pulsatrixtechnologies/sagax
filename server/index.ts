@@ -5970,10 +5970,7 @@ bindLeafHost({
   get z() { return z; },
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
-  get IDENTITY() { return IDENTITY; },
-  // the person's sealing capability for their scheduled sends (lot 2):
-  // the host answers, the route never names the product
-  get scheduledSendSealing() { return { seals: IDENTITY.kind === "perspicax", scopeFor: (person: string) => ({ owner: person }) }; },
+  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: IDENTITY.kind === "perspicax", scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },

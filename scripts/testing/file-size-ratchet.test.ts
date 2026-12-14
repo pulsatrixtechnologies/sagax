@@ -52,6 +52,7 @@ const LISTED_FROM = 1000;
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
+  "server/auth/client-allow.ts": 1004,
   "server/routines/routines.ts": 6056,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,

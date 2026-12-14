@@ -403,7 +403,10 @@ export async function approveScheduledSend(
     journal(journalLineOf({ event: "replaced", id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, reason: predecessor.id, approvalId: input.approvalId }));
   }
   journal(journalLineOf({ event: "approved", id, revision: revision.revision, digest: revision.digest, at: now, actor: input.actor.actor, approvalId: input.approvalId }));
-  return { ok: true, id, revision: revision.revision, receipt: receiptOf(recordOf(send)), approvalId: input.approvalId, created: true };
+  // the receipt is read from the committed record, never from the draft the
+  // service built: what the record says is what the card shows
+  const committed = store.read(id) ?? send;
+  return { ok: true, id, revision: revision.revision, receipt: receiptOf(recordOf(committed)), approvalId: input.approvalId, created: true };
 }
 
 /** Cancel the person's scheduled send: it stops, whoever asked. A repeated

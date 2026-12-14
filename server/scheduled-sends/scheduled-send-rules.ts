@@ -40,11 +40,12 @@ export function scheduledSendOperationOf(connector: EmailConnector): string {
   return `mcp__${id || "mail"}__send_email`;
 }
 
-/** The facts the rules read for one send: the exact operation, the recipients
- * and the subject of the draft (never the body, never the Bcc addresses,
- * only how many), and the product the connector belongs to. The connector's
- * label stays in the operation id; no credential and no sensitive argument
- * enters the facts the deciders read. */
+/** The facts the rules read for one send: the exact operation, the
+ * recipients and the subject of the draft (never the body, never the Bcc
+ * addresses, only how many), and the product the connector belongs to. The
+ * connector's label stays in the operation id; no credential and no
+ * sensitive argument enters the facts the deciders read. The body never
+ * reaches the rules here or in the owner's rule call. */
 export function scheduledSendRuleFacts(draft: ScheduledDraftContent, connector: EmailConnector): CallFacts {
   const envelope = envelopeOf(draft);
   return callFacts({

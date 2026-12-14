@@ -4,7 +4,13 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-/** Fixed allowlist of tracked root entries after removing captures. */
+/**
+ * Fixed allowlist of tracked root entries after removing captures.
+ * ADDITIONAL-PERMISSION.md and LICENSES entered with the license layout of
+ * #7955: the permission must sit next to the root LICENSE it completes (its
+ * own text says so), and LICENSES holds the Apache License 2.0 text and the
+ * inventory of the files that carry lines from the original project.
+ */
 export const ROOT_ALLOWLIST = [
   ".claude",
   ".dockerignore",
@@ -14,12 +20,14 @@ export const ROOT_ALLOWLIST = [
   ".github",
   ".gitignore",
   ".oxlintrc.json",
+  "ADDITIONAL-PERMISSION.md",
   "AGENTS.md",
   "CLA.md",
   "CODE_OF_CONDUCT.md",
   "CONTRIBUTING.md",
   "Dockerfile",
   "LICENSE",
+  "LICENSES",
   "LICENSING.md",
   "NOTICE",
   "README.md",

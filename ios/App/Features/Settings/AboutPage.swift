@@ -10,19 +10,20 @@ import UIKit
 enum AboutLinks {
     static let repository = URL(string: "https://github.com/pulsatrixtechnologies/sagax")!
     static let docs = URL(string: "https://github.com/pulsatrixtechnologies/sagax/tree/main/docs")!
-    /// LICENSING.md: which part is under which license, with both texts.
+    /// LICENSING.md: which part is under which license, with the texts.
     static let license = URL(string: "https://github.com/pulsatrixtechnologies/sagax/blob/main/LICENSING.md")!
 }
 
 /// About footer license line, the desktop's `about.copyright` word for word
-/// (`APP_LICENSE_FOOTER_EN`, LICENSING.md, #6262): the core is under the
-/// Apache License 2.0, the business features and this app (ios/LICENSE)
-/// under the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
-/// Additional Permission and the app store distribution condition.
+/// (`APP_LICENSE_FOOTER_EN`, LICENSING.md, #6262, #7955): everything
+/// Pulsatrix wrote, this app included (ios/LICENSE), is under the PolyForm
+/// Noncommercial License 1.0.0 with the Pulsatrix Additional Permission and
+/// the app store distribution condition; the code that comes from the
+/// original project keeps the Apache License 2.0.
 /// Shared by the iPhone and iPad About views.
 enum AboutLicense {
     static var footer: String {
-        String(localized: "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission.", bundle: AppStrings.bundle)
+        String(localized: "© 2026 Pulsatrix Technologies inc. Sagax is source available under the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Code from the original project keeps the Apache License 2.0, and third-party components keep their own licenses. Store distribution of Sagax or derivatives requires prior written permission.", bundle: AppStrings.bundle)
     }
     /// Upstream OpenMausBot release this fork is based on (package.json baseVersion).
     static let basedOnVersion = "0.1.107"

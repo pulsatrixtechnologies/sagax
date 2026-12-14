@@ -10111,7 +10111,7 @@ const guardedSendSchema = z.object({
  * this machine. Captured when the message is accepted and carried with it. */
 
 /** The operator's price list, when the `billing` feature is on (always, in
- * the open-source edition). */
+ * the source-available edition). */
 function operatorPrices(): PriceList | null {
   return entitled("billing") && cfg.billing?.prices && Object.keys(cfg.billing.prices).length ? cfg.billing.prices : null;
 }

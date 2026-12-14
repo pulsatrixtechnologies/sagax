@@ -99,8 +99,12 @@ function RoutineRunPlaceLive({ runOn, botComputer, botOrder, hideNames, fallback
 }
 
 /** The configuration and profile rows. No bridge (a solo server, or not
- * loaded yet): `fallback`, the short label the row already had. */
-export function RoutineRunPlaceSlot({ runOn, botComputer, botOrder, hideNames, canSeeComputers, fallback, entries }: {
+ * loaded yet): `fallback`, the short label the row already had.
+ * #7933 review: a viewer who is not the owner reads `serverPlace`, the place
+ * the server resolved and returned with the routine (no device name in it):
+ * a cloud-only bot shows Cloud to a teammate. With no server answer the row
+ * stays short. */
+export function RoutineRunPlaceSlot({ runOn, botComputer, botOrder, hideNames, canSeeComputers, fallback, entries, serverPlace }: {
   runOn?: string | null;
   botComputer?: RoutineBotComputer;
   /** The bot's own order: walked before the person's, as on a turn. */
@@ -111,22 +115,28 @@ export function RoutineRunPlaceSlot({ runOn, botComputer, botOrder, hideNames, c
   fallback: ReactNode;
   /** Set by a test. Nothing is loaded. */
   entries?: RoutinePlaceEntry[];
+  /** The place the server returned with the routine. A teammate reads it. */
+  serverPlace?: RoutinePlaceEntry | null;
 }) {
   if (entries) return <RoutineRunPlace entries={entries} />;
-  if (!canSeeComputers) return <>{fallback}</>;
+  if (!canSeeComputers) return <>{serverPlace ? <RoutineRunPlace entries={[serverPlace]} /> : fallback}</>;
   return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} botOrder={botOrder} hideNames={hideNames} fallback={fallback} />;
 }
 
 /** Under the editor's Runs on choice, or as that row when the choice is hidden.
- * Nothing is added when there is no bridge, so a solo server stays as it is. */
-export function RoutineRunPlaceEditor({ runOn, botComputer, botOrder, hideNames, canSeeComputers, labeled }: {
+ * Nothing is added when there is no bridge, so a solo server stays as it is.
+ * #7933 review: a viewer who is not the owner reads `serverPlace`, the place
+ * the server resolved and returned with the routine (no device name in it). */
+export function RoutineRunPlaceEditor({ runOn, botComputer, botOrder, hideNames, canSeeComputers, labeled, serverPlace }: {
   runOn?: string | null;
   botComputer?: RoutineBotComputer;
   botOrder?: readonly string[] | null;
   hideNames: boolean;
   canSeeComputers: boolean;
   labeled: boolean;
+  /** The place the server returned with the routine. A teammate reads it. */
+  serverPlace?: RoutinePlaceEntry | null;
 }) {
-  if (!canSeeComputers) return null;
+  if (!canSeeComputers) return serverPlace ? <RoutineRunPlace entries={[serverPlace]} /> : null;
   return <RoutineRunPlaceLive runOn={runOn} botComputer={botComputer} botOrder={botOrder} hideNames={hideNames} fallback={null} labeled={labeled} />;
 }

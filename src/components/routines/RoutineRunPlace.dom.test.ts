@@ -99,3 +99,42 @@ describe("the live Runs on row follows the bot's own computer setting (#7933)", 
     expect(usedName()).toBe("Tower");
   });
 });
+
+// #7933 review: a viewer who is not the owner reads the place the server
+// resolved and returned, never the viewer's own computers: a cloud-only bot
+// shows Cloud to a teammate, and no device name rides.
+describe("the place a teammate reads comes from the server (#7933 review)", () => {
+  const bridge = {
+    connected: true, tunnel: false, desktops: [{ id: "d1", name: "Tower", platform: "win32", online: true, busy: false, lastSeenAt: 1 }],
+    devices: [{ key: "tower", name: "Tower", kind: "computer", platform: "win32", online: true, lastSeenAt: 1, access: "always", current: true, desktopId: "d1" }],
+    order: ["computer:tower", "cloud"], workplace: { place: "computer", network: "all" }, activity: [],
+  } as DesktopBridgeStatus;
+  const owner = { id: "pr_owner", name: "The owner" };
+  afterEach(() => { live.bridge = null; });
+
+  it("a cloud-only bot shows Cloud to a teammate, not the computer the row's bot names", async () => {
+    await loadLocale("en");
+    live.bridge = bridge;
+    // The bot's own setting says a computer; only the server knows the bot is held in the cloud.
+    const place = routineRunPlace({ runOn: "maus", botComputer: "cloud", botOrder: null, personOrder: ["computer:tower", "cloud"], devices: [tower], sandboxConfigured: true, hideNames: true })[0]!;
+    flushSync(() => root.render(createElement(RoutineConfiguration, {
+      routine: { ...routine, runPlace: { ...place, name: null }, owner },
+      bots: [{ id: "nimbus", name: "Nimbus", computer: "local", computerOrder: ["computer:tower", "cloud"] }] as never,
+    })));
+    const row = host.querySelector("[data-routine-config-runs-on]")!;
+    expect(row.querySelector("[data-routine-place-used] [data-routine-place-name]")?.textContent).toBe("Cloud");
+    expect(row.textContent).not.toContain("Tower");
+  });
+
+  it("with no server answer a teammate's row stays short, and never shows the viewer's computers", async () => {
+    await loadLocale("en");
+    live.bridge = bridge;
+    flushSync(() => root.render(createElement(RoutineConfiguration, {
+      routine: { ...routine, owner }, bots: [{ id: "nimbus", name: "Nimbus", computer: "local", computerOrder: ["computer:tower", "cloud"] }] as never,
+    })));
+    const row = host.querySelector("[data-routine-config-runs-on]")!;
+    expect(row.textContent).toContain("This computer");
+    expect(row.querySelector("[data-routine-place]")).toBeNull();
+    expect(row.textContent).not.toContain("Tower");
+  });
+});

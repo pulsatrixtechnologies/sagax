@@ -2466,6 +2466,7 @@ import { createTerminalAnswerExtras } from "./index-leaves/terminalAnswerExtras.
 import { createSessionPersonFields } from "./index-leaves/sessionPersonFields.ts";
 import { createServerPathView } from "./index-leaves/serverPathView.ts";
 import { createRoutineOnWire } from "./index-leaves/routineOnWire.ts";
+import { routineWirePlace } from "./routines/routine-wire-place.ts";
 import { createRefreshWidens } from "./index-leaves/refreshWidens.ts";
 import { createPublicBot } from "./index-leaves/publicBot.ts";
 import { createParseArchiveOutcome } from "./index-leaves/parseArchiveOutcome.ts";
@@ -8120,6 +8121,12 @@ const delegatorOf = createDelegatorOf(getLeafHost);
 const showWaitingOnPersonChip = createShowWaitingOnPersonChip(getLeafHost);
 const settleWaitingOnPersonChips = createSettleWaitingOnPersonChips(getLeafHost);
 const routineOnWire = createRoutineOnWire(getLeafHost);
+// #7933 review: where a routine will run, resolved on the server (the bot's
+// own order before the person's, cloud-only bots and all) for the routine's
+// pages, whoever reads them. No device name rides.
+function routineRunPlaceOf(routine: { id?: string; botId?: string; runOn?: string; runAs?: string }) {
+  try { return routineWirePlace(getLeafHost(), routine); } catch { return null; }
+}
 /** #4098: open items of routine runs, read once per burst (openRoutineRunItems). */
 let routineRunItemsNow: RoutineRunItems | undefined;
 /** #4098: each routine's need on the live frames as fresh as the chat. */
@@ -36082,6 +36089,8 @@ ROUTES.push(createRoutinesHttpRoutes({
   deleteAs: (auth, id) => deleteRoutineAs(auth, id),
   mayCancel: (auth, run, routine) => mayCancelRoutineRun(auth, run, routine),
   auditCleared: (auth, count) => auditRoutineRunsCleared(auth, count),
+  // #7933 review: the place the routine's pages read, resolved here.
+  runPlace: routineRunPlaceOf,
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({

@@ -90,6 +90,9 @@ export interface RoutinesHttpDeps {
   bindOwnedTrigger(routine: Routine): void;
   auditRunAs(auth: RequestAuth, routine: Routine, before: string | undefined): void;
   onWire(routine: Routine): object;
+  /** #7933 review: where a routine will run, resolved on the server (its own
+   * rule, not the viewer's), for the routine's pages. No device name. */
+  runPlace?(routine: Routine): NonNullable<import("../../shared/routines.ts").Routine["runPlace"]> | null;
   mayRunNow(auth: RequestAuth, routine: Routine): boolean;
   receiptFacts(routine: Pick<Routine, "botId" | "name">, run: RoutineRun): { botName: string; reportsTo: string };
   auditRunNow(auth: RequestAuth, routine: Routine, run: RoutineRun): void;
@@ -151,6 +154,11 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       // on cold start when the client hydrates /api/routines with no window.
       // `since` loads the app's window; `from`/`to` a range; `thread` one conversation's runs.
       const runs = routineRunsFor((from, to) => deps.listRuns(from, to), url.searchParams);
+      // #7933 review: the place each listed routine will run, resolved on
+      // the server, so the pages read it without the bot's device names.
+      const placeOf = (listed: Routine) => {
+        try { return deps.runPlace?.(listed) ?? null; } catch { return null; }
+      };
       const listing = scopedRoutineListing(
         query,
         caller,
@@ -161,6 +169,7 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
           invited,
           // #3581: only the run window requests the full report alongside the clipped output.
           fullReport: url.searchParams.get("run") ? deps.fullReport : undefined,
+          wire: (listed) => ({ ...deps.onWire(listed), ...(() => { const place = placeOf(listed); return place ? { runPlace: place } : {}; })() }),
         },
       );
       const listedBots = new Set(listing.routines.map((row) => row.bot.id));
@@ -347,8 +356,11 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       const latest = deps.listRuns().filter(run => run.routineId === target.id).sort((a, b) => b.createdAt - a.createdAt)[0];
       const scope = deps.scopeDeps(auth, visible, viewerId);
       const lastRun = latest && (scope.mine(latest) ? latest : redactRun(latest));
+      // #7933 review: the place the routine's pages read, resolved on the server.
+      let place: NonNullable<RoutinesHttpDeps["runPlace"]> extends (...args: never) => infer P ? P : never = null;
+      try { place = deps.runPlace?.(target) ?? null; } catch { place = null; }
       // #4940: its changes, newest first, each with who wrote it
-      return json(res, 200, { routine: deps.onWire(target), lastRun, readiness: lastRun?.readiness, history: readRoutineHistory(target.botId, target.id) });
+      return json(res, 200, { routine: { ...deps.onWire(target), ...(place ? { runPlace: place } : {}) }, lastRun, readiness: lastRun?.readiness, history: readRoutineHistory(target.botId, target.id) });
     }
 
     routineMatch = path.match(/^\/api\/routines\/([\w-]+)$/);

@@ -1,5 +1,8 @@
 // Capture, filing and tidy phases for memory upkeep (#1383).
 // createMemoryUpkeep keeps the queue, the worker and the scheduler.
+// The capture call's answer is read twice: once for the bot's own notes
+// (fileCandidatesPhase, as before) and once for the person's records
+// (recordFilingPhase, lot 4 of the single Memory).
 import type { Candidate, CaptureBatch } from "./memory-capture.ts";
 import { captureItemLimit, capturePrompt, parseCandidates, splitCandidates, statedInConversation } from "./memory-capture.ts";
 import { checkCapturedFact } from "./memory-fact-checks.ts";
@@ -8,6 +11,22 @@ import { mergeTopicText } from "./memory-topics.ts";
 import { recordMemoryChange } from "./memory-journal.ts";
 import { applyTidy, contradictionCandidates, contradictionPrompt, parseContradictions, planChanges, planTidy, type Contradiction } from "./memory-tidy.ts";
 import { ARCHIVE_TOPIC, ensureWorkspace, listMemoryTopics, memoryDate, memoryEntry, memoryTopicIndex, updateMemory, writeMemoryFile, writeMemoryTopic } from "../workspace/workspace.ts";
+import type { PersonRecords } from "../person-memory/record-store.ts";
+import { addFact, emptyRecord, parseRecord, serializeRecord, type RecordDoc, type RecordKind } from "../person-memory/record-format.ts";
+import { CALL_SOURCE, CALL_SOURCE_ID, type CallPromise } from "../person-memory/call-promises.ts";
+import {
+  MAX_RECORDS_PER_CALL,
+  MAYBE_LINE,
+  contextNames,
+  datedFreeId,
+  decisionsReplaced,
+  matchRecords,
+  parseRecordFilings,
+  plannedFreeId,
+  resolveFiling,
+  type KnownRecord,
+  type RawFiling,
+} from "./record-capture-filing.ts";
 
 interface DreamReport {
   at: number;
@@ -35,6 +54,8 @@ interface CaptureReport {
   added: number;
   topics: number;
   aboutMe: number;
+  /** Facts filed into the person's records (lot 4). */
+  records?: number;
   organized?: number;
   known?: number;
   note?: string;
@@ -59,6 +80,9 @@ interface PhaseDeps {
   capturable?: (threadId: string) => boolean;
   /** Whether this thread may still feed this bot's memory (Learn from group chats). */
   mayCapture?: (botId: string, threadId: string) => boolean;
+  /** The person's records this bot's person keeps. Null when they have
+   * none: capture then writes the bot's notes only, as before. */
+  records?: (botId: string) => PersonRecords | null;
 }
 
 export interface MemoryPhaseHost {
@@ -135,7 +159,7 @@ export function fileCandidatesPhase(host: MemoryPhaseHost, botId: string, thread
   return { added, topics, known };
 }
 
-export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly CaptureBatch[]): Promise<CaptureReport> {
+export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly CaptureBatch[], calls?: readonly RecordCall[]): Promise<CaptureReport> {
   const { deps, now, log, pause, queue, record, writing, attribute, fileCandidates, organize, readRaw, askModel, upkeepEnabled, NO_TEXT_ENGINE } = host;
   const bot = deps.bot(batches[0]!.botId);
   const at = now().getTime();
@@ -226,12 +250,34 @@ export async function captureCallPhase(host: MemoryPhaseHost, batches: readonly 
   // other bot learns it.
   const learned = filed.filter((item) => item.aboutMe).map((item) => item.candidate.text);
   const aboutMe = learned.length ? deps.addToAboutMe({ botId: bot.id, botName: bot.name }, learned) : 0;
+  // The same answer is read a second way (lot 4): a fact the bot's own
+  // notes already hold is the bot's working fact; everything else is filed
+  // into the person's records, the conversation as their source. And a
+  // finished phone call's commitments become open promises.
+  let records = 0;
+  const store = deps.records?.(bot.id) ?? null;
+  if (store) {
+    records = writing(bot.id, () => {
+      let filedCount = 0;
+      if (filed.length) {
+        for (const [i] of conversations.entries()) {
+          const answer = calls?.[i]?.answer;
+          if (answer === undefined) continue;
+          const items = filed.filter((item) => item.at === i);
+          if (!items.length) continue;
+          filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversations, today, bot);
+        }
+      }
+      if (calls?.length) filedCount += writeCallPromises(store, calls, today, bot);
+      return filedCount;
+    });
+  }
   // whoever wrote MEMORY.md (the bot, the person or this capture), detail
   // that is not core moves to its topic now, not only at night
   const organized = await organize(bot.id);
-  const report: CaptureReport = { at, added, topics, aboutMe, organized, known };
+  const report: CaptureReport = { at, added, topics, aboutMe, organized, known, ...(records ? { records } : {}) };
   record(bot.id, { lastCapture: report });
-  if (added || topics || aboutMe) log(`memory upkeep: noticed ${added} fact(s) for MEMORY.md, ${topics} for topic files and ${aboutMe} for About me: ${bot.name} (${bot.id}) from ${conversations.map((conversation) => conversation.threadId).join(", ")}`);
+  if (added || topics || aboutMe || records) log(`memory upkeep: noticed ${added} fact(s) for MEMORY.md, ${topics} for topic files, ${aboutMe} for About me and ${records} for the records: ${bot.name} (${bot.id}) from ${conversations.map((conversation) => conversation.threadId).join(", ")}`);
   return report;
 }
 
@@ -355,4 +401,164 @@ export async function runTidyPhase(host: MemoryPhaseHost, botId: string): Promis
   record(botId, { lastTidy: report, topicCursor });
   if (report.expired || report.duplicates || report.superseded || organized) log(`memory upkeep: tidied ${bot?.name ?? botId} — ${report.expired} expired, ${report.duplicates} duplicate(s), ${report.superseded} contradicted`);
   return report;
+}
+
+// ── the person's records (lot 4) ──────────────────────────────────────
+
+/** One finished phone call carried with a capture call: what was committed,
+ * and the record filing call's answer about it when one was asked. */
+export interface RecordCall {
+  /** The call's commitments, already cleaned. */
+  promises: readonly CallPromise[];
+  /** The record filing call's answer about this call, when there is one. */
+  answer?: string;
+}
+
+/** The records this capture call may already know: every record of the
+ * person, each as the names a fact could match. */
+function knownRecords(store: PersonRecords): KnownRecord[] {
+  return store.list().map((record) => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
+}
+
+/** The text of a record file, read fresh: the person may have corrected it
+ * while the model answered. */
+function readRecordText(store: PersonRecords, id: string): string | null {
+  return store.read(id)?.text ?? null;
+}
+
+/** Writes what the record filing call placed: each item as a dated line of
+ * its record, the conversation as its source, one journal row for the whole
+ * filing. A fact a record already holds in the same words is not written
+ * twice. Returns how many facts were filed. */
+function writeRecordFilings(
+  store: PersonRecords,
+  items: readonly { candidate: Candidate }[],
+  filings: readonly RawFiling[],
+  conversations: readonly CaptureBatch[],
+  today: string,
+  bot: { id: string; name: string },
+): number {
+  const known = knownRecords(store);
+  const texts = items.map((item) => item.candidate.text);
+  const context = contextNames(texts.map((text) => [text]), known);
+  // a decision this filing stands in for, by name, in any conversation
+  const replacements = new Map<number, string>();
+  filings.forEach((filing, at) => {
+    const hit = decisionsReplaced(known, filing)[0];
+    if (hit) replacements.set(at, hit.id);
+  });
+  /** The files of one filing act, each read once, each written once. */
+  const files = new Map<string, { id: string; before: string | null; doc: RecordDoc | null }>();
+  const fileOf = (id: string): { id: string; before: string | null; doc: RecordDoc | null } => {
+    let file = files.get(id);
+    if (!file) {
+      const before = readRecordText(store, id);
+      file = { id, before, doc: before === null ? null : parseRecord(before) };
+      files.set(id, file);
+    }
+    return file;
+  };
+  const created = new Set<string>(store.recordIds());
+  /** One free id for a record this filing creates, counted among them. */
+  const newRecordId = (kind: RecordKind, title: string): string => {
+    const dated = kind === "decision" || kind === "promise";
+    const id = dated ? datedFreeId(kind, title, today, created) : plannedFreeId(kind, title, created);
+    created.add(id);
+    return id;
+  };
+  const changed = new Set<string>();
+  let count = 0;
+  for (const [at, filing] of filings.entries()) {
+    const text = texts[at];
+    if (text === undefined) continue;
+    const placement = resolveFiling({ candidate: items[at]!.candidate, filing }, { known, context, at });
+    if (!placement) continue;
+    let id = placement.id;
+    let file: { id: string; before: string | null; doc: RecordDoc | null };
+    if (id) {
+      file = fileOf(id);
+      if (file.doc === null) continue;
+    } else {
+      // a new record: at most MAX_RECORDS_PER_CALL per filing
+      if (created.size - store.recordIds().size >= MAX_RECORDS_PER_CALL) continue;
+      const kind = placement.kind === "me" ? "person" : placement.kind;
+      id = newRecordId(kind as RecordKind, placement.title);
+      file = fileOf(id);
+      file.doc = emptyRecord(placement.kind, placement.title);
+      for (const alias of placement.aliases) if (!file.doc.header.aliases.includes(alias)) file.doc.header.aliases.push(alias);
+    }
+    const doc = file.doc!;
+    // "may be the same as": a mark the person merges or ignores in one click
+    if (placement.maybe && placement.maybe !== id) {
+      const line = MAYBE_LINE(placement.maybe);
+      if (!doc.header.extra.includes(line)) doc.header.extra.push(line);
+    }
+    const from = { source: "sagax-chat", item: conversations[at]?.threadId ?? null, read: today, sure: 0.7, quote: items[at]!.candidate.evidence ?? null };
+    const result = addFact(doc, { date: today, source: "conversation", text, from });
+    if (result.changed) {
+      changed.add(id);
+      if (result.added) count += 1;
+    }
+    // a promise's header says who owes what, to whom, for when
+    if (doc.header.kind === "promise") {
+      if (filing.owed && !doc.header.owes) doc.header.owes = filing.owed;
+      if (filing.to && !doc.header.to) doc.header.to = filing.to;
+      if (filing.due && !doc.header.due) doc.header.due = filing.due;
+      if (!doc.header.state) doc.header.state = "open";
+    }
+    // a decision that stands in for another: the old one struck, both marked
+    const old = replacements.get(at);
+    if (old && old !== id) {
+      const previous = fileOf(old);
+      const fact = previous.doc?.facts.find((item) => item.kind === "fact" && !item.struck && matchRecords([filing.replaces ?? ""], [{ id: old, kind: "decision", title: item.text, aliases: [] }]).length > 0);
+      if (previous.doc && fact && fact.kind === "fact" && fact.mark && !fact.replacedBy) {
+        fact.struck = true;
+        fact.replacedBy = result.mark || fact.mark;
+        changed.add(old);
+      }
+    }
+  }
+  const rows = [...changed].map((id) => {
+    const file = files.get(id)!;
+    return { id, text: serializeRecord(file.doc!) };
+  });
+  if (rows.length) store.apply(rows, { actor: "upkeep", via: "capture-records", botId: bot.id, label: `${rows.length} record(s) from a conversation` });
+  return count;
+}
+
+/** A phone call's commitments as open promises, one record each, one
+ * journal row for all of them. A commitment the person's records already
+ * hold is not written twice. */
+function writeCallPromises(store: PersonRecords, calls: readonly RecordCall[], today: string, bot: { id: string; name: string }): number {
+  const promises = calls.flatMap((call) => call.promises);
+  if (!promises.length) return 0;
+  const known = knownRecords(store);
+  const created = new Set<string>(store.recordIds());
+  const rows: Array<{ id: string; text: string }> = [];
+  let count = 0;
+  for (const promise of promises) {
+    const id = datedFreeId("promise", promise.text, today, created);
+    created.add(id);
+    const doc = emptyRecord("promise", promise.text);
+    doc.header.owes = promise.owed;
+    // the call's other side, when a record already knows them
+    const people = promise.to ? matchRecords([promise.to], known.filter((record) => record.kind === "person" || record.kind === "company")) : [];
+    if (people.length) {
+      doc.header.to = people[0]!.title;
+      doc.header.links = [people[0]!.id];
+    }
+    if (promise.due) doc.header.due = promise.due;
+    doc.header.state = "open";
+    const result = addFact(doc, {
+      date: promise.date,
+      source: CALL_SOURCE,
+      text: promise.text,
+      from: { source: CALL_SOURCE_ID, item: promise.item, read: promise.date, sure: 0.9, quote: promise.quote },
+    });
+    if (!result.added) continue;
+    count += 1;
+    rows.push({ id, text: serializeRecord(doc) });
+  }
+  if (rows.length) store.apply(rows, { actor: "upkeep", via: "call-promises", botId: bot.id, label: `${rows.length} promise(s) from a phone call` });
+  return count;
 }

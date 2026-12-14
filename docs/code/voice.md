@@ -291,6 +291,100 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
   `business/server/outbound/voice-call-redirect-parity.test.ts`.
 
+## A phone call speaks with its bot's own voice: the audio bridge (2026-12-13)
+
+- A bot's voice settings decide how a call on its person's phone line is
+  heard and spoken, as they decide an in-app call. The service that owns
+  the line carries the audio of a call of that person with their bot here,
+  and this server listens, runs the bot's own turn and speaks:
+  `server/voice/phone-call-voice.ts`. Two voices are spoken for
+  (`engineFor`): a provider this server reaches itself (the person's
+  computer through the desktop bridge, a declared speech server at its
+  address), and the realtime vendor that speaks on the line today (the
+  bot's explicit choice, or Auto while that vendor serves the person, as
+  the app's call on Auto), on the line's own order of that person's
+  credentials (`resolveVoiceKeys` with `phoneLine`) and with the bot's
+  voice of that vendor. In both the bot's own turn writes every reply. A
+  bot on another vendor is refused without a word (`not_selected`) and the
+  line speaks as before.
+- The socket is `GET /api/org/link/call-voice` (`CALL_VOICE_PATH`, one copy
+  in `server/voice/voice-keys.ts`; `isVoiceSocketPath` lets it through the
+  upgrade gate). Its credential is a short ticket (`offer`, two minutes,
+  signed with a secret of this process) that the phone line's voice keys
+  answer carries as `bridge` for every person who can act here (none for a
+  person who is turned off). The offer does not read what answered a moment
+  before: a chain that came late or a computer asleep would hide the
+  bridge, and the socket decides anyway. The ticket names one person; the
+  socket acts as that person, on a bot the app's own `target` check lets
+  them use.
+- The socket is answered in time: a `ready` or a refusal within
+  `ANSWER_MS` of its `start`, under the wait of the service that owns the
+  line. A voice slow to show (sources that do not list, a greeting that
+  does not start) is refused `voice_unreachable` and noted, never left to
+  the line's own wait.
+- The line keeps its own checks. When its `start` says `checks`, `ready`
+  says it too, and every request of the person is shown to the line
+  (`{"type":"request","id","text"}`) before the bot gets it
+  (`RealtimeBridgeDeps.check`, asked in `runTurn` before `work`; a card's
+  spoken answer is not a new request). While the line has not answered, no
+  audio of the line is heard, one request at a time. The line answers
+  `{"type":"request","id","run","say"}`: `run` false keeps the request
+  from the bot, `say` is said word for word in either case; a line that
+  never answers (`CHECK_MS`) or that went away keeps the request. The line
+  may also have words said at any time (`{"type":"say","text"}`). What the
+  line checks is its own business (a code typed on its keypad before each
+  action, a call it passes to another bot): this server holds none of it.
+  The phone socket refuses a start without explicit checks. In-app calls
+  keep their existing path. Phone transcripts mask long digit sequences
+  before a request enters the conversation. Both speech and transcription
+  use the selected credential's transport, budget and usage attribution.
+- The audio: mu-law at 8 kHz both ways on the socket
+  (`server/voice/phone-audio.ts`: mu-law, a resampler that keeps its state
+  across frames, a WAV wrapper). The bridge resamples to the 24 kHz PCM the
+  call bridge of the app works in and back.
+- The call itself is the app's: `RealtimeCallBridge` (the bridge of an
+  in-app realtime call) with `realtime.session` as its `work`, so the turn,
+  the cards asked by voice and the end of the call are the same code. Its
+  upstream is `createLocalRealtimeSocket`
+  (`server/voice/local-realtime-socket.ts`) for a computer or a declared
+  server: the same socket protocol built over one recording to hear and one
+  text to say, with its own turn detection (a silence ends the turn, speech
+  over the voice stops it). For the realtime vendor the upstream is that
+  vendor's own socket (`realtime.openUpstream`), one credential after the
+  other; a voice name it does not know is asked back once on its default
+  voice, and nothing of a try that gave way reaches the line. The greeting
+  is the first audio: said by the provider before `ready` for a computer
+  or a server, by `RealtimeCallBridge.say` for the realtime vendor.
+- The providers come from `voiceProviderRoutes` with the bot's own choice
+  (`effectiveVoiceChoice`): speech from the chosen source alone, hearing
+  from the bot's hearing choice, else the route's order, else the voice's
+  own source. At the spending cap a computer still speaks
+  (`withinVoiceBudget`), and the realtime vendor is not taken here (the
+  line speaks as before). Usage is booked as `computer-*`, `server-*` or
+  `grok-realtime`.
+- The person on the call: `phonePersonAuth`
+  (`server/voice/phone-line-voice.ts`) acts as them with the app's act-as
+  session, renewed while the call lasts, revoked when it ends.
+- A voice that cannot be reached is refused before any audio
+  (`voice_unreachable`: the greeting's first audio is the proof), or ends
+  the socket later in the call. The line then answers as before, and it is
+  noted once per state in the thread's Events lens (`tellOnce`), until that
+  voice serves again: the note says what this server saw (the call was left
+  to the line's own voice after that provider did not answer), with the
+  app's own sentence when nothing of that provider answers for the person
+  at all. The realtime vendor giving way is not noted: the line's own voice
+  is that same vendor, on its own order.
+- Not on the bridge: a public reception call (no bot), a conversation call
+  the bot places with a third party (the other party is not the person), a
+  call from another number listed on the line (the socket acts as the
+  line's owner alone) and a call that is not verified. They stay on the
+  line's own realtime voice, where that voice's model writes the replies.
+- Tests, without a phone: `server/voice/phone-call-voice.test.ts` (generated
+  mu-law frames in, two speech servers on loopback ports and the realtime
+  vendor's socket, one bot per provider),
+  `server/voice/local-realtime-socket.test.ts`,
+  `server/voice/phone-audio.test.ts`, `server/voice/phone-line-voice.test.ts`.
+
 ## Meetings: the bot takes notes (2026-10-16)
 
 `join_meeting` (`server/meetings/`, card `meetingRequest`, UI

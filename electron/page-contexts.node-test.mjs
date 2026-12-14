@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createPageContexts } from "./page-contexts.mjs";
+import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
 
 const PERSONAL = "http://127.0.0.1:8799";
 const ORG = "https://org.example.test";
@@ -188,4 +188,12 @@ test("views follow the window's size, and go with the window", () => {
   f.pages.reset();
   assert.equal(org.isDestroyed(), true);
   assert.deepEqual(f.pages.openOrigins(), []);
+});
+
+test("only the account root reuses the page without navigating", () => {
+  assert.equal(isAccountHome(ORG, ORG), true);
+  assert.equal(isAccountHome(ORG + "/", ORG), true);
+  assert.equal(isAccountHome(ORG + "/settings", ORG), false);
+  assert.equal(isAccountHome(ORG + "/?join=demo", ORG), false);
+  assert.equal(isAccountHome(PERSONAL, ORG), false);
 });

@@ -441,6 +441,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // published pages: a person's own pages only (server/routes/published-pages.ts
   // checks the owner on every call; a bot's shell never publishes)
   { methods: ["GET"], path: /^\/api\/pages$/ },
+  // page-session checks edit access on upgrade and ownership on reset.
+  { methods: ["GET", "DELETE"], path: /^\/api\/pages\/[\w-]+\/session$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/pages\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { methods: ["POST"], path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
@@ -694,19 +696,6 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/grants\/[\w-]{1,128}$/ },
   // A bot's login request card: the handler checks the card is the caller's.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:grant|dismiss|onepassword)$/ },
-  // The person's own memory sync token for the desktop's Settings > Memory
-  // (server/memory/perspicax-memory-sync-token.ts): the session's own sub only.
-  { methods: ["GET", "POST"], path: /^\/api\/me\/memory-sync-token$/, feature: "orgDirectory" },
-  // Memory manager (2026-11-02): sources catalog for every signed-in person;
-  // Perspicax note proxy is session + own identity only (handler).
-  { methods: ["GET"], path: /^\/api\/memory-manager\/sources$/ },
-  // #4460: a person's own team memory on an organization server (the
-  // handler answers the caller's own memory there; elsewhere it stays an
-  // admin's), and moving an entry to a tier of the organization console
-  { methods: ["GET", "POST"], path: /^\/api\/team-memory$/ },
-  { methods: ["PATCH", "DELETE"], path: /^\/api\/team-memory\/[\w-]+$/ },
-  { methods: ["POST"], path: /^\/api\/team-memory\/[\w-]+\/publish$/ },
-  { methods: ["GET", "POST", "PUT", "DELETE"], path: /^\/api\/me\/memory(?:\/(?:tree|entry|folder|bulk|tags|archived|trash(?:\/(?:undo|empty))?))?$/, feature: "orgDirectory" },
   ...CLIENT_MEMORY_ROUTES,
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },

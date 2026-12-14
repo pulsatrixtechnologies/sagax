@@ -135,6 +135,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   claim: "conversation",
   claim_renew: "conversation",
   claim_release: "conversation",
+  memory_record: "read",
+  memory_record_add: "memory",
   memory_update: "memory",
   memory_log: "memory",
   group_memory_update: "memory",

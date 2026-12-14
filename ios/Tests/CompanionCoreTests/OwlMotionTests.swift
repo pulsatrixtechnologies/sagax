@@ -81,6 +81,34 @@ final class OwlMotionTests: XCTestCase {
         }
     }
 
+    /// A card that waits on the person: the owl keeps the alert's wide eyes
+    /// while it breathes, from its first frame and again once the one-shot
+    /// has played, and lets them go without a jump when the card is answered.
+    func testAStandingAlertKeepsItsWideEyesWithoutAJump() {
+        let wide = OwlArt.stillPose(.alert).eyeScale
+        XCTAssertGreaterThan(wide, 1)
+        let motion = OwlMotion()
+        var previous: OwlPoseFrame?
+        var breath: [Double] = []
+        for i in 0..<Int(6 * fps) {
+            let t = Double(i) / fps
+            if abs(t - 1) < 0.5 / fps { motion.play(.alert, duration: 0.9) }
+            let frame = motion.tick(now: 9000 + t, base: .idle, hop: 1, reduced: false, rest: t < 4 ? .alert : nil)
+            if let previous { assertContinuous(previous, frame.pose, "t=\(t)") }
+            if t < 1 || (t > 2.8 && t < 4) {
+                XCTAssertEqual(frame.pose.eyeScale, wide, accuracy: 1e-9, "t=\(t)")
+                breath.append(frame.pose.sy)
+            }
+            previous = frame.pose
+        }
+        // The look is held over the idle loop: the owl still breathes.
+        XCTAssertGreaterThan((breath.max() ?? 1) - (breath.min() ?? 1), 0.01)
+        XCTAssertEqual(previous?.eyeScale ?? 0, 1, accuracy: 1e-9)
+        // Reduce Motion holds the same look on a still rig.
+        let still = OwlMotion().tick(now: 1, base: .idle, hop: 1, reduced: true, rest: .alert)
+        XCTAssertEqual(still.pose.eyeScale, wide, accuracy: 1e-9)
+    }
+
     func testTheTransitionLandsExactlyOnTheNewLoop() {
         var transition = OwlPoseTransition()
         var from = OwlPoseFrame()

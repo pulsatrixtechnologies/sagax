@@ -2053,6 +2053,13 @@ menus. Le micro, le raccrochage et le retour à l’appel y restent accessibles.
 Un refus du micro ou du compte laisse le champ disponible. Une perte de
 connexion offre de réessayer dans la barre.
 
+La barre se déplace à la souris. On la saisit par son corps, jamais par le
+champ, un bouton, la mascotte, une puce ou le texte de la réponse. Le pointeur
+y montre une main ouverte, puis fermée pendant le déplacement. Ce qui
+s’affiche sous la barre la suit et s’agrandit à partir d’elle. La pastille
+d’appel garde sa place sous la barre des menus. À chaque ouverture, la barre
+revient au centre de l’écran où se trouve le pointeur.
+
 Les règles d'apparence de `AGENTS.md` vivent ici depuis #3292, une section par
 surface. Le texte de chaque surface est la description du code, gardée en
 anglais telle qu'elle était. Une règle de cette section l'emporte sur une

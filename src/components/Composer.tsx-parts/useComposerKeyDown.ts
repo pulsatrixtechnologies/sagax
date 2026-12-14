@@ -46,6 +46,7 @@ export function useComposerKeyDown({
   setCaret,
   parsesGoal,
   acceptsPinnedAnswer,
+  sendSuggestion,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -82,6 +83,9 @@ export function useComposerKeyDown({
   /** False in a direct message, where `/goal` is ordinary text. */
   parsesGoal: boolean;
   acceptsPinnedAnswer: boolean;
+  /** Sends the first follow-up choice shown under the latest reply, as a
+   * click on it does; false when none is shown (D-20261214-002). */
+  sendSuggestion?: () => boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The shell does not re-render on a plain key, so the draft is whatever
@@ -160,6 +164,14 @@ export function useComposerKeyDown({
     if (e.key === "ArrowUp" && !liveHas && onEditLast) {
       e.preventDefault();
       onEditLast();
+      return;
+    }
+    // an empty composer + Tab = send the first follow-up choice shown under
+    // the latest reply, exactly as a click on it does (D-20261214-002,
+    // #7927). With words or a file in the box, with no choice shown, or with
+    // a modifier held, Tab moves focus as it always did.
+    if (e.key === "Tab" && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !liveHas && !liveText.trim() && sendSuggestion?.()) {
+      e.preventDefault();
       return;
     }
     // the chosen send key sends; any other Enter is a new line

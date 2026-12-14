@@ -178,7 +178,7 @@ export function GroupRoomTranscriptPane({
           ) : hiddenCount > 0 || group.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          <FollowUpComposerProvider send={(text) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text, mode: "chat" })}
+          <FollowUpComposerProvider owner={{ groupId: group.id, threadId: group.threadId }} dispatch={dispatch}
             messages={group.messages} unavailable={queued || roomThreadWorking(group, group.threadId)}>
           <Transcript
             group={group}

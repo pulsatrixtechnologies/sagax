@@ -976,9 +976,27 @@ by default and the next send's prompt reads the sender's choice.
 The existing `WidgetSuggestions` component draws the reply's chips. Selecting
 one sends it at once as the person's next message, in a bot's conversation
 and in a room; the draft in the message box is left as it is, and a choice is
-sent only once. A later send hides the previous choices. The gallery at `src/gallery/follow-up-suggestions.html`
-uses the production ChatView, with `skin`, `lang`, `running`, `without`,
-`suggestions=off` and `motion=off` to verify its states.
+sent only once. A later send hides the previous choices.
+
+- A click sends the whole text, so a chip shows the whole text: a long choice
+  wraps on several lines, is never cut and never scrolls sideways; under
+  640px the choices stack. One line draws the same pill as before.
+- The send is built in one place, `followUpSend` (`src/lib/follow-up-composer.tsx`):
+  the fields the message box sends for plain text, with its own send id, and
+  chat mode in a room. The chat view, the room view and the gallery use it.
+- Tab in the empty message box sends the first shown choice, exactly as a
+  click on it does (`sendFirstFollowUp`, called by `useComposerKeyDown`). With
+  text or a file in the box, a modifier held, or no choice shown, Tab moves
+  focus as before. The keyboard shortcuts sheet lists it, and the group of
+  chips says it to a screen reader.
+- A send says whether its words left the message box (`fromMessageBox` on
+  the `send` action). Cancelling a message that has not left yet puts the
+  words back in the box only then; a cancelled suggestion is just removed and
+  the draft and its files stay (`src/lib/send-cancel.ts`).
+
+The gallery at `src/gallery/follow-up-suggestions.html` uses the production
+ChatView, with `skin`, `lang`, `running`, `without`, `long` (one short and two
+long choices), `suggestions=off` and `motion=off` to verify its states.
 
 ## Views in the chat only on request (2026-10-20)
 

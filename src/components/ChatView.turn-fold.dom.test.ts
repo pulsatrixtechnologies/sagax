@@ -12,6 +12,9 @@ import { loadLocale, setLocale } from "@/lib/i18n";
 import { applySkin, readSkin } from "@/lib/skins";
 import { setColorUserBubbles } from "@/lib/user-bubble-preference";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
+import { latestFollowUpReply } from "@/lib/follow-up-composer";
+import { appendDraftAttachments, clearReplyDraft, commitDraftText, currentDraftAttachments, currentDraftText, replyDraft, restoreComposerDraft, selectReplyDraft } from "@/lib/drafts";
+import { beginLocalSend, resetSendCancel } from "@/lib/send-cancel";
 import { StepBoundary } from "./MessageBoundary";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { createStoreSource, StoreSourceContext } from "@/state/store-selector";
@@ -59,7 +62,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: (_props: ComponentProps<typeof ApprovalModeSelector>) => createElement("span") }));
 
 const { ChatView } = await import("./ChatView");
-const { initialState, StreamingPreview } = await import("@/state/store");
+const { initialState, reducer, StreamingPreview } = await import("@/state/store");
 
 const bot: Bot = {
   id: "bot", threadId: "selected", name: "Server", title: "", description: "", color: "green",
@@ -251,7 +254,8 @@ describe("follow-up choices beneath a finished reply", () => {
     fixture.dispatch.mockClear();
     chips()[0]!.click();
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time" });
+    // the fields the message box sends for plain text, its send id included
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String) });
     expect(input.value).toBe(draft);
     // one choice, sent once: a second click and the other chips send nothing
     chips()[0]!.click();
@@ -259,6 +263,153 @@ describe("follow-up choices beneath a finished reply", () => {
     expect(fixture.dispatch).toHaveBeenCalledTimes(1);
     render({ ...bot, messages: [...thread, { ...ask, id: "next", at: 4_000 }] });
     expect(chips()).toHaveLength(0);
+  });
+
+  // Review of the send-at-once change: a click sends the whole text, so the
+  // person reads the whole text first. A long choice wraps on several lines;
+  // it is never cut with an ellipsis nor pushed into a sideways scroll.
+  it("shows every word of a long choice: it wraps, is never cut and never scrolls sideways", () => {
+    const long = "Log this morning's 30 minutes on the ticket, then tell the client the printer works and ask them to confirm before it is closed";
+    render({ ...bot, messages: [ask, { ...answer, followUpSuggestions: ["Close the ticket", long, `${long} tomorrow`, "A fourth choice"] }] });
+    // three choices at most
+    expect([...chips()].map((chip) => chip.textContent)).toEqual(["Close the ticket", long, `${long} tomorrow`]);
+    for (const chip of chips()) {
+      const text = chip.querySelector('[dir="auto"]')!;
+      expect(text.classList.contains("truncate")).toBe(false);
+      expect(text.className).toContain("[overflow-wrap:anywhere]");
+      // the height follows the text: one line draws the pill, more lines grow it
+      expect([...chip.classList].filter((name) => /^(max-sm:)?h-/.test(name))).toEqual([]);
+      expect(chip.classList.contains("min-h-8")).toBe(true);
+      expect(chip.classList.contains("text-start")).toBe(true);
+    }
+    const group = chips()[0]!.closest('[role="group"]')!;
+    expect([...group.classList].filter((name) => /overflow-x|flex-nowrap/.test(name))).toEqual([]);
+    // on a narrow screen the choices stack
+    expect(group.classList.contains("max-sm:flex-col")).toBe(true);
+  });
+
+  // Review of the send-at-once change: where the action goes straight to the
+  // reducer (the gallery, with no store wrapper to add a send id), the send
+  // carried none, so the person's message never showed and the chips stayed.
+  it("carries its own send id, so the person's message shows wherever the action is reduced", () => {
+    render({ ...bot, messages: thread });
+    fixture.dispatch.mockClear();
+    chips()[0]!.click();
+    const action = fixture.dispatch.mock.calls[0]![0] as Action;
+    const start = { ...initialState, bots: [{ ...bot, messages: thread }], selectedId: bot.id };
+    const sent = reducer(start, action).bots[0]!;
+    expect(sent.messages).toHaveLength(thread.length + 1);
+    expect(sent.messages.at(-1)).toMatchObject({ role: "user", kind: "text", text: "Log the time" });
+    expect(latestFollowUpReply(sent.messages, false)).toBeUndefined();
+    render(sent);
+    expect(chips()).toHaveLength(0);
+    expect(host.textContent).toContain("Log the time");
+  });
+
+  // D-20261214-002 (#7927): Tab in the empty message box sends the first
+  // choice, exactly as a click on it does.
+  describe("Tab in the message box", () => {
+    const draftId = `bot:${bot.id}:${bot.threadId}`;
+    const tab = (init: KeyboardEventInit = {}) => {
+      const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true, ...init });
+      flushSync(() => host.querySelector<HTMLTextAreaElement>("textarea")!.dispatchEvent(event));
+      return event;
+    };
+    beforeEach(() => restoreComposerDraft(draftId, { text: "", attachments: [] }));
+    afterEach(() => restoreComposerDraft(draftId, { text: "", attachments: [] }));
+
+    it("sends the first choice when the box is empty, as a click on it does", () => {
+      render({ ...bot, messages: thread });
+      fixture.dispatch.mockClear();
+      const pressed = tab();
+      expect(pressed.defaultPrevented).toBe(true);
+      expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "send", botId: bot.id, threadId: bot.threadId, text: "Log the time", sendId: expect.any(String) });
+      // the same chip state as after a click, and the same single send
+      expect(chips()[0]!.getAttribute("aria-pressed")).toBe("true");
+      expect(chips()[1]!.disabled).toBe(true);
+      tab();
+      chips()[1]!.click();
+      expect(fixture.dispatch).toHaveBeenCalledTimes(1);
+    });
+
+    it("does what it did when the box holds text, a file, or a modifier is held", () => {
+      render({ ...bot, messages: thread });
+      fixture.dispatch.mockClear();
+      expect(tab({ shiftKey: true }).defaultPrevented).toBe(false);
+      flushSync(() => commitDraftText(draftId, "My own words"));
+      expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("My own words");
+      expect(tab().defaultPrevented).toBe(false);
+      flushSync(() => commitDraftText(draftId, ""));
+      flushSync(() => appendDraftAttachments(draftId, [{ kind: "file", id: "upload-1", name: "notes.txt", size: 12, path: "/uploads/notes.txt" }]));
+      expect(tab().defaultPrevented).toBe(false);
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+      expect(chips()[0]!.getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("does what it did when no choice is shown", () => {
+      render({ ...bot, messages: [...thread, { ...answer, id: "plain", followUpSuggestions: undefined }] });
+      fixture.dispatch.mockClear();
+      expect(chips()).toHaveLength(0);
+      expect(tab().defaultPrevented).toBe(false);
+      expect(fixture.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("tells a screen reader about the key on the group of choices", () => {
+      render({ ...bot, messages: thread });
+      const group = chips()[0]!.closest('[role="group"]')!;
+      const hint = document.getElementById(group.getAttribute("aria-describedby")!)!;
+      expect(hint.textContent).toBe("Press Tab in the empty message field to send the first one.");
+    });
+  });
+
+  // Review of the send-at-once change: "Cancel reply" on a message that has
+  // not left yet put its text back in the message box, over the draft the
+  // person was typing, and cleared its files. A chosen suggestion never left
+  // the box: cancelling it only removes it.
+  describe("cancelling a message that has not left yet", () => {
+    const draftId = `bot:${bot.id}:${bot.threadId}`;
+    const file = { kind: "file" as const, id: "upload-1", name: "notes.txt", size: 12, path: "/uploads/notes.txt" };
+    const waiting: Message = { id: "optimistic-s1", sendId: "s1", role: "user", kind: "text", at: 4_000, text: "Log the time" };
+    const cancel = () => {
+      const row = host.querySelector('[data-mid="optimistic-s1"]')!;
+      const more = [...row.querySelectorAll<HTMLButtonElement>("button[aria-haspopup]")].at(-1)!;
+      flushSync(() => more.click());
+      const item = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((entry) => entry.textContent?.includes("Cancel reply"))!;
+      flushSync(() => item.click());
+    };
+    beforeEach(() => {
+      resetSendCancel();
+      restoreComposerDraft(draftId, { text: "", attachments: [] });
+    });
+    afterEach(() => {
+      restoreComposerDraft(draftId, { text: "", attachments: [] });
+      clearReplyDraft(bot.threadId);
+    });
+
+    it("removes a chosen suggestion and leaves the draft, its file and its reply target as they were", () => {
+      flushSync(() => commitDraftText(draftId, "A draft I am still writing"));
+      appendDraftAttachments(draftId, [file]);
+      selectReplyDraft(draftId, bot.threadId, answer.id);
+      beginLocalSend("s1");
+      render({ ...bot, messages: [...thread, waiting] });
+      fixture.dispatch.mockClear();
+      cancel();
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "optimisticMessageRemoved", threadId: bot.threadId, sendId: "s1" });
+      expect(currentDraftText(draftId)).toBe("A draft I am still writing");
+      expect(currentDraftAttachments(draftId)).toEqual([file]);
+      expect(replyDraft(bot.threadId)).toBe(answer.id);
+      expect(host.querySelector<HTMLTextAreaElement>("textarea")!.value).toBe("A draft I am still writing");
+    });
+
+    it("still puts a message typed in the message box back there", () => {
+      beginLocalSend("s1", true);
+      render({ ...bot, messages: [...thread, waiting] });
+      fixture.dispatch.mockClear();
+      cancel();
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "optimisticMessageRemoved", threadId: bot.threadId, sendId: "s1" });
+      expect(currentDraftText(draftId)).toBe("Log the time");
+    });
   });
 
   it("hides choices while working, with the preference off, and after an answer without choices", () => {

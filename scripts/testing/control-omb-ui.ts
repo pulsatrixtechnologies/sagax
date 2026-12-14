@@ -101,16 +101,18 @@ export function agentBrowser(
 ): Promise<Record<string, unknown>> {
   return new Promise((done, fail) => {
     let child: ChildProcess;
+    // Include synchronous spawn time in the process budget.
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
+    timer.unref?.();
     try {
       child = spawn(binary, [...args, "--json"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     } catch (error) {
+      clearTimeout(timer);
       fail(new ControlOmbError(`could not start agent-browser: ${error instanceof Error ? error.message : String(error)}`));
       return;
     }
     let output = "";
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
-    timer.unref?.();
     child.stdout?.on("data", (chunk: Buffer) => {
       output += String(chunk);
       if (output.length > OUTPUT_LIMIT) { clearTimeout(timer); child.kill("SIGKILL"); }
@@ -159,16 +161,24 @@ export async function waitNetworkIdle(
   now: () => number = Date.now,
 ): Promise<Record<string, unknown>> {
   const deadline = now() + budgetMs;
+  let lastExpiry: Error | undefined;
   for (;;) {
-    const attemptMs = Math.max(1_000, Math.min(IDLE_ATTEMPT_MS, deadline - now()));
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    const attemptMs = Math.min(IDLE_ATTEMPT_MS, remaining);
+    // Allow time for driver overhead only while the total budget permits it.
+    const timeoutMs = Math.min(attemptMs + 10_000, remaining);
     try {
-      // The process timeout sits above the wait's own, so the wait reports its expiry itself.
-      return await run(["wait", "--load", "networkidle", "--timeout", String(attemptMs)], attemptMs + 10_000);
+      const result = await run(["wait", "--load", "networkidle", "--timeout", String(attemptMs)], timeoutMs);
+      if (now() < deadline) return result;
+      break;
     } catch (error) {
-      const expired = error instanceof Error && /Timed out after \d+ms/.test(error.message);
-      if (!expired || now() >= deadline) throw error;
+      if (!(error instanceof Error) ||
+          !/^agent-browser wait failed: Timed out after \d+ms waiting for load state 'networkidle'$/.test(error.message)) throw error;
+      lastExpiry = error;
     }
   }
+  throw lastExpiry ?? new ControlOmbError(`networkidle wait exceeded its ${budgetMs}ms budget`);
 }
 
 /** Chrome for Testing that `agent-browser install` unpacked under the tools
@@ -344,7 +354,7 @@ async function waitSettle(handle: UiHandle, timeoutSeconds: number): Promise<Rec
     } else {
       renderer = { rendered: true, lastMessageId: null };
     }
-    const idle = await waitNetworkIdle((args, timeoutMs) => agentBrowser(handle.binary, env, args, timeoutMs), Math.max(1_000, deadline - Date.now()));
+    const idle = await waitNetworkIdle((args, timeoutMs) => agentBrowser(handle.binary, env, args, timeoutMs), Math.max(0, deadline - Date.now()));
     browser = { state: idle.state ?? "networkidle" };
   } catch (error) {
     return { ok: false, ...state(), error: error instanceof Error ? error.message : String(error) };

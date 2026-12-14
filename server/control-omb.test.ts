@@ -115,6 +115,43 @@ describe("control-omb command mapping", () => {
     expect(closed).toHaveBeenCalledTimes(1);
   });
 
+  it("bounds both timers by the time left after driver overhead, even below one second", async () => {
+    let now = 0;
+    const timers: number[][] = [];
+    const run = async (args: string[], timeoutMs: number) => {
+      timers.push([Number(args.at(-1)), timeoutMs]);
+      if (timers.length === 1) {
+        now += 5_040;
+        throw new Error("agent-browser wait failed: Timed out after 5000ms waiting for load state 'networkidle'");
+      }
+      return { state: "networkidle" };
+    };
+    await expect(waitNetworkIdle(run, 5_500, () => now)).resolves.toEqual({ state: "networkidle" });
+    expect(timers).toEqual([[5_000, 5_500], [460, 460]]);
+  });
+
+  it.each([500, 540])("rejects a quiet page reported at %ims against a 500ms budget", async (elapsed) => {
+    let now = 0;
+    const run = async () => {
+      now += elapsed;
+      return { state: "networkidle" };
+    };
+    await expect(waitNetworkIdle(run, 500, () => now)).rejects.toThrow(/networkidle.*500ms/);
+  });
+
+  it("starts no network wait when settlement already spent the budget", async () => {
+    const run = vi.fn(async () => ({ state: "networkidle" }));
+    await expect(waitNetworkIdle(run, 0)).rejects.toThrow(/networkidle/);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each(["connecting to daemon", "waiting for load state 'load'"])("propagates a timeout %s immediately", async (reason) => {
+    const error = new Error(`agent-browser wait failed: Timed out after 100ms ${reason}`);
+    const run = vi.fn(async () => ({ state: "networkidle" })).mockRejectedValueOnce(error);
+    await expect(waitNetworkIdle(run, 60_000)).rejects.toBe(error);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it("runs directly under Node's strip-only TypeScript loader", () => {
     const result = spawnSync(process.execPath, [
       "--experimental-strip-types",

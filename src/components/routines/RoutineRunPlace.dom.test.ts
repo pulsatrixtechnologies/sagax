@@ -67,7 +67,7 @@ describe("where a routine will run", () => {
 // own Cloud setting; the routine follows the bot and names no computer.
 describe("the live Runs on row follows the bot's own computer setting (#7933)", () => {
   const bridge = {
-    connected: true, tunnel: false, desktops: [{ id: "d1", name: "Tower", platform: "win32", connectedAt: 1, lastSeenAt: 1 }],
+    connected: true, tunnel: false, desktops: [{ id: "d1", name: "Tower", platform: "win32", online: true, busy: false, lastSeenAt: 1 }],
     devices: [{ key: "tower", name: "Tower", kind: "computer", platform: "win32", online: true, lastSeenAt: 1, access: "always", current: true, desktopId: "d1" }],
     order: ["computer:tower", "cloud"], workplace: { place: "computer", network: "all" }, activity: [],
   } as DesktopBridgeStatus;

@@ -271,6 +271,19 @@ describe("the viewer's own record is never a chip", () => {
     expect(takeTurnLean("t-own-me")?.map((entry) => entry.id)).toEqual(["people/cleo-supplier"]);
   });
 
+  it("a colleague the own record links to is still a chip", () => {
+    const store = own();
+    const bob = emptyRecord("person", "Bob Colleague");
+    addFact(bob, { date: "2026-12-05", source: "you", text: "Runs the Monday review", from: { source: "you" } });
+    store.save("people/bob-colleague", serializeRecord(bob), { actor: "person", via: "ui" });
+    const me = store.read("people/me")!;
+    me.doc.header.links = ["people/ada-example", "people/bob-colleague"];
+    store.save("people/me", serializeRecord(me.doc), { actor: "person", via: "ui" });
+    read(store, "people/ada-example", "t-own-colleague");
+    read(store, "people/bob-colleague", "t-own-colleague");
+    expect(takeTurnLean("t-own-colleague")?.map((entry) => entry.id)).toEqual(["people/bob-colleague"]);
+  });
+
   it("the same title on a record the own record does not link to is still a chip", () => {
     const store = own();
     const me = store.read("people/me")!;

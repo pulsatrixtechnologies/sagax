@@ -115,16 +115,27 @@ function isOwnRecord(record: { id: string; kind: string }): boolean {
 }
 
 /** The viewer's own record is never a chip under the answer: the person's
- * own record, and a person record it links to. Matched by id and link only,
- * never by a name: two people can share one. The store is the bot's own
- * person's, so on another member's turn in a room none of these is the
- * viewer's own, and each still shows. One rule for the block and the tool. */
+ * own record, and the person record that is the person themself written as a
+ * contact (the own record links to it AND it carries the own record's name).
+ * A link alone is not enough: the own record also links to colleagues, and
+ * their chips stay. A name alone is not enough either: two people can share
+ * one. The store is the bot's own person's, so on another member's turn in a
+ * room none of these is the viewer's own, and each still shows. One rule for
+ * the block and the tool. */
 export function isViewersOwnRecord(records: PersonRecords, id: string, ownersTurn: boolean): boolean {
   if (!ownersTurn) return false;
   const record = records.read(id);
   if (!record) return id === OWN_RECORD_ID;
   if (isOwnRecord(record)) return true;
-  return record.kind === "person" && (records.read(OWN_RECORD_ID)?.doc.header.links.includes(record.id) ?? false);
+  if (record.kind !== "person") return false;
+  const own = records.read(OWN_RECORD_ID);
+  if (!own?.doc.header.links.includes(record.id)) return false;
+  return sameName(record.title, own.title);
+}
+
+function sameName(a: string, b: string): boolean {
+  const norm = (name: string) => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+  return norm(a) !== "" && norm(a) === norm(b);
 }
 
 function placeable(record: StoredRecord): boolean {

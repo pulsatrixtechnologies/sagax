@@ -15,6 +15,7 @@ import type { RouteContext } from "../routes/table.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { insert } from "../testing/page-live-updates.ts";
 import { ARTIFACT_LIMITS, summarizeArtifact, type ArtifactsFrame } from "../../shared/artifacts.ts";
+import { PAGE_LIMITS } from "../../shared/published-pages.ts";
 import { createArtifactRefresher } from "./page-source-refresh.ts";
 import { PageSessions } from "./page-session.ts";
 import { createPageSourceStore, joinArtifactStores } from "./page-source-store.ts";
@@ -275,44 +276,146 @@ describe("a page that refreshes itself while its person writes in it", () => {
     expect(w.store.get(id)?.data?.value).toEqual({ count: 7 });
   });
 
-  it("the store's delete, the artifact route's DELETE and a bot's removal settle the session first", async () => {
-    const ways: Array<{ name: string; remove(w: ReturnType<typeof world>, id: string): Promise<unknown> | unknown }> = [
-      { name: "the store's delete", remove: (w, id) => expect(w.store.remove(id, "bot-a")).toBe(true) },
-      {
-        name: "the artifact route's DELETE",
-        remove: async (w, id) => {
-          const route = createArtifactRoutes({ artifacts: () => w.store, mayUseBot: () => true, mayView: () => true });
-          const sent: number[] = [];
-          const url = new URL(`http://x/api/bots/bot-a/artifacts/${id}`);
-          await route({
-            req: { headers: {} } as unknown as IncomingMessage,
-            res: { setHeader: () => undefined } as unknown as ServerResponse,
-            url,
-            path: url.pathname,
-            method: "DELETE",
-            auth: { kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth,
-            json: ((_res: ServerResponse, status: number) => { sent.push(status); }) as RouteContext["json"],
-            readBody: (async () => undefined) as unknown as RouteContext["readBody"],
-          });
-          expect(sent).toEqual([200]);
-        },
+  /** The artifact route's DELETE as the page's person sends it: what was answered and what was audited. */
+  async function routeDelete(w: ReturnType<typeof world>, id: string) {
+    const audited: string[] = [];
+    const route = createArtifactRoutes({ artifacts: () => w.store, mayUseBot: () => true, mayView: () => true, audit: (_auth, action) => audited.push(action) });
+    const sent: Array<{ status: number; body: unknown }> = [];
+    const url = new URL(`http://x/api/bots/bot-a/artifacts/${id}`);
+    const answered = route({
+      req: { headers: {} } as unknown as IncomingMessage,
+      res: { setHeader: () => undefined } as unknown as ServerResponse,
+      url,
+      path: url.pathname,
+      method: "DELETE",
+      auth: { kind: "loopback", scopes: ["admin", "client"] } as unknown as RequestAuth,
+      json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as RouteContext["json"],
+      readBody: (async () => undefined) as unknown as RouteContext["readBody"],
+    });
+    return { sent, audited, answered };
+  }
+
+  // each way answers its caller once the delete is done: nothing below waits for the page to disappear
+  const ways: Array<{ name: string; remove(w: ReturnType<typeof world>, id: string): Promise<{ done: unknown; audited?: string[] }> }> = [
+    { name: "the store's delete", remove: async (w, id) => ({ done: await w.store.remove(id, "bot-a") }) },
+    {
+      name: "the artifact route's DELETE",
+      remove: async (w, id) => {
+        const { sent, audited, answered } = await routeDelete(w, id);
+        await answered;
+        return { done: sent, audited };
       },
-      { name: "the bot's removal", remove: (w, id) => { expect(w.store.removeBot("bot-a")).toBe(1); expect(id).toBeTruthy(); } },
-    ];
+    },
+    { name: "the bot's removal", remove: async (w) => ({ done: await w.store.removeBot("bot-a") }) },
+  ];
+  const DONE: Record<string, unknown> = { "the store's delete": true, "the artifact route's DELETE": [{ status: 200, body: { ok: true } }], "the bot's removal": 1 };
+
+  it("the store's delete, the artifact route's DELETE and a bot's removal settle the session first, and answer once the page is gone", async () => {
     for (const way of ways) {
       const w = world();
       const id = w.create();
       const ana = await typing(w, id);
       w.frames.length = 0;
-      await way.remove(w, id);
-      await vi.waitFor(() => expect(w.pages.get(id), way.name).toBeNull());
+      const { done, audited } = await way.remove(w, id);
+      // the state when the caller is answered: no waiting
+      expect(done, way.name).toEqual(DONE[way.name]);
+      if (audited) expect(audited, way.name).toEqual(["artifact.delete"]);
+      expect(w.pages.get(id), way.name).toBeNull();
       expect(ana.order, way.name).toEqual([`version 2: W${widget.html}`, "close", "removed"]);
       expect(existsSync(join(w.dir, "published-pages", id)), way.name).toBe(false);
       expect(w.store.all(), way.name).toEqual([]);
-      await vi.waitFor(() => expect(w.frames.length, way.name).toBeGreaterThan(0));
       expect(w.frames.at(-1), way.name).toMatchObject({ kind: "artifacts", botId: "bot-a" });
       // nothing of it is left beside the index either
       expect(JSON.parse(readFileSync(join(w.dir, "page-sources.json"), "utf8")).pages, way.name).toEqual({});
+    }
+  });
+
+  it("a removal that fails after the session was settled is not reported as done: no answer of success, no audit, no frame, no count", async () => {
+    const FAILED: Record<string, unknown> = { "the store's delete": "rejected", "the artifact route's DELETE": "rejected", "the bot's removal": 0 };
+    for (const way of ways) {
+      const w = world();
+      const id = w.create();
+      const ana = await typing(w, id);
+      w.frames.length = 0;
+      // the index cannot be written, once: the registry's remove throws after the typed text was filed
+      const remove = vi.spyOn(w.pages, "remove").mockImplementationOnce(() => { throw new Error("the index could not be written"); });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      let audited: string[] | undefined;
+      try {
+        const outcome = await way.remove(w, id).then((result) => { audited = result.audited; return result.done; }, () => "rejected");
+        expect(outcome, way.name).toEqual(FAILED[way.name]);
+        if (way.name === "the bot's removal") expect(warn, way.name).toHaveBeenCalledWith("[pages] 1 page(s) of a removed bot were not deleted");
+      } finally {
+        warn.mockRestore();
+      }
+      expect(remove, way.name).toHaveBeenCalledTimes(1);
+      expect(audited ?? [], way.name).toEqual([]);
+      // the page is still there with the version its typed text became, and nobody was told it went
+      expect(ana.order, way.name).toEqual([`version 2: W${widget.html}`, "close"]);
+      expect(w.pages.get(id)!.versions.map((version) => version.n), way.name).toEqual([1, 2]);
+      expect(w.store.get(id), way.name).toMatchObject({ id });
+      expect(w.frames, way.name).toEqual([]);
+      expect(Object.keys(JSON.parse(readFileSync(join(w.dir, "page-sources.json"), "utf8")).pages), way.name).toEqual([id]);
+      // the same delete again, now that the index writes: done, and said so
+      expect((await way.remove(w, id)).done, way.name).toEqual(DONE[way.name]);
+      expect(w.pages.get(id), way.name).toBeNull();
+      expect(w.frames.at(-1), way.name).toMatchObject({ kind: "artifacts", botId: "bot-a" });
+    }
+  });
+
+  it("a bot's removal that waited for a session never rejects: nobody awaits it, so a failure after the deletes is said on the server", async () => {
+    const { dir, open } = setup();
+    const { pages } = open();
+    const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(sessions);
+    let listenerFails = false;
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json"), onChange: () => { if (listenerFails) throw new Error("the listener failed"); } });
+    const made = store.create("bot-a", "t1", { ...widget, source, interval_seconds: 60 }, PERSON);
+    if (!made.ok) throw new Error(made.error);
+    const joined = await sessions.join(made.artifact.id, { name: "Ana", by: PERSON });
+    if (!joined.ok) throw new Error(joined.error);
+    await joined.joined.push(insert(joined.joined.state, 0, "W"));
+    listenerFails = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const removing = store.removeBot("bot-a");
+      expect(removing).toBeInstanceOf(Promise);
+      // the page did go, and that is still the count
+      expect(await removing).toBe(1);
+      expect(warn).toHaveBeenCalledWith("[pages] the removal of a bot's pages did not finish");
+    } finally {
+      warn.mockRestore();
+    }
+    expect(pages.get(made.artifact.id)).toBeNull();
+  });
+
+  it("a delete stopped because the typed text could not be filed answers why through each way, and the page stays", async () => {
+    const stopped = expect.stringMatching(/^This page was not deleted: the text typed in it could not be saved as a version first\. /);
+    const STOPPED: Record<string, unknown> = {
+      "the store's delete": { ok: false, status: 409, error: stopped },
+      "the artifact route's DELETE": [{ status: 409, body: { error: stopped } }],
+      "the bot's removal": 0,
+    };
+    for (const way of ways) {
+      const w = world();
+      const id = w.create();
+      const ana = await typing(w, id);
+      w.frames.length = 0;
+      // no room is left on the server: "W" cannot become a version
+      w.pages.countKeptBytes(() => PAGE_LIMITS.totalBytes);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        const { done, audited } = await way.remove(w, id);
+        expect(done, way.name).toEqual(STOPPED[way.name]);
+        expect(audited ?? [], way.name).toEqual([]);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(ana.order, way.name).toEqual(["close"]);
+      expect(w.pages.get(id)!.versions.map((version) => version.n), way.name).toEqual([1]);
+      expect(w.sessions.text(id), way.name).toBe(`W${widget.html}`);
+      expect(w.sessions.stored(id), way.name).toBe(true);
+      expect(w.frames, way.name).toEqual([]);
     }
   });
 });

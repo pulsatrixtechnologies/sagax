@@ -656,10 +656,14 @@ describe("a writing session and a solo save", () => {
     const page = keptUpdated(pages);
     const published: number[] = [];
     pages.onVersion((_id, n, live) => { if (live) published.push(n); });
-    const ada = await writer(sessions, page.id);
-    const phone = await writer(sessions, page.id);
+    // two people, not one person twice: the page's person, and Bob, who
+    // writes only because the person listed him as an editor
+    await expect(writer(sessions, page.id, "pr_bob")).rejects.toThrow("This page does not exist.");
+    expect(pages.setEditors(page.id, ["pr_bob"], "pr_alice")).toMatchObject({ editors: ["pr_bob"] });
+    const ada = await writer(sessions, page.id, "pr_alice");
+    const bo = await writer(sessions, page.id, "pr_bob");
     await ada.type(0, "W");
-    await phone.type(HTML.length, "!");
+    await bo.type(HTML.length, "!");
     const typed = `W${HTML}!`;
     expect(sessions.text(page.id)).toBe(typed);
     expect(botVersion(pages, page.id, "<h1>v2</h1>")).toMatchObject({ ok: true, version: { n: 2, state: "proposed" } });
@@ -667,18 +671,22 @@ describe("a writing session and a solo save", () => {
     expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
     expect(sessions.text(page.id)).toBe(typed);
     expect(sessions.openCount(page.id)).toBe(2);
-    expect([...ada.told, ...phone.told]).toEqual([]);
+    expect([...ada.told, ...bo.told]).toEqual([]);
     expect(pages.get(page.id)!.versions).toHaveLength(2);
+    // the person leaves first: Bob alone still counts as someone writing
     await ada.leave();
-    await phone.leave();
-    // what they typed is one more version, and it waits for the person as well
-    expect(pages.content(page.id, 3)).toBe(typed);
-    expect(pages.get(page.id)!.versions.map((version) => version.state)).toEqual(["published", "proposed", "proposed"]);
+    expect(botVersion(pages, page.id, "<h1>v3</h1>")).toMatchObject({ ok: true, version: { n: 3, state: "proposed" } });
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    await bo.leave();
+    // what the two typed is one more version, filed under the editor who left last, and it waits for the person as well
+    expect(pages.content(page.id, 4)).toBe(typed);
+    expect(pages.get(page.id)!.history.at(-1)).toMatchObject({ action: "edit", version: 4, by: "pr_bob" });
+    expect(pages.get(page.id)!.versions.map((version) => version.state)).toEqual(["published", "proposed", "proposed", "proposed"]);
     expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
     expect(published).toEqual([]);
     // with nobody writing, keep updated is what it was: the bot's version is the published one
-    expect(botVersion(pages, page.id, "<h1>v4</h1>")).toMatchObject({ ok: true, version: { n: 4, state: "published" } });
-    expect(published).toEqual([4]);
+    expect(botVersion(pages, page.id, "<h1>v5</h1>")).toMatchObject({ ok: true, version: { n: 5, state: "published" } });
+    expect(published).toEqual([5]);
   });
 
   it("a writer whose join is still queued counts as writing", async () => {
@@ -741,40 +749,82 @@ describe("a writing session and a solo save", () => {
     expect(existsSync(join(dir, "published-pages", deleted.id))).toBe(false);
   });
 
+  /** The bot's delete_page for this conversation's person: what the tool is answered. */
+  async function botDelete(pages: PublishedPages, id: string, dir: string) {
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+    const route = createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
+    const sent: Array<{ status: number; body: unknown }> = [];
+    await route({
+      res: {} as ServerResponse,
+      path: "/api/internal/artifacts",
+      method: "POST",
+      json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as InternalRouteContext["json"],
+      capability: { botId: "bot1", threadId: "t1", generation: "g" },
+      readBody: async () => ({ tool: "delete_page", args: { page_id: id } }),
+    });
+    return sent;
+  }
+
+  /** A Page of the person with "D" typed in it and nothing saved, and what happens to it in order. */
+  async function typedIn(conversationOnly?: true) {
+    const { dir, pages, sessions } = opened();
+    const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content: HTML, ownerId: "pr_alice", ...(conversationOnly ? { conversationOnly } : {}) });
+    if (!made.ok) throw new Error(made.error);
+    const id = made.page.id;
+    const order = watched(pages, id);
+    await (await writer(sessions, id, "pr_alice", order)).type(0, "D");
+    return { dir, pages, sessions, id, order };
+  }
+
   it("every way a Page is deleted settles it first: the typed text is a version, the socket closes, then the page and its files go", async () => {
-    const ways: Array<{ name: string; conversationOnly?: true; remove(pages: PublishedPages, id: string, dir: string): Promise<unknown> | void }> = [
-      { name: "its person's delete", remove: (pages, id) => call(routes(pages), alice, "DELETE", `/api/pages/${id}`) },
-      {
-        name: "the bot's delete_page",
-        remove: async (pages, id, dir) => {
-          const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
-          const route = createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
-          const sent: Array<{ status: number }> = [];
-          await route({
-            res: {} as ServerResponse,
-            path: "/api/internal/artifacts",
-            method: "POST",
-            json: ((_res: ServerResponse, status: number) => { sent.push({ status }); }) as InternalRouteContext["json"],
-            capability: { botId: "bot1", threadId: "t1", generation: "g" },
-            readBody: async () => ({ tool: "delete_page", args: { page_id: id } }),
-          });
-          expect(sent).toEqual([{ status: 200 }]);
-        },
-      },
-      { name: "its conversation's deletion", conversationOnly: true, remove: (pages) => pages.removeConversationDrafts(["t1"]) },
+    // `answered`: the caller is told when the delete is done, so the page is gone when the answer arrives
+    const ways: Array<{ name: string; conversationOnly?: true; answered: boolean; remove(pages: PublishedPages, id: string, dir: string): Promise<unknown> | void }> = [
+      { name: "its person's delete", answered: true, remove: async (pages, id) => expect(await call(routes(pages), alice, "DELETE", `/api/pages/${id}`)).toMatchObject({ status: 200 }) },
+      { name: "the bot's delete_page", answered: true, remove: async (pages, id, dir) => expect(await botDelete(pages, id, dir)).toEqual([{ status: 200, body: { ok: true } }]) },
+      { name: "its conversation's deletion", answered: false, conversationOnly: true, remove: (pages) => pages.removeConversationDrafts(["t1"]) },
     ];
     for (const way of ways) {
-      const { dir, pages, sessions } = opened();
-      const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content: HTML, ownerId: "pr_alice", ...(way.conversationOnly ? { conversationOnly: true as const } : {}) });
-      if (!made.ok) throw new Error(made.error);
-      const id = made.page.id;
-      const order = watched(pages, id);
-      const ada = await writer(sessions, id, "pr_alice", order);
-      await ada.type(0, "D");
+      const { dir, pages, id, order } = await typedIn(way.conversationOnly);
       await way.remove(pages, id, dir);
-      await vi.waitFor(() => expect(pages.get(id), way.name).toBeNull());
+      if (!way.answered) await vi.waitFor(() => expect(pages.get(id), way.name).toBeNull());
+      expect(pages.get(id), way.name).toBeNull();
       expect(order, way.name).toEqual([`version 2: D${HTML}`, "close", "removed"]);
       expect(existsSync(join(dir, "published-pages", id)), way.name).toBe(false);
+    }
+  });
+
+  it("no way of deleting a Page takes typed text that could not be filed: each one is told the page stays, and it stays whole", async () => {
+    const stopped = /^This page was not deleted: the text typed in it could not be saved as a version first\. /;
+    const ways: Array<{ name: string; conversationOnly?: true; remove(pages: PublishedPages, id: string, dir: string, warn: ReturnType<typeof vi.spyOn>): Promise<unknown> }> = [
+      {
+        name: "its person's delete",
+        remove: async (pages, id) => expect(await call(routes(pages), alice, "DELETE", `/api/pages/${id}`)).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(stopped) } }),
+      },
+      { name: "the bot's delete_page", remove: async (pages, id, dir) => expect(await botDelete(pages, id, dir)).toEqual([{ status: 409, body: { error: expect.stringMatching(stopped) } }]) },
+      {
+        name: "its conversation's deletion",
+        conversationOnly: true,
+        remove: async (pages, id, _dir, warn) => {
+          pages.removeConversationDrafts(["t1"]);
+          await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(`[pages] the draft ${id} of a deleted conversation was not removed`));
+        },
+      },
+    ];
+    for (const way of ways) {
+      const { dir, pages, sessions, id, order } = await typedIn(way.conversationOnly);
+      // the person's share is full: "D" cannot become a version
+      pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        await way.remove(pages, id, dir, warn);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(order, way.name).toEqual(["close"]);
+      expect(pages.get(id)!.versions, way.name).toHaveLength(1);
+      expect(pages.content(id, 1), way.name).toBe(HTML);
+      expect(sessions.stored(id), way.name).toBe(true);
+      expect(sessions.text(id), way.name).toBe(`D${HTML}`);
     }
   });
 });

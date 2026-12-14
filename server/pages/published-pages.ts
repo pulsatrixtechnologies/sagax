@@ -49,8 +49,8 @@ import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type Pa
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import type { PageSessions } from "./page-session.ts";
-import type { PageDataRefreshRecord, PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
-export type { PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
+import { PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
+export type { PageDropped, PageError, PageHistoryEntry, PageRecord, PageVersionRecord } from "./page-record-types.ts";
 import { ANON_STATE_LIMITS, anonymousBy, STATE_LIMITS, stateRulesOf, stateValueJson, type PageStateEntry, type StateRules } from "../../shared/page-state.ts";
 import { THREAD_LIMITS, type PageQuote, type PageSuggestion, type PageThread, type PageThreadReply } from "../../shared/page-threads.ts";
 import { keptPagesPolicy, PublicLinksPolicy, storedPagesPolicy, type StoredPagesPolicy } from "./pages-policy.ts";
@@ -1116,24 +1116,24 @@ export class PublishedPages {
   bindLive(live: PublishedPages["live"]): void { this.live = live; }
 
   /** Before a revoke or a delete: text typed since the last version becomes
-   * one more version and the sockets close. A version that could not be
-   * filed never stops either: the sockets are closed and the text stays in
-   * the live files (page-session.ts answers it and writes it in the log). */
-  private async settle(id: string, by?: string): Promise<void> {
-    try { await this.live?.snapshotAndClose(id, by); } catch { /* nothing was closed: the revoke or the delete goes on */ }
+   * one more version and the sockets close. Answers why it could not be
+   * filed; that text then stays in the live files (page-session.ts). */
+  private async settle(id: string, by?: string): Promise<PageError | null> {
+    const settled = await this.live?.snapshotAndClose(id, by);
+    return settled && !settled.ok ? settled : null;
   }
 
-  /** Revoke as every caller runs it: settled first, then revoke(). */
+  /** Revoke as every caller runs it: settled first, then revoke(), which keeps the live files (unfiled text never stops it). */
   async revokeSettled(id: string, by?: string): Promise<PageRecord | PageError> {
-    await this.settle(id, by);
+    await this.settle(id, by).catch(() => null);
     return this.revoke(id, by);
   }
 
-  /** Delete as every caller runs it, one ordered operation: settled first,
-   * then remove(). A page with no live document goes in the same turn. */
-  drop(id: string, by?: string): boolean | Promise<boolean> {
+  /** Delete as every caller runs it, one ordered operation: settled first, then remove(), which takes the live
+   * files with the versions. Typed text that could not be filed stops it (PAGE_NOT_DELETED): the page stays whole. */
+  drop(id: string, by?: string): PageDropped | Promise<PageDropped> {
     if (!this.live?.holds(id)) return this.remove(id);
-    return this.settle(id, by).then(() => this.remove(id));
+    return this.settle(id, by).then((unfiled) => unfiled ? refuse(unfiled.status, unfiled.code, `${PAGE_NOT_DELETED} ${unfiled.error}`) : this.remove(id));
   }
 
   remove(id: string): boolean {
@@ -1163,7 +1163,7 @@ export class PublishedPages {
   removeConversationDrafts(threadIds: readonly string[]): void {
     const deleted = new Set(threadIds);
     for (const page of this.load()) {
-      if (page.conversationOnly && deleted.has(page.threadId)) Promise.resolve(this.drop(page.id)).catch(() => console.warn(`[pages] the draft ${page.id} of a deleted conversation was not removed`));
+      if (page.conversationOnly && deleted.has(page.threadId)) Promise.resolve(this.drop(page.id)).then((gone) => { if (typeof gone === "object") throw gone; }).catch(() => console.warn(`[pages] the draft ${page.id} of a deleted conversation was not removed`));
     }
   }
 

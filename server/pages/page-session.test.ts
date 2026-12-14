@@ -320,6 +320,67 @@ describe("page writing session", () => {
     expect(pages.get(page.id)!.versions).toHaveLength(2);
   });
 
+  it("a solo save after a version was refused is refused with the same reason and keeps the typed text, for the page's person and for a listed editor", async () => {
+    for (const person of ["pr_alice", "pr_bo"]) {
+      const { dir, pages, page } = opened();
+      const sessions = attachPageLifecycle(dir, { onChange: () => () => {} }, pages, () => false).pageSessions;
+      pages.setEditors(page.id, ["pr_bo"]);
+      pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+      const joined = await sessions.join(page.id, { name: "Writer", by: person });
+      if (!joined.ok) throw new Error(joined.error);
+      await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+      // four bytes are left in the person's share: "Zabcdef" cannot become a
+      // version, and a three-byte save alone would fit
+      pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner - 10);
+      const save = () => call(pages, sessions, person, "POST", `/api/pages/${page.id}/versions`, { kind: "html", content: "<p>" });
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        // the link is revoked: the socket closes, the version is refused, the text stays in the live files
+        expect((await call(pages, sessions, "pr_alice", "POST", `/api/pages/${page.id}/revoke`)).status, person).toBe(200);
+        expect(sessions.openCount(page.id), person).toBe(0);
+        // the shorter save is not a way around it: accepted, it would drop the only copy of "Z"
+        expect(await save(), person).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(/^This save was not made: text typed earlier in this page could not be saved as a version first\. /) } });
+      } finally {
+        warn.mockRestore();
+      }
+      expect(pages.get(page.id)!.versions, person).toHaveLength(1);
+      expect(sessions.stored(page.id), person).toBe(true);
+      expect(sessions.text(page.id), person).toBe("Zabcdef");
+      // with room again the same save files what was typed first, then itself
+      pages.countKeptBytes(() => 0);
+      expect(await save(), person).toMatchObject({ status: 201, body: { version: 3 } });
+      expect(pages.content(page.id, 2), person).toBe("Zabcdef");
+      expect(pages.content(page.id, 3), person).toBe("<p>");
+      expect(sessions.stored(page.id), person).toBe(false);
+    }
+  });
+
+  it("a solo save never drops a log it cannot read: it is refused until the page's person clears it", async () => {
+    for (const person of ["pr_alice", "pr_bo"]) {
+      const { dir, pages, sessions, page } = opened();
+      pages.setEditors(page.id, ["pr_bo"]);
+      const joined = await sessions.join(page.id, { name: "Writer", by: person });
+      if (!joined.ok) throw new Error(joined.error);
+      await joined.joined.push(insert(joined.joined.state, 0, "Z"));
+      // the process stops with "Z" in the log only, and the log is damaged on disk
+      const log = join(dir, "published-pages", page.id, "live", "log");
+      const damaged = Buffer.concat([readFileSync(log), Buffer.from([0, 0, 0, 0])]);
+      writeFileSync(log, damaged);
+      const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+      pages.bindLive(restarted);
+      const save = () => call(pages, restarted, person, "POST", `/api/pages/${page.id}/versions`, { kind: "html", content: "<p>" });
+      expect(await save(), person).toMatchObject({ status: 409, body: { code: "live_unreadable" } });
+      expect(pages.get(page.id)!.versions, person).toHaveLength(1);
+      expect(readFileSync(log).equals(damaged), person).toBe(true);
+      // clearing it is the page's person's own act, never an editor's; the save then goes through
+      expect((await call(pages, restarted, "pr_bo", "DELETE", `/api/pages/${page.id}/session`)).status, person).toBe(404);
+      expect(restarted.stored(page.id), person).toBe(true);
+      expect((await call(pages, restarted, "pr_alice", "DELETE", `/api/pages/${page.id}/session`)).status, person).toBe(200);
+      expect(await save(), person).toMatchObject({ status: 201, body: { version: 2 } });
+      expect(pages.content(page.id, 2), person).toBe("<p>");
+    }
+  });
+
   it("a third principal gets 404 and none of the document", async () => {
     const { pages, sessions, page } = opened();
     const { port } = await listen(pages, sessions);

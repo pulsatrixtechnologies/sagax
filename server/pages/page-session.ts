@@ -10,10 +10,13 @@
 //
 // Every version this file makes waits for the Page's person: a checkpoint
 // never replaces the published version, "keep updated" or not. Text typed
-// since the last version is "unsaved": a revoke, a delete, a removal that
-// empties the room and the next join file it first, from memory or from the
-// log a previous run left. A copy with nothing unsaved that a later version
-// replaced (a bot's, while nobody wrote) is dropped, never filed again.
+// since the last version is "unsaved": a revoke, a delete, a solo save, a
+// removal that empties the room and the next join file it first, from memory
+// or from the log a previous run left. A copy with nothing unsaved that a
+// later version replaced (a bot's, while nobody wrote) is dropped, never
+// filed again. Unsaved text that cannot be filed (no room, a failed write)
+// stays in the live files until it can be, or until the Page's person
+// clears them: a solo save and a delete are refused with that reason.
 //
 // The log's bytes count in pageRoom through bytes(). An update that would
 // pass the cap is refused and the text already stored stays. A failed disk
@@ -73,6 +76,7 @@ const PAGE_ID = /^[A-Za-z0-9_-]{8,40}$/;
 const LIVE_SESSION = "This page is being written. Save again when that session has closed.";
 const UNREADABLE = "The live document could not be read. Its person can clear it and save again.";
 const PERSIST = "The live document could not be saved. The last saved text is unchanged.";
+const UNFILED = "This save was not made: text typed earlier in this page could not be saved as a version first.";
 const TOO_LARGE = `content: at most ${PAGE_LIMITS.contentBytes / 1024} KB.`;
 
 function refuse(status: PageError["status"], code: string, error: string): PageError {
@@ -182,14 +186,19 @@ export class PageSessions {
    * so the live document must not keep the previous one. The right to edit
    * is read again here, in the queue: an editor removed while the request's
    * body was still arriving does not save. Text a previous session left
-   * unsaved is filed first, so the save replaces nothing that is in no version. */
+   * unsaved is filed first, so the save replaces nothing that is in no
+   * version. When it cannot be filed the save is refused with that reason
+   * and the live files stay: dropping them would erase the only copy. A log
+   * that cannot be read refuses the save too, until the Page's person clears it. */
   commitAlone<T extends { ok: true } | PageError>(pageId: string, edit: () => T, viewer?: PageViewer): Promise<T | PageError> {
     return this.enqueue(pageId, () => {
       if (this.openCount(pageId) > 0) return refuse(409, "live_session", LIVE_SESSION);
       const page = this.deps.pages.get(pageId);
       if (!page || (viewer !== undefined && !pageMayEdit(page, viewer))) return refuse(404, "not_found", "This page does not exist.");
       const kept = this.idle(pageId);
-      if (kept && kept !== "broken") this.file(pageId, kept);
+      if (kept === "broken") return refuse(409, "live_unreadable", UNREADABLE);
+      const unfiled = kept ? this.file(pageId, kept) : null;
+      if (unfiled) return refuse(unfiled.status, unfiled.code, `${UNFILED} ${unfiled.error}`);
       const result = edit();
       if (result.ok) this.drop(pageId);
       return result;
@@ -200,7 +209,9 @@ export class PageSessions {
    * version becomes one more version (from memory, or from the log a previous
    * run left), then every socket closes. A version that could not be filed
    * is answered, never thrown: the sockets close all the same and the text
-   * stays in the live files. */
+   * stays in the live files. The registry then stops a delete, which would
+   * take those files, and lets a revoke go on, which keeps them. A log that
+   * cannot be read holds nothing to file and stops neither. */
   snapshotAndClose(pageId: string, by?: string): Promise<{ ok: true } | PageError> {
     return this.enqueue(pageId, () => {
       const room = PAGE_ID.test(pageId) ? this.idle(pageId) : null;

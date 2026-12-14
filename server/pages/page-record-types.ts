@@ -135,3 +135,12 @@ export interface PageRecord {
 }
 
 export type PageError = { ok: false; status: 400 | 404 | 409; error: string; code: string };
+
+/** What a delete answers (PublishedPages.drop): true when the page is gone,
+ * false when there was none, or why it stays. A delete takes every version
+ * and the live document with it, so text typed since the last version is
+ * filed as a version first; when that version is refused (no room, a failed
+ * write) the page, its versions and its live files all stay for a retry. */
+export type PageDropped = boolean | PageError;
+/** Leads the error of a delete stopped that way; the reason follows it. */
+export const PAGE_NOT_DELETED = "This page was not deleted: the text typed in it could not be saved as a version first.";

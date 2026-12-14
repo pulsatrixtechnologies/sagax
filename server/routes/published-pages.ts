@@ -926,8 +926,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
-      await deps.pages.drop(page.id, deps.owner(auth));
-      return json(res, 200, { ok: true });
+      const gone = await deps.pages.drop(page.id, deps.owner(auth));
+      return typeof gone === "object" ? json(res, gone.status, pageErrorBody(gone)) : json(res, 200, { ok: true });
     }
     // A library recipient sees only the live version, like the desktop's reading link.
     if (!owned) {

@@ -718,6 +718,42 @@ describe("revocation, expiry and versions", () => {
     expect(pages.get(id)).toBeNull();
     expect(existsSync(join(dir, "published-pages", id))).toBe(false);
   });
+
+  it("a delete stops when the typed text cannot be filed: it answers why, and the page, its versions and its live files stay until it can", async () => {
+    const { pages, dir } = store();
+    const { id, path } = published(pages, "link", "pr_alice");
+    const { sessions, told } = await typing(pages, dir, id, "W");
+    const order: string[] = [];
+    pages.onVersion((_id, n) => order.push(`version ${n}: ${pages.content(id, n)}`));
+    pages.onRemoved(() => order.push("removed"));
+    // the person's share is full: the text cannot become a version, and a
+    // delete takes the live files with the versions
+    pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      const stopped = await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`);
+      expect(stopped.status).toBe(409);
+      expect(stopped.body).toMatchObject({ code: "owner_full" });
+      expect(stopped.body!.error).toMatch(/^This page was not deleted: the text typed in it could not be saved as a version first\. /);
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
+    }
+    // the socket closed; nothing else moved: the page is still published, with its version and the typed text
+    expect(told).toEqual(["close"]);
+    expect(order).toEqual([]);
+    expect(pages.get(id)).toMatchObject({ status: "published", currentVersion: 1 });
+    expect(pages.content(id, 1)).toBe(HTML);
+    expect((await read(pages, path, null)).wrapper.status).toBe(200);
+    expect(sessions.stored(id)).toBe(true);
+    expect(sessions.text(id)).toBe(`W${HTML}`);
+    // with room again the same delete files the text first, then takes everything
+    pages.countKeptBytes(() => 0);
+    expect((await call(routes(pages), session("pr_alice"), "DELETE", `/api/pages/${id}`)).status).toBe(200);
+    expect(order).toEqual([`version 2: W${HTML}`, "removed"]);
+    expect(pages.get(id)).toBeNull();
+    expect(existsSync(join(dir, "published-pages", id))).toBe(false);
+  });
 });
 
 describe("caps and storage", () => {

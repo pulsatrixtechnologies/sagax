@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -65,6 +66,30 @@ afterEach(async () => {
 });
 
 describe("Project record window", () => {
+  it("opens at its top: its scroller is the window's one scroller, so its rows never snap", async () => {
+    // .record-scroll makes each row snap to its start (.record-scroll [data-fit-row]);
+    // without the window's own scroller's attribute the view opened 72 px down and
+    // hid "Project details" and "Phases" (src/styles.css, #5053).
+    const styles = readFileSync(`${process.cwd()}/src/styles.css`, "utf8");
+    const bodyOf = (selector: string) => {
+      const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const found = new RegExp(`(?:^|\\n)\\s*${escaped}\\s*\\{([^}]*)\\}`).exec(styles);
+      expect(found, selector).not.toBeNull();
+      return found![1];
+    };
+    expect(bodyOf(".record-scroll")).toContain("scroll-snap-type: y proximity");
+    expect(bodyOf(".record-scroll [data-fit-row]")).toContain("scroll-snap-align: start");
+    expect(bodyOf(".record-scroll[data-record-scroll]")).toContain("scroll-snap-type: none");
+    await open(fixture.projectChat);
+    const scroller = projectWindow();
+    expect(scroller.classList.contains("record-scroll")).toBe(true);
+    expect(scroller.hasAttribute("data-record-scroll"), "the project view is the window's one scroller").toBe(true);
+    expect(scroller.matches(".record-scroll[data-record-scroll]"), "the stylesheet frees it from the rows' snap").toBe(true);
+    expect(scroller.matches(".record-scroll:not([data-record-scroll])")).toBe(false);
+    expect(scroller.querySelector("[data-fit-row]"), "the rows it would snap to").not.toBeNull();
+    expect(scroller.scrollTop).toBe(0);
+  });
+
   it("renders source figures, schedule and tasks and opens a ticket in the same window", async () => {
     await open(fixture.projectChat);
     expect(text()).toContain("$1,250.24");

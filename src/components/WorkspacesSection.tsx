@@ -2,7 +2,7 @@
 // this server, through the fleet agent (server/fleet/fleet-agent.ts). Create one,
 // add or remove a person, suspend, resume, delete, upgrade all. Shown where an
 // agent exists and the server reports the `admin` feature, which the
-// open-source edition always does (only an enterprise layer can withhold it).
+// source-available edition always does (only an enterprise layer can withhold it).
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Plus, RefreshCw } from "lucide-react";
 import { api, type ConfigStatus } from "@/state/store";

@@ -1,9 +1,9 @@
 // Which features this server runs with, and the neutral hook point for an
 // optional enterprise layer.
 //
-// Sagax is open source with no license key: without a layer, which is every
-// build of this repository, the server runs the open-source edition and every
-// gated feature is on (OPEN_SOURCE_FEATURES). A feature gate is never an
+// Sagax is source available with no license key: without a layer, which is every
+// build of this repository, the server runs the source-available edition and every
+// gated feature is on (SOURCE_AVAILABLE_FEATURES). A feature gate is never an
 // authorization check: who may use a feature stays with the request's scope
 // (server/auth/request-auth.ts) and the route's own checks.
 //
@@ -29,8 +29,8 @@ export interface EditionStatus {
   edition: "oss" | "enterprise";
   /** Enterprise only: who the license was issued to. */
   customer?: string;
-  /** The features this server runs with (sorted): OPEN_SOURCE_FEATURES in the
-   * open-source edition without a layer; with a layer, what its key grants,
+  /** The features this server runs with (sorted): SOURCE_AVAILABLE_FEATURES in the
+   * source-available edition without a layer; with a layer, what its key grants,
    * and none while it grants nothing. */
   features: string[];
   /** Enterprise only: ISO date the license stops working, null for perpetual. */
@@ -52,7 +52,7 @@ const layerSchema = z.object({
   expiresAt: z.string().nullable(),
 });
 
-/** A layer's key only (the open-source edition has none): days before expiry
+/** A layer's key only (the source-available edition has none): days before expiry
  * that the startup log and /api/edition start saying so, and days after it
  * that the features keep working while the operator renews. The key and its
  * verification are the layer's: it accepts a key that expired less than the
@@ -77,25 +77,25 @@ function layerEntry(dir: string): string | undefined {
   return [join(dir, "server", "index.ts"), join(dir, "server", "index.js")].find((candidate) => existsSync(candidate));
 }
 
-/** Every gated feature, all on in the open-source edition: `admin` is
+/** Every gated feature, all on in the source-available edition: `admin` is
  * Settings > Installations (the /api/fleet routes, beside a fleet agent),
  * `billing` the operator's sell prices, `budgets` the monthly spend limit,
  * `whitelabel` brand.json. */
-export const OPEN_SOURCE_FEATURES: readonly string[] = Object.freeze(["admin", "billing", "budgets", "whitelabel"]);
+export const SOURCE_AVAILABLE_FEATURES: readonly string[] = Object.freeze(["admin", "billing", "budgets", "whitelabel"]);
 
 /** No enterprise layer: every feature on, no key involved. The notice only
  * says that a SAGAX_LICENSE_KEY set anyway has nothing to unlock. */
-function openSourceEdition(notice?: string): EditionStatus {
-  return { edition: "oss", features: [...OPEN_SOURCE_FEATURES], ...(notice ? { notice } : {}) };
+function sourceAvailableEdition(notice?: string): EditionStatus {
+  return { edition: "oss", features: [...SOURCE_AVAILABLE_FEATURES], ...(notice ? { notice } : {}) };
 }
 
-/** Before loadEnterpriseLayer has looked: the open-source edition when no
+/** Before loadEnterpriseLayer has looked: the source-available edition when no
  * layer is installed, which is what that call decides too (every build of
  * this repository); no feature at all when a layer is present, since only
  * that layer decides and it has not been asked yet. */
 function editionBeforeLoad(): EditionStatus {
   const layerPresent = enterpriseLayerDirs().some((dir) => layerEntry(dir) !== undefined);
-  return layerPresent ? { edition: "oss", features: [], notice: "enterprise layer present but not loaded yet" } : openSourceEdition();
+  return layerPresent ? { edition: "oss", features: [], notice: "enterprise layer present but not loaded yet" } : sourceAvailableEdition();
 }
 
 let current: EditionStatus = editionBeforeLoad();
@@ -170,7 +170,7 @@ export function sharedWorkspaceFullAccessConfigured(env: NodeJS.ProcessEnv = pro
 /** No enterprise import or portal dependency enters the core bundle. A
  * configured server without this hook must refuse hosted access, not fall
  * back to legacy email or QR credentials. The bridge runs on its own layer's
- * grant (hostedAccessEntitled), never on the open-source edition's features. */
+ * grant (hostedAccessEntitled), never on the source-available edition's features. */
 export function createWorkspaceAccess(options: Omit<WorkspaceAccessOptions, "entitled">): WorkspaceAccess | null {
   if (!hostedWorkspaceConfigured(options.env)) return null;
   return workspaceAccessFactory?.({ ...options, entitled: () => hostedAccessEntitled() }) ?? null;
@@ -184,7 +184,7 @@ function layerGrantsNothing(notice: string): EditionStatus {
 }
 
 /** Resolve the edition once at startup. Never throws. No layer: the
- * open-source edition, every feature on. A broken layer or key turns every
+ * source-available edition, every feature on. A broken layer or key turns every
  * feature off, with a notice that says what to fix. */
 export async function loadEnterpriseLayer(
   options: { dir?: string; licenseKey?: string; env?: NodeJS.ProcessEnv; serverRoot?: string } = {},
@@ -194,10 +194,10 @@ export async function loadEnterpriseLayer(
   const licenseKey = options.licenseKey ?? process.env.SAGAX_LICENSE_KEY;
   const entry = dirs.map(layerEntry).find((candidate) => candidate !== undefined);
   if (!entry) {
-    // The Docker and open-source CI jobs boot with a stray key and expect
+    // The Docker and source-available edition CI jobs boot with a stray key and expect
     // this notice on /api/edition: keep "no enterprise layer exists".
-    current = openSourceEdition(
-      licenseKey ? `SAGAX_LICENSE_KEY is set but no enterprise layer exists at ${dirs.join(" or ")}; the open-source edition needs no key` : undefined,
+    current = sourceAvailableEdition(
+      licenseKey ? `SAGAX_LICENSE_KEY is set but no enterprise layer exists at ${dirs.join(" or ")}; the source-available edition needs no key` : undefined,
     );
     return current;
   }
@@ -224,7 +224,7 @@ export async function loadEnterpriseLayer(
   }
 }
 
-/** When the key stops being valid, or null for perpetual / open-source. */
+/** When the key stops being valid, or null for perpetual / source-available. */
 function expiryAt(): number | null {
   if (current.edition !== "enterprise" || !current.expiresAt) return null;
   const at = new Date(current.expiresAt).getTime();
@@ -267,7 +267,7 @@ export function editionForMembers(status: EditionStatus): EditionStatus {
 }
 
 /** Feature gates in core ask this and nothing else. True for every id of
- * OPEN_SOURCE_FEATURES in the open-source edition; with a layer, for what its
+ * SOURCE_AVAILABLE_FEATURES in the source-available edition; with a layer, for what its
  * key grants until its grace period ends. Unknown ids are simply not granted.
  * Never a permission: the caller still checks who is asking. */
 export function entitled(feature: string, now: number = Date.now()): boolean {
@@ -277,7 +277,7 @@ export function entitled(feature: string, now: number = Date.now()): boolean {
 /** The hosted workspace features (portal membership and its readiness probe,
  * hosted Slack, shared-workspace Full access) run on a layer's bridge, so only
  * that layer's key turns them on: a loaded layer granting `admin`, never the
- * open-source edition's own `admin`. */
+ * source-available edition's own `admin`. */
 export function hostedAccessEntitled(now: number = Date.now()): boolean {
   return current.edition === "enterprise" && entitled("admin", now);
 }
@@ -295,7 +295,7 @@ export function licenseWarning(status: EditionStatus): string | null {
 }
 
 /** One line for the startup log. It names the features in every edition:
- * "open-source edition" alone does not say whether they are all on (no
+ * "source-available edition" alone does not say whether they are all on (no
  * layer) or all off (a layer that grants nothing, or a lapsed key). */
 export function describeEdition(status: EditionStatus): string {
   const features = status.features.join(", ") || "no features";
@@ -303,5 +303,5 @@ export function describeEdition(status: EditionStatus): string {
     const until = status.expiresAt ? ` until ${status.expiresAt}` : "";
     return `Sagax enterprise edition for ${status.customer}${until}: ${features}`;
   }
-  return `Sagax open-source edition: ${features}${status.notice ? ` (${status.notice})` : ""}`;
+  return `Sagax source-available edition: ${features}${status.notice ? ` (${status.notice})` : ""}`;
 }

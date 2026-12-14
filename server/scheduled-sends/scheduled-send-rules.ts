@@ -20,11 +20,6 @@ import { matchOwnerRule, type OwnerRule, type RuleCall } from "../approvals/owne
 import { envelopeOf, type ScheduledDraftContent } from "../../shared/scheduled-send.ts";
 import { type EmailConnector } from "../../shared/email-draft-send.ts";
 
-/** The tool name the rules read: the same name the draft card's approval
- * carries (server/index-leaves/requestEmailDraftSend.ts), so an organization
- * or person rule that names this send reads it as the send it is. */
-export const SCHEDULED_SEND_RULE_TOOL = "send_email_draft";
-
 /** The canonical provider operation of one send, as the rules read it: the
  * connector the send leaves through, named as an MCP server, with the send
  * verb. The product scoping of the organization's rules (shared/custom-rules.ts:

@@ -5,7 +5,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { RemoteMcpClient } from "./mcp-http.ts";
+import { RemoteMcpClient, readSse, type SseEvent } from "./mcp-http.ts";
 
 function clientAnswering(text: string, split: boolean | readonly number[]): RemoteMcpClient {
   const bytes = new TextEncoder().encode(text);
@@ -117,6 +117,66 @@ describe("an event with an empty type", () => {
   });
 });
 
+
+describe("the byte limit of a long-lived event stream", () => {
+  /** A stream that yields `events` events of `dataLength` data bytes each,
+   * then stays open (the connector's long-lived stream does not end). */
+  function openStream(events: number, dataLength: number): Response {
+    const unit = new TextEncoder().encode(`data: ${"x".repeat(dataLength - 6)}\n\n`);
+    const sent: number[] = [];
+    let emitted = 0;
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        while (emitted < events) {
+          if (sent.reduce((total, size) => total + size, 0) + unit.byteLength > 4096) return;
+          controller.enqueue(unit);
+          sent.push(unit.byteLength);
+          emitted += 1;
+        }
+      },
+      pull(controller) {
+        // Never close and never end the stream on its own: a live connector
+        // keeps its stream open, so only the reader stops it.
+        if (emitted < events) {
+          controller.enqueue(unit);
+          sent.push(unit.byteLength);
+          emitted += 1;
+        }
+      },
+      cancel() { cancelled = true; },
+    });
+    return new Response(body, { headers: { "content-type": "text/event-stream" } });
+  }
+
+  it("keeps a connection whose total traffic passes the cap while each event stays small", async () => {
+    // The cap bounds one event's memory, not the connection's whole life: a
+    // busy long-lived connector is dropped once its total passes the cap,
+    // even when no single event is near it.
+    const response = openStream(500, 512);
+    const received: SseEvent[] = [];
+    const stop = new AbortController();
+    const reading = readSse(response, stop.signal, (event) => {
+      received.push(event);
+      return received.length === 20 ? "stop" : undefined;
+    }, 4096);
+    await expect(reading).resolves.toBeUndefined();
+    expect(received).toHaveLength(20);
+    // The reader stopped the stream itself.
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it("still refuses one event larger than the cap, however small the rest", async () => {
+    const response = openStream(2, 4096 + 64);
+    const received: SseEvent[] = [];
+    await expect(readSse(response, new AbortController().signal, (event) => {
+      received.push(event);
+      return undefined;
+    }, 4096)).rejects.toThrow("event stream too large");
+    expect(received).toHaveLength(0);
+    expect(response.body?.locked).toBe(false);
+  });
+});
 
 describe("MCP event stream properties", () => {
   const lineEnding = fc.constantFrom("\n", "\r\n", "\r");

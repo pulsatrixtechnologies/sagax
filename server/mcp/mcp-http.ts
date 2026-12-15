@@ -170,8 +170,9 @@ function parseSseBlock(block: string): SseEvent | null {
 }
 
 /** Read an event stream until the handler says stop, the server ends it,
- * or the signal fires. Bounded, so a chatty server cannot fill memory.
- * Exported for tests. */
+ * or the signal fires. Bounded, so a chatty server cannot fill memory: the
+ * byte cap applies to one incomplete event, so a long-lived stream is never
+ * cut once its total traffic passes the cap. Exported for tests. */
 export async function readSse(
   response: Response,
   signal: AbortSignal,
@@ -185,7 +186,6 @@ export async function readSse(
   if (!reader) throw new McpHttpError("protocol", "empty event stream");
   const decoder = new TextDecoder();
   let buffer = "";
-  let bytes = 0;
   // A CRLF split between two chunks: the LF that opens the next chunk ends
   // the line the CR already ended, not a second (blank) line.
   let afterCr = false;
@@ -199,14 +199,17 @@ export async function readSse(
         if (last) onEvent(last);
         return;
       }
-      bytes += value.byteLength;
-      if (bytes > maxBytes) throw new McpHttpError("protocol", "event stream too large");
       const chunk = decoder.decode(value, { stream: true });
       if (chunk) {
         const start = afterCr && chunk.startsWith("\n") ? 1 : 0;
         afterCr = chunk.endsWith("\r");
         buffer += chunk.slice(start).replace(/\r\n?/g, "\n");
       }
+      // The cap is per event, not per connection: an incomplete event may
+      // hold at most `maxBytes` before its blank line. A long-lived stream
+      // (a connector that stays connected) is never cut once its total
+      // traffic passes the cap while each event stays small.
+      if (buffer.length > maxBytes) throw new McpHttpError("protocol", "event stream too large");
       let separator: number;
       while ((separator = buffer.indexOf("\n\n")) !== -1) {
         const block = buffer.slice(0, separator);

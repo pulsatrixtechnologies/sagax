@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WINDOWS_APP_USER_MODEL_ID, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+
+import { WINDOWS_APP_USER_MODEL_ID, appShortcutOptions, appShortcutsOf, isInstalledAppShortcut, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
 
 const EXE = "C:\\Users\\a\\AppData\\Local\\Programs\\openmausbot\\Sagax.exe";
 const ICO = "C:\\Users\\a\\AppData\\Roaming\\Sagax\\app-icon\\icon-0.ico";
+const APP_ID = "Rk3_x-9QpZ";
 
 function fake(links) {
   const writes = [];
@@ -67,3 +69,49 @@ test("a shortcut that cannot be written is skipped, not fatal", () => {
   const shell = { readShortcutLink: () => ({ target: EXE, icon: EXE }), writeShortcutLink: () => { throw new Error("EPERM"); } };
   assert.deepEqual(updateShortcutIcons({ shell, fsImpl, folders: ["C:\\Desk"], exePath: EXE, iconPath: ICO }), []);
 });
+
+// #6604: apps installed on this computer on Windows write a Start menu
+// shortcut for the person, and the appearance icon refresh leaves it alone.
+test("an installed app's shortcut carries the app's link as its argument, its own AppUserModelId, and the icon", () => {
+  const details = appShortcutOptions({ exePath: EXE, appId: APP_ID });
+  assert.deepEqual(details, {
+    target: EXE,
+    args: `sagax://page/${APP_ID}`,
+    appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ",
+    icon: EXE,
+    iconIndex: 0,
+  });
+  assert.notEqual("com.openmausbot.app.installed.Rk3-x-9QpZ", WINDOWS_APP_USER_MODEL_ID);
+  assert.equal(isInstalledAppShortcut({ appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ" }), true);
+  assert.equal(isInstalledAppShortcut({ appUserModelId: WINDOWS_APP_USER_MODEL_ID }), false);
+});
+
+test("an installed app's shortcut shows the person's chosen icon when there is one", () => {
+  assert.equal(appShortcutOptions({ exePath: EXE, appId: APP_ID, iconPath: ICO }).icon, ICO);
+});
+
+test("uninstalling an installed app finds its shortcut and nothing else", () => {
+  const links = {
+    "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk": { target: EXE, args: `sagax://page/${APP_ID}`, appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ" },
+    "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Inventory.lnk": { target: EXE, args: "sagax://page/OtherApp42", appUserModelId: "com.openmausbot.app.installed.OtherApp42" },
+    "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sagax.lnk": { target: EXE, appUserModelId: WINDOWS_APP_USER_MODEL_ID },
+  };
+  const base = fake(links);
+  assert.deepEqual(appShortcutsOf({ ...base, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE }).map((entry) => entry.appId), [APP_ID, "OtherApp42"]);
+  assert.deepEqual(appShortcutsOf({ ...base, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: APP_ID }).map((entry) => entry.name), ["Sales report.lnk"]);
+  // another app's shortcut with the name, and the install's own: not found
+  const foreign = fake({ ...links, "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Other.lnk": { target: "C:\\Other\\other.exe", appUserModelId: "com.other.app" } });
+  assert.deepEqual(appShortcutsOf({ ...foreign, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: "ZZOther99" }), []);
+});
+
+test("the main application's icon refresh leaves an installed app's shortcut alone", () => {
+  const links = {
+    "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk": { target: EXE, args: `sagax://page/${APP_ID}`, appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ", icon: ICO, iconIndex: 0 },
+    "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sagax.lnk": { target: EXE, appUserModelId: WINDOWS_APP_USER_MODEL_ID, icon: EXE, iconIndex: 0 },
+  };
+  const base = fake(links);
+  const changed = updateShortcutIcons({ ...base, folders: ["C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs"], exePath: EXE, iconPath: "C:\\other.ico" });
+  assert.deepEqual(changed, ["C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sagax.lnk"]);
+  assert.deepEqual(base.writes.map((write) => write.link), ["C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sagax.lnk"]);
+});
+

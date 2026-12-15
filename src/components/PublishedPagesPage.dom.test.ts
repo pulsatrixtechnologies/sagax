@@ -579,6 +579,34 @@ describe("the published pages page", () => {
     }
   });
 
+  // Windows puts the launcher in the Start menu, macOS in Applications and
+  // Launchpad: the Manage window names the right place on each (#6604).
+  it.each([
+    ["win32", /Adds this app to the Start menu/, /In the Start menu/, /Applications|Launchpad/],
+    ["darwin", /Adds this app to Applications and Launchpad/, /In Applications and Launchpad/, /Start menu/],
+  ] as const)("names where the app goes on %s in its Manage window", async (platform, installHint, installedHint, elsewhere) => {
+    const installed: Array<{ appId: string; title: string }> = [];
+    window.ogb = { platform, installedApps: {
+      list: async () => [...installed],
+      install: async (app: { appId: string; title: string }) => { installed.push(app); return app; },
+      uninstall: async () => true,
+    } } as unknown as Window["ogb"];
+    try {
+      myPages = [draft()];
+      await mount();
+      await click((await more(host.querySelector('[data-page-app="draftPage1"]')!)).querySelector('[data-page-tile-action="manage"]'));
+      const row = () => document.querySelector("[data-page-manage] [data-page-manage-install]")!.textContent;
+      expect(row()).toMatch(installHint);
+      expect(row()).not.toMatch(elsewhere);
+      await click(document.querySelector('[data-page-manage] [data-page-manage-install-toggle="install"]'));
+      expect(row()).toMatch(installedHint);
+      expect(row()).not.toMatch(elsewhere);
+    } finally {
+      window.ogb = undefined;
+      resetInstalledApps();
+    }
+  });
+
   it("does not show Install on this computer where the desktop app cannot install an app", async () => {
     myPages = [draft()];
     await mount();

@@ -10,8 +10,8 @@
 //
 // What is installed is this computer's: the list comes from the launchers
 // themselves, never from the server, so another computer of the same person
-// does not show it. Where the desktop app has no launcher yet (Windows,
-// Linux, the web, iPhone) the bridge is absent and the option is not shown.
+// does not show it. Where the desktop app has no launcher yet (Linux, the
+// web, iPhone) the bridge is absent and the option is not shown.
 //
 // Opened while the person is signed out (#6602): the sign-in screen comes
 // forward at once (keepAppLinkThroughSignIn), the link waits in this window's

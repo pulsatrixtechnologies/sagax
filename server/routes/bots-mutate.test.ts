@@ -101,6 +101,23 @@ function baseDeps(overrides: Partial<BotsMutateRouteDeps> = {}): BotsMutateRoute
 }
 
 describe("bots-mutate routes", () => {
+  it("bounds a bot's chosen MCP list at 20 names, shared or own, as main did (server/mcp/mcp-server-cap.ts)", async () => {
+    // As the previous wiring left it (owners of bot-carrying servers only, no stored map): main's bound needs neither.
+    const run = async (mcpServers: string[]) => {
+      const json = vi.fn();
+      const env = new Proxy({ json, res: {}, auth: { kind: "loopback" }, MAX_MCP_SERVERS: 100, mcpServerNameError: () => null, mcpServerOwners: () => new Map() } as Record<string, unknown>,
+        { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+      const state = { ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray), body: { mcpServers }, existingBot: bot } as unknown as BotPatchState;
+      const stopped = await buildBotPatchAccess(env as unknown as BotsMutateEnv, state);
+      return { stopped, json };
+    };
+    const names = (count: number) => [...Array(count)].map((_, i) => `shared${i}`);
+    const refused = await run(names(21));
+    expect(refused.stopped).toBe(true);
+    expect(refused.json).toHaveBeenCalledWith({}, 400, { error: "Select at most 20 MCP servers." });
+    expect((await run([...names(20), "shared0"])).stopped, "a name sent twice counts once").toBe(false);
+  });
+
   it("#4359: a products patch merges this bot's switches and refuses anything but product ids with booleans", async () => {
     const run = async (body: Record<string, unknown>, existing: Record<string, unknown> = { products: { psa: false } }) => {
       const json = vi.fn();

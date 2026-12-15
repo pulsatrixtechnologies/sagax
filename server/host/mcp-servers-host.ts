@@ -9,7 +9,8 @@ import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
 import { addBotMcpServer, claimBotMcpServers, withoutBotMcpServers, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
 import { AFTER_TIMEOUT_START_MS, createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
-import { isRemoteMcpServer, MCP_RESTART_ENV, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { MCP_RESTART_ENV, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { commandServersFor } from "../mcp/mcp-server-cap.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 
 type Bot = { id: string; name: string; mcpServers?: string[]; toolScope?: unknown };
@@ -47,14 +48,7 @@ export function claimedNotice(botName: string, names: readonly string[]): string
 
 /** The enabled command servers this computer starts, by name, with the bot each is for. */
 export function enabledCommandServers(cfg: AppConfig): Record<string, StdioMcpSpec & { bot?: string }> {
-  const out: Record<string, StdioMcpSpec & { bot?: string }> = {};
-  for (const [name, raw] of Object.entries(cfg.mcpServers ?? {})) {
-    const parsed = parseStoredMcpServer(name, raw);
-    if (!parsed.ok || isRemoteMcpServer(parsed.server) || !parsed.server.enabled) continue;
-    const { command, args, env, bot } = parsed.server;
-    out[name] = { command, args, env, ...(bot ? { bot } : {}) };
-  }
-  return out;
+  return commandServersFor(cfg.mcpServers, parseStoredMcpServer);
 }
 
 export { MCP_RESTART_ENV };

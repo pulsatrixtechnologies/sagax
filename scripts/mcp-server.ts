@@ -66,15 +66,14 @@ function requestHeaders(options: RequestInit): NonNullable<RequestInit["headers"
 async function fetchJson(url: string, options: RequestInit = {}): Promise<any> {
   const timeout = AbortSignal.timeout(requestTimeoutMs());
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
-  // Never follow a redirect, as the desktop's own fetches do: a 307 from a
-  // private-network http server would send the body again, in clear, to
-  // wherever it points, the open internet included.
-  const response = await fetch(url, {
-    ...options,
-    signal,
-    headers: requestHeaders(options),
-    redirect: "error",
-  });
+  // Never follow a redirect, as the desktop's own fetches do: a 307 from a private-network http
+  // server would send the body again, in clear, to wherever it points, the open internet included.
+  // "manual" hands the 3xx back unfollowed, so the refusal can name it ("error" reads "fetch failed").
+  const response = await fetch(url, { ...options, signal, headers: requestHeaders(options), redirect: "manual" });
+  if (response.type === "opaqueredirect" || (response.status >= 300 && response.status < 400)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("The server answered with a redirect, and the MCP process never follows one: set SAGAX_URL to the address it points to.");
+  }
   if (!response.ok) {
     const text = await response.text().catch(() => "");
     if (response.status === 403 && !process.env.SAGAX_TOKEN?.trim()) {

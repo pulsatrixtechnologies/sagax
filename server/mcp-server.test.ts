@@ -822,7 +822,8 @@ describe("connection security and discovery", () => {
 
   // A private-network http server that answers with a redirect must not get the
   // request sent again elsewhere: a 307 keeps the method and the body, so a
-  // public http target would receive them in clear.
+  // public http target would receive them in clear. The refusal names the
+  // redirect, since "fetch failed" reads word for word like a stopped server.
   it("never follows a redirect, so the body is not sent again to another host", async () => {
     const { createServer } = await import("node:http");
     const listen = (server: import("node:http").Server) =>
@@ -841,12 +842,15 @@ describe("connection security and discovery", () => {
       res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/api/bots/bot-1/messages` }).end();
     });
     const redirectingPort = await listen(redirecting);
+    const origin = `http://127.0.0.1:${redirectingPort}`;
+    const refusal = "The server answered with a redirect, and the MCP process never follows one: set SAGAX_URL to the address it points to.";
     try {
       await expect(request("/api/bots/bot-1/messages", {
         method: "POST",
         body: JSON.stringify({ text: "private words" }),
         redirect: "follow",
-      }, `http://127.0.0.1:${redirectingPort}`)).rejects.toThrow();
+      }, origin)).rejects.toHaveProperty("message", refusal);
+      await expect(probeBaseUrls([origin])).rejects.toHaveProperty("message", `Could not find a running Sagax server. ${origin}: ${refusal}`);
       expect(reached).toEqual([]);
     } finally {
       redirecting.close();

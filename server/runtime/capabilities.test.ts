@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 import { BUILT_IN_DRIVERS } from "../drivers/builtIn.ts";
 import { MAX_CHAT_ROUNDS } from "../drivers/openai-chat-shared.ts";
-import { ENGINE_KINDS, engineCapabilities, replaysTranscriptNatively, type EngineCapabilities } from "./capabilities.ts";
+import { ENGINE_KINDS, engineCapabilities, engineOperationsShown, replaysTranscriptNatively, type EngineCapabilities } from "./capabilities.ts";
 
 const chat: EngineCapabilities = { resume: false, nativeReviewer: false, full: true, edits: false, stepCap: 64, subagents: false };
 // No permissive mode of its own: Full is the harness answering what it leaves.
@@ -70,6 +70,17 @@ describe("engineCapabilities", () => {
     // a prototype name is not an engine
     expect(engineCapabilities("constructor")).toEqual(none);
     expect(engineCapabilities("__proto__")).toEqual(none);
+  });
+
+  it("says how an engine shows this server each operation before it runs only for the engines checked for it", () => {
+    // every engine whose tools this server runs itself (the chat family, which it replays the transcript to) shows them all
+    for (const kind of ENGINE_KINDS) if (replaysTranscriptNatively(kind)) expect(engineOperationsShown(kind), kind).toBe("server");
+    // an engine that runs its own tools is shown only where it asks first; one never checked for it is not
+    const own = ENGINE_KINDS.filter((kind) => !replaysTranscriptNatively(kind));
+    expect(own.every((kind) => engineOperationsShown(kind) !== "server")).toBe(true);
+    expect(own.filter((kind) => engineOperationsShown(kind) === "asked")).toHaveLength(1);
+    expect(own.filter((kind) => engineOperationsShown(kind) === undefined).length).toBeGreaterThan(0);
+    for (const unknown of [undefined, "no-such-engine", "constructor"]) expect(engineOperationsShown(unknown)).toBeUndefined();
   });
 
   it("gives no engine subagents today", () => {

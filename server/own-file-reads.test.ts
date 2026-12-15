@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { acpReadPaths, archiveReadPaths, carriedUploads, chatUploadPaths, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles, turnReadsOwnFiles } from "./own-file-reads.ts";
+import { acpReadPaths, archiveReadPaths, carriedUploads, chatUploadPaths, launchFolderRead, ownReadRoots, readOnlyPaths, readToolPaths, readsOwnFiles, turnReadsOwnFiles } from "./own-file-reads.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -205,5 +205,53 @@ describe("files already attached to this chat", () => {
     expect(readToolPaths("Write", { file_path: harbor })).toBeUndefined();
     expect(readToolPaths("Edit", { file_path: harbor })).toBeUndefined();
     expect(readToolPaths("Read", { file_path: harbor })).toEqual([harbor]);
+  });
+});
+
+// A phone call's turn asks for every built-in so its line sees each first; at the bot's own Ask the reads the
+// engine runs there with no ask are answered as it would, with no card (runtime-events/request-opened.ts).
+describe("a read the engine runs with no ask at its own Ask level", () => {
+  function launch() {
+    const root = mkdtempSync(join(tmpdir(), "omb-launch-reads-"));
+    const outside = mkdtempSync(join(tmpdir(), "omb-launch-outside-"));
+    dirs.push(root, outside);
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "notes.md"), "notes\n");
+    writeFileSync(join(root, "src", "app.ts"), "x\n");
+    writeFileSync(join(outside, "private.txt"), "not here\n");
+    symlinkSync(join(outside, "private.txt"), join(root, "away.txt"));
+    return { root, outside };
+  }
+
+  it("is one of its read tools inside its launch folder, by a relative path, an absolute one or none", () => {
+    const { root } = launch();
+    expect(launchFolderRead("Read", { file_path: "notes.md" }, root)).toBe(true);
+    expect(launchFolderRead("Read", { file_path: join(root, "src", "app.ts") }, root)).toBe(true);
+    expect(launchFolderRead("Glob", { pattern: "**/*.ts" }, root)).toBe(true);
+    expect(launchFolderRead("Grep", { pattern: "x" }, root)).toBe(true);
+    expect(launchFolderRead("LS", { path: "src" }, root)).toBe(true);
+  });
+
+  it("is a shell line that only reads there", () => {
+    const { root } = launch();
+    for (const line of ["cat notes.md", "ls", "ls -la src", "git status", "wc -l notes.md src/app.ts"]) expect(launchFolderRead("Bash", { command: line }, root), line).toBe(true);
+  });
+
+  it("is never a read past the folder, a link out of it, a write, a change of folder or another tool", () => {
+    const { root, outside } = launch();
+    expect(launchFolderRead("Read", { file_path: join(outside, "private.txt") }, root)).toBe(false);
+    expect(launchFolderRead("Read", { file_path: "away.txt" }, root)).toBe(false);
+    expect(launchFolderRead("Read", { file_path: "../x" }, root)).toBe(false);
+    expect(launchFolderRead("Glob", { pattern: "../**" }, root)).toBe(false);
+    expect(launchFolderRead("Glob", { pattern: join(outside, "*") }, root)).toBe(false);
+    expect(launchFolderRead("Grep", { pattern: "x", path: outside }, root)).toBe(false);
+    for (const line of ["cat away.txt", `cat ${join(outside, "private.txt")}`, "sort away.txt", "ls ..", "ls ~", "cd src && ls", "echo $HOME", "touch x", "rm notes.md", "cat notes.md > copy.md"]) {
+      expect(launchFolderRead("Bash", { command: line }, root), line).toBe(false);
+    }
+    expect(launchFolderRead("Write", { file_path: "notes.md", content: "" }, root)).toBe(false);
+    expect(launchFolderRead("Edit", { file_path: "notes.md" }, root)).toBe(false);
+    expect(launchFolderRead("WebFetch", { url: "https://example.com" }, root)).toBe(false);
+    // no launch folder known: nothing is
+    expect(launchFolderRead("Read", { file_path: "notes.md" }, undefined)).toBe(false);
   });
 });

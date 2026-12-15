@@ -9,6 +9,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { STORED_UPLOAD_NAME } from "./messages/message-db-attachment-names.ts";
 import { messageAttachmentTags } from "./messages/message-file.ts";
 import { isStoreId } from "./store-id.ts";
+import { permissionPaths } from "./drivers/permission-command.ts";
+import { isReadOnlyCommand } from "../shared/read-only-command.ts";
 
 /** Commands that only read the files they name, with the flags that keep them that way: none that follows links out
  * (grep -R, rg -L), runs a program (rg --pre), follows a file forever (tail -f) or writes (sed -i). */
@@ -219,4 +221,34 @@ export function turnReadsOwnFiles(input: {
 }): boolean {
   if (input.guest || !input.botId) return false;
   return readsOwnFiles(input.dataDir, input.botId, input.ask, carriedUploads(input.uploadPaths, input.store));
+}
+
+/** Claude Code's read tools. */
+const LAUNCH_READ_TOOLS = new Set(["Read", "NotebookRead", "Glob", "Grep", "LS"]);
+/** A shell word that could reach past the folder the line runs in: an absolute or home path, a step up, a variable, a
+ * substitution. */
+const PAST_FOLDER = /(?:^|[\s='":])[/~]|\.\.|[$`]/;
+
+/** Whether an engine's ask is a read it runs with no ask at its own Ask level: one of its read tools whose every path (a
+ * relative one, or none for a search, taken against its launch folder) is inside that folder once links are followed;
+ * or a shell line that only reads (shared/read-only-command.ts) there, every file it names inside that folder and no
+ * word that could reach past it. A phone call's turn asks for these too, only so its line sees them first
+ * (drivers/claude/turn-prepare-mcp.ts): this tells them from what the engine asks at Ask anyway. */
+export function launchFolderRead(tool: unknown, input: unknown, launchCwd: string | undefined): boolean {
+  const root = launchCwd ? real(launchCwd) : null;
+  if (!root || typeof tool !== "string" || !input || typeof input !== "object" || Array.isArray(input)) return false;
+  const fields = input as Record<string, unknown>;
+  if (tool === "Bash") {
+    const command = typeof fields.command === "string" ? fields.command : "";
+    const named = readOnlyPaths(command);
+    if (named) return readsOnly(named, root, [root]);
+    if (!isReadOnlyCommand(command) || PAST_FOLDER.test(command)) return false;
+    const words = command.split(/\s+/).map((word) => word.replace(/^['"]|['"]$/g, "")).filter(Boolean);
+    // a change of folder would make the next words name other files than the ones checked here
+    return !words.includes("cd") && words.every((word) => real(resolve(root, word)) === null || readsOnly([word], root, [root]));
+  }
+  if (!LAUNCH_READ_TOOLS.has(tool)) return false;
+  if (tool === "Glob" && (typeof fields.pattern !== "string" || isAbsolute(fields.pattern) || fields.pattern.split(/[\\/]/).includes(".."))) return false;
+  const paths = permissionPaths(tool, input, root);
+  return Boolean(paths?.length) && readsOnly(paths!, root, [root]);
 }

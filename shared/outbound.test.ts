@@ -167,16 +167,23 @@ describe("isReadOnlyTool", () => {
 });
 
 describe("normalizeOutboundPolicy", () => {
-  it("accepts ask and allow with a whole-number daily cap", () => {
+  // upstream #4676: the daily cap limited nothing, so a policy is a policy;
+  // the stored number stays fixed only for phone apps that decode it.
+  it("accepts ask and allow, and stores the fixed number whatever was sent", () => {
     expect(normalizeOutboundPolicy({ policy: "ask" })).toEqual({ policy: "ask", dailyCap: OUTBOUND_DEFAULT_CAP });
-    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 10 })).toEqual({ policy: "allow", dailyCap: 10 });
+    expect(normalizeOutboundPolicy({ policy: "allow" })).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 10 })).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+  });
+
+  it("never refuses a save over the cap number an older client still sends", () => {
+    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 0 })).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 2.5 })).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 100_000 })).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
   });
 
   it("refuses anything else", () => {
     expect(normalizeOutboundPolicy({ policy: "yes" })).toBeNull();
-    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 0 })).toBeNull();
-    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 2.5 })).toBeNull();
-    expect(normalizeOutboundPolicy({ policy: "allow", dailyCap: 100_000 })).toBeNull();
+    expect(normalizeOutboundPolicy({})).toBeNull();
     expect(normalizeOutboundPolicy("allow")).toBeNull();
     expect(normalizeOutboundPolicy(null)).toBeNull();
   });

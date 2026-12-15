@@ -3,6 +3,8 @@
 // the server never enforced the daily cap (the count only counts), so the
 // number field, its "used today" line and the 1..1000 save validation stay
 // out of the bot's permissions, in every language the pack ships.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -120,5 +122,15 @@ describe("the cap strings leave every pack", () => {
       }
     }
     expect(Object.keys(catalogs).filter((path) => path.endsWith(".json") && !path.endsWith("source-hashes.json")).length).toBeGreaterThan(1);
+  });
+});
+
+describe("the phone app's panel follows (upstream #4676)", () => {
+  it("offers the same two choices, with no cap field and no used-today line", () => {
+    const panel = readFileSync(join(process.cwd(), "ios/App/Desktop/BotPanelFallback.swift"), "utf8");
+    expect(panel).toContain('choice("allow", title: "Send without asking")');
+    expect(panel).not.toContain("Daily outbound limit");
+    expect(panel).not.toContain("used today");
+    expect(panel).not.toContain("botOutboundToday");
   });
 });

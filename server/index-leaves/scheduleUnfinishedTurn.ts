@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createScheduleUnfinishedTurn(getHost: () => Host): any {
-function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean }) {
+function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string }) {
   const host = getHost();
   const { DATA_DIR, assertWithinBudget, hasQueuedSteeredMessages } = host;
   try {
@@ -14,6 +14,7 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     const kind: UnfinishedKind | null = host.decideUnfinishedTurn(path.filter((message) => message.turnId === turnId), {
       ok: outcome.ok,
       stopped: outcome.stopped,
+      failureCause: outcome.failureCause,
       automated: !outcome.personTurn,
       voiceCall: Boolean(host.voiceCalls.active(threadId)),
       relaunches: Boolean(bot.finishUntil) || host.soloGoals.get(threadId)?.status === "working",

@@ -15,9 +15,10 @@
 // to the person, a card or widget the person must answer, a stop or a loop
 // the loop guard is handling. Since #5658 a turn that ended not ok because a
 // tool failed is continued once too, and an automated turn (a routine run, a
-// bot-to-bot turn, a webhook) is continued too when what stopped it was a
-// tool failure or an announcement without action; never after a usage limit
-// or a refused approval (decideUnfinishedTurn).
+// bot-to-bot turn, a webhook) is continued too on an announcement without
+// action. A not ok turn is never continued on its own rows: a usage limit, a
+// setup failure or a refused call is not a tool's failure, whoever the turn
+// was for (decideUnfinishedTurn).
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
@@ -139,6 +140,13 @@ export function createUnfinishedTurnGuard(limit = 5_000) {
 export interface UnfinishedTurnContext {
   ok: boolean;
   stopped: boolean;
+  /** What stopped a not ok turn, as the caller read it (turnFailureCause):
+   * the runtime's own error or the engine's stop token. tool_failure means
+   * the turn failed because a tool failed, so a turn that failed for any
+   * other reason (a usage limit, a sign-in refusal, a lost network) is never
+   * continued as one, whoever the turn was for. Undefined when the caller
+   * holds no cause; the rows decide then. */
+  failureCause?: string;
   /** routine run, bot-to-bot, webhook: not a person waiting in the chat */
   automated: boolean;
   voiceCall: boolean;
@@ -149,13 +157,19 @@ export interface UnfinishedTurnContext {
 }
 
 /** Whether to continue a settled turn, and as what. A turn that ended ok is
- * read on its own rows; one that ended not ok is continued when a tool failed
- * (tool_failure), whoever the turn was for; the not ok and the automated turns
- * keep their own announcements (announced, after_tools). */
+ * read on its own rows; one that ended not ok is continued as "tool_failure"
+ * only when a tool failed and nothing else stopped the turn: the caller's own
+ * cause (context.failureCause) is read first, and the turn's rows when no
+ * cause came with it. A not ok turn never falls back to the rows' reading
+ * (announced, after_tools): a usage limit, a setup failure or a refused call
+ * is not a tool's failure, whoever the turn was for. */
 export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>[0], context: UnfinishedTurnContext): UnfinishedKind | null {
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   const kind = unfinishedTurnKind(rows);
   if (context.ok && !context.automated) return kind;
-  if (!context.ok && lastToolOutcome(rows) === "failed") return "tool_failure";
+  if (!context.ok) {
+    if (lastToolOutcome(rows) !== "failed") return null;
+    return context.failureCause?.trim() ? null : "tool_failure";
+  }
   return context.automated ? kind : null;
 }

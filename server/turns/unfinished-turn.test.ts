@@ -56,14 +56,17 @@ describe("decideUnfinishedTurn", () => {
   // other turn a tool stopped.
   const failedCall = [tool("read_file"), tool("use_tool", false)];
   const routine: UnfinishedTurnContext = { ...person, ok: false, automated: true };
+  const refusedCall = (name: string): Row => ({ role: "bot", kind: "activity", tool: { name: `Refused ${name}: your rule "no cards".`, ok: false } } as Row);
+  const limitRow = (name: string): Row => ({ role: "bot", kind: "activity", tool: {
+    name, ok: false, limitResetsAt: Date.now() + 3_600_000,
+  } } as Row);
   it("a routine turn whose last tool failed is continued once", () => {
     expect(decideUnfinishedTurn(failedCall, routine)).toBe("tool_failure");
     expect(decideUnfinishedTurn(failedCall, { ...routine, automated: false })).toBe("tool_failure");
     // a call a rule refused before it ran and a notice row are not tool
-    // failures: the turn is not continued as a tool failure (a row of tools
-    // ending silent still reads as an unfinished turn, "after_tools")
-    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "Refused show_widget: your rule \"no cards\".", ok: false } } as Row], routine)).not.toBe("tool_failure");
-    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "notice: engine moved", ok: true } } as Row], routine)).not.toBe("tool_failure");
+    // failures, and a not ok turn is never continued on its own rows: no note
+    expect(decideUnfinishedTurn([refusedCall("show_widget")], routine)).toBeNull();
+    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "notice: engine moved", ok: true } } as Row], routine)).toBeNull();
   });
 
   // #5658: an automated turn's own announcement and its tools ending silent
@@ -74,24 +77,51 @@ describe("decideUnfinishedTurn", () => {
   });
 
   // A usage limit and a stop are not a tool's failure: the turn waits or the
-  // person ended it; no "tool_failure" note.
+  // person ended it; nothing continues it.
   it("a usage limit and a person's stop do not continue a turn", () => {
     expect(decideUnfinishedTurn(failedCall, { ...routine, stopped: true })).toBeNull();
     expect(decideUnfinishedTurn(failedCall, { ...person, stopped: true })).toBeNull();
-    const limit = (name: string): Row => ({ role: "bot", kind: "activity", tool: {
-      name, ok: false, limitResetsAt: Date.now() + 3_600_000,
-    } } as Row);
     const notToolFailure = [
       // the limit is the last row of the turn
-      decideUnfinishedTurn([...failedCall, limit("read_file")], routine),
-      decideUnfinishedTurn([...failedCall, limit("error: This engine account has reached its usage limit. Wait for it to reset, or switch this bot to another engine.")], routine),
+      decideUnfinishedTurn([...failedCall, limitRow("read_file")], routine),
+      decideUnfinishedTurn([...failedCall, limitRow("error: This engine account has reached its usage limit. Wait for it to reset, or switch this bot to another engine.")], routine),
       decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "read_file", ok: false, output: "usage limit reached" } } as Row], routine),
       // a failed tool of an ok turn: its own reading decides, as before
-      decideUnfinishedTurn([...failedCall, limit("error: This engine account has reached its usage limit.")], { ...person, ok: false }),
+      decideUnfinishedTurn([...failedCall, limitRow("error: This engine account has reached its usage limit.")], { ...person, ok: false }),
       // a call that is still running says nothing about a failure
       decideUnfinishedTurn([tool("read_file"), { role: "bot", kind: "activity", tool: { name: "use_tool" } } as Row], routine),
     ];
-    for (const kind of notToolFailure) expect(kind).not.toBe("tool_failure");
+    for (const kind of notToolFailure) expect(kind).toBeNull();
+  });
+
+  // #5658 review: a not ok automated turn ends on a refused call, a usage
+  // limit row, a setup failure row or a "Refused ..." rule row. None of these
+  // is a tool's failure, and the turn's rows are no longer read on a not ok
+  // turn: the turn is not continued, not even as the rows' "after_tools".
+  it("a refused call, a usage limit and a setup failure do not continue a not ok automated turn", () => {
+    const refusedOnly = [tool("read_file"), refusedCall("send_message")];
+    expect(decideUnfinishedTurn(refusedOnly, routine)).toBeNull();
+    expect(decideUnfinishedTurn([refusedCall("send_message")], routine)).toBeNull();
+    expect(decideUnfinishedTurn([...failedCall, limitRow("use_tool")], routine)).toBeNull();
+    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "error: Claude process exited before replying", ok: false, setup: true } } as Row], routine)).toBeNull();
+    // the same shapes on a person's not ok turn read null as before
+    expect(decideUnfinishedTurn(refusedOnly, { ...routine, automated: false })).toBeNull();
+  });
+
+  // #5658 review: tool_failure means the turn failed because a tool failed.
+  // The caller's cause (turnFailureCause) says what stopped the turn: a
+  // "network lost" error or a sign-in refusal after a failed tool ends the
+  // turn for its own reason, and the rows' last failed tool no longer reads
+  // the turn as a tool failure. With no cause on hand the rows decide.
+  it("the turn's failure cause reads over the rows: a limit or a refusal after a failed tool is not a tool failure", () => {
+    expect(decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "error: network lost", ok: false } } as Row], { ...routine, failureCause: "network lost" })).toBeNull();
+    expect(decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "error: This account is not signed in.", ok: false } } as Row], { ...routine, failureCause: "This account is not signed in." })).toBeNull();
+    expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause: "network lost" })).toBeNull();
+    // no cause on hand: the rows decide, as before
+    expect(decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "error: network lost", ok: false } } as Row], routine)).toBeNull();
+    expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause: "  " })).toBe("tool_failure");
+    // the cause is read on a person's turn too
+    expect(decideUnfinishedTurn(failedCall, { ...person, ok: false, failureCause: "network lost" })).toBeNull();
   });
 
   it("once per person's message: the continued turn is never continued again", () => {

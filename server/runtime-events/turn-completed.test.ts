@@ -10,6 +10,7 @@ import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
 import { handleTurnCompleted } from "./turn-completed.ts";
 import { failedTurnTool } from "../../shared/failed-turn.ts";
 import { shouldEmptyResponseRetry } from "../empty-response-retry.ts";
+import { decideUnfinishedTurn } from "../turns/unfinished-turn.ts";
 
 /** A host whose every member is a callable no-op returning undefined. */
 function stubHost(): any {
@@ -189,6 +190,91 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     }
     return appended;
   }
+
+  // #5658: the settlement hands the turn's failure cause to the unfinished-turn
+  // check. A tool failed and the engine then lost its connection: the turn
+  // failed for the connection, not for the tool, and is not continued as a
+  // tool failure. With no cause on hand the rows' last failed tool reads.
+  it("a turn a tool stopped, then a cause the tool does not explain, is not continued as a tool failure", async () => {
+    type Row = { role: "bot" | "user"; kind: string; text?: string; tool?: { name: string; ok?: boolean } };
+    // Rows with a failed tool as the last tool row (no "error:" row after it):
+    // this is the "hold path writes no row" scenario where a cause on hand
+    // prevents the turn from being continued as a tool failure.
+    const rowsWithFailedTool: Row[] = [
+      { ...person, role: "user" },
+      { role: "bot", kind: "activity", tool: { name: "read_file", ok: true } },
+      { role: "bot", kind: "activity", tool: { name: "use_tool", ok: false } },
+    ];
+    // Rows with an "error:" row after the failed tool: the "error:" row is the
+    // last tool row and reads as "unknown" in toolOutcome, so the turn is not
+    // continued regardless of the cause.
+    const rowsWithErrorRow: Row[] = [
+      ...rowsWithFailedTool,
+      { role: "bot", kind: "activity", tool: failedTurnTool("network lost") },
+    ];
+    const scheduled: Array<{ ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string }> = [];
+    async function settleWithCause(cause: string | undefined, rows: unknown[]) {
+      const noop: any = new Proxy(function () {}, {
+        get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+        apply: () => undefined,
+      });
+      const store = {
+        messagesFor: () => rows,
+        markTerminalAssistantMessage: () => undefined,
+        patchMessage: () => undefined,
+        activePath: () => rows,
+        suggestTaskLink: () => undefined,
+        taskByThread: () => ({ modelSelection: bot.modelSelection }),
+        addTaskUsage: () => undefined,
+        patchTask: () => undefined,
+        setTaskActivity: () => undefined,
+        bot: () => bot,
+        botByThread: () => bot,
+        appendMessage: () => undefined,
+      };
+      const overrides: Record<string, unknown> = {
+        store,
+        failedTurnTool,
+        limitKindOf,
+        turnFailureCause: () => cause,
+        readinessFailureClass: () => ({ kind: "other" }),
+        registry: { get: () => ({ driverKind: "demo-driver", models: [] }) },
+        directTurnGenerationByThread: new Map([["t-cause", undefined]]),
+        directRequestOwners: { get: () => ({ messageId: "m-1", origin: { kind: "user" } }) },
+        unfinishedTurns: { continued: () => false, mark: () => undefined },
+        continuationHolds: new Set<string>(),
+        scheduleTurnDigest: () => Promise.resolve(),
+        scheduleUnfinishedTurn: (_botId: string, _threadId: string, _turnId: string | undefined, outcome: (typeof scheduled)[number]) => { scheduled.push(outcome); },
+        startTurn: () => new Promise(() => {}),
+      };
+      const host = new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+      const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-cause", turnId: "turn-1", providerInstanceId: "claude", ok: false, stopReason: "exit_before_result" }, ctx, host);
+      // settleDirectTurn runs in a microtask (via .finally() on digestSettled)
+      await Promise.resolve();
+    }
+    // Case 1: tool failed, then "error: network lost" row. The cause is "network
+    // lost" (not a tool failure), so the turn is not continued.
+    await settleWithCause("network lost", rowsWithErrorRow);
+    // Case 2: tool failed, no "error:" row, no cause on hand. The rows' last
+    // failed tool reads, so the turn is continued as a tool failure.
+    await settleWithCause(undefined, rowsWithFailedTool);
+    // Verify handleTurnCompleted passes the failureCause correctly
+    expect(scheduled).toHaveLength(2);
+    expect(scheduled[0]!.failureCause).toBe("network lost");
+    expect(scheduled[1]!.failureCause).toBeUndefined();
+    // Verify decideUnfinishedTurn behavior with those causes and rows:
+    // Case 1: cause "network lost" on rows with "error:" row -> null (not a tool failure)
+    expect(decideUnfinishedTurn(rowsWithErrorRow as any, {
+      ok: scheduled[0]!.ok, stopped: scheduled[0]!.stopped, automated: !scheduled[0]!.personTurn,
+      voiceCall: false, relaunches: false, wasContinuation: false, failureCause: scheduled[0]!.failureCause,
+    })).toBeNull();
+    // Case 2: no cause, rows with a failed tool as the last tool -> tool_failure
+    expect(decideUnfinishedTurn(rowsWithFailedTool as any, {
+      ok: scheduled[1]!.ok, stopped: scheduled[1]!.stopped, automated: !scheduled[1]!.personTurn,
+      voiceCall: false, relaunches: false, wasContinuation: false,
+    })).toBe("tool_failure");
+  });
 
   it("a failed turn whose engine said nothing gets one failed-turn row with the cause", () => {
     const appended = settle({ ok: false, stopReason: "exit_before_result" }, [person]);

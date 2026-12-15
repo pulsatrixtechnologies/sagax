@@ -266,6 +266,25 @@ describe("createMeEnginesRoutes", () => {
     expect(unknown.sent[0]?.status).toBe(404);
   });
 
+  it("never offers back a removed account of a provider the organization hid (D-20261126-018, M-20261215-004)", async () => {
+    const offered = [{ instanceId: "claude", live: { driverKind: "claudeAgent" } }, { instanceId: "codex", live: { driverKind: "codex" } }];
+    const removedOffered = async (hidden: string[]) => {
+      const deps = personDeps({
+        orgOfferedEngines: () => offered,
+        registry: { entries: () => offered, get: () => ({}) },
+        accountNames: { removed: () => true, remove: vi.fn(), restore: vi.fn() },
+        orgEngineHidden: (id: string) => hidden.includes(id),
+      });
+      const call = ctx("/api/me/engines", "GET");
+      await createMeEnginesRoutes(deps)(call.context);
+      const body = call.sent[0]!.body as { removedAccounts?: Array<{ instanceId: string }> };
+      return (body.removedAccounts ?? []).map((account) => account.instanceId);
+    };
+    // removed and hidden: not offered; removed and not hidden: offered
+    expect(await removedOffered(["claude"])).toEqual(["codex"]);
+    expect(await removedOffered([])).toEqual(["claude", "codex"]);
+  });
+
   it("moves the person's bots on the account, then removes it, and lists no removed account (2026-11-18)", async () => {
     const id = "chatgpt-00000001-aaaa-4bbb-8ccc-dddddddddddd";
     const remove = vi.fn();

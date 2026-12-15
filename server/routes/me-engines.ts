@@ -122,8 +122,10 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
     // #4415: an account the person took off their own list is not on it.
     // M-20261215-004: one they sign in to stays offered in Add a provider
     // (`removedAccounts`), where picking it or signing in brings it back.
+    // D-20261126-018: a new choice, so never a provider the organization hid
+    // (the account-moves engine list leaves them out the same way).
     const removedAccounts = offered
-      .filter((entry: any) => deps.accountNames?.removed?.(principalId, entry.instanceId))
+      .filter((entry: any) => deps.accountNames?.removed?.(principalId, entry.instanceId) && !deps.orgEngineHidden?.(entry.instanceId))
       .flatMap((entry: any) => {
         const driver = driverOf(entry);
         if (!deps.isLoginDriver(driver) || deps.keyOnlyInstance?.(entry.instanceId)) return [];

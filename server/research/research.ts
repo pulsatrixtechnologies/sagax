@@ -92,9 +92,13 @@ export async function startResearch(
     const existing = store.get(scope, runId);
     // Nothing goes into or out of a confidential conversation: a run that
     // stays in its conversation is continued only from there, and a
-    // confidential conversation continues only its own runs.
-    const elsewhere = existing !== null && existing.conversation !== input.threadId
-      && (existing.conversationOnly === true || deps.confidential(existing.conversation) || deps.confidential(input.threadId));
+    // confidential conversation continues only runs marked to stay in it. An
+    // unmarked run, its own from before it was made confidential included,
+    // would carry the new question into an ordinary page and outlive the
+    // conversation; the bot starts a new, marked run there instead.
+    const elsewhere = existing !== null && (existing.conversationOnly === true
+      ? existing.conversation !== input.threadId
+      : deps.confidential(input.threadId) || deps.confidential(existing.conversation));
     if (!existing || existing.bot !== input.botId || elsewhere) {
       return { ok: false, status: 404, error: `That research does not exist. ${RESEARCH_TOOL_NAME} without research_id starts a new one.` };
     }

@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { attachPageLifecycle } from "../pages/page-lifecycle.ts";
 import { PublishedPages } from "../pages/published-pages.ts";
+import { startResearch, type ResearchStartDeps } from "../research/research.ts";
 import { createResearchStore, researchScope } from "../research/store.ts";
 import { createWorkspaceBackup, stageWorkspaceBackup } from "../workspace-backup.ts";
 import { confidentialPageIds, confidentialPagePath, confidentialResearchCopy, researchFilePath } from "./confidential-research-backup.ts";
@@ -120,5 +122,62 @@ describe("a confidential conversation's research in a workspace backup", () => {
     expect(JSON.parse(data("research.json")).runs).toEqual([]);
     expect(JSON.parse(data("published-pages.json")).pages.map((page: { id: string }) => page.id)).toEqual([plainPage]);
     expect(data(`published-pages/${plainPage}/1`)).toContain("how rivers form");
+  }, 60_000);
+
+  // A conversation made confidential after its research started (docs/confidential-threads.md):
+  // through the real research start, page store, backup and conversation deletion.
+  it("a conversation made confidential after its research started puts none of its later questions in a backup, before or after it is deleted", async () => {
+    const source = mkdtempSync(join(tmpdir(), "sagax-research-converted-"));
+    scratch.push(source);
+    const roster = (tasks: Array<Record<string, unknown>>) => writeFileSync(join(source, "bots.json"), JSON.stringify([{ id: "bot", threadId: "plain", tasks: [{ threadId: "plain" }, ...tasks] }]));
+    roster([{ threadId: "converted" }]);
+    const pages = new PublishedPages(source);
+    const ada = researchScope(true, "pr_ada")!;
+    const secret = new Set<string>();
+    const deps: ResearchStartDeps = {
+      dataDir: source,
+      scope: () => ada,
+      ownsThread: () => true,
+      confidential: (threadId) => secret.has(threadId),
+      search: () => ({ native: false, search: async (query) => ({ ok: true, provider: "brave", results: [{ title: `found for ${query}`, url: "https://example.com/found", snippet: query }] }) }),
+      // the adapter server/index-leaves/personSearchRoutes.ts gives the page store
+      propose: ({ ownerId, pageId, botId, threadId, title, content, conversationOnly }) => {
+        const proposed = pages.propose({ ...(ownerId ? { ownerId } : {}), ...(pageId ? { pageId } : {}), ...(conversationOnly ? { conversationOnly: true } : {}), botId, threadId, title, kind: "markdown", content });
+        return proposed.ok ? { ok: true, pageId: proposed.page.id, version: proposed.version.n } : { ok: false, status: proposed.status, error: proposed.error };
+      },
+    };
+    const started = await startResearch(deps, { botId: "bot", threadId: "converted", question: "how rivers form" });
+    if (!started.ok) throw new Error(started.error);
+
+    // the person makes the conversation confidential, then the bot goes on with the research from it
+    roster([{ threadId: "converted", confidential: true }]);
+    secret.add("converted");
+    // soft: each place the question could reach is reported on its own
+    expect.soft(await startResearch(deps, { botId: "bot", threadId: "converted", question: "PRIVATE_QUESTION", runId: started.run.id })).toMatchObject({ ok: false, status: 404 });
+    const fresh = await startResearch(deps, { botId: "bot", threadId: "converted", question: "PRIVATE_QUESTION" });
+    expect(fresh).toMatchObject({ ok: true, run: { conversationOnly: true } });
+
+    const backup = async (when: string) => {
+      const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+      const staged = await stageWorkspaceBackup(source, exported.path, { password: PASSWORD });
+      const staging = join(source, ".backups", staged.id, "staged");
+      const paths: string[] = JSON.parse(readFileSync(join(staging, "manifest.json"), "utf8")).entries.map((entry: { path: string }) => entry.path);
+      const data = (path: string) => readFileSync(join(staging, "data", path), "utf8");
+      for (const path of paths) {
+        if (statSync(join(staging, "data", path)).isFile()) expect.soft(data(path), `${when}: ${path}`).not.toContain("PRIVATE_");
+      }
+      return data;
+    };
+    // while the conversation is confidential, none of its runs goes in
+    expect(JSON.parse((await backup("confidential"))("principals/pr_ada/research.json")).runs).toEqual([]);
+
+    // the person deletes the conversation (server/pages/page-lifecycle.ts): what was asked inside it goes with it
+    let deleted: (change: { type: "threads.deleted"; threadIds: string[] }) => void = () => {};
+    attachPageLifecycle(source, { onChange: (listener) => { deleted = listener as typeof deleted; return () => {}; } }, pages, () => false);
+    roster([]);
+    deleted({ type: "threads.deleted", threadIds: ["converted"] });
+    expect.soft(createResearchStore(source).list(ada).map((run) => run.question)).toEqual(["how rivers form"]);
+    // the question asked before it was made confidential stays an ordinary research, whole in the backup
+    expect(JSON.parse((await backup("deleted"))("principals/pr_ada/research.json")).runs).toEqual([expect.objectContaining({ id: started.run.id, question: "how rivers form" })]);
   }, 60_000);
 });

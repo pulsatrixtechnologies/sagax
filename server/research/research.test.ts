@@ -257,6 +257,31 @@ describe("startResearch", () => {
     expect(await startResearch(base, { botId: "bot-1", threadId: "thread-2", question: "the delta again", runId: plain.run.id })).toMatchObject({ ok: true, run: { id: plain.run.id } });
   });
 
+  it("a conversation made confidential after its research started continues it no more: 404, and a new start there is marked", async () => {
+    const secret = new Set<string>();
+    const { dir, base, proposals, calls } = setup({ confidential: (threadId) => secret.has(threadId) });
+    const store = createResearchStore(dir);
+    const plain = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: QUESTION });
+    if (!plain.ok) throw new Error("start");
+    secret.add("thread-1");
+    const before = { searches: calls.length, pages: proposals.length, runs: JSON.stringify(store.list({ organization: false })) };
+
+    // the question asked inside the confidential conversation never reaches the unmarked run or its ordinary page
+    const resumed = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: "PRIVATE_FOLLOW_UP", runId: plain.run.id });
+    expect(resumed).toMatchObject({ ok: false, status: 404 });
+    if (!resumed.ok) expect(resumed.error).toContain("without research_id starts a new one");
+    expect({ searches: calls.length, pages: proposals.length, runs: JSON.stringify(store.list({ organization: false })) }).toEqual(before);
+
+    // the bot starts a new run there: marked, with a page that stays in the conversation
+    const fresh = await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: "PRIVATE_FOLLOW_UP" });
+    expect(fresh).toMatchObject({ ok: true, run: { conversation: "thread-1", conversationOnly: true } });
+    if (!fresh.ok) return;
+    expect(fresh.run.id).not.toBe(plain.run.id);
+    expect(proposals.at(-1)).toMatchObject({ threadId: "thread-1", conversationOnly: true });
+    expect(proposals.at(-1)?.pageId).toBeUndefined();
+    expect(store.get({ organization: false }, plain.run.id)?.question).toBe(QUESTION);
+  });
+
   it("refuses a turn that names no person", async () => {
     const { dir, base } = setup({ scope: () => null });
     expect(await startResearch(base, { botId: "bot-1", threadId: "thread-1", question: "x" })).toMatchObject({ ok: false, status: 401 });

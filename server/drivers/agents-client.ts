@@ -3,7 +3,10 @@
 // harness minted for this turn (or the standing one of an external runtime).
 // The harness authenticates and scopes every call; nothing here decides what
 // a bot may do.
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
+
+import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 
 export type Json = Record<string, unknown>;
 
@@ -37,6 +40,17 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
   }
 
   return { api, apiResponse };
+}
+
+/** The same client for one call of `tool`: each request names the tool it
+ * serves and carries one id for the call, so the harness can show a phone
+ * line what is about to run before the route runs. */
+export function clientForTool(client: HarnessClient, tool: string, id: string = randomUUID()): HarnessClient {
+  const named = (init?: RequestInit): RequestInit => ({
+    ...init,
+    headers: { ...Object.fromEntries(new Headers(init?.headers)), [AGENT_TOOL_HEADER]: tool, [AGENT_TOOL_CALL_HEADER]: id },
+  });
+  return { api: (path, init) => client.api(path, named(init)), apiResponse: (path, init) => client.apiResponse(path, named(init)) };
 }
 
 /** The client a spawned proxy was given:

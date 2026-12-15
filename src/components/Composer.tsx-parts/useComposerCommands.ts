@@ -262,6 +262,8 @@ export function useComposerCommands({
     const pool: MentionChoice[] = group
       ? [
           ...(!group.dm ? [{ id: "__everyone__", name: "everyone" }] : []),
+          // @all stays as its own row (Refs #5722): it notifies every person
+          // in a room that allows it, and once sent it reads as @everyone.
           ...(mentionAll ? [{ id: "__all__", name: MENTION_ALL, all: true as const }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),

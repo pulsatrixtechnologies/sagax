@@ -14,3 +14,22 @@ export function isMentionBoundary(text: string, at: number): boolean {
 export function isMentionNameContinuation(value: string | undefined): boolean {
   return value !== undefined && /^[\p{L}\p{N}\p{M}_]/u.test(value);
 }
+
+/** The tags that address every member of a room, lowercased: @everyone, and
+ * @all as its equivalent (Refs #5722). A tag matches only as a whole word
+ * (the boundary and continuation rules above), so an address such as
+ * a@all.com is not one. Read it only through everyoneTagAt below. */
+const EVERYONE_TAGS = ["everyone", "all"] as const;
+
+/** The end offset of the @everyone / @all tag starting at `at`, or undefined
+ * when no tag starts there (an unknown word, a longer word it is a prefix of,
+ * or an at-sign that does not open a mention, such as an email local part). */
+export function everyoneTagAt(text: string, at: number): number | undefined {
+  if (!isMentionBoundary(text, at)) return undefined;
+  for (const tag of EVERYONE_TAGS) {
+    if (text.slice(at + 1, at + 1 + tag.length).toLowerCase() !== tag) continue;
+    if (isMentionNameContinuation(text.slice(at + 1 + tag.length))) continue;
+    return at + 1 + tag.length;
+  }
+  return undefined;
+}

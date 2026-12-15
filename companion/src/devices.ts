@@ -13,6 +13,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { generatePairingCode, normalizePairingCode } from "./pairing-code.ts";
 import { DATA_DIR, ensureDataDir, writeFileAtomic } from "./state.ts";
 
 /** One paired phone, as it is written to disk. */
@@ -37,18 +38,29 @@ export interface DeviceRecord {
 /** What the UI is allowed to see: a device without its secret. */
 export type PublicDevice = Omit<DeviceRecord, "tokenHash">;
 
-/** A pairing window: two short-lived credentials, deliberately single-use.
+/** A pairing window: short-lived credentials, deliberately single-use.
  *
  * `token` is the primary path carried inside the QR code. It has enough
- * entropy to stand on its own and is never typed or persisted. `code` is the
- * human fallback: six digits is only 1e6 possibilities, so it lives for two
- * minutes, dies after a handful of wrong guesses, and only exists while the
- * user is looking at the pairing screen. Redeeming either burns both. */
+ * entropy to stand on its own and is never typed or persisted.
+ * `pairingCode` is the typed code (upstream 4760): 12 symbols, the same as a
+ * Sagax server's, 60 bits. `code` is the six digits that phone apps already
+ * installed type: only 1e6 possibilities, so it stops working after a handful
+ * of wrong guesses from anyone (`attemptsLeft`), and only exists while the
+ * user is looking at the pairing screen. Redeeming any of them burns all. */
 export interface PairingWindow {
   code: string;
+  pairingCode: string;
   token: string;
   expiresAt: number;
   attemptsLeft: number;
+}
+
+/** Wrong codes from one device address in the current window, and the time
+ * its lock ends. Per window and per device: another device, the phones
+ * already paired and the computer itself are never locked out. */
+interface SourceFailures {
+  count: number;
+  lockedUntil: number;
 }
 
 /** A successful redemption kept only long enough for the *same* phone request
@@ -68,6 +80,16 @@ interface PairingReplay {
 const DEVICES_FILE = join(DATA_DIR, "devices.json");
 export const PAIRING_TTL_MS = 120_000;
 export const MAX_PAIRING_ATTEMPTS = 5;
+/** How long a device that typed MAX_PAIRING_ATTEMPTS wrong codes waits. Short:
+ * the window itself only lives PAIRING_TTL_MS. */
+export const PAIRING_LOCK_MS = 60_000;
+
+/** The clock time a lock ends, on this computer's clock: the person reads it
+ * in the same room. */
+export function lockEndsAt(retryAt: number): string {
+  // ICU puts a narrow no-break space before AM/PM; phones show this text as is.
+  return new Date(retryAt).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s/g, " ");
+}
 /** Bounds the file, and a fleet of 20 phones is already an odd story. */
 export const MAX_DEVICES = 20;
 /** lastSeen is a UI nicety, not an audit log — don't write on every request. */
@@ -129,12 +151,18 @@ function normalizeDevice(record: Partial<DeviceRecord> & { id: string; tokenHash
   };
 }
 
+/** A device locked out of this pairing window until `retryAt`, said as a clock time. */
+function locked(retryAt: number): { error: string; code: string; retryAt: number } {
+  return { error: `too many wrong codes from this device — try again at ${lockEndsAt(retryAt)}`, code: "pairing_locked", retryAt };
+}
+
 /** The paired fleet: who may reach the harness through the sidecar, and the
  * one short-lived window in which a new phone may join it. Backed by a file,
  * loaded once at construction and written on every change. */
 export class DeviceRegistry {
   private devices: DeviceRecord[] = [];
   private window: PairingWindow | null = null;
+  private sourceFailures = new Map<string, SourceFailures>();
   private replay: PairingReplay | null = null;
   private replayExpiryTimer: ReturnType<typeof setTimeout> | null = null;
   /** Told after a re-pair has removed the previous device in the same save. */
@@ -194,8 +222,10 @@ export class DeviceRegistry {
    * from `randomInt`, not `Math.random` — it is a credential for two minutes. */
   openPairing(): PairingWindow {
     this.clearReplay();
+    this.sourceFailures.clear();
     this.window = {
       code: String(randomInt(0, 1_000_000)).padStart(6, "0"),
+      pairingCode: generatePairingCode(),
       token: `omb_pair_${randomBytes(32).toString("base64url")}`,
       expiresAt: Date.now() + PAIRING_TTL_MS,
       attemptsLeft: MAX_PAIRING_ATTEMPTS,
@@ -206,6 +236,7 @@ export class DeviceRegistry {
   closePairing(expectedToken?: string): boolean {
     if (expectedToken !== undefined && this.pairing()?.token !== expectedToken) return false;
     this.window = null;
+    this.sourceFailures.clear();
     this.clearReplay();
     return true;
   }
@@ -252,7 +283,8 @@ export class DeviceRegistry {
     name: unknown,
     pairRequestId?: unknown,
     replacesToken?: unknown,
-  ): { device: PublicDevice; token: string } | { error: string; code?: string } {
+    source?: string,
+  ): { device: PublicDevice; token: string } | { error: string; code?: string; retryAt?: number } {
     const presented = String(credential ?? "");
     const requestId =
       typeof pairRequestId === "string" && /^[A-Za-z0-9._-]{16,128}$/.test(pairRequestId)
@@ -275,14 +307,29 @@ export class DeviceRegistry {
 
     const window = this.pairing();
     if (!window) return { error: "no pairing is in progress — open Phone settings on your computer" };
-    if (!sameCredential(window.code, presented) && !sameCredential(window.token, presented)) {
-      window.attemptsLeft -= 1;
-      // A burned window is the whole point: without this, six digits is a
-      // few seconds of guessing.
-      if (window.attemptsLeft <= 0) {
-        this.closePairing();
-        return { error: "too many incorrect codes — start pairing again" };
+    const from = String(source ?? "");
+    const failures = this.sourceFailures.get(from);
+    if (failures && failures.lockedUntil > Date.now()) return locked(failures.lockedUntil);
+    const sixDigits = /^\d{6}$/.test(presented);
+    const typed = normalizePairingCode(presented);
+    const matches =
+      sameCredential(window.token, presented) ||
+      (sixDigits && window.attemptsLeft > 0 && sameCredential(window.code, presented)) ||
+      (!sixDigits && typed.length === window.pairingCode.length && sameCredential(window.pairingCode, typed));
+    if (!matches) {
+      // The six digits stop working after a handful of wrong guesses from
+      // anyone: without this, six digits is a few seconds of guessing. The
+      // 12-character code and the QR stay good for the rest of the window.
+      window.attemptsLeft = Math.max(0, window.attemptsLeft - 1);
+      const next = { count: (failures?.count ?? 0) + 1, lockedUntil: 0 };
+      if (next.count >= MAX_PAIRING_ATTEMPTS) {
+        next.count = 0;
+        next.lockedUntil = Date.now() + PAIRING_LOCK_MS;
+        this.sourceFailures.set(from, next);
+        return locked(next.lockedUntil);
       }
+      this.sourceFailures.set(from, next);
+      if (sixDigits && window.attemptsLeft <= 0) return { error: "too many incorrect codes — start pairing again" };
       return { error: "that pairing credential is not right" };
     }
     // After the code, not before. Checked first, a full fleet answers every
@@ -301,6 +348,7 @@ export class DeviceRegistry {
     // Consume the window without clearing a possible replay. `closePairing`
     // is the explicit cancel operation and intentionally clears both.
     this.window = null;
+    this.sourceFailures.clear();
 
     const token = `omb_${randomBytes(32).toString("base64url")}`;
     const device: DeviceRecord = {

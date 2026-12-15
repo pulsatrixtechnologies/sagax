@@ -31,6 +31,7 @@ import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
+import { callTurnFailedLine } from "../../shared/api-error-speech.ts";
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
 import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
@@ -139,8 +140,16 @@ function languageName(code: string | undefined): string | undefined {
 export const CALL_BRAIN_LOOK_MARK = "[look]";
 /** The mark as the model may write it: spaced, cased or closed. */
 const LOOK_MARK = /\[\s*\/?\s*look\s*\]/gi;
+/** The mark left open at the very end of an answer: the mark all the same. */
+const OPEN_LOOK_MARK = /\[\s*\/?\s*look\s*$/i;
+/** A piece of the mark at the very end ("[", "[lo"): never said. */
+const MARK_PIECE = /\[\s*\/?\s*(?:l(?:o(?:o(?:k)?)?)?)?\s*$/i;
 /** The end of a sentence: its stop, then a space or the end. */
 const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
+/** Words after a mark inside a sentence that go on with it: a small letter
+ * or the sentence's own stop. A capital, a number or anything else starts a
+ * new sentence (#6679). */
+const GOES_ON = /^[\p{Ll},.;:!?\u2026]/u;
 
 /** The brain's call instruction: the speaking style of the voice test page
  * (D-20261207-028: two sentences, a small reaction first, the tone of a
@@ -222,20 +231,48 @@ export function callBrainRequest(input: {
  * sentence after it; `complete` says that sentence is whole, so the model
  * is stopped there and nothing it writes next (an invented result) is said
  * or kept. While the answer runs, the words from an opening bracket on wait,
- * since they may be the start of the mark. */
+ * since they may be the start of the mark. Wherever the mark falls, it
+ * leaves one clean sentence (#6679): inside a sentence ("I'll look [look]
+ * at that.") the words on both sides of it are that sentence, a new
+ * sentence after it ("Let me check [look] You have...") is never said or
+ * kept (the words before the mark are, and the model stops), and once the
+ * answer is over a mark left open at its end is the mark, a piece of it is
+ * dropped: neither is ever said. */
 export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
   const hold = (text: string) => {
-    if (done) return text;
+    if (done) {
+      const piece = MARK_PIECE.exec(text);
+      return piece ? text.slice(0, piece.index) : text;
+    }
     const open = text.lastIndexOf("[");
     return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
   };
-  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw);
+  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw) ?? (done ? OPEN_LOOK_MARK.exec(raw) : null);
   if (!mark) return { text: hold(raw), handOff: false, complete: false };
   const before = raw.slice(0, mark.index).trim();
-  if (before) return { text: before, handOff: true, complete: true };
+  // the words before the mark end their sentence: that sentence is said
+  if (before && SENTENCE_END.test(before.slice(-1))) return { text: before, handOff: true, complete: true };
   const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
-  const end = SENTENCE_END.exec(after);
-  return end ? { text: after.slice(0, end.index + 1), handOff: true, complete: true } : { text: after, handOff: true, complete: done };
+  if (before && !after) {
+    // nothing after the mark yet: while the answer runs, the words before it
+    // (as they streamed) wait to see whether their sentence goes on
+    return done ? { text: before, handOff: true, complete: true } : { text: raw.slice(0, mark.index).trimStart(), handOff: true, complete: false };
+  }
+  // a new sentence after the mark is one the model made up (D-20261207-036):
+  // only the words before the mark are said, and the model is stopped there
+  if (before && !GOES_ON.test(after)) return { text: before, handOff: true, complete: true };
+  // else the sentence goes on after the mark (or starts there)
+  const glue = before && !/^[,.;:!?…]/.test(after) ? " " : "";
+  const sentence = `${before}${glue}${after}`;
+  const end = SENTENCE_END.exec(sentence.slice(before.length));
+  return end ? { text: sentence.slice(0, before.length + end.index + 1), handOff: true, complete: true } : { text: sentence, handOff: true, complete: done };
+}
+
+/** What the call says when the usual model cannot take a line handed to it
+ * (#6679): rather than nothing after "I'm looking", the line the live call
+ * already says for a turn that failed (one constant for both). */
+export function callBrainCannotLine(language: string | undefined): string {
+  return callTurnFailedLine(language);
 }
 
 const END_OF_CALL = [

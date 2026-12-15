@@ -14,7 +14,7 @@
  *
  * The design follows Hermes Agent's desktop group chat (MIT), ported to this
  * room model rather than copied. Pure: no store, no I/O. */
-import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts";
+import { everyoneTagAt } from "../shared/mention-boundary.ts";
 import type { RoomHold, RoomHeldMessage } from "../shared/wire.ts";
 
 /** A stop word within this many words of a mention addresses that mention.
@@ -79,15 +79,8 @@ export function stopWordPlacement(text: string): "adjacent" | "distant" | null {
 /** "@everyone" or "@all" as a whole tag, outside quoted or pasted text. */
 export function addressesEveryone(text: string): boolean {
   const surface = maskQuotedAndCode(text);
-  for (const word of ["everyone", "all"]) {
-    for (let at = surface.indexOf("@"); at !== -1; at = surface.indexOf("@", at + 1)) {
-      const candidate = surface.slice(at + 1, at + 1 + word.length);
-      if (
-        isMentionBoundary(surface, at) &&
-        candidate.toLocaleLowerCase() === word &&
-        !isMentionNameContinuation(surface.slice(at + 1 + word.length))
-      ) return true;
-    }
+  for (let at = surface.indexOf("@"); at !== -1; at = surface.indexOf("@", at + 1)) {
+    if (everyoneTagAt(surface, at) !== undefined) return true;
   }
   return false;
 }

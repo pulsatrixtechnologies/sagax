@@ -444,6 +444,10 @@ describe("scopes", () => {
     expect(clientGroupPatchViolation({ name: "Ops", unread: false, turnTimeoutMinutes: 30 })).toBeNull();
     expect(clientGroupPatchViolation({ cwd: "/tmp" })).toBe("cwd");
     expect(clientGroupPatchViolation({ memberIds: ["bot"], humanIds: ["ada@example.test"] })).toBeNull();
+    // #5898: the recorded lead rides with the routing, an owner extra
+    // (groups-http-group.ts), never in the base set a member session gets.
+    expect(clientGroupPatchViolation({ leadBotId: "bot" })).toBe("leadBotId");
+    expect(clientGroupPatchViolation({ defaultResponder: { kind: "member", botId: "bot" }, leadBotId: "bot" }, ["defaultResponder", "leadBotId"])).toBeNull();
   });
 
   it("reports installation capabilities from the admin scope, and pairing for an organization member", () => {

@@ -108,3 +108,17 @@ it("holds what was picked for this conversation only, shows it as chips and send
   act({ kind: "send", botId: "wren", text: "And then?" }, sent);
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ text: "And then?" }));
 });
+
+it("keeps a picked title that holds a blank line inside one quotation", () => {
+  const session = handleQuickAction({ kind: "start", botId: "wren" }, null, bots, "local-owner", false, dispatch, vi.fn())!;
+  const picked = handleQuickAction(
+    { kind: "picked", target: { viewer: "local-owner", botId: "wren", threadId: session.threadId },
+      pick: { kind: "element", app: "Sheets", title: "First line\n\nSecond line", text: "" } },
+    session, bots, "local-owner", false, dispatch, vi.fn())!;
+  const sent = handleQuickAction({ kind: "send", botId: "wren", text: "Which one first?" }, picked, bots, "local-owner", false, dispatch, vi.fn())!;
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: "send", botId: "wren",
+    text: "> **Sheets** · First line Second line\n\nWhich one first?",
+  }));
+  expect(sent.picks).toBeUndefined();
+});

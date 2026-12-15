@@ -810,6 +810,50 @@ describe("connection security and discovery", () => {
     expect(validateBaseUrl("http://maus.example.com")).toBe("http://maus.example.com");
   });
 
+  // A name with no dot goes through the local resolver's search list, but a
+  // trailing dot makes it absolute ("nas."), and public DNS answers that: the
+  // bearer token would travel in clear on the open internet.
+  it("refuses plain HTTP to a one-label name written with a trailing dot", () => {
+    for (const origin of ["http://ai.:8799", "http://nas.:8799", "http://nas."]) {
+      expect(() => validateBaseUrl(origin), origin).toThrow("rejected on the open internet");
+    }
+    expect(validateBaseUrl("http://nas.local.:8799")).toBe("http://nas.local.:8799");
+  });
+
+  // A private-network http server that answers with a redirect must not get the
+  // request sent again elsewhere: a 307 keeps the method and the body, so a
+  // public http target would receive them in clear.
+  it("never follows a redirect, so the body is not sent again to another host", async () => {
+    const { createServer } = await import("node:http");
+    const listen = (server: import("node:http").Server) =>
+      new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as import("node:net").AddressInfo).port)));
+    const reached: string[] = [];
+    const target = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        reached.push(body);
+        res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+      });
+    });
+    const targetPort = await listen(target);
+    const redirecting = createServer((_req, res) => {
+      res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/api/bots/bot-1/messages` }).end();
+    });
+    const redirectingPort = await listen(redirecting);
+    try {
+      await expect(request("/api/bots/bot-1/messages", {
+        method: "POST",
+        body: JSON.stringify({ text: "private words" }),
+        redirect: "follow",
+      }, `http://127.0.0.1:${redirectingPort}`)).rejects.toThrow();
+      expect(reached).toEqual([]);
+    } finally {
+      redirecting.close();
+      target.close();
+    }
+  });
+
   it("skips a foreign process and discovers the real fallback port", async () => {
     globalThis.fetch = vi.fn(async (url: any) => {
       if (String(url).includes(":8799")) return jsonResponse({ app: "not-openmausbot" });

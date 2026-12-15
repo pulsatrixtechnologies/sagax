@@ -66,10 +66,14 @@ function requestHeaders(options: RequestInit): NonNullable<RequestInit["headers"
 async function fetchJson(url: string, options: RequestInit = {}): Promise<any> {
   const timeout = AbortSignal.timeout(requestTimeoutMs());
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  // Never follow a redirect, as the desktop's own fetches do: a 307 from a
+  // private-network http server would send the body again, in clear, to
+  // wherever it points, the open internet included.
   const response = await fetch(url, {
     ...options,
     signal,
     headers: requestHeaders(options),
+    redirect: "error",
   });
   if (!response.ok) {
     const text = await response.text().catch(() => "");

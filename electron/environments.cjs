@@ -74,8 +74,9 @@ const PAIRING_CODE = /^[A-Z0-9-]{12,16}$/i;
  * http is taken on a private network only (isPrivateNetworkHost), where a
  * server the person runs at home or on a tailnet usually has no certificate,
  * and an address written without a scheme there is read as http, except a
- * Tailscale name (`*.ts.net`), which carries one. A code travels in the hash
- * only: a query string reaches server logs (upstream 4763). */
+ * Tailscale name (`*.ts.net`), which carries one, or an explicit :443. A code
+ * travels in the hash only: a query string reaches server logs (upstream 4763).
+ * A refusal never repeats the input: the clipboard may hold a password. */
 function readHostedWorkspaceLink(input) {
   const text = typeof input === "string" ? input.trim() : "";
   if (!text) return { problem: "Enter the server's address or paste its pairing link." };
@@ -85,8 +86,12 @@ function readHostedWorkspaceLink(input) {
   }
   const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
   let url;
+  let typed443 = false;
   try {
     url = new URL(schemed ? text : `https://${text}`);
+    // https drops a typed :443 as its default port, and http keeps it: read
+    // that way, an explicit :443 without a scheme stays https on 443 below.
+    typed443 = !schemed && new URL(`http://${text}`).port === "443";
   } catch {
     return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
   }
@@ -94,17 +99,18 @@ function readHostedWorkspaceLink(input) {
   if (url.username || url.password) return { problem: "Leave the user name and password out of the address: the server signs you in." };
   if (url.searchParams.has("code")) return { problem: "Keep the pairing code after #, not in the URL query." };
   if (url.search) return { problem: "The address has a query (?...): paste only the server's address or its pairing link." };
-  if (!["/", "/pair", "/pair/"].includes(url.pathname)) return { problem: `The address has a path (${url.pathname}): paste only the server's address or its /pair link.` };
+  if (!["/", "/pair", "/pair/"].includes(url.pathname)) return { problem: "The address has a path after the server's name: paste only the server's address or its /pair link." };
   const host = bareHost(url.hostname);
   const loopback = isLoopbackHost(host);
-  const privateHost = isPrivateNetworkHost(host);
-  if (!host.includes(".") && !host.includes(":") && !loopback && !schemed && !url.port) {
-    return { problem: `Add the port (${host}:8799) or http:// before a server name with no dot in it.` };
+  const privateHost = isPrivateNetworkHost(url.hostname); // with its trailing dot: "nas." is a public name
+  const oneLabel = !host.includes(".") && !host.includes(":") && !url.hostname.endsWith(".");
+  if (oneLabel && !loopback && !schemed && !url.port && !typed443) {
+    return { problem: "Add the port (like :8799) or http:// before a server name with no dot in it." };
   }
-  if (!host.includes(".") && !host.includes(":") && !privateHost) return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
-  if (!schemed && privateHost && !host.endsWith(".ts.net")) url.protocol = "http:";
+  if (oneLabel && !privateHost) return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
+  if (!schemed && privateHost && !host.endsWith(".ts.net") && !typed443) url.protocol = "http:";
   if (url.protocol === "http:" && !privateHost) {
-    return { problem: `http:// works only on your own network (a private address, a .local, .home.arpa or .ts.net name, or a name with no dot). Use https://${url.host}.` };
+    return { problem: "http:// works only on your own network (a private address, a .local, .home.arpa or .ts.net name, or a name with no dot). Use https:// for this server." };
   }
   if (url.hash && !/(?:^|[#&])code=/.test(url.hash)) return { problem: "The part after # is not a pairing code: paste the whole pairing link the server printed." };
   const parsed = parsePairingLink(url.href);

@@ -29,7 +29,10 @@ function isLoopbackHost(host) {
 /** A host only this machine or a network the person runs can reach: loopback, RFC
  * 1918, the carrier-NAT range Tailscale hands out (100.64/10), link-local, their
  * IPv6 equivalents, `*.ts.net`, `*.local`, `*.home.arpa`, and a bare name the
- * local resolver fills in. Any other host is the open internet. */
+ * local resolver fills in. Any other host is the open internet, a one-label name
+ * with a trailing dot included ("nas."): it is absolute, so the local search
+ * list never fills it in and public DNS answers it. Pass the host as parsed
+ * (`URL.hostname`), before bareHost drops that dot. */
 function isPrivateNetworkHost(host) {
   const name = bareHost(host);
   if (!name) return false;
@@ -42,7 +45,8 @@ function isPrivateNetworkHost(host) {
   if (name.includes(":")) return name === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(name) || /^fe[89ab][0-9a-f]?:/.test(name);
   if (isLoopbackHost(name)) return true;
   if ([".ts.net", ".local", ".home.arpa"].some((suffix) => name.endsWith(suffix))) return true;
-  return !name.includes(".") && /^[a-z0-9-]+$/.test(name);
+  const absolute = String(host ?? "").trim().endsWith(".");
+  return !absolute && !name.includes(".") && /^[a-z0-9-]+$/.test(name);
 }
 
 module.exports = { bareHost, isLoopbackHost, isPrivateNetworkHost };

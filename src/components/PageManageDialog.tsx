@@ -157,6 +157,12 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const pendingAudience = useRef<{ audience: string; id?: string } | null>(null);
   const installedApps = useInstalledApps();
   const installedHere = installedApps?.has(page.id) === true;
+  // The launcher sits where this computer keeps its apps: the Start menu on
+  // Windows (#6604), Applications and Launchpad on macOS (#6601).
+  const onWindows = typeof window !== "undefined" && window.ogb?.platform === "win32";
+  const installHint = onWindows
+    ? (installedHere ? "pages.installedHintWindows" : "pages.installHintWindows")
+    : (installedHere ? "pages.installedHintMac" : "pages.installHintMac");
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);
@@ -318,7 +324,7 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
           </SettingsGroup>
           {installedApps !== null && <SettingsGroup title={t("pages.thisComputer")} groupId="pages.manage.computer">
             <div data-page-manage-install className={cn(ROW, "flex min-w-0 flex-wrap items-center gap-2 text-[13px] leading-[18px]")}>
-              <p className="min-w-0 flex-1 basis-56 text-[12px] leading-[17px] text-ink-secondary">{t(installedHere ? "pages.installedHintMac" : "pages.installHintMac")}</p>
+              <p className="min-w-0 flex-1 basis-56 text-[12px] leading-[17px] text-ink-secondary">{t(installHint)}</p>
               <button type="button" data-page-manage-install-toggle={installedHere ? "uninstall" : "install"} disabled={busy} onClick={() => void install(!installedHere)} className={cn(PILL, "ml-auto shrink-0")}>
                 {installedHere ? <MonitorX size={13} aria-hidden="true" /> : <MonitorDown size={13} aria-hidden="true" />}{t(installedHere ? "pages.uninstall" : "pages.install")}
               </button>

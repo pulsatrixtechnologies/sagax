@@ -41,7 +41,7 @@ example code carried over by hand after that history ends.
 
 <!-- inventory:start (written by scripts/license-scope.mjs, do not edit by hand) -->
 
-Scan of 2026-12-14. Text files that carry lines from the original project: 3,156 (614,948 lines, counted at that date). Binary files that are, byte for byte, files of the original project: 101.
+Scan of 2026-12-14. Text files that carry lines from the original project: 3,154 (614,786 lines, counted at that date). Binary files that are, byte for byte, files of the original project: 101.
 
 | Directory | Files | Lines from the original project | Lines in those files |
 |---|---:|---:|---:|
@@ -59,7 +59,7 @@ Scan of 2026-12-14. Text files that carry lines from the original project: 3,156
 | `ios/` | 217 | 40,404 | 184,495 |
 | `public/` | 2 | 129 | 132 |
 | `scripts/` | 199 | 27,480 | 33,052 |
-| `server/` | 929 | 247,747 | 407,488 |
+| `server/` | 927 | 247,585 | 407,324 |
 | `shared/` | 94 | 9,209 | 14,560 |
 | `skills/` | 5 | 132 | 134 |
 | `src/` | 772 | 101,328 | 250,408 |
@@ -1731,8 +1731,6 @@ Scan of 2026-12-14. Text files that carry lines from the original project: 3,156
 - `server/org/org-library.e2e.test.ts` (110 of 114 lines)
 - `server/org/org-library.test.ts` (1,000 of 1,038 lines)
 - `server/org/org-library.ts` (1,073 of 1,102 lines)
-- `server/outbound-counts.test.ts` (85 of 86 lines)
-- `server/outbound-counts.ts` (77 of 78 lines)
 - `server/outbound-requests.test.ts` (59 of 73 lines)
 - `server/outbound-requests.ts` (79 of 103 lines)
 - `server/packages/package-export.test.ts` (535 of 563 lines)

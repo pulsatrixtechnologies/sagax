@@ -1155,7 +1155,7 @@
   "remote.client.server.switchNote": "Підтвердіть адресу, потім завершіть прив'язку на сторінці сервера. Пізніше повернутися до цього комп'ютера можна через меню Сервер.",
   "remote.client.companion.option": "Десктопний компаньйон",
   "remote.client.companion.address": "Адреса компаньйона",
-  "remote.client.companion.code": "Шестизначний компаньйон-код",
+  "remote.client.companion.code": "Код компаньйона",
   "vm.state.notManaged": "Не керується",
   "vm.state.inUse": "Використовується",
   "vm.state.stopped": "Зупинено",
@@ -2343,5 +2343,11 @@
   "botPanel.skills.noPeers": "Жоден",
   "botPanel.skills.myPeers": "Мої підключені боти",
   "botPanel.skills.actions": "Дій на відповідь",
-  "botPanel.skills.unlimited": "Без обмежень"
+  "botPanel.skills.unlimited": "Без обмежень",
+  "pairing.input.emailCode": "Це код із листа для входу, а не код сполучення.",
+  "pairing.input.sixDigits": "Шість цифр потрібні, щоб сполучити телефон із комп’ютером. Код сполучення сервера має 12 літер і цифр.",
+  "pairing.input.scriptKey": "Це ключ для скриптів, а не код сполучення. Тримайте його в таємниці й введіть код сполучення.",
+  "pairing.input.incomplete": "Код сполучення має 12 літер і цифр, наприклад ABCD-EFGH-JKLM, ніколи 0, O, 1 чи I.",
+  "pairing.locked": "Забагато неправильних кодів із цього пристрою. Спробуйте знову о {time}.",
+  "phone.code.otherComputer": "На іншому комп’ютері із Sagax введіть цей код:"
 }

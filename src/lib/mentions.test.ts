@@ -22,6 +22,16 @@ describe("mention display ranges", () => {
     expect(matches("@everyone @Everyone! @everyone_else @everyone2", true)).toEqual(["@everyone", "@Everyone"]);
     expect(matches("@everyone")).toEqual([]);
   });
+  it("reads @all as an @everyone tag and decorates it as one (Refs #5722)", () => {
+    // The server answers @all like @everyone (shared/mention-boundary.ts);
+    // the transcript draws the tag the same way: one range, no bot color,
+    // no person chip, and never a prefix of a longer word.
+    expect(matches("@all standup @All! @allHands", true)).toEqual(["@all", "@All"]);
+    expect(matches("mail me@all.test", true)).toEqual([]);
+    expect(mentionRanges("@all", [{ name: "all" }], true)).toEqual([{ start: 0, end: 4 }]);
+    expect(matches("@all", false)).toEqual([]);
+  });
+
   it("rejects Unicode letters, numbers, combining marks and underscores after names", () => {
     expect(matches("@調査担当者 @everyone調査 @Atlasé @Atlas２ @Atlas𐐀 @Atlas𝟙 @Atlas\u0301 @Atlas_else", true)).toEqual([]);
     expect(matches("@everyoneé @everyone２ @everyone𐐀 @everyone𝟙 @everyone\u0301", true)).toEqual([]);

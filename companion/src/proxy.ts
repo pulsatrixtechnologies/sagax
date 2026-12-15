@@ -65,7 +65,8 @@ export interface ProxyOptions {
     deviceName: unknown,
     pairRequestId?: unknown,
     replacesToken?: unknown,
-  ) => { token: string; device: unknown } | { error: string; code?: string };
+    source?: string,
+  ) => { token: string; device: unknown } | { error: string; code?: string; retryAt?: number };
   /** What the phone should call this computer in its connection list. */
   serverName: () => string;
   /** Every host the phone could dial later, best first — sent with the
@@ -507,9 +508,16 @@ export function createProxyHandler(options: ProxyOptions) {
             body.deviceName,
             body.pairRequestId,
             body.replacesToken,
+            // The wrong-code lock is per device address (upstream 4760).
+            req.socket.remoteAddress,
           );
           if ("error" in result) {
-            return sendJson(res, 401, result.code ? { error: result.error, code: result.code } : { error: result.error });
+            // A locked device waits (429), as on the server; a wrong or spent code stays 401.
+            return sendJson(res, result.code === "pairing_locked" ? 429 : 401, {
+              error: result.error,
+              ...(result.code ? { code: result.code } : {}),
+              ...(result.retryAt ? { retryAt: result.retryAt } : {}),
+            });
           }
           // `hosts` rides along whichever way the phone paired — QR, typed
           // address, or discovery — so every paired device learns the full

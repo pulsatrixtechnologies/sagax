@@ -7,7 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import { threadConversation } from "../../../shared/picture-read";
@@ -225,7 +225,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
 export type GroupDefaultResponder = import("../../../shared/wire").GroupDefaultResponder;
 
 /** A room: several bots + you in one shared thread. */
-export interface Group extends GroupPicture {
+export interface Group extends GroupPicture, RoomLeadRecord {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -1691,7 +1691,7 @@ export type Action =
   | {
       type: "patchGroup";
       groupId: string;
-      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
+      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "leadBotId" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
     }
   | { type: "deleteGroup"; groupId: string }
   /** #1480: the viewer leaves a group they were added to (POST /leave). */

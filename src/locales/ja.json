@@ -2512,7 +2512,7 @@
   "remote.client.server.switchNote": "アドレスを確認し、サーバーのページでペアリングを完了してください。あとで「サーバー」メニューからこのコンピューターに戻れます。",
   "remote.client.companion.option": "デスクトップのコンパニオン",
   "remote.client.companion.address": "コンパニオンのアドレス",
-  "remote.client.companion.code": "6 桁のコンパニオンコード",
+  "remote.client.companion.code": "コンパニオンコード",
   "vm.confirm.deleteBotVm": "{name} のローカル VM を削除しますか？永続フォルダー内のファイルは残ります。",
   "vm.isolation.subtitle": "共有では、従来どおり 1 つのデスクトップを使います。ボットごとにすると、各ボットに専用のコンテナー、フォルダー、ビューアーポート、利用権、非稼働タイマーを割り当てます。",
   "vm.idle.minutes": "分",
@@ -3637,5 +3637,11 @@
   "botPanel.skills.noPeers": "なし",
   "botPanel.skills.myPeers": "自分の接続済みボット",
   "botPanel.skills.actions": "返信ごとの操作回数",
-  "botPanel.skills.unlimited": "無制限"
+  "botPanel.skills.unlimited": "無制限",
+  "pairing.input.emailCode": "これはサインインメールのコードで、ペアリングコードではありません。",
+  "pairing.input.sixDigits": "6 桁の数字は、スマートフォンをコンピューターとペアリングするためのコードです。サーバーのペアリングコードは英数字 12 文字です。",
+  "pairing.input.scriptKey": "これはスクリプト用のキーで、ペアリングコードではありません。秘密にして、代わりにペアリングコードを入力してください。",
+  "pairing.input.incomplete": "ペアリングコードは ABCD-EFGH-JKLM のような英数字 12 文字で、0、O、1、I は使いません。",
+  "pairing.locked": "このデバイスからの誤ったコードが多すぎます。{time} に再試行してください。",
+  "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:"
 }

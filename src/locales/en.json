@@ -4195,6 +4195,8 @@
   "groupPanel.lead.badgeTitle": "{name} answers plain messages in this group",
   "groupPanel.lead.make": "Make lead",
   "groupPanel.lead.makeAria": "Make {name} the lead",
+  "groupPanel.lead.missing": "The lead of this group left it.",
+  "groupPanel.lead.missingHint": "Make one of its bots the lead from its row.",
   "groupPanel.suggestions.instructions.title": "Write the group instructions",
   "groupPanel.suggestions.instructions.subtitle": "A shared brief every bot here reads on each turn.",
   "groupPanel.suggestions.bots.title": "Add a second bot",
@@ -17456,8 +17458,7 @@
   "connectApps.mac.onThisMac": "On this Mac",
   "connectApps.mac.worksOnline": "Works while it's online",
   "connectApps.mac.disconnect": "Disconnect",
-  "connectApps.mac.access": "Access"
-,
+  "connectApps.mac.access": "Access",
   "voiceTrait.xai.ara": "Warm and clear",
   "voiceTrait.xai.eve": "Bright and lively",
   "voiceTrait.xai.leo": "Deep and calm",

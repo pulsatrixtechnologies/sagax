@@ -261,6 +261,33 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  // #6679: the person heard "I'm looking", then nothing
+  it.each([
+    ["fails", () => { throw new Error("the engine is down"); }],
+    ["is at its usage limit (the turn is not admitted)", () => null],
+  ] as const)("says one short line on the call when the usual model %s after the hand-off", async (_name, usual) => {
+    fake.options.reply = () => "[look] Je regarde ton agenda.";
+    const t = setup();
+    t.host.startTurn = vi.fn(async () => usual());
+    const receipt = await t.say("qu'est-ce que j'ai à mon agenda cet après-midi");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda.", "Ça n’a pas fonctionné. Tu peux réessayer."]);
+    expect(t.replies()[1]).toMatchObject({ requestMessageId: receipt!.message.id });
+    // spoken through the same frames, after the sentence
+    expect(t.streamed()).toBe("Je regarde ton agenda. Ça n’a pas fonctionné. Tu peux réessayer.");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  it("says the short line in the call's language (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    t.host.startTurn = vi.fn(async () => null);
+    await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies()[1]!.text).toBe("That didn’t work. You can try again.");
+  });
+
   it("gives the line on after a promise that ends without a stop (D-20261207-036)", async () => {
     fake.options.reply = () => "[look] Let me check your inbox";
     const t = setup();

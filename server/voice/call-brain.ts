@@ -253,6 +253,13 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
   return end ? { text: sentence.slice(0, before.length + end.index + 1), handOff: true, complete: true } : { text: sentence, handOff: true, complete: done };
 }
 
+/** What the call says when the usual model cannot take a line handed to it
+ * (#6679): rather than nothing after "I'm looking", the words the live call
+ * already says for a turn that failed (server/voice/realtime-call.ts). */
+export function callBrainCannotLine(language: string | undefined): string {
+  return language?.split("-")[0] === "fr" ? "Ça n’a pas fonctionné. Tu peux réessayer." : "That didn’t work. You can try again.";
+}
+
 const END_OF_CALL = [
   "bye", "goodbye", "good bye", "bye bye", "see you", "see ya", "talk later", "talk to you later", "talk soon",
   "hang up", "end the call", "end this call", "that's all", "that is all", "i'm done", "we're done",

@@ -119,7 +119,13 @@ export function voiceSettingsForBot(settings: VoiceModeSettings, botId?: string)
   // already this bot's view (a preview may have changed its voice): kept
   if (view.forBot !== undefined && view.forBot === (botId ?? "")) return settings as BotVoiceSettings;
   const choice = effectiveVoiceChoice(settings, botId);
-  return { ...settings, tts: choice.tts, stt: choice.stt, voices: choice.voices, voice: spokenVoice(choice).voice, forBot: botId ?? "" };
+  const { ttsBackup: _tts, sttBackup: _stt, ...person } = settings;
+  return {
+    ...person, tts: choice.tts, stt: choice.stt, voices: choice.voices, voice: spokenVoice(choice).voice, forBot: botId ?? "",
+    // D-20261215-007: this bot's backup, else the person's
+    ...(choice.ttsBackup ? { ttsBackup: choice.ttsBackup } : {}),
+    ...(choice.sttBackup ? { sttBackup: choice.sttBackup } : {}),
+  };
 }
 
 /** Does this bot have its own providers for this person (Edit bot > Voice)? */

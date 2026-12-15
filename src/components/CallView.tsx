@@ -14,7 +14,7 @@ import { localSystemVoiceActive } from "@/lib/local-voice";
 import { track } from "@/lib/analytics";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp } from "@/lib/call-capability";
-import { callVoiceRoute, useVoiceModeCheck, useVoiceModeStatus } from "@/lib/voice-mode/api";
+import { callBackupRoute, callVoiceRoute, useVoiceModeCheck, useVoiceModeStatus, type LocalCallRoute } from "@/lib/voice-mode/api";
 import { RealtimeCallEngine } from "./voice-mode/RealtimeCall";
 import { managedProfile } from "@/lib/profile-management";
 import { VoiceModeCallButton } from "./voice-mode/VoiceModeCallButton";
@@ -266,7 +266,10 @@ function BotCallEngine({ bot: selected, status }: { bot: Bot; status: VoiceModeS
   const bot = useCallConversation(selected);
   const [route] = useState(() => callVoiceRoute(status, bot.id));
   const [fallback, setFallback] = useState<{ previous: Pick<LiveCallData, "startedAt" | "state" | "transcript"> | null }>();
+  // D-20261215-007: the realtime voice refused the call, the backup the person chose takes it, once
+  const [backup, setBackup] = useState<LocalCallRoute | null>(null);
   if (!route) return null;
+  if (backup) return <LiveCallEngine bot={bot} route={backup} onLocalUnavailable={() => {}} />;
   if (route.kind === "local" && !fallback) {
     return <LiveCallEngine bot={bot} route={route} onLocalUnavailable={() => {
       const previous = liveCallNow();
@@ -281,6 +284,10 @@ function BotCallEngine({ bot: selected, status }: { bot: Bot; status: VoiceModeS
       bot={bot}
       priorCall={fallback?.previous}
       localUnavailable={Boolean(fallback) || (route.kind === "realtime" && route.localUnavailable)}
+      onNote={(code) => {
+        const next = fallback ? null : callBackupRoute(route, code);
+        if (next) setBackup(next);
+      }}
     />
   );
 }

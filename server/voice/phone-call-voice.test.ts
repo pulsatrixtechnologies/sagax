@@ -223,7 +223,7 @@ interface World {
  * vendor serves (an account, then a key of his own), owns one on that
  * vendor and one on Auto. The declared server and the computer are two
  * loopback speech servers; `gone` answers nothing. */
-async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (call: SummaryCall, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number; /** every operation of the bot's engine reaches this server before it runs */ shown?: boolean; /** the line of the person a turn answers */ said?: string } = {}): Promise<World> {
+async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: boolean; capped?: boolean; auth?: boolean[]; phrase?: string; checkMs?: number; card?: boolean; botText?: (call: SummaryCall, prompt: string, signal: AbortSignal) => Promise<string | null>; summaryMs?: number; /** every operation of the bot's engine reaches this server before it runs */ shown?: boolean; /** the line of the person a turn answers */ said?: string; /** Cal's own computer is on too */ calComputer?: boolean } = {}): Promise<World> {
   const lab = await speechServer("what is on my calendar");
   const computer = await speechServer("read me the last note");
   const vendor = realtimeVendor(options.phrase ?? "call me back at noon");
@@ -237,7 +237,7 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
     instanceId: id, displayName: `Demo ${id}`, driverKind: "openai-compat", snapshot: { state: "available" },
     models: { options: [], uses: { speech: ["narrator"], transcription: ["listener"] } }, providerAccount: { serverId: id },
   });
-  const owners: Record<string, string> = { bot_server: "pr_ada", bot_computer: "pr_ada", bot_vendor: "pr_ada", bot_gone: "pr_ada", bot_plain: "pr_ada", bot_ben: "pr_ben", bot_realtime: "pr_cal", bot_auto: "pr_cal" };
+  const owners: Record<string, string> = { bot_server: "pr_ada", bot_computer: "pr_ada", bot_vendor: "pr_ada", bot_gone: "pr_ada", bot_plain: "pr_ada", bot_ben: "pr_ben", bot_realtime: "pr_cal", bot_auto: "pr_cal", bot_backup: "pr_cal", bot_adabackup: "pr_ada" };
   const personOf = (auth: RequestAuth) => (auth.kind === "session" ? auth.session.principalId ?? "" : "");
   const deps = {
     organization: true,
@@ -265,16 +265,18 @@ async function world(options: { hold?: Promise<void>; answerMs?: number; paid?: 
         bot_computer: { tts: "computer", voices: { computer: "calm" } },
         bot_vendor: { tts: "xai", voices: { xai: "ara" } },
         bot_gone: { tts: "server:gone", stt: "server:gone" },
+        // D-20261215-007: the vendor first, her computer as the backup
+        bot_adabackup: { tts: "xai", ttsBackup: "computer", sttBackup: "computer", voices: { computer: "calm" } },
       },
     } : speaker.principalId === "pr_cal" ? {
       // bot_auto has no settings of its own: Auto
-      bots: { bot_realtime: { tts: "xai", voices: { xai: "eve" } } },
+      bots: { bot_realtime: { tts: "xai", voices: { xai: "eve" } }, bot_backup: { tts: "xai", ttsBackup: "computer", voices: { xai: "eve" } } },
     } : { bots: { bot_ben: { tts: "computer" } } }),
     mediaSourcesFor: ((sources) => (async (...asked) => { await options.hold; return sources(...asked); }) as typeof sources)(createMediaSourcesFor({
       organization: true, orgMeansForMembers: () => false,
       instances: (person) => (person === "pr_ada" ? [instance("lab"), instance("gone")] : []),
       server: (id) => ({ mediaEndpoint: (use) => ({ baseUrl: id === "lab" ? lab.url : "http://127.0.0.1:9/v1", model: use === "speech" ? "narrator" : "listener", key: "demo-server-key" }) }),
-      computer: (person) => (person === "pr_ada" ? [{ baseUrl: computer.url, uses: { speech: ["reader"], transcription: ["hearer"] }, desktopId: "demo-computer" }] : []),
+      computer: (person) => (person === "pr_ada" || (options.calComputer && person === "pr_cal") ? [{ baseUrl: computer.url, uses: { speech: ["reader"], transcription: ["hearer"] }, desktopId: "demo-computer" }] : []),
     })),
     upgrade: (req: IncomingMessage) => pending.get(req),
     utterances: (text: string) => [text],
@@ -532,6 +534,42 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(await other.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(w.notices).toEqual([]);
     expect(w.computer.said).toEqual([]);
+  });
+
+  it("a computer chosen as the backup speaks the call when the realtime vendor serves nothing for the person (D-20261215-007)", async () => {
+    const w = await world();
+    const call = await line(w.port, w.ticket("pr_ada")) as Line;
+    call.send({ type: "start", checks: true, bot: "bot_adabackup", language: "fr" });
+    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "computer" });
+    expect(w.computer.said[0]).toEqual({ input: "Bonjour, ici Nimbus adabackup. Je t’écoute.", voice: "calm", bearer: true });
+    expect(w.vendor.opened).toEqual([]);
+    speak(call);
+    await allow(call);
+    expect(await call.until((frame) => frame.type === "transcript" && frame.who === "bot" && frame.text === "Answer of bot_adabackup.")).toBeTruthy();
+    expect(w.computer.heard).toHaveLength(1);
+  });
+
+  it("a computer chosen as the backup takes the call when every credential of the realtime vendor refuses it, and only then (D-20261215-007)", async () => {
+    const w = await world({ calComputer: true });
+    const first = await line(w.port, w.ticket("pr_cal")) as Line;
+    first.send({ type: "start", checks: true, bot: "bot_backup", language: "en" });
+    // the vendor serves: the primary speaks, the computer is not asked
+    expect(await first.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
+    expect(w.computer.said).toEqual([]);
+    first.send({ type: "hangup" });
+    await first.closed;
+    // no credits left on any of Cal's credentials: his computer takes the same call
+    w.vendor.refused.add("demo-account-cal").add("demo-key-cal");
+    const call = await line(w.port, w.ticket("pr_cal")) as Line;
+    call.send({ type: "start", checks: true, bot: "bot_backup", language: "en" });
+    expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "computer" });
+    expect(call.frames[0]).toMatchObject({ type: "ready" });
+    expect(w.computer.said[0]).toMatchObject({ input: "Hi, this is Nimbus backup. I’m listening." });
+    // his bot on the vendor alone keeps today's answer
+    const plain = await line(w.port, w.ticket("pr_cal")) as Line;
+    plain.send({ type: "start", checks: true, bot: "bot_realtime" });
+    expect(await plain.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
+    expect(w.computer.said).toHaveLength(1);
   });
 
   it("a voice that cannot be reached is refused before any audio, and the person is told once", async () => {

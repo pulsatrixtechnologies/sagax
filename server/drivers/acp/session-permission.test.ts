@@ -63,6 +63,28 @@ describe("a permission ask that carries only the call's id (#1931)", () => {
     for (const finish of current.asks.values()) finish("deny", "user");
   });
 
+  // D-20261215-013: the permission card carries the call's toolCallId as
+  // heldItemId, so the card pairs with its call row by id, never by position.
+  it("carries the call's toolCallId on the permission ask as heldItemId", async () => {
+    const { createPermissionHandler } = await import("./session-permission.ts");
+    const events: any[] = [];
+    const handler = createPermissionHandler({
+      support: {} as never, DRIVER_KIND: "demo", DENY_TIMEOUT_NOTE: "", QUESTION_NO_MATCH_NOTE: "",
+      threadId: "demo", commandCwd: undefined, send: () => {}, emit: (event) => events.push(event),
+      base: () => ({}), sessionAllows: new Map(), handleClientFileRequest: async () => {},
+      getSession: () => ({}) as never, active: new Map(),
+    });
+    const current = { state: {}, turn: {}, turnConfig: {}, flushAssistantText: () => {}, asks: new Map(), turnId: "turn-1" };
+    handler({
+      id: 1, method: "session/request_permission", params: {
+        toolCall: { toolCallId: "call-9", kind: "execute", title: "ls", rawInput: { command: "ls" } },
+        options: [{ optionId: "once", kind: "allow_once" }, { optionId: "no", kind: "reject_once" }],
+      },
+    }, current as never);
+    expect(events.find((event) => event.type === "request.opened")).toMatchObject({ heldItemId: "call-9", requestType: "permission" });
+    for (const finish of current.asks.values()) finish("deny", "user");
+  });
+
   it("keeps a rule refusal as the rule when the engine offered no reject option", async () => {
     // With no reject option a timeout stays a timeout, and anything else became the harness
     // (source system), which the document form reads as nobody answering. A rule refusal

@@ -166,6 +166,7 @@ cloudSignIn.titleForJob
 commandAllowlist.provider
 composer.command.skillTag
 composer.dictation.hint
+composer.dictation.stop
 composer.dictation.unavailable
 composer.goal.chip
 composer.placeholder.reply

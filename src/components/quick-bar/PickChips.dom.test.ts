@@ -44,8 +44,9 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     const overlay = host.querySelector<HTMLElement>("[data-pick-overlay]")!;
     expect(host.querySelector("form")).toBeNull();
     expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
-    // The bar in the corner guides with one line at a time (PickOverlay.dom.test.ts walks the rest).
-    expect(overlay.textContent).toContain("Hover anything, click to select");
+    expect(overlay.textContent).toContain("Hover over anything, click to pick it");
+    expect(overlay.textContent).toContain("For Wren");
+    expect(overlay.textContent).toContain("back to the bar");
     view.picking = { frame: { x: 40, y: 60, width: 300, height: 40 } };
     draw(PickOverlay as typeof QuickBar);
     const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;

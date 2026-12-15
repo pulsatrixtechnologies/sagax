@@ -273,7 +273,7 @@ describe("decideUnfinishedTurn", () => {
     ({ role: "bot", kind: "options", card: { title: "Approval needed", subtitle: "Update the deal", options: [], requestId: "req-1", requestType: "permission", tool, ...(mcpTool ? { mcpTool } : {}), ...settled } } as Row);
   const heldCall = (name: string, output: string): Row => ({ role: "bot", kind: "activity", tool: { name, ok: false, output } } as Row);
   const notOk = { ...person, ok: false, failureCause: "tool_error", stopReason: "tool_error" };
-  it("a call whose card the person did not answer yes is read from the card, not from its words", () => {
+  it("a typed deny message: the call whose card the person did not answer yes is read from the card, not from its words", () => {
     const typed = "Refused: not now please";
     const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
     for (const settled of [{ answered: "deny" }, { expired: true }, { answered: "deny", dismissed: true }]) {
@@ -287,7 +287,28 @@ describe("decideUnfinishedTurn", () => {
         expect(decideUnfinishedTurn(rows, automatedOk)).toBeNull();
       }
     }
-    // the same words with no card, or with the card allowed: the call ran and failed
+  });
+
+  it("a held connector call's card marks the call_connector row whose arguments name its tool", () => {
+    const connectorCall: Row = { role: "bot", kind: "activity", tool: { name: "mcp__agents__call_connector", ok: false, output: "not now please",
+      input: JSON.stringify({ connector: "Fixture Mail", tool: "send_message", arguments: { to: "a@example.com" } }) } } as Row;
+    expect(decideUnfinishedTurn([tool("read_file"), connectorCall, card("other", { answered: "deny" }, "fixture_mail__send_message")], notOk)).toBeNull();
+    expect(decideUnfinishedTurn([tool("read_file"), connectorCall, card("other", { answered: "deny" }, "fixture_mail__list_messages")], notOk)).toBe("tool_failure");
+  });
+
+  it("My Chrome's card marks the browser call it held", () => {
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__browser__browser_click", "not now please"), card("my_chrome:browser_click", { answered: "deny" })], notOk)).toBeNull();
+  });
+
+  it("a route's body that says its card ended without a yes, as data, whatever its error words", () => {
+    for (const body of [{ ok: false, declined: true, error: "not now please" }, { error: "x", approvalOutcome: "deny" }, { error: "x", approvals: [{ botId: "b", approvalOutcome: "expired" }] }]) {
+      expect(decideUnfinishedTurn([tool("read_file"), heldCall("call_connector", JSON.stringify(body))], notOk), JSON.stringify(body)).toBeNull();
+    }
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("call_connector", JSON.stringify({ ok: false, error: "not now please" }))], notOk)).toBe("tool_failure");
+  });
+
+  it("the same words with no card, with the card allowed, or with a card for another tool: the call ran and failed", () => {
+    const typed = "Refused: not now please";
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__crm__update_deal", typed)], notOk)).toBe("tool_failure");
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__crm__update_deal", typed), card("mcp__crm__update_deal", { answered: "allow" })], notOk)).toBe("tool_failure");
     // a card for another tool does not mark this call

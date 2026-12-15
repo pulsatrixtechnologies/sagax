@@ -110,14 +110,28 @@ function permissionCard(row: Row): boolean {
   return row.kind === "options" && row.card?.requestType === "permission" && Boolean(row.card.requestId);
 }
 
-/** A tool name without its server or `mcp__` qualification. */
-const bareTool = (name: string): string => name.trim().toLowerCase().split("__").at(-1) ?? "";
+/** A tool name without its server, `mcp__` or `my_chrome:` qualification. */
+const bareTool = (name: string): string => (name.trim().toLowerCase().split("__").at(-1) ?? "").replace(/^[a-z_]+:/, "");
+
+/** The tools a call row names: its own, and for call_connector the
+ * connector's tool in its arguments, which its held card names. */
+function callNames(tool: ToolRow): string[] {
+  const own = bareTool(tool.name);
+  if (own !== "call_connector" || !tool.input) return [own];
+  try {
+    const args: unknown = JSON.parse(tool.input);
+    const named = args && typeof args === "object" ? (args as { tool?: unknown }).tool : undefined;
+    return typeof named === "string" && named.trim() ? [own, bareTool(named)] : [own];
+  } catch {
+    return [own];
+  }
+}
 
 /** The calls the person's card did not answer yes, read from the turn's rows,
  * not from any words: a permission card settled without an allow (denied, the
  * person's typed deny message included, expired or dismissed) held the call
- * row nearest to it that names the same tool (any call row when the card
- * names only a kind such as "other"). A call that ran later, after a
+ * row nearest to it that names the same tool (callNames; any call row when
+ * the card names only a kind such as "other"). A call that ran later, after a
  * refusal, is another row: it stays the engine's. */
 function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
   const refused = new Set<ToolRow>();
@@ -129,7 +143,7 @@ function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
     let distance = Infinity;
     rows.forEach((other, index) => {
       const tool = other.role === "bot" && other.kind === "activity" ? other.tool : undefined;
-      if (!tool?.name?.trim() || refused.has(tool) || (named.length && !named.includes(bareTool(tool.name)))) return;
+      if (!tool?.name?.trim() || refused.has(tool) || (named.length && !callNames(tool).some((name) => named.includes(name)))) return;
       if (Math.abs(index - at) < distance) [held, distance] = [tool, Math.abs(index - at)];
     });
     if (held) refused.add(held);
@@ -142,6 +156,25 @@ function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
  * never a tool. */
 function marksNoTool(tool: ToolRow): boolean {
   return Boolean(tool.setup || tool.claudeUpdate || tool.place || tool.terminal || tool.limitFailover || tool.limitResetsAt !== undefined);
+}
+
+/** A route's body that says the card ended without a yes, as data: the
+ * teammate routes' approvalOutcome (message_person, post_to_room) or each
+ * of approvals[].approvalOutcome (ask_bot, delegate_bot's 403), and the
+ * connector route's declined. */
+function bodySaysRefused(output: unknown): boolean {
+  if (typeof output !== "string" || !/^\s*\{/.test(output)) return false;
+  let body: unknown;
+  try {
+    body = JSON.parse(output);
+  } catch {
+    return false;
+  }
+  if (!body || typeof body !== "object") return false;
+  const { approvalOutcome, approvals, declined } = body as { approvalOutcome?: unknown; approvals?: unknown; declined?: unknown };
+  const refused = (outcome: unknown) => typeof outcome === "string" && Object.hasOwn(PEER_REFUSAL, outcome);
+  return declined === true || refused(approvalOutcome)
+    || (Array.isArray(approvals) && approvals.length > 0 && approvals.every((approval) => refused((approval as { approvalOutcome?: unknown } | null)?.approvalOutcome)));
 }
 
 /** The fallback for a call whose card is not among the turn's rows (a
@@ -179,7 +212,7 @@ const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)}|${esca
  * account's own limit or spend. `refused`: the calls a card of the turn held
  * and the person did not answer yes (cardRefusedCalls), read first. */
 function notACallItRan(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
-  if (refused.has(tool)) return true;
+  if (refused.has(tool) || bodySaysRefused(tool.output)) return true;
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
   if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;

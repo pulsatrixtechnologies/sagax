@@ -171,6 +171,11 @@ describe("what each scope answers", () => {
     expect(other).toMatchObject({ owner: { id: "pr_carol" }, canRun: false, canEdit: false, redacted: true, prompt: "" });
     expect(other).not.toHaveProperty("resultsThreadId");
     expect(other).not.toHaveProperty("attachments");
+    // #7933 second review: where the owner's run lands is the owner's, like requires.
+    const place = { token: "this_computer", place: "this_computer", name: null, used: true, reason: null };
+    const placed = scopedRoutineListing(parseRoutineScopeQuery(new URLSearchParams("scope=team")) as Exclude<ReturnType<typeof parseRoutineScopeQuery>, { error: string }>, teamViewer, ROUTINES, RUNS, { ...deps, wire: (value) => ({ ...value, runPlace: place }) }).routines;
+    expect(placed.find((row) => row.id === "r-mia")).toMatchObject({ runPlace: place });
+    expect(placed.find((row) => row.id === "r-carol")).not.toHaveProperty("runPlace");
     const runs = list("all", admin).runs;
     const otherRun = runs.find((row) => row.id === "run-dave")!;
     expect(otherRun).toMatchObject({ redacted: true, status: "failed" });

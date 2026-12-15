@@ -1,4 +1,5 @@
 import type { EffortLevel } from "./model-selection.ts";
+import type { ComputerOrderSkip } from "./computer-order.ts";
 import type { RoutineGoal } from "./routine-goal.ts";
 import type { RoutineRequirements, RoutineReadinessCheck } from "./routine-readiness.ts";
 /** Routine wire shapes — the routine and run records as they ride the REST
@@ -198,6 +199,11 @@ export interface Routine {
   resultsThreadId?: string;
   /** Slice 6 (organization server): the person this routine runs as. */
   runAs?: { principalId: string; name: string };
+  /** #7933 review: where this routine will run, resolved on the server for
+   * whoever reads it (the bot's own order before the person's, cloud-only
+   * bots and all). No device name: `place` only. Absent when the server
+   * could not read a place; pages then resolve it themselves or stay short. */
+  runPlace?: { token: string; place: "this_computer" | "cloud" | "vm" | "off"; name: null; used: boolean; reason: ComputerOrderSkip | null };
   /** Slice 6: paused because its person is out or lost the right to run
    * the bot (never for lack of a delegation since 2026-10-08). */
   suspended?: { reason: RoutineSuspendReason; at: number };

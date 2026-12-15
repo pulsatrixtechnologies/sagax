@@ -4197,6 +4197,25 @@
         },
         "required": []
       }
+    },
+    {
+      "name": "start_research",
+      "description": "Start a research report for the person: a private page in their Library, built from web sources. Not for a quick lookup. research_id continues one already started.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "research_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      }
     }
   ]
 }

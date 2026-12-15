@@ -742,7 +742,8 @@ SearXNG (base URL, optional key).
   own search is never given it.
 - `/api/internal/web-search` (`server/routes/web-search-internal.ts`) reads
   the key from the store and adds it to the HTTP request
-  (`server/web-search/providers.ts`). The key is never in the tool's
+  (`server/web-search/providers.ts`), through the one search step a research
+  shares (`server/web-search/person-search.ts`). The key is never in the tool's
   arguments, its result, an error, a log line, the prompt or the transcript.
   Results come back in `wrapUntrusted("web search", ...)`.
 - `sagax_settings` `connections.webSearch` reads it (configured or not) and

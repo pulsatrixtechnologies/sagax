@@ -141,7 +141,8 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
   {
     id: "pages",
     title: "Published pages and live HTML",
-    tools: ["propose_page", "list_pages", "delete_page", "page_comments", "page_records", "show_html", "update_html"],
+    // start_research: its report is a page (deep research lot 2)
+    tools: ["propose_page", "list_pages", "delete_page", "page_comments", "page_records", "show_html", "update_html", "start_research"],
   },
   {
     id: "cloud_agents",

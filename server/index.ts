@@ -20,6 +20,7 @@ import { withRequiredComputer } from "../shared/routine-readiness.ts";
 import { stripRequesterAddress } from "../shared/relay-reply.ts";
 import { RequestLanguages, requestLanguage } from "./people/request-language.ts";
 import { missingCitedPaths } from "./routines/routine-cited-paths.ts";
+import { createRoutineCitedPathWarnings } from "./routines/routine-cited-paths-place.ts";
 import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
@@ -345,6 +346,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -2465,6 +2467,7 @@ import { createTerminalAnswerExtras } from "./index-leaves/terminalAnswerExtras.
 import { createSessionPersonFields } from "./index-leaves/sessionPersonFields.ts";
 import { createServerPathView } from "./index-leaves/serverPathView.ts";
 import { createRoutineOnWire } from "./index-leaves/routineOnWire.ts";
+import { routineWirePlace } from "./routines/routine-wire-place.ts";
 import { createRefreshWidens } from "./index-leaves/refreshWidens.ts";
 import { createPublicBot } from "./index-leaves/publicBot.ts";
 import { createParseArchiveOutcome } from "./index-leaves/parseArchiveOutcome.ts";
@@ -24166,6 +24169,7 @@ const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
+const personSearchRoutes = createPersonSearchRoutes(getLeafHost);
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24273,14 +24277,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   }),
   // sagax_approvals (server/routes/primary-approvals-internal.ts)
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
-  // sagax_web_search (server/routes/web-search-internal.ts): the person's own key
-  createWebSearchInternalRoutes({
-    config: (capability) => {
-      const scope = webSearchScopeForThread(capability.threadId);
-      return scope ? webSearchStore.config(scope) : null;
-    },
-    refuseAddress: webSearchAddressRefusal
-  }),
+  // sagax_web_search and start_research: one search step, the person's own
+  // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
+  ...personSearchRoutes.internal,
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -24376,14 +24375,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
-    // #1996: cited paths are checked here only for a run on this machine;
-    // a cloud run or a bot on another computer sees another disk.
-    missingPaths: (routine) => {
-      if (routine.runOn === "cloud") return [];
-      const bot = store.bot(routine.botId);
-      if (!bot || approvalHostOf(bot).kind === "machine") return [];
-      return missingCitedPaths(routine.prompt);
-    },
+    // #1996, #7933: cited paths are looked for where the routine will run; a place it cannot read says why.
+    missingPaths: createRoutineCitedPathWarnings(getLeafHost),
     inFlight: routineRunInFlight,
     inFlightRun: routineInFlightRun,
     // #4201: only a turn the person started with their own words
@@ -30749,6 +30742,8 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
+// The person's own research runs (server/routes/research.ts): theirs, no admin right.
+ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,
@@ -36083,6 +36078,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   deleteAs: (auth, id) => deleteRoutineAs(auth, id),
   mayCancel: (auth, run, routine) => mayCancelRoutineRun(auth, run, routine),
   auditCleared: (auth, count) => auditRoutineRunsCleared(auth, count),
+  runPlace: (routine) => routineWirePlace(getLeafHost(), routine), // #7933: the place a routine's pages read
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({

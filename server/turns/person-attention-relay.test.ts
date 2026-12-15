@@ -967,7 +967,8 @@ describe("#4233 (Q4): a routine's or a wake's [HUMAIN] items are keyed cards", (
     const reconnect = { kind: "reconnect" as const, text: "Reconnect the account", opens: "https://example.com/connect" };
     // the action card, as the update service raises it (capability-updates.ts)
     const card = pluginActionCard("a@m", "Alpha", "1.1.0", reconnect);
-    expect(card.items[0]!.text).toBe("Alpha 1.1.0: Reconnect the account\n\n[https://example.com/connect](https://example.com/connect)");
+    // the address alone on its line, as its own link: the card is plain text (review of #8083)
+    expect(card.items[0]!.text).toBe("Alpha 1.1.0: Reconnect the account\n\n<https://example.com/connect>");
     const first = w.cards("main", card.scope, card.items, { retire: false });
     expect(first.raised).toHaveLength(1);
     const row = w.rows("main").find((one) => one.card?.askKey === personItemKey(card.scope.routineId, card.items[0]!))!;

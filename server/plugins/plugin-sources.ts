@@ -1,8 +1,11 @@
 import { execChild } from "../process/spawn-helper.ts";
 import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
+import { manifestUrl } from "../../shared/manifest-url.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { z } from "zod";
+
+export { manifestUrl };
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MAX_CONTENT_NAMES = 50;
@@ -127,8 +130,8 @@ export interface MarketplacePluginEntry {
   convertedFrom?: string;
   notConverted?: string[];
   /** #6409 (D-20261206-008): the action a version's update needs from the
-   * person, kept raw; one reading for both places that declare it:
-   * shared/plugin-action.ts. */
+   * person, kept raw; the marketplace entry is the one place that declares
+   * it, read with shared/plugin-action.ts. */
   requiresAction?: PluginActionDeclaration;
   /** Where its files are: inside the marketplace, or another repository. */
   source: { kind: "path"; path: string } | { kind: "git"; git: GitSource; path?: string };
@@ -163,21 +166,8 @@ function text(value: unknown, max: number): string | undefined {
   return typeof value === "string" && value.trim() ? value.replace(/\s+/g, " ").trim().slice(0, max) : undefined;
 }
 
-/** An http(s) address from a manifest, or nothing (no other scheme, no
- * credentials in it, bounded). `secure`: https only (an image the app loads). */
-export function manifestUrl(value: unknown, secure = false): string | undefined {
-  if (typeof value !== "string" || value.length > 500) return undefined;
-  const raw = value.trim();
-  if (!raw) return undefined;
-  try {
-    const url = new URL(raw);
-    if (url.protocol !== "https:" && (secure || url.protocol !== "http:")) return undefined;
-    if (url.username || url.password) return undefined;
-    return url.href;
-  } catch {
-    return undefined;
-  }
-}
+// manifestUrl: shared/manifest-url.ts, the one reading of a manifest's address
+// (a plugin's site and icon, the place a version's action opens).
 
 /** Read a marketplace's manifest (`.claude-plugin/marketplace.json`). */
 export function readMarketplaceManifest(root: string): { name: string; description?: string; plugins: MarketplacePluginEntry[] } {
@@ -244,8 +234,8 @@ function conversionMarks(entry: Record<string, unknown>): Pick<MarketplacePlugin
 
 // #6409 (D-20261206-008): an entry may carry `requiresAction`, the action a
 // plugin's update needs from the person. The entry keeps the raw shape; the
-// one reading (kinds, text, place, versions it applies to) is
-// shared/plugin-action.ts, shared with the plugin folder's own plugin.json.
+// one reading (kinds, plain-text words, place, versions it applies to) is
+// shared/plugin-action.ts. The entry is the only place that declares it.
 const versionActionMark = (entry: Record<string, unknown>): Pick<MarketplacePluginEntry, "requiresAction"> => {
   const raw = entry.requiresAction;
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};

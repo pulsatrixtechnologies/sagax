@@ -11,7 +11,19 @@
 // here). The card says the place to go: the plugin's page, or the address it
 // links to.
 //
+// The card is plain text: a third-party marketplace's words are shown as
+// words, never as Markdown (the card's question is drawn by the chat's
+// Markdown renderer). The text loses the characters that would make a link,
+// a picture, code, emphasis or a table, and a text that holds an address is
+// not a declaration (the address belongs in `opens`). `opens` is read with
+// manifestUrl (https, no credentials, bounded, normalized), nothing may ride
+// with it (no space, no newline), and a picture or a player is not a place.
+//
 // Pure: no store, no clock.
+
+import { bareImageKind, bareMediaKind } from "./bare-image-urls.ts";
+import { manifestUrl } from "./manifest-url.ts";
+import { youtubeVideoId } from "./video-widget.ts";
 
 /** One short sentence: a longer text is not a declaration. */
 export const PLUGIN_ACTION_TEXT_MAX = 200;
@@ -31,9 +43,9 @@ export interface PluginActionDeclaration {
 /** The action as it is shown on the card. */
 export interface PluginAction {
   kind: PluginActionKind;
-  /** one short sentence: what to do */
+  /** one short sentence: what to do, as plain words */
   text: string;
-  /** the place the card's action opens: "page" (the plugin's page) or an https address */
+  /** the place the card's action opens: "page" (the plugin's page) or a normalized https address */
   opens: "page" | string;
 }
 
@@ -49,17 +61,48 @@ export function pluginActionCardKey(pluginId: string, version: string | undefine
   return `${pluginId}@${version ?? "*"}`;
 }
 
+// What Markdown (and the chat's renderer: math, tables, LaTeX delimiters)
+// reads as markup on one line that never starts the line: links and pictures
+// ([ ]), autolinks and HTML (<), code (`), emphasis (*, ~), escapes and LaTeX
+// (\), math ($), tables (|). An underscore inside a word stays (API_KEY):
+// only one at a word's edge can open emphasis.
+const MARKUP = /[[\]<`*~\\$|]|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/gu;
+/** An address in the words: any scheme (https://, sagax://) or a www. host. */
+const ADDRESS = /:\/\/|\bwww\./i;
+/** A version shown on the card: the usual version characters only. */
+const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,39}$/;
+
+/** A marketplace's words as plain text on one line: whitespace collapsed,
+ * markup characters gone. */
+export function pluginActionWords(value: string): string {
+  return value.replace(/\s+/g, " ").replace(MARKUP, "").replace(/\s+/g, " ").trim();
+}
+
+/** The place a declaration opens, read with manifestUrl (https only, no
+ * credentials, at most 500 characters, normalized): undefined when it is not
+ * one, when anything rides with it (a space, a newline, more text), or when
+ * the chat would draw it as a picture or a player. */
+export function pluginActionAddress(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const raw = value.trim();
+  // oxlint-disable-next-line no-control-regex -- a control character never rides with an address
+  if (/[\s\u0000-\u001f\u007f]/.test(raw)) return undefined;
+  const href = manifestUrl(raw, true);
+  if (!href || bareImageKind(href) || bareMediaKind(href) || youtubeVideoId(href)) return undefined;
+  return href;
+}
+
 /** Read one declaration (a marketplace entry's `requiresAction`): null when it is not one (an unknown kind, no text,
- * a place that is neither "page" nor an https address). */
+ * a text that holds an address, a place that is neither "page" nor an https address). */
 export function pluginActionOf(value: unknown): PluginAction | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as PluginActionDeclaration;
   if (raw.kind !== "reconnect" && raw.kind !== "permission" && raw.kind !== "setting") return null;
-  const text = typeof raw.text === "string" ? raw.text.replace(/\s+/g, " ").trim() : "";
-  if (!text || text.length > PLUGIN_ACTION_TEXT_MAX) return null;
+  const text = typeof raw.text === "string" ? pluginActionWords(raw.text) : "";
+  if (!text || text.length > PLUGIN_ACTION_TEXT_MAX || ADDRESS.test(text)) return null;
   if (raw.opens === "page") return { kind: raw.kind, text, opens: "page" };
-  if (typeof raw.opens === "string" && /^https:\/\//i.test(raw.opens)) return { kind: raw.kind, text, opens: raw.opens };
-  return null;
+  const opens = pluginActionAddress(raw.opens);
+  return opens ? { kind: raw.kind, text, opens } : null;
 }
 
 /** The action the version `version` needs, when the declaration names that
@@ -75,8 +118,14 @@ export function pluginActionFor(declaration: PluginActionDeclaration, version: s
  * path (server/turns/person-item-cards.ts) raises it: its scope (the card
  * key's prefix, `plugin@version`, with the plugin's name as the title) and its
  * one item: the plugin's name, the version, what to do, and the address to
- * open when the place is one (its link on the card). */
+ * open when the place is one, alone on its line as its own link. All of it
+ * plain text (the action is read again here, so a hand-made one is too). */
 export function pluginActionCard(pluginId: string, name: string, version: string, action: PluginAction): { scope: { routineId: string; routineName: string }; items: [{ text: string }] } {
-  const link = action.opens === "page" ? "" : `\n\n[${action.opens}](${action.opens})`;
-  return { scope: { routineId: pluginActionCardKey(pluginId, version), routineName: name }, items: [{ text: `${name} ${version}: ${action.text}${link}` }] };
+  const title = pluginActionWords(name);
+  const shown = VERSION.test(version) ? ` ${version}` : "";
+  // a hand-made action's address is broken up, never linked (a read one has none)
+  const text = pluginActionWords(action.text).replace(/:\/\//g, ": //").replace(/\bwww\./gi, "www ");
+  const address = action.opens === "page" ? undefined : pluginActionAddress(action.opens);
+  const link = address ? `\n\n<${address}>` : "";
+  return { scope: { routineId: pluginActionCardKey(pluginId, version), routineName: title }, items: [{ text: `${title}${shown}: ${text}${link}` }] };
 }

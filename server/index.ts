@@ -27318,8 +27318,9 @@ function orgUpdatePlace(view: OrgCapabilityView) {
  * keyed ask_choice card with the "Done" and "Not for me" choices, whose
  * dismissal the card surface already carries per person. The service only
  * asks for a version the person has not been asked about
- * (capability-updates.ts actionAsked). The card is raised quiet: it shows and
- * waits, it does not ring. */
+ * (capability-updates.ts actionAsked). It notifies as the other item cards
+ * do. It reaches the person whose update landed it (an installation update:
+ * the manager who ran it); an organization plugin's version is the console's. */
 function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: string; version: string; action: PluginAction }[]): void {
   if (!raised.length) return;
   void (async () => {

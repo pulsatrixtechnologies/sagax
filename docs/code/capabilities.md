@@ -67,6 +67,16 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   address (its connection or setting); `appliesTo` names the one version
   that needs it, or `"*"` (absent: every version). A declaration that is not
   one (another kind, no text, an address that is not https) raises nothing.
+  The card is plain text, never Markdown: the text loses the characters that
+  make a link, a picture, code, emphasis, math or a table, and a text that
+  holds an address (`://`, `www.`) is refused. `opens` is read with
+  `manifestUrl(value, true)` (`shared/manifest-url.ts`: https, no
+  credentials, at most 500 characters, normalized); one with a space, a
+  newline or more text after it, or one the chat would draw as a picture or
+  a player, is refused. The address sits alone on its line as its own link.
+  An organization plugin never raises the card (its version is the
+  console's), and an installation update raises it for the manager who ran
+  it only.
   The listing carries an installed plugin's `requiresAction`; the update
   provider reads it against the version the update lands on
   (`pluginUpdateAction`), so a declaration for another version raises
@@ -75,12 +85,12 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   ask_choice card in the person's conversation with their bot, through the
   item card path of the action-required items (`syncItemCardsIn`,
   `server/turns/person-item-cards.ts`): titled with the plugin's name, it
-  says the version and what to do, with the address as its link. It holds
+  says the version and what to do, with the address as its own link. It holds
   no turn, so it waits with the other cards (Today, the pinned row). Its
   dismissal is the card's own, per person: "Done" or "Not for me" clears it,
   and the same plugin version never raises it again.
 - Tests: `server/capabilities/capability-updates.test.ts`,
-  `shared/plugin-action.test.ts`,
+  `shared/plugin-action.test.ts`, `src/components/PluginActionCard.dom.test.ts`,
   `server/routes/capability-updates.test.ts`,
   `server/settings-actions.capabilities.test.ts`,
   `server/skills/skill-update.test.ts`, and the update fields in

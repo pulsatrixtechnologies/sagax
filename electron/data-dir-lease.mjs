@@ -4,6 +4,7 @@ import { existsSync, linkSync, mkdirSync, readFileSync, readlinkSync, renameSync
 import { hostname, uptime } from "node:os";
 import { dirname, join } from "node:path";
 import { readMachineId } from "./data-dir-lease-machine.mjs";
+import { dataFormatRefusal } from "./data-format.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
 const LEASE_NAME = "openmausbot-server.lease";
@@ -845,6 +846,12 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
   let owner;
   let acquired = false;
   try {
+    // The folder's mark (data-format.mjs, #5898), after the directory lock and
+    // before any lease record is written: a folder a newer release marked is
+    // refused, left as it is, and the lock is let go. Only the server writes
+    // the mark (ensureDirs, server/config.ts).
+    const refusal = dataFormatRefusal(dataDir);
+    if (refusal) throw leaseError(refusal);
     if (options.guardDelegatedChild !== false) assertNoLiveDelegatedChild(dataDir);
     owner = newRecord(lock);
     const candidatePath = `${leasePath}.candidate-${owner.pid}-${owner.token}`;

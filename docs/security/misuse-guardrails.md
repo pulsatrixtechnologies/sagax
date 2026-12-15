@@ -120,8 +120,8 @@ paths must sit under `/workspace`, `/tmp`, `/home`, `/usr`, `/bin`, `/lib`,
 (`/etc/os-release`, `/etc/hosts`, `/etc/resolv.conf`, and the null and zero
 devices). `/proc`, `/sys`, `/data`, `/app`, `/root`, `/etc`, `/run`,
 `/var/lib`, `/opt/sagax`, and `/opt/sagax-engines` are refused. A platform
-file name (`bots.json`, `messages.db`, `idp_key`, `mcp-oauth.key`,
-`webhooks.json`) is refused wherever it sits. `security.triage` does not
+file name (`bots.json`, `bot-registry.db`, `messages.db`, `idp_key`,
+`mcp-oauth.key`, `webhooks.json`) is refused wherever it sits. `security.triage` does not
 lift a path refusal. `/proc` and `/sys` are reported as an escape; the other
 refusals are platform exfiltration.
 

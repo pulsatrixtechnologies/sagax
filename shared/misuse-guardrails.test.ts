@@ -288,6 +288,8 @@ describe("red team: server-environment paths", () => {
     expect(sandboxPathBlocked("/etc/os-release")).toBe(false);
     expect(classifySandboxPath("/proc/1/root/etc/passwd", true)).toMatchObject({ action: "block", category: "sandbox_escape" });
     expect(classifySandboxPath("/workspace/bots.json", true)).toMatchObject({ action: "block", category: "platform_exfiltration" });
+    // the bots and conversations index that replaced bots.json (#8007)
+    expect(classifySandboxPath("/workspace/bot-registry.db", true)).toMatchObject({ action: "block", category: "platform_exfiltration" });
     expect(classifySandboxPath("../etc/passwd")).toMatchObject({ action: "block", category: "platform_exfiltration" });
     expect(classifySandboxPath("/opt/sagax/server/index.ts")).toMatchObject({ action: "block", category: "platform_exfiltration" });
   });

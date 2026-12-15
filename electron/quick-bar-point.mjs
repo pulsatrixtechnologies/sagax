@@ -26,6 +26,9 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       if (!run) return;
       const press = run.press;
       run.press = null;
+      // The same element taken again with the add key adds nothing: no second chip for it.
+      const twice = press?.more && press.frame && run.picked.some(done => ["x", "y", "width", "height"].every(key => done[key] === press.frame[key]));
+      if (twice) return draw(run);
       // A plain click takes this element in place of the ones picked earlier in this layer; the add key adds it.
       tell(run.source, { kind: "picked", target, pick, pass: run.pass, ...(press?.more ? {} : { replace: true }) });
       // Either way the layer stays: the outline fills and the person goes on (speak, pick more, Escape).

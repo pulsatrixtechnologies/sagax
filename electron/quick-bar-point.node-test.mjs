@@ -186,6 +186,21 @@ test("a send empties the page's picks and their outlines leave the layer", async
   assert.ok(!overlay.isDestroyed());
 });
 
+test("the same element taken twice with the add key gives one chip", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  await tick();
+  for (let i = 0; i < 2; i++) {
+    emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+    await settle();
+  }
+  assert.equal(source.sent.filter(([, action]) => action.kind === "picked").length, 1);
+  assert.equal(overlay.webContents.sent.at(-1)[1].picking.picked.length, 1);
+});
+
 test("a second click while a pick is read keeps the first click's outline", async t => {
   const { start, state, source, panel, emit, tick, settle } = fixture(t);
   emit("quick:snapshot", source, snapshot);

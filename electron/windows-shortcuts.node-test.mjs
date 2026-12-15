@@ -150,7 +150,7 @@ test("the second-instance handler opens an installed app's link given as argumen
     },
     pageLinkFromCommandLine: (argv) => pageLinkFromCommandLine(argv),
     queuePageLink: (link) => { delivered.push(link); return Boolean(link); },
-    isAppLink: (arg) => /^sagax:\/\//.test(String(arg)),
+    isAppLink: (arg) => String(arg).startsWith("sagax://"),
     takeAuthReturnLink: () => null,
     takeOrganizationDeepLink: () => null,
     ORGANIZATION_DEEP_LINK: "sagax://org",

@@ -1,6 +1,6 @@
 import type { Bot, ConfigStatus, Group, GroupDefaultResponder } from "@/state/store";
 import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt, withDepartmentMembers } from "../../shared/mention-boundary";
-import { isViewersPrimaryBot } from "./primary-bot";
+import { isViewersPrimaryBot, viewerOwnsBot } from "./primary-bot";
 import { t } from "./i18n";
 
 /** Whether an Auto room asks the decision model right now: the master switch
@@ -81,10 +81,11 @@ export function roomTakesImages<T>(
   return responders.length > 0 && responders.every(supportsImages);
 }
 
-export function roomRespondersForComposer<T extends { id: string; name: string; hidden?: boolean }>(
+export function roomRespondersForComposer<T extends { id: string; name: string; hidden?: boolean; ownerUserId?: string }>(
   text: string,
   members: T[],
   group: Pick<Group, "defaultResponder">,
+  viewerId?: string,
 ): T[] {
   const available = members.filter((member) => !member.hidden);
   // An @everyone / @all tag wins before a member name (the server resolves it
@@ -92,7 +93,9 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
     if (everyoneTagAt(text, at) !== undefined) return available;
   }
-  const mentioned = withDepartmentMembers(text, available, mentionedMembers(text, available));
+  // A department tag reaches the viewer's own team only, as on the server (#2045).
+  const viewerOwns = (member: T) => viewerId !== undefined && viewerOwnsBot(member, viewerId);
+  const mentioned = withDepartmentMembers(text, available, mentionedMembers(text, available), viewerOwns);
   if (mentioned.length) return mentioned;
   const fallback = effectiveDefaultResponder(group, available);
   if (fallback.kind === "everyone") return available;
@@ -123,6 +126,7 @@ export function goalCoordinatorForComposer<
     text,
     available,
     { defaultResponder: { kind: "mentions" } },
+    viewerId,
   )[0];
   if (explicitlyMentioned) return explicitlyMentioned;
   const configuredResponder = group.defaultResponder;

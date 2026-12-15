@@ -35,15 +35,24 @@ export function everyoneTagAt(text: string, at: number): number | undefined {
 }
 
 /** `named` (the bots a message tags by name, in that order) followed by the
- * members a department tag addresses (Refs #5722). A department is a bot's
- * sidebar section: `@Sales` reaches every visible member filed under Sales,
- * matched like a bot name (any case, whole words, longest first). A member
- * whose own name matches at the same offset keeps that tag, so naming a bot
- * never widens to its department. */
-export function withDepartmentMembers<T extends { name: string; section?: string; hidden?: boolean }>(text: string, members: readonly T[], named: readonly T[]): T[] {
+ * members a department tag addresses (Refs #5722). A department is a team,
+ * a bot's sidebar section: `@Sales` reaches every visible member of the
+ * writer's own team named Sales, matched like a bot name (any case, whole
+ * words, longest first). A team is one person's (#2045: its sectionId is
+ * owner-scoped), so `writerOwns` says which members are the writer's and
+ * another person's team of the same name is never reached. A member whose
+ * own name matches at the same offset keeps that tag, so naming a bot never
+ * widens to its department. */
+export function withDepartmentMembers<T extends { name: string; section?: string; hidden?: boolean }>(
+  text: string,
+  members: readonly T[],
+  named: readonly T[],
+  writerOwns: (member: T) => boolean,
+): T[] {
   const visible = members.filter((member) => !member.hidden);
+  const own = visible.filter((member) => writerOwns(member));
   const departmentOf = (member: T) => member.section?.trim().toLowerCase() ?? "";
-  const departments = [...new Set(visible.map(departmentOf).filter(Boolean))].sort((a, b) => b.length - a.length);
+  const departments = [...new Set(own.map(departmentOf).filter(Boolean))].sort((a, b) => b.length - a.length);
   const names = visible.map((member) => member.name.trim().toLowerCase()).filter(Boolean);
   const lower = text.toLowerCase();
   const tagAt = (rest: string, tag: string) => rest.startsWith(tag) && !isMentionNameContinuation(rest.slice(tag.length));
@@ -54,5 +63,5 @@ export function withDepartmentMembers<T extends { name: string; section?: string
     const department = departments.find((tag) => tagAt(rest, tag));
     if (department && !names.some((name) => name.length >= department.length && tagAt(rest, name))) tagged.add(department);
   }
-  return [...named, ...visible.filter((member) => tagged.has(departmentOf(member)) && !named.includes(member))];
+  return [...named, ...own.filter((member) => tagged.has(departmentOf(member)) && !named.includes(member))];
 }

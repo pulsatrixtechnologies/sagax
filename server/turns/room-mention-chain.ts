@@ -5,6 +5,7 @@ type Responders = <T extends { id: string; name: string; hidden?: boolean }>(
   text: string,
   members: T[],
   defaultResponder: GroupDefaultResponder,
+  writerOwns?: (member: T) => boolean,
 ) => T[];
 
 /** The room members a bot's reply summons with its @mentions (one hop).
@@ -18,5 +19,7 @@ export function chainedMentionResponders<T extends RosterMember>(
   speaker: RosterMember,
   roomResponders: Responders,
 ): T[] {
-  return roomResponders(replyText, members, { kind: "mentions" }).filter((next) => canAccessBot(speaker, next));
+  // A department it tags is its own person's team (the writer is the speaker's owner).
+  const own = (next: T) => canAccessBot(speaker, next);
+  return roomResponders(replyText, members, { kind: "mentions" }, own).filter(own);
 }

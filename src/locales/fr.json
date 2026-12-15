@@ -6719,6 +6719,7 @@
   "engines.account.addHint": "Ajouter un compte enregistre sa configuration, pas une session. Connecte-toi ensuite avec Claude CLI, puis choisis ce compte dans le sélecteur de modèle de chaque bot.",
   "engines.account.advanced": "Avancé",
   "engines.account.apiKey": "clé API d'espace de travail",
+  "engines.account.usesApiKey": "Utilise une clé API",
   "engines.account.changeDirHint": "Le dossier ne peut pas changer tant que des bots ou un historique utilisent ce compte. Pour changer de compte, ajoutes-en un autre.",
   "engines.account.check": "Vérifier le compte",
   "engines.account.configDir": "Dossier de configuration Claude",

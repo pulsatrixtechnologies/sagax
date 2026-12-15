@@ -3898,6 +3898,7 @@
   "engines.account.addHint": "Adding an account saves its configuration, not a signed-in session. Sign in with Claude CLI next, then select this account in each bot’s model picker.",
   "engines.account.advanced": "Advanced",
   "engines.account.apiKey": "workspace API key",
+  "engines.account.usesApiKey": "Uses an API key",
   "engines.account.changeDirHint": "The directory cannot change while bots or conversation history use this account. To switch accounts, add another account and choose it for the bot. Existing credentials are never moved or deleted.",
   "engines.account.check": "Check account",
   "engines.account.configDir": "Claude configuration directory",

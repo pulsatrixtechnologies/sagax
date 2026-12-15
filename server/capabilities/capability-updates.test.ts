@@ -514,7 +514,7 @@ describe("automatic update of plugins (#4504, #475)", () => {
   });
 
   it("a plugin update that needs a gesture raises its one card for that person, once per person and version (#6409)", async () => {
-    type CardEntry = { key: string; cardKey: string; action: { kind: string; text: string; opens: string } };
+    type CardEntry = { key: string; version: string; action: { kind: string; text: string; opens: string } };
     const raised: Array<{ person: string; entries: ReadonlyArray<CardEntry> }> = [];
     const actionCards = (person: UpdatePerson, entries: ReadonlyArray<CardEntry>) => { raised.push({ person: person.id, entries }); };
     // the declaration lives with the record; the plugin provider reads it at
@@ -545,15 +545,15 @@ describe("automatic update of plugins (#4504, #475)", () => {
     const ada = raised.filter((row) => row.person === "pr_ada");
     expect(ada).toHaveLength(1);
     expect(ada[0]!.entries).toEqual([
-      { key: "plugin:me:me:a@m", cardKey: "a@m@1.1.0", action },
-      { key: "plugin:bot:bot-1:b@m", cardKey: "b@m@1.1.0", action },
+      { key: "plugin:me:me:a@m", version: "1.1.0", action },
+      { key: "plugin:bot:bot-1:b@m", version: "1.1.0", action },
     ]);
     // the same versions again: no second card for Ada
     await updates.check();
     expect(raised.filter((row) => row.person === "pr_ada")).toHaveLength(1);
     // Bob updates his own item by hand: his own card, the same once-per-version rule is his
     await updates.apply(BOB, { all: true });
-    expect(raised.filter((row) => row.person === "pr_bob").map((row) => row.entries.map((entry) => entry.cardKey))).toEqual([["a@m@1.1.0"]]);
+    expect(raised.filter((row) => row.person === "pr_bob").map((row) => row.entries.map((entry) => `${entry.key} ${entry.version}`))).toEqual([["plugin:me:me:a@m 1.1.0"]]);
     await updates.apply(BOB, { all: true });
     expect(raised.filter((row) => row.person === "pr_bob")).toHaveLength(1);
   });

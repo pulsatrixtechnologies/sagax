@@ -18,6 +18,7 @@ import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts
 import type { Message } from "../store.ts";
 import { answeredItemKeys, PERSON_ITEM_CHOICES, personItemKey, releasedItemCards, syncPersonItemCards } from "./person-item-cards.ts";
 import { withoutRunMarkersIn } from "../../shared/routine-result.ts";
+import { pluginActionCard } from "../../shared/plugin-action.ts";
 import { routineRunRowOutOfChat } from "../../shared/routine-repeat.ts";
 import { askedWords, mirrorBackgroundReply, mirrorLateRunReply, RELAY_GROUP_MS, RELAY_RECENT_ROWS, RELAY_TEXT_MAX, relayPersonAttention, turnAsk, type AttentionBot, type AttentionRelayDeps } from "./person-attention-relay.ts";
 
@@ -963,30 +964,28 @@ describe("#4233 (Q4): a routine's or a wake's [HUMAIN] items are keyed cards", (
 
   it("#6409: a plugin version's action is one keyed card that its own dismissal clears for the person", () => {
     const w = keyedWorld();
-    // the action card, as the update service raises it (capability-updates.ts):
-    // the plugin's name, the version, what to do; the scope is the card key
-    const pluginVersion = { routineId: "a@m@1.1.0", routineName: "Alpha" };
-    const action = [{ text: "Alpha 1.1.0: Reconnect the account" }];
-    const first = w.cards("main", pluginVersion, action, { retire: false });
+    const reconnect = { kind: "reconnect" as const, text: "Reconnect the account", opens: "https://example.com/connect" };
+    // the action card, as the update service raises it (capability-updates.ts)
+    const card = pluginActionCard("a@m", "Alpha", "1.1.0", reconnect);
+    expect(card.items[0]!.text).toBe("Alpha 1.1.0: Reconnect the account\n\n[https://example.com/connect](https://example.com/connect)");
+    const first = w.cards("main", card.scope, card.items, { retire: false });
     expect(first.raised).toHaveLength(1);
-    const card = w.rows("main").find((row) => row.card?.askKey?.startsWith("item:a@m@1.1.0:"))!;
-    expect(card.card!.askKey).toBe(personItemKey("a@m@1.1.0", action[0]!));
-    expect(card.card!.options).toEqual(["Done", "Not for me"]);
+    const row = w.rows("main").find((one) => one.card?.askKey === personItemKey(card.scope.routineId, card.items[0]!))!;
+    expect(row.card!.title).toBe("Alpha");
+    expect(row.card!.options).toEqual(["Done", "Not for me"]);
     // reading the same action again raises no second card
-    const again = w.cards("main", pluginVersion, action, { retire: false });
+    const again = w.cards("main", card.scope, card.items, { retire: false });
     expect(again.raised).toEqual([]);
     expect(again.kept).toHaveLength(1);
     // the person puts it away: the card is cleared, and nothing is raised for that person and version again
-    w.answer("main", card.card!.askKey!, "Not for me");
-    const dismissed = w.rows("main").find((row) => row.card?.askKey === card.card!.askKey)!;
-    expect(dismissed.card!.answered).toBe("Not for me");
+    w.answer("main", row.card!.askKey!, "Not for me");
     expect(w.open("main")).toHaveLength(0);
-    const after = w.cards("main", pluginVersion, action, { retire: false });
-    expect(after.raised).toEqual([]);
-    expect(w.rows("main").filter((row) => row.kind === "options")).toHaveLength(1);
+    expect(w.cards("main", card.scope, card.items, { retire: false }).raised).toEqual([]);
+    expect(w.rows("main").filter((one) => one.kind === "options")).toHaveLength(1);
     // another version's action is another card
-    const nextVersion = w.cards("main", { routineId: "a@m@1.2.0", routineName: "Alpha" }, [{ text: "Alpha 1.2.0: Grant access to the files" }], { retire: false });
-    expect(nextVersion.raised).toHaveLength(1);
+    const next = pluginActionCard("a@m", "Alpha", "1.2.0", { kind: "permission", text: "Grant access to the files", opens: "page" });
+    expect(next.items[0]!.text).toBe("Alpha 1.2.0: Grant access to the files");
+    expect(w.cards("main", next.scope, next.items, { retire: false }).raised).toHaveLength(1);
     expect(w.open("main")).toHaveLength(1);
   });
 });

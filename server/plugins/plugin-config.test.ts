@@ -8,8 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { BotPluginError, type GitRunner } from "../bots/bot-plugins.ts";
-import { checkPluginConfig, pluginConfigFields, readPluginAction, substituteConfig } from "./plugin-config.ts";
-import { pluginActionFor, pluginActionOf } from "../../shared/plugin-action.ts";
+import { checkPluginConfig, pluginConfigFields, substituteConfig } from "./plugin-config.ts";
 import { botPluginsWithMarketplaces } from "../testing/plugin-stores.ts";
 
 const dirs: string[] = [];
@@ -102,31 +101,5 @@ describe("a bot's plugin configuration", () => {
 
     await plugins.uninstall("bot-1", installed.key);
     expect(readFileSync(file, "utf8")).not.toContain("globex");
-  });
-});
-
-describe("a version's action the person must take (#6409)", () => {
-  it("reads the plugin folder's own declaration and refuses anything that is not one", () => {
-    const folder = join(temp(), "plugin");
-    expect(readPluginAction(folder)).toBeUndefined();
-    const declared = { kind: "permission", text: "Grant access to the files", opens: "https://example.com/access" };
-    write(folder, ".claude-plugin/plugin.json", JSON.stringify({ name: "files", version: "2.0.0", userConfig: { requiresAction: declared } }));
-    expect(readPluginAction(folder)).toEqual(declared);
-    write(folder, ".claude-plugin/plugin.json", JSON.stringify({ name: "files", version: "2.0.0", userConfig: { requiresAction: { kind: "ping", text: "Do something", opens: "page" } } }));
-    expect(pluginActionOf(readPluginAction(folder))).toBeNull();
-    write(folder, ".claude-plugin/plugin.json", JSON.stringify({ name: "files", version: "2.0.0", userConfig: { requiresAction: { kind: "setting", text: "Fill the new setting", opens: "ftp://example.com" } } }));
-    expect(pluginActionOf(readPluginAction(folder))).toBeNull();
-    write(folder, ".claude-plugin/plugin.json", JSON.stringify({ name: "files", version: "2.0.0" }));
-    expect(readPluginAction(folder)).toBeUndefined();
-  });
-
-  it("the action applies to the version it names, \"*\" or none, and never another", () => {
-    const declared = { kind: "reconnect" as const, text: "Reconnect the account", opens: "page" as const };
-    const action = { kind: "reconnect", text: "Reconnect the account", opens: "page" };
-    expect(pluginActionFor(declared, "1.1.0")).toEqual(action);
-    expect(pluginActionFor({ ...declared, appliesTo: "1.1.0" }, "1.1.0")).toEqual(action);
-    expect(pluginActionFor({ ...declared, appliesTo: "1.1.0" }, "1.2.0")).toBeUndefined();
-    expect(pluginActionFor({ ...declared, appliesTo: "*" }, "1.2.0")).toEqual(action);
-    expect(pluginActionFor(declared, undefined)).toEqual(action);
   });
 });

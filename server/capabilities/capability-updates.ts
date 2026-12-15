@@ -327,10 +327,8 @@ export interface CapabilityUpdatesOptions {
    * person (its `actionRequired`, read at the update) is raised as the one
    * card after it lands, once per person and per plugin version. The card
    * surface is given by the wiring (server/index.ts). Off when absent.
-   * `key`: the updated item's key; `cardKey`: the version part of the card
-   * key (`plugin@version`, or `plugin@*` for a declaration that applies to
-   * every version). */
-  actionCards?: (person: UpdatePerson, raised: ReadonlyArray<{ key: string; cardKey: string; action: PluginAction }>) => void;
+   * `key`: the updated item's key; `version`: the version it landed on. */
+  actionCards?: (person: UpdatePerson, raised: ReadonlyArray<{ key: string; version: string; action: PluginAction }>) => void;
   log?: (line: string) => void;
 }
 
@@ -350,7 +348,7 @@ export class CapabilityUpdates {
   /** `person key version` already tried by the automatic update: a failure is
    * not tried again until the source has a newer version. */
   private readonly autoTried = new Set<string>();
-  /** #6409: `person cardKey` the action-required card was raised for: once
+  /** #6409: `person plugin@version` the action-required card was raised for: once
    * per person and per plugin version. In memory only: a card that is already
    * there (answered, put away or still open) holds its own state, and the
    * item card path never raises the same card twice. */
@@ -451,7 +449,7 @@ export class CapabilityUpdates {
     for (const person of this.options.people?.() ?? []) people.set(person.id, person);
     for (const person of this.seen.values()) people.set(person.id, person);
     /** #6409: the actions this pass's updates landed here need, not yet raised. */
-    const raised: Array<{ key: string; cardKey: string; action: PluginAction }> = [];
+    const raised: Array<{ key: string; version: string; action: PluginAction }> = [];
     for (const person of people.values()) {
       let items: UpdateItem[];
       try {
@@ -466,7 +464,7 @@ export class CapabilityUpdates {
         const result = await this.updateOne(person, item);
         if (result.status === "updated") {
           done += 1;
-          if (result.actionRequired && result.actionVersion) raised.push({ key: item.key, cardKey: pluginActionCardKey(pluginIdOfItemKey(item.key), result.actionVersion), action: result.actionRequired });
+          if (result.actionRequired && result.actionVersion) raised.push({ key: item.key, version: result.actionVersion, action: result.actionRequired });
         } else if (result.status === "failed") this.log(`[capability-updates] automatic update of ${item.name} failed, the old version stays: ${result.error ?? ""}`);
       }
       this.raiseActionCards(person, raised);
@@ -513,7 +511,7 @@ export class CapabilityUpdates {
       : [...new Set(request.keys ?? [])].map((key) => ({ key, item: byKey.get(key) }));
     const results: UpdateResult[] = [];
     /** #6409: the actions the updates landed here need, not yet raised. */
-    const raised: Array<{ key: string; cardKey: string; action: PluginAction }> = [];
+    const raised: Array<{ key: string; version: string; action: PluginAction }> = [];
     for (const { key, item } of chosen) {
       if (!item) {
         results.push({ key, kind: kindOfKey(key), name: key.split(":").slice(3).join(":") || key, status: "failed", error: "Not one of your installed items: get the list again." });
@@ -527,7 +525,7 @@ export class CapabilityUpdates {
         this.inflight.set(flight, running);
       }
       const result = await running;
-      if (result.status === "updated" && result.actionRequired && result.actionVersion) raised.push({ key, cardKey: pluginActionCardKey(pluginIdOfItemKey(key), result.actionVersion), action: result.actionRequired });
+      if (result.status === "updated" && result.actionRequired && result.actionVersion) raised.push({ key, version: result.actionVersion, action: result.actionRequired });
       results.push(result);
     }
     this.raiseActionCards(person, raised);
@@ -558,14 +556,14 @@ export class CapabilityUpdates {
 
   /** #6409 (D-20261206-008): raise the one action card for each plugin the
    * updates landed here need one for, once per person and per plugin
-   * version (`person cardKey`): a second update of the same version of
+   * version (`person plugin@version`): a second update of the same version of
    * another of their items raises nothing new. The card itself (its surface,
    * its per-person dismissal) belongs to the wiring (server/index.ts). */
-  private raiseActionCards(person: UpdatePerson, raised: ReadonlyArray<{ key: string; cardKey: string; action: PluginAction }>): void {
+  private raiseActionCards(person: UpdatePerson, raised: ReadonlyArray<{ key: string; version: string; action: PluginAction }>): void {
     if (!raised.length || !this.options.actionCards) return;
-    const fresh: Array<{ key: string; cardKey: string; action: PluginAction }> = [];
+    const fresh: Array<{ key: string; version: string; action: PluginAction }> = [];
     for (const entry of raised) {
-      const asked = `${person.id}\u0000${entry.cardKey}`;
+      const asked = `${person.id}\u0000${pluginActionCardKey(pluginIdOfItemKey(entry.key), entry.version)}`;
       if (this.actionAsked.has(asked)) continue;
       this.actionAsked.add(asked);
       fresh.push(entry);

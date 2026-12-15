@@ -1210,9 +1210,8 @@ import { pluginCopyFailures, SANDBOX_PLUGINS_DIR, sandboxPluginPresence } from "
 import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from "./org/org-capabilities.ts";
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
-import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord, type PluginAction } from "./capabilities/capability-update-providers.ts";
-import { pluginActionCardKey, pluginIdOfItemKey } from "../shared/plugin-action.ts";
-import { readPluginAction } from "./plugins/plugin-config.ts";
+import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
+import { pluginActionCard, pluginIdOfItemKey, type PluginAction } from "../shared/plugin-action.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
 import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
@@ -27321,7 +27320,7 @@ function orgUpdatePlace(view: OrgCapabilityView) {
  * asks for a version the person has not been asked about
  * (capability-updates.ts actionAsked). The card is raised quiet: it shows and
  * waits, it does not ring. */
-function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: string; cardKey: string; action: PluginAction }[]): void {
+function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: string; version: string; action: PluginAction }[]): void {
   if (!raised.length) return;
   void (async () => {
     const records = await pluginUpdateRecords(person);
@@ -27329,27 +27328,14 @@ function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: st
       const record = records.find((candidate) => updateKey("plugin", candidate.scope, candidate.target, candidate.id) === entry.key);
       if (!record) continue;
       const own = updateOwnBots(person.id);
-      const bot = (record.scope === "bot" && own.find((one) => one.id === record.target)) ?? own[0];
+      const bot = (record.scope === "bot" ? own.find((one) => one.id === record.target) : undefined) ?? own[0];
       if (!bot || bot.hidden) continue;
       const threadId = conversationOrStart(bot, person.id);
       if (!threadId) continue;
-      const link = entry.action.opens === "page" ? "" : `\n\n[${entry.action.opens}](${entry.action.opens})`;
-      const version = entry.cardKey.slice(pluginIdOfItemKey(entry.key).length + 1);
-      const text = `${record.name} ${version}: ${entry.action.text}${link}`;
-      syncItemCardsIn(bot, threadId, { routineId: pluginActionCardKey(pluginIdOfItemKey(entry.key), version), routineName: record.name }, [{ text }], person.id, { retire: false });
+      const card = pluginActionCard(pluginIdOfItemKey(entry.key), record.name, entry.version, entry.action);
+      syncItemCardsIn(bot, threadId, card.scope, card.items, person.id, { retire: false });
     }
   })().catch((error) => { console.warn(`[capability-updates] the action card could not be raised: ${String(error)}`); });
-}
-/** #6409: the action the offered version needs, from the marketplace entry's
- * `requiresAction` first, else from the plugin folder's own plugin.json. Read
- * at the update against the offered version (pluginUpdateAction), so the old
- * version's entry is never read. */
-function pluginActionOfEntry(
-  declaration: Record<string, unknown> | undefined,
-  pluginDir?: string,
-): Pick<InstalledPluginRecord, "actionDeclaration"> {
-  const found = declaration ?? (pluginDir ? readPluginAction(pluginDir) : undefined);
-  return found ? { actionDeclaration: found } : {};
 }
 async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPluginRecord[]> {
   const viewer: MarketplaceViewer = person.context ? marketplaceViewer(person.context as RequestAuth) : IDENTITY.kind === "perspicax" ? { principal: person.id } : { seesAll: true };
@@ -27365,7 +27351,7 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
         // #6409: the action the offered version needs, read at the update
-        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction) : {}),
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   };
@@ -27385,7 +27371,7 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
         // #6409: read at the update
-        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction, pluginMarketplaces.pluginDir(market.name, plugin.name)) : {}),
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   }

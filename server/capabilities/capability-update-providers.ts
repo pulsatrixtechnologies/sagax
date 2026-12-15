@@ -60,9 +60,8 @@ export interface InstalledPluginRecord extends Place, Organization {
   updateAvailable: boolean;
   notes?: string;
   /** #6409 (D-20261206-008): the action a version needs from the person, as
-   * the person's own items declare it. server/index.ts fills it from the
-   * marketplace entry's `requiresAction` or the plugin folder's own
-   * plugin.json (`userConfig.requiresAction`). */
+   * the plugin's marketplace entry declares it (`requiresAction`, filled by
+   * server/index.ts). */
   actionDeclaration?: PluginActionDeclaration;
 }
 
@@ -95,20 +94,13 @@ export function pluginUpdateItem(record: InstalledPluginRecord): UpdateItem {
   };
 }
 
-/** #6409: the action a plugin's version needs from the person (reconnect,
- * permission or setting). One reading, shared with the marketplace entry's
- * `requiresAction` and a plugin.json's userConfig: shared/plugin-action.ts.
- * Read at the update (pluginUpdateAction), for the one card the update
- * service raises through the keyed item card path (capability-updates.ts). */
-export type { PluginAction };
-
 /** #6409: the action the version `to` (the version the update landed on)
- * needs from the person, read at the update. Pure. */
+ * needs from the person (reconnect, permission or setting), read at the
+ * update with shared/plugin-action.ts. Pure. */
 export function pluginUpdateAction(record: InstalledPluginRecord, to: string | undefined): PluginAction | undefined {
   if (!record.actionDeclaration || !to) return undefined;
   return pluginActionFor(record.actionDeclaration, to);
 }
-
 
 /** The fields a plugin listing adds (it already says version,
  * installedVersion when it differs, and updateAvailable). */

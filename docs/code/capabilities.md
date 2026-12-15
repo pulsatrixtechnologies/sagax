@@ -58,23 +58,29 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   `all` on any bot key for every bot of the person speaking (never another
   person's). The same routes as the page; no card of their own.
 - A plugin's version may declare an action it needs from the person (#6409,
-  D-20261206-008): `requiresAction: { kind: "reconnect" | "permission" |
-  "setting", text, opens, appliesTo }` on a marketplace entry, or
-  `userConfig.requiresAction` in the plugin's own `.claude-plugin/plugin.json`
-  (one reading, `shared/plugin-action.ts`). `text` is one short sentence,
-  `opens` is `"page"` (the plugin's page) or an https address, `appliesTo`
-  names one version or `"*"` (absent: every version). The listing carries a
-  marketplace entry's as `requiresAction` only while its update is offered;
-  at the update the provider reads the declaration against the version the
-  update lands on (`pluginUpdateAction`). The service raises it once per
-  person and per plugin version (`actionCards`, in
-  `capability-updates.ts`) as the one keyed ask_choice card of that
-  conversation (`syncItemCardsIn`, `server/turns/person-item-cards.ts`):
-  the plugin's name, the version, what to do and the link. Its per-person
-  dismissal is the card surface's own: "Done" or "Not for me" (put away)
-  clears it, and the service never asks again for a person and version it
-  has raised.
+  D-20261206-008): its entry in the marketplace manifest
+  (`.claude-plugin/marketplace.json`) carries
+  `requiresAction: { kind, text, opens, appliesTo }`, read with
+  `shared/plugin-action.ts`. `kind` is `"reconnect"`, `"permission"` or
+  `"setting"`; `text` is one short sentence (at most 200 characters) that
+  says what to do; `opens` is `"page"` (the plugin's page) or an https
+  address (its connection or setting); `appliesTo` names the one version
+  that needs it, or `"*"` (absent: every version). A declaration that is not
+  one (another kind, no text, an address that is not https) raises nothing.
+  The listing carries an installed plugin's `requiresAction`; the update
+  provider reads it against the version the update lands on
+  (`pluginUpdateAction`), so a declaration for another version raises
+  nothing. After the update, the service raises it once per person and per
+  plugin version (`actionCards`, `capability-updates.ts`) as one keyed
+  ask_choice card in the person's conversation with their bot, through the
+  item card path of the action-required items (`syncItemCardsIn`,
+  `server/turns/person-item-cards.ts`): titled with the plugin's name, it
+  says the version and what to do, with the address as its link. It holds
+  no turn, so it waits with the other cards (Today, the pinned row). Its
+  dismissal is the card's own, per person: "Done" or "Not for me" clears it,
+  and the same plugin version never raises it again.
 - Tests: `server/capabilities/capability-updates.test.ts`,
+  `shared/plugin-action.test.ts`,
   `server/routes/capability-updates.test.ts`,
   `server/settings-actions.capabilities.test.ts`,
   `server/skills/skill-update.test.ts`, and the update fields in

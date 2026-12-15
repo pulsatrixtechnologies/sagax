@@ -6,11 +6,10 @@
 // already carries a per-person dismissal (the keyed ask_choice question card
 // with its "Done" and "Not for me" choices, server/turns/person-item-cards.ts).
 //
-// Two places declare it, and both are read here so there is one reading:
-// - the marketplace entry's `requiresAction` (server/plugins/plugin-sources.ts,
-//   kept raw there, checked here);
-// - the plugin folder's own plugin.json `userConfig.requiresAction`
-//   (server/plugins/plugin-config.ts).
+// The plugin's entry in its marketplace manifest declares it
+// (`requiresAction`, kept raw by server/plugins/plugin-sources.ts and checked
+// here). The card says the place to go: the plugin's page, or the address it
+// links to.
 //
 // Pure: no store, no clock.
 
@@ -50,8 +49,7 @@ export function pluginActionCardKey(pluginId: string, version: string | undefine
   return `${pluginId}@${version ?? "*"}`;
 }
 
-/** Read one declaration (`requiresAction` of a marketplace entry or of a
- * plugin.json userConfig): null when it is not one (an unknown kind, no text,
+/** Read one declaration (a marketplace entry's `requiresAction`): null when it is not one (an unknown kind, no text,
  * a place that is neither "page" nor an https address). */
 export function pluginActionOf(value: unknown): PluginAction | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -71,4 +69,14 @@ export function pluginActionFor(declaration: PluginActionDeclaration, version: s
   const applies = declaration.appliesTo;
   if (applies !== undefined && applies !== "*" && applies !== version) return undefined;
   return pluginActionOf(declaration) ?? undefined;
+}
+
+/** #6409: the one keyed card of a plugin version's action, as the item card
+ * path (server/turns/person-item-cards.ts) raises it: its scope (the card
+ * key's prefix, `plugin@version`, with the plugin's name as the title) and its
+ * one item: the plugin's name, the version, what to do, and the address to
+ * open when the place is one (its link on the card). */
+export function pluginActionCard(pluginId: string, name: string, version: string, action: PluginAction): { scope: { routineId: string; routineName: string }; items: [{ text: string }] } {
+  const link = action.opens === "page" ? "" : `\n\n[${action.opens}](${action.opens})`;
+  return { scope: { routineId: pluginActionCardKey(pluginId, version), routineName: name }, items: [{ text: `${name} ${version}: ${action.text}${link}` }] };
 }

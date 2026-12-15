@@ -3956,6 +3956,40 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     }
   });
 
+  // At the bot's own Ask a call's warm and its turns differ in nothing else:
+  // a process launched without the call's ask rules would run a read of its
+  // folder and a read-only shell line with no line asked. A call's turn
+  // launches anew with them; a warm made with them is taken.
+  it("never gives a phone call's turn a process warmed without the call's ask rules", async () => {
+    process.env.SAGAX_CLAUDE_ALLOW = '["Bash(git status)"]';
+    try {
+      await create();
+      const launches = join(scratch, "call-warm-launches.jsonl");
+      const dump = join(scratch, "call-warm-dump.json");
+      process.env.FAKE_CLAUDE_LAUNCH_LOG = launches;
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      const callTurnAfter = async (threadId: string, warmCallLine: boolean) => {
+        await instance.adapter.sendTurn({ threadId, text: "", keepWarm: true, warmOnly: true, approvalMode: "ask", ...(warmCallLine ? { callLine: true as const } : {}) });
+        const { turnId, reused } = await instance.adapter.sendTurn({ threadId, text: "read my notes", keepWarm: true, approvalMode: "ask", callLine: true });
+        await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
+        const permissions = JSON.parse(readFileSync(dump, "utf8")).settings?.permissions;
+        return { reused, allow: permissions?.allow, ask: permissions?.ask };
+      };
+      const plainWarm = await callTurnAfter("t-call-warm-plain", false);
+      expect(plainWarm.reused).toBeUndefined();
+      expect(launchLines(launches)).toHaveLength(2);
+      expect(plainWarm.allow).toBeUndefined();
+      expect(plainWarm.ask).toEqual([...CLAUDE_HOST_TOOLS]);
+      const callWarm = await callTurnAfter("t-call-warm-line", true);
+      expect(callWarm.reused).toBe(true);
+      expect(launchLines(launches)).toHaveLength(3);
+      expect(callWarm.allow).toBeUndefined();
+      expect(callWarm.ask).toEqual([...CLAUDE_HOST_TOOLS]);
+    } finally {
+      delete process.env.SAGAX_CLAUDE_ALLOW;
+    }
+  });
+
   it("resumes with --resume when a cursor exists and reports that session id", async () => {
     await create();
     const dump = join(scratch, "dump.json");

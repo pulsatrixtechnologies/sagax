@@ -446,6 +446,10 @@ const contract = {
   // not compared (spawn-contract.ts COVERED_SWITCH_ENV)
   mcpServers: withoutTurnTokens(mcpServers, { coveredSwitches: true }),
   warm: turn.keepWarm === true,
+  // a phone call's turn asks for every built-in and keeps no standing allow
+  // (permissions above): it never takes a process launched without them,
+  // nor another turn one launched with them
+  callLine: turn.callLine === true,
   cwd,
   model: injected.model ?? null,
   // #4417: another context size is another launch

@@ -204,6 +204,16 @@ export function callLineAsksTurn(host: TurnCallHost, threadId: string): boolean 
   return Boolean(held?.ask && !held.whole);
 }
 
+/** Whether a turn that starts now is marked for its engine as working for
+ * such a call (start-turn-dispatch.ts): a turn that works for one, or the
+ * warm of a call held on its conversation, which has no request yet. The
+ * process a call's warm launches then carries the call's rules, and the
+ * call's turns take it; a launch made without them is never taken
+ * (drivers/claude/turn-prepare-mcp.ts, its contract). */
+export function callLineMarksTurn(host: TurnCallHost, threadId: string, warmOnly: boolean): boolean {
+  return warmOnly ? callLineOnThread(threadId) : callLineAsksTurn(host, threadId);
+}
+
 /** Whether a call whose line is asked before each operation is live on this
  * conversation (the words of its next request are about to start a turn). */
 export function callLineOnThread(threadId: string): boolean {

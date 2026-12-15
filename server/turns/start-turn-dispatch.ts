@@ -20,7 +20,7 @@ import { turnQueuedAt } from "./turn-trace.ts";
 import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { personOwnAccount } from "../usage/limit-failover.ts";
-import { callLineAsksTurn } from "../voice/call-line-check.ts";
+import { callLineMarksTurn } from "../voice/call-line-check.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -202,8 +202,9 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // #5089: a Heavy expert asks for everything, and the server refuses it (server/heavy-team.ts)
       approvalMode: heavyExpert ? "ask" : engineTurnLevel(state.bot, state.threadId, auditFullAccessTurn(state.bot, state.threadId, approvalModeForTurn(state.bot, state.commsDepth > 0, state.threadId))),
       approvalModeNow: () => (heavyExpert ? "ask" : liveApprovalMode(state.bot, state.threadId, state.commsDepth > 0)),
-      // a turn that works for a phone call whose line is asked before each operation (voice/call-line-check.ts)
-      ...(callLineAsksTurn(host, state.threadId) ? { callLine: true } : {}),
+      // a turn that works for a phone call whose line is asked before each
+      // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
+      ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
       ...(state.guestConfined ? { guestConfined: true, confinedWhy: confinedWhy(state.threadId) } : {}),
       model: state.model,

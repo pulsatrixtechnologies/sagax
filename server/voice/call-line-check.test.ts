@@ -8,7 +8,7 @@ import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { legacyOrigin, runtimeOrigin } from "../runtime-coordinator-address.ts";
 import {
-  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineLaunchRead, callLineOnThread, callLineToolRefusal, callLineTurn, holdCallLine, lineOperation, onlyReads,
+  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineLaunchRead, callLineMarksTurn, callLineOnThread, callLineToolRefusal, callLineTurn, holdCallLine, lineOperation, onlyReads,
   ownToolOperation, turnCall, type LineOperation, type LineVerdict, type TurnCallHost,
 } from "./call-line-check.ts";
 
@@ -240,6 +240,28 @@ describe("asking the line before an operation", () => {
     expect(callLineLaunchRead(conversation({ messageId: "m-2", outside: true }), { threadId: "thread-r", launchFolderRead: true })).toBe(false);
     expect(callLineLaunchRead(conversation({ messageId: "m-3", call: { id: "call-in-app", request: "m-3" } }), { threadId: "thread-r", launchFolderRead: true })).toBe(false);
     line.letGo();
+  });
+
+  // The call's warm has no request yet: marked while its line is held on the
+  // conversation, so the process it launches carries the call's ask rules
+  // (drivers/claude/turn-prepare-mcp.ts) and the call's turns take it.
+  it("marks the warm of a call held on its conversation, and any other turn only when it works for that call", () => {
+    const nobody = conversation();
+    const routine = conversation({ messageId: "m-2", outside: true });
+    expect(callLineMarksTurn(nobody, "thread-m", true)).toBe(false);
+    const line = holdCallLine("call-m", "thread-m", async () => ({ run: true }));
+    expect(callLineMarksTurn(nobody, "thread-m", true)).toBe(true);
+    expect(callLineMarksTurn(nobody, "thread-other", true)).toBe(false);
+    // a turn is marked only for the call it works for, as before
+    expect(callLineMarksTurn(nobody, "thread-m", false)).toBe(false);
+    expect(callLineMarksTurn(routine, "thread-m", false)).toBe(false);
+    expect(callLineMarksTurn(conversation({ messageId: "m-1", call: { id: "call-m", request: "m-1" } }), "thread-m", false)).toBe(true);
+    // a request the line checked whole, and a call that ended: no mark
+    line.words(true);
+    expect(callLineMarksTurn(nobody, "thread-m", true)).toBe(false);
+    line.words(false);
+    line.letGo();
+    expect(callLineMarksTurn(nobody, "thread-m", true)).toBe(false);
   });
 
   it("marks a driver's turn as the call's when it started for the call, or when the call is live on its conversation", () => {

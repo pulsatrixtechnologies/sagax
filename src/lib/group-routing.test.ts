@@ -76,6 +76,15 @@ describe("roomRespondersForComposer", () => {
     expect(roomRespondersForComposer("@ALL hello", members, mentionsOnly)).toEqual(members);
     expect(roomRespondersForComposer("write to x@all.com", members, mentionsOnly)).toEqual([]);
   });
+
+  // Refs #5722: the composer routes a department tag the way the server does.
+  it("routes a department tag to every member filed under it", () => {
+    const mentionsOnly = { defaultResponder: { kind: "mentions" } } as const;
+    const filed = [{ ...members[0]!, section: "Sales" }, { ...members[1]!, section: "Support" }, { id: "boreal", name: "Boreal", section: "Sales" }];
+    expect(roomRespondersForComposer("@sales the quarter", filed, mentionsOnly).map((member) => member.id)).toEqual(["atlas", "boreal"]);
+    expect(roomRespondersForComposer("@Milind and @Sales", filed, mentionsOnly).map((member) => member.id)).toEqual(["milind", "atlas", "boreal"]);
+    expect(roomRespondersForComposer("@Salesforce or team@sales.example", filed, mentionsOnly)).toEqual([]);
+  });
 });
 
 describe("goalCoordinatorForComposer", () => {

@@ -61,7 +61,7 @@ import type { TaskParallelOf } from "../shared/parallel-tasks.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../shared/mention-boundary.ts";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt, withDepartmentMembers } from "../shared/mention-boundary.ts";
 import type { HandedState } from "./context/delta-context.ts";
 import type { PartPair, RoomPart } from "./packages/package-parts.ts";
 import type { BotHost } from "./turns/turn-route.ts";
@@ -485,8 +485,8 @@ export function taggedEveryoneMembers<T extends { hidden?: boolean }>(text: stri
 export { normalizeGroupDefaultResponder };
 
 /** Resolve the bots invoked by a human room message. An @everyone / @all tag
- * wins first; else explicit mentions; else the room policy chooses one
- * member, everyone, or nobody. */
+ * wins first; else explicit mentions of bots or departments; else the room
+ * policy chooses one member, everyone, or nobody. */
 export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
   text: string,
   members: T[],
@@ -495,7 +495,7 @@ export function roomResponders<T extends { id: string; name: string; hidden?: bo
   const available = members.filter((member) => !member.hidden);
   const tagged = taggedEveryoneMembers(text, available);
   if (tagged.length) return tagged;
-  const mentioned = mentionedBots(text, available);
+  const mentioned = withDepartmentMembers(text, available, mentionedBots(text, available));
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;
   if (defaultResponder.kind === "member") {

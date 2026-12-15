@@ -1,5 +1,5 @@
 import type { Bot, ConfigStatus, Group, GroupDefaultResponder } from "@/state/store";
-import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../../shared/mention-boundary";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt, withDepartmentMembers } from "../../shared/mention-boundary";
 import { isViewersPrimaryBot } from "./primary-bot";
 import { t } from "./i18n";
 
@@ -92,7 +92,7 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
     if (everyoneTagAt(text, at) !== undefined) return available;
   }
-  const mentioned = mentionedMembers(text, available);
+  const mentioned = withDepartmentMembers(text, available, mentionedMembers(text, available));
   if (mentioned.length) return mentioned;
   const fallback = effectiveDefaultResponder(group, available);
   if (fallback.kind === "everyone") return available;

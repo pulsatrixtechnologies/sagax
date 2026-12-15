@@ -80,3 +80,30 @@ describe("the bot the person named keeps a room thread on Auto", () => {
     expect(autoReplyBot({ ...input, currentThread: false, replyTo: { role: "user" } })).toBeUndefined();
   });
 });
+
+// Refs #5722: a department tag (a bot's sidebar section) reaches every member filed under it.
+describe("a department tag in a room", () => {
+  const members = [
+    { id: "atlas", name: "Atlas", section: "Sales" },
+    { id: "juniper", name: "Juniper", section: "Support" },
+    { id: "boreal", name: "Boreal", section: " sales " },
+    { id: "kept", name: "Kept", section: "Sales", hidden: true },
+    { id: "loose", name: "Loose" },
+  ];
+  const mentionsOnly = { kind: "mentions" } as const;
+  const ids = (text: string, roster = members) => roomResponders(text, roster, mentionsOnly).map((member) => member.id);
+
+  it("reaches every visible member of that department, in any case, before the room's lead", () => {
+    expect(ids("@sales the quarter is closed")).toEqual(["atlas", "boreal"]);
+    expect(ids("**@SALES** look")).toEqual(["atlas", "boreal"]);
+    expect(roomResponders("@Support hi", members, { kind: "member", botId: "atlas" }).map((member) => member.id)).toEqual(["juniper"]);
+  });
+
+  it("adds the department to the bots the message names, once each, never from a longer word, an address or a bot's own name", () => {
+    expect(ids("@Juniper and @Sales")).toEqual(["juniper", "atlas", "boreal"]);
+    expect(ids("@Atlas with @Sales")).toEqual(["atlas", "boreal"]);
+    expect(ids("@Juniper, @Salesforce sync, write to team@sales.example")).toEqual(["juniper"]);
+    const named = [...members, { id: "sales-bot", name: "Sales", section: "Support" }];
+    expect(ids("@Sales hello", named)).toEqual(["sales-bot"]);
+  });
+});

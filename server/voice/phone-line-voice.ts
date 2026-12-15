@@ -90,14 +90,15 @@ export function callModel(host: () => CallBotHost, botId: string, threadId: stri
 
 /** Whether every operation a turn of that bot runs in this conversation
  * reaches this server before it runs (runtime/capabilities.ts). An engine
- * that asks before each one does so only for a call's turn of a bot at
- * Full access: that turn runs it at Ask (index-leaves/rulesHoldTurn.ts)
- * with every built-in asked, its own reads included, and this server
- * answers each at Full once the line let it run. At the bot's own Ask its
- * reads would become cards said to the caller, and at any other level the
- * engine answers some itself: the line checks each request whole there.
- * Words steered into a turn already running there that is not this call's
- * (a routine, a typed message) would run at that turn's own level, unasked:
+ * that asks before each one does so for a call's turn of a bot at Full
+ * access or at its own Ask: that turn runs at Ask
+ * (index-leaves/rulesHoldTurn.ts) with every built-in asked, its own reads
+ * included, and this server answers each at the bot's own level once the
+ * line let it run; a read the engine runs unasked at Ask gets no card there
+ * (own-file-reads.ts launchFolderRead). At any other level the engine
+ * answers some itself: the line checks each request whole there. Words
+ * steered into a turn already running there that is not this call's (a
+ * routine, a typed message) would run at that turn's own level, unasked:
  * the line checks them whole too. */
 export function operationsShown(host: () => CallBotHost, botId: string, threadId: string): boolean {
   const server = host();
@@ -106,7 +107,8 @@ export function operationsShown(host: () => CallBotHost, botId: string, threadId
   const shown = bot ? engineOperationsShown(registry.get(bot.modelSelection.instanceId)?.driverKind) : undefined;
   if (!bot || !shown) return false;
   if (shown === "server") return true;
-  if (approvalModeForTurn(bot, false, threadId) !== "full") return false;
+  const level = approvalModeForTurn(bot, false, threadId);
+  if (level !== "full" && level !== "ask") return false;
   if (!server.directRequestOwners?.get(threadId)) return true;
   return Boolean(store.messagesFor) && callLineAsksTurn(server as TurnCallHost, threadId);
 }

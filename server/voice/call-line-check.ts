@@ -255,6 +255,16 @@ export function callLineCheck(host: TurnCallHost, threadId: string): ((call: Ope
   return turn ? (call) => callLineAllows(turn, call) : undefined;
 }
 
+/** Whether an ask is a read the engine runs with no ask at its own Ask level,
+ * asked only because a call's turn asks for every built-in
+ * (own-file-reads.ts launchFolderRead), of a turn that works for a call a
+ * line is asked for: it is answered as the engine would at Ask, with no
+ * card, and the line is asked before it runs (request-opened-present.ts).
+ * Any other turn: no. */
+export function callLineLaunchRead(host: TurnCallHost, event: { threadId: string; launchFolderRead?: unknown }): boolean {
+  return event.launchFolderRead === true && turnCall(host, event.threadId) !== undefined;
+}
+
 /** One of this server's own tools as the line is shown it. The product's
  * reviewed list of its reads (tools/agent-tool-policy.ts) says whether it
  * only reads; anything else does more. Of what its reads touch this server

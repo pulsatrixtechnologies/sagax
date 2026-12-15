@@ -8,7 +8,7 @@ import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { workOrigin } from "../peers/peer-provenance.ts";
 import { legacyOrigin, runtimeOrigin } from "../runtime-coordinator-address.ts";
 import {
-  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineOnThread, callLineToolRefusal, callLineTurn, holdCallLine, lineOperation, onlyReads,
+  CALL_LINE_REFUSAL, callLineAllows, callLineAsksTurn, callLineCheck, callLineLaunchRead, callLineOnThread, callLineToolRefusal, callLineTurn, holdCallLine, lineOperation, onlyReads,
   ownToolOperation, turnCall, type LineOperation, type LineVerdict, type TurnCallHost,
 } from "./call-line-check.ts";
 
@@ -228,6 +228,17 @@ describe("asking the line before an operation", () => {
     expect(callLineCheck(conversation({ messageId: "m-2", outside: true }), "thread-f")).toBeUndefined();
     expect(callLineAsksTurn(conversation({ messageId: "m-2", outside: true }), "thread-f")).toBe(false);
     expect(ask).toHaveBeenCalledTimes(1);
+    line.letGo();
+  });
+
+  it("lets a read the engine runs unasked at Ask go with no card only on a turn that works for a held call", () => {
+    const line = holdCallLine("call-r", "thread-r", async () => ({ run: true }));
+    const ours = conversation({ messageId: "m-1", call: { id: "call-r", request: "m-1" } });
+    expect(callLineLaunchRead(ours, { threadId: "thread-r", launchFolderRead: true })).toBe(true);
+    // any other ask of that turn, a routine's turn in the same conversation, a call no line holds
+    expect(callLineLaunchRead(ours, { threadId: "thread-r" })).toBe(false);
+    expect(callLineLaunchRead(conversation({ messageId: "m-2", outside: true }), { threadId: "thread-r", launchFolderRead: true })).toBe(false);
+    expect(callLineLaunchRead(conversation({ messageId: "m-3", call: { id: "call-in-app", request: "m-3" } }), { threadId: "thread-r", launchFolderRead: true })).toBe(false);
     line.letGo();
   });
 

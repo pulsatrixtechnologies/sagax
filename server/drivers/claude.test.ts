@@ -2178,6 +2178,34 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
+  // A phone call's turn asks for every built-in only so the call's line sees
+  // each first: a read the engine runs unasked at Ask says so, and the server
+  // answers it with no card at the bot's own Ask (request-opened.ts).
+  it("says which ask of a phone call's turn is a read the engine runs unasked at Ask", async () => {
+    await create("hang");
+    const folder = mkdtempSync(join(tmpdir(), "claude-launch-read-"));
+    try {
+      writeFileSync(join(folder, "notes.md"), "notes\n");
+      const asked = async (threadId: string, callLine: boolean, input: Record<string, unknown>) => {
+        await instance.adapter.sendTurn({ threadId, text: "go", approvalMode: "ask", cwd: folder, ...(callLine ? { callLine: true as const } : {}) });
+        await recorder.until((e) => e.type === "session.started" && e.threadId === threadId);
+        const conn = await connectSocket(permissionSocketPath(threadId));
+        conn.write(JSON.stringify({ t: "ask", id: `ask-${threadId}`, tool: "Read", input }) + "\n");
+        const opened = await recorder.until((e) => e.type === "request.opened" && e.threadId === threadId) as { launchFolderRead?: true };
+        conn.end();
+        await instance.adapter.interruptTurn(threadId);
+        await recorder.until((e) => e.type === "turn.completed" && e.threadId === threadId);
+        return opened.launchFolderRead;
+      };
+      expect(await asked("t-launch-call", true, { file_path: "notes.md" })).toBe(true);
+      // a read past its folder, which it asks for at Ask anyway; any turn that is not a call's
+      expect(await asked("t-launch-out", true, { file_path: join(homedir(), ".ssh", "id_rsa") })).toBeUndefined();
+      expect(await asked("t-launch-plain", false, { file_path: "notes.md" })).toBeUndefined();
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
+
   it("answers to unknown or already-resolved asks resolve `unavailable` — typed, never a throw", async () => {
     await create("hang");
     await instance.adapter.sendTurn({ threadId: "t-perm-2", text: "go" });

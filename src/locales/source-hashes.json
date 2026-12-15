@@ -3824,6 +3824,7 @@
       "remote.client.companion.code": "cf7562d0c7177d3c4999e957c1c04b86a94688b7b6cfdbf7c6c27fd1365c8bd3"
     },
     "fr": {
+      "addComputer.noCommand": "abc0ec4026827bada8ebd51856e1bf596cb33c6b4552bf3529ef948488d9e755",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -16769,7 +16770,6 @@
       "canvasComputers.unattended.consent": "acf374a2fdd1689b176c42e63cca7785a0e23872b8829b84b52151b3b53e51fe",
       "canvasComputers.unattended.generate": "f3ff5178a9d8565c06ca86fe512714866c16a69de1c52a3911aac2720842d57b",
       "canvasComputers.unattended.codeLabel": "f1da707ebafee52f1dc09af31443ada5f143cc4f83f55d9f9bd23fb4d712e167",
-      "canvasComputers.unattended.link": "126dd26668c1c5838966cf91c51a59af9451337c268a155fa530d19063b13301",
       "canvasComputers.unattended.waiting": "90810e9cdcaff080bf1bd258b22c1bb4f04be2dbdb47bfd2bda41a68d38c84d8",
       "canvasComputers.unattended.copy": "e21f935f11d7e966dbbae78da9daa378fe8142a14e7c0cd7434183005faa6c5c",
       "canvasComputers.unattended.done": "11a6767d5674c7e45f7e00dc525762275b3a48491ad6045427d2609cc496c516",

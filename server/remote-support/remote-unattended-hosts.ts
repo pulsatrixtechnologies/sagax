@@ -31,7 +31,6 @@ import {
 } from "../../shared/remote-unattended-host.ts";
 import { handleRemoteSupportCall, newSessionId, openUnattendedSession, type RemoteSupportContext } from "./remote-support-local.ts";
 import { reportBackgroundError } from "../background-error.ts";
-import { hostInstallCommand, hostInstallCommands } from "../../shared/remote-host-install.ts";
 
 /** Perspicax tools this page calls (names frozen with Perspicax, contract
  * docs/inscription-hote.md). A server without them reads as "not available". */
@@ -86,7 +85,14 @@ export type HostOpenOutcome =
       otherSession?: true }
   | { ok: false; error: "invalid" | "unavailable" | "refused" | "not_found"; message: string };
 export type HostCodeOutcome =
-  | { ok: true; code: string; enrollUrl: string | null; org: string; scope: UnattendedHostScope; expiresAt: string | null; installCommand: string; installCommands: { macos: string; linux: string; windows: string } }
+  | { ok: true; code: string; enrollUrl: string | null; org: string; scope: UnattendedHostScope; expiresAt: string | null
+      /** The server's paste line per OS, whole; null where it holds no build
+       * for that system, kept null end to end ([M-20261215-018]). */
+      installCommands: { macos: string | null; linux: string | null; windows: string | null }
+      /** An install link the server named in its answer, whole; null when it
+       * names none. Sagax never builds one: the session page answers no
+       * install code, so a guessed link is never shown ([M-20261215-018]). */
+      installPageUrl: string | null }
   | { ok: false; error: "unavailable" | "refused"; message: string };
 export type HostRevokeOutcome = { ok: true } | { ok: false; error: "invalid" | "unavailable" | "refused"; message: string };
 
@@ -120,7 +126,21 @@ export function cleanReason(raw: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, REVOKE_REASON_MAX);
 }
 
-export { hostInstallCommand };
+
+/** An install link the server named in its install-code answer, whole
+ * ([M-20261215-018]): null unless the answer carries an https address. Sagax
+ * builds no link of its own: the session page (/assist/<CODE>) answers no
+ * install code, so a guessed page is never offered. */
+export function installPageUrlFromAnswer(answer: Record<string, unknown>): string | null {
+  const url = typeof answer.install_page_url === "string" ? answer.install_page_url.trim() : "";
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 /** How long the way to close a session the host has not taken is kept: far
  * longer than any caller waits for the host (a minute or two). */
@@ -388,6 +408,16 @@ export function createUnattendedHosts(deps: {
       const answeredOrg = typeof answer.org === "string" && answer.org.trim() ? answer.org.trim().slice(0, 128) : org;
       const answeredScope = (UNATTENDED_HOST_SCOPES as readonly string[]).includes(String(answer.scope)) ? answer.scope as UnattendedHostScope : scope;
       const expires = typeof answer.expires_at === "string" && Number.isFinite(Date.parse(answer.expires_at)) ? new Date(Date.parse(answer.expires_at)).toISOString() : null;
+      // [M-20261215-018] The paste line is Perspicax's, copied whole: its
+      // answer carries install_commands (unix for macOS and Linux, windows
+      // for PowerShell, null for a system it holds no build for). Sagax never
+      // rebuilds a line of its own.
+      const commands = answer.install_commands;
+      const unix = commands && typeof commands === "object" && typeof (commands as { unix?: unknown }).unix === "string" ? (commands as { unix: string }).unix : null;
+      const windows = commands && typeof commands === "object" && typeof (commands as { windows?: unknown }).windows === "string" ? (commands as { windows: string }).windows : null;
+      if (!unix && !windows) {
+        return { ok: false, error: "refused", message: "Perspicax returned no install line for this server." };
+      }
       return {
         ok: true,
         code,
@@ -395,8 +425,8 @@ export function createUnattendedHosts(deps: {
         org: answeredOrg,
         scope: answeredScope,
         expiresAt: expires,
-        installCommand: hostInstallCommand({ org: answeredOrg, code, scope: answeredScope, recordedBy: local.technicianName ?? "" }),
-        installCommands: hostInstallCommands({ org: answeredOrg, code, scope: answeredScope, recordedBy: local.technicianName ?? "" }),
+        installCommands: { macos: unix, linux: unix, windows },
+        installPageUrl: installPageUrlFromAnswer(answer),
       };
     },
 

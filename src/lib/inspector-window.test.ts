@@ -11,6 +11,12 @@ const event = (n: number): RuntimeEvent => ({
   eventId: `e${n}`, provider: "fixture", threadId: "t", createdAt: String(n).padStart(4, "0"), type: "turn.started",
 });
 const entry = (n: number): InspectorEntry => ({ kind: "runtime", at: String(n).padStart(4, "0"), data: event(n) });
+// The page a disk read brings back: one entry of a log, the same shape the
+// server sends (server/threads/thread-events.ts).
+const readHolding = (n: number): InspectorPage => ({
+  entries: [{ kind: "runtime", at: String(n).padStart(4, "0"), data: event(n) }],
+  total: { runtime: n + 1, native: 0 },
+});
 const page = (count: number, over: Partial<InspectorPage> = {}): InspectorPage => ({
   entries: Array.from({ length: count }, (_, n) => entry(n)), total: { runtime: count, native: 0 }, ...over,
 });
@@ -33,13 +39,13 @@ describe("boundInspectorEntries", () => {
 
 describe("appendInspectorRuntime", () => {
   it("keeps only the last 400 live events of a long turn and counts them all", () => {
-    let current = null as InspectorPage | null;
+    let current: InspectorPage | null = null;
     for (let start = 0; start < 10_000; start += 200) {
-      current = appendInspectorRuntime(current, Array.from({ length: 200 }, (_, n) => event(start + n)))!;
+      current = appendInspectorRuntime(current, Array.from({ length: 200 }, (_, n) => event(start + n)));
     }
-    expect(current.entries).toHaveLength(400);
-    expect(current.total).toEqual({ runtime: 10_000, native: 0 });
-    expect(current.entries).toEqual(Array.from({ length: 400 }, (_, n) => entry(9_600 + n)));
+    expect(current?.entries).toHaveLength(400);
+    expect(current?.total).toEqual({ runtime: 10_000, native: 0 });
+    expect(current?.entries).toEqual(Array.from({ length: 400 }, (_, n) => entry(9_600 + n)));
   });
 
   it("ignores a replayed event, twice inside one batch included, without changing the page", () => {
@@ -89,12 +95,12 @@ describe("mergeInspectorSnapshot", () => {
     expect(mergeInspectorSnapshot(again, caughtUp)).toEqual(caughtUp);
   });
 
-  it("drops live events a snapshot already holds, and repeats of an acknowledged one", () => {
+  it("drops live events a snapshot already holds, and repeats of one it counted", () => {
     const first = event(1);
     const live = appendInspectorRuntime(null, [first])!;
-    const acknowledged: InspectorPage = mergeInspectorSnapshot(live, { entries: [{ ...entry(1), data: first }], total: { runtime: 1, native: 0 } });
-    const advanced: InspectorPage = { entries: [{ ...entry(2), data: event(2) }], total: { runtime: 2, native: 0 } };
-    expect(mergeInspectorSnapshot(acknowledged, advanced)).toEqual(advanced);
+    const held = readHolding(1);
+    const acknowledged: InspectorPage | null = mergeInspectorSnapshot(live, held);
+    expect(mergeInspectorSnapshot(acknowledged, readHolding(2))).toEqual(readHolding(2));
   });
 
   it("does not bring back old rows once the window has moved past them", () => {

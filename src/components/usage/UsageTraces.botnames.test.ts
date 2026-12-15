@@ -16,11 +16,10 @@ vi.mock("@/state/store", async (original) => ({
 // React keeps its own copy of the dispatcher: without this, the context hooks
 // (useContext, useSyncExternalStore) would run the real ones, which need React's
 // copy, not this test's.
-// The spread only types the hooks this panel uses; React's own type is kept
-// for useDebugValue, which the store's hooks call.
 vi.mock("react", async (original) => ({
   ...await original(),
-  useDebugValue: (...args: unknown[]) => original.useDebugValue(...args),
+  // The real hook, which the store's hooks call.
+  useDebugValue: (...args: unknown[]) => (original as unknown as { useDebugValue: (...a: unknown[]) => void }).useDebugValue(...args),
 }));
 
 const { UsageTraces } = await import("./UsageTraces");

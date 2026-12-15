@@ -61,7 +61,7 @@ import type { TaskParallelOf } from "../shared/parallel-tasks.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../shared/mention-boundary.ts";
 import type { HandedState } from "./context/delta-context.ts";
 import type { PartPair, RoomPart } from "./packages/package-parts.ts";
 import type { BotHost } from "./turns/turn-route.ts";
@@ -472,27 +472,29 @@ export function mentionedBots<T extends { name: string; hidden?: boolean }>(text
   return found;
 }
 
+/** Every room member one of `everyoneTagAt` reads as a whole tag addresses
+ * (Refs #5722): @everyone and its equivalent @all fan a room message out to
+ * every member, wherever the text comes from. */
+export function taggedEveryoneMembers<T extends { hidden?: boolean }>(text: string, members: readonly T[]): T[] {
+  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
+    if (everyoneTagAt(text, at) !== undefined) return members.filter((member) => !member.hidden);
+  }
+  return [];
+}
+
 export { normalizeGroupDefaultResponder };
 
-/** Resolve the bots invoked by a human room message. Explicit targets win;
- * otherwise the room policy chooses one member, everyone, or nobody. */
+/** Resolve the bots invoked by a human room message. An @everyone / @all tag
+ * wins first; else explicit mentions; else the room policy chooses one
+ * member, everyone, or nobody. */
 export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
   text: string,
   members: T[],
   defaultResponder: GroupDefaultResponder,
 ): T[] {
   const available = members.filter((member) => !member.hidden);
-  const everyone = "everyone";
-  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
-    const candidate = text.slice(at + 1, at + 1 + everyone.length);
-    if (
-      isMentionBoundary(text, at) &&
-      candidate.toLocaleLowerCase() === everyone &&
-      !isMentionNameContinuation(text.slice(at + 1 + everyone.length))
-    ) {
-      return available;
-    }
-  }
+  const tagged = taggedEveryoneMembers(text, available);
+  if (tagged.length) return tagged;
   const mentioned = mentionedBots(text, available);
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;

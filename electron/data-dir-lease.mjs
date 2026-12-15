@@ -7,7 +7,8 @@ import { readMachineId } from "./data-dir-lease-machine.mjs";
 import { dataFormatRefusal } from "./data-format.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
-const LEASE_NAME = "openmausbot-server.lease";
+/** The lease record's file name in a data directory; its lock file adds `.lock`. */
+export const LEASE_NAME = "openmausbot-server.lease";
 const DELEGATED_CHILD_DIR = ".openmausbot-server-child";
 // This is an internal, parent-to-utility-process capability. Callers must get
 // it from utilityServerLeaseEnvironment(); neither its name nor its token is part
@@ -223,6 +224,13 @@ const DIRECTORY_LOCK = 1;
 const LOCK_WAIT_MS = 500;
 const SQLITE_BUSY = 5;
 const SQLITE_LOCKED = 6;
+/**
+ * SQLite's extended codes for a lock the filesystem itself refused, as some
+ * network shares do for every lock: SQLITE_IOERR_UNLOCK, _RDLOCK,
+ * _CHECKRESERVEDLOCK and _LOCK. No lock can ever be taken there (#5961).
+ */
+const SQLITE_LOCK_IO_ERRORS = new Set([2058, 2314, 3594, 3850]);
+const FILESYSTEM_WITHOUT_LOCKS = "file locks do not work on the filesystem holding this folder";
 /** Open lock connections, kept reachable so a collected handle never lets a lock go. */
 const heldLocks = new Set();
 /** Tokens of the leases this process holds now. */
@@ -265,6 +273,7 @@ function lockFailureReason(error) {
     case "ERR_SQLITE_ERROR": {
       // SQLite errors carry their own code (26: not a database) and message.
       const message = String(error?.message ?? error);
+      if (SQLITE_LOCK_IO_ERRORS.has(Number(error?.errcode))) return FILESYSTEM_WITHOUT_LOCKS;
       if (Number(error?.errcode) === 26 || /is not a database/i.test(message)) return "the lock file is not a database";
       return `SQLite cannot open it (${message.slice(0, 200)})`;
     }
@@ -826,7 +835,16 @@ function busyDirectoryLockError(leasePath) {
 }
 
 /** A record the lock cannot settle, and its pid could not prove gone. */
-function unsettledLeaseError(leasePath, owner) {
+function unsettledLeaseError(leasePath, owner, lock) {
+  // No lock can be taken on this filesystem (#5961 point 5): say which files,
+  // why the record alone decides, and both ways out.
+  if (lock === null && lockFailures.get(leasePath) === FILESYSTEM_WITHOUT_LOCKS) {
+    return busyLease(
+      `Sagax cannot tell whether ${ownerLabel(owner)} still uses this data directory: ${FILESYSTEM_WITHOUT_LOCKS} (lock file ${JSON.stringify(lockPathFor(leasePath))}), so only its lease record speaks for it, and a server stopped without closing leaves it behind. ` +
+      `If no Sagax is running on this folder on any computer or in any container, delete this lease record and start again: ${JSON.stringify(leasePath)}. ` +
+      "To be protected again, move the data folder to a local disk.",
+    );
+  }
   if (ownerPidIsUnverifiable(owner)) {
     return busyLease(
       `Sagax may already be using this data directory from another container (${ownerLabel(owner)}), which cannot be checked from here. If no Sagax runs in another container on this volume, delete this lease record and start again: ${JSON.stringify(leasePath)}.`,
@@ -880,7 +898,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
             `This Sagax data directory is already owned by a process on another machine. Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
           );
         }
-        if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current);
+        if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current, lock);
         if (!retireDeadOwner(leasePath, current, lock)) {
           throw leaseError("A stale Sagax data-directory lease is already being recovered; try again shortly.");
         }

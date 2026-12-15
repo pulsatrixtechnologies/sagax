@@ -143,7 +143,9 @@ async function botCapabilitiesAs(
     },
     ...(personal ? { personal } : {}),
     skills: (() => {
-      const natives = host.listNativeBotSkills(bot, bot.threadId);
+      // Upstream #4834: with many skills an engine loads by itself, the ones
+      // that fit this bot are listed first; skills_list finds the rest.
+      const natives = host.rankNativeSkills(host.listNativeBotSkills(bot, bot.threadId), { name: bot.name, role: bot.soul });
       if (library) {
         return listBotSkillsWithOrigin(bot.id, bot.assignedSkills, [], undefined, natives).skills.map((skill) => ({
           name: skill.name, description: skill.description, enabled: skill.enabled, origin: skill.origin, source: skill.source,

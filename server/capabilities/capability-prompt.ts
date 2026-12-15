@@ -150,6 +150,30 @@ export function capabilityPrompt(driverKind: string, groups: readonly Capability
   };
 }
 
+/** Upstream #4834: the skills an engine loads by itself (server/skills/
+ * native-skills.ts) have no path in the prompt index; with many of them the
+ * best fits to this bot's name, role and instructions go in first, and
+ * skills_list (which now ranks the same way) finds the rest. Ties keep the
+ * order the list came in. */
+export function rankNativeSkills<T extends { name: string; description?: string }>(
+  skills: readonly T[],
+  about: { name?: string; role?: string; instructions?: string },
+): T[] {
+  const text = [about.name, about.role, about.instructions]
+    .filter((value): value is string => typeof value === "string" && value.trim().length > 0)
+    .join("\n")
+    .toLowerCase();
+  const words = (value: string) => [...new Set(value.toLowerCase().split(/[^a-z0-9]+/).filter((word) => word.length >= 3))];
+  const terms = words(text);
+  if (!terms.length || skills.length < 2) return [...skills];
+  const score = (skill: T) => {
+    const haystack = words(`${skill.name} ${skill.description ?? ""}`);
+    const shared = terms.filter((term) => haystack.includes(term)).length;
+    return shared / Math.sqrt(Math.max(haystack.length, 1));
+  };
+  return [...skills].sort((a, b) => score(b) - score(a) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
 /** Groups the enabled, non-native rows of the scoped inventory by their
  * capability, skills then commands then agents. A file engine gets the
  * managed alias with skills_list/workspace_read, else its native path (a

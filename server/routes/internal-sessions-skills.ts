@@ -4,6 +4,7 @@ import { skillRuleCandidate, skillBatchRule } from "../skills/skill-batch.ts";
 import { runSkillBatch } from "../skills/skill-batch-stage.ts";
 import { learnSource } from "../skills/skill-learn.ts";
 import { skillDiscoveryPage } from "../skills/skill-discovery.ts";
+import { rankNativeSkills } from "../capabilities/capability-prompt.ts";
 import {
   type StagedSkillWrite,
   applySkillWriteWithReceipt,
@@ -32,8 +33,13 @@ export async function handleInternalSessionsSkills(
     const person = deps.isPerspicax() ? deps.turnSpeaker(capability.threadId) ?? "" : deps.localPrincipalId();
     const instance = deps.runningTurnInstance(from, capability.threadId);
     const inventory = deps.scopedSkillInventory(from, instance, person);
+    // Upstream #4834: the skills an engine loads by itself (native rows) have
+    // no match here; the best fits to this bot go first, so a page cut short
+    // by the size limit shows them, and skills_list ranks every word query the
+    // same way.
+    const rows = rankNativeSkills(inventory.rows.filter((row) => row.native), { name: from.name }).concat(inventory.rows.filter((row) => !row.native));
     return json(res, 200, {
-      ...skillDiscoveryPage(inventory.rows, query, offset),
+      ...skillDiscoveryPage(rows, query, offset),
       incomplete: inventory.incomplete,
       staged: listStagedSkillWrites(from.id).map((s) => deps.stagedSkillListing(s)),
     });

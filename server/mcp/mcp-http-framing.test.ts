@@ -5,7 +5,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { RemoteMcpClient } from "./mcp-http.ts";
+import { RemoteMcpClient, readSse, type SseEvent } from "./mcp-http.ts";
 
 function clientAnswering(text: string, split: boolean | readonly number[]): RemoteMcpClient {
   const bytes = new TextEncoder().encode(text);
@@ -117,6 +117,113 @@ describe("an event with an empty type", () => {
   });
 });
 
+
+/** An event stream sending `chunks`, one per read. With `close` the server
+ * ends it after them; otherwise it stays open and only the reader stops it. */
+function streamOf(chunks: readonly (string | Uint8Array)[], close = true): Response {
+  const encoded = chunks.map((chunk) => typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk);
+  let next = 0;
+  return new Response(new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (next < encoded.length) controller.enqueue(encoded[next++]!);
+      else if (close) controller.close();
+    },
+  }), { headers: { "content-type": "text/event-stream" } });
+}
+
+/** One event of exactly `bytes` wire bytes, its blank line included. */
+function eventOf(bytes: number, eol = "\n"): string {
+  return `data: ${"x".repeat(bytes - 6 - 2 * eol.length)}${eol}${eol}`;
+}
+
+describe("the byte cap of the long-lived event stream", () => {
+  const CAP = 4096;
+
+  it.each(["\n", "\r\n"])("keeps a connection whose traffic passes the cap while each event stays small (%j)", async (eol) => {
+    const response = streamOf(Array.from({ length: 40 }, () => eventOf(512, eol)), false);
+    const received: SseEvent[] = [];
+    await expect(readSse(response, new AbortController().signal, (event) => {
+      received.push(event);
+      return received.length === 40 ? "stop" : undefined;
+    }, CAP, false, true)).resolves.toBeUndefined();
+    expect(received).toHaveLength(40);
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it("drains the complete events of one read before checking the cap", async () => {
+    // 20 small events in one read hold more than the cap together, yet none
+    // is left undrained once they are split, so nothing is refused.
+    const read = Array.from({ length: 20 }, () => eventOf(508)).join("");
+    expect(Buffer.byteLength(read)).toBeGreaterThan(CAP);
+    const received: SseEvent[] = [];
+    await expect(readSse(streamOf([read]), new AbortController().signal, (event) => {
+      received.push(event);
+      return undefined;
+    }, CAP, false, true)).resolves.toBeUndefined();
+    expect(received).toHaveLength(20);
+  });
+
+  it.each([
+    ["one read", (bytes: Uint8Array) => [bytes]],
+    ["reads of 1000 bytes", (bytes: Uint8Array) => Array.from({ length: Math.ceil(bytes.length / 1000) }, (_, i) => bytes.subarray(i * 1000, (i + 1) * 1000))],
+  ])("counts the cap in UTF-8 bytes, not in characters (%s)", async (_label, split) => {
+    // 2008 characters, 6008 wire bytes: under the cap in characters, over it
+    // in bytes.
+    const text = `data: ${"字".repeat(2000)}\n\n`;
+    expect(text.length).toBeLessThan(CAP);
+    const bytes = new TextEncoder().encode(text);
+    expect(bytes.length).toBeGreaterThan(CAP);
+    const received: SseEvent[] = [];
+    const response = streamOf(split(bytes));
+    await expect(readSse(response, new AbortController().signal, (event) => {
+      received.push(event);
+      return undefined;
+    }, CAP, false, true)).rejects.toThrow("event stream too large");
+    expect(received).toHaveLength(0);
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it("refuses one event larger than the cap, however small the rest", async () => {
+    const received: SseEvent[] = [];
+    await expect(readSse(streamOf([eventOf(512), eventOf(CAP + 64)]), new AbortController().signal, (event) => {
+      received.push(event);
+      return undefined;
+    }, CAP, false, true)).rejects.toThrow("event stream too large");
+    expect(received).toHaveLength(1);
+  });
+});
+
+describe("one request's reply keeps its total-bytes cap", () => {
+  const notification = (pad: number) =>
+    `data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"pad":"${"x".repeat(pad)}"}}\n\n`;
+
+  it("cuts a reply a server keeps going with small events", async () => {
+    // Each event is small, but one tool call's reply is bounded as a whole:
+    // a server cannot keep it going with small events past the cap.
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      maxBytes: 4096,
+      fetch: async () => streamOf(Array.from({ length: 40 }, () => notification(400))),
+    });
+    try {
+      await expect(client.request("tools/call", { name: "read" }, new AbortController().signal))
+        .rejects.toThrow("event stream too large");
+    } finally { await client.close(); }
+  });
+
+  it("still answers a call the server completes inside the cap", async () => {
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      maxBytes: 4096,
+      fetch: async () => streamOf([
+        notification(400),
+        'data: {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_notes"}]}}\n\n',
+      ]),
+    });
+    try {
+      await expect(client.request("tools/call", { name: "read" }, new AbortController().signal))
+        .resolves.toEqual({ tools: [{ name: "read_notes" }] });
+    } finally { await client.close(); }
+  });
+});
 
 describe("MCP event stream properties", () => {
   const lineEnding = fc.constantFrom("\n", "\r\n", "\r");

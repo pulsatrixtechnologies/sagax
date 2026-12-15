@@ -29,12 +29,15 @@ export function holdPicks(session: Session, action: PickAction, viewer: string):
   return pick ? { ...session, note: undefined, picks: [...session.picks ?? [], pick] } : session;
 }
 
+/** A title or a text folded onto one line, the way the chip shows it. */
+const folded = (value: string) => value.replace(/\s+/g, " ");
+
 /** The highlighted text when there is one, else the element's title. */
 export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined {
   if (!picks?.length) return;
   return picks.map(pick => {
     const quoted = Boolean(pick.text);
-    return { id: pick.id, app: pick.app, quoted, label: (pick.text || (pick.kind === "element" ? pick.title : "")).replace(/\s+/g, " ") };
+    return { id: pick.id, app: pick.app, quoted, label: folded(pick.text || (pick.kind === "element" ? pick.title : "")) };
   });
 }
 
@@ -42,8 +45,9 @@ export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined
 export function withPicks(text: string, picks: HeldPick[] | undefined): string {
   if (!picks?.length) return text;
   const quote = (pick: HeldPick) => {
-    const title = pick.kind === "element" ? pick.title : "";
-    const lines = [`**${pick.app}**` + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
+    // The title is folded like the chip's label, so a blank line inside it never breaks the quotation.
+    const title = pick.kind === "element" ? folded(pick.title) : "";
+    const lines = ["**" + pick.app + "**" + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
     return lines.map(line => line ? "> " + line : ">").join("\n");
   };
   return picks.map(quote).join("\n\n") + "\n\n" + text;

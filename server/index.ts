@@ -665,7 +665,7 @@ import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitche
 import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
-import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
+import { dismissStalePeerCards, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
 import { peerDeliveryReceipt, receiptName } from "./peers/peer-delivery.ts";
 import { botParticipant, newestOf, personParticipant } from "./messages/read-receipts.ts";
 import { CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peers/peer-provenance.ts";
@@ -2531,7 +2531,6 @@ bindLeafHost({
   get scrubSurfaceThreadDecisions() { return scrubSurfaceThreadDecisions; },
   get forgetNewThreadReceipts() { return forgetNewThreadReceipts; },
   get appendProblem() { return appendProblem; },
-  get peerApprovalFailure() { return peerApprovalFailure; },
   get CONFIDENTIAL_INCIDENT_TEXT() { return CONFIDENTIAL_INCIDENT_TEXT; },
   get ORG_ALWAYS_ALLOW_OFF() { return ORG_ALWAYS_ALLOW_OFF; },
   get signInAllowList() { return signInAllowList; },

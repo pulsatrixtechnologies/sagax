@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { settledChipLabel } from "../waits/waiting-chip.ts";
 import { settledWaitingChip } from "../waits/waiting-on-person.ts";
+import { DENIED_BY_THE_USER, PEER_REFUSAL, peerRefusalError, sandboxRefusal, type PeerRefusalOutcome } from "../../shared/refused-call-notes.ts";
 import { createUnfinishedTurnGuard, decideUnfinishedTurn, endsWithAnnouncement, unfinishedTurnKind, unfinishedTurnPrompt, type UnfinishedTurnContext } from "./unfinished-turn.ts";
 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
@@ -236,6 +237,31 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file"), refused("EACCES: permission denied, open '/srv/report.csv'")], { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
     // a call that ran and failed after the refused one is the tool's failure
     expect(decideUnfinishedTurn([refused("Denied by the user."), tool("use_tool", false)], { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
+  });
+
+  // #5658, fourth review: a teammate-contact card the person refused, or that
+  // expired or was cancelled, and the sandbox bridge's "Refused: " before the
+  // person's own deny message. Each sentence comes from the constant its
+  // producer writes it with (shared/refused-call-notes.ts), as plain text and
+  // as the route's JSON body, and never continues the turn.
+  const peerApproval = (outcome: PeerRefusalOutcome) => ({ botId: "bot-mira", error: PEER_REFUSAL[outcome], approvalOutcome: outcome, approvalSource: outcome === "deny" ? "user" : "system" });
+  it.each([
+    // ask_bot and delegate_bot (routes/internal-bot-chat-handlers.ts, index-leaves/delegateOnRuntime.ts): 403 and its error
+    ...(["deny", "expired", "cancelled"] as const).map((outcome) => [peerRefusalError([outcome]), { error: peerRefusalError([outcome]), approvals: [peerApproval(outcome)] }] as const),
+    // two teammates on one call, one refused and one expired: the outcomes joined
+    [peerRefusalError(["deny", "expired"]), { error: peerRefusalError(["deny", "expired"]), approvals: [peerApproval("deny"), peerApproval("expired")] }] as const,
+    // message_person and post_to_room (routes/internal-message-person.ts, internal-rooms-post.ts): 200 and the bare outcome
+    ...(["deny", "expired", "cancelled"] as const).map((outcome) => [PEER_REFUSAL[outcome], { error: PEER_REFUSAL[outcome], approvalOutcome: outcome, approvalSource: outcome === "deny" ? "user" : "system" }] as const),
+    // the sandbox bridge (perspicax/sandbox-bridge.ts): the person's deny message after "Refused: "
+    [sandboxRefusal(DENIED_BY_THE_USER), { jsonrpc: "2.0", id: 7, result: { content: [{ type: "text", text: sandboxRefusal(DENIED_BY_THE_USER) }], isError: true } }] as const,
+  ])("a refused call that answers %j never ran and is never continued", (sentence, body) => {
+    const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
+    for (const output of [sentence, JSON.stringify(body)]) {
+      const rows = [tool("read_file"), { role: "bot", kind: "activity", tool: { name: "ask_bot", ok: false, output } } as Row];
+      expect(decideUnfinishedTurn(rows, { ...person, ok: false, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+      expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+      expect(decideUnfinishedTurn(rows, automatedOk), output).toBeNull();
+    }
   });
 
   // #5658, third review: a lost network in the words the engines really write

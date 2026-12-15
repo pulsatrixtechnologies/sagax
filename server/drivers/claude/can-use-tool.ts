@@ -4,6 +4,7 @@
 import { newId } from "../../contracts.ts";
 import { ARTIFACT_DATA_CONSENT_FALLBACK, isArtifactDataWriteConsent } from "../../../shared/artifact-data-consent.ts";
 import { reportBackgroundError } from "../../background-error.ts";
+import { DENIED_FROM_SAGAX } from "../../../shared/refused-call-notes.ts";
 import {
   ASK_USER_QUESTION,
   ASK_USER_QUESTION_UNANSWERABLE,
@@ -98,7 +99,7 @@ export function claudeCanUseTool(
       ));
       return;
     }
-    await send({ behavior: "deny", message: answer.message || "Denied from Sagax" });
+    await send({ behavior: "deny", message: answer.message || DENIED_FROM_SAGAX });
   };
   return {
     frame(message: unknown): boolean {

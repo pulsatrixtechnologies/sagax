@@ -37,6 +37,7 @@
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
+import { APPROVAL_DECLINED, APPROVAL_EXPIRED, CALL_DECLINED_TAIL, DENIED_BY_THE_USER_WORDS, DENIED_FROM_SAGAX, HELD_REQUEST_EXPIRED, NO_WORK_SENT, PEER_DENIED_NO_WORK, PEER_REFUSAL, PERMISSION_DENIED_NOT_EXECUTED, SANDBOX_REFUSED_PREFIX } from "../../shared/refused-call-notes.ts";
 import { toolFailureText } from "../../shared/tool-failure-text.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import { classifyError, needsReconnect } from "../drivers/retry.ts";
@@ -105,20 +106,25 @@ function marksNoTool(tool: ToolRow): boolean {
 }
 
 /** What a call the person refused returns: the note Sagax gives the engine
- * for a card denied or left to expire. The person's own deny message (a
- * client's "Denied by the user." and its call variants, the default "Denied
- * from Sagax"), the chat engines' "Permission denied or expired; the tool
- * was not executed.", a held connector call's "The call to <app> (<tool>) was
- * declined, so it was not run." (routes/internal-connectors.ts), an expired
- * card's "Nobody answered this approval …, so it was declined.", the sandbox
- * bridge's "Refused: the approval was declined". */
-const PERSON_REFUSED = new RegExp([
-  /^denied (?:by the user|from sagax)\b/.source,
-  /^permission denied or expired; the tool was not executed\b/.source,
-  /\bwas declined, so it was not run\b/.source,
-  /^nobody answered this approval\b[^.]*\bso it was declined\b/.source,
-  /^(?:refused: )?the approval was declined\b/.source,
-].join("|"), "i");
+ * for a card denied, left to expire or cancelled, read from the constants its
+ * producers write it with (shared/refused-call-notes.ts). The person's own
+ * deny message ("Denied by the user." and its call variants, the default
+ * "Denied from Sagax"), the chat engines' "Permission denied or expired; the
+ * tool was not executed.", a held connector call's "The call to <app>
+ * (<tool>) was declined, so it was not run.", an expired card's "Nobody
+ * answered this approval …, so it was declined.", a teammate-contact card's
+ * "Denied by user; no work sent." and its expired or cancelled lines, one
+ * outcome or several joined (ask_bot, delegate_bot), or one bare outcome
+ * (message_person, post_to_room), and the sandbox bridge's "Refused: " before
+ * any of them or its default "the approval was declined". */
+const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const PEER_OUTCOME = `(?:${Object.values(PEER_REFUSAL).map(escaped).join("|")})`;
+const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)})?(?:${[
+  `${escaped(DENIED_BY_THE_USER_WORDS)}\\b`, `${escaped(DENIED_FROM_SAGAX)}\\b`, `${escaped(APPROVAL_DECLINED)}\\b`,
+  escaped(PERMISSION_DENIED_NOT_EXECUTED), escaped(HELD_REQUEST_EXPIRED), escaped(APPROVAL_EXPIRED),
+  escaped(PEER_DENIED_NO_WORK), `${PEER_OUTCOME}(?:; ${PEER_OUTCOME})*(?:${escaped(NO_WORK_SENT)}|$)`,
+  `.*\\b${escaped(CALL_DECLINED_TAIL)}`,
+].join("|")})`, "i");
 
 /** A row that is not a call the engine ran: a failed-turn row ("error: …"),
  * a notice, a setup, update, place or usage-limit line, a call refused before

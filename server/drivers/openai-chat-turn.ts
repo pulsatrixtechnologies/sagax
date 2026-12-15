@@ -46,6 +46,7 @@ import { turnTrace } from "../turns/turn-trace.ts";
 import { chatToolsFingerprint, chatToolsTurnLimit, withWarmTokens, type WarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { PREFIX_READ_USER, sharedPromptHead, type PrefixWarm } from "./openai-chat-prefix-warm.ts";
+import { PERMISSION_DENIED_NOT_EXECUTED } from "../../shared/refused-call-notes.ts";
 
 const UNREADABLE_CALL = "[Sagax: your last tool call could not be read, so nothing ran. Call the tool again using only the tools you were given, with valid JSON arguments.]";
 const LOCAL_CORRECTIVE_ROUNDS = 2;
@@ -810,7 +811,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             } else {
               denials.push(shown.title);
               gateRefused = gateRefusal(asked?.source);
-              result = { ok: false, text: "Permission denied or expired; the tool was not executed." };
+              result = { ok: false, text: PERMISSION_DENIED_NOT_EXECUTED };
             }
           }
         } catch (error) {

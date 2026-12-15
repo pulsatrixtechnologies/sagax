@@ -50,7 +50,12 @@ export function tightActionRoom(newThread: boolean): string {
  * drawer of a narrow window): it stays, just before them. The other
  * densities hide it there; a tight row has no second line left to say it. */
 export function tightUnreadDotPlace(newThread: boolean): string {
-  return newThread ? "max-drawer:right-[64px] touch:right-[64px]" : "max-drawer:right-9 touch:right-9";
+  // The tight row keeps its unread dot when its actions show: on a touch
+  // screen, in a narrow window, on hover and on keyboard focus alike, the dot
+  // steps left of the actions instead of disappearing.
+  return newThread
+    ? "max-drawer:right-[64px] touch:right-[64px] group-hover:right-[64px] group-focus-within:right-[64px]"
+    : "max-drawer:right-9 touch:right-9 group-hover:right-9 group-focus-within:right-9";
 }
 
 /** What a tight row reports at the end of its line, most pressing first. */

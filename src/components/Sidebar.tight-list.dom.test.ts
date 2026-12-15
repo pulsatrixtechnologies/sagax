@@ -168,9 +168,13 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(unreadDot("rune")!.className).not.toContain("touch:opacity-0");
     expect(unreadDot("rune")!.className).toContain("max-drawer:right-");
     expect(unreadDot("rune")!.className).toContain("touch:right-");
-    // the name keeps clear of it there, and the pointer still trades it for the menu
+    // the name keeps clear of it there; under the pointer the dot steps left of
+    // the menu as it does on a touch screen, instead of vanishing: the touch
+    // guard (touch-actions.test.ts) asks that a control hidden on hover is
+    // hidden on touch too, and the tight list keeps its dot on touch
     expect(row("rune").querySelector<HTMLElement>("[data-sidebar-row-name]")!.className).not.toContain("max-drawer:mr-0");
-    expect(unreadDot("rune")!.className).toContain("group-hover:opacity-0");
+    expect(unreadDot("rune")!.className).not.toContain("group-hover:opacity-0");
+    expect(unreadDot("rune")!.className).toContain("group-hover:right-");
   });
 
   it("lists a room's threads on the same short rows as a bot's", async () => {
@@ -292,8 +296,12 @@ describe("the tight list's rules", () => {
   });
 
   it("seats the unread dot before the row's actions where they always show: the menu, or New thread and the menu", () => {
-    expect(tightUnreadDotPlace(false)).toBe("max-drawer:right-9 touch:right-9");
-    expect(tightUnreadDotPlace(true)).toBe("max-drawer:right-[64px] touch:right-[64px]");
+    // The dot steps left of the actions wherever they show (touch, narrow
+    // window, hover, keyboard focus): the touch guard asks that a control
+    // hidden on hover is handled the same way on touch, and moving it keeps
+    // the unread mark visible in the tight list.
+    expect(tightUnreadDotPlace(false)).toBe("max-drawer:right-9 touch:right-9 group-hover:right-9 group-focus-within:right-9");
+    expect(tightUnreadDotPlace(true)).toBe("max-drawer:right-[64px] touch:right-[64px] group-hover:right-[64px] group-focus-within:right-[64px]");
   });
 
   it("places the bubble under the row, inside the window, and above a row at the window's bottom", () => {

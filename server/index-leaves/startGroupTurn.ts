@@ -47,6 +47,8 @@ function startGroupTurn(
   // until they are @mentioned again or resumed (room-holds.ts).
   const isHeld = (member: { id: string }) => host.roomHeld(group, member.id);
   const routableMembers = availableMembers.filter((member) => !isHeld(member));
+  // A department tag reaches the writer's own team only, as the stop reader read it at accept.
+  const writerOwns = host.roomWriterOwns(options.sender?.id);
   const requestedGoalCoordinator = options.goalCoordinatorBotId
     ? availableMembers.find((member) => member.id === options.goalCoordinatorBotId)
     : undefined;
@@ -61,7 +63,7 @@ function startGroupTurn(
   const replyBot = !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto"
     ? autoReplyBot({
         replyTo, currentThread: threadId === group.threadId, history: () => host.store.messagesFor(threadId), routableMembers,
-        named: (line) => roomResponders(line, routableMembers, { kind: "mentions" }),
+        named: (line) => roomResponders(line, routableMembers, { kind: "mentions" }, writerOwns),
       })
     : undefined;
   const autoCandidate = !replyBot && !group.dm && channelMode === "chat" && group.defaultResponder.kind === "auto" &&
@@ -138,6 +140,7 @@ function startGroupTurn(
     !group.dm && channelMode === "chat"
       ? autoRoomDefault(group.defaultResponder, routableMembers, replyBot)
       : group.defaultResponder,
+    writerOwns,
   );
   // An engine command reaches one bot only: the one it starts by naming,
   // else the lead (never everyone named in its arguments). Only a name that
@@ -155,7 +158,7 @@ function startGroupTurn(
     for (const held of responders.filter(isHeld)) host.noteHeldSkip(group.id, threadId, held, addressed);
     responders = responders.filter((responder) => !isHeld(responder));
   }
-  const explicitlyMentionedLead = roomResponders(text, routableMembers, { kind: "mentions" })[0];
+  const explicitlyMentionedLead = roomResponders(text, routableMembers, { kind: "mentions" }, writerOwns)[0];
   const goalCoordinator = channelMode === "goal"
     ? requestedGoalCoordinator ?? explicitlyMentionedLead ?? selectGroupGoalCoordinator(routableMembers, group.defaultResponder)
     : null;
@@ -172,7 +175,7 @@ function startGroupTurn(
   // and this function's return stay synchronous either way. It picks among
   // the members who are not held; a held fallback leaves the round to it.
   const autoRoute = autoCandidate && !goalCoordinator && !commandRoute && routableMembers.length > 1 &&
-    roomResponders(text, availableMembers, { kind: "mentions" }).length === 0;
+    roomResponders(text, availableMembers, { kind: "mentions" }, writerOwns).length === 0;
 
   if (!responders.length && !goalCoordinator && !autoRoute) {
     const defaultArchivedId = group.defaultResponder.kind === "member" ? group.defaultResponder.botId : undefined;

@@ -1,6 +1,7 @@
 import { createStartGroupTurn } from "./startGroupTurn.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { effectiveBotOwner } from "../bots/bot-owner.ts";
 import { armTitleAfterReply, noteFirstReplyForTitle, resetTitleAfterReply } from "../threads/title-after-reply.ts";
 import type { CatalogRow, LiveEngine, TitleBot, TitleHost } from "../threads/owner-title-writer.ts";
 import { installTitleAfterReply } from "./title-after-reply-settle.ts";
@@ -91,12 +92,19 @@ describe("a title waits for the first reply", () => {
     installTitleAfterReply(() => host);
     const group = { id: "room", threadId: job.threadId, memberIds: [bot.id],
       defaultResponder: { kind: "member", botId: bot.id } };
+    const localPrincipalId = () => "person";
     const start = createStartGroupTurn(() => ({
       ...host,
       store: { ...host.store, group: () => group, appendMessage: () => ({ id: "request" }),
         titleGroupTaskFromFirstMessage: () => ({ title: job.snippet }) },
       roomHeld: () => false, cachedGroupEngineCommandRoute: () => null,
-      registeredWorkers: [], queuedWorkerTurns: [], localPrincipalId: () => "person",
+      // As server/index.ts binds it: the line's sender, else the person here, owns the members it owns.
+      roomWriterOwns: (senderId?: string) => (member: { id: string }) => {
+        const owned = host.store.bot(member.id);
+        return Boolean(owned) && effectiveBotOwner(owned!, localPrincipalId()).trim().toLowerCase() ===
+          (senderId ?? localPrincipalId()).trim().toLowerCase();
+      },
+      registeredWorkers: [], queuedWorkerTurns: [], localPrincipalId,
       replaceQueuedWorkerTurns: vi.fn(),
       beginGroupTurnOperation: () => { throw new Error("pause before dispatch"); },
     }));

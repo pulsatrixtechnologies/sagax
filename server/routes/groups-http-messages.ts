@@ -162,7 +162,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
           status: 404,
         });
       }
-      if (channelMode === "chat") applyRoomHoldsFromMessage(current.id, text);
+      if (channelMode === "chat") applyRoomHoldsFromMessage(current.id, text, messageSender(auth)?.id);
       const threadWorking = groupThreadIsWorking(current.id, threadId);
       const decision = admit("room", {}, { roomWorking: threadWorking, threadWorking });
       if (decision.action === "queue") {

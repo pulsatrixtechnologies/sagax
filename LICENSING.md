@@ -26,13 +26,14 @@ disagree, the license file wins. Attribution notices are in
 | Part | Where | License |
 |---|---|---|
 | Pulsatrix code: everything written by Pulsatrix Technologies inc. | everything not listed below | PolyForm Noncommercial 1.0.0 ([LICENSE](LICENSE)) with the Pulsatrix Additional Permission 1.0 ([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)) |
-| Code from the original project | the lines from it in the files listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md) | Apache License 2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)) |
+| Code from the original project | the lines from it in the files listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md), in the source repository | Apache License 2.0 ([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)) |
 | Third-party components | [`third_party/`](third_party/) and [NOTICE](NOTICE) | each component's own license |
 
 The root [LICENSE](LICENSE) and
-[ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md) apply to the whole
-repository, except `business/` and `ios/`, which carry their own copies of
-the same two texts.
+[ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md) apply to everything
+Pulsatrix Technologies inc. wrote in the repository (rows 2 and 3 keep
+their own licenses), except `business/` and `ios/`, which carry their own
+copies of the same two texts.
 
 In a file that carries lines from the original project, those lines keep
 the Apache License 2.0 and its notices, and the lines written by Pulsatrix
@@ -113,8 +114,9 @@ history of its license, its trademark notice and a summary of the changes
 made by Pulsatrix Technologies inc. are kept in [NOTICE](NOTICE). Its code
 stays under the Apache License 2.0 wherever it is in this repository:
 `business/` holds none of it, and the files that still carry lines from it
-are listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md).
-Apache 2.0 section 6 does not grant trademark rights.
+are listed in [LICENSES/Apache-2.0-SCOPE.md](LICENSES/Apache-2.0-SCOPE.md)
+in the source repository. Apache 2.0 section 6 does not grant trademark
+rights.
 
 The `enterprise/` directory of the original project is not part of this
 tree. Its source and its license check were never copied here; with the

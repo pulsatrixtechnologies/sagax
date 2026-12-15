@@ -63,7 +63,8 @@ if (existsSync(join(root, "NOTICE"))) copyFileSync(join(root, "NOTICE"), join(ou
 // The package is under the root LICENSE (PolyForm Noncommercial) with the
 // additional permission next to it; the code that comes from the original
 // project keeps the Apache-2.0 text of LICENSES/. LICENSING.md maps which
-// part is under which, and the files keep the paths it links to.
+// part is under which; its inventory, LICENSES/Apache-2.0-SCOPE.md, is not
+// shipped and stays in the source repository, as LICENSING.md and NOTICE say.
 for (const name of ["ADDITIONAL-PERMISSION.md", "LICENSING.md", "TRADEMARKS.md"]) {
   copyFileSync(join(root, name), join(out, name));
 }

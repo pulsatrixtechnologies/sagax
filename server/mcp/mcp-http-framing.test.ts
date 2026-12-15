@@ -146,15 +146,17 @@ describe("the byte limit of a long-lived event stream", () => {
 
   it("keeps a connection whose total traffic passes the cap while each event stays small", async () => {
     // The cap bounds one event's memory, not the connection's whole life: a
-    // busy long-lived connector is dropped once its total passes the cap,
-    // even when no single event is near it.
+    // busy long-lived connector is never cut once its total passes the cap,
+    // as long as no single event grows near it.
+    // Reason for the changed call: the long-lived stream is a mode now,
+    // passed as perEventLimit.
     const response = openStream(500, 512);
     const received: SseEvent[] = [];
     const stop = new AbortController();
     const reading = readSse(response, stop.signal, (event) => {
       received.push(event);
       return received.length === 20 ? "stop" : undefined;
-    }, 4096);
+    }, 4096, false, true);
     await expect(reading).resolves.toBeUndefined();
     expect(received).toHaveLength(20);
     // The reader stopped the stream itself.
@@ -164,12 +166,120 @@ describe("the byte limit of a long-lived event stream", () => {
   it("still refuses one event larger than the cap, however small the rest", async () => {
     const response = openStream(2, 4096 + 64);
     const received: SseEvent[] = [];
+    // Reason for the changed call: the long-lived stream is a mode now,
+    // passed as perEventLimit.
     await expect(readSse(response, new AbortController().signal, (event) => {
       received.push(event);
       return undefined;
-    }, 4096)).rejects.toThrow("event stream too large");
+    }, 4096, false, true)).rejects.toThrow("event stream too large");
     expect(received).toHaveLength(0);
     expect(response.body?.locked).toBe(false);
+  });
+});
+
+describe("the cap counts wire bytes of the undrained tail", () => {
+  /** A GET whose event stream starts with its endpoint event (an absolute
+   * URL, so it stays on the fixture's origin), then yields `events`
+   * complete events of `dataBytes` data bytes each. With `close`, the
+   * stream closes after them, so the reader returns by itself; without it
+   * the stream stays open, and only the reader stops it. */
+  function sharedStream(endpoint: string, events: number, dataBytes: number, wide: boolean, close = false): ReadableStream<Uint8Array> {
+    let left = events + 1;
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (left === 0) { if (close) controller.close(); return; }
+        left -= 1;
+        controller.enqueue(new TextEncoder().encode(
+          left === events
+            ? `event: endpoint\ndata: ${endpoint}\n\n`
+            : `data: ${(wide ? "字".repeat(dataBytes) : "x".repeat(dataBytes))}\n\n`,
+        ));
+      },
+    });
+  }
+
+  it("measures the cap in UTF-8 bytes, not in code units", async () => {
+    // A code unit is at most 3 bytes in UTF-8: an event of 3072 two-byte
+    // characters passes a 4096 cap counted in code units, yet holds 6158
+    // wire bytes, more than the cap allows.
+    const events = 3;
+    const response = new Response(sharedStream("https://fixture.example/messages", events, 3072, true), {
+      headers: { "content-type": "text/event-stream" },
+    });
+    const eventWireBytes = Buffer.byteLength(`data: ${"字".repeat(3072)}\n\n`, "utf8");
+    // Each event really stays under the cap in code units and passes it in
+    // wire bytes.
+    expect(6 + 3072).toBeLessThanOrEqual(4096);
+    expect(eventWireBytes).toBeGreaterThan(4096);
+    await expect(readSse(response, new AbortController().signal, () => undefined, 4096))
+      .rejects.toThrow("event stream too large");
+    expect(response.body?.locked).toBe(false);
+  });
+
+  it("keeps events already read from counting against the cap", async () => {
+    // The check runs on the undrained tail only: many small complete
+    // events, drained as they arrive, never count against the cap, so the
+    // reader keeps going to the end of the stream.
+    // Reason for the changed call: the cap is per event now, for every
+    // reader, so this call passes no cap mode.
+    const events = 40;
+    const response = new Response(sharedStream("https://fixture.example/messages", events, 512, false, true), {
+      headers: { "content-type": "text/event-stream" },
+    });
+    const received: SseEvent[] = [];
+    await expect(readSse(response, new AbortController().signal, (event) => {
+      received.push(event);
+      return undefined;
+    }, 4096)).resolves.toBeUndefined();
+    expect(received).toHaveLength(events + 1);
+    expect(response.body?.locked).toBe(false);
+  });
+});
+
+describe("one request's reply stays bounded", () => {
+  /** A POST whose reply is an event stream of `events` complete events,
+   * each of `dataBytes` data bytes; the stream never ends on its own. */
+  function replyStream(events: number, dataBytes: number): ReadableStream<Uint8Array> {
+    let left = events;
+    return new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Never close and never end the stream on its own: only the reader
+        // stops it, as a server keeping one tool call's reply open does.
+        if (left-- > 0) controller.enqueue(new TextEncoder().encode(`data: ${"x".repeat(dataBytes)}\n\n`));
+      },
+    });
+  }
+
+  it("cuts a reply a hostile server holds open with small events", async () => {
+    // A server may keep one tool call's reply open forever with small
+    // events, each passed on and written while the call runs: once the
+    // stream's traffic passes the cap, the reply is cut.
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      maxBytes: 4096,
+      fetch: async () => new Response(replyStream(40, 512), { headers: { "content-type": "text/event-stream" } }),
+    });
+    try {
+      await expect(client.request("tools/call", { name: "read" }, new AbortController().signal))
+        .rejects.toThrow("event stream too large");
+    } finally { await client.close(); }
+  });
+
+  it("still answers a call the server completes inside the cap", async () => {
+    // The cut must not fall on a reply that finishes under the cap: the
+    // total is a memory bound, not the connection's whole life.
+    const text = 'data: {"jsonrpc":"2.0","id":1,"result":{"tools":[{"name":"read_notes"}]}}\n\n';
+    const client = new RemoteMcpClient({ type: "http", url: "https://fixture.example/mcp", headers: {} }, {
+      maxBytes: 4096,
+      fetch: async () => new Response(replyStream(0, 512).pipeThrough(
+        new TransformStream<Uint8Array, Uint8Array>({
+          start(controller) { controller.enqueue(new TextEncoder().encode(text)); controller.terminate(); },
+        }),
+      ), { headers: { "content-type": "text/event-stream" } }),
+    });
+    try {
+      await expect(client.request("tools/call", { name: "read" }, new AbortController().signal))
+        .resolves.toEqual({ tools: [{ name: "read_notes" }] });
+    } finally { await client.close(); }
   });
 });
 

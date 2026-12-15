@@ -152,46 +152,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "carries a consult-and-implement job over several teammate turns, through a step cap, to one final answer",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "wakes the Chief after a restart cuts its teammates mid-job, and it reports (SIGTERM)",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "wakes the Chief after a restart cuts its teammates mid-job, and it reports (SIGKILL)",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/long-running-chief.e2e.test.ts",
-      "test": "keeps a job running through a provider settings save that changes nothing",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/team-setup.e2e.test.ts",
       "test": "Clive reviews multi-provider teams once, continues after each decision, and preserves existing threads through setup and deletion",
       "platforms": [

@@ -58,6 +58,35 @@ describe("appendInspectorRuntime", () => {
     expect(appendInspectorRuntime(null, [])).toBeNull();
   });
 
+  it("gives the same page when the page it is given is used twice", () => {
+    // The app runs under React StrictMode (src/main.tsx), which calls a page
+    // updater twice with the same previous page. A second call that saw the
+    // first one's result would take the events as repeats and keep the old
+    // page: ten live frames of one batch would leave one row.
+    let current: InspectorPage | null = null;
+    current = appendInspectorRuntime(current, [event(0), event(1)]);
+    const frames = Array.from({ length: 10 }, (_, n) => event(2 + n));
+    const once = appendInspectorRuntime(current, frames)!;
+    const twice = appendInspectorRuntime(current, frames)!;
+    expect(twice).toEqual(once);
+    expect(once.entries).toHaveLength(12);
+    expect(once.total).toEqual({ runtime: 12, native: 0 });
+    // The same again on a full window: the second call still adds what the
+    // first added, and the window still ends at the last event.
+    let full: InspectorPage | null = null;
+    for (let start = 0; start < 450; start += 50) full = appendInspectorRuntime(full, Array.from({ length: 50 }, (_, n) => event(start + n)));
+    const tail = Array.from({ length: 10 }, (_, n) => event(450 + n));
+    const a = appendInspectorRuntime(full, tail)!;
+    const b = appendInspectorRuntime(full, tail)!;
+    expect(b).toEqual(a);
+    expect(b.entries).toHaveLength(400);
+    expect(b.entries.at(-1)?.data.eventId).toBe("e459");
+    expect(b.total).toEqual({ runtime: 460, native: 0 });
+    // Nothing a page holds changes behind its back.
+    expect(full?.entries).toHaveLength(400);
+    expect(full?.entries.at(-1)?.data.eventId).toBe("e449");
+  });
+
   it("keeps native records and the window's order when live events push older ones out", () => {
     const withNative = { entries: [entry(1), entry(2)], total: { runtime: 52, native: 12 } };
     const next = appendInspectorRuntime(withNative, [event(3)])!;

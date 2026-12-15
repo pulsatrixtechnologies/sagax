@@ -513,6 +513,51 @@ describe("automatic update of plugins (#4504, #475)", () => {
     expect((await updates.list(BOB)).history).toHaveLength(1);
   });
 
+  it("a plugin update that needs a gesture raises its one card for that person, once per person and version (#6409)", async () => {
+    type CardEntry = { key: string; version: string; action: { kind: string; text: string; opens: string } };
+    const raised: Array<{ person: string; entries: ReadonlyArray<CardEntry> }> = [];
+    const actionCards = (person: UpdatePerson, entries: ReadonlyArray<CardEntry>) => { raised.push({ person: person.id, entries }); };
+    // the declaration lives with the record; the plugin provider reads it at
+    // the update (pluginUpdateAction) and answers with the action
+    const records: Record<string, InstalledPluginRecord[]> = {
+      pr_ada: [
+        // a and b: two plugins that each declare the action of the version updates land on
+        { scope: "me", target: "me", id: "a@m", name: "Alpha", installedVersion: "1.0.0", version: "1.1.0", updateAvailable: true, actionDeclaration: { kind: "reconnect", text: "Reconnect the account", opens: "page" } },
+        { scope: "bot", target: "bot-1", id: "b@m", name: "Beta", installedVersion: "1.0.0", version: "1.1.0", updateAvailable: true, actionDeclaration: { kind: "reconnect", text: "Reconnect the account", opens: "page" } },
+        // c: it declares another version's action: no card
+        { scope: "me", target: "me", id: "c@m", name: "Gamma", installedVersion: "1.0.0", version: "1.1.0", updateAvailable: true, actionDeclaration: { kind: "reconnect", text: "Reconnect the account", opens: "page", appliesTo: "2.0.0" } },
+        // d: it declares none: no card
+        { scope: "me", target: "me", id: "d@m", name: "Delta", installedVersion: "1.0.0", version: "1.1.0", updateAvailable: true },
+      ],
+      pr_bob: [{ scope: "me", target: "me", id: "a@m", name: "Alpha", installedVersion: "1.0.0", version: "1.1.0", updateAvailable: true, actionDeclaration: { kind: "reconnect", text: "Reconnect the account", opens: "page" } }],
+    };
+    const provider = pluginUpdateProvider({ records: (person) => records[person.id] ?? [], pull: async () => true, install: async (_person, record) => { record.installedVersion = record.version; return { version: record.version }; } });
+    const updates = new CapabilityUpdates({
+      providers: [provider],
+      people: () => [ADA, BOB],
+      autoUpdate: { kinds: ["plugin"] },
+      actionCards,
+      log: () => {},
+    });
+    await updates.check();
+    const action = { kind: "reconnect", text: "Reconnect the account", opens: "page" };
+    // Ada: one raise, one entry per place the update reached; c (another version's declaration) and d (none) raise nothing
+    const ada = raised.filter((row) => row.person === "pr_ada");
+    expect(ada).toHaveLength(1);
+    expect(ada[0]!.entries).toEqual([
+      { key: "plugin:me:me:a@m", version: "1.1.0", action },
+      { key: "plugin:bot:bot-1:b@m", version: "1.1.0", action },
+    ]);
+    // the same versions again: no second card for Ada
+    await updates.check();
+    expect(raised.filter((row) => row.person === "pr_ada")).toHaveLength(1);
+    // Bob updates his own item by hand: his own card, the same once-per-version rule is his
+    await updates.apply(BOB, { all: true });
+    expect(raised.filter((row) => row.person === "pr_bob").map((row) => row.entries.map((entry) => `${entry.key} ${entry.version}`))).toEqual([["plugin:me:me:a@m 1.1.0"]]);
+    await updates.apply(BOB, { all: true });
+    expect(raised.filter((row) => row.person === "pr_bob")).toHaveLength(1);
+  });
+
   it("a later update of the same plugin adds a line, newest first, and the history stays short", () => {
     const history = new MemoryUpdateHistory();
     expect(history.record("p", { kind: "plugin", name: "A", at: 1, from: "1", to: "2" })).toBe(true);

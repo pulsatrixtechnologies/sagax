@@ -882,7 +882,7 @@ pref("notifications.nudgeShake", "notifications", "omb-nudge-shake", "boolean", 
 pref("notifications.readReceipts", "notifications", "sagax.readReceipts.v1", "boolean", "Read receipts", "Settings > General > Notifications > Privacy");
 pref("notifications.presence", "notifications", "sagax.presenceVisible.v1", "boolean", "Show when online", "Settings > General > Notifications > Privacy");
 pref("notifications.analyticsOptOut", "notifications", "omb-analytics-opt-out", "boolean", "Analytics opt-out", "Settings > Permissions > Privacy");
-pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language)", "Settings > Providers > Voice > Voice mode");
+pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language; tts and stt: who speaks and who hears, auto or one provider such as computer; ttsBackup and sttBackup: the provider tried right after, such as computer; bots: the same per bot)", "Settings > Providers > Voice > Voice mode");
 // Where bots run for the person: widening where work goes requires their Allow.
 // #1545: read back as {place, network}, the default filled in
 pref("computer.botWorkplace", "computer", "sagax.botWorkplace.v1", "object", "Where bots work for you ({place: computer|server, network: all|lan|off}; organization server)", "Settings > Computer > Bot workplace", always("rule-change"),

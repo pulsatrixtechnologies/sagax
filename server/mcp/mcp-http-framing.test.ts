@@ -123,15 +123,12 @@ describe("the byte limit of a long-lived event stream", () => {
    * then stays open (the connector's long-lived stream does not end). */
   function openStream(events: number, dataLength: number): Response {
     const unit = new TextEncoder().encode(`data: ${"x".repeat(dataLength - 6)}\n\n`);
-    const sent: number[] = [];
     let emitted = 0;
-    let cancelled = false;
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         while (emitted < events) {
-          if (sent.reduce((total, size) => total + size, 0) + unit.byteLength > 4096) return;
+          if (emitted * unit.byteLength > 4096) return;
           controller.enqueue(unit);
-          sent.push(unit.byteLength);
           emitted += 1;
         }
       },
@@ -140,11 +137,9 @@ describe("the byte limit of a long-lived event stream", () => {
         // keeps its stream open, so only the reader stops it.
         if (emitted < events) {
           controller.enqueue(unit);
-          sent.push(unit.byteLength);
           emitted += 1;
         }
       },
-      cancel() { cancelled = true; },
     });
     return new Response(body, { headers: { "content-type": "text/event-stream" } });
   }

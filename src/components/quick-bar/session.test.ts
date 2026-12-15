@@ -69,3 +69,42 @@ it("routes a busy follow-up normally and keeps the exchange after a failed follo
   const retry = handleQuickAction(action, { ...sent, error: follow.sendId }, busy, viewer, false, dispatch, failed)!;
   expect(retry.first).toBe(sent.first);
 });
+
+it("holds what was picked for this conversation only, shows it as chips and sends it in front of the person's words", async () => {
+  const { pickChips } = await import("./picks");
+  const session = handleQuickAction({ kind: "start", botId: "wren" }, null, bots, "local-owner", false, dispatch, vi.fn())!;
+  const act = (action: Parameters<typeof handleQuickAction>[0], current = session, viewer = "local-owner") =>
+    handleQuickAction(action, current, bots, viewer, false, dispatch, vi.fn())!;
+  const target = { viewer: "local-owner", botId: "wren", threadId: session.threadId };
+  const element = { kind: "element", app: "Sheets", title: "Open tickets", text: "" } as const;
+  // A pick made for another bot, another topic or another person never lands here, nor does one with nothing in it.
+  for (const wrong of [{ ...target, botId: "finch" }, { ...target, threadId: "elsewhere" }, { ...target, viewer: "bea" }]) {
+    expect(act({ kind: "picked", target: wrong, pick: element }).picks).toBeUndefined();
+  }
+  expect(act({ kind: "picked", target, pick: element }, session, "bea").picks).toBeUndefined();
+  expect(act({ kind: "picked", target, pick: { ...element, title: " " } }).picks).toBeUndefined();
+  // A refusal is said in the bar, and the next good pick clears it.
+  const refused = act({ kind: "pickEnd", reason: "secure" });
+  expect(refused.note).toBe("secure");
+  expect(act({ kind: "pickEnd", reason: "cancelled" }, refused).note).toBeUndefined();
+  const one = act({ kind: "picked", target, pick: element }, refused);
+  expect(one.note).toBeUndefined();
+  const two = act({ kind: "picked", target, pick: { kind: "element", app: "Notes", title: "Draft", text: "first line\nsecond  line" } }, one);
+  expect(pickChips(two.picks)).toEqual([
+    { id: two.picks![0]!.id, app: "Sheets", label: "Open tickets", quoted: false },
+    { id: two.picks![1]!.id, app: "Notes", label: "first line second line", quoted: true },
+  ]);
+  expect(act({ kind: "pickEnd", reason: "picked" }, two).picks).toHaveLength(2);
+  // The chip's X removes that pick only.
+  expect(pickChips(act({ kind: "unpick", id: two.picks![0]!.id }, two).picks)).toEqual([expect.objectContaining({ app: "Notes" })]);
+  // Turning to another bot leaves the picks behind.
+  expect(act({ kind: "choose", botId: "finch" }, two).picks).toBeUndefined();
+  const sent = act({ kind: "send", botId: "wren", text: " Which one first? " }, two);
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: "send", botId: "wren",
+    text: "> **Sheets** · Open tickets\n\n> **Notes** · Draft\n> first line\n> second  line\n\nWhich one first?",
+  }));
+  expect(sent.picks).toBeUndefined();
+  act({ kind: "send", botId: "wren", text: "And then?" }, sent);
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ text: "And then?" }));
+});

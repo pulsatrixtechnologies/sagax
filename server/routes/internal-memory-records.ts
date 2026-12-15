@@ -5,7 +5,7 @@
 // A fact is marked where it is said: the person's own conversation, or the room.
 import type { MemoryDestination } from "../memory/memory-audience.ts";
 import { factStamp } from "../person-memory/record-audience.ts";
-import { addRecordFact, readRecordFor } from "../person-memory/record-lean.ts";
+import { addRecordFact, isViewersOwnRecord, readRecordFor } from "../person-memory/record-lean.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
 import type { PersonRecords } from "../person-memory/record-store.ts";
 
@@ -24,6 +24,8 @@ export interface MemoryRecordCall {
   roomId?: string;
   threadId: string;
   botId: string;
+  /** False on another member's turn in a room. Absent: the person's own turn. */
+  ownersTurn?: boolean;
   body: { id?: unknown; text?: unknown; date?: unknown };
   today?: string;
 }
@@ -44,7 +46,8 @@ export function handleMemoryRecord(input: MemoryRecordCall): { status: number; b
     const read = readRecordFor(input.records, id, options);
     if (!read) return { status: 404, body: { error: `no such record: ${id}` } };
     const facts = read.facts.map(({ mark, date, text, source }) => ({ mark, date, text, source }));
-    if (facts.length) noteTurnLean(input.threadId, [{ id: read.id, title: read.title, facts }]);
+    // the viewer's own record answers the bot, never as a chip under the reply
+    if (facts.length && !isViewersOwnRecord(input.records, read.id, input.ownersTurn ?? true)) noteTurnLean(input.threadId, [{ id: read.id, title: read.title, facts }]);
     return { status: 200, body: { ok: true, id: read.id, title: read.title, kind: read.kind, facts } };
   }
   const text = typeof input.body.text === "string" ? input.body.text : "";

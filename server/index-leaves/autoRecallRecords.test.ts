@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { addFact, emptyRecord, serializeRecord } from "../person-memory/record-format.ts";
 import { PersonRecords } from "../person-memory/record-store.ts";
 import { takeTurnLean } from "../person-memory/turn-lean.ts";
+import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { RECALL_CLOSE, RECALL_OPEN } from "../recall/recall.ts";
 import { handleMemoryRecord } from "../routes/internal-memory-records.ts";
 import { createAutoRecallPrompt } from "./autoRecallPrompt.ts";
@@ -117,6 +118,27 @@ describe("a turn leans on the person's records", () => {
     expect(text).not.toContain("Is leaving the company in March");
     expect(recall(records, "t-room-2")).not.toContain("Ada Example");
     for (const threadId of ["t-room-1", "t-room-2"]) takeTurnLean(threadId);
+  });
+
+  it("the person's own record is placed for the bot and never a chip, except on another member's turn in a room", () => {
+    const records = store();
+    const me = emptyRecord("me", "Ada Example");
+    me.header.links = ["people/ada-example"];
+    records.save("people/me", serializeRecord(me), { actor: "person", via: "ui" });
+    const text = recall(records, "t-own-self");
+    expect(text).toContain("Approves purchases up to 5,000");
+    expect(takeTurnLean("t-own-self")).toBeNull();
+    say(records, "Leads the Monday review", "r-1");
+    try {
+      registerTurnRecords(() => records, (_botId, threadId) => threadId !== "t-room-1");
+      expect(recall(records, "t-room-1", "r-1")).toContain("Leads the Monday review");
+      expect(takeTurnLean("t-room-1")?.map((entry) => entry.id)).toEqual(["people/ada-example"]);
+      registerTurnRecords(() => records, () => true);
+      expect(recall(records, "t-room-1", "r-1")).toContain("Leads the Monday review");
+      expect(takeTurnLean("t-room-1")).toBeNull();
+    } finally {
+      registerTurnRecords(() => null);
+    }
   });
 
   it("opens the records for this turn's conversation, so the wiring can refuse another person's", () => {

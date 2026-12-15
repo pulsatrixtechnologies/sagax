@@ -1,6 +1,7 @@
 import { botOpensTo, openBotThread, visibleMessages, type Action, type Bot } from "@/state/store";
 import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
-import type { QuickAction, QuickView } from "./protocol";
+import { holdPicks, withPicks, type HeldPick } from "./picks";
+import type { PickNote, QuickAction, QuickView } from "./protocol";
 
 export interface Session {
   viewer: string;
@@ -8,6 +9,9 @@ export interface Session {
   threadId: string;
   first?: string;
   error?: string;
+  /** What the person picked in other apps for the next message, and why the last pick gave nothing. */
+  picks?: HeldPick[];
+  note?: PickNote;
 }
 
 export function ownBots(bots: Bot[], viewer: string) {
@@ -29,6 +33,10 @@ export function handleQuickAction(
     if (current?.viewer === viewer && current.botId === bot.id) return current;
     return { viewer, botId: bot.id, threadId: botOpensTo(bot, showThreads) };
   }
+  if (action.kind === "picked" || action.kind === "pickEnd" || action.kind === "unpick") {
+    return current && holdPicks(current, action, viewer);
+  }
+  if (action.kind === "pickAt") return current;
   if (!current || current.viewer !== viewer || current.botId !== action.botId) return current;
   const bot = mine.find(b => b.id === current.botId);
   if (!bot) return null;
@@ -42,10 +50,10 @@ export function handleQuickAction(
     const first = newExchange ? sendId : current.first ?? sendId;
     if (bot.threadId !== threadId) dispatch({ type: "switchTask", botId: bot.id, threadId });
     const busy = bot.tasks?.find(t => t.threadId === threadId)?.busy ?? bot.busy;
-    dispatch({ type: "send", busyMode: busy ? "auto" : undefined, botId: bot.id, threadId, text: action.text.trim(), sendId,
+    dispatch({ type: "send", busyMode: busy ? "auto" : undefined, botId: bot.id, threadId, text: withPicks(action.text.trim(), current.picks), sendId,
       onError: () => failed(first, sendId) });
     try { localStorage.setItem(key, bot.id); } catch { /* remember in this panel only */ }
-    return { ...current, first, error: undefined };
+    return { ...current, first, error: undefined, picks: undefined, note: undefined };
   }
   return current;
 }

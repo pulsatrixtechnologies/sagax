@@ -3,7 +3,7 @@
 // read or write mark, and the raw tool id + JSON only behind "Details".
 import { copyText } from "@/lib/copy-text";
 import { useEffect, useState, type ReactNode } from "react";
-import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { RISK_LABEL, type ApprovalRisk } from "@/lib/approval-describe";
@@ -18,10 +18,17 @@ const RISK_STYLE: Record<ApprovalRisk, string> = {
   destructive: "text-danger",
 };
 
-const RISK_ICON = { read: Eye, write: PencilLine, execute: Play, destructive: Trash2 } as const;
+// The risk's icon is looked up when the chip draws, never when this module
+// loads. In the release bundle (its shared chunks, since 0.8.205) this module
+// can run before the one that defines an icon: a table built here kept
+// undefined for "write", and a card for an action that makes changes blanked
+// the whole page (React error #130).
+function riskIcon(risk: ApprovalRisk): LucideIcon {
+  return { read: Eye, write: PencilLine, execute: Play, destructive: Trash2 }[risk];
+}
 
 export function RiskChip({ risk }: { risk: ApprovalRisk }) {
-  const Icon = RISK_ICON[risk];
+  const Icon = riskIcon(risk);
   return (
     <span
       data-risk={risk}

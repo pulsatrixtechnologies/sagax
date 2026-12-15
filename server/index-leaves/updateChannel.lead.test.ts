@@ -28,7 +28,8 @@ describe("updateChannel: the room's recorded lead", () => {
   it("clears the record with an explicit null", () => {
     const w = world();
     w.update("crew", { leadBotId: null });
-    expect(w.patchGroup).toHaveBeenCalledWith("crew", { leadBotId: undefined });
+    // Strict: a patch without the key would leave the record alone.
+    expect(w.patchGroup.mock.calls[0]?.[1]).toStrictEqual({ leadBotId: undefined });
   });
 
   it("records a member as the lead and refuses a bot that is not in the room", () => {
@@ -49,9 +50,9 @@ describe("updateChannel: the room's recorded lead", () => {
   it("drops a lead who left when the room is set to everyone, and keeps one still in it", () => {
     const gone = world({ memberIds: ["wren"], defaultResponder: { kind: "member", botId: "wren" }, leadBotId: "osprey" });
     gone.update("crew", { defaultResponder: { kind: "everyone" } });
-    expect(gone.patchGroup).toHaveBeenCalledWith("crew", { defaultResponder: { kind: "everyone" }, leadBotId: undefined });
+    expect(gone.patchGroup.mock.calls[0]?.[1]).toStrictEqual({ defaultResponder: { kind: "everyone" }, leadBotId: undefined });
     const here = world();
     here.update("crew", { defaultResponder: { kind: "mentions" } });
-    expect(here.patchGroup).toHaveBeenCalledWith("crew", { defaultResponder: { kind: "mentions" } });
+    expect(here.patchGroup.mock.calls[0]?.[1]).toStrictEqual({ defaultResponder: { kind: "mentions" } });
   });
 });

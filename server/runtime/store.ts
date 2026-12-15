@@ -16,6 +16,7 @@ import { DatabaseSync, type SQLInputValue, type StatementSync } from "node:sqlit
 import { z } from "zod";
 
 import { APPROVAL_MODES } from "../../shared/approval-mode.ts";
+import { databaseVersion } from "../bots/bot-registry-fence.ts";
 import type { Attempt, AttemptOutcome } from "./attempts.ts";
 import { TERMINAL, type Assignment, type AssignmentEvent, type EventKind, type InboxItem, type Owner } from "./types.ts";
 
@@ -41,6 +42,7 @@ const assignmentSchema = z.object({
     ref: z.string().optional(),
     quote: z.string().optional(),
     onBehalfOf: z.string().optional(),
+    call: z.object({ id: z.string(), request: z.string() }).optional(),
   }),
   requester: z.object({
     kind: z.enum(["person", "bot_turn", "routine_run", "external_runtime"]),
@@ -184,6 +186,15 @@ const LIVE = `status NOT IN (${terminalList})`;
 const UNREPORTED = `status IN (${terminalList}) AND (CASE WHEN json_valid(json) THEN json_extract(json, '$.reportedAt') END) IS NULL`;
 const UNREPORTED_INDEX = `CREATE INDEX assignments_unreported ON assignments(created_at) WHERE ${UNREPORTED}`;
 
+/** The schema version of runtime.db (#5898, upstream #5172), in its PRAGMA
+ * user_version: the one number for the job runtime's rows, raised with a
+ * change to them a release that does not know it cannot read. A database
+ * above it is refused before any other PRAGMA and before anything reads or
+ * writes it, through the read bot-registry.db uses (databaseVersion,
+ * server/bots/bot-registry-fence.ts). The folder's own mark is another scope
+ * (electron/data-format.mjs). */
+export const RUNTIME_FORMAT = 1;
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS assignments (
     id TEXT PRIMARY KEY,
@@ -325,6 +336,15 @@ export function openRuntimeStore(path: string): RuntimeStore {
     } catch {}
   }
   const db = new DatabaseSync(path);
+  // A newer release's database is neither read nor written: its version is
+  // read first, before any other PRAGMA.
+  let version: number;
+  try {
+    version = databaseVersion(db, "runtime.db", RUNTIME_FORMAT);
+  } catch (error) {
+    db.close();
+    throw error;
+  }
   if (!memory) {
     db.exec("PRAGMA journal_mode = WAL");
     db.exec("PRAGMA synchronous = NORMAL");
@@ -332,6 +352,7 @@ export function openRuntimeStore(path: string): RuntimeStore {
   // A forgotten thread's words are overwritten on disk, not left in a free
   // page (forgetThread, docs/confidential-threads.md).
   db.exec("PRAGMA secure_delete = ON");
+  if (version < RUNTIME_FORMAT) db.exec(`PRAGMA user_version=${RUNTIME_FORMAT}`);
   db.exec(SCHEMA);
   // Live partial index: DROP then CREATE on every open so a TERMINAL change
   // (e.g. expired) updates the WHERE. IF NOT EXISTS would keep a stale one.

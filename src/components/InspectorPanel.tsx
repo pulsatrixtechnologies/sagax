@@ -19,7 +19,9 @@ import { cn } from "@/lib/cn";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { useCaptionChrome, useMacInsetChrome } from "@/components/DesktopCapabilities";
-import { formatTime, inspectorCountLine, toRows, type InspectorEntry, type InspectorPage, type InspectorRow } from "@/lib/inspector";
+import { formatTime, inspectorCountLine, toRows, type InspectorRow } from "@/lib/inspector";
+import { appendInspectorRuntime, holdInspectorRuntime, mergeInspectorSnapshot, NO_HELD_RUNTIME, releaseInspectorRuntime, type HeldInspectorRuntime } from "@/lib/inspector-window";
+import type { InspectorPage } from "../../shared/inspector";
 import { listenLiveFrames } from "@/lib/live-events";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 import { RunLog } from "./RunLog";
@@ -44,107 +46,133 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const listRef = useRef<HTMLDivElement>(null);
+  /** Whether the person is at the tail of the list, as their last scroll left
+   * it (onScroll). Scrolled up, they read above the tail: new live events wait
+   * (heldRuntime) so the rows they read are not pushed out from under them. */
   const stickToBottom = useRef(true);
+  /** Live events held while the person reads above the tail, bounded to the
+   * window (lib/inspector-window). They go in, in order and before any newer
+   * one, when the person is back at the tail (putIn). */
+  const heldRuntime = useRef<HeldInspectorRuntime>(NO_HELD_RUNTIME);
+  /** The rows the person has open, by event id: the window keeps them when
+   * newer live events push them past the last 400 (appendInspectorRuntime). */
+  const openRows = useRef<ReadonlySet<string>>(new Set());
   const loadAbort = useRef<AbortController | null>(null);
+  /** The Reload button reads the disk through the same path the live stream
+   * does. */
   const managedRefresh = useRef<() => void>(() => {});
+  /** The disk read in flight, with the live events that arrive during its
+   * flight: its answer is what was on disk when it started, and the events
+   * after it belong to the page it leaves (load), so none is lost. */
+  const loadInFlight = useRef<{ live: RuntimeEvent[] } | null>(null);
+
+  /** The person reads above the tail: they scrolled up, on a list long enough
+   * to scroll. A list that no longer overflows has no tail to leave, so no
+   * event waits there for a scroll that cannot come. */
+  const readsAboveTail = useCallback(() => {
+    const el = listRef.current;
+    if (el && el.scrollHeight <= el.clientHeight) stickToBottom.current = true;
+    return !stickToBottom.current;
+  }, []);
+  /** Live events go in at the tail, in one page update: what was held goes
+   * first, in the order it came, so no newer event passes it. */
+  const putIn = useCallback((events: readonly RuntimeEvent[]) => {
+    const batch = holdInspectorRuntime(heldRuntime.current, events);
+    heldRuntime.current = NO_HELD_RUNTIME;
+    const keep = openRows.current;
+    setPage((prev) => releaseInspectorRuntime(prev, batch, keep));
+  }, []);
 
   const load = useCallback(async () => {
     loadAbort.current?.abort();
     const controller = new AbortController();
     loadAbort.current = controller;
+    // A read that replaces one still in flight takes over the live events of
+    // that flight: they are as new to this read's answer as to the one it
+    // replaces.
+    const read = { live: loadInFlight.current?.live ?? [] };
+    loadInFlight.current = read;
     try {
       const next = await api<InspectorPage>(`/api/threads/${threadId}/events?limit=400`, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      setPage(next);
+      // The read wins over what the panel holds, except the live events it
+      // has not written yet (a read can lag the stream), which it keeps
+      // (mergeInspectorSnapshot). The live events held for the person and
+      // those of this read's flight are newer than its answer: they go after
+      // it, the held ones first, in the order they came, so no event of the
+      // turn is lost or passed by a newer one.
+      const pending = [...heldRuntime.current.events, ...read.live];
+      heldRuntime.current = NO_HELD_RUNTIME;
+      const merged = appendInspectorRuntime(next, pending) ?? next;
+      setPage((prev) => mergeInspectorSnapshot(prev, merged));
       setError(null);
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(readableError(e));
+      // The page stays: the events of the failed read's flight go in as live
+      // ones would.
+      if (readsAboveTail()) heldRuntime.current = holdInspectorRuntime(heldRuntime.current, read.live);
+      else putIn(read.live);
     } finally {
+      // Only the read that still owns the flight ends it: a read a newer one
+      // replaced leaves the newer one's events waiting for its answer.
+      if (loadInFlight.current === read) loadInFlight.current = null;
       if (loadAbort.current === controller) loadAbort.current = null;
     }
-  }, [threadId]);
+  }, [threadId, readsAboveTail, putIn]);
 
   // history from disk on open / thread change
   useEffect(() => {
     setPage(null);
     setExpanded(new Set());
     stickToBottom.current = true;
+    heldRuntime.current = NO_HELD_RUNTIME;
+    loadInFlight.current = null;
     void load();
     return () => loadAbort.current?.abort();
   }, [load]);
 
   // live: append this thread's runtime events as the app's stream carries
   // them, and re-read the disk when a turn settles so the native tee (not on
-  // the stream) catches up.
+  // the stream) catches up. What the panel holds is a window (lib/inspector-
+  // window): on a long turn with the panel open it keeps the last 400 events
+  // of each log kind instead of every one, so neither the page nor the
+  // re-render grows with the length of the turn.
   useEffect(() => {
-    let alive = true;
     let settle: ReturnType<typeof setTimeout> | null = null;
-    let refreshGeneration = 0;
-    let refreshing = false;
-    const pendingRuntime: RuntimeEvent[] = [];
-
-    const appendRuntime = (runtime: RuntimeEvent) => {
-      setPage((prev) => {
-        // A disk refresh and replay can overlap. eventId is canonical, so a
-        // replayed entry already present in the snapshot is an exact no-op.
-        if (
-          prev?.entries.some(
-            (entry) => entry.kind === "runtime" && entry.data.eventId === runtime.eventId,
-          )
-        ) {
-          return prev;
-        }
-        const entry: InspectorEntry = { kind: "runtime", at: runtime.createdAt, data: runtime };
-        if (!prev) return { entries: [entry], total: { runtime: 1, native: 0 } };
-        return { ...prev, entries: [...prev.entries, entry], total: { ...prev.total, runtime: prev.total.runtime + 1 } };
-      });
-    };
-
-    const flushPendingRuntime = () => {
-      for (const runtime of pendingRuntime.splice(0)) appendRuntime(runtime);
-    };
-
-    const refresh = async () => {
-      const generation = ++refreshGeneration;
-      refreshing = true;
-      await load();
-      // A later refresh aborts the earlier fetch. Only its completion owns
-      // the buffered live tail, otherwise the earlier finally can flush
-      // frames immediately before the newer snapshot overwrites them.
-      if (!alive || generation !== refreshGeneration) return;
-      refreshing = false;
-      // A failed reload keeps the previous page, so frames buffered during
-      // it still belong there; after a good one, eventId drops repeats.
-      flushPendingRuntime();
-    };
-    const requestRefresh = () => void refresh();
-    managedRefresh.current = requestRefresh;
 
     // A gap the stream could not replay is on disk: reload it.
+    managedRefresh.current = () => void load();
     const stopLive = listenLiveFrames({
-      onMissedFrames: requestRefresh,
+      onMissedFrames: () => void load(),
       onFrame: (frame) => {
         if (frame.kind !== "runtime") return;
         const runtime = frame.event;
         if (runtime.threadId !== threadId) return;
-        if (refreshing) pendingRuntime.push(runtime);
-        else appendRuntime(runtime);
+        // A disk read answers with what was on disk when it started, which a
+        // turn can outlive: live events of the read's flight wait for its
+        // answer and are added to the page it leaves (load).
+        const inFlight = loadInFlight.current;
+        if (inFlight) inFlight.live.push(runtime);
+        // A person scrolled up to read: the event waits and goes in when they
+        // return to the tail (onScroll). At the tail it goes in now, after
+        // anything still held.
+        else if (readsAboveTail()) heldRuntime.current = holdInspectorRuntime(heldRuntime.current, [runtime]);
+        else putIn([runtime]);
         if (runtime.type === "turn.completed" || runtime.type === "runtime.error") {
           if (settle) clearTimeout(settle);
-          settle = setTimeout(requestRefresh, 400);
+          settle = setTimeout(() => void load(), 400);
         }
       },
     });
     return () => {
-      alive = false;
-      if (managedRefresh.current === requestRefresh) managedRefresh.current = () => {};
+      managedRefresh.current = () => {};
       stopLive();
       if (settle) clearTimeout(settle);
     };
-  }, [threadId, load]);
+  }, [threadId, load, readsAboveTail, putIn]);
 
   const entries = useMemo(
     () => (page ? page.entries.filter((e) => (lens === "raw" ? e.kind === "native" : e.kind === "runtime")) : []),
@@ -152,15 +180,23 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   );
   const rows = useMemo(() => toRows(entries), [entries]);
 
-  // follow the tail unless the user has scrolled up to read
+  // follow the tail unless the user has scrolled up to read: once the new
+  // rows are drawn, so the height read is the drawn one (and the same update
+  // under React StrictMode reads the same height).
   useEffect(() => {
     const el = listRef.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stickToBottom.current) return;
+    const follow = () => { el.scrollTop = el.scrollHeight; };
+    const frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
   }, [page?.entries.length, rows.length, lens]);
   const onScroll = () => {
     const el = listRef.current;
     if (!el) return;
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    // Back at the tail: the live events held while they read go in (in one
+    // page update, and the list follows the tail again, above).
+    if (stickToBottom.current && heldRuntime.current.events.length > 0) putIn([]);
   };
 
   const toggle = (key: string) =>
@@ -170,6 +206,16 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
       else next.add(key);
       return next;
     });
+  /** The rows a person has open stay in the window (openRows) while newer
+   * live events push them past the last 400. An open row never holds the live
+   * events: only a scroll above the tail does (onScroll), so at the tail the
+   * lens keeps following the stream. The last row closed at the tail: its
+   * detail is gone, so the list goes back to the tail. */
+  useEffect(() => {
+    openRows.current = expanded;
+    const el = listRef.current;
+    if (expanded.size === 0 && el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [expanded]);
 
   const shown = entries.length;
   const total = lens === "raw" ? (page?.total.native ?? 0) : (page?.total.runtime ?? 0);

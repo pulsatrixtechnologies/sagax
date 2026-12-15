@@ -46,6 +46,7 @@ import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schem
 import { isPersonalBrowserProfileId } from "../shared/person-settings.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./browser/egress/policy.ts";
 import { currentEnvName, defaultDataDir } from "../electron/legacy-names.mjs";
+import { DATA_FORMAT_FILE, dataFormatRefusal, stampDataFormat } from "../electron/data-format.mjs";
 
 const optionalText = z.string().optional();
 const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -1364,11 +1365,22 @@ export function ensureDirs() {
       /* cross-device or busy — fall through to a fresh dir */
     }
   }
+  // The folder's mark (electron/data-format.mjs, #5898): a folder a newer
+  // release marked is refused here, left as it is, before anything in it is
+  // created, repaired or migrated.
+  const refusal = dataFormatRefusal(DATA_DIR);
+  if (refusal) throw new Error(refusal);
   for (const dir of [DATA_DIR, EVENTS_DIR, NATIVE_DIR]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // #5258: on Windows, mode bits are meaningless; lock each data folder to
     // the owner, SYSTEM and Administrators, inheritance off (ensureOwnerOnlyDataDir).
     ensureOwnerOnlyDataDir(dir);
+  }
+  // Written atomically, never through a symlink; a mark that cannot be
+  // written is logged, and the start goes on with the folder unmarked.
+  const unwritten = stampDataFormat(DATA_DIR, writeFileAtomic);
+  if (unwritten) {
+    console.error(`[config] could not write the data folder's mark (${join(DATA_DIR, DATA_FORMAT_FILE)}): ${unwritten instanceof Error ? unwritten.message : String(unwritten)}. The folder stays unmarked.`);
   }
   migrateLegacyFeatureFlags();
   migrateLegacyNewBotEffort();

@@ -242,6 +242,12 @@ function ownComputerAnswer(ownComputer: boolean | PersonalMcpComputerRefusal | u
 export interface PersonalMcpAddressAnswer {
   route: PersonalMcpRoute;
   refusal: PersonalMcpRefusal | null;
+  /** The public address this check let through, for an address the Sagax host
+   * dials itself: every connection to that server goes to it, never to a second
+   * answer of its name, so a name that answers a private address after the
+   * check reaches nothing private (`pinnedFetch`, server/public-fetch.ts). Left
+   * out for a refusal, the other routes and a lab. */
+  address?: string;
 }
 
 export interface PersonalMcpAddressOptions {
@@ -311,7 +317,7 @@ export async function personalMcpAddressAnswer(url: string, options: PersonalMcp
       return { route, refusal: notTheirs ?? refusal(`The name ${hostname} could not be resolved from the server.`, null) };
     }
   }
-  if (addresses.length && addresses.every((address) => isPublicDomainAddress(address))) return { route, refusal: null };
+  if (addresses.length && addresses.every((address) => isPublicDomainAddress(address))) return { route, refusal: null, address: addresses[0] };
   return { route, refusal: notTheirs ?? refusal(PRIVATE_ADDRESS_REFUSAL, "private_address") };
 }
 

@@ -1,6 +1,6 @@
 import { X } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { pickMessages } from "./pickTarget";
+import { pickMessages } from "./pick-messages";
 import type { PickChip, PickNote as Note } from "./protocol";
 
 /** What the person picked, inside the bar above its field: each chip names the app it came from. */

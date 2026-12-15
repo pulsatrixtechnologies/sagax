@@ -6,15 +6,11 @@ export type Host = Record<string, any>;
 export function createAddMarketplaceServers(getHost: () => Host): any {
 function addMarketplaceServers(   current: Record<string, unknown>,   servers: ReadonlyArray<{ name: string; entry: Record<string, unknown> }>,   marketplace: string,   plugin: string,   skipped: string[], ) {
   const host = getHost();
-  const { MAX_MCP_SERVERS, parseMcpServerMutation } = host;
+  const { parseMcpServerMutation, mcpServersRefusal } = host;
   const added: Record<string, string> = {};
   const taken = new Set(Object.keys(current));
   for (const server of servers) {
     const name = marketplaceServerName(server.name, plugin, taken);
-    if (Object.keys(current).length >= MAX_MCP_SERVERS) {
-      skipped.push(`MCP server ${server.name} (at most ${MAX_MCP_SERVERS} servers)`);
-      continue;
-    }
     const remote = "url" in server.entry;
     if (host.IDENTITY.kind === "perspicax" && !remote) {
       // Complete installation plugins mount this command in each person's environment.
@@ -25,6 +21,12 @@ function addMarketplaceServers(   current: Record<string, unknown>,   servers: R
     const parsed = parseMcpServerMutation(name, { ...server.entry, source: marketplace });
     if (!parsed.ok) {
       skipped.push(`MCP server ${server.name} (${parsed.error})`);
+      continue;
+    }
+    // The one limit check (server/mcp/mcp-server-cap.ts); the rest are skipped.
+    const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+    if (room) {
+      skipped.push(`MCP server ${server.name} (${room.error})`);
       continue;
     }
     parsed.server.enabled = remote;

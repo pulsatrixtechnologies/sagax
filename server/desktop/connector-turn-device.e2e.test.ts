@@ -16,6 +16,10 @@
 //            its tool servers from one shared environment, so the turn's computer
 //            and Mac tools must still list and answer there, under the same
 //            Ask every time and Never allow rules
+//   waiting  her Mac set to Never allow while a call waits for it (#6561,
+//            D-20261129-009): the call is refused when the Mac takes calls
+//            again, whether a connector turn, a voice call or a routine made
+//            it; left at Always allow, the waiting call still runs
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, request, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -363,4 +367,82 @@ posixOnly("lot 5: a connector turn has the same computers and device tools as an
     expect(calls.find((call) => call.tool === "run_command")?.ok, JSON.stringify(calls)).not.toBe(true);
     expect(mac.operations.length).toBe(refusedFrom);
   }, 150_000);
+
+  /** Her Mac stops taking calls; `start` launches a turn whose run_command
+   * then waits for the Mac; she sets `setTo` (if any) while it waits; the Mac
+   * takes calls again; then the turn ends. What ran on the Mac, and the
+   * turn's run_command answer. */
+  async function whileTheCallWaits(start: () => Promise<() => Promise<unknown>>, setTo?: "never") {
+    const access = (value: string) => api("POST", "/api/me/desktop-bridge/computers/access", alice, { computer: MAC, access: value });
+    expect((await access("always")).status).toBe(200);
+    const before = mac.operations.length;
+    if (existsSync(mcpDump)) rmSync(mcpDump);
+    mac.pause();
+    let finished: () => Promise<unknown>;
+    try {
+      finished = await start();
+      await waitFor(async () => ((await api("GET", "/api/me/desktop-bridge", alice)).body.desktops as Array<{ name: string; busy: boolean }>)
+        .some((desktop) => desktop.name === MAC && desktop.busy), 30_000);
+      if (setTo) expect((await access(setTo)).status).toBe(200);
+    } finally {
+      mac.resume();
+    }
+    await finished();
+    return { ran: mac.operations.slice(before), run: dump().calls.find((call) => call.tool === "run_command") };
+  }
+
+  const refused = (outcome: Awaited<ReturnType<typeof whileTheCallWaits>>) => {
+    expect(outcome.ran).toEqual([]);
+    expect(outcome.run).toMatchObject({ ok: false, text: expect.stringContaining("Never allow") });
+  };
+
+  it("waiting: Never allow set while a connector turn's call waits for her Mac refuses it, and nothing runs (#6561)", async () => {
+    refused(await whileTheCallWaits(async () => {
+      const sent = member("POST", "agents/send_prompt", ALICE, { agent_id: bot.id, prompt: ASKED, mode: "blocking", timeout_ms: 40_000, spoken: true });
+      return async () => expect((await sent).body.finished).toBe(true);
+    }, "never"));
+  }, 90_000);
+
+  it("waiting: Never allow set while a voice call's call waits for her Mac refuses it, and nothing runs (#6561)", async () => {
+    const replies = async () => ((await api("GET", `/api/threads/${bot.threadId}/messages?limit=200`, alice)).body.messages as Array<{ role: string; turnTerminal?: boolean }>)
+      .filter((message) => message.role === "bot" && message.turnTerminal).length;
+    const callId = "call-never-while-waiting";
+    const call = await api("POST", `/api/bots/${bot.id}/voice/call`, alice, { threadId: bot.threadId, callId, state: "start" });
+    expect(call.status, call.text).toBeLessThan(300);
+    try {
+      refused(await whileTheCallWaits(async () => {
+        const answered = await replies();
+        const said = await api("POST", `/api/bots/${bot.id}/messages`, alice, { threadId: bot.threadId, text: ASKED, sendId: `${callId}-send-1`, voiceCall: { callId, utteranceId: `${callId}-utt-1` } });
+        expect(said.status, said.text).toBeLessThan(300);
+        return () => waitFor(async () => (await replies()) > answered, 40_000);
+      }, "never"));
+    } finally {
+      await api("POST", `/api/bots/${bot.id}/voice/call`, alice, { threadId: bot.threadId, callId, state: "end" });
+    }
+  }, 90_000);
+
+  it("waiting: Never allow set while a routine's call waits for her Mac refuses it, and nothing runs (#6561)", async () => {
+    await waitFor(async () => (await api("GET", "/api/org/routine-delegation", alice)).body.state === "active");
+    const created = await api("POST", "/api/routines", alice, {
+      name: "Mac check", botId: bot.id, prompt: ASKED, enabled: false,
+      schedule: { type: "interval", everyMinutes: 60, anchorAt: Date.now() + 86_400_000 },
+    });
+    expect(created.status, created.text).toBe(201);
+    refused(await whileTheCallWaits(async () => {
+      const started = await api("POST", `/api/routines/${created.body.routine.id as string}/run`, alice, {});
+      expect(started.status, started.text).toBe(201);
+      const runId = started.body.run.id as string;
+      return () => waitFor(async () => (((await api("GET", "/api/routines", alice)).body.runs ?? []) as Array<{ id: string; status: string }>)
+        .find((entry) => entry.id === runId && ["completed", "failed", "cancelled"].includes(entry.status)), 60_000);
+    }, "never"));
+  }, 120_000);
+
+  it("waiting: left at Always allow, a call that waited for her Mac runs once the Mac takes calls again (#6561)", async () => {
+    const allowed = await whileTheCallWaits(async () => {
+      const sent = member("POST", "agents/send_prompt", ALICE, { agent_id: bot.id, prompt: ASKED, mode: "blocking", timeout_ms: 40_000 });
+      return async () => expect((await sent).body.finished).toBe(true);
+    });
+    expect(allowed.ran).toEqual([expect.objectContaining({ action: "run_command", command: "uname -s" })]);
+    expect(allowed.run).toMatchObject({ ok: true, text: "Darwin" });
+  }, 90_000);
 });

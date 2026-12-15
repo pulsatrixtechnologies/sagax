@@ -68,9 +68,17 @@ export function seedRoutineLabRuns(dataDir) {
 
 // The run cards, appended after the conversation's current leaf.
 function postRunCards(dataDir, routine, runs) {
-  // its results thread, else the bot's own conversation (where a run lands)
-  const bots = JSON.parse(readFileSync(join(dataDir, "bots.json"), "utf8"));
-  const threadId = routine.resultsThreadId ?? bots.find((bot) => bot.id === routine.botId)?.threadId;
+  // its results thread, else the bot's own conversation (where a run lands),
+  // read from the bot's row in bot-registry.db: bots.json is only a marker (#8007)
+  const registry = new DatabaseSync(join(dataDir, "bot-registry.db"), { readOnly: true });
+  let bot;
+  try {
+    const row = registry.prepare("SELECT body FROM records WHERE bot = ? AND thread = ''").get(routine.botId);
+    bot = row ? JSON.parse(row.body) : undefined;
+  } finally {
+    registry.close();
+  }
+  const threadId = routine.resultsThreadId ?? bot?.threadId;
   if (!threadId) throw new Error("routine lab: the lab routine has no conversation");
   const db = new DatabaseSync(join(dataDir, "messages.db"));
   try {

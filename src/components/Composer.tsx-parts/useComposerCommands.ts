@@ -34,6 +34,7 @@ import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
+import { dropNewChatHold, holdDraftForNewChat } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -54,6 +55,7 @@ export function useComposerCommands({
   ownerOrAdmin,
   remoteClient,
   threadId,
+  draftId,
   api,
   dispatch,
   dismissedAt,
@@ -79,6 +81,7 @@ export function useComposerCommands({
   ownerOrAdmin: boolean | null;
   remoteClient: boolean;
   threadId: string;
+  draftId: string;
   api: typeof import("@/state/store").api;
   dispatch: Dispatch<Action>;
   dismissedAt: number | null;
@@ -259,6 +262,8 @@ export function useComposerCommands({
     const pool: MentionChoice[] = group
       ? [
           ...(!group.dm ? [{ id: "__everyone__", name: "everyone" }] : []),
+          // @all stays as its own row (Refs #5722): it notifies every person
+          // in a room that allows it, and once sent it reads as @everyone.
           ...(mentionAll ? [{ id: "__all__", name: MENTION_ALL, all: true as const }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),
@@ -410,8 +415,14 @@ export function useComposerCommands({
     if (!target) return false;
     if (action === "newChat") {
       if (group) return false;
-      if (showThreads) dispatch({ type: "newTask", botId: target.id });
-      else startNewTopic(dispatch, target);
+      // Emptied once, here: words typed while the new conversation is made
+      // follow it there, only once one is really made: a new thread the
+      // server confirmed, or a new topic (a reused empty one is none) (#7965).
+      dropNewChatHold(target.id);
+      const before = [target.threadId, target.mainThreadId ?? "", ...(target.tasks ?? []).map((task) => task.threadId)];
+      const hold = () => holdDraftForNewChat(target.id, draftId, before);
+      if (showThreads) dispatch({ type: "newTask", botId: target.id, onCreated: hold });
+      else if (startNewTopic(dispatch, target)) hold();
     } else {
       const section = action === "settings" ? "overview" : action;
       dispatch({ type: "toggleSettings", open: true, section, botId: target.id });

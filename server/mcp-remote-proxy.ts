@@ -171,8 +171,11 @@ let searching = false;
 const context: DirectoryContext = { server: directory?.server ?? "" };
 
 const closed = new AbortController();
-/** An http:// server behind the person's HTTP proxy is reached through it. */
-const viaProxy = plainHttpProxyFetch(process.env);
+/** An http:// server behind the person's HTTP proxy is reached through it.
+ * Never a server the address check let through at one address: Sagax's own
+ * client connects to that address itself (RemoteMcpClient), so no proxy and no
+ * second answer of its name can send it anywhere else. */
+const viaProxy = spec.address ? undefined : plainHttpProxyFetch(process.env);
 const client = new RemoteMcpClient(spec, {
   maxBytes: MAX_REMOTE_MCP_BYTES,
   ...(viaProxy ? { fetch: viaProxy } : {}),

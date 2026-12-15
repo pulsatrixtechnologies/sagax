@@ -88,7 +88,7 @@ function ComposerTeach({ bot }: { bot: Bot }) {
   const commands = useComposerCommands({
     text: "", caret: 0, setCaret: () => {}, editText: () => {}, setChannelMode: () => {},
     bot, storeBots: [bot], config: teachConfig, instances: [], routines: [], ownerOrAdmin: true, remoteClient: false,
-    threadId: bot.threadId, api, dispatch: dispatchNow, dismissedAt: null, setDismissedAt: () => {},
+    threadId: bot.threadId, draftId: `bot:${bot.id}:${bot.threadId}`, api, dispatch: dispatchNow, dismissedAt: null, setDismissedAt: () => {},
     dismissedSlashAt: null, setDismissedSlashAt: () => {}, inputRef, mentionListRef: listRef, commandListRef: listRef,
   });
   return createElement("div", null,

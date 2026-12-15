@@ -375,3 +375,17 @@ describe("bots-core happy paths", () => {
     expect(json).toHaveBeenCalledWith(expect.anything(), 200, { activeLeafId: "leaf-9" });
   });
 });
+
+describe("a new bot's chosen MCP list (server/mcp/mcp-server-cap.ts)", () => {
+  it("refuses more than 20 names, shared or own, before the bot is created", async () => {
+    const createBot = vi.fn(() => bot);
+    const deleteBot = vi.fn();
+    const handler = createBotsCoreRoutes(baseDeps({ store: storeStub({ createBot, deleteBot }) }));
+    const chosen = [...Array(21)].map((_, i) => `shared${i}`);
+    const { ctx, json } = context("/api/bots", "POST", sessionOwner, { name: "Iris", settings: { mcpServers: chosen } });
+    await handler(ctx);
+    expect(json).toHaveBeenCalledWith(expect.anything(), 400, { error: "Invalid MCP server selection" });
+    expect(createBot, "nothing is created for a refused list").not.toHaveBeenCalled();
+    expect(deleteBot).not.toHaveBeenCalled();
+  });
+});

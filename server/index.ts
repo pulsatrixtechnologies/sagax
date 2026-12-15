@@ -20,6 +20,7 @@ import { withRequiredComputer } from "../shared/routine-readiness.ts";
 import { stripRequesterAddress } from "../shared/relay-reply.ts";
 import { RequestLanguages, requestLanguage } from "./people/request-language.ts";
 import { missingCitedPaths } from "./routines/routine-cited-paths.ts";
+import { createRoutineCitedPathWarnings } from "./routines/routine-cited-paths-place.ts";
 import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
@@ -561,6 +562,7 @@ import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextIn
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
 import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServers, mcpServerNameError, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer } from "./mcp/mcp-registry.ts";
+import { mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
@@ -2467,6 +2469,7 @@ import { createTerminalAnswerExtras } from "./index-leaves/terminalAnswerExtras.
 import { createSessionPersonFields } from "./index-leaves/sessionPersonFields.ts";
 import { createServerPathView } from "./index-leaves/serverPathView.ts";
 import { createRoutineOnWire } from "./index-leaves/routineOnWire.ts";
+import { routineWirePlace } from "./routines/routine-wire-place.ts";
 import { createRefreshWidens } from "./index-leaves/refreshWidens.ts";
 import { createPublicBot } from "./index-leaves/publicBot.ts";
 import { createParseArchiveOutcome } from "./index-leaves/parseArchiveOutcome.ts";
@@ -2913,6 +2916,7 @@ bindLeafHost({
   get mcpViewer() { return mcpViewer; },
   get sharedMcpPersonalRefusal() { return sharedMcpPersonalRefusal; },
   get mcpPolicyRefusal() { return mcpPolicyRefusal; },
+  get mcpServersRefusal() { return mcpServersRefusal; },
   get mcpServerBody() { return mcpServerBody; },
   get mcpServersAsPerson() { return mcpServersAsPerson; },
   get refreshMcpOAuth() { return refreshMcpOAuth; },
@@ -24333,14 +24337,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     speaker: (threadId) => safetyPrincipal(threadId).principalId,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
-    // #1996: cited paths are checked here only for a run on this machine;
-    // a cloud run or a bot on another computer sees another disk.
-    missingPaths: (routine) => {
-      if (routine.runOn === "cloud") return [];
-      const bot = store.bot(routine.botId);
-      if (!bot || approvalHostOf(bot).kind === "machine") return [];
-      return missingCitedPaths(routine.prompt);
-    },
+    // #1996, #7933: cited paths are looked for where the routine will run; a place it cannot read says why.
+    missingPaths: createRoutineCitedPathWarnings(getLeafHost),
     inFlight: routineRunInFlight,
     inFlightRun: routineInFlightRun,
     // #4201: only a turn the person started with their own words
@@ -27519,12 +27517,14 @@ ROUTES.push(createPluginRoutes({
       if (mcpConfigBusy) return { status: 409, body: { error: "MCP servers are already being updated." } };
       mcpConfigBusy = true;
       try {
-        if (Object.keys(current).length >= MAX_MCP_SERVERS) return { status: 400, body: { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.`, code: "too_many" } };
         name = pluginServerName(listing, new Set(Object.keys(current)));
         // On at once: a server that still needs its sign-in is never mounted
         // for a turn (engineMcpServers), so nothing runs before it is ready.
         const parsed = parseMcpServerMutation(name, { type: listing.transport, url: listing.url, enabled: true });
         if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+        if (room) return { status: room.status, body: { error: room.error, code: "too_many" } };
         const refusal = mcpPolicyRefusal(name, parsed.server);
         if (refusal) return { status: 403, body: { error: refusal, code: "managed_policy" } };
         persistMcpServers({ ...current, [name]: parsed.server });
@@ -36048,6 +36048,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   deleteAs: (auth, id) => deleteRoutineAs(auth, id),
   mayCancel: (auth, run, routine) => mayCancelRoutineRun(auth, run, routine),
   auditCleared: (auth, count) => auditRoutineRunsCleared(auth, count),
+  runPlace: (routine) => routineWirePlace(getLeafHost(), routine), // #7933: the place a routine's pages read
   effectiveRunAs: (routine) => effectiveRunAs(routine)
 }));
 ROUTES.push(createCalendarCallsRoutes({

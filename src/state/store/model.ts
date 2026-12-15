@@ -7,7 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import { threadConversation } from "../../../shared/picture-read";
@@ -225,7 +225,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
 export type GroupDefaultResponder = import("../../../shared/wire").GroupDefaultResponder;
 
 /** A room: several bots + you in one shared thread. */
-export interface Group extends GroupPicture {
+export interface Group extends GroupPicture, RoomLeadRecord {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -1691,7 +1691,7 @@ export type Action =
   | {
       type: "patchGroup";
       groupId: string;
-      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
+      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "leadBotId" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
     }
   | { type: "deleteGroup"; groupId: string }
   /** #1480: the viewer leaves a group they were added to (POST /leave). */
@@ -2207,14 +2207,13 @@ export function landOnBot(
   else if (!options.force) dispatch({ type: "freshTopic", botId: bot.id, threadId: null, keepAsked: true });
 }
 
-/** "New topic" (the chat header, the bot row menu): the bot's conversation
- * with a fresh, empty topic drawn over its newest one, created on the
- * server with the first message (src/lib/fresh-topic.ts). A topic nobody
- * wrote in yet already is a new topic: it opens as it is. */
+/** "New topic" (the chat header, the bot row menu): true when a fresh, empty
+ * topic is drawn over the bot's newest one and made on the server
+ * (src/lib/fresh-topic.ts). A topic nobody wrote in yet is reused as it is. */
 export function startNewTopic(
   dispatch: (action: Action) => void,
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
-) {
+): boolean {
   const opened = botOpensTo(bot, false);
   openBot(dispatch, bot, false, { landing: false });
   const task = bot.tasks?.find((candidate) => candidate.threadId === opened);
@@ -2232,6 +2231,7 @@ export function startNewTopic(
     // own, without the earlier topics drawn above it (src/lib/fresh-topic.ts).
     noteNewChatTopic(opened);
   }
+  return !empty && segment;
 }
 
 /** Open one of a bot's threads, as a notification, a chip, a link or a

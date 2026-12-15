@@ -49,14 +49,11 @@ export function computerFillResolverFor(
   vault: CredentialVault,
   context: { principalId: string; botId: string; threadId: string },
   readOnePassword?: OnePasswordFieldReader,
-  /** Reads the codes a mailbox holds (upstream #5291, server/vault/mail-codes.ts):
-   * a site code the login's mailbox carries when the login has none. */
-  readMailCodes?: MailCodeReader,
+  readMailCodes?: MailCodeReader, // the emailed codes of a sign-in (server/vault/mail-codes.ts)
 ): ComputerFillAccess {
   const teamPrincipal = botVaultPrincipal(context.botId);
   const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
-  // The emailed-code reader only reaches an item that has a mailbox bound.
   const mail = mailCodesFor(readMailCodes, (id) => vault.item(teamPrincipal, id) ?? vault.item(context.principalId, id));
   return {
     async resolveComputer(request) {

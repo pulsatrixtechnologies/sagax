@@ -81,10 +81,11 @@ function setup(item: { username?: string; password?: string; totpSeed?: string; 
   return { vault, runtime, handle: vaultHandle(saved.id), access: fillResolverFor(vault, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "t1" }, undefined, undefined, { readMailCodes }), id: saved.id };
 }
 
-/** The stand-in for a person's connected mailbox: its newest code, or none
- * when nothing arrived for the login's sender. */
+/** The stand-in for the mail a person connected: the newest code its sender
+ * sent for the login, or none. Answers only for the asked sender (a real
+ * reader that honours {since, from} would not answer for another). */
 function fakeMailbox(item: { from?: string; codes?: string[] }): NonNullable<Parameters<typeof fillResolverFor>[4]>["readMailCodes"] {
-  return async () => (item.from ? item.codes ?? [] : []);
+  return async (request) => (request.from === item.from ? item.codes ?? [] : []);
 }
 
 type ToolResult = { isError?: boolean; content: Array<{ type: string; text: string }> };
@@ -153,7 +154,7 @@ describe("fill_credential field login", () => {
     expect(site.state().calls.filter((name) => name === "agent_browser_eval").length).toBeGreaterThan(3);
   });
 
-  it("takes the one-time code from the login's mailbox when the site emails it", async () => {
+  it("takes the one-time code the login's sender emailed when the site emails it", async () => {
     const { runtime, handle, access } = setup(
       { mailFrom: "Fake Portal <no-reply@portal.example.test>" },
       fakeMailbox({ from: "no-reply@portal.example.test", codes: ["481920"] }),

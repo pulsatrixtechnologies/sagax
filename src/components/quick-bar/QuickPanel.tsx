@@ -9,6 +9,8 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
 import { PermissionCard } from "./PermissionCard";
+import { PickChips, PickNote } from "./PickChips";
+import { PickOverlay } from "./PickOverlay";
 import { QuickCall } from "./QuickCall";
 import { QuickMic } from "./QuickMic";
 import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
@@ -60,7 +62,9 @@ function useGrab(input: Bridge["input"]) {
 export function QuickPanel() {
   const [view, setView] = useState<QuickView>();
   useEffect(() => window.quickPanel?.subscribe(setView), []);
-  return view && window.quickPanel ? <QuickBar view={view} input={window.quickPanel.input} /> : null;
+  if (!view || !window.quickPanel) return null;
+  if (view.picking) return <PickOverlay view={view} input={window.quickPanel.input} />;
+  return <QuickBar view={view} input={window.quickPanel.input} />;
 }
 
 export function QuickBar({ view, input }: { view: QuickView; input: Bridge["input"] }) {
@@ -137,7 +141,9 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         field.current?.focus();
       }
     }}>
-      <form hidden={card} className="menu-edge flex h-16 items-center gap-2 rounded-full bg-composer px-2.5 shadow-xl"
+      <div hidden={card} data-quick-field className={"menu-edge bg-composer shadow-xl " + (view.picks ? "rounded-[26px]" : "rounded-full")}>
+      {view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />}
+      <form className="flex h-16 items-center gap-2 px-2.5"
         onSubmit={event => {
           event.preventDefault();
           if (!active) send(draft);
@@ -156,8 +162,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           <ArrowUp size={19} />
         </button>}
       </form>
+      </div>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
       <div hidden={card}>
+      {view.pickNote && <PickNote note={view.pickNote} />}
       {voice?.error && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
         {voice.error}
         {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}

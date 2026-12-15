@@ -1,0 +1,126 @@
+import { createPickSession } from "./quick-bar-pick.mjs";
+
+// Picking from the quick bar on a Mac: the bar hides, a see-through window
+// covers the screen under the pointer and takes it, the element under the
+// pointer is outlined, a click takes it and Escape gives up. Either way the
+// bar comes back. What was picked goes to the page that owns the bar: only
+// that page holds the conversation and can send.
+// Returns the starter the permission card calls for a press on the bar's own
+// entry, or nothing where picking cannot work.
+export function createPointing({ platform = process.platform, BrowserWindow, screen, ipcMain, page, url, preload,
+  session, sessions = createPickSession, every = 50, ...reader }) {
+  if (platform !== "darwin") return;
+  // What the owning page last said: its private conversation and how the bar looks.
+  let live;
+  let bar;
+  let active;
+  const from = (event, contents) => Boolean(contents) && event.sender === contents && event.senderFrame === contents.mainFrame;
+  const tell = (source, action) => { if (!source.isDestroyed()) source.send("quick:action", action); };
+  const picker = sessions({
+    platform, screen, ...reader,
+    currentTarget: () => live && live.source === page() ? live.target : null,
+    onPick(target, pick) { if (active) tell(active.source, { kind: "picked", target, pick }); },
+    onClose(reason) {
+      const run = active;
+      if (!run) return;
+      active = null;
+      clearInterval(run.timer);
+      if (!run.overlay.isDestroyed()) run.overlay.destroy();
+      tell(run.source, { kind: "pickEnd", reason });
+      if (!run.panel.isDestroyed()) {
+        run.panel.show();
+        run.panel.focus();
+      }
+    },
+  });
+  if (!picker) return;
+
+  function draw(run) {
+    if (active !== run || !live?.view || run.overlay.isDestroyed()) return;
+    const { x, y } = run.overlay.getBounds();
+    const { bots, selected, locale, app, theme } = live.view;
+    const frame = run.frame && { ...run.frame, x: run.frame.x - x, y: run.frame.y - y };
+    run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, picking: { frame } });
+  }
+  // The pointer's place comes from the system, never from a page. A pointer
+  // that rests asks nothing, so a pick left alone still ends by itself.
+  async function track(run) {
+    if (active !== run || run.reading) return;
+    const point = screen.getCursorScreenPoint();
+    if (run.at && point.x === run.at.x && point.y === run.at.y) return;
+    const display = screen.getDisplayNearestPoint(point);
+    if (display.id !== run.display) {
+      run.display = display.id;
+      run.overlay.setBounds(display.bounds);
+    }
+    run.reading = true;
+    const found = await run.session.hover(point);
+    run.reading = false;
+    if (active !== run) return;
+    run.at = point;
+    const box = found?.frame;
+    const next = box && ["x", "y", "width", "height"].every(key => Number.isFinite(box[key]))
+      ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
+    if (JSON.stringify(next) === JSON.stringify(run.frame ?? null)) return;
+    run.frame = next;
+    draw(run);
+  }
+
+  ipcMain.on("quick:snapshot", (event, data) => {
+    const source = page();
+    if (!from(event, source)) return;
+    live = data ? { source, target: data.target ?? null, view: data } : null;
+  });
+  ipcMain.on("quick:input", (event, action) => {
+    if (active && from(event, active.overlay.webContents)) {
+      if (action?.kind === "pickAt") void active.session.element(screen.getCursorScreenPoint());
+      if (action?.kind === "close") active.session.cancel();
+      return;
+    }
+    if (bar && from(event, bar.contents) && bar.source === page() && action?.kind === "unpick" && typeof action.id === "string") {
+      tell(bar.source, { kind: "unpick", id: action.id });
+    }
+  });
+
+  // contents is the bar's own page: the card calls this only for a press that
+  // came from that page's main frame, which is the person's gesture.
+  return function start(contents) {
+    const panel = BrowserWindow.fromWebContents(contents);
+    const source = page();
+    if (!panel || !source || active) return;
+    if (bar?.contents !== contents) {
+      bar = { contents, source };
+      contents.once("destroyed", () => {
+        if (active?.panel === panel) active.session.cancel();
+        if (bar?.contents === contents) bar = null;
+      });
+    }
+    const picking = picker.userAction({ isTrusted: true }, "chat");
+    if (!picking) return tell(source, { kind: "pickEnd", reason: "unavailable" });
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const overlay = new BrowserWindow({
+      ...display.bounds, show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
+      movable: false, focusable: true, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true,
+      acceptFirstMouse: true, roundedCorners: false,
+      webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+    const run = { session: picking, overlay, panel, source, display: display.id };
+    active = run;
+    // The native reader looks under this app's windows at this level only.
+    overlay.setAlwaysOnTop(true, "screen-saver");
+    overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+    overlay.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    overlay.webContents.on("will-navigate", event => event.preventDefault());
+    overlay.webContents.on("render-process-gone", () => picking.cancel());
+    overlay.once("closed", () => picking.cancel());
+    overlay.once("ready-to-show", () => {
+      if (active !== run) return;
+      overlay.show();
+      overlay.focus();
+    });
+    overlay.webContents.once("did-finish-load", () => draw(run));
+    panel.hide();
+    run.timer = setInterval(() => void track(run), every);
+    void overlay.loadURL(url()).catch(() => picking.cancel());
+  };
+}

@@ -49,7 +49,7 @@ describe("a conversation fills the records", () => {
   const loop = () => createMemoryUpkeep({
     bots: () => [BOT],
     bot: (id) => (id === BOT.id ? BOT : undefined),
-    engine: () => (engineOff ? undefined : {
+    engine: () => (engineOff ? null : {
       generateText: async (prompt) => {
         if (prompt.includes(ORGANIZE_MARKER)) return '{"moves": []}';
         if (prompt.includes(RECORD_MARKER)) {

@@ -7,6 +7,7 @@ import { PickOverlay } from "./PickOverlay";
 import type { QuickView } from "./protocol";
 
 const frame = { x: 40, y: 120, width: 300, height: 40 };
+type Call = NonNullable<NonNullable<QuickView["voice"]>["call"]>;
 let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 const input = vi.fn();
@@ -199,4 +200,41 @@ it("on send the picks fly into the bar and fade, and Asking stays at least 1500 
   expect(bar.dataset.state).toBe("sending");
   flushSync(() => vi.advanceTimersByTime(1200));
   expect(bar.dataset.state).toBe("rest");
+});
+
+it("opened while an earlier answer runs, the layer outlines and tags as usual, and only its own send says Asking", () => {
+  const busy = { lines: [], busy: true, waiting: false, error: false };
+  // The bar offers its pick entry while the bot answers: that answer was not sent from this layer.
+  let overlay = draw({ answer: busy, picking: { frame, role: "AXTextArea", app: "Mail" } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("hover");
+  expect(bar.textContent).not.toContain("Asking");
+  expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+  expect(overlay.querySelector("[data-pick-tag]")).not.toBeNull();
+  // A pick shows filled, never faded as if sent, and the next element still gets its outline.
+  overlay = draw({ answer: busy, picking: { frame: { ...frame, y: 300 }, app: "Mail", picked: [frame] } });
+  expect(bar.dataset.state).toBe("picked");
+  expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(false);
+  expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+  flushSync(() => vi.advanceTimersByTime(2000));
+  expect(bar.dataset.state).toBe("picked");
+  // A call started from this layer sends while that answer still runs: now it says who is asked.
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  draw({ answer: busy, voice: { ...voice, call: { phase: "listening", muted: false } as Call }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("listening");
+  draw({ answer: busy, voice: { ...voice, call: { phase: "thinking", muted: false } as Call }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.textContent).toContain("Asking Wren…");
+});
+
+it("after Tab drops the picks, the next send flies none of the other bot's outlines", () => {
+  const bots = [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }] as QuickView["bots"];
+  draw({ bots, picking: { frame, picked: [frame] } });
+  // Tab turns to Finch: the layer drops Wren's picks.
+  draw({ bots, selected: "b", picking: { frame: null, picked: [] } });
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  draw({ bots, selected: "b", voice: { ...voice, call: { phase: "listening", muted: false } as Call }, picking: {} });
+  const overlay = draw({ bots, selected: "b", voice: { ...voice, call: { phase: "thinking", muted: false } as Call }, picking: {} });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("sending");
+  expect(overlay.querySelector("[data-pick-flight]")).toBeNull();
 });

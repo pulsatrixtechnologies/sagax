@@ -8,10 +8,28 @@ import type { PickFrame, QuickView } from "./protocol";
 
 export type PointState = "rest" | "hover" | "picked" | "several" | "listening" | "sending";
 
-/** A call and a send win over what is under the pointer; then what was picked; then the outline. */
-export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">): PointState {
+/** What the layer last saw of a send: for which bot, whether the call thinks or the answer runs, and whether
+ * the send running now was made from this layer. */
+export type SendSeen = { bot: string; thinking: boolean; busy: boolean; mine: boolean };
+
+/** A send is the layer's own only when the layer saw it start, for the bot it shows: the call turned to
+ * thinking or the answer turned busy while the layer was up (the bar is hidden then, so the send came from
+ * the layer). An answer already running when the layer opened, or one of the bot Tab turned to, is not; the
+ * flag drops once that send is over. */
+export function sendSeen(before: SendSeen | undefined, view: Pick<QuickView, "selected" | "voice" | "answer">): SendSeen {
+  const thinking = view.voice?.call?.phase === "thinking";
+  const busy = Boolean(view.answer?.busy);
+  const bot = view.selected;
+  if (!before || before.bot !== bot) return { bot, thinking, busy, mine: false };
+  const started = (thinking && !before.thinking) || (busy && !before.busy);
+  return { bot, thinking, busy, mine: started || (before.mine && (thinking || busy)) };
+}
+
+/** A send made from this layer (`mine`, from sendSeen) wins over what is under the pointer; then a call;
+ * then what was picked; then the outline. */
+export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">, mine: boolean): PointState {
   const call = view.voice?.call;
-  if (call?.phase === "thinking" || (!call && view.answer?.busy)) return "sending";
+  if (mine && (call?.phase === "thinking" || (!call && view.answer?.busy))) return "sending";
   // A live call, or the mic dictating: the bar listens and the picked outlines stay.
   if (call || (view.voice?.dictation && view.voice.dictation.phase !== "idle")) return "listening";
   const picked = view.picking?.picked?.length ?? 0;

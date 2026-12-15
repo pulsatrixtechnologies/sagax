@@ -2,7 +2,7 @@
  * another app (PickOverlay): its six states over a plain mail window drawn
  * from the skin's own surfaces. Fixtures only. Not shipped in the app.
  * ?state=rest|hover|picked|several|listening|sending&lang=en|fr&skin=<id>&x=<px>&y=<px>&held=1 */
-import { StrictMode } from "react";
+import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { PickOverlay } from "../components/quick-bar/PickOverlay";
 import type { PickFrame, QuickView } from "../components/quick-bar/protocol";
@@ -39,11 +39,19 @@ const picking: Record<string, QuickView["picking"]> = {
 };
 const view: QuickView = {
   bots: [{ id: "sagax", name: "Sagax", title: "", color: "purple" }], selected: "sagax", locale: lang, app: "Sagax",
-  // Listening is a live call; sending is a busy answer, as after a send from the bar.
+  // Listening is a live call; sending is the answer that turns busy once the layer is up (below).
   voice: state === "listening" ? { ...voice, call } : voice,
-  answer: state === "sending" ? { lines: [], busy: true, waiting: false, error: false } : undefined,
   picking: picking[state] ?? {},
 };
+const busy: QuickView["answer"] = { lines: [], busy: true, waiting: false, error: false };
+
+/** The layer shows a send only when it saw it start, never for an answer already running when it opened: the
+ * sending state opens the layer first and starts the answer right after. */
+function Layer() {
+  const [sent, setSent] = useState(false);
+  useEffect(() => { if (state === "sending") setSent(true); }, []);
+  return <PickOverlay view={sent ? { ...view, answer: busy } : view} input={() => {}} />;
+}
 
 const mails = [["Finance", "Q4 numbers"], ["Marie Roy", "Q4 budget review"], ["IT desk", "Laptop refresh"], ["Board", "Agenda, Dec 18"]];
 const lines = [["Licences", "42 000 $", "+4 %"], ["Hardware", "18 500 $", "-12 %"], ["Cloud", "27 300 $", "+9 %"]];
@@ -78,7 +86,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <div data-gallery-state={state} className="relative h-[350px] w-[560px] overflow-hidden">
       <MailWindow />
-      <PickOverlay view={view} input={() => {}} />
+      <Layer />
     </div>
   </StrictMode>,
 );

@@ -6,7 +6,7 @@ import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import { GUIDE_CYCLE_MS, GUIDE_LINE_MS, NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo, guideLines,
-  pointState, roleKey, tagPlace } from "./pointOverlay";
+  pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -37,8 +37,12 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const bot = bots.find(choice => choice.id === selected) ?? bots[0]!;
   const color = mascotHex(bot.color);
   roster.current = { ids: bots.map(choice => choice.id), selected: bot.id };
+  // Only a send made from this layer looks like one: an answer already running when it opened does not.
+  const seen = useRef<SendSeen | undefined>(undefined);
+  const before = seen.current;
+  seen.current = sendSeen(before, view);
   // A send keeps its look at least 1500 ms, so "Asking {bot}" is read even when the answer starts at once.
-  const now = pointState(view);
+  const now = pointState(view, seen.current.mine);
   const [sendHeld, setSendHeld] = useState(false);
   const sendTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -126,6 +130,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const pickedNow = useRef(picked);
   const lastPicked = useRef<PickFrame[]>([]);
   pickedNow.current = picked;
+  // Tab drops the other bot's picks: their frames go with them, so the next send flies none.
+  if (before && before.bot !== view.selected) lastPicked.current = [];
   if (!sent && picked.length) lastPicked.current = picked;
   const [flights, setFlights] = useState<{ frame: PickFrame; to: ReturnType<typeof flightTo> }[]>([]);
   useLayoutEffect(() => {

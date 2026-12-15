@@ -21,12 +21,25 @@ export function routinePlaceDevices(host, principal) {
   return vmKeys ? devices.map((device) => ({ ...device, localVm: vmKeys.has(device.key) })) : devices;
 }
 
+/** The person a routine's turn works for: the bot owner, whose environment
+ * and order the turn uses whatever runAs says (server/sandbox/
+ * user-sandbox-routing.ts, server/turns/start-turn-prepare-admit.ts), else
+ * the person it runs as. Lower case, "" when nobody is known. */
+export function routineTurnPerson(host: Host, bot: unknown, routine: { botId?: string; runAs?: string }): string {
+  const owner = typeof host.effectiveBotOwner === "function" ? host.effectiveBotOwner(bot) ?? "" : "";
+  const runAs = typeof host.effectiveRunAs === "function" ? host.effectiveRunAs({ botId: routine.botId, ...(routine.runAs ? { runAs: routine.runAs } : {}) }) ?? "" : "";
+  return String(owner || runAs).trim().toLowerCase();
+}
+
 export function createRoutineReadinessComputers(getHost: () => Host) {
   return async function routineReadinessComputers(routine, run, signal) {
     const host = getHost();
     const bot = host.store.bot(run.botId);
     if (!bot) return undefined;
-    const principal = host.effectiveRunAs(run) ?? host.localPrincipalId();
+    // The person whose computers, order and cloud the turn uses: the bot
+    // owner whatever runAs says, by the one rule the routine's page and the
+    // cited-path check call (#7933 second review).
+    const principal = routineTurnPerson(host, bot, run) || host.localPrincipalId();
     const org = host.IDENTITY.kind === "perspicax";
     const computers = org
       ? host.desktopBridges.devices(principal).filter((device) => device.access !== "never")

@@ -1,7 +1,9 @@
 import type { ServerResponse } from "node:http";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { createRoutineRunInternalRoutes, routineRunInFlightRefusal, routineRunNowAllowed, routineRunReceipt } from "./routine-run-internal.ts";
+import { createRoutineCitedPathWarnings } from "../routines/routine-cited-paths-place.ts";
 import { PASS } from "./table.ts";
 
 type R = { id: string; botId: string; runAs?: string; name?: string; prompt?: string };
@@ -12,7 +14,7 @@ const STRANGER = "pr_stranger";
 
 /** An organization server whose rule is the one POST /api/routines/:id/run applies. */
 type Warning = { code: string; path: string; line: number; message: string };
-function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: (routine: R, speaker: string | undefined) => Warning[] | Promise<Warning[]>; uncheckedWhy?: string } = {}) {
+function setup(speaker: string | undefined, over: { organization?: boolean; inFlight?: boolean; personTurn?: boolean; missingPaths?: (routine: R, speaker: string | undefined) => Warning[] | Promise<Warning[]> } = {}) {
   const runs: string[] = [];
   const startedBy: Array<string | undefined> = [];
   const audits: Array<{ routine: string; run: string; by: string | undefined }> = [];
@@ -32,7 +34,6 @@ function setup(speaker: string | undefined, over: { organization?: boolean; inFl
     }),
     check: async () => ({ ok: true, checks: [], checkedAt: 123 }),
     ...(over.missingPaths ? { missingPaths: over.missingPaths } : {}),
-    uncheckedWhy: () => over.uncheckedWhy ?? "the check could not read the environment this routine runs in",
     inFlight: () => over.inFlight === true,
     runNow: (id, by) => { runs.push(id); startedBy.push(by); return { id: `run-${id}` }; },
     standing: () => ({ status: "queued", position: 2, queuedForBot: 3, reason: "Waits for a free slot on this bot" }),
@@ -59,7 +60,7 @@ describe("routine check through the internal bridge", () => {
   it("checks with run authorization, even while a run is already in flight", async () => {
     const h = setup(OWNER, { inFlight: true });
     const answer = await h.call({ routineId: "r1", action: "check" });
-    expect(answer.sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: expect.any(Array) } });
+    expect(answer.sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
     expect(h.runs).toEqual([]); expect(h.audits).toEqual([]);
     const stranger = setup(STRANGER);
     expect((await stranger.call({ routineId: "r1", action: "check" })).sent[0]?.status).toBe(403);
@@ -82,14 +83,27 @@ describe("cited paths on the check (#1996)", () => {
     });
   });
 
-  // #7933 review: no answers while the check read no place is not silence:
-  // each cited path is said as not checked, with the reason.
-  it("a check that read no place answers each cited path as not checked with the reason", async () => {
-    const h = setup(OWNER, { missingPaths: () => [], uncheckedWhy: "the bot runs on its own machine, which the check does not read" });
-    expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({
-      status: 200,
-      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the bot runs on its own machine, which the check does not read. The run still starts." }] },
-    });
+  // #7933 second review, changed from "an empty answer is a check that read
+  // no place": that is not what production returns. citedPathWarnings answers
+  // [] only when every cited path was found; a place it cannot read comes
+  // back as path_unchecked with its own reason. An empty answer stays silent,
+  // as on #1996.
+  it("an empty answer means every cited path was found: no warning", async () => {
+    const h = setup(OWNER, { missingPaths: () => [] });
+    expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+  });
+
+  it("a found path, looked for by the real check, answers no warning (organization and solo)", async () => {
+    // Organization: the owner's running server environment holds the script.
+    const environment = { status: async () => ({ state: "running" }), exec: async () => ({ exitCode: 0, stdout: "1\n", timedOut: false }) };
+    const org = { IDENTITY: { kind: "perspicax" }, store: { bot: (id: string) => ({ id, computer: "cloud" }) }, approvalHostOf: () => ({ kind: "fleet" }), effectiveBotOwner: () => OWNER, desktopBridges: { devices: () => [], orderOf: () => ["cloud"] }, userSandbox: environment };
+    const inOrg = setup(OWNER, { missingPaths: (routine, speaker) => createRoutineCitedPathWarnings(() => org)({ ...routine, prompt: routine.prompt ?? "" }, speaker) });
+    expect((await inOrg.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
+    // Solo: this server's own disk, which holds this test file.
+    const solo = { IDENTITY: { kind: "local" }, store: { bot: (id: string) => ({ id }) }, approvalHostOf: () => ({ kind: "fleet" }) };
+    const here = fileURLToPath(import.meta.url);
+    const alone = setup(OWNER, { missingPaths: (routine, speaker) => createRoutineCitedPathWarnings(() => solo)({ ...routine, prompt: `Read ${here} first.` }, speaker) });
+    expect((await alone.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123 } });
   });
 
   it("waits for a check that looks in another place, for the person the turn speaks for (#7933)", async () => {
@@ -99,10 +113,10 @@ describe("cited paths on the check (#1996)", () => {
     expect((await h.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({ status: 200, body: { ok: true, checks: [], checkedAt: 123, warnings: [note] } });
     expect(asked).toEqual([{ routine: "r1", speaker: RUN_AS }]);
     // #7933 review: answers that threw say why for every cited path.
-    const failing = setup(RUN_AS, { missingPaths: async () => { throw new Error("gone"); }, uncheckedWhy: "the environment did not answer" });
+    const failing = setup(RUN_AS, { missingPaths: async () => { throw new Error("gone"); } });
     expect((await failing.call({ routineId: "r1", action: "check" })).sent[0]).toEqual({
       status: 200,
-      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the environment did not answer. The run still starts." }] },
+      body: { ok: true, checks: [], checkedAt: 123, warnings: [{ code: "path_unchecked", path: "/srv/wren/in.csv", line: 1, message: "Line 1 cites /srv/wren/in.csv. It was not checked: the check could not read the environment this routine runs in. The run still starts." }] },
     });
   });
 });

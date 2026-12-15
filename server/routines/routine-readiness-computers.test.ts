@@ -30,7 +30,7 @@ function setup(over: { bot?: Record<string, unknown>; organization?: boolean; st
     },
   };
   const rows = (requires?: { computer: boolean }) => createRoutineReadinessComputers(() => host)({ ...routine, ...(requires ? { requires } : {}) }, { botId: "nimbus" }, new AbortController().signal);
-  return { rows, probes };
+  return { rows, probes, host };
 }
 
 describe("the check's computer rows follow the bot's own computer setting (#7933)", () => {
@@ -98,5 +98,19 @@ describe("the check's computer rows follow the bot's own computer setting (#7933
     const solo = setup({ organization: false, bot: { computerOrder: ["vm", "cloud"] } });
     expect(await solo.rows()).toEqual([{ name: "Tower", online: true }]);
     expect(solo.probes).toEqual([]);
+  });
+
+  // #7933 second review: a delegated run works on the bot owner's computers
+  // and cloud (routineTurnPerson), so its check reads the owner's, and the
+  // person it runs as sees no computer name.
+  it("a routine that runs as someone else is judged on the bot owner's computers", async () => {
+    const h = setup({ state: "stopped" });
+    h.host.effectiveRunAs = () => "pr_grace";
+    h.host.desktopBridges.devices = (person: string) => person === ADA
+      ? [{ key: "tower", name: "Tower", kind: "computer", online: true, access: "always" }]
+      : [{ key: "grace-pc", name: "Grace PC", kind: "computer", online: false, access: "always" }];
+    h.host.desktopBridges.orderOf = (person: string) => person === ADA ? ["computer:tower", "cloud"] : ["computer:grace-pc", "cloud"];
+    expect(await h.rows({ computer: true })).toEqual([{ name: "Computer", online: true, needed: true }]);
+    expect(h.probes).toEqual([]);
   });
 });

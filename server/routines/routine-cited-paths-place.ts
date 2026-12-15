@@ -12,8 +12,7 @@
 // are said as not checked, each with its reason, never silence.
 import { routineRunPlace } from "../../shared/routine-run-place.ts";
 import { citedPathWarnings, type CitedPathWarning, type CitedPathsLook } from "./routine-cited-paths.ts";
-import { routinePlaceDevices } from "./routine-readiness-computers.ts";
-import { routineTurnPerson } from "./routine-wire-place.ts";
+import { routinePlaceDevices, routineTurnPerson } from "./routine-readiness-computers.ts";
 
 export type Host = Record<string, any>;
 
@@ -76,17 +75,4 @@ export function createRoutineCitedPathWarnings(getHost: () => Host) {
     const look = citedPathsLook(getHost(), routine, speaker);
     return citedPathWarnings(routine.prompt, look);
   };
-}
-
-/** #7933 review: why the internal route's check read nothing and cited no
- * path (its answers threw). Same words the check itself uses for a place it
- * cannot read, so the two failures are told alike. */
-export function routineCitedPathsUncheckedWhy(routine: CitedRoutine): string {
-  let look: CitedPathsLook;
-  try {
-    look = citedPathsLook({} as Host, routine, undefined);
-  } catch {
-    return "the check could not read the environment this routine runs in";
-  }
-  return look.kind === "unreachable" ? look.why : "the check could not read the environment this routine runs in";
 }

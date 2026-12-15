@@ -31,8 +31,12 @@ describe("the place a routine page reads, resolved on the server (#7933 review)"
     expect(routineWirePlace(setup({ cloudOnly: true }), routine)).toEqual({ token: "cloud", place: "cloud", name: null, used: true, reason: null });
   });
 
-  it("a computer bot resolves to its computer's place, without the device name", () => {
-    expect(routineWirePlace(setup(), routine)).toMatchObject({ place: "this_computer", name: null, used: true });
+  // #7933 second review: the whole object, token included. A computer's key
+  // is its name in lower case, so the token is the kind of place only.
+  it("a computer bot resolves to its computer's place, without the device name or key", () => {
+    const place = routineWirePlace(setup(), routine);
+    expect(place).toEqual({ token: "this_computer", place: "this_computer", name: null, used: true, reason: null });
+    expect(JSON.stringify(place)).not.toContain("tower");
   });
 
   it("a bot whose order reaches the cloud resolves to the cloud", () => {

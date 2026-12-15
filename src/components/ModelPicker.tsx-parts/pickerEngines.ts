@@ -12,7 +12,7 @@ import { orgRefusesEngine } from "../OrgHostToolsNote";
  * computer: it stays, for those models alone (buildSections.ts). Solo:
  * every configured engine. */
 export function pickerEngines(input: {
-  configured: readonly InstanceInfo[];
+  configured: InstanceInfo[];
   offer: EngineOfferContext;
   /** The engine of the model in use. */
   selected: string;
@@ -21,7 +21,7 @@ export function pickerEngines(input: {
   health: HealthContext;
 }): InstanceInfo[] {
   const { configured, offer, selected, ownEngine, health } = input;
-  if (!offer.organization) return [...configured];
+  if (!offer.organization) return configured;
   return configured.filter((instance) => {
     const offered = engineOffer(offer, instance.instanceId);
     if (offered === "notAllowed") return false;

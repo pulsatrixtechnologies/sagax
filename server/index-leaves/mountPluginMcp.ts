@@ -48,12 +48,22 @@ async function mountPluginMcp(   integrations: NonNullable<SendTurnInput["integr
     if (!Object.hasOwn(host.managedPolicy.filterMcp({ [server.name]: server.spec }), server.name)) continue;
     let spec = server.spec;
     if ("url" in spec) {
-      if (host.IDENTITY.kind === "perspicax" && await host.personalHostRefusalCached(spec.url)) continue;
+      // On an organization server the host dials a plugin's own server itself:
+      // it goes with the public address its check let through, as a person's
+      // own server does (mountPersonalMcp.ts), so Sagax's own client connects
+      // there and a name that answers a private address by then reaches
+      // nothing private. The lab flag gives no address.
+      let pinned = {};
+      if (host.IDENTITY.kind === "perspicax") {
+        const answer = await host.personalHostAnswerCached(spec.url);
+        if (answer.refused) continue;
+        if (answer.route === "host" && answer.address) pinned = { address: answer.address };
+      }
       // #3385: a GitHub server carries the person's GitHub connection,
       // never its literal ${GITHUB_PERSONAL_ACCESS_TOKEN} placeholder.
       const asPerson = pluginMcpAsPerson(server.name, spec, { organization: host.IDENTITY.kind === "perspicax", githubToken: () => host.githubAccountToken(person) });
       if (!asPerson) { githubWithheld.push(server.name); continue; }
-      spec = asPerson;
+      spec = { ...asPerson, ...pinned };
     } else if (host.IDENTITY.kind === "perspicax") {
       // stopped before answering anything in the last 30 min (#3181): not mounted
       const stdioSpec = { argv: [spec.command, ...spec.args], env: spec.env };

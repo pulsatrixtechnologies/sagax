@@ -1,10 +1,12 @@
 // Which accounts of a provider a person can remove (#4415, #4426, Providers >
-// a provider > Accounts: "I should be able to delete accounts"). Any account,
-// the first one included, while the provider keeps another one; the only
-// account is where to sign in, so there is nothing to remove. `addedAccount`
-// stays the older "added beside the first" test (#4435: ownership and
-// sign-in folders). The server (DELETE /api/instances/:id, DELETE
-// /api/me/engines/:id) and the page read `removableAccount`.
+// a provider > Accounts: "I should be able to delete accounts"). On a solo
+// server any account, the first one included, while the provider keeps
+// another one (DELETE /api/instances/:id takes the engine itself). On an
+// organization server any account of the person's own list, the only one of
+// its provider too, connected or not (M-20261215-005): the engine stays for
+// everyone else and Add a provider offers it back (M-20261215-004).
+// `addedAccount` stays the older "added beside the first" test (#4435:
+// ownership and sign-in folders).
 
 /** 2026-11-06 (#2373): an account added next to a driver's first one
  * (Providers > Add account: `claude-<uuid>`, `chatgpt-<uuid>`,
@@ -43,6 +45,13 @@ const companyAccount = (instanceId: string) => instanceId.startsWith("company.")
  * `accounts` lists the provider's accounts; this one may be among them. */
 export function removableAccount(instanceId: string, accounts: readonly string[]): boolean {
   return !companyAccount(instanceId) && accounts.some((id) => id !== instanceId && !companyAccount(id));
+}
+
+/** M-20261215-005: an account a person takes off their own list on an
+ * organization server (DELETE /api/me/engines/:id): any but a company
+ * account, the only one of its provider too, connected or not. */
+export function removableFromOwnList(instanceId: string): boolean {
+  return !companyAccount(instanceId);
 }
 
 /** Why the server refused: the page offers no Remove there. */

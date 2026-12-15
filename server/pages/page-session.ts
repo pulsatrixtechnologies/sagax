@@ -31,6 +31,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { pageMayEdit, type PageViewer } from "./published-page-access.ts";
 import { PAGE_LIMITS } from "../../shared/published-pages.ts";
 import type { PageError, PageRecord, PublishedPages } from "./published-pages.ts";
+import type { PageLiveSessions } from "./page-record-types.ts";
 
 /** The one string every kind of Page edits. */
 export const PAGE_SESSION_TEXT = "source";
@@ -106,7 +107,7 @@ interface Room {
 const SETTLED = { ok: true as const };
 
 /** Live documents for every Page in one content directory. */
-export class PageSessions {
+export class PageSessions implements PageLiveSessions {
   private readonly rooms = new Map<string, Room>();
   private readonly tails = new Map<string, Promise<unknown>>();
   /** Turns queued and not yet run, per Page. */

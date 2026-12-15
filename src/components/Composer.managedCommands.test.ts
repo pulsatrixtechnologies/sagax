@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot } from "@/state/store";
 import type { HarnessCommand } from "../../shared/harness-commands";
-import { restoreComposerDraft } from "@/lib/drafts";
+import { currentDraftText, restoreComposerDraft } from "@/lib/drafts";
 
 const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), startNewTopic: vi.fn(), showThreads: false, ownerOrAdmin: false }));
 vi.mock("@/state/store", async (importOriginal) => {
@@ -154,5 +154,48 @@ describe("a command the app manages runs (#4450)", () => {
     expect(labels.some((text) => text.includes("/login"))).toBe(false);
     expect(labels.some((text) => text.includes("/doctor"))).toBe(false);
     expect(rows().every((candidate) => candidate.getAttribute("aria-disabled") === null)).toBe(true);
+  });
+
+  // #7965: the composer is emptied once, when /clear is taken. Words typed
+  // while the server is still making the new conversation stay in the
+  // composer when it opens, never left behind in the conversation cleared.
+  describe("text typed right after /clear", () => {
+    const newDraftId = `bot:${bot.id}:new-thread`;
+    // The chat keys its composer by the thread on screen (ChatViewShell):
+    // the new conversation arriving mounts a new composer.
+    const open = (threadId: string) => flushSync(() => root.render(createElement(Composer, { key: threadId, bot: { ...bot, threadId } })));
+    const sendTyped = () => {
+      flushSync(() => input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      flushSync(() => input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    };
+    afterEach(() => restoreComposerDraft(newDraftId, { text: "", attachments: [] }));
+
+    it("stays in the composer once the new conversation opens", () => {
+      fixture.showThreads = true;
+      open(bot.threadId);
+      type("/clear");
+      sendTyped();
+      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "own-bot" });
+      expect(input().value).toBe("");
+      type("typed while it opens");
+      open("new-thread");
+      expect(input().value).toBe("typed while it opens");
+      expect(currentDraftText(newDraftId)).toBe("typed while it opens");
+      expect(currentDraftText(draftId)).toBe("");
+      expect(sent()).toBe(false);
+    });
+
+    it("with nothing typed, the new conversation opens empty, as before", () => {
+      open(bot.threadId);
+      type("/clear");
+      sendTyped();
+      expect(fixture.startNewTopic).toHaveBeenCalledTimes(1);
+      expect(input().value).toBe("");
+      open("new-thread");
+      expect(input().value).toBe("");
+      expect(currentDraftText(newDraftId)).toBe("");
+      expect(currentDraftText(draftId)).toBe("");
+      expect(sent()).toBe(false);
+    });
   });
 });

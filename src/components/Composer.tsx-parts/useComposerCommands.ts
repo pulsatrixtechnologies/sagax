@@ -34,6 +34,7 @@ import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
+import { holdDraftForNewChat } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -54,6 +55,7 @@ export function useComposerCommands({
   ownerOrAdmin,
   remoteClient,
   threadId,
+  draftId,
   api,
   dispatch,
   dismissedAt,
@@ -79,6 +81,7 @@ export function useComposerCommands({
   ownerOrAdmin: boolean | null;
   remoteClient: boolean;
   threadId: string;
+  draftId: string;
   api: typeof import("@/state/store").api;
   dispatch: Dispatch<Action>;
   dismissedAt: number | null;
@@ -410,6 +413,9 @@ export function useComposerCommands({
     if (!target) return false;
     if (action === "newChat") {
       if (group) return false;
+      // Emptied once, here: words typed while the new conversation is made
+      // follow it there (#7965).
+      holdDraftForNewChat(target.id, draftId);
       if (showThreads) dispatch({ type: "newTask", botId: target.id });
       else startNewTopic(dispatch, target);
     } else {

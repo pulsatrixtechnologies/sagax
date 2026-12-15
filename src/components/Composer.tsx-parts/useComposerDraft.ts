@@ -6,6 +6,7 @@ import {
   currentDraftText,
   markDraftEdited,
   recoverFailedComposerSend,
+  replaceComposerDraft,
   useComposerDraft as useDraftStore,
   useComposerChannelMode,
   useDraftAttachmentPending,
@@ -22,6 +23,17 @@ import {
 import { prewarmConversation } from "@/lib/prewarm";
 import { goalTextFromComposer } from "@/lib/composer-commands";
 import type { ComposerDraftSnapshot } from "./types";
+
+/** #7965: a /clear (New chat) taken in a bot's composer, by bot: the draft
+ * it emptied. The server makes the new conversation after the command, and
+ * what the person types meanwhile lands in that draft: the bot's next
+ * conversation on screen takes it, once. */
+const newChatHolds = new Map<string, string>();
+
+/** /clear was taken in this draft: what is typed next follows the new conversation. */
+export function holdDraftForNewChat(botId: string, draftId: string): void {
+  newChatHolds.set(botId, draftId);
+}
 
 export function useComposerDraftState({
   draftId,
@@ -72,6 +84,18 @@ export function useComposerDraftState({
   useEffect(() => {
     prewarmConversation(api, warmBotId, warmThreadId);
   }, [warmBotId, warmThreadId]);
+  // #7965: the conversation opened after a /clear taken in another one of
+  // this bot's: the words typed there since the command come here, never
+  // over a draft this conversation already has.
+  useEffect(() => {
+    const held = warmBotId ? newChatHolds.get(warmBotId) : undefined;
+    if (!warmBotId || held === undefined || held === draftId) return;
+    newChatHolds.delete(warmBotId);
+    const typed = currentDraftText(held);
+    if (!typed || currentDraftText(draftId)) return;
+    replaceComposerDraft(draftId, typed);
+    replaceComposerDraft(held, "");
+  }, [warmBotId, draftId]);
   const editText = useCallback(
     (next: string) => {
       markDraftEdited(draftId);

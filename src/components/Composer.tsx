@@ -82,6 +82,7 @@ export function Composer({
     ownerOrAdmin: session.ownerOrAdmin,
     remoteClient: session.remoteClient,
     threadId,
+    draftId,
     api,
     dispatch: session.dispatch as never,
     dismissedAt: focus.dismissedAt,

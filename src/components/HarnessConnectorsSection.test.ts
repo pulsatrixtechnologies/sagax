@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import en from "@/locales/en.json";
 import fr from "@/locales/fr.json";
-import { accountSections, myClaudeEngine, myEngineFor, type HarnessConnectorsAnswer } from "./HarnessConnectorsSection";
+import { accountSections, holdsAccountOf, myClaudeEngine, myEngineFor, type HarnessConnectorsAnswer } from "./HarnessConnectorsSection";
 import type { MyEngine } from "@/lib/perspicax-org";
 
 const EN = en as Record<string, string>;
 const FR = fr as Record<string, string>;
 
-const mine = (instanceId: string, driver = "claudeAgent", over: Partial<MyEngine["subscription"]> = {}): MyEngine => ({
-  instanceId, driver, displayName: instanceId, installed: true, subscription: { supported: true, signedIn: false, ...over }, myKey: false, orgKey: false, myTurns: "none",
+const mine = (instanceId: string, driver = "claudeAgent", over: Partial<MyEngine["subscription"]> = {}, myTurns: MyEngine["myTurns"] = "none"): MyEngine => ({
+  instanceId, driver, displayName: instanceId, installed: true, subscription: { supported: true, signedIn: false, ...over }, myKey: false, orgKey: false, myTurns,
 });
 
 describe("HarnessConnectorsSection copy (#4408)", () => {
@@ -32,6 +32,18 @@ describe("#1533: the connectors sections sign in to the person's own engine", ()
     expect(myClaudeEngine([mine("codex", "codex")])).toBeUndefined();
     expect(myClaudeEngine(null)).toBeUndefined();
     expect(myEngineFor([mine("grok-2", "grokAgent"), mine("grok", "grokAgent")], "grokAgent")?.instanceId).toBe("grok");
+  });
+
+  it("M-20261215-006: the account added in Connected accounts counts, an added one as much as the default one", () => {
+    const added = "grok-0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
+    expect(myEngineFor([mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true })], "grokAgent")?.instanceId).toBe(added);
+    expect(myEngineFor([mine("grok", "grokAgent", { signedIn: true }), mine(added, "grokAgent", { signedIn: true })], "grokAgent")?.instanceId).toBe("grok");
+    expect(holdsAccountOf([mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true })], "grokAgent")).toBe(true);
+    // a key, or the organization's, already runs the person's turns: Connected accounts holds it
+    expect(holdsAccountOf([mine("codex", "codex", {}, "key")], "codex")).toBe(true);
+    expect(holdsAccountOf([mine("codex", "codex", {}, "org-key")], "codex")).toBe(true);
+    expect(holdsAccountOf([mine("codex", "codex")], "codex")).toBe(false);
+    expect(holdsAccountOf([mine("grok", "grokAgent", { signedIn: true })], "codex")).toBe(false);
   });
 });
 
@@ -74,22 +86,33 @@ describe("#4408: one section per provider whose account carries connectors", () 
     ]), engines)).toEqual([]);
   });
 
-  it("a provider the person never signed in to shows its one first step, for each provider the same way", () => {
-    // never signed in: its row waits under Add a provider, not on the page,
-    // so the section holds the one Connect (main showed it for Claude only)
+  it("a provider the person holds no account of points to Connected accounts, for each provider the same way", () => {
+    // M-20261215-006 (was: its engine's own Connect here): an account is added
+    // in one place, Connected accounts; this page only says where, never a sign-in of its own
     const engines = [mine("claude"), mine("codex", "codex"), mine("grok", "grokAgent")];
     const sections = accountSections(answer([
       { ...claude, available: false, reason: "not_signed_in", connectors: [] },
       { ...openai, available: false, reason: "not_signed_in", connectors: [] },
       { ...xai, available: false, reason: "not_signed_in", connectors: [] },
     ]), engines);
-    expect(sections.map((section) => [section.name, section.kind, section.engine?.instanceId])).toEqual([
-      ["Claude", "signIn", "claude"], ["OpenAI", "signIn", "codex"], ["SpaceXSI", "signIn", "grok"],
+    expect(sections.map((section) => [section.name, section.kind])).toEqual([
+      ["Claude", "addAccount"], ["OpenAI", "addAccount"], ["SpaceXSI", "addAccount"],
     ]);
-    // no engine of the person's own to sign in to (a solo server): nothing
+    expect(sections.some((section) => "engine" in section)).toBe(false);
+    // no engine of the person's own (a solo server): nothing
     expect(accountSections(answer([{ ...claude, available: false, reason: "not_signed_in", connectors: [] }]), null)).toEqual([]);
     // signed in meanwhile (the answer lags): its row is on the page, nothing here
     expect(accountSections(answer([{ ...claude, available: false, reason: "not_signed_in", connectors: [] }]), [mine("claude", "claudeAgent", { signedIn: true })])).toEqual([]);
+  });
+
+  it("M-20261215-006: an account Connected accounts already holds never asks for a sign-in here", () => {
+    const added = "grok-0f8e2a4c-1b3d-4e5f-8a9b-0c1d2e3f4a5b";
+    const notSignedIn = answer([
+      { ...openai, available: false, reason: "not_signed_in", connectors: [] },
+      { ...xai, available: false, reason: "not_signed_in", connectors: [] },
+    ]);
+    // an added Grok account signed in while the default instance is not; a Codex key
+    expect(accountSections(notSignedIn, [mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true }), mine("codex", "codex", {}, "key")])).toEqual([]);
   });
 
   it("an older server's answer (no providers list) reads the same way", () => {

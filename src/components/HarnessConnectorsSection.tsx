@@ -4,18 +4,19 @@
 // the count, each connector with its state, Check again and the provider's
 // own place to manage them. Fed by the one providers list of
 // GET /api/me/harness-connectors (shared/account-connectors.ts), the list
-// Connect Apps builds its groups from too. A provider the person never
-// signed in to shows its one first step here (the same Connect as its
-// engine's), since its row waits under Add a provider, off this page; one
-// whose sign-in expired draws nothing: its row on this same page already
-// offers Sign in again, so the step shows once.
+// Connect Apps builds its groups from too. M-20261215-006: an account is
+// added in one place, Settings > Account > Connected accounts, and its
+// connectors show here with nothing more to connect: this page has no Connect
+// of its own. A provider the person holds no account of points to its page
+// in Connected accounts; one held there (signed in, expired, a key) draws
+// nothing here: its row on this same page already says what it needs.
 // This is the one place a screen draws these sections: Connect Apps lists the
 // same connectors as plugin rows of its own grid (plugins/HarnessConnectorGroups.tsx),
 // on its own screen, never beside this one.
 // Read-only here: people add, sign in to and remove them on the provider's site.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
-import { api } from "@/state/store";
+import { api, useStore } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -29,8 +30,8 @@ import {
   type AccountConnector, type AccountConnectorProvider, type AccountConnectorStatus, type AccountConnectorsUnavailable,
 } from "../../shared/account-connectors";
 import { vendorLabel } from "../../shared/model-provider";
-import { reloadMyEngines, useMyEngines, type MyEngine } from "@/lib/perspicax-org";
-import { EngineConnect } from "./EngineConnect";
+import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
+import { openProviderPage } from "./settings/ProviderPage";
 import { readableError } from "@/lib/plain-error";
 
 /** GET /api/me/harness-connectors: `providers` (#4408), and the older
@@ -55,11 +56,21 @@ const STATUS_KEY: Record<AccountConnectorStatus, LocaleKey> = {
 /** The engine instance each provider's own sign-in runs on by default. */
 const DEFAULT_INSTANCE: Readonly<Record<string, string>> = { claudeAgent: "claude", codex: "codex", grokAgent: "grok" };
 
-/** #1533: the person's own engine of a driver on an organization server, the
- * one its Connect signs in to (the default instance first). */
+/** #1533: the person's own engine of a driver on an organization server.
+ * M-20261215-006: a signed-in one first (an added account counts as much as
+ * the default one), then the default instance, then any other. */
 export function myEngineFor(engines: readonly MyEngine[] | null | undefined, driver: string): MyEngine | undefined {
   const mine = (engines ?? []).filter((engine) => engine.driver === driver && engine.subscription.supported);
-  return mine.find((engine) => engine.instanceId === DEFAULT_INSTANCE[driver]) ?? mine[0];
+  const signedIn = mine.filter((engine) => engine.subscription.signedIn);
+  const pick = (list: MyEngine[]) => list.find((engine) => engine.instanceId === DEFAULT_INSTANCE[driver]) ?? list[0];
+  return pick(signedIn) ?? pick(mine);
+}
+
+/** M-20261215-006: Connected accounts already holds an account of this
+ * driver for the person: a sign-in on any of its engines (expired too) or
+ * anything else that runs their turns (a key, the organization's). */
+export function holdsAccountOf(engines: readonly MyEngine[] | null | undefined, driver: string): boolean {
+  return (engines ?? []).some((engine) => engine.driver === driver && (engine.subscription.signedIn || engine.myTurns !== "none"));
 }
 
 export function myClaudeEngine(engines: readonly MyEngine[] | null | undefined): MyEngine | undefined {
@@ -67,23 +78,22 @@ export function myClaudeEngine(engines: readonly MyEngine[] | null | undefined):
 }
 
 /** One provider's section: its connectors, that its read did not answer
- * (Check again), or its one first step (Connect). */
+ * (Check again), or (M-20261215-006) where to add its account: its page in
+ * Connected accounts, never a Connect of this page's own. */
 export interface AccountSection {
   entry: AccountConnectorProvider;
   /** the provider's name as the Providers page names it */
   name: string;
-  kind: "list" | "unknown" | "signIn";
-  /** signIn: the person's own engine its Connect signs in to */
-  engine?: MyEngine;
+  kind: "list" | "unknown" | "addAccount";
 }
 
 /** The sections to draw: a provider whose account carries connectors, a
  * read that did not answer on a live sign-in, and a provider the person
- * never signed in to on an engine of their own (its one first step: its row
- * is not on the page, it waits under Add a provider). A provider with no
- * account connectors (none added, a key, no engine, someone else's sign-in)
- * draws nothing, and so does one whose sign-in expired or that is signed in:
- * the provider's row on the page already says so, once. */
+ * holds no account of in Connected accounts while this server has its
+ * engine (where to add it). A provider with no account connectors (none
+ * added, a key, no engine, someone else's sign-in) draws nothing, and so
+ * does one whose account Connected accounts already holds (signed in,
+ * expired, a key): the provider's row on the page already says so, once. */
 export function accountSections(answer: HarnessConnectorsAnswer | null, engines: readonly MyEngine[] | null | undefined): AccountSection[] {
   const out: AccountSection[] = [];
   for (const entry of accountConnectorProviders(answer)) {
@@ -95,7 +105,7 @@ export function accountSections(answer: HarnessConnectorsAnswer | null, engines:
     const connectors = entry.connectors.filter((connector) => connector.name.trim() !== "");
     if (entry.available && connectors.length) out.push({ name, entry: { ...entry, connectors }, kind: "list" });
     else if (!entry.available && entry.reason === "unknown" && !expired) out.push({ name, entry, kind: "unknown" });
-    else if (!entry.available && entry.reason === "not_signed_in" && engine && !engine.subscription.signedIn) out.push({ name, entry, kind: "signIn", engine });
+    else if (!entry.available && entry.reason === "not_signed_in" && engine && !holdsAccountOf(engines, driver)) out.push({ name, entry, kind: "addAccount" });
   }
   return out;
 }
@@ -129,10 +139,10 @@ export function HarnessConnectorsSection() {
   // #1533: a sign-in or sign-out of one of the person's own engines (here or
   // on the provider's page) reads the connectors again: no stale first step.
   const myEngines = useMyEngines();
-  const signInState = ACCOUNT_CONNECTOR_PROVIDERS.map(({ driver }) => {
-    const engine = myEngineFor(myEngines, driver);
-    return engine ? `${driver}:${engine.subscription.signedIn}:${Boolean(engine.subscription.expired)}` : "";
-  }).join("|");
+  // (M-20261215-006: every account of the driver, an added one too)
+  const signInState = ACCOUNT_CONNECTOR_PROVIDERS.map(({ driver }) => (myEngines ?? [])
+    .filter((engine) => engine.driver === driver && engine.subscription.supported)
+    .map((engine) => `${engine.instanceId}:${engine.subscription.signedIn}:${Boolean(engine.subscription.expired)}`).join(",")).join("|");
   const seenState = useRef<string | null>(null);
   useEffect(() => {
     if (!myEngines) return;
@@ -183,18 +193,23 @@ function RefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: ()
  * list (same rows as the providers above). The longer explanation sits
  * behind the info button. */
 function AccountConnectorsGroup({ section, loading, onRefresh }: { section: AccountSection; loading: boolean; onRefresh: () => void }) {
-  const { entry, name, kind, engine } = section;
+  const { entry, name, kind } = section;
+  const { dispatch } = useStore();
   const title = t("harnessConnectors.providedBy", { provider: name });
   const help = t("harnessConnectors.help", { provider: name });
-  if (kind === "signIn" && engine) {
-    // the one first step: the same Connect as the engine's own, nothing else
-    // (no Check again, no Manage: neither helps before a sign-in)
+  if (kind === "addAccount") {
+    // M-20261215-006: the account is added in Connected accounts, the one
+    // place; this row opens the provider's page there (no Check again, no
+    // Manage: neither helps before an account)
     return (
       <div data-account-connectors={entry.provider} data-harness-connectors-unavailable="not_signed_in">
         <SettingsGroup groupId={`providers-${entry.vendor}-connectors`}>
           <DescribedRow label={title} help={help} rowId={`providers.connectors.${entry.vendor}`}
-            description={<span role="status">{t("connectApps.accounts.notice.notSignedIn", { provider: name })}</span>}
-            below={<EngineConnect engine={engine} issuer="" onChanged={reloadMyEngines} statusLine={false} disconnect={false} keysManaged className="mt-2" />} />
+            description={<span role="status">{t("harnessConnectors.addInAccounts", { provider: name })}</span>}>
+            <button type="button" data-harness-connectors-add={entry.vendor} className={PILL} onClick={() => openProviderPage(dispatch, entry.vendor)}>
+              {t("harnessConnectors.openAccounts")}
+            </button>
+          </DescribedRow>
         </SettingsGroup>
       </div>
     );

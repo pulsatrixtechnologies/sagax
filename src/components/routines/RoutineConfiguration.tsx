@@ -83,7 +83,10 @@ export function RoutineConfiguration({ routine, run, bots, groups = [], viewerPr
             hideNames={routineHidesComputerNames(routine?.runAs?.principalId, viewerPrincipalId)}
             canSeeComputers={!otherOwner}
             serverPlace={routine?.runPlace ?? null}
-            fallback={runOn === "cloud" ? t("routines.runsOn.boat") : t("routines.runsOn.local")}
+            // #8047: a viewer who is not the owner reads this label too, and
+            // the computer the run starts on is the owner's, not theirs: the
+            // fallback names a computer, never "This computer".
+            fallback={runOn === "cloud" ? t("routines.runsOn.boat") : otherOwner ? t("routines.runsOn.botComputer") : t("routines.runsOn.local")}
           />
         </Row>}
         {routine?.runAs && <Row label={t("routines.runAsField.label")} data-routine-config-run-as="">{personLabel(routine.runAs.name, routine.runAs.principalId)}</Row>}

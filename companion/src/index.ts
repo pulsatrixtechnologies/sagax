@@ -177,8 +177,8 @@ const proxy = createProxyHandler({
     // `authenticate` also stamps lastSeenAt, which is what makes the control
     // page able to say when a phone was last heard from.
     authenticate: (token) => devices.authenticate(token),
-    redeem: (code, deviceName, pairRequestId, replacesToken) =>
-      devices.redeem(code, deviceName, pairRequestId, replacesToken),
+    redeem: (code, deviceName, pairRequestId, replacesToken, source) =>
+      devices.redeem(code, deviceName, pairRequestId, replacesToken, source),
     serverName: machineName,
     // Recomputed per pairing rather than cached: addresses change when the
     // machine joins another network, and a pairing is exactly the moment the

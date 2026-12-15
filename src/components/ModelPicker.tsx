@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
 import { shallowEqual, useStoreCommands, useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
-import { engineHidden, engineOffer } from "../../shared/offered-engines";
+import { engineOffer } from "../../shared/offered-engines";
 import { engineOfferContext, modelSwitches } from "@/lib/offered-instances";
 import { accountPickChipLine } from "@/lib/account-pick";
 import { credentialFormLabelKey } from "../../shared/credential-resolver";
@@ -23,7 +23,7 @@ import { EngineLimitIndicator } from "./LimitResetContinue";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { useMyEngineModels, useMyEngines, usePerspicaxOrg } from "@/lib/perspicax-org";
-import { orgRefusesEngine } from "./OrgHostToolsNote";
+import { pickerEngines } from "./ModelPicker.tsx-parts/pickerEngines";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
 import { ModelNoEngineNotice } from "./ModelNoEngineNotice";
 import { InstanceProviderMark, PresetProviderMark, ProviderMonogram, hasOwnProviderMark } from "./ProviderIcons";
@@ -240,15 +240,9 @@ export function ModelPicker({
   const offerContext = engineOfferContext(state.config, orgMode, myEngines);
   const switches = modelSwitches(state.config);
   const notAllowed = (instance: typeof state.instances[number]) => engineOffer(offerContext, instance.instanceId) === "notAllowed";
-  const notGiven = (instance: typeof state.instances[number]) => engineOffer(offerContext, instance.instanceId) === "notGiven";
-  // D-20261126-018: a provider the organization hid stays only in the menu
-  // of what is already on it, as its model in use; a conversation on a
-  // backup can still go back to its bot's own engine
-  const ownEngine = state.own?.modelSelection.instanceId;
-  const pickerInstances = offerContext.organization
-    ? configured.filter((instance) => !notAllowed(instance) &&
-      (instance.instanceId === selection.instanceId || (!engineHidden(offerContext, instance.instanceId) || instance.instanceId === ownEngine) && !orgRefusesEngine(instance) && !notGiven(instance)))
-    : configured;
+  const pickerInstances = pickerEngines({
+    configured, offer: offerContext, selected: selection.instanceId, ownEngine: state.own?.modelSelection.instanceId, health,
+  });
   // #4329 lot 6: "Runs with", the bot's own setting (src/components/RunsWith.tsx):
   // the engines offered here that may run its model; a pick writes the bot's choice
   const runsWith = botRunsWith({

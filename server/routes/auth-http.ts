@@ -55,7 +55,7 @@ export interface AuthPublicRouteDeps {
       fallbackLabel?: string;
       attemptId?: string;
       browser?: boolean;
-    }): { ok: true; token: string; session: PublicSession } | { ok: false; status: number; error: string; code?: string };
+    }): { ok: true; token: string; session: PublicSession } | { ok: false; status: number; error: string; code?: string; retryAt?: number };
     previewBrowserSignIn(code: string): unknown | null;
     previewSignInPrincipal(code: string): { expiresAt: number; principalId: string } | null;
     authenticate(token: string | undefined): SessionRecord | null;

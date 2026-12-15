@@ -1696,7 +1696,7 @@ export type Action =
   | {
       type: "patchGroup";
       groupId: string;
-      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
+      patch: Partial<Pick<Group, "name" | "avatarUrl" | "bulletin" | "memberIds" | "humanIds" | "defaultResponder" | "leadBotId" | "pinnedMessageId" | "section" | "unread" | "pinned" | "mentionAll">>;
     }
   | { type: "deleteGroup"; groupId: string }
   /** #1480: the viewer leaves a group they were added to (POST /leave). */

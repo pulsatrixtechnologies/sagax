@@ -72,7 +72,12 @@ export function GroupRoomRoster({
           addBotLabel={ownsRoom ? undefined : t("channelMembers.addMyBot")}
           leadBotId={roomLeadBotId(group, members)}
           leadMissing={roomLeadBotId(group, members) === undefined}
-          {...(ownsRoom && !remoteClient ? { onSetLead: (id: string) => dispatch({ type: "patchGroup", groupId: group.id, patch: { defaultResponder: leadResponder(group, members, id) } }) } : {})}
+          {...(ownsRoom && !remoteClient ? { onSetLead: (id: string) => dispatch({
+            // The recorded lead travels with the routing: an older server
+            // ignores the field, and a stale record on this device is
+            // replaced with the new lead.
+            type: "patchGroup", groupId: group.id, patch: { defaultResponder: leadResponder(group, members, id), leadBotId: id },
+          }) } : {})}
           onRemoveBot={(id) => {
             dispatch({ type: "patchGroup", groupId: group.id, patch: { memberIds: group.memberIds.filter((memberId) => memberId !== id) } });
           }}

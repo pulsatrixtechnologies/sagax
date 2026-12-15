@@ -84,6 +84,17 @@ export type SettingsActionInput = {
   botColor: string;
 };
 
+/** #7963: the value a set writes. An optional key (a type ending in ?) is
+ * cleared by JSON null, and also by the text "null" or an empty text, since a
+ * bot's tool call does not always carry a JSON null. thread.archived also
+ * reads 0 and false as not archived: every place reads a number, 0 included,
+ * as a time, so the thread stayed hidden. The app's restore sends null too. */
+function settingInput(spec: SettingSpec, value: unknown): unknown {
+  if (!spec.value.endsWith("?")) return value;
+  if (typeof value === "string" && (value.trim() === "" || value.trim() === "null")) return null;
+  return spec.key === "thread.archived" && (value === 0 || value === false) ? null : value;
+}
+
 /** #3581: quiet mode is retired: what it did is how every bot behaves. A
  * bot that still sets one of its keys (the person said "be quiet") gets the
  * one line it says, in the person's language, and nothing changes. */
@@ -621,7 +632,7 @@ export function createSettingsActions(deps: SettingsActionDeps) {
 
     if (action !== "set") return text(400, "action is list, get or set.");
     if (!("value" in args)) return text(400, "set needs a value.");
-    const value = args.value;
+    const value = settingInput(spec, args.value);
     if (!valueFits(spec.value, value)) return text(400, `${spec.key} takes ${spec.value}.`);
     if (mascotSettings.has(spec.key)) {
       const target = ids.target;

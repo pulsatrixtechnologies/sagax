@@ -239,6 +239,29 @@ describe("sagax_settings", () => {
     expect(JSON.parse(String(empty.body.text))).toEqual({ key: "thread.contextUsage", value: null });
   });
 
+  // #7963: a bot restores an archived thread. A tool call does not always
+  // carry a JSON null, so the text "null" and an empty value clear an
+  // optional key as null does; thread.archived also reads 0 and false as not
+  // archived (any number reads as a time). Each sends the app's own restore.
+  it("#7963: null, \"null\", an empty value, 0 and false restore an archived thread; a time still archives", async () => {
+    const h = harness();
+    for (const value of [null, "null", "", " ", 0, false]) {
+      const result = await h.call({ action: "set", key: "thread.archived", target: "th1", value });
+      expect(String(result.body.text), JSON.stringify(value)).toContain("Done");
+      expect(h.planned.at(-1), JSON.stringify(value)).toMatchObject({ effect: "run", method: "PATCH", path: "/api/bots/b1/tasks/th1", body: { archivedAt: null } });
+    }
+    expect(String((await h.call({ action: "set", key: "thread.archived", target: "th1", value: 1700000000000 })).body.text)).toContain("Done");
+    expect(h.planned.at(-1)).toMatchObject({ body: { archivedAt: 1700000000000 } });
+    expect((await h.call({ action: "set", key: "thread.archived", target: "th1", value: "soon" })).body.error).toMatch(/^thread\.archived takes number\?\./);
+    // any optional key clears the same way; 0 stays a real value elsewhere
+    // (a snooze until new activity), and a required key keeps its kind
+    expect(String((await h.call({ action: "set", key: "thread.project", target: "th1", value: "null" })).body.text)).toContain("Done");
+    expect(h.planned.at(-1)).toMatchObject({ body: { projectId: null } });
+    expect(String((await h.call({ action: "set", key: "thread.snoozedUntil", target: "th1", value: 0 })).body.text)).toContain("Done");
+    expect(h.planned.at(-1)).toMatchObject({ body: { snoozedUntil: 0 } });
+    expect((await h.call({ action: "set", key: "thread.pinned", target: "th1", value: "null" })).body.error).toMatch(/^thread\.pinned takes boolean\./);
+  });
+
   // #1674: a model change is the bot's own, as Edit bot makes it: it names
   // the bot's thread (this conversation for the speaking bot, else the one
   // the person sees), or a bot with several threads refuses it

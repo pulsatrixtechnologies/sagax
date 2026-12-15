@@ -468,9 +468,6 @@ function switchFixture(t, { startResults = [], releaseLeaseThrows = false, stopU
     // #6833: switch code now consults ownership even before ready.
     // These synchronous fixtures have no in-flight probe.
     desktopShutdownStarted: false,
-    // The boot slice reads the windowless helper flag (#6555): these
-    // fixtures are a normal launch with its window, never the helper.
-    helperMode: false,
     serverSupervisor: {
       calls: [],
       pause() { this.calls.push("pause"); },

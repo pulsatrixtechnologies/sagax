@@ -19,46 +19,63 @@ export function launchModeAtLogin(app, userDataDir, { platform = process.platfor
   return launchMode(loginLaunchVerdict(app, userDataDir, { platform }));
 }
 
-/** The windowless launch of this Mac (main's desktop bridge, #6555). Before
- * `arm` every launch is a normal one. The mode is the login window decision
- * (open-at-login.mjs): one rule.
+/** The windowless launch of this Mac (#6555). Before `arm` every launch is a
+ * normal one. Nothing here counts calls: the mode is decided once, and the
+ * Dock icon follows the windows the person opens.
  *
- * - arm: decided once, at startup, before the bridge is built.
- * - helper: whether this launch runs windowless.
- * - startup(bridge, dock): the first bridge build of a helper launch keeps
- *   the bridge it made (this computer stays online) with no window and no
- *   Dock icon, and hides the icon once; a later build is the person's, and
- *   the Dock icon comes back with it.
- * - bootOpensWindow: boot opens no window once the helper's bridge ran; a
- *   normal launch always does.
- * - consumeFirstWindow: the helper's first window is the person's to open,
- *   not a quiet login: clear firstWindowPending so it shows (Refs #6555).
+ * - arm: decides the mode once, when the app is ready (main's whenReady). A
+ *   helper launch hides the Dock icon, and the menu bar with it, at once.
+ * - bootOpensWindow: boot opens the window, except for the helper.
+ * - windowOpens: main calls it for each window it opens (createWindow: the
+ *   Dock icon or the app opened again, a link). The helper's window is the
+ *   person's, never a quiet login: it shows, and the Dock icon and the menu
+ *   bar come back with it (Electron's dock.show brings the menu bar back).
  */
 export function createWindowlessLaunch() {
-  let mode = "window";
-  let hidden = false;
+  let mode = null;
+  let dock = null;
+  let dockHidden = false;
   return {
     arm({ app, userDataDir, platform = process.platform }) {
+      if (mode !== null) return mode;
       mode = launchModeAtLogin(app, userDataDir, { platform });
+      if (mode === "helper" && app.dock) {
+        dock = app.dock;
+        dock.hide();
+        dockHidden = true;
+      }
+      return mode;
     },
-    helper: () => mode === "helper",
-    bootOpensWindow: () => !hidden,
-    consumeFirstWindow: () => mode === "helper",
-    startup(bridge, dock) {
-      if (mode !== "helper") return;
-      if (hidden) { hidden = false; bridge.showDockIcon = () => dock?.show(); return; }
-      hidden = true;
-      dock?.hide();
+    bootOpensWindow: () => mode !== "helper",
+    windowOpens() {
+      if (mode !== "helper") return false;
+      if (dockHidden) {
+        dockHidden = false;
+        void Promise.resolve(dock.show()).catch(() => {});
+      }
+      return true;
     },
   };
 }
 
-/** The windowless launch's boot errors: the helper has no window to show a
- * dialog in, so it quits; a normal launch shows the dialog and quits too.
- * One quit at the end of every boot error path. */
-export function createBootErrorReporter({ helperMode, app, dialog }) {
-  return (title, detail) => {
-    if (!helperMode) dialog.showErrorBox(title, detail);
-    app.quit();
+/** The way back to the window, for every launch: the macOS activate event
+ * (the Dock icon, or the app opened again) and a link. The window the red
+ * button hid (macOS) comes back as it was; with none left, a new one opens,
+ * and for the helper that is its first window (windowOpens above). Returns
+ * the link's opener. */
+export function installWindowReopen({ app, mainWindow, allWindows, createWindow }) {
+  app.on("activate", () => {
+    const win = mainWindow();
+    if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      return;
+    }
+    if (allWindows().length === 0) createWindow();
+  });
+  return () => {
+    const win = mainWindow();
+    if (!win || win.isDestroyed()) createWindow();
   };
 }

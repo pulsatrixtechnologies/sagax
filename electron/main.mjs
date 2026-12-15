@@ -35,7 +35,7 @@ import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
 import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
-import { createWindowlessLaunch } from "./windowless-launch.mjs";
+import { createWindowlessLaunch, installWindowReopen } from "./windowless-launch.mjs";
 import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
@@ -2776,7 +2776,6 @@ function desktopBridge() {
       },
     }),
   });
-  windowlessLaunch.startup(desktopBridgeConnector, app.dock);
   return desktopBridgeConnector;
 }
 
@@ -3870,8 +3869,9 @@ let firstWindowPending = true;
  */
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
-  const quietLogin = firstWindowPending && !deferNavigation && !windowlessLaunch.consumeFirstWindow() && quietLoginHidesFirstWindow(app, app.getPath("userData")); // #6555
-  if (firstWindowPending) firstWindowPending = false; // consume once
+  // The windowless helper's window is the person's: shown, with its Dock icon (#6555).
+  const quietLogin = !windowlessLaunch.windowOpens() && firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
@@ -5857,7 +5857,9 @@ app.whenReady().then(async () => {
   windowlessLaunch.arm({ app, userDataDir: app.getPath("userData") });
   startupPhase("reading saved credentials");
   secureCredentials = await loadSecureCredentials();
-  // The AssemblyAI key only fed the removed Teach a skill recorder; drop it.
+  // The AssemblyAI key only fed the removed Teach a skill recorder, and its
+  // set/clear handler went with it; drop the orphaned secret rather than
+  // keep a third-party key at rest with no way to remove it.
   if (secureCredentials && Object.hasOwn(secureCredentials, "assemblyAiApiKey") && !credentialStoreUnavailable) {
     try {
       const { assemblyAiApiKey: _removed, ...rest } = secureCredentials;
@@ -6081,29 +6083,21 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (windowlessLaunch.bootOpensWindow()) if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
+  if (windowlessLaunch.bootOpensWindow() && !restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the
   // local app is usable. This background network work never gates LAN pairing
   // or the first window.
   if (hostedAccount) void hostedAccount.restore().catch(() => {});
-  // in-app auto-update (packaged only): checks GitHub releases by itself.
+  // in-app auto-update (packaged only) — checks GitHub releases and downloads
+  // by itself; only "Restart to update", the person's click, installs
   if (!PERF_BENCH) startUpdater();
   refreshApplicationMenu();
   applyUsageTray();
-  openWindowForLink = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) createWindow();
-  };
-  app.on("activate", () => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      return;
-    }
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // A link, and the Dock icon or the app opened again (macOS activate): the
+  // window the red button hid (macOS) comes back as it was (windowless-launch.mjs).
+  openWindowForLink = installWindowReopen({ app, mainWindow: () => mainWindow, allWindows: () => BrowserWindow.getAllWindows(), createWindow });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 
 // The startup splash is the only window while boot runs; its recovery

@@ -12,6 +12,7 @@ import { vaultHandle } from "../shared/credential-vault.ts";
 import { BrowserRuntime, browserProfileChangeRefusal, PERSON_SIGN_IN_MS, type BrowserSpawnSpec, type CredentialFillAccess } from "./browser/browser-runtime.ts";
 import { parseFillArguments, variants } from "./vault/credential-fill.ts";
 import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
+import type { MailCodeReader } from "./vault/mail-codes.ts";
 import { fieldList, loginOutcomeText, parseLoginState, stepFields } from "./login-fill.ts";
 import { parseTotpSeed, totp } from "./auth/totp.ts";
 
@@ -70,7 +71,7 @@ function engine(url: string, html: string, script: string): { spec: BrowserSpawn
   };
 }
 
-function setup(item: { username?: string; password?: string; totpSeed?: string; domains?: string[] } = {}) {
+function setup(item: { username?: string; password?: string; totpSeed?: string; mailFrom?: string; domains?: string[] } = {}, readMailCodes?: MailCodeReader) {
   const dir = mkdtempSync(join(tmpdir(), "sagax-login-vault-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 5) }));
@@ -78,7 +79,13 @@ function setup(item: { username?: string; password?: string; totpSeed?: string; 
   vault.grant(LOCAL_VAULT_PRINCIPAL, saved.id, { botId: "bot-a", mode: "always" });
   const runtime = new BrowserRuntime({ requestTimeoutMs: 5_000, takeoverTimeoutMs: 100, idleMs: 5_000, loginSettleMs: 1_500, loginPollMs: 40 });
   cleanups.push(() => runtime.closeAll());
-  return { vault, runtime, handle: vaultHandle(saved.id), access: fillResolverFor(vault, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "t1" }) };
+  return { vault, runtime, handle: vaultHandle(saved.id), access: fillResolverFor(vault, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "t1" }, undefined, undefined, { readMailCodes }) };
+}
+
+/** The stand-in for the person's mail: the codes this sender sent, each
+ * arrived when the reader is asked (after the sign-in started). */
+function fakeMailbox(item: { from: string; codes: string[] }): MailCodeReader {
+  return async () => item.codes.map((code) => ({ code, from: item.from, receivedAt: Date.now() }));
 }
 
 type ToolResult = { isError?: boolean; content: Array<{ type: string; text: string }> };
@@ -145,6 +152,22 @@ describe("fill_credential field login", () => {
     expectClean([result], [FAKE_USER, FAKE_PASSWORD, code]);
     // The scripts that reached the engine for the submits carry no value.
     expect(site.state().calls.filter((name) => name === "agent_browser_eval").length).toBeGreaterThan(3);
+  });
+
+  it("takes the one-time code the login's sender emailed when the site emails it", async () => {
+    const { runtime, handle, access } = setup(
+      { mailFrom: "Fake Portal <no-reply@portal.example.test>" },
+      fakeMailbox({ from: "no-reply@portal.example.test", codes: ["481920"] }),
+    );
+    const site = engine("https://portal.example.test/login", STEP_USER, THREE_STEP_SITE);
+    const result = await call(runtime, "three-mail", site.spec, "fill_credential", { credential: handle, field: "login" }, access);
+    expect(result.isError, result.content[0]!.text).toBeUndefined();
+    expect(result.content[0]!.text).toContain("user name, password and one-time code");
+    const sent = site.state().sent;
+    expect(sent.slice(0, 2)).toEqual([{ user: FAKE_USER }, { pass: FAKE_PASSWORD }]);
+    expect(sent[2]).toEqual({ otp: "481920" });
+    expect(sent).toHaveLength(3);
+    expectClean([result], [FAKE_USER, FAKE_PASSWORD, "481920"]);
   });
 
   it("stops at a refused login, clears the password, and never sends it twice", async () => {

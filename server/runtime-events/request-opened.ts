@@ -55,7 +55,6 @@ import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
-import { callLineLaunchRead } from "../voice/call-line-check.ts";
 /** The call a request names, as the person's and the organization's rules
  * read it (shared/custom-rules.ts): an engine's request.opened, whichever
  * engine asked. */
@@ -366,10 +365,6 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
         uploadPaths: chatUploadPaths(host.store?.messagesFor?.(event.threadId) ?? []),
         store: ATTACHMENTS_DIR,
       }));
-      // A phone call's turn asks for every built-in only so the call's line
-      // sees it first (voice/call-line-check.ts callLineLaunchRead): a read
-      // the engine runs unasked at Ask is answered as it would be there.
-      const launchRead = Boolean(asker && !guestDriven && !strictCard && !foreignDestination && callLineLaunchRead(host, event));
       const attachmentRead = Boolean(ownDestination && asker && !strictCard && destinationOrigin === "owner" && ownAttachmentRead({
         tool: event.mcpTool ?? event.tool,
         input: typeof event.input === "string" ? event.input : undefined,
@@ -467,7 +462,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
       break;
     }
   }
@@ -476,7 +471,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too
@@ -593,13 +588,12 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
           }),
           ownAttachmentRead: attachmentRead,
           ownFilesRead: ownFilesRead === true,
-          launchFolderRead: launchRead,
           ownComputerChoice: ownComputerChoice && !strictCard,
           ownReadOnlyCommand: readOnlyCommand,
           ...(perspicaxSelfKind && !strictCard && !foreignDestination && perspicaxSelfAnswerAt(perspicaxSelfKind, effectiveApprovalMode)
             ? { perspicaxSelf: perspicaxSelfKind } : {}),
           ...(event.mcpTool ? { toolName: event.mcpTool } : {}),
-          stepUpRequired: (attachmentRead || readOnlyCommand || recipientsListed || connectorRead || launchRead) && !selfAnswerStepUp.length && asker
+          stepUpRequired: (attachmentRead || readOnlyCommand || recipientsListed || connectorRead) && !selfAnswerStepUp.length && asker
             ? host.autoAnswerStepUp(asker, event.threadId, {
               tool: event.tool,
               ...(event.mcpTool ? { mcpTool: event.mcpTool } : {}),

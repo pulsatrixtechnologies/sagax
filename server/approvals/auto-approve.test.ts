@@ -102,15 +102,6 @@ describe("autoVerdict", () => {
     expect(autoVerdict("full", "Read", { ownFilesRead: true }).source).toBe("own-files");
     expect(autoVerdict("ask", "Bash", { ownFilesRead: false })).toEqual({ approve: null, source: "no-grant" });
   });
-  it("answers, on a phone call's turn, a read the engine runs unasked at Ask, after the rules, a hold and a key", () => {
-    expect(autoVerdict("ask", "Read", { launchFolderRead: true })).toEqual({ approve: "approved Read (a read it makes unasked at Ask)", source: "launch-folder-read" });
-    expect(autoVerdict("ask", "Bash", { launchFolderRead: true, customRule: { behavior: "ask", id: "orule_harbor" } }).approve).toBeNull();
-    expect(autoVerdict("ask", "Bash", { launchFolderRead: true, customRule: { behavior: "ask", id: "person_harbor" } }).approve).toBeNull();
-    expect(autoVerdict("ask", "Read", { launchFolderRead: true, safetyHold: true }).approve).toBeNull();
-    expect(autoVerdict("ask", "Read", { launchFolderRead: true, stepUpRequired: ["files"] }).approve).toBeNull();
-    expect(autoVerdict("ask", "Bash", { launchFolderRead: true, requiresExplicitApproval: true }).approve).toBeNull();
-    expect(autoVerdict("ask", "Read", { launchFolderRead: false })).toEqual({ approve: null, source: "no-grant" });
-  });
   it("keeps an organization rule in front of a read of files already attached to this chat", () => {
     expect(autoVerdict("ask", "Bash", { ownFilesRead: true, customRule: { behavior: "ask", id: "orule_harbor" } })).toEqual({ approve: null, source: "custom-rule-ask" });
     expect(autoVerdict("full", "Read", { ownFilesRead: true, customRule: { behavior: "deny", id: "orule_harbor" } })).toEqual({ approve: null, source: "custom-rule-deny" });

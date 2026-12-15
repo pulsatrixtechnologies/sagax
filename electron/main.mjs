@@ -3871,7 +3871,7 @@ let firstWindowPending = true;
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
   const quietLogin = firstWindowPending && !deferNavigation && !windowlessLaunch.consumeFirstWindow() && quietLoginHidesFirstWindow(app, app.getPath("userData")); // #6555
-  if (firstWindowPending) firstWindowPending = false;
+  if (firstWindowPending) firstWindowPending = false; // consume once
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
@@ -5857,9 +5857,7 @@ app.whenReady().then(async () => {
   windowlessLaunch.arm({ app, userDataDir: app.getPath("userData") });
   startupPhase("reading saved credentials");
   secureCredentials = await loadSecureCredentials();
-  // The AssemblyAI key only fed the removed Teach a skill recorder, and its
-  // set/clear handler went with it; drop the orphaned secret rather than
-  // keep a third-party key at rest with no way to remove it.
+  // The AssemblyAI key only fed the removed Teach a skill recorder; drop it.
   if (secureCredentials && Object.hasOwn(secureCredentials, "assemblyAiApiKey") && !credentialStoreUnavailable) {
     try {
       const { assemblyAiApiKey: _removed, ...rest } = secureCredentials;
@@ -6090,8 +6088,7 @@ app.whenReady().then(async () => {
   // local app is usable. This background network work never gates LAN pairing
   // or the first window.
   if (hostedAccount) void hostedAccount.restore().catch(() => {});
-  // in-app auto-update (packaged only) — checks GitHub releases and downloads
-  // by itself; only "Restart to update", the person's click, installs
+  // in-app auto-update (packaged only): checks GitHub releases by itself.
   if (!PERF_BENCH) startUpdater();
   refreshApplicationMenu();
   applyUsageTray();
@@ -6099,7 +6096,6 @@ app.whenReady().then(async () => {
     if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   };
   app.on("activate", () => {
-    // the window the red button hid (macOS) comes back as it was
     if (mainWindow && !mainWindow.isDestroyed()) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.show();

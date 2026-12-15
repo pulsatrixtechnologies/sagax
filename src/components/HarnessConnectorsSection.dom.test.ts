@@ -129,6 +129,17 @@ describe("#4408: Providers > Advanced draws a section per provider whose account
     expect(dispatched).toEqual([{ type: "toggleAppSettings", open: true, section: "providers", subPage: providerPageId("openai") }]);
   });
 
+  it("M-20261215-006: a member the organization's key serves still gets the button to add their own account, to its provider's page", async () => {
+    // Connected accounts hides the row the organization pays: this button is how the member finds where to add theirs
+    engines = [{ instanceId: "codex", driver: "codex", displayName: "codex", installed: true, subscription: { supported: true, signedIn: false }, myKey: false, orgKey: true, myTurns: "org-key" }];
+    answer = base([], [{ provider: "chatgpt-apps", vendor: "openai", manageUrl: "https://chatgpt.com/#settings/Connectors", available: false, reason: "not_signed_in", connectors: [] }]);
+    const host = await mount();
+    const add = host.querySelector("[data-account-connectors=chatgpt-apps] [data-harness-connectors-add=openai]");
+    expect(add).not.toBeNull();
+    act(() => { add!.dispatchEvent(new window.MouseEvent("click", { bubbles: true })); });
+    expect(dispatched).toEqual([{ type: "toggleAppSettings", open: true, section: "providers", subPage: providerPageId("openai") }]);
+  });
+
   it("a provider with no account connectors draws nothing", async () => {
     answer = base([], [
       { provider: "claude-ai", vendor: "anthropic", manageUrl: MANAGE, available: true, connectors: [] },

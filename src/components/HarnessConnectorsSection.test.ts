@@ -4,6 +4,8 @@ import en from "@/locales/en.json";
 import fr from "@/locales/fr.json";
 import { accountSections, holdsAccountOf, myClaudeEngine, myEngineFor, type HarnessConnectorsAnswer } from "./HarnessConnectorsSection";
 import type { MyEngine } from "@/lib/perspicax-org";
+import type { InstanceInfo } from "@/state/store";
+import { pageProviderRows, providerGroups, providerRows, visibleProviderRows } from "@/lib/provider-rows";
 
 const EN = en as Record<string, string>;
 const FR = fr as Record<string, string>;
@@ -39,9 +41,11 @@ describe("#1533: the connectors sections sign in to the person's own engine", ()
     expect(myEngineFor([mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true })], "grokAgent")?.instanceId).toBe(added);
     expect(myEngineFor([mine("grok", "grokAgent", { signedIn: true }), mine(added, "grokAgent", { signedIn: true })], "grokAgent")?.instanceId).toBe("grok");
     expect(holdsAccountOf([mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true })], "grokAgent")).toBe(true);
-    // a key, or the organization's, already runs the person's turns: Connected accounts holds it
+    // a key of the person's own already runs their turns: Connected accounts holds it
     expect(holdsAccountOf([mine("codex", "codex", {}, "key")], "codex")).toBe(true);
-    expect(holdsAccountOf([mine("codex", "codex", {}, "org-key")], "codex")).toBe(true);
+    // (review of #8086, was true) the organization's key is not the person's: Connected accounts hides
+    // its row (provider-rows.ts visibleProviderRows), so it never stands for an account of theirs
+    expect(holdsAccountOf([mine("codex", "codex", {}, "org-key")], "codex")).toBe(false);
     expect(holdsAccountOf([mine("codex", "codex")], "codex")).toBe(false);
     expect(holdsAccountOf([mine("grok", "grokAgent", { signedIn: true })], "codex")).toBe(false);
   });
@@ -113,6 +117,35 @@ describe("#4408: one section per provider whose account carries connectors", () 
     ]);
     // an added Grok account signed in while the default instance is not; a Codex key
     expect(accountSections(notSignedIn, [mine("grok", "grokAgent"), mine(added, "grokAgent", { signedIn: true }), mine("codex", "codex", {}, "key")])).toEqual([]);
+  });
+
+  it("M-20261215-006: a member on the organization's key or account still gets the way to add their own, to a page that holds it", () => {
+    // Connected accounts hides a row the organization pays (provider-rows.ts),
+    // so neither its list nor this page may treat that row as the person's
+    const notSignedIn = answer([
+      { ...openai, available: false, reason: "not_signed_in", connectors: [] },
+      { ...xai, available: false, reason: "not_signed_in", connectors: [] },
+    ]);
+    // the organization's key runs Codex; the organization's Grok account runs Grok (its myTurns is none: no key, no sign-in of theirs)
+    const engines = [mine("codex", "codex", {}, "org-key"), mine("grok", "grokAgent")];
+    expect(accountSections(notSignedIn, engines).map((section) => [section.name, section.kind])).toEqual([["OpenAI", "addAccount"], ["SpaceXSI", "addAccount"]]);
+    // the button opens the provider's page (openProviderPage, its vendor): it lists the person's own
+    // sign-in to add, while the list of Connected accounts shows nothing of the provider
+    const instance = (instanceId: string, driverKind: string): InstanceInfo => ({
+      instanceId, driverKind, displayName: instanceId, access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] },
+    } as InstanceInfo);
+    const instances = [instance("codex", "codex"), instance("grok", "grokAgent")];
+    const rows = providerRows({
+      organization: true, instances, allInstances: instances, allowedEngines: null, manageKeys: false, savedKeys: [],
+      mine: engines.map((engine) => ({ ...engine, ...(engine.myTurns === "org-key" ? { orgKey: true } : {}) })),
+      keyRowOf: (driver) => (driver === "codex" ? "openai" : null), apiKeyEngine: () => false, ready: () => true,
+      compatServers: [], voiceKeys: null, local: null, keyName: (id) => id,
+    });
+    expect(providerGroups(visibleProviderRows(rows), instances).map((group) => group.id)).toEqual([]);
+    const pages = providerGroups(pageProviderRows(rows), instances);
+    for (const vendor of ["openai", "xai"]) {
+      expect(pages.find((page) => page.id === vendor)?.rows.map((row) => [row.kind, row.payer, row.state]), vendor).toEqual([["account", "me", "available"]]);
+    }
   });
 
   it("an older server's answer (no providers list) reads the same way", () => {

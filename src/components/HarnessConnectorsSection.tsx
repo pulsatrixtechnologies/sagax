@@ -8,7 +8,7 @@
 // added in one place, Settings > Account > Connected accounts, and its
 // connectors show here with nothing more to connect: this page has no Connect
 // of its own. A provider the person holds no account of points to its page
-// in Connected accounts; one held there (signed in, expired, a key) draws
+// in Connected accounts; one held there (signed in, expired, their own key) draws
 // nothing here: its row on this same page already says what it needs.
 // This is the one place a screen draws these sections: Connect Apps lists the
 // same connectors as plugin rows of its own grid (plugins/HarnessConnectorGroups.tsx),
@@ -67,10 +67,12 @@ export function myEngineFor(engines: readonly MyEngine[] | null | undefined, dri
 }
 
 /** M-20261215-006: Connected accounts already holds an account of this
- * driver for the person: a sign-in on any of its engines (expired too) or
- * anything else that runs their turns (a key, the organization's). */
+ * driver of the person's own: a sign-in on any of its engines (expired too)
+ * or their own key. The organization's key or account never counts: its row
+ * is hidden there (provider-rows.ts visibleProviderRows), so the person
+ * still needs the way to add their own. */
 export function holdsAccountOf(engines: readonly MyEngine[] | null | undefined, driver: string): boolean {
-  return (engines ?? []).some((engine) => engine.driver === driver && (engine.subscription.signedIn || engine.myTurns !== "none"));
+  return (engines ?? []).some((engine) => engine.driver === driver && (engine.subscription.signedIn || engine.myTurns === "key"));
 }
 
 export function myClaudeEngine(engines: readonly MyEngine[] | null | undefined): MyEngine | undefined {
@@ -93,7 +95,7 @@ export interface AccountSection {
  * engine (where to add it). A provider with no account connectors (none
  * added, a key, no engine, someone else's sign-in) draws nothing, and so
  * does one whose account Connected accounts already holds (signed in,
- * expired, a key): the provider's row on the page already says so, once. */
+ * expired, their own key): the provider's row on the page already says so, once. */
 export function accountSections(answer: HarnessConnectorsAnswer | null, engines: readonly MyEngine[] | null | undefined): AccountSection[] {
   const out: AccountSection[] = [];
   for (const entry of accountConnectorProviders(answer)) {

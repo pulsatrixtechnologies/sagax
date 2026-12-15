@@ -954,17 +954,14 @@ public struct RoomRequestRef: Codable, Hashable, Sendable {
 
 // MARK: - Bots and rooms
 
-/// `OutboundPolicy`: ask, or allow up to `dailyCap` sends a day.
+/// `OutboundPolicy`: ask every time, or send without asking. `dailyCap`
+/// limits nothing (upstream #4676: the daily cap is gone); the server keeps
+/// a fixed number there for apps that decode it as required.
 public struct OutboundPolicy: Codable, Hashable, Sendable {
     public var policy: String
     public var dailyCap: Int
     public init(policy: String, dailyCap: Int) { self.policy = policy; self.dailyCap = dailyCap }
     public static let `default` = OutboundPolicy(policy: "ask", dailyCap: 25)
-    /// A typed cap: a whole number from 1 to 1000, else nil.
-    public static func cap(_ text: String) -> Int? {
-        guard let value = Int(text.trimmingCharacters(in: .whitespaces)), (1...1000).contains(value) else { return nil }
-        return value
-    }
 }
 
 public struct ModelSelection: Codable, Hashable, Sendable {

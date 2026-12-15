@@ -79,10 +79,6 @@ final class BotFallbackTests: XCTestCase {
     }
 
     func testOutboundPolicy() throws {
-        XCTAssertEqual(OutboundPolicy.cap(" 40 "), 40)
-        XCTAssertNil(OutboundPolicy.cap("0"))
-        XCTAssertNil(OutboundPolicy.cap("1001"))
-        XCTAssertNil(OutboundPolicy.cap("2.5"))
         let decoded = try JSONDecoder().decode(OutboundPolicy.self, from: Data(#"{"policy":"allow","dailyCap":10}"#.utf8))
         XCTAssertEqual(decoded, OutboundPolicy(policy: "allow", dailyCap: 10))
         XCTAssertFalse(SurfaceGate(scope: .serverClient, organization: true).allows(.botOutbound))

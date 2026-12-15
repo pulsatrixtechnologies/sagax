@@ -1211,6 +1211,7 @@ import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
+import { pluginActionCard, pluginIdOfItemKey, type PluginAction } from "../shared/plugin-action.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
 import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
@@ -27318,6 +27319,31 @@ function orgUpdatePlace(view: OrgCapabilityView) {
     ...(view.source.kind === "marketplace" && view.source.version ? { pinned: view.source.version } : {}),
   };
 }
+/** #6409: one action-required card in the person's conversation with their
+ * bot, through the keyed item card path (#4233, person-item-cards.ts): one
+ * keyed ask_choice card with the "Done" and "Not for me" choices, whose
+ * dismissal the card surface already carries per person. The service only
+ * asks for a version the person has not been asked about
+ * (capability-updates.ts actionAsked). It notifies as the other item cards
+ * do. It reaches the person whose update landed it (an installation update:
+ * the manager who ran it); an organization plugin's version is the console's. */
+function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: string; version: string; action: PluginAction }[]): void {
+  if (!raised.length) return;
+  void (async () => {
+    const records = await pluginUpdateRecords(person);
+    for (const entry of raised) {
+      const record = records.find((candidate) => updateKey("plugin", candidate.scope, candidate.target, candidate.id) === entry.key);
+      if (!record) continue;
+      const own = updateOwnBots(person.id);
+      const bot = (record.scope === "bot" ? own.find((one) => one.id === record.target) : undefined) ?? own[0];
+      if (!bot || bot.hidden) continue;
+      const threadId = conversationOrStart(bot, person.id);
+      if (!threadId) continue;
+      const card = pluginActionCard(pluginIdOfItemKey(entry.key), record.name, entry.version, entry.action);
+      syncItemCardsIn(bot, threadId, card.scope, card.items, person.id, { retire: false });
+    }
+  })().catch((error) => { console.warn(`[capability-updates] the action card could not be raised: ${String(error)}`); });
+}
 async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPluginRecord[]> {
   const viewer: MarketplaceViewer = person.context ? marketplaceViewer(person.context as RequestAuth) : IDENTITY.kind === "perspicax" ? { principal: person.id } : { seesAll: true };
   const records: InstalledPluginRecord[] = [];
@@ -27331,6 +27357,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: the action the offered version needs, read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   };
@@ -27349,6 +27377,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   }
@@ -27482,6 +27512,10 @@ const capabilityUpdates = new CapabilityUpdates({
   // the bots' owners, as their own GET sees them (an admin manages this
   // installation's items); the people who read their list are known too
   people: () => updatePeople().map((person) => ({ id: person, manager: IDENTITY.kind !== "perspicax" || principalIsOrgAdmin(person) })),
+  // #6409 (D-20261206-008): a plugin update that needs a gesture raises the
+  // one action card in the person's conversation, through the keyed item
+  // card path (#4233); the service remembers once per person and version
+  actionCards: (person, raised) => raisePluginActionCards(person, raised),
   // a plugin the catalog moved on is updated by itself (#475 side of the host); no banner, the item page keeps the history
   autoUpdate: { kinds: ["plugin"] },
   history: new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json")),

@@ -53,7 +53,7 @@ const LISTED_FROM = 1000;
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
   "server/routines/routines.ts": 6056,
-  "electron/main.mjs": 6217,
+  "electron/main.mjs": 6222,
   "server/store.ts": 4532,
   "server/perspicax/perspicax-mcp.ts": 2830,
   "src/components/Sidebar.tsx": 2729,

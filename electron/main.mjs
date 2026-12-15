@@ -35,7 +35,7 @@ import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
 import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
-import { helperQuitsWhenSessionEnds, launchModeAtLogin } from "./local-helper.mjs";
+import { createBootErrorReporter, createWindowlessLaunch } from "./windowless-launch.mjs";
 import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
@@ -1061,10 +1061,8 @@ const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
 const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let desktopLog = null;
 let desktopShutdownStarted = false;
-// The windowless helper mode of this launch (electron/local-helper.mjs, #6555):
-// decided before app ready, once. "helper": a sign-in launch with the choice
-// on, no window and no Dock icon; anything else: a normal launch with its window.
-let launchRunMode = null;
+// The windowless launch of this Mac (#6555, windowless-launch.mjs).
+const windowlessLaunch = createWindowlessLaunch();
 import {
   companionAdvertisedHostedUrl,
   companionEnabledAtRest,
@@ -2779,6 +2777,7 @@ function desktopBridge() {
       },
     }),
   });
+  windowlessLaunch.startup(desktopBridgeConnector, app.dock);
   return desktopBridgeConnector;
 }
 
@@ -3872,8 +3871,10 @@ let firstWindowPending = true;
  */
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
-  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
-  firstWindowPending = false;
+  // The helper's first window is the person's to open, not a quiet login: the
+  // helper consumes firstWindowPending so the window shows (Refs #6555).
+  const quietLogin = firstWindowPending && !deferNavigation && !windowlessLaunch.consumeFirstWindow() && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  if (firstWindowPending) firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
   mainHiddenForPageLink = false;
@@ -5856,12 +5857,7 @@ app.whenReady().then(async () => {
   const customAppIcon = savedAppIcon();
   if (customAppIcon) { try { showAppIcon(customAppIcon); } catch (error) { console.warn("[app-icon] restore failed", error); } }
   else if (process.platform === "darwin" && !app.isPackaged && !devBundleHasSystemIcon()) app.dock.setIcon(APP_ICON);
-  // The helper mode of this launch, decided once before app ready
-  // (electron/local-helper.mjs, #6555): a sign-in launch with the choice on
-  // keeps the app running windowless with its bridge; a normal launch and
-  // every other platform keep today's window.
-  launchRunMode = launchModeAtLogin(app, app.getPath("userData"));
-  const helperMode = launchRunMode === "helper";
+  windowlessLaunch.arm({ app, userDataDir: app.getPath("userData") });
   startupPhase("reading saved credentials");
   secureCredentials = await loadSecureCredentials();
   // The AssemblyAI key only fed the removed Teach a skill recorder, and its
@@ -5994,11 +5990,9 @@ app.whenReady().then(async () => {
       if (desktopShutdownStarted || localSwitchInFlight || serverSupervisor.ownedChild()) return;
       // A named environment failed the whole port schedule: it may live on a
       // disk that went away mid-boot. Fall back to This computer once so the
-      // app always comes up somewhere, and say what happened. The windowless
-      // helper has nowhere to show the error: it quits like the failed boot.
+      // app always comes up somewhere, and say what happened.
       slog(`boot environment ${bootDataDir} did not start; falling back to the default data dir`);
       persistEnvironments({ ...environmentsState, activeId: LOCAL_ID });
-      if (helperMode) { app.quit(); return; }
       try {
         desktopDataDirLease?.release();
       } catch (error) {
@@ -6009,8 +6003,7 @@ app.whenReady().then(async () => {
         desktopDataDirLease = acquireDataDirLeaseFor(desktopDataDir());
         runningDataDir = desktopDataDir();
       } catch (error) {
-        if (helperMode) app.quit();
-        else dialog.showErrorBox(
+        dialog.showErrorBox(
           "Sagax could not start safely",
           error?.message ?? "Another process is using this Sagax data folder.",
         );
@@ -6019,14 +6012,12 @@ app.whenReady().then(async () => {
       }
       const retried = await startServerPackaged();
       if (retried === true || (retried.pending && (await retried.adoption) === "adopted")) {
-        if (helperMode) { app.quit(); return; }
         dialog.showErrorBox(
           "The environment was unhealthy",
           `Sagax could not start on ${bootDataDir} and came up on this computer's default data folder instead. Choose that environment again from the Server menu once it is available.`,
         );
       } else if (retried === false && !desktopShutdownStarted) {
-        if (helperMode) app.quit();
-        else dialog.showErrorBox(
+        dialog.showErrorBox(
           "Sagax could not start",
           `Sagax could not start on ${bootDataDir} or on this computer's default data folder. Check that both folders are readable, then start the app again.`,
         );
@@ -6095,15 +6086,7 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (helperMode) {
-    // The windowless helper (#6555): the bridge above is the computer's
-    // connection to its servers, with no window at all. Opening the window
-    // later (the Dock icon, a link, the menu) reuses that bridge: the app
-    // makes no second registration of this install.
-    app.dock?.hide();
-    helperQuitsWhenSessionEnds({ app, bridge: desktopBridgeConnector });
-    slog("helper mode: the computer stays connected with no window");
-  } else if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
+  if (windowlessLaunch.bootOpensWindow()) if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the
@@ -6126,11 +6109,7 @@ app.whenReady().then(async () => {
       mainWindow.focus();
       return;
     }
-    if (BrowserWindow.getAllWindows().length > 0) return;
-    // The person clicked the Dock icon of the windowless helper: show the
-    // window; its Dock icon comes back with it (#6555).
-    if (launchRunMode === "helper") app.dock?.show();
-    createWindow();
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 

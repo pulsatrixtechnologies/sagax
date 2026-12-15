@@ -6,6 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { brotliCompressSync, gzipSync, zstdCompressSync } from "node:zlib";
 import { Header } from "tar";
 import { botRegistry, REGISTRY_DB } from "./bots/bot-registry.ts";
+import { REGISTRY_MARKER_TEXT } from "./bots/bot-registry-fence.ts";
 import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { SessionRegistry } from "./auth/sessions.ts";
@@ -369,6 +370,32 @@ describe("encrypted full workspace backups", () => {
     const bots = readJson(join(data, "bots.json"));
     expect(bots[0].id).toBe("fern");
     expect(bots[0].tasks[0].title).not.toBe("Private sprout");
+  });
+
+  it("refuses to back up unreadable saved bots, and a restore moves the index into the safety copy (#8007)", async () => {
+    const unreadable = directory();
+    writeFileSync(join(unreadable, "bots.json"), REGISTRY_MARKER_TEXT);
+    await expect(createWorkspaceBackup(unreadable, { password: PASSWORD })).rejects.toThrow(/Saved bots could not be read/);
+    const source = directory();
+    const file = join(source, "bots.json");
+    json(file, [{ id: "fern", tasks: [{ threadId: "bud" }] }]);
+    const registry = botRegistry(file);
+    registry.read();
+    registry.write(JSON.stringify([{ id: "fern", tasks: [{ threadId: "bud" }, { threadId: "after-import" }] }]));
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD }).finally(() => registry.close());
+    const target = directory();
+    json(join(target, "bots.json"), [{ id: "old" }]);
+    const own = botRegistry(join(target, "bots.json"));
+    own.read();
+    own.close();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    commitPendingWorkspaceRestore(target, staged.id);
+    const result = applyPendingWorkspaceRestore(target);
+    expect(result).toMatchObject({ restored: true, id: staged.id });
+    expect(existsSync(join(target, REGISTRY_DB))).toBe(false);
+    expect(existsSync(join(result.safetyCopyPath!, "data", REGISTRY_DB))).toBe(true);
+    const restored = JSON.parse(botRegistry(join(target, "bots.json")).read());
+    expect(restored.map((bot: { id: string; tasks: Array<{ threadId: string }> }) => [bot.id, bot.tasks.map((task) => task.threadId)])).toEqual([["fern", ["bud", "after-import"]]]);
   });
 
   it("never lists a per-turn hook token directory in a backup manifest", async () => {

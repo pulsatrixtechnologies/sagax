@@ -41,7 +41,6 @@ const assignmentSchema = z.object({
     ref: z.string().optional(),
     quote: z.string().optional(),
     onBehalfOf: z.string().optional(),
-    call: z.object({ id: z.string(), request: z.string() }).optional(),
   }),
   requester: z.object({
     kind: z.enum(["person", "bot_turn", "routine_run", "external_runtime"]),

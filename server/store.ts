@@ -1,7 +1,9 @@
-// Bot + thread persistence. bots.json holds bot records (including the
-// thread→instance binding and per-instance resume cursors — upstream's
-// ProviderSessionDirectory, recipe step 6: persist the binding from day
-// one). messages-<threadId>.json holds the folded transcript.
+// Bot + thread persistence. bot-registry.db (server/bots/bot-registry.ts)
+// holds the bot records, a row each, and every conversation's record (the
+// thread→instance binding and per-instance resume cursors: upstream's
+// ProviderSessionDirectory, recipe step 6, persisted from day one). Once
+// those rows hold the roster, bots.json is only a marker that no release
+// reads as bots (#8007). messages.db holds the transcripts.
 import { advanceActivity, firstTaskIn, forgetOwners, ownerOf, taskIn } from "./thread-lookup.ts";
 import { createHash } from "node:crypto";
 import { redactSkillBatch } from "./skills/skill-batch.ts";

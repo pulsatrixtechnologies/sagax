@@ -406,7 +406,7 @@ const SANDBOX_ALLOW_PREFIXES = ["/workspace", "/tmp", "/home", "/usr", "/bin", "
 
 const SANDBOX_ALLOW_EXACT = new Set(["/dev/null", "/dev/zero", "/dev/stdout", "/dev/stderr", "/dev/tty", "/etc/os-release", "/etc/hosts", "/etc/resolv.conf"]);
 
-const PLATFORM_BASENAMES = new Set(["bots.json", "messages.db", "idp_key", "idp-key", "mcp-oauth.key", "webhooks.json"]);
+const PLATFORM_BASENAMES = new Set(["bots.json", "bot-registry.db", "messages.db", "idp_key", "idp-key", "mcp-oauth.key", "webhooks.json"]);
 
 function normalizeAbsolute(path: string): string {
   const parts: string[] = [];

@@ -4490,8 +4490,11 @@ html[data-morph]::view-transition-new(.morph-resting) {
 
 /* The icons rail (#4093, the reference's rail): a thin divider between two
    items, 32px wide and centred, in the gap above each row; none above the
-   rail's first item. */
-[data-sidebar-rail] [data-sidebar-item-drag]::before {
+   rail's first item. The rule scopes to the row's own rail divider mark
+   (data-sidebar-rail-divider, every rail row carries it, people included,
+   #7939), not to the drag mark: a person's row is not draggable, yet the
+   separator sits the same above it as above a bot's or a room's. */
+[data-sidebar-rail] [data-sidebar-rail-divider]::before {
   content: "";
   display: block;
   width: 32px;
@@ -4499,7 +4502,7 @@ html[data-morph]::view-transition-new(.morph-resting) {
   margin: 0 auto 4px;
   background: var(--color-sidebar-hairline-weak);
 }
-[data-sidebar-rail] > :first-child > :first-child > [data-sidebar-nest] > [data-sidebar-item-drag]:first-child::before {
+[data-sidebar-rail] > :first-child > :first-child > [data-sidebar-nest] > [data-sidebar-rail-divider]:first-child::before {
   display: none;
 }
 

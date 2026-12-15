@@ -64,8 +64,10 @@ img.point-tag-icon { background: none; object-fit: contain; }
   box-shadow: inset 0 1px .5px var(--point-inner), inset 0 0 0 .5px var(--point-inner-ring); }
 .point-row { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 4px 0 6px; }
 .point-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; }
-.point-line { flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; color: var(--composer-placeholder); white-space: nowrap; }
-.point-line > span { display: block; overflow: hidden; text-overflow: ellipsis; animation: point-line-in 700ms cubic-bezier(.22, 1, .36, 1) both; }
+.point-line { position: relative; flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; color: var(--composer-placeholder); white-space: nowrap; }
+.point-line > [data-line] { display: block; overflow: hidden; text-overflow: ellipsis; animation: point-line-in 700ms cubic-bezier(.22, 1, .36, 1) both; }
+/* The line's own width, unclipped, for the bar's fitWidth: never seen. */
+.point-measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; }
 .point-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 0;
   background: transparent; color: var(--color-ink-secondary); }
 .point-btn:hover { background: var(--composer-control-fill-hover); }
@@ -77,7 +79,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-wave { display: flex; align-items: center; gap: 3px; height: 24px; }
 .point-wave i { width: 3px; border-radius: 2px; background: var(--bot); transform-origin: 50% 50%;
   animation: point-wave 900ms ease-in-out infinite alternate; }
-.point-call-label { flex: 1; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
+.point-call-label { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
 
 @keyframes point-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes point-fill { from { background: color-mix(in srgb, var(--bot) var(--point-hover-fill), transparent); } }
@@ -90,7 +92,8 @@ img.point-tag-icon { background: none; object-fit: contain; }
 
 /* Reduced motion: plain fades, no sweep, a still wave. */
 @media (prefers-reduced-motion: reduce) {
-  .point-tag, .point-name, .point-line > span, .point-bar, .point-picked { animation-name: point-fade; }
+  .point-tag, .point-name, .point-line > [data-line], .point-bar, .point-picked { animation-name: point-fade; }
+  .point-bar { transition: none; }
   .point-name[data-out] { animation: none; opacity: 0; transition: opacity 160ms; }
   .point-sweep { display: none; }
   .point-wave i { animation: none; }

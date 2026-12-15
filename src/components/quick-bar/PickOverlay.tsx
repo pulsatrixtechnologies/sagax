@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AudioLines, Mic, MicOff, Phone } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { GUIDE_CYCLE_MS, NAME_HOLD_MS, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
+import { GUIDE_CYCLE_MS, NAME_HOLD_MS, barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -25,6 +25,10 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const [held, setHeld] = useState(false);
   const [named, setNamed] = useState(true);
   const [turn, setTurn] = useState(0);
+  const [width, setWidth] = useState<number>();
+  const barRef = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
   const { bots, selected, locale, theme, voice } = view;
   const bot = bots.find(choice => choice.id === selected) ?? bots[0]!;
   const color = mascotHex(bot.color);
@@ -65,6 +69,14 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     const timer = window.setInterval(() => setTurn(n => n + 1), GUIDE_CYCLE_MS);
     return () => window.clearInterval(timer);
   }, [state, lines.length]);
+  // The bar fits what it says: its fixed parts plus the line's own width, in the reference's 24 px steps,
+  // set as a width so the change slides (fitWidth 220 ms) instead of jumping.
+  useLayoutEffect(() => {
+    const bar = barRef.current, fit = fitRef.current, measure = measureRef.current;
+    if (!bar || !fit || !measure) return;
+    const pad = Number.parseFloat(getComputedStyle(fit).paddingLeft) || 0;
+    setWidth(barWidth(bar.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
+  });
   const key = lines.length ? lines[turn % lines.length]! : undefined;
   const guide = key && t(key, { key: key === "quickBar.pick.more" ? "⌘" : t("desktopViewer.keyEscape") });
   const tag = frame && state !== "listening" && state !== "sending" ? tagPlace(frame) : null;
@@ -108,7 +120,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         </svg>
         <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>
       </div>}
-      <div data-point-bar data-state={state} role="status" className="point-bar">
+      <div ref={barRef} data-point-bar data-state={state} role="status" className="point-bar" style={width ? { width } : undefined}>
         <div className="point-row">
           <span className="point-avatar" data-live={call && !sent ? "" : undefined}>
             <BotAvatar bot={bot} size={30} state="idle" animated={false} />
@@ -116,7 +128,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
           {state === "listening" && call ? <>
             <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
               <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
-            <span className="point-call-label">{phaseLabel(call.phase, call.muted)}</span>
+            <span ref={fitRef} className="point-call-label">{phaseLabel(call.phase, call.muted)}
+              <span ref={measureRef} className="point-measure" aria-hidden>{phaseLabel(call.phase, call.muted)}</span></span>
             <button type="button" className="point-btn" aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
               onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
               {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
@@ -124,8 +137,9 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
               onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
           </> : <>
-            <span className="point-line">
-              {sent ? <span>{t("quickBar.pick.asking", { name: bot.name })}</span> : <span key={`${state}-${turn}`}>{guide}</span>}
+            <span ref={fitRef} className="point-line">
+              {sent ? <span data-line>{t("quickBar.pick.asking", { name: bot.name })}</span> : <span data-line key={`${state}-${turn}`}>{guide}</span>}
+              <span ref={measureRef} className="point-measure" aria-hidden>{sent ? t("quickBar.pick.asking", { name: bot.name }) : guide}</span>
             </span>
             {voice?.engine && !call && <button type="button" className="point-btn" aria-label={t("composer.dictation.start")}
               onClick={() => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
+import { barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
 import type { QuickView } from "./protocol";
 
 const frame = { x: 40, y: 120, width: 300, height: 40 };
@@ -69,4 +69,11 @@ describe("what the tag calls the element", () => {
     expect(roleKey("AXGroup")).toBe("quickBar.pick.role.item");
     expect(roleKey(undefined)).toBe("quickBar.pick.role.item");
   });
+});
+
+it("sizes the bar at 280 px, then in 24 px steps, up to 440", () => {
+  expect([0, 200, 280].map(barWidth)).toEqual([280, 280, 280]);
+  expect([281, 304, 305, 330].map(barWidth)).toEqual([304, 304, 328, 352]);
+  expect([430, 441, 900].map(barWidth)).toEqual([440, 440, 440]);
+  expect(barWidth(Number.NaN)).toBe(280);
 });

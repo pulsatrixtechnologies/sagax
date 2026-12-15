@@ -73,6 +73,8 @@ it("rests, then outlines with the app and what the element is above it", () => {
   const bar = () => overlay.querySelector<HTMLElement>("[data-point-bar]")!;
   expect(bar().dataset.state).toBe("rest");
   expect(bar().textContent).toContain("Hover anything, click to select");
+  // The bar has a set width (280 px at least, 24 px steps), so a longer line slides it wider instead of jumping.
+  expect(bar().style.width).toBe("280px");
   expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
   // The guide line turns: how to pick more, then how to leave.
   flushSync(() => vi.advanceTimersByTime(3500));

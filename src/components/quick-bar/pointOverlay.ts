@@ -31,6 +31,16 @@ export const GUIDE_CYCLE_MS = 3500;
 /** How long the bot's name stays by the pointer once the layer opens. */
 export const NAME_HOLD_MS = 2500;
 
+const BAR_MIN = 280;
+const BAR_MAX = 440;
+const BAR_STEP = 24;
+
+/** The bar's width for what it holds: 280 px, then up in 24 px steps, never past 440 (the reference's fitWidth). */
+export function barWidth(content: number): number {
+  if (!(content > BAR_MIN)) return BAR_MIN;
+  return Math.min(BAR_MAX, BAR_MIN + Math.ceil((content - BAR_MIN) / BAR_STEP) * BAR_STEP);
+}
+
 const TAG_HEIGHT = 36;
 const TAG_GAP = 9;
 const TAG_ROOM = 45;

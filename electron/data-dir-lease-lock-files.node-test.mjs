@@ -14,6 +14,7 @@ import {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
   dataDirLeaseIsActive,
+  setFilesystemLockProbesForTesting,
   setProcessIdentityProbesForTesting,
 } from "./data-dir-lease.mjs";
 
@@ -405,6 +406,17 @@ function beforeTheLock(record) {
 function plantOwner(dataDir, overrides) {
   const leasePath = path.join(dataDir, LEASE_NAME);
   const owner = { ...beforeTheLock(recordWrittenByThisProcess(dataDir)), ...overrides };
+  writeFileSync(leasePath, `${JSON.stringify(owner)}\n`, { mode: 0o600 });
+  return leasePath;
+}
+
+/**
+ * A record as the directory lock marks one (`lock: 1`): the overrides go on
+ * top of this build's own shape, mark included.
+ */
+function plantMarkedOwner(dataDir, overrides) {
+  const owner = { ...recordWrittenByThisProcess(dataDir), ...overrides };
+  const leasePath = path.join(dataDir, LEASE_NAME);
   writeFileSync(leasePath, `${JSON.stringify(owner)}\n`, { mode: 0o600 });
   return leasePath;
 }
@@ -934,6 +946,89 @@ for (const [scenario, overrides, database, ns = "pid:[4026532202]"] of [
     }
   });
 }
+
+// #5961 point 5. Filesystems without working locks (some network shares)
+// cannot hold the directory lock: a live owner looks gone and a dead one
+// blocks every start with a message that names no file. The start must then
+// say which files it is about, why, and what to do.
+/**
+ * Stand in for a network share on which no lock works: every attempt to lock
+ * answers the error such a share gives. Each install forgets the remembered
+ * answers, so the next start asks the share again.
+ */
+function withoutWorkingLocks(t) {
+  setFilesystemLockProbesForTesting({
+    canLock: () => { throw Object.assign(new Error("flock on a pipe"), { code: "ENOTSUP" }); },
+  });
+  t.after(() => setFilesystemLockProbesForTesting(null));
+}
+
+/** A marked record naming an owner whose pid is gone: every build writes `boot`. */
+async function deadMarkedRecord(dataDir, overrides) {
+  return plantMarkedOwner(dataDir, { pid: await exitedPid(), token: randomUUID(), lock: 1, ...overrides });
+}
+
+test("a dead lease on a filesystem without working locks names the files and the reason", async (t) => {
+  const { dataDir } = temporaryDirectory();
+  if (recordWrittenByThisProcess(dataDir).boot === null) return t.skip("no boot identity on this platform");
+  withoutWorkingLocks(t);
+  // A crash's record: marked, its owner's pid gone, its boot gone with it.
+  const leasePath = await deadMarkedRecord(dataDir, { boot: randomUUID() });
+  const planted = readFileSync(leasePath, "utf8");
+  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+    assert.equal(error.code, "SAGAX_LEASE_FILESYSTEM");
+    assert.match(error.message, /filesystem does not work its locks/i, error.message);
+    assert.ok(error.message.includes(JSON.stringify(leasePath)), error.message);
+    assert.ok(error.message.includes(JSON.stringify(`${leasePath}.lock`)), error.message);
+    assert.match(error.message, /close that instance.*delete this lease record and start again/i, error.message);
+    return true;
+  });
+  assert.equal(readFileSync(leasePath, "utf8"), planted, "the record is refused, not retired");
+  // The folder migration answers the same question through dataDirLeaseIsActive:
+  // a record whose owner may still be alive keeps the folder un moved.
+  assert.equal(dataDirLeaseIsActive(dataDir), true);
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
+});
+
+test("an unmarked record on a filesystem without working locks is retired as usual", async (t) => {
+  // A record written before the lock never claimed a lock, so a share says
+  // nothing about its owner: the usual record checks retire a dead one, and
+  // a start on the share is not refused for it.
+  const { dataDir } = temporaryDirectory();
+  if (recordWrittenByThisProcess(dataDir).boot === null) return t.skip("no boot identity on this platform");
+  const leasePath = await deadMarkedRecord(dataDir, { lock: undefined });
+  rmSync(`${leasePath}.lock`);
+  assert.equal(existsSync(`${leasePath}.lock`), false);
+  withoutWorkingLocks(t);
+  const lease = acquireDataDirLease(dataDir);
+  assert.equal(lease.release(), true);
+});
+
+test("a live owner on a filesystem without working locks is refused under its name", async (t) => {
+  // A marked record of a pid alive in this namespace: on a share its free
+  // lock is no proof of death, so the start is refused under the owner's
+  // name and the record is left, where a working filesystem retires it.
+  const sleeper = liveSleeper(t);
+  const { dataDir } = temporaryDirectory();
+  if (recordWrittenByThisProcess(dataDir).boot === null) return t.skip("no boot identity on this platform");
+  // A different start time would settle it as this process's own reuse; this
+  // record carries none, so nothing but the lock could tell a live owner.
+  const leasePath = await deadMarkedRecord(dataDir, { pid: sleeper.pid, start: undefined });
+  const planted = readFileSync(leasePath, "utf8");
+  withoutWorkingLocks(t);
+  assert.throws(() => acquireDataDirLease(dataDir), (error) => {
+    assert.equal(error.code, "SAGAX_LEASE_FILESYSTEM");
+    assert.match(error.message, new RegExp(`process ${sleeper.pid}\\b`), error.message);
+    assert.match(error.message, /filesystem does not work its locks/i, error.message);
+    return true;
+  });
+  assert.equal(readFileSync(leasePath, "utf8"), planted);
+  // On a filesystem where locks work the very same record is retired.
+  setFilesystemLockProbesForTesting(null);
+  const working = temporaryDirectory("working");
+  await deadMarkedRecord(working.dataDir, { pid: sleeper.pid, start: undefined });
+  assert.equal(acquireDataDirLease(working.dataDir).release(), true);
+});
 
 test("a busy lock gives the same recovery steps with a dead lease or no record", async (t) => {
   // #5961. Removing the record cannot release another process's lock.

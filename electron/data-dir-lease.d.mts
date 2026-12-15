@@ -33,3 +33,14 @@ export declare function dataDirLeaseIsActive(dataDir: string): boolean;
 export declare function setProcessIdentityProbesForTesting(
   probes: { pidNamespace?: () => string | null; processStart?: (pid: number) => number | null } | null,
 ): void;
+
+/**
+ * Tests only: stand in for a filesystem's lock answer. `canLock` answers for
+ * the filesystem under a lock file: `false` when its locks do not work (the
+ * error ENOTSUP, as some network shares answer), `true` when they do, and
+ * anything else, an error without a code included, leaves the filesystem
+ * un told. Pass null to restore.
+ */
+export declare function setFilesystemLockProbesForTesting(
+  probes: { canLock?: () => boolean | undefined } | null,
+): void;

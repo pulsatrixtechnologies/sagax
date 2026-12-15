@@ -41,9 +41,18 @@ export function writeRegistryMarker(file: string): void {
   writeFileAtomic(file, REGISTRY_MARKER_TEXT, { mode: 0o600 });
 }
 
+/** The schema version (PRAGMA user_version) of an open database, refused above
+ * `ceiling` before anything reads or writes it. The one read for both
+ * databases (#5898): bot-registry.db below, and runtime.db
+ * (server/runtime/store.ts), each with its own number. A caller reads it
+ * before any other PRAGMA. */
+export function databaseVersion(db: DatabaseSync, name: string, ceiling: number): number {
+  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+  if (version > ceiling) throw new Error(`${name} was written by a newer release (version ${version}); update Sagax to open it`);
+  return version;
+}
+
 /** The schema version of an open index. A newer one is refused before anything reads or writes it. */
 export function registryVersion(db: DatabaseSync): number {
-  const version = Number((db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
-  if (version > REGISTRY_VERSION) throw new Error(`bot-registry.db was written by a newer release (version ${version}); update Sagax to open it`);
-  return version;
+  return databaseVersion(db, "bot-registry.db", REGISTRY_VERSION);
 }

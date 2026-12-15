@@ -23,6 +23,7 @@ import { z } from "zod";
 
 import { BOT_PROFILE_LIMITS, fitsOnOneLine } from "./bot-profile.ts";
 import { redactSecretsInText } from "./redact.ts";
+import { isLoopbackHost } from "./loopback-host.ts";
 import { normalizeCronSchedule } from "./routine-schedule.ts";
 import { isSkillName, parseSkillMd, scanSkillText, SKILL_FILE_MAX_BYTES } from "./skill-md.ts";
 import { canonicalJson } from "./canonical-json.ts";
@@ -414,10 +415,6 @@ const presetSchema = z.object({
   skills: z.array(skillName).max(AGENT_MAX_SKILLS).optional(),
   seed: seedSchema.optional(),
 });
-
-function isLoopbackHost(hostname: string): boolean {
-  return hostname === "localhost" || hostname === "[::1]" || /^127(?:\.\d{1,3}){3}$/.test(hostname);
-}
 
 function parsedUrl(value: string): URL | null {
   try {

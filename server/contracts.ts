@@ -482,13 +482,13 @@ export interface StdioMcpSpec {
   env: Record<string, string>;
 }
 
-/** An MCP server reached over HTTP: streamable HTTP (`http`, the current
- * transport) or the older SSE transport. Header values are credentials
- * (`Authorization: Bearer …`) and travel like env values: never on argv. */
+/** An MCP server over streamable HTTP (`http`) or older SSE; header values are credentials, never on argv. */
 export interface RemoteMcpSpec {
   type: "http" | "sse";
   url: string;
   headers: Record<string, string>;
+  /** Checked public address of the URL's name: only Sagax's remote proxy dials it (`gateServer`). */
+  address?: string;
 }
 
 export type McpServerSpec = StdioMcpSpec | RemoteMcpSpec;

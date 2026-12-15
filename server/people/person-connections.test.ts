@@ -334,8 +334,8 @@ describe("personalMcpHostRefusal", () => {
   it("keeps a public ts.net address with no node of theirs a public address, as before", async () => {
     const funnel = "https://box.example.ts.net/mcp";
     const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
-    expect(await personalMcpAddressAnswer(funnel, { tailnet: false, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
-    expect(await personalMcpAddressAnswer(funnel, { personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: false, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null, address: "140.82.112.21" });
+    expect(await personalMcpAddressAnswer(funnel, { personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null, address: "140.82.112.21" });
     // a plugin's own server and a public fetch ask the same question the same way
     expect(await personalMcpHostRefusal(funnel, { lookup: publicName })).toBeNull();
     // a name that does not resolve publicly, or resolves privately, is their network
@@ -359,7 +359,7 @@ describe("personalMcpHostRefusal", () => {
     const publicName = async () => [{ address: "140.82.112.21", family: 4 as const }];
     const tailnetName = async () => [{ address: "100.64.9.9", family: 4 as const }];
     expect(personalMcpRoute(funnel, { tailnet: true, dialable: false })).toBe("host");
-    expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null });
+    expect(await personalMcpAddressAnswer(funnel, { tailnet: true, dialable: false, personal: true, lookup: publicName })).toEqual({ route: "host", refusal: null, address: "140.82.112.21" });
     // a machine of their network (no public answer, or http): the host never
     // dials it, and the row says the path is what is missing
     for (const [url, lookup] of [[funnel, noDns], [funnel, tailnetName], ["http://box.example.ts.net/mcp", publicName]] as const) {

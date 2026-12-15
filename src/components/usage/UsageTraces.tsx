@@ -23,6 +23,7 @@ import {
   nextTraceSort,
   orderTraceJobs,
   TRACE_DEFAULT_PAGE_SIZE,
+  currentBotName,
   type TracePaging,
   freshInput,
   triggerLabelOf,
@@ -31,6 +32,7 @@ import {
   type UsageTraceSort,
   type UsageTraceSortKey,
 } from "@/lib/usage-trace";
+import { useStoreOptional } from "@/state/store";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SettingsPager } from "../SettingsPager";
 
@@ -69,6 +71,7 @@ function CostLabel({ job }: { job: UsageJobTrace }) {
 
 function JobRow({ job }: { job: UsageJobTrace }) {
   const [open, setOpen] = useState(false);
+  const store = useStoreOptional();
   const fresh = freshInput(job);
   return (
     <div className="flex flex-col border-b-[0.5px] border-border last:border-0">
@@ -81,7 +84,7 @@ function JobRow({ job }: { job: UsageJobTrace }) {
         >
           <ChevronRight className={cn("size-3.5 shrink-0 text-ink-secondary transition-transform", open && "rotate-90")} aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] text-ink">{job.botName}</span>
+            <span className="block truncate text-[13px] text-ink">{currentBotName(store?.state.bots, job.botId, job.botName)}</span>
             <span className="block truncate text-[11px] text-ink-secondary">
               {t("usage.trace.turns", { count: String(job.turns) })}
             </span>

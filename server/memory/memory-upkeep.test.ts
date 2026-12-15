@@ -11,7 +11,7 @@ import { mergeTopicText, parseTopicHeader } from "./memory-topics.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, ORGANIZE_MARKER, parseMoves } from "./memory-organize.ts";
 import { flushMemoryJournal, readMemoryJournal, revertMemoryChange } from "./memory-journal.ts";
 import { applyTidy, contradictionBudget, contradictionCandidates, contradictionPrompt, parseContradictions, planTidy } from "./memory-tidy.ts";
-import { createMemoryUpkeep, MAX_PENDING_THREADS, NO_TEXT_ENGINE, type UpkeepBot, type UpkeepEngine } from "./memory-upkeep.ts";
+import { createMemoryUpkeep, MAX_PENDING_THREADS, NO_TEXT_ENGINE, type UpkeepBot, type UpkeepEngine, memoryUpkeepDeps } from "./memory-upkeep.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
 import { aboutMeLine, appendAboutMe, commitLearned, listLearnedFacts, planLearned, removeLearned } from "../profiles/profile-learned.ts";
 import { ensureWorkspace, readMemoryTopic, workspaceDir, writeMemoryFile, writeMemoryTopic, WORKSPACES_DIR } from "../workspace/workspace.ts";
@@ -880,5 +880,19 @@ describe("the upkeep loop", () => {
     expect(prompts).toEqual([]);
     expect(existsSync(pending)).toBe(false);
     next.stop();
+  });
+});
+
+describe("the wired upkeep deps", () => {
+  // The wiring moved out of server/index.ts; main passed log at the call
+  // site, and the server log view reads every "memory upkeep:" line.
+  it("carry a log that writes to the server log", () => {
+    const deps = memoryUpkeepDeps(() => ({}), { records: undefined as never, callPromises: undefined as never });
+    expect(typeof deps.log).toBe("function");
+    const lines: string[] = [];
+    const original = console.log;
+    console.log = (line: string) => { lines.push(line); };
+    try { deps.log!("memory upkeep: probe"); } finally { console.log = original; }
+    expect(lines).toEqual(["memory upkeep: probe"]);
   });
 });

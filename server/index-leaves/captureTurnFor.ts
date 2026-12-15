@@ -22,7 +22,7 @@ function captureTurnFor(threadId: string, turnId: string) {
   return {
     person: host.extractTurnImages(asked.text ?? "").text,
     bot: path[replyAt]!.text ?? "",
-    owner: !asked.sender,
+    owner: writtenByBotPerson(asked.sender, botPersonOf(host, threadId)),
     turnId,
     at
   };
@@ -31,13 +31,35 @@ function captureTurnFor(threadId: string, turnId: string) {
   return captureTurnFor;
 }
 
+/** The bot's own person, for the conversation's bot: whose words a capture
+ * of it may keep as the person's own. */
+function botPersonOf(host: Host, threadId: string): string {
+  const bot = host.store.botByThread?.(threadId);
+  return bot ? String(host.effectiveBotOwner(bot) ?? "") : "";
+}
+
+/** Whether a person's line is the bot's own person's: a line with no sender
+ * is the person at this computer's, as before; a signed line is theirs only
+ * when its sender's id is that person. On a server several people sign in to
+ * every line is signed, the person's own included, so having a sender never
+ * means someone else wrote it. Another person's line fills no one's records
+ * and never reaches About me. */
+export function writtenByBotPerson(sender: { id?: unknown } | null | undefined, botPerson: unknown): boolean {
+  if (!sender) return true;
+  const id = typeof sender.id === "string" ? sender.id.trim().toLowerCase() : "";
+  const person = typeof botPerson === "string" ? botPerson.trim().toLowerCase() : "";
+  return id !== "" && id === person;
+}
+
 /** How many room lines before a bot's reply capture reads: what it read
  * since it last spoke there, at most this many. */
 const ROOM_CAPTURE_LINES = 12;
 
 /** Read the member bot's reply and the room messages since it last spoke.
- * Skip webhooks and require a person's message and a reply on the active path. */
-export function captureRoomTurnFor(path: readonly Message[], botId: string, turnId: string): CaptureTurn | null {
+ * Skip webhooks and require a person's message and a reply on the active path.
+ * `botPerson` is the member bot's own person: their signed lines are the
+ * person's, anyone else's are another person's (writtenByBotPerson). */
+export function captureRoomTurnFor(path: readonly Message[], botId: string, turnId: string, botPerson: string): CaptureTurn | null {
   const replyAt = path.findLastIndex((message) => message.role === "bot" && message.kind === "text" && message.turnId === turnId && message.from?.botId === botId);
   if (replyAt < 0) return null;
   const lastSpoke = path.slice(0, replyAt).findLastIndex((message) => message.role === "bot" && message.kind === "text" && message.from?.botId === botId);
@@ -47,7 +69,7 @@ export function captureRoomTurnFor(path: readonly Message[], botId: string, turn
     if (message.role === "user") {
       if (message.peerAsk || message.aside) continue;
       const text = extractTurnImages(message.text).text;
-      lines.push(message.sender ? { by: "other", name: message.sender.name, text } : { by: "person", name: "Person", text });
+      lines.push(writtenByBotPerson(message.sender, botPerson) ? { by: "person", name: "Person", text } : { by: "other", name: message.sender.name, text });
     } else if (message.role === "bot" && message.from && message.from.botId !== botId && !message.webhookPost) {
       lines.push({ by: "peer", name: message.from.name, text: message.text });
     }

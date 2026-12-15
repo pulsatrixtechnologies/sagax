@@ -467,7 +467,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
       break;
     }
   }
@@ -476,7 +476,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too

@@ -170,11 +170,12 @@ function parseSseBlock(block: string): SseEvent | null {
 }
 
 /** Read an event stream until the handler says stop, the server ends it,
- * or the signal fires. Bounded, so a chatty server cannot fill memory. The
- * cap counts the wire bytes (UTF-8) of what has been read but not yet given
- * to the handler, so complete events drained as they arrive never count:
- * the default bounds one stream's whole traffic, and a long-lived stream
- * (`perEventLimit`) is only bounded per event. Exported for tests. */
+ * or the signal fires. Bounded, so a chatty server cannot fill memory: by
+ * default the cap bounds the stream's whole traffic in wire bytes, as one
+ * request's reply needs. A long-lived stream (`perEventLimit`) is bounded
+ * per event instead: each event, and the text read but not yet split into
+ * events, may hold at most the cap in UTF-8 bytes, so it is never cut once
+ * its total traffic passes the cap. Exported for tests. */
 export async function readSse(
   response: Response,
   signal: AbortSignal,
@@ -183,9 +184,8 @@ export async function readSse(
   /** One POST's reply: a stateless server may hang up right after its last
    * event, leaving off the closing blank line. */
   lastEventAtEnd = false,
-  /** The long-lived shared stream: the cap then applies to each event on
-   * its own, and the connection is never cut once its total traffic passes
-   * the cap while every event stays small. */
+  /** The long-lived shared stream: the cap applies to each event and to the
+   * undrained tail, not to the connection's whole traffic. */
   perEventLimit = false,
 ): Promise<void> {
   const reader = response.body?.getReader();
@@ -195,12 +195,10 @@ export async function readSse(
   // A CRLF split between two chunks: the LF that opens the next chunk ends
   // the line the CR already ended, not a second (blank) line.
   let afterCr = false;
-  /** Wire bytes (UTF-8) still held, in what has been read but not yet given
-   * to the handler. The cap counts this only, so events drained as they
-   * arrive never count; `total` is the whole traffic so far, which the
-   * default mode caps while the long-lived mode does not. */
-  let heldBytes = 0;
+  /** Default mode: wire bytes read so far. */
   let total = 0;
+  /** `perEventLimit`: UTF-8 bytes of `buffer`, the undrained tail. */
+  let held = 0;
   const onAbort = () => void reader.cancel().catch(reportBackgroundError);
   signal.addEventListener("abort", onAbort, { once: true });
   try {
@@ -211,34 +209,35 @@ export async function readSse(
         if (last) onEvent(last);
         return;
       }
-      total += value.byteLength;
-      // One incomplete event may hold at most `maxBytes` before its blank
-      // line; this check runs before the chunk is decoded and appended, so
-      // that memory stays bounded whatever chunk sizes the server sends.
-      if (heldBytes + value.byteLength > maxBytes) throw new McpHttpError("protocol", "event stream too large");
+      if (!perEventLimit) {
+        total += value.byteLength;
+        if (total > maxBytes) throw new McpHttpError("protocol", "event stream too large");
+      }
       const chunk = decoder.decode(value, { stream: true });
       if (chunk) {
         const start = afterCr && chunk.startsWith("\n") ? 1 : 0;
         afterCr = chunk.endsWith("\r");
-        buffer += chunk.slice(start).replace(/\r\n?/g, "\n");
-        heldBytes += Buffer.byteLength(chunk) - start;
+        const text = chunk.slice(start).replace(/\r\n?/g, "\n");
+        buffer += text;
+        if (perEventLimit) held += Buffer.byteLength(text);
       }
       let separator: number;
       while ((separator = buffer.indexOf("\n\n")) !== -1) {
         const block = buffer.slice(0, separator);
-        // The cap counts the undrained tail only: everything drained here is
-        // out of memory and stops counting. In the default mode that leaves
-        // one stream's whole traffic; in the long-lived mode it is the text
-        // still to be drained, which no completed event is part of.
-        heldBytes -= Buffer.byteLength(block) + 2;
         buffer = buffer.slice(separator + 2);
-        const held = perEventLimit ? heldBytes : total - heldBytes;
-        if (held > maxBytes) throw new McpHttpError("protocol", "event stream too large");
+        if (perEventLimit) {
+          const blockBytes = Buffer.byteLength(block);
+          if (blockBytes > maxBytes) throw new McpHttpError("protocol", "event stream too large");
+          held -= blockBytes + 2;
+        }
         const event = parseSseBlock(block);
         if (event && onEvent(event) === "stop") {
           return;
         }
       }
+      // Checked once complete events are drained: only what is still held
+      // counts, so one read carrying many small events is not refused.
+      if (perEventLimit && held > maxBytes) throw new McpHttpError("protocol", "event stream too large");
     }
   } finally {
     signal.removeEventListener("abort", onAbort);
@@ -521,7 +520,7 @@ export class RemoteMcpClient {
               }
             }
             return undefined;
-          }, this.maxBytes, false, /* perEventLimit: the shared stream lives on */ true);
+          }, this.maxBytes, false, /* perEventLimit */ true);
           fail(new McpHttpError("network", "event stream ended"));
         })
         .catch((error: unknown) => {

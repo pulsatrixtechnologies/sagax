@@ -36,9 +36,17 @@ export function applyLoginItem(app, choice, platform) {
  * A Mac sign-in launch, with the choice on, stays in the menu bar.
  * The window is not opened. A hand launch, an unset or off choice, and
  * every other platform still open the window. The person can open it later.
+ * The one rule of that decision; the windowless helper launch
+ * (windowless-launch.mjs, #6555) reads it from here.
  */
 export function loginLaunchHidesWindow({ platform, choice, wasOpenedAtLogin: openedAtLogin }) {
   return platform === "darwin" && choice === "on" && openedAtLogin === true;
+}
+
+/** This launch on this Mac (open-at-login.mjs and windowless-launch.mjs):
+ * the saved choice and whether the sign-in started it. */
+export function loginLaunchVerdict(app, userDataDir, { platform = process.platform } = {}) {
+  return { platform, choice: readChoiceFile(join(userDataDir, "open-at-login.json")), wasOpenedAtLogin: wasOpenedAtLogin(app) };
 }
 
 export function windowShownOnLaunch({ platform, choice, wasOpenedAtLogin: openedAtLogin, openedByPerson = false }) {
@@ -48,11 +56,7 @@ export function windowShownOnLaunch({ platform, choice, wasOpenedAtLogin: opened
 
 /** The first window of a Mac sign-in launch, with the choice on, stays hidden. */
 export function quietLoginHidesFirstWindow(app, userDataDir) {
-  return loginLaunchHidesWindow({
-    platform: process.platform,
-    choice: readChoiceFile(join(userDataDir, "open-at-login.json")),
-    wasOpenedAtLogin: wasOpenedAtLogin(app),
-  });
+  return loginLaunchHidesWindow(loginLaunchVerdict(app, userDataDir));
 }
 
 export function wasOpenedAtLogin(app) {

@@ -80,3 +80,17 @@ it("uses the successful sign-out snapshot even when a later refresh would fail",
   expect(markup).not.toContain("ChatGPT connected on this server");
   expect(markup).not.toContain("ada@example.test");
 });
+
+it("shows a Codex login made with an API key as an API key, with no Sign out that cannot work", () => {
+  vi.stubGlobal("window", {});
+  const instance: InstanceInfo = {
+    instanceId: "codex", driverKind: "codex", displayName: "Codex", cliDefault: "codex",
+    snapshot: { state: "available", authenticated: true, account: { method: "api-key" } },
+    models: { default: "model", options: [] },
+    authentication: { method: "device-code", signOut: true },
+    install: { signInCommand: "codex login" },
+  };
+  const markup = renderToStaticMarkup(createElement(CodexAccountSettings, { instance }));
+  expect(markup).toContain("Uses an API key");
+  expect(markup).not.toContain("Sign out");
+});

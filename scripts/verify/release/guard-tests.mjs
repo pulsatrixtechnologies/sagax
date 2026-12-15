@@ -321,8 +321,8 @@ export const GUARD_TESTS = [
   "src/components/bot-settings/panel-tabs.guard.test.ts",
   // #3292: AGENTS.md stays rules only (size ceiling, no dated journal section)
   "scripts/testing/agents-md.guard.test.ts",
-  // #6259: the core never imports business/, the folder under its own
-  // license (LICENSING.md); every business/ file names that license
+  // #6259: nothing outside business/ imports it (LICENSING.md); every
+  // business/ file names its license
   "scripts/testing/business-boundary.guard.test.ts",
   // #3538: two files that went red on main unseen, since only a lot that
   // touched them ran them: routine effort at turn admission (#2038, red since
@@ -346,9 +346,10 @@ export const GUARD_TESTS = [
   // onValueChange, no new conditional modifier, a few per file): each one
   // nested a stack, and the chat screen overflowed the phone's main thread.
   "scripts/testing/ios-modifier-chain.guard.test.ts",
-  // #6261: ios/ keeps its license, the widgets and share extension their
-  // Apache text, and ios/LICENSE-SCOPE.md names only real files
-  "scripts/testing/ios-license-scope.guard.test.ts",
+  // #6261, #7955: the root, business/ and ios/ carry the same license and
+  // permission, the Apache text stays in LICENSES/, and the inventory of
+  // LICENSES/Apache-2.0-SCOPE.md names only real files
+  "scripts/testing/license-scope.guard.test.ts",
   // Keep repository reads in Swift tests visible to desktop change selection.
   "scripts/verify/release/swift-parity-inputs.guard.test.mjs",
   ...SOURCE_TEXT_TESTS,

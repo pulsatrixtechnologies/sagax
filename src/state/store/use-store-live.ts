@@ -35,6 +35,7 @@ export type UseStoreLiveArgs = {
   withTaskWrites: (bot: BotAnnouncement) => BotAnnouncement;
   botPatchQueue: {
     overlayFor: (botId: string) => Partial<BotAnnouncement>;
+    observe?: (botId: string, bot: BotAnnouncement) => void;
     cancel: (botId: string) => void;
   };
   showThreadsRef: { current: boolean };

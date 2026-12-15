@@ -906,8 +906,8 @@ export interface ConfigStatus {
   /** Capabilities lot 4: changes when the organization's declarations do
    * (Plugins reads its capabilities again). */
   orgCapabilities?: { revision: string };
-  /** the features this server runs with (every one in the open-source
-   * edition); Settings shows only what works here. */
+  /** the features this server runs with (every one in the
+   * source-available edition); Settings shows only what works here. */
   edition?: {
     edition: "oss" | "enterprise";
     features: string[];

@@ -47,7 +47,11 @@ export type FoldLiveFrameCtx = {
   flushDeltas: () => void;
   deltaBuffer: { push: (threadId: string, kind: string, delta: string) => void };
   withTaskWrites: (bot: BotAnnouncement) => BotAnnouncement;
-  botPatchQueue: { overlayFor: (botId: string) => Partial<BotAnnouncement>; cancel: (botId: string) => void };
+  botPatchQueue: {
+    overlayFor: (botId: string) => Partial<BotAnnouncement>;
+    observe?: (botId: string, bot: BotAnnouncement) => void;
+    cancel: (botId: string) => void;
+  };
   showThreadsRef: { current: boolean };
   refreshInstancesPeripheral: () => void;
 };
@@ -146,6 +150,10 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
               if (read) botReadPoster.read(bot.id, read);
             }
           }
+          // A save in flight keeps the frame as sent, without the transcript
+          // page it may carry, so the save's late answer cannot undo it.
+          const { messages: _messages, hasMore: _hasMore, activeLeafId: _activeLeafId, ...streamed } = bot as BotAnnouncement & { hasMore?: unknown; activeLeafId?: unknown };
+          botPatchQueue.observe?.(bot.id, streamed);
           rawDispatch({
             type: "botPatched",
             bot: withTaskWrites({ ...bot, ...botPatchQueue.overlayFor(bot.id) }),

@@ -112,7 +112,7 @@ jobs:
           docker exec -i omb sh -c 'python="$(dirname "$(readlink -f "$(command -v hermes)")")/python"; exec "$python" -' \
             < scripts/hermes-jwt-overlay-smoke.py
           docker logs omb | tail -5
-      - name: Prove the image runs the open-source edition
+      - name: Prove the image runs the source-available edition
         # This distribution does not ship the source-available enterprise layer.
         # A key with no layer must stay edition oss and say the layer is absent.
         run: |

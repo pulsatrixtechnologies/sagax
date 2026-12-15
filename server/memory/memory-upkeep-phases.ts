@@ -164,8 +164,11 @@ export function fileCandidatesPhase(host: MemoryPhaseHost, botId: string, thread
 export async function captureCallPhase(
   host: MemoryPhaseHost,
   batches: readonly CaptureBatch[],
-  /** The finished phone calls' commitments, per conversation. */
-  calls?: readonly RecordCall[],
+  /** Takes the finished phone calls' commitments for these conversations.
+   * Called only at the records write, after every check and every await, so
+   * a capture that stops early (no engine, no answer, a backup, a refusal)
+   * leaves them waiting for the next one. */
+  takeCalls?: (conversations: readonly CaptureBatch[]) => readonly RecordCall[],
   /** The second reading of the capture (lot 4): which record each fact goes
    * to, asked per conversation with the facts that survived the capture's
    * own checks, each under its key. Returns the answer per thread. A
@@ -284,6 +287,8 @@ export async function captureCallPhase(
   // go to the bot's notes.
   let records = 0;
   const kept = new Set<Candidate>();
+  // only the conversations whose records are open take a call's commitments
+  const calls = takeCalls?.(conversations.filter((_, i) => stores[i])) ?? [];
   try {
     records = writing(bot.id, () => {
       let filedCount = 0;
@@ -294,7 +299,7 @@ export async function captureCallPhase(
         const items = filed.filter((item) => item.at === i).map((item) => item.candidate);
         filedCount += writeRecordFilings(store, items, parseRecordFilings(answer), conversation, today, bot, kept);
       }
-      for (const call of calls ?? []) {
+      for (const call of calls) {
         const at = conversations.findIndex((conversation) => conversation.threadId === call.threadId);
         const store = at >= 0 ? stores[at] : null;
         if (store) filedCount += writeCallPromises(store, call.promises, today, bot);
@@ -627,14 +632,19 @@ function writeRecordFilings(
 
 /** A phone call's commitments as open promises, one record each, one
  * journal row for all of them. A commitment the person's records already
- * hold is not written twice. */
+ * hold (the same call as its source, the same words) is not written twice:
+ * a call result delivered twice makes one promise. */
 function writeCallPromises(store: PersonRecords, promises: readonly CallPromise[], today: string, bot: { id: string; name: string }): number {
   if (!promises.length) return 0;
   const known = knownRecords(store);
   const created = new Set<string>(store.recordIds());
+  const held = heldCallPromises(store);
   const rows: Array<{ id: string; text: string }> = [];
   let count = 0;
   for (const promise of promises) {
+    const same = `${promise.item}\n${factIdentity(promise.text)}`;
+    if (held.has(same)) continue;
+    held.add(same);
     const id = datedFreeId("promise", promise.text, today, created);
     created.add(id);
     const doc = emptyRecord("promise", promise.text);
@@ -659,4 +669,22 @@ function writeCallPromises(store: PersonRecords, promises: readonly CallPromise[
   }
   if (rows.length) store.apply(rows, { actor: "upkeep", via: "call-promises", machine: true, botId: bot.id, label: `${rows.length} promise(s) from a phone call` });
   return count;
+}
+
+/** The commitments the person's promises already hold, each as its call
+ * (the source item) and its words. */
+function heldCallPromises(store: PersonRecords): Set<string> {
+  const held = new Set<string>();
+  for (const record of store.list("promise")) {
+    const text = readRecordText(store, record.id);
+    if (text === null) continue;
+    const doc = parseRecord(text);
+    // a source line carries its fact's mark
+    const calls = new Map(doc.sources.flatMap((item) => (item.kind === "source" && item.source === CALL_SOURCE_ID && item.item ? [[item.mark, item.item] as const] : [])));
+    for (const item of doc.facts) {
+      const call = item.kind === "fact" ? calls.get(item.mark) : undefined;
+      if (call && item.kind === "fact") held.add(`${call}\n${factIdentity(item.text)}`);
+    }
+  }
+  return held;
 }

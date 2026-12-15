@@ -412,8 +412,10 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
    * second reading of the capture (lot 4) is asked after that answer, on the
    * facts that survived, never before the checks. */
   async function captureCall(batches: readonly CaptureBatch[]): Promise<CaptureReport> {
-    const waiting = deps.callPromises?.(batches) ?? [];
-    return captureCallPhase(phases, batches, waiting.map((entry) => ({ threadId: entry.threadId, promises: entry.promises })), recordFilingAnswers);
+    // the finished calls are taken only when the records are written: a
+    // capture that stops before leaves them for the next one
+    const takeCalls = (conversations: readonly CaptureBatch[]) => (deps.callPromises?.(conversations) ?? []).map((entry) => ({ threadId: entry.threadId, promises: entry.promises }));
+    return captureCallPhase(phases, batches, takeCalls, recordFilingAnswers);
   }
 
   /** The second reading of a capture (lot 4): the person's records. For the

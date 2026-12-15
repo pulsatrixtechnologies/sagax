@@ -25583,8 +25583,9 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   ingest: (id, event, key) => webhooks.ingest(id, event, key),
   callResult: (input) => {
     const outcome = outbound.callResult(input);
-    // a finished call's commitments wait for the next capture (lot 4)
-    if (outcome === "applied" || outcome === "already") lotFour.remember(input.sub, input.result, input.botId);
+    // a finished call's commitments wait for the next capture (lot 4); a
+    // result delivered again ("already") is not remembered twice
+    if (outcome === "applied") lotFour.remember(input.sub, input.result, input.botId);
     return outcome;
   },
   callProgress: (input) => outbound.callProgress({

@@ -44,11 +44,12 @@ describe("a conversation fills the records", () => {
   let answer: (prompt: string) => string;
   let open: (botId: string, threadId: string) => PersonRecords | null;
   let confidential: Set<string>;
+  let engineOff = false;
 
   const loop = () => createMemoryUpkeep({
     bots: () => [BOT],
     bot: (id) => (id === BOT.id ? BOT : undefined),
-    engine: () => ({
+    engine: () => (engineOff ? undefined : {
       generateText: async (prompt) => {
         if (prompt.includes(ORGANIZE_MARKER)) return '{"moves": []}';
         if (prompt.includes(RECORD_MARKER)) {
@@ -99,6 +100,7 @@ describe("a conversation fills the records", () => {
     pendingCalls.clear();
     open = () => records;
     confidential = new Set();
+    engineOff = false;
     // the fake answers read what the prompt says, like a model would: the
     // capture numbers its facts, the filing answer names the fact by that
     // number, and a fact about the person themself goes to their own record
@@ -430,6 +432,45 @@ describe("a conversation fills the records", () => {
     expect(text).toContain("source phone-call");
     expect(text).toContain("item CA0123456789abcdef0123456789ab");
     expect(text).toContain("sure 0.9");
+  });
+
+  const CALL: CallResultBody = {
+    ref: "call_0123456789abcdef",
+    callSid: "CA0123456789abcdef0123456789ab",
+    outcome: "completed",
+    endedBy: "goal",
+    durationSec: 120,
+    points: [],
+    commitments: ["Send the revised quote by 2026-12-20"],
+  };
+  const CALL_TURN = [{ person: "", bot: "I will send the revised quote by 2026-12-20." }];
+
+  it("a call result delivered twice makes one promise: a commitment a record already holds is not written again", async () => {
+    filingAnswer = () => "[]";
+    const upkeep = loop();
+    pendingCalls.set("call-1", CALL);
+    expect((await upkeep.capture({ botId: BOT.id, threadId: "call-1", turns: CALL_TURN })).records).toBe(1);
+    // the same result again, then the next capture
+    pendingCalls.set("call-1", CALL);
+    const again = await upkeep.capture({ botId: BOT.id, threadId: "call-1", turns: CALL_TURN });
+    await upkeep.idle();
+    expect(again.records).toBeUndefined();
+    expect(readdirSync(join(root, "promises"))).toHaveLength(1);
+  });
+
+  it("a capture that stops before the records write leaves a call's commitments for the next capture", async () => {
+    filingAnswer = () => "[]";
+    pendingCalls.set("call-1", CALL);
+    const upkeep = loop();
+    engineOff = true;
+    const stopped = await upkeep.capture({ botId: BOT.id, threadId: "call-1", turns: CALL_TURN });
+    expect(stopped.records).toBeUndefined();
+    expect(pendingCalls.has("call-1")).toBe(true);
+    engineOff = false;
+    const next = await upkeep.capture({ botId: BOT.id, threadId: "call-1", turns: CALL_TURN });
+    await upkeep.idle();
+    expect(next.records).toBe(1);
+    expect(readdirSync(join(root, "promises"))).toHaveLength(1);
   });
 
   it("no records dep: capture writes the bot's notes only, as before, and asks no filing question", async () => {

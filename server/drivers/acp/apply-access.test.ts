@@ -51,6 +51,7 @@ describe("scoped ACP credentials", () => {
     { kind: "vibeAgent", credential: "MISTRAL_API_KEY" },
     { kind: "kiroAgent", credential: "KIRO_API_KEY" },
     { kind: "commandCodeAgent", credential: "COMMAND_CODE_API_KEY" },
+    { kind: "devinAgent", credential: "DEVIN_API_KEY" },
   ])("clears workspace credentials for $kind when access is provided by the server", ({ kind, credential }) => {
     const engineSupport = namedEngineAccess(credential);
     const workspace = { [credential]: "workspace-fixture" };

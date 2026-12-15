@@ -155,6 +155,9 @@
 //                   running; _x.ai/mcp/list reports each one `initializing`
 //                   until its tool list came back (then `connected`, or
 //                   `failed`), and sessionMcpResolved only once none is left.
+//   FAKE_ACP_STATUS_TEXT  the text `auth status` answers instead of a JSON
+//                         answer: Devin's `devin auth status` exits 0 even
+//                         signed out and answers "Not logged in."
 //   FAKE_DROID_HELP  file `exec --help` prints (the Droid model catalog); without it, nothing
 //   FAKE_ACP_DUMP   path to write {argv, env} as JSON, so a test can assert
 //                   argv shape (agent/stdio flags) and env hygiene
@@ -551,6 +554,7 @@ const dumpEnv = Object.fromEntries(
     // the engines of #5700, whose login stays the CLI's
     "KIRO_API_KEY",
     "COMMAND_CODE_API_KEY",
+    "DEVIN_API_KEY",
     "VIBE_HOME",
     "SAGAX_ANTHROPIC_API_KEY",
     "SAGAX_ACP_BACKGROUND_TEXT",
@@ -631,7 +635,15 @@ if (argv.includes("--version")) {
 }
 // Cursor's driver probes `agent status` / `agent models` on the same binary
 // it later spawns for ACP. Answer those without entering the JSON-RPC loop
-// so catalog/auth tests do not hang on stdin.
+// so catalog/auth tests do not hang on stdin. `auth status` answers the way
+// Devin's does when FAKE_ACP_STATUS_TEXT is set: exit 0 either way, the text
+// is the whole answer (acp/cli-sign-in.ts reads "Not logged in." there).
+if (argv[0] === "auth" && argv[1] === "status") {
+  const statusText = process.env.FAKE_ACP_STATUS_TEXT;
+  if (statusText !== undefined) console.log(statusText);
+  else console.log(JSON.stringify({ isAuthenticated: process.env.FAKE_ACP_AUTH !== "0" }));
+  process.exit(0);
+}
 if (argv[0] === "status" || argv[0] === "whoami") {
   const authenticated = process.env.FAKE_ACP_AUTH !== "0";
   console.log(JSON.stringify({ isAuthenticated: authenticated }));

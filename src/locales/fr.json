@@ -1656,6 +1656,7 @@
   "chat.error.engineSignIn.minimaxCode": "MiniMax Code n’est pas connecté. Lance `mcode login` dans un terminal.",
   "chat.error.engineSignIn.qoder": "Qoder n’est pas connecté. Lance `qodercli login` dans un terminal.",
   "chat.error.engineSignIn.commandCode": "Command Code n’est pas connecté. Lance `cmd login` dans un terminal, ou définis COMMAND_CODE_API_KEY.",
+  "chat.error.engineSignIn.devin": "Devin n’est pas connecté. Lance `devin auth login` dans un terminal, ou définis DEVIN_API_KEY.",
   "chat.error.localModelTooLarge": "Cette demande est trop grosse pour l'ordinateur où roule ce modèle local. Envoie moins de photos ou compacte la conversation, puis réessaie.",
   "chat.error.localModelTooLargeForApp": "Cette conversation dépasse 1 Mo, le maximum que l'app Sagax accepte sur l'ordinateur où roule ce modèle local. Sagax doit être mis à jour sur cet ordinateur. D'ici là, compacte la conversation, puis réessaie.",
   "chat.error.signedOut": "{name} n’est pas encore connecté. Connecte-toi ci-dessous, puis renvoie ton message.",

@@ -630,6 +630,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
       cli("minimaxCode", "minimaxCodeAgent", "MiniMax Code"),
       cli("qoder", "qoderAgent", "Qoder"),
       cli("commandCode", "commandCodeAgent", "Command Code"),
+      cli("devin", "devinAgent", "Devin"),
     ];
     await render();
     await click(host.querySelector("[data-add-provider-open]"));
@@ -641,7 +642,7 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     expect(vibe.textContent).toContain("Mistral Vibe");
     // Mistral's own mark (its orange path), as on the Mistral row
     expect(vibe.querySelector('[data-provider-logo] path[fill="#FA520F"]')).not.toBeNull();
-    for (const [id, letters] of [["kiro", "KI"], ["minimaxcode", "MC"], ["qoder", "QO"], ["commandcode", "CC"]] as const) {
+    for (const [id, letters] of [["kiro", "KI"], ["minimaxcode", "MC"], ["qoder", "QO"], ["commandcode", "CC"], ["devin", "DE"]] as const) {
       const choice = signIn.querySelector(`[data-add-provider-choice="${id}"]`)!;
       expect(choice.querySelector(`[data-provider-monogram="${letters}"]`), id).not.toBeNull();
       expect(choice.querySelector('[data-provider-generic="key"]'), id).toBeNull();

@@ -7,16 +7,20 @@
 // - Command Code 1.93.5 `cmd status --json`: signed out prints
 //   {"authenticated":false,"version":"1.93.5"} and exits 1; signed in (or
 //   COMMAND_CODE_API_KEY set) prints {"authenticated":true,...} and exits 0.
+// - Devin 3000.15.14 `devin auth status`: the one that exits 0 either way, and
+//   the only answer is its text: signed out prints "Not logged in." (recorded
+//   2026-11-30 with an empty HOME).
 // Setup status only: no turn is gated on it (requireAuthenticationBeforeSpawn
 // stays off), so a probe that cannot answer never stops a bot.
 import { execCli } from "../../procs.ts";
 
 const PROBE_TIMEOUT_MS = 8_000;
 
-/** Whether `cli args` answers signed in: it exits 0, and its JSON answer, when
- * it gives one, does not say no ({"account":null}, {"authenticated":false},
- * {"isAuthenticated":false}). A probe that fails, times out or exits non-zero
- * is signed out. */
+/** Whether `cli args` answers signed in: it exits 0, and its answer does not
+ * say no, whether that is JSON ({"account":null}, {"authenticated":false},
+ * {"isAuthenticated":false}) or, as Devin's `devin auth status` does with exit
+ * 0 either way, plain text ("Not logged in."). A probe that fails, times out
+ * or exits non-zero is signed out. */
 export function cliSignedIn(
   cli: string,
   args: readonly string[],
@@ -35,7 +39,7 @@ function saysSignedOut(stdout: string): boolean {
   try {
     answer = JSON.parse(stdout.trim());
   } catch {
-    return false;
+    return /^not logged in/i.test(stdout.trim());
   }
   if (!answer || typeof answer !== "object") return false;
   const record = answer as Record<string, unknown>;

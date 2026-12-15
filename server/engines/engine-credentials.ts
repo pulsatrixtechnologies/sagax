@@ -270,7 +270,7 @@ export function subscriptionDriver(driver: string): driver is SubscriptionDriver
   return driver === "claudeAgent" || driver === "codex" || driver === "grokAgent" || driver === "kimiAgent";
 }
 
-const NAMED_ENGINE_HOME_DRIVERS = new Set(["vibeAgent", "kiroAgent", "commandCodeAgent"]);
+const NAMED_ENGINE_HOME_DRIVERS = new Set(["vibeAgent", "kiroAgent", "commandCodeAgent", "devinAgent"]);
 
 /** Drivers whose engine home is set per turn (engineHome), not a
  * Claude config dir or a CODEX_HOME. */

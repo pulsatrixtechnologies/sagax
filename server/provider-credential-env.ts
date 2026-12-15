@@ -28,9 +28,11 @@ export const PROVIDER_CREDENTIAL_ENV = [
   "CURSOR_AUTH_TOKEN",
   // #5700: the keys Kiro CLI and Command Code read (kiro-cli 3.6.2's
   // signed-out stderr, Command Code 1.93.5's COMMAND_CODE_API_KEY_ENV_VAR),
-  // so a key exported for one of them never reaches another engine.
+  // so a key exported for one of them never reaches another engine. DEVIN_API_KEY
+  // is kept the same way for Devin (acp/devin.ts), so no other engine inherits it.
   "KIRO_API_KEY",
   "COMMAND_CODE_API_KEY",
+  "DEVIN_API_KEY",
 ] as const;
 
 /** Run after workspace filtering so explicitly configured provider keys that

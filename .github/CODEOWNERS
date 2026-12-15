@@ -1,4 +1,4 @@
-# Maintainer review is required on the open-core boundary, the cloud seam and
+# Maintainer review is required on the business/ boundary, the cloud seam and
 # the licensing files. Enforced when the ruleset requires code-owner review.
 # The root, business and Apple app LICENSE files carry PolyForm Noncommercial.
 # LICENSES/ carries the Apache 2.0 text and the original-project inventory.

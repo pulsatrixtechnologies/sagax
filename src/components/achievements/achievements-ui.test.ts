@@ -16,7 +16,7 @@ import { AchievementToast } from "./AchievementToaster";
 import { AchievementsPage } from "./AchievementsPage";
 import { AchievementsScreen, ACHIEVEMENTS_SCREEN_CATEGORIES, achievementCategoryCounts } from "./AchievementsScreen";
 import { SECTIONS } from "../settings/settings-nav";
-import { ACHIEVEMENT_ICONS } from "./icons";
+import { achievementIcons } from "./icons";
 import { MemberCard, memberCardRows, publicMemberRows } from "./MemberCard";
 
 const fixture = { state: {} as Partial<AppState> };
@@ -298,7 +298,7 @@ describe("achievements page body", () => {
   });
 
   it("has an icon for every achievement", () => {
-    for (const item of ACHIEVEMENTS) expect(ACHIEVEMENT_ICONS[item.icon], item.icon).toBeTruthy();
+    for (const item of ACHIEVEMENTS) expect(achievementIcons()[item.icon], item.icon).toBeTruthy();
   });
 
   it("surprise-words a locked crab character and hides Crab on hello-bot", () => {

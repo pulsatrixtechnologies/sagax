@@ -40,8 +40,22 @@ export type PermissionView = {
   needs: boolean;
   relaunch: boolean;
 };
+/** What a person picked in another app, as the main process read it. */
+export type PickContent =
+  | { kind: "element"; app: string; title: string; text: string }
+  | { kind: "selection"; app: string; text: string };
+/** A chip of the bar: the app it came from and what was taken there, quoted when it is the person's highlighted text. */
+export type PickChip = { id: string; app: string; label: string; quoted: boolean };
+export type PickNote = keyof typeof import("./pickTarget").pickMessages;
+export type PickFrame = { x: number; y: number; width: number; height: number };
 export type QuickView = {
   permission?: PermissionView;
+  /** The conversation a pick would go to: read by the main process, which starts and ends every pick. */
+  target?: ReturnType<typeof import("./pickTarget").pickTarget>;
+  picks?: PickChip[];
+  pickNote?: PickNote;
+  /** Set on the window that covers the screen while the person picks. */
+  picking?: { frame?: PickFrame | null };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;
@@ -58,6 +72,10 @@ export type QuickView = {
 export type QuickAction =
   | VoiceAction
   | { kind: "start"; botId?: string }
+  | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent }
+  | { kind: "pickEnd"; reason: string }
+  | { kind: "unpick"; id: string }
+  | { kind: "pickAt" }
   | { kind: "choose" | "open"; botId: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };

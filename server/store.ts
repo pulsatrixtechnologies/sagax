@@ -1383,9 +1383,8 @@ export class Store {
       const bots = this.bots;
       this.saveNames.guardBotSave(bots);
       const { text, overrides } = this.botsText(bots);
-      const named = this.saveNames.lastBotSaveIds;
       this.saveNames.finishBotSave(bots, overrides);
-      this.conversationRows.rows.afterSave("bots", named, this.bots, this.groups);
+      this.conversationRows.rows.afterSave("bots", this.saveNames.lastBotSaveIds, bots, this.groups);
       return text;
     });
   }
@@ -1406,9 +1405,8 @@ export class Store {
     this.saveNames.guardBotSave(bots);
     const { text, overrides } = this.botsText(bots, registerSections);
     this.botsFile.write(text);
-    const named = this.saveNames.lastBotSaveIds;
     this.saveNames.finishBotSave(bots, overrides);
-    this.conversationRows.rows.afterSave("bots", named, this.bots, this.groups);
+    this.conversationRows.rows.afterSave("bots", this.saveNames.lastBotSaveIds, bots, this.groups);
   }
 
   private botsWritable() {
@@ -1438,9 +1436,8 @@ export class Store {
       const groups = this.groups;
       this.saveNames.guardGroupSave(groups);
       const text = this.groupsText(groups);
-      const named = this.saveNames.lastGroupSaveIds;
       this.saveNames.finishGroupSave(groups);
-      this.conversationRows.rows.afterSave("groups", named, this.bots, this.groups);
+      this.conversationRows.rows.afterSave("groups", this.saveNames.lastGroupSaveIds, this.bots, groups);
       return text;
     });
   }
@@ -1449,9 +1446,8 @@ export class Store {
   private saveGroups(groups: GroupRecord[] = this.groups, registerSections = true) {
     this.saveNames.guardGroupSave(groups);
     this.groupsFile.write(this.groupsText(groups, registerSections));
-    const named = this.saveNames.lastGroupSaveIds;
     this.saveNames.finishGroupSave(groups);
-    this.conversationRows.rows.afterSave("groups", named, this.bots, this.groups);
+    this.conversationRows.rows.afterSave("groups", this.saveNames.lastGroupSaveIds, this.bots, groups);
   }
 
   private groupsWritable() {

@@ -3,7 +3,7 @@
 // nothing; a rebuild run twice gives the same rows; a crash between the JSON
 // rename and the row commit leaves rows the next start rebuilds; a
 // disposable file is rebuilt only while the version is below 2.
-import { readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
@@ -11,9 +11,10 @@ import { DatabaseSync } from "node:sqlite";
 import { DATA_DIR } from "./config.ts";
 import { flushOwnedFiles } from "./atomic.ts";
 import { Store } from "./store.ts";
-import { ConversationRegistry, REGISTRY_FILE, registryDoctorLine } from "./conversation-registry.ts";
+import { ConversationRegistry, REGISTRY_FILE, registryDoctorLine, type RegistryGroup } from "./conversation-registry.ts";
 import { ConversationRowsBesideJson } from "./conversation-rows.ts";
 import { savedRoster } from "./testing/saved-roster.ts";
+import type { BotRecord } from "./store-records.ts";
 
 const selection = () => ({ instanceId: "engine-a", model: "model-a" });
 
@@ -243,6 +244,81 @@ describe("conversation rows beside the JSON", () => {
     await settleStore(store);
     expect(savedRoster(DATA_DIR)).toContain("Same bytes");
     expect(readFileSync(join(DATA_DIR, "groups.json"), "utf8")).toBe(groupsBefore);
+  });
+
+  it("a first start on a folder without the rows file creates it and copies every conversation", async () => {
+    const { store } = await fixture();
+    store.conversationRows.rows.close();
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(join(DATA_DIR, `${REGISTRY_FILE}${suffix}`), { force: true });
+    // The real order: the store is built (its start reads the version), then
+    // the server listens and starts the rebuild.
+    const restarted = new Store(selection);
+    await new Promise((resolve) => { setTimeout(resolve, 0); });
+    await restarted.conversationRows.startStore();
+    expect(existsSync(join(DATA_DIR, REGISTRY_FILE))).toBe(true);
+    const count = restarted.bots.flatMap((bot) => bot.tasks ?? []).length + restarted.groups.flatMap((group) => group.tasks ?? []).length;
+    expect(count).toBeGreaterThanOrEqual(2);
+    expect(rows().length).toBe(count);
+    expect(restarted.conversationRows.rows.verifyStore(restarted.bots, restarted.groups)).toBe(true);
+  });
+
+  it("each save writes the rows it named itself, never those of the save before it", async () => {
+    const { store, bot: first, task } = await fixture();
+    const second = store.createBot({ name: "Ode" }, { seedMessages: false });
+    await settleStore(store);
+    await store.conversationRows.rows.rebuildStore(store.bots, store.groups);
+    store.renameTask(second.id, second.threadId, "Second renamed");
+    await settleStore(store);
+    store.renameTask(first.id, task.threadId, "First renamed");
+    await settleStore(store);
+    expect(rows().find((row) => row.thread_id === task.threadId)!.record).toContain("First renamed");
+    expect(rows().find((row) => row.thread_id === second.threadId)!.record).toContain("Second renamed");
+    expect(store.conversationRows.rows.verifyStore(store.bots, store.groups)).toBe(true);
+  });
+
+  it("a save during the rebuild waits, then its rows are written once the rebuild commits", async () => {
+    const registry = new ConversationRegistry(DATA_DIR);
+    const tasks = Array.from({ length: 20_000 }, (_, index) => ({ threadId: `thread-${index}`, title: `Conversation ${index}` }));
+    const groups: RegistryGroup[] = [];
+    const rebuilt = registry.rebuild([{ id: "bot-a", tasks }] as unknown as BotRecord[], groups);
+    let finished = false;
+    void rebuilt.then(() => { finished = true; });
+    await new Promise((resolve) => { setImmediate(resolve); });
+    // Between two slices: the last conversation is not copied yet.
+    expect(finished).toBe(false);
+    const renamed = { ...tasks.at(-1)!, title: "Renamed during the rebuild" };
+    const next = [{ id: "bot-a", tasks: [...tasks.slice(0, -1), renamed] }] as unknown as BotRecord[];
+    registry.afterSave("bots", [renamed.threadId], next, groups);
+    await rebuilt;
+    expect(registry.state.stale).toBe(false);
+    expect(registry.verify(next, groups)).toBe(true);
+    expect(rows().find((row) => row.thread_id === renamed.threadId)!.record).toContain("Renamed during the rebuild");
+    registry.close();
+  });
+
+  it("a version-3 file is never rebuilt, written or lowered", async () => {
+    mkdirSync(DATA_DIR, { recursive: true });
+    const path = join(DATA_DIR, REGISTRY_FILE);
+    const later = new DatabaseSync(path);
+    later.exec(`CREATE TABLE threads (thread_id TEXT PRIMARY KEY, owner_kind TEXT NOT NULL, owner_id TEXT NOT NULL, seq INTEGER NOT NULL, record TEXT NOT NULL);
+      CREATE TABLE registry_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);`);
+    for (let seq = 0; seq < 5; seq += 1) later.prepare("INSERT INTO threads VALUES (?, 'bot', 'bot-a', ?, '{}')").run(`kept-${seq}`, seq);
+    later.exec("PRAGMA user_version = 3");
+    later.close();
+    const bots = [{ id: "bot-a", tasks: [{ threadId: "new-0" }] }] as unknown as BotRecord[];
+    // A start that read the version first.
+    const started = new ConversationRegistry(DATA_DIR);
+    await started.begin();
+    await started.rebuild(bots, []);
+    started.afterSave("bots", ["new-0"], bots, []);
+    started.close();
+    // A save and a rebuild that come before the version is read.
+    const early = new ConversationRegistry(DATA_DIR);
+    early.afterSave("bots", ["new-0"], bots, []);
+    await early.rebuild(bots, []);
+    early.close();
+    expect(registryDoctorLine(DATA_DIR)).toMatchObject({ version: 3, rows: 5 });
+    expect(rows().map((row) => row.thread_id)).toEqual(["kept-0", "kept-1", "kept-2", "kept-3", "kept-4"]);
   });
 
   it("an unreadable bots file never wipes the rows", async () => {

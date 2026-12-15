@@ -11,9 +11,9 @@
 //
 // The file is created beside bots.json, owner only, WAL, durability NORMAL
 // while the JSON is still the source. Version 2 means "the rows are a copy":
-// a disposable file (version below 2) is rebuilt; a version-1 file that
-// already holds rows is left alone. Version 3 (the rows are the source) is a
-// later lot; an app that does not know it leaves the file alone.
+// a file at version 2 or below is rebuilt from the JSON after every start.
+// Version 3 (the rows are the source) is a later lot: this release leaves a
+// version-3 file alone, never writing, rebuilding or lowering it.
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
@@ -163,10 +163,10 @@ export class ConversationRegistry {
     };
   }
 
-  /** The start and exit hooks of the store (plan lot 2). The file's version
-   * is read off the event loop; the rows are rebuilt in slices after the
-   * server listens, so startup is not held. A failure of either throws
-   * nothing: the JSON is the source. */
+  /** The store's start (plan lot 2). The file's version is read off the
+   * event loop; the rows are rebuilt in slices after the server listens, so
+   * startup is not held. A failure of either throws nothing: the JSON is the
+   * source. */
   beginStore(): Promise<void> {
     return this.begin().catch((error) => {
       console.error(`registry: the rows could not be read (${error instanceof Error ? error.message : String(error)})`);
@@ -192,9 +192,10 @@ export class ConversationRegistry {
     this.close();
   }
 
-  /** At start, off the event loop: read the file's version and whether a
-   * disposable file has to be rebuilt. A version-1 file that holds rows is
-   * not disposable: it stays as it is. */
+  /** At start, off the event loop: read the file's version and whether the
+   * rows can be trusted until the rebuild. No file yet is version 0: the
+   * rebuild creates it. A version above 2 belongs to a later release: the
+   * rows stay off for this run, and the file is left as it is. */
   async begin(): Promise<void> {
     await yieldLoop();
     if (this.disabled) return;
@@ -202,6 +203,10 @@ export class ConversationRegistry {
     try {
       version = this.connection.version();
     } catch {
+      this.disabled = true;
+      return;
+    }
+    if (version > ROWS_COPY_VERSION) {
       this.disabled = true;
       return;
     }
@@ -222,9 +227,34 @@ export class ConversationRegistry {
   /** After a JSON file was written: write the rows that file's save changed,
    * in one transaction. A failure marks the rows stale instead of throwing.
    * The ids come from the save that just landed, so only the rows of that
-   * file are written: the other file's rows keep their last write. */
+   * file are written: the other file's rows keep their last write. A save
+   * during a rebuild waits: its names are written once the rebuild commits. */
   afterSave(file: "bots" | "groups", changed: readonly string[], bots: readonly BotRecord[], groups: readonly RegistryGroup[]): void {
     if (this.disabled || !changed.length) return;
+    if (this.rebuilding) {
+      for (const id of changed) this.waitingNames[file].add(id);
+      this.waitingLists = { bots, groups };
+      return;
+    }
+    this.writeSaved(file, changed, bots, groups);
+  }
+
+  /** Names saved while a rebuild ran, per file, and the lists of the last of
+   * those saves: written once the rebuild commits (flushWaiting). */
+  private waitingNames = { bots: new Set<string>(), groups: new Set<string>() };
+  private waitingLists: { bots: readonly BotRecord[]; groups: readonly RegistryGroup[] } | null = null;
+
+  private flushWaiting(): void {
+    const lists = this.waitingLists;
+    this.waitingLists = null;
+    for (const file of ["bots", "groups"] as const) {
+      const names = [...this.waitingNames[file]];
+      this.waitingNames[file].clear();
+      if (lists && names.length && !this.disabled) this.writeSaved(file, names, lists.bots, lists.groups);
+    }
+  }
+
+  private writeSaved(file: "bots" | "groups", changed: readonly string[], bots: readonly BotRecord[], groups: readonly RegistryGroup[]): void {
     try {
       this.writeRows(file, changed, bots, groups);
     } catch (error) {
@@ -244,7 +274,10 @@ export class ConversationRegistry {
     try {
       await running;
     } finally {
-      if (this.rebuilding === running) this.rebuilding = null;
+      if (this.rebuilding === running) {
+        this.rebuilding = null;
+        this.flushWaiting();
+      }
     }
   }
 
@@ -337,9 +370,9 @@ export class ConversationRegistry {
   }
 
   /** The file's version is raised only when the rows are written: a start
-   * reads it, it does not change it. */
+   * reads it, it does not change it. It is never lowered. */
   private raiseVersion(db: DatabaseSync): void {
-    db.exec(`PRAGMA user_version = ${ROWS_COPY_VERSION}`);
+    if (userVersion(db) < ROWS_COPY_VERSION) db.exec(`PRAGMA user_version = ${ROWS_COPY_VERSION}`);
   }
 
   private writeIdentity(db: DatabaseSync, identity: string): void {
@@ -350,6 +383,12 @@ export class ConversationRegistry {
   private ensureSchema(): DatabaseSync {
     const db = this.connection.connect();
     if (!this.primed) {
+      // A file a later release owns (version 3, the rows are the source) is
+      // left alone, even when a save or a rebuild comes before begin.
+      if (userVersion(db) > ROWS_COPY_VERSION) {
+        this.disabled = true;
+        throw new Error(`the rows file is at version ${userVersion(db)}, newer than this release: it is left alone`);
+      }
       this.primed = true;
       // WAL, and durability NORMAL while the JSON is still the source: the
       // rows are a copy, so a power loss rebuilds them. A full-sync journal
@@ -401,11 +440,16 @@ function rowKey(kind: string, id: string, seq: number): string {
   return `${kind} ${id} ${seq}`;
 }
 
+function userVersion(db: DatabaseSync): number {
+  return Number((db.prepare("PRAGMA user_version").get() as { user_version?: number } | undefined)?.user_version ?? 0);
+}
+
 function readVersion(path: string): number {
+  // No file yet is version 0: a first start creates it with the rebuild.
+  if (!existsSync(path)) return 0;
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    const row = db.prepare("PRAGMA user_version").get() as { user_version?: number } | undefined;
-    return Number(row?.user_version ?? 0);
+    return userVersion(db);
   } finally {
     db.close();
   }

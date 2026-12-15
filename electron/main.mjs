@@ -35,7 +35,7 @@ import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
 import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
-import { createBootErrorReporter, createWindowlessLaunch } from "./windowless-launch.mjs";
+import { createWindowlessLaunch } from "./windowless-launch.mjs";
 import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";

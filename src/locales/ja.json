@@ -3643,5 +3643,7 @@
   "pairing.input.scriptKey": "これはスクリプト用のキーで、ペアリングコードではありません。秘密にして、代わりにペアリングコードを入力してください。",
   "pairing.input.incomplete": "ペアリングコードは ABCD-EFGH-JKLM のような英数字 12 文字で、0、O、1、I は使いません。",
   "pairing.locked": "このデバイスからの誤ったコードが多すぎます。{time} に再試行してください。",
-  "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:"
+  "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:",
+  "harnessConnectors.addInAccounts": "接続済みアカウントで{provider}アカウントを追加してください。コネクタはここに表示され、ほかに接続するものはありません。",
+  "harnessConnectors.openAccounts": "接続済みアカウントを開く"
 }

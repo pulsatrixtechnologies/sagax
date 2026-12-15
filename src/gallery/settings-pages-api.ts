@@ -319,7 +319,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
  * provider, the OpenAI row on the page is the person's key), so Advanced
  * holds its one Connect. */
 function accountProviders(accounts: string | null): { providers?: unknown[] } {
-  if (!accounts || !/^(\d+|out)$/.test(accounts)) return {};
+  if (!accounts || !/^(\d+|out|out-all)$/.test(accounts)) return {};
   const claude = { provider: "claude-ai", vendor: "anthropic", manageUrl: "https://claude.ai/customize/connectors" };
   const openai = { provider: "chatgpt-apps", vendor: "openai", manageUrl: "https://chatgpt.com/#settings/Connectors" };
   const xai = { provider: "grok-com", vendor: "xai", manageUrl: "https://grok.com/connectors" };
@@ -330,6 +330,8 @@ function accountProviders(accounts: string | null): { providers?: unknown[] } {
   ];
   // &accounts=25: one account with a real count, folded until opened
   if (accounts === "25") return { providers: [{ ...claude, available: true, connectors: Array.from({ length: 25 }, (_, index) => ({ name: `Example connector ${index + 1}`, status: index % 7 === 3 ? "needs_auth" : "connected" })) }] };
+  // &accounts=out-all (M-20261215-006): no provider signed in; with org=1&grok=out the xAI one has no account at all
+  if (accounts === "out-all") return { providers: [claude, openai, xai].map((entry) => ({ ...entry, available: false, reason: "not_signed_in", connectors: [] })) };
   if (accounts === "out") return { providers: [{ ...claude, available: false, reason: "not_signed_in", connectors: [] }, { ...openai, available: false, reason: "not_signed_in", connectors: [] }, lists[2]] };
   return { providers: lists.slice(0, Math.max(1, Math.min(3, Number(accounts) || 1))) };
 }

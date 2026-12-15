@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -1923,6 +1925,8 @@
       "remote.client.companion.code": "cf7562d0c7177d3c4999e957c1c04b86a94688b7b6cfdbf7c6c27fd1365c8bd3"
     },
     "es": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -3826,6 +3830,8 @@
       "remote.client.companion.code": "cf7562d0c7177d3c4999e957c1c04b86a94688b7b6cfdbf7c6c27fd1365c8bd3"
     },
     "fr": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -21382,6 +21388,8 @@
       "phone.code.otherComputer": "cefffe0453f3395c4be353f9f39d53215cfe62c8c03c867787b8cdeb44bab9a2"
     },
     "hi": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -23275,6 +23283,8 @@
       "remote.client.companion.code": "cf7562d0c7177d3c4999e957c1c04b86a94688b7b6cfdbf7c6c27fd1365c8bd3"
     },
     "ja": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -26945,6 +26955,8 @@
       "phone.code.otherComputer": "cefffe0453f3395c4be353f9f39d53215cfe62c8c03c867787b8cdeb44bab9a2"
     },
     "pt-br": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -29678,6 +29690,8 @@
       "remote.client.companion.code": "cf7562d0c7177d3c4999e957c1c04b86a94688b7b6cfdbf7c6c27fd1365c8bd3"
     },
     "uk": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -32054,6 +32068,8 @@
       "phone.code.otherComputer": "cefffe0453f3395c4be353f9f39d53215cfe62c8c03c867787b8cdeb44bab9a2"
     },
     "zh": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",
@@ -34687,6 +34703,8 @@
       "phone.code.otherComputer": "cefffe0453f3395c4be353f9f39d53215cfe62c8c03c867787b8cdeb44bab9a2"
     },
     "zh-tw": {
+      "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
+      "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
       "routines.phoneLine": "877b18d2731bd65cb5aac70eb511ba7682dc2ff0810d5de975d5885d45f71ea4",
       "voiceMode.callHistory": "4c1580662ce540515954b8889d962115e1bdeb7be77211ce68c073067f94b02a",

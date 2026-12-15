@@ -27,37 +27,7 @@
     },
     {
       "file": "server/runtime-coordination.e2e.test.ts",
-      "test": "S2 parks a teammate on NEEDS INPUT, passes her question to the Chief once, carries the person's answer into her next turn, and resumes the Chief with the result",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/runtime-coordination.e2e.test.ts",
       "test": "S2b resumes the Chief once with a parked question, keeps one question card across a restart and names the parked thread as waiting on the person",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/runtime-coordination.e2e.test.ts",
-      "test": "S2d re-parks a question during an early boot store write without a listener throwing",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/thread-capacity-api.test.ts",
-      "test": "per-bot thread capacity through an isolated HTTP fixture > dispatches a hand-off into a free slot without waiting for whole-bot idle, and holds the next at capacity",
       "platforms": [
         "windows-latest"
       ],
@@ -216,16 +186,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/external-runtime.e2e.test.ts",
-      "test": "a bot's external runtime > uses the documented MCP bridge to delegate and poll in the same long-running process",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "scripts/run-dev-cache.test.ts",
       "test": "px-cache-gc > empties the other environments' targets, least recently used first, before the current one",
       "platforms": [
@@ -258,16 +218,6 @@
     {
       "file": "server/resource-usage/sources.test.ts",
       "test": "spawnSource > streams stdout and reports a clean exit once",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "scripts/testing/madge-cycles.guard.test.ts",
-      "test": "madge circular dependencies > shared stays at its ceiling",
       "platforms": [
         "windows-latest"
       ],
@@ -1078,16 +1028,6 @@
     {
       "file": "server/routines/routine-watch.test.ts",
       "test": "the evaluator > Check now reads without keeping any state",
-      "platforms": [
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/runner/units.test.ts",
-      "test": "SecretStore > writes 0400 files, keeps setup_only out of the agent, refuses reserved names",
       "platforms": [
         "windows-latest"
       ],

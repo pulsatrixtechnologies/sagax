@@ -35,6 +35,7 @@ describe("the capture prompt", () => {
     // the prompt asks which conversation each item came from, not its number
     expect(prompt).not.toContain("counts from 1");
     expect(prompt).toContain(`at most ${2 * MAX_CANDIDATES} items`);
+    expect(prompt).toContain('[{"from": 1, "text"');
     // without a records step the answer carries no "id"; the key is asked
     // only when the person's records file these facts too (lot 4)
     expect(prompt).not.toContain('"id"');

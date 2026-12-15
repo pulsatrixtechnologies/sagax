@@ -12,12 +12,19 @@
 // such a turn is continued once, automatically, with a short internal note
 // to do it now or say plainly that it cannot. Bounded: one note per person's
 // turn (the continued turn is never continued again), never after a question
-// to the person, a card or widget the person must answer, a stop, a failure,
-// a routine, a bot-to-bot turn or a loop the loop guard is handling.
+// to the person, a card or widget the person must answer, a stop or a loop
+// the loop guard is handling. Since #5658 a turn that ended not ok because a
+// tool failed is continued once too, and an automated turn (a routine run, a
+// bot-to-bot turn, a webhook) is continued too when what stopped it was a
+// tool failure or an announcement without action; never after a usage limit
+// or a refused approval (decideUnfinishedTurn).
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
+import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
+import { failedTurnCause } from "../../shared/failed-turn.ts";
+import { toolFailureText } from "../../shared/tool-failure-text.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 
-export type UnfinishedKind = "announced" | "after_tools";
+export type UnfinishedKind = "announced" | "after_tools" | "tool_failure";
 
 /** Rows that hand the turn to the person: their answer is the next step. */
 const ASKS_THE_PERSON = new Set(["options", "widget", "app", "access", "secret", "productKey", "call"]);
@@ -65,12 +72,44 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
   return toolAfter ? "after_tools" : null;
 }
 
+type Row = Parameters<typeof unfinishedTurnKind>[0][number];
+type ToolRow = NonNullable<Row["tool"]>;
+
+/** How a tool call's row ended, for decideUnfinishedTurn. */
+type ToolOutcome = "ok" | "failed" | "unknown";
+
+/** A failed tool call a retry can answer: one the engine ran and marked
+ * failed. Not a notice row (a setup or placement message, a failed-turn row,
+ * "error: …") and not a call refused before it ran: a rule, a grant, a role,
+ * a confidential thread; nor an engine that could not start or an account
+ * refused, a usage limit or a spend the person has to top up. */
+function toolOutcome(tool: ToolRow): ToolOutcome {
+  const name = tool.name?.trim() ?? "";
+  if (tool.ok === true) return "ok";
+  if (tool.ok !== false) return "unknown";
+  if (!name || failedTurnCause(name) !== null || name.startsWith("notice:")) return "unknown";
+  if (tool.setup || tool.claudeUpdate || tool.place || tool.limitResetsAt !== undefined) return "unknown";
+  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return "unknown";
+  const words = toolFailureText(tool.output);
+  if (words && isEngineLimitWords(words)) return "unknown";
+  return "failed";
+}
+
+/** The last tool call of a finished turn, by its row: one still running, or
+ * one the turn ended around, reads "unknown". */
+function lastToolOutcome(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool">[]): ToolOutcome {
+  const calls = rows.filter((row) => row.role === "bot" && row.kind === "activity" && typeof row.tool?.name === "string" && row.tool.name.trim());
+  return calls.length ? toolOutcome(calls.at(-1)!.tool!) : "unknown";
+}
+
 /** The internal note the continued turn gets. Never shown as the person's
  * words; it names no tool and grants nothing. */
 export function unfinishedTurnPrompt(kind: UnfinishedKind): string {
   const said = kind === "announced"
     ? "Your last message announced an action, but the turn ended before you did it."
-    : "You called tools, but the turn ended without a word to the person.";
+    : kind === "after_tools"
+      ? "You called tools, but the turn ended without a word to the person."
+      : "A tool failed, and the turn ended around that failure before you could react to it.";
   return [
     `[Sagax note, not from the person] ${said}`,
     "Resume the unfinished work. Read the latest tool result before retrying; verify any change that might already have succeeded.",
@@ -109,8 +148,14 @@ export interface UnfinishedTurnContext {
   wasContinuation: boolean;
 }
 
-/** Whether to continue a settled turn, and as what. */
+/** Whether to continue a settled turn, and as what. A turn that ended ok is
+ * read on its own rows; one that ended not ok is continued when a tool failed
+ * (tool_failure), whoever the turn was for; the not ok and the automated turns
+ * keep their own announcements (announced, after_tools). */
 export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>[0], context: UnfinishedTurnContext): UnfinishedKind | null {
-  if (!context.ok || context.stopped || context.automated || context.voiceCall || context.relaunches || context.wasContinuation) return null;
-  return unfinishedTurnKind(rows);
+  if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
+  const kind = unfinishedTurnKind(rows);
+  if (context.ok && !context.automated) return kind;
+  if (!context.ok && lastToolOutcome(rows) === "failed") return "tool_failure";
+  return context.automated ? kind : null;
 }

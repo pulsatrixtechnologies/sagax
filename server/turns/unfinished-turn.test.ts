@@ -43,9 +43,55 @@ describe("decideUnfinishedTurn", () => {
   const rows = [text("I'll open the routine board.")];
   it("continues a person's finished turn, and nothing else", () => {
     expect(decideUnfinishedTurn(rows, person)).toBe("announced");
-    for (const patch of [{ ok: false }, { stopped: true }, { automated: true }, { voiceCall: true }, { relaunches: true }, { wasContinuation: true }]) {
+    for (const patch of [{ stopped: true }, { voiceCall: true }, { relaunches: true }, { wasContinuation: true }]) {
       expect(decideUnfinishedTurn(rows, { ...person, ...patch })).toBeNull();
     }
+    // 2026-12-14 (#5658): a not ok turn with no failed tool and no
+    // announcement of its own ends as before; an automated one is continued
+    // on its announcement ("an automated turn is continued too", below).
+    expect(decideUnfinishedTurn(rows, { ...person, ok: false })).toBeNull();
+  });
+
+  // #5658: a routine run whose last tool failed is continued once, like any
+  // other turn a tool stopped.
+  const failedCall = [tool("read_file"), tool("use_tool", false)];
+  const routine: UnfinishedTurnContext = { ...person, ok: false, automated: true };
+  it("a routine turn whose last tool failed is continued once", () => {
+    expect(decideUnfinishedTurn(failedCall, routine)).toBe("tool_failure");
+    expect(decideUnfinishedTurn(failedCall, { ...routine, automated: false })).toBe("tool_failure");
+    // a call a rule refused before it ran and a notice row are not tool
+    // failures: the turn is not continued as a tool failure (a row of tools
+    // ending silent still reads as an unfinished turn, "after_tools")
+    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "Refused show_widget: your rule \"no cards\".", ok: false } } as Row], routine)).not.toBe("tool_failure");
+    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "notice: engine moved", ok: true } } as Row], routine)).not.toBe("tool_failure");
+  });
+
+  // #5658: an automated turn's own announcement and its tools ending silent
+  // are continued too: the run asked for finished work.
+  it("an automated turn is continued on an announcement and on tools ending silent", () => {
+    expect(decideUnfinishedTurn(rows, { ...routine, ok: true })).toBe("announced");
+    expect(decideUnfinishedTurn([tool("read_file")], { ...routine, ok: true })).toBe("after_tools");
+  });
+
+  // A usage limit and a stop are not a tool's failure: the turn waits or the
+  // person ended it; no "tool_failure" note.
+  it("a usage limit and a person's stop do not continue a turn", () => {
+    expect(decideUnfinishedTurn(failedCall, { ...routine, stopped: true })).toBeNull();
+    expect(decideUnfinishedTurn(failedCall, { ...person, stopped: true })).toBeNull();
+    const limit = (name: string): Row => ({ role: "bot", kind: "activity", tool: {
+      name, ok: false, limitResetsAt: Date.now() + 3_600_000,
+    } } as Row);
+    const notToolFailure = [
+      // the limit is the last row of the turn
+      decideUnfinishedTurn([...failedCall, limit("read_file")], routine),
+      decideUnfinishedTurn([...failedCall, limit("error: This engine account has reached its usage limit. Wait for it to reset, or switch this bot to another engine.")], routine),
+      decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "read_file", ok: false, output: "usage limit reached" } } as Row], routine),
+      // a failed tool of an ok turn: its own reading decides, as before
+      decideUnfinishedTurn([...failedCall, limit("error: This engine account has reached its usage limit.")], { ...person, ok: false }),
+      // a call that is still running says nothing about a failure
+      decideUnfinishedTurn([tool("read_file"), { role: "bot", kind: "activity", tool: { name: "use_tool" } } as Row], routine),
+    ];
+    for (const kind of notToolFailure) expect(kind).not.toBe("tool_failure");
   });
 
   it("once per person's message: the continued turn is never continued again", () => {
@@ -54,6 +100,7 @@ describe("decideUnfinishedTurn", () => {
     guard.mark("t1", "u1");
     expect(guard.continued("t1", "u1")).toBe(true);
     expect(decideUnfinishedTurn(rows, { ...person, wasContinuation: guard.continued("t1", "u1") })).toBeNull();
+    expect(decideUnfinishedTurn(failedCall, { ...routine, ok: false, wasContinuation: guard.continued("t1", "u1") })).toBeNull();
     // the person writes again: a new message may be continued once more
     expect(guard.continued("t1", "u2")).toBe(false);
   });
@@ -61,6 +108,10 @@ describe("decideUnfinishedTurn", () => {
   it("the note asks to act now or say plainly it cannot, without announcing again", () => {
     expect(unfinishedTurnPrompt("announced")).toMatch(/verify any change.*exact tool name and schema.*Do not announce it again/s);
     expect(unfinishedTurnPrompt("after_tools")).toContain("without a word to the person");
+    // #5658: a turn a tool failure stopped is told the tool failed, not that
+    // it went silent
+    expect(unfinishedTurnPrompt("tool_failure")).toContain("A tool failed");
+    expect(unfinishedTurnPrompt("tool_failure")).toMatch(/verify any change.*exact tool name and schema.*Do not announce it again/s);
   });
 });
 

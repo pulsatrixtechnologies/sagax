@@ -895,7 +895,6 @@ import { readToolRuns } from "./activity/activity.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder, parseLocalPromptMode, usesCompactPrompt, usesStablePrompt } from "./context/compact-prompt.ts";
 import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
-import { OutboundCounts } from "./outbound-counts.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
@@ -1026,7 +1025,7 @@ import { createElevenLabsVoice } from "./tts/elevenlabs-voice.ts";
 import { createFishVoice } from "./tts/fish-voice.ts";
 import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
-import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
+import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
 import { forgetTurnReach,
   registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
@@ -3361,7 +3360,6 @@ bindLeafHost({
   get OrgLibrary() { return OrgLibrary; },
   get OrgSettingOwnedElsewhere() { return OrgSettingOwnedElsewhere; },
   get OrgTeams() { return OrgTeams; },
-  get OutboundCounts() { return OutboundCounts; },
   get OutboundRequestService() { return OutboundRequestService; },
   get OwnerApprovalStore() { return OwnerApprovalStore; },
   get OwnerIdentityStore() { return OwnerIdentityStore; },
@@ -7104,7 +7102,6 @@ bindLeafHost({
   get validateModelProposal() { return validateModelProposal; },
   get teamMemory() { return teamMemory; },
   get outboundRequests() { return outboundRequests; },
-  get outboundCounts() { return outboundCounts; },
   get settleTeamMemoryCards() { return settleTeamMemoryCards; },
   get resolveAndSendTrust() { return resolveAndSendTrust; },
   get profileRequests() { return profileRequests; },
@@ -7674,6 +7671,7 @@ bindLeafHost({
   get drainQueuedSendsNow() { return drainQueuedSendsNow; },
   get noteHeldSkip() { return noteHeldSkip; },
   get roomHeld() { return roomHeld; },
+  get roomWriterOwns() { return roomWriterOwns; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
@@ -8636,7 +8634,12 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
 // (the words and the hold record are server/room-holds.ts). These keep the names
 // the routes, the turn host and the leaf tables bind, with this process's store.
 const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
-const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+/** The writer of a room line owns these members: its sender, else the operator here (department tags, Refs #5722). */
+const roomWriterOwns = (senderId?: string) => (member: { id: string }) => {
+  const bot = store.bot(member.id);
+  return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === (senderId ?? localPrincipalId()).trim().toLowerCase();
+};
+const applyRoomHoldsFromMessage = (groupId: string, text: string, senderId?: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember, roomWriterOwns(senderId));
 const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
@@ -22299,7 +22302,6 @@ const validateModelProposal = (selection: ModelSelection, current?: BotRecord): 
 };
 const teamMemory = new TeamMemory(join(DATA_DIR, "team-memory.json"));
 const outboundRequests = new OutboundRequestService();
-const outboundCounts = new OutboundCounts(join(DATA_DIR, "outbound-counts.json"));
 
 /** The team-memory page settled an entry (Accept, an edit, Delete): every
  * open card that proposed it closes with that outcome and its answerer, in
@@ -32323,6 +32325,7 @@ ROUTES.push(createHarnessConnectorRoutes({
   claudeAccountFor: claudeAccountForPrincipal,
   inventory: claudeAiInventory,
   registry: connectorRegistry,
+  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
   onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
 }));
 
@@ -37278,7 +37281,7 @@ ROUTES.push(createBotAvatarGenerateRoutes({
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));
-ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner, outboundCounts }));
+ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner }));
 ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
 ROUTES.push(createBotSecretCardRoutes({
   getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,

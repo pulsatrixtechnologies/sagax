@@ -348,11 +348,4 @@ public extension CompanionClient {
         struct Body: Encodable { var outbound: OutboundPolicy }
         return try await send(makeRequest("PATCH", "/api/bots/\(botId)", encodedBody: Body(outbound: outbound)), as: BotResponse.self).bot
     }
-
-    /// `GET /api/bots/:id/outbound`: how many sends went out today.
-    func botOutboundToday(botId: String) async throws -> Int? {
-        guard Self.validRouteID(botId) else { throw APIError.badURL }
-        struct Answer: Decodable { var today: Int? }
-        return try await send(makeRequest("GET", "/api/bots/\(botId)/outbound"), as: Answer.self).today
-    }
 }

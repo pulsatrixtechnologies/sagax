@@ -44,7 +44,7 @@ function catalogVoiceCandidate(source: MediaProviderSource, use: "speech" | "tra
 export async function voiceProviderRoutes(
   deps: VoiceModeDeps,
   speaker: VoiceSpeaker,
-  choice: Pick<EffectiveVoiceChoice, "tts" | "stt">,
+  choice: Pick<EffectiveVoiceChoice, "tts" | "stt"> & Partial<Pick<EffectiveVoiceChoice, "ttsBackup" | "sttBackup">>,
   resolved: VoiceKeys,
   options: { list?: boolean; device?: DeviceAskContext; signal?: AbortSignal },
 ) {
@@ -61,7 +61,7 @@ export async function voiceProviderRoutes(
     }
   }
 
-  const role = async <P extends VoiceProviderId>(use: "speech" | "transcription", picked: "auto" | P, defaults: readonly P[]) => {
+  const role = async <P extends VoiceProviderId>(use: "speech" | "transcription", picked: "auto" | P, defaults: readonly P[], backup?: P) => {
     const serving = new Map<P, VoiceCandidate[]>();
     for (const provider of defaults) {
       const keys = byProvider.get(provider)?.filter((candidate) => {
@@ -70,10 +70,13 @@ export async function voiceProviderRoutes(
       });
       if (keys?.length) serving.set(provider, keys);
     }
-    if (enabled && deps.mediaSourcesFor && (options.list || isCatalogVoiceProvider(picked))) {
+    // D-20261215-007: a computer or a server chosen as the backup is read as a chosen one is
+    const local = [picked, backup].filter((provider): provider is P => provider !== undefined && isCatalogVoiceProvider(provider));
+    if (enabled && deps.mediaSourcesFor && (options.list || local.length)) {
       // A status read lists the catalog: no computer grant is issued until a voice is used.
       const list = options.list === true;
-      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...(!list ? { provider: picked } : {}), ...(options.signal ? { signal: options.signal } : {}) }).catch(() => []);
+      const only = !list && local.length === 1 ? { provider: local[0] } : {};
+      const sources = await deps.mediaSourcesFor(speaker.principalId || null, use, options.device, { list, ...only, ...(options.signal ? { signal: options.signal } : {}) }).catch(() => []);
       for (const source of sources) {
         const candidate = catalogVoiceCandidate(source, use, speaker);
         if (!candidate) continue;
@@ -83,12 +86,12 @@ export async function voiceProviderRoutes(
         serving.set(provider, keys);
       }
     }
-    const keys = providerOrder(picked, [...serving.keys()], defaults).flatMap((provider) => serving.get(provider)!);
+    const keys = providerOrder(picked, [...serving.keys()], defaults, backup).flatMap((provider) => serving.get(provider)!);
     return { keys, serving };
   };
   const [speech, hearing] = await Promise.all([
-    role("speech", choice.tts, autoSpeechProviders),
-    role("transcription", choice.stt, vendorsForKeyUse("transcription")),
+    role("speech", choice.tts, autoSpeechProviders, choice.ttsBackup),
+    role("transcription", choice.stt, vendorsForKeyUse("transcription"), choice.sttBackup),
   ]);
   return { resolved, byProvider, speech, hearing, ttsKeys: speech.keys, sttKeys: hearing.keys };
 }

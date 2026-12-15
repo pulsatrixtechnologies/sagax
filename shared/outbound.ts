@@ -1,8 +1,9 @@
 // Outbound actions: the calls that reach a person outside the app, or move
 // money. Sending an email, replying in a thread, posting to a channel,
 // publishing, inviting, sharing, refunding, charging. Below Full access they
-// get their own confirmation, or spend an optional daily allowance per bot;
-// at Full access they run. A read-and-draft routine run never reaches them:
+// get their own confirmation, or go out on their own once the person allows
+// it for that bot; at Full access they run. A read-and-draft routine run
+// never reaches them:
 // the relay refuses every send there. Shared by the harness (which enforces
 // it) and the app (which shows the setting), so both agree on what
 // "outbound" means.
@@ -10,13 +11,16 @@
 import { connectorWriteKind } from "./engine-connectors.ts";
 
 export type OutboundPolicy = {
-  /** ask: every outbound call waits for a tap. allow: up to dailyCap a day. */
+  /** ask: every outbound call waits for a tap. allow: sends go out on their own. */
   policy: "ask" | "allow";
+  /** Limits nothing (upstream #4676: the daily cap is gone, nothing on the
+   * server ever spent it). A save stores OUTBOUND_DEFAULT_CAP here only
+   * because phone apps already installed decode this field as a required
+   * number; no screen shows it and no check reads it. */
   dailyCap: number;
 };
 
 export const OUTBOUND_DEFAULT_CAP = 25;
-const OUTBOUND_MAX_CAP = 1_000;
 
 /** Tools whose action is one of these words send something somewhere. */
 const SEND_VERBS = new Set([
@@ -248,14 +252,15 @@ export function isMessageSendTool(name: string): boolean {
   return tokens.some((token) => MESSAGE_VERBS.has(token)) && nouns.some((token) => MESSAGE_NOUNS.has(token));
 }
 
-/** The stored shape, or null when the value is not one. */
+/** The stored shape, or null when the value is not one. A `dailyCap` an
+ * older client still sends is ignored, never refused: the number limits
+ * nothing, so refusing a save over it would keep alive a setting that no
+ * screen shows. */
 export function normalizeOutboundPolicy(value: unknown): OutboundPolicy | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const { policy, dailyCap } = value as { policy?: unknown; dailyCap?: unknown };
+  const { policy } = value as { policy?: unknown };
   if (policy !== "ask" && policy !== "allow") return null;
-  if (dailyCap === undefined) return { policy, dailyCap: OUTBOUND_DEFAULT_CAP };
-  if (typeof dailyCap !== "number" || !Number.isInteger(dailyCap) || dailyCap < 1 || dailyCap > OUTBOUND_MAX_CAP) return null;
-  return { policy, dailyCap };
+  return { policy, dailyCap: OUTBOUND_DEFAULT_CAP };
 }
 
 /** What a bot without a stored policy does: ask, every time. */

@@ -1433,6 +1433,16 @@ provider token: each provider's CLI keeps its own sign-in.
 - Connected apps (or Model providers while Connected apps is off) shows them
   read-only (`GET /api/me/harness-connectors`, the caller's own account only,
   no email or URL) with a link to claude.ai/customize/connectors.
+  It has no Connect of its own (M-20261215-006): it counts the account added in
+  Settings > Account > Connected accounts (an added account too) and the
+  person's own key, never the organization's key or Grok account (a member
+  served by them still gets the button to add their own: Connected accounts
+  hides those rows). The registry and call_connector hold the person's own
+  sign-ins only (`server/connectors/own-sign-ins.guard.test.ts`): the
+  organization's Grok account brings its grok.com connectors only to a Grok
+  turn really running on it, in a bot that turned `grokAccountConnectors` on
+  (`server/connectors/turn-plan.ts`). With no account of a provider it opens
+  that provider's page there.
   Always on: there is no server switch (the admin checkbox and
   `config.harnessConnectors.claudeAi` are retired, a stored false is ignored,
   `PUT /api/harness-connectors/settings` is a no-op kept for older clients).

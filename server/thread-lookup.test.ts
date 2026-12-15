@@ -59,3 +59,15 @@ it("wakes a shared room once and follows a replacement list without lowering sta
   store["noteThreadActivity"]("5", 90);
   expect([replacement.updatedAt, roomTask.updatedAt, wakes]).toEqual([90, 90, 1]);
 });
+
+// Refs #5722: a closed room thread reopens on its next message, and keeps a timed snooze.
+it("reopens a closed room thread on its next message", () => {
+  const { store } = fixture();
+  const later = Date.now() + 60_000;
+  const roomTask = { threadId: "done", updatedAt: 10, closedBy: { botId: "", name: "Ann", at: 10 }, snoozedUntil: later };
+  store.groups.push({ id: "garden", threadId: "done", tasks: [roomTask] } as typeof store.groups[number]);
+  let wakes = 0;
+  Object.assign(store, { saveGroupsSoon: () => {}, emit: () => wakes++ });
+  store["noteThreadActivity"]("done", 20);
+  expect([roomTask.closedBy, roomTask.snoozedUntil, roomTask.updatedAt, wakes]).toEqual([undefined, later, 20, 1]);
+});

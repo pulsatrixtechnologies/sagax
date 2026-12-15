@@ -61,7 +61,7 @@ import type { TaskParallelOf } from "../shared/parallel-tasks.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../shared/mention-boundary.ts";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt, withDepartmentMembers } from "../shared/mention-boundary.ts";
 import type { HandedState } from "./context/delta-context.ts";
 import type { PartPair, RoomPart } from "./packages/package-parts.ts";
 import type { BotHost } from "./turns/turn-route.ts";
@@ -484,18 +484,36 @@ export function taggedEveryoneMembers<T extends { hidden?: boolean }>(text: stri
 
 export { normalizeGroupDefaultResponder };
 
+/** Which room members the writer of a line owns: only their own team answers
+ * a department tag (withDepartmentMembers). Without one, no team does. */
+export type RoomWriterOwns<T = { id: string }> = (member: T) => boolean;
+const NO_WRITER = () => false;
+
+/** The visible members a room line names: the bots it tags by name, then
+ * the writer's own department it tags (Refs #5722). roomResponders and the
+ * stop / resume reader (rooms/room-member-holds.ts) read this one list. */
+export function mentionedRoomMembers<T extends { id: string; name: string; hidden?: boolean }>(
+  text: string,
+  members: readonly T[],
+  writerOwns: RoomWriterOwns<T> = NO_WRITER,
+): T[] {
+  const available = members.filter((member) => !member.hidden);
+  return withDepartmentMembers(text, available, mentionedBots(text, available), writerOwns);
+}
+
 /** Resolve the bots invoked by a human room message. An @everyone / @all tag
- * wins first; else explicit mentions; else the room policy chooses one
- * member, everyone, or nobody. */
+ * wins first; else explicit mentions of bots or of the writer's own
+ * department; else the room policy chooses one member, everyone, or nobody. */
 export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
   text: string,
   members: T[],
   defaultResponder: GroupDefaultResponder,
+  writerOwns: RoomWriterOwns<T> = NO_WRITER,
 ): T[] {
   const available = members.filter((member) => !member.hidden);
   const tagged = taggedEveryoneMembers(text, available);
   if (tagged.length) return tagged;
-  const mentioned = mentionedBots(text, available);
+  const mentioned = mentionedRoomMembers(text, available, writerOwns);
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;
   if (defaultResponder.kind === "member") {
@@ -2043,15 +2061,15 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   /** A thread's organization state, the same fields a bot thread takes:
-   * archive, snooze, folder and pin. `undefined` clears a field. A folder
-   * must be one of this group's. */
-  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
+   * archive, close, snooze, folder and pin. `undefined` clears a field. A
+   * folder must be one of this group's. */
+  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
     const group = this.group(groupId);
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
-    for (const field of ["archivedAt", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
+    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];

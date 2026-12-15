@@ -77,7 +77,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
-import { effectiveVoiceChoice, isCatalogVoiceProvider, voiceProviderLabel, type VoiceSttChoice } from "../../shared/voice-providers.ts";
+import { effectiveVoiceChoice, isCatalogVoiceProvider, voiceProviderLabel, type EffectiveVoiceChoice, type VoiceSttChoice, type VoiceTtsChoice } from "../../shared/voice-providers.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { personLanguageCode } from "../people/person-words.ts";
 import { catalogVoiceIn } from "../tts/catalog-voice-words.ts";
@@ -163,8 +163,9 @@ type CallVoice =
   | { refused: "voice_unreachable"; provider: string; label?: string; words?: string }
   /** a provider this server reaches itself */
   | { engine: LocalVoiceEngine; provider: string; label: string; language?: string }
-  /** the realtime vendor, on that person's credentials in the line's order */
-  | { keys: VoiceKeyCandidate[]; voice?: string; provider: "xai"; language?: string };
+  /** the realtime vendor, on that person's credentials in the line's order;
+   * `backup`: the voice the bot's settings name next when none of them opens (D-20261215-007) */
+  | { keys: VoiceKeyCandidate[]; voice?: string; provider: "xai"; language?: string; backup?: () => Promise<CallVoice> };
 
 export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
   const now = deps.now ?? Date.now;
@@ -209,12 +210,25 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     return { refused: "voice_unreachable", provider, ...(isCatalogVoiceProvider(provider) ? { label: voiceProviderLabel(provider) } : {}) };
   }
 
-  /** The bot's own speech and hearing, from the app's voice routing. */
+  /** The bot's own speech and hearing, from the app's voice routing: its
+   * primary voice, then the backup its settings name (D-20261215-007). */
   async function engineFor(speaker: VoiceSpeaker, target: VoiceTarget, language: string | undefined): Promise<CallVoice> {
     const settings = cleanVoiceModeSettings(parsed(deps.voice.preference?.(speaker)));
     const choice = effectiveVoiceChoice(settings, target.botId);
     const spoken = language ?? target.language ?? (settings.language !== "auto" ? settings.language : undefined);
-    const provider = choice.tts;
+    const made = await voiceOf(speaker, target, choice, spoken, choice.tts);
+    const backup = choice.ttsBackup;
+    if (!backup) return made;
+    const next = () => voiceOf(speaker, target, choice, spoken, backup);
+    if ("keys" in made) return { ...made, backup: next };
+    if (!("refused" in made)) return made;
+    // the primary cannot take the call: the backup does, else the refusal that says the most
+    const other = await next();
+    return "refused" in other && other.refused === "not_selected" ? made : other;
+  }
+
+  /** One provider's voice for the call. */
+  async function voiceOf(speaker: VoiceSpeaker, target: VoiceTarget, choice: EffectiveVoiceChoice, spoken: string | undefined, provider: VoiceTtsChoice): Promise<CallVoice> {
     if (provider === "auto" || provider === "xai") {
       // The vendor that speaks on the line today (the app's call on Auto):
       // its realtime voice hears and speaks, on the line's own order of that
@@ -232,14 +246,14 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
     if (!isCatalogVoiceProvider(provider)) return { refused: "not_selected" };
     const device = { botId: target.botId, threadId: target.threadId, answers: new Map<string, Promise<boolean>>() };
     const resolved = await resolveVoiceKeys(deps.voice, speaker, target.threadId, { phoneLine: true });
-    const routes = await voiceProviderRoutes(deps.voice, speaker, { tts: provider, stt: choice.stt }, resolved, { device });
+    const routes = await voiceProviderRoutes(deps.voice, speaker, { tts: provider, stt: choice.stt, ...(choice.sttBackup ? { sttBackup: choice.sttBackup } : {}) }, resolved, { device });
     const affordable = (keys: VoiceCandidate[]) => {
       try { return withinVoiceBudget(deps.voice, keys); } catch { return []; }
     };
     const speech = affordable((routes.speech.serving.get(provider) ?? []).filter((candidate) => voiceAdapter(deps.voice, candidate)?.synthesizeStream));
     const canHear = (candidate: VoiceCandidate) => Boolean(voiceAdapter(deps.voice, candidate)?.transcribe);
     const hearing = routes.sttKeys.filter((candidate) => canHear(candidate)
-      && (!isCatalogVoiceProvider(choice.stt) || candidateProvider(candidate) === choice.stt));
+      && (!isCatalogVoiceProvider(choice.stt) || candidateProvider(candidate) === choice.stt || candidateProvider(candidate) === choice.sttBackup));
     // Auto can reach the cap mid-call. Keep the computer behind the metered route.
     if (choice.stt === "auto" && (!hearing.length || provider === "computer")) {
       const own = await voiceProviderRoutes(deps.voice, speaker, { tts: provider, stt: provider as VoiceSttChoice }, resolved, { device });
@@ -391,15 +405,17 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         wait,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, Math.min(most, deadline - Date.now()))).unref()),
       ]);
-      const made = await within(engineFor(speaker, target, language), Infinity) ?? slowVoice(speaker, target);
+      const found = await within(engineFor(speaker, target, language), Infinity) ?? slowVoice(speaker, target);
       if (gone) return;
-      if ("refused" in made) {
-        if (made.refused === "voice_unreachable" && made.label) tellOnce(`${principalId}:${target.botId}:${made.provider}`, target.threadId, made.label, made.words);
-        refuse(made.refused);
+      if ("refused" in found) {
+        if (found.refused === "voice_unreachable" && found.label) tellOnce(`${principalId}:${target.botId}:${found.provider}`, target.threadId, found.label, found.words);
+        refuse(found.refused);
         return;
       }
-      const state = `${principalId}:${target.botId}:${made.provider}`;
-      const label = "label" in made ? made.label : "";
+      // the voice that takes the call: the backup's once the realtime vendor gave way (D-20261215-007)
+      let made: Exclude<CallVoice, { refused: unknown }> = found;
+      let state = `${principalId}:${target.botId}:${made.provider}`;
+      let label = "label" in made ? made.label : "";
       const words = greeting(target.botName, made.language);
       const down = createResampler(REALTIME_SAMPLE_RATE, PHONE_SAMPLE_RATE);
       const toLine = (pcm: Uint8Array) => { const frames = pcm16ToMuLaw(down(pcm16Of(pcm))); if (frames.length) line.sendBinary(frames); };
@@ -462,34 +478,41 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         if (beforeOperation && result.request && !gone) line.sendText(JSON.stringify({ type: "request_done", request: result.request.slice(0, 80) }));
         return result;
       };
-      let taken: ReturnType<typeof attempt> | null = null;
-      let greeted: { reader: ReadableStreamDefaultReader<Uint8Array>; head: { done: boolean; value?: Uint8Array }; resample: (input: Int16Array) => Int16Array } | null = null;
-      if ("engine" in made) {
+      // set by onEngine as well: declared wide so the flow below reads what it set
+      let taken = null as ReturnType<typeof attempt> | null;
+      let greeted = null as { reader: ReadableStreamDefaultReader<Uint8Array>; head: { done: boolean; value?: Uint8Array }; resample: (input: Int16Array) => Int16Array } | null;
+      /** A provider this server reaches itself takes the call: true when it
+       * did, false once the line was answered otherwise. */
+      const onEngine = async (voice: Extract<CallVoice, { engine: LocalVoiceEngine }>): Promise<boolean> => {
         // The greeting is the proof the voice answers: its first audio comes
         // before the line is told the call is taken.
         greeted = await within((async () => {
-          const audio = await made.engine.speak(words, hello.signal);
+          const audio = await voice.engine.speak(words, hello.signal);
           const reader = audio.body.getReader();
           const head = await reader.read();
           return { reader, head, resample: createResampler(audio.sampleRate, REALTIME_SAMPLE_RATE) };
         })().catch(() => null));
         // a greeting cut short lets go of the provider's stream
         hello.signal.addEventListener("abort", () => void greeted?.reader.cancel().catch(() => {}), { once: true });
-        if (gone) { hello.abort(); return; }
+        if (gone) { hello.abort(); return false; }
         const tried = greeted && !greeted.head.done && greeted.head.value?.byteLength
-          ? attempt(() => createLocalRealtimeSocket(made.engine, { onFailure: () => { failed = true; } }))
+          ? attempt(() => createLocalRealtimeSocket(voice.engine, { onFailure: () => { failed = true; } }))
           : null;
         tried?.bridge.start();
         if (!tried || !(await tried.bridge.ready) || gone) {
           hello.abort();
           tried?.bridge.end(gone ? "page" : "upstream");
-          if (gone) return;
+          if (gone) return false;
           tellOnce(state, target.threadId, label);
           refuse("voice_unreachable");
-          return;
+          return false;
         }
         told.delete(state);
         taken = tried;
+        return true;
+      };
+      if ("engine" in made) {
+        if (!(await onEngine(made))) return;
       } else {
         // The realtime vendor, one credential after the other in the line's
         // order. A voice name it does not know is not the credential's
@@ -512,9 +535,20 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
             if (!(name && retriesOnDefaultVoice(grokVoiceFailure(tried.bridge.lastError ?? ""), name))) break;
           }
         }
-        // none took the call: the line's own realtime voice answers as today, on its own order
-        if (!taken) { refuse("voice_unreachable"); return; }
+        // D-20261215-007: none took the call, the backup the bot's settings name does
+        const next = !taken && made.backup && !gone ? await within(made.backup()) : null;
+        if (gone) return;
+        if (next && "engine" in next) {
+          made = next;
+          state = `${principalId}:${target.botId}:${next.provider}`;
+          label = next.label;
+          if (!(await onEngine(next))) return;
+        } else if (next && "refused" in next && next.refused === "voice_unreachable" && next.label) {
+          tellOnce(`${principalId}:${target.botId}:${next.provider}`, target.threadId, next.label, next.words);
+        }
       }
+      // none took the call: the line's own realtime voice answers as today, on its own order
+      if (!taken) { refuse("voice_unreachable"); return; }
       const voiced = taken.bridge;
       live = true;
       const early = taken.take();

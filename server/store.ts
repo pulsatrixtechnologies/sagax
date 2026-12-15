@@ -394,6 +394,7 @@ export type StoreChange =
   | { type: "groups.order" };
 
 import { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage } from "./store-titles.ts";
+import { followRoomLead, roomLeadBefore, roomRetargets } from "./rooms/room-lead.ts";
 export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titleFromLlm } from "./store-titles.ts";
 
 /** BotRecord fields no client may see, plus the two the projection
@@ -1775,6 +1776,7 @@ export class Store {
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
+      leadBotId?: string; // the room's lead when it opens with one (shared/room-lead.ts)
     },
     humanIds?: string[],
     /** A direct conversation between two people (server/people/people-dms.ts),
@@ -1798,6 +1800,7 @@ export class Store {
       defaultResponder: dm
         ? { kind: "mentions" }
         : normalizeGroupDefaultResponder(setup?.defaultResponder, memberIds, false),
+      ...(setup?.leadBotId ? { leadBotId: setup.leadBotId } : {}),
       bulletin: setup?.bulletin ?? "",
       unread: false,
       createdAt,
@@ -1834,7 +1837,7 @@ export class Store {
     );
   }
 
-patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages">>): GroupRecord | null {
+patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages" | "leadBotId">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "humanIds")) {
@@ -1853,6 +1856,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Name it before applying the patch, even if no activity stamp advanced.
     if (!group.dm && group.tasks === undefined) this.saveNames.noteGroupId(group.threadId);
     if ("tasks" in patch) forgetOwners(this);
+    const leadBefore = roomLeadBefore(group);
     Object.assign(group, patch);
     // The group's elapsed readout counts the busy member's turn from the
     // claim time — the group-side twin of a task's turnStartedAt. Derived,
@@ -1875,6 +1879,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       group.memberIds,
       Boolean(group.dm),
     );
+    followRoomLead(leadBefore, group, patch); // #5898: server/rooms/room-lead.ts
     // A member who left the room takes its hold and held messages with it.
     if (Object.prototype.hasOwnProperty.call(patch, "memberIds")) pruneRoomHolds(group);
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
@@ -3202,6 +3207,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (!selected) return null;
     const owner = this.botOwnerKey(selected);
     const changed: BotRecord[] = [];
+    const retired: string[] = [];
     for (const bot of this.bots) {
       if (this.botOwnerKey(bot) !== owner) continue;
       const next = bot.id === id;
@@ -3211,18 +3217,22 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         // A person's main contact must stay reachable in the sidebar.
         bot.hidden = false;
       } else {
+        retired.push(bot.id);
         bot.chiefOfStaff = false;
         delete bot.managedSections;
       }
       changed.push(bot);
     }
     if (changed.length) this.saveBots();
+    // #5898: the person's rooms the retired one still leads follow it (server/rooms/room-lead.ts).
+    for (const room of roomRetargets(this.groups, retired, id, owner, (botId) => { const bot = this.bot(botId); return bot ? this.botOwnerKey(bot) : undefined; })) this.patchGroup(room.id, room.patch);
     for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
     return changed;
   }
 
   /** Step this bot down from Primary Bot. The role is not handed to anyone
-   * else. Managed teams belonged to the role, so they go with it. */
+   * else, and the rooms it leads keep it as their lead while it is in them.
+   * Managed teams belonged to the role, so they go with it. */
   clearPrimaryBot(id: string): BotRecord[] | null {
     const selected = this.bot(id);
     if (!selected) return null;

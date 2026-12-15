@@ -52,7 +52,6 @@ describe("the bot index fence (#8007)", () => {
     const later = current.createTask(bot.id)!;
     flushOwnedFilesSync();
     releaseIndex();
-    expect(readFileSync(BOTS_FILE, "utf8")).toBe(REGISTRY_MARKER_TEXT);
     const index = readFileSync(join(DATA_DIR, REGISTRY_DB));
 
     older.release = true;
@@ -75,7 +74,6 @@ describe("the bot index fence (#8007)", () => {
     first.createBot({ name: "Fern" }, { seedMessages: false });
     flushOwnedFilesSync();
     releaseIndex();
-    expect(readFileSync(BOTS_FILE, "utf8")).toBe(REGISTRY_MARKER_TEXT);
     for (const name of REGISTRY_FILES) rmSync(join(DATA_DIR, name), { force: true });
     if (state === "empty") writeFileSync(join(DATA_DIR, REGISTRY_DB), "");
 

@@ -3636,7 +3636,7 @@
   "botPanel.skills.actions": "返信ごとの操作回数",
   "botPanel.skills.unlimited": "無制限",
   "pairing.input.emailCode": "これはサインインメールのコードで、ペアリングコードではありません。",
-  "pairing.input.sixDigits": "6 桁の数字は、古いコンピューターがスマートフォン向けに表示するコードです。サーバーのペアリングコードは英数字 12 文字です。",
+  "pairing.input.sixDigits": "6 桁の数字は、スマートフォンをコンピューターとペアリングするためのコードです。サーバーのペアリングコードは英数字 12 文字です。",
   "pairing.input.scriptKey": "これはスクリプト用のキーで、ペアリングコードではありません。秘密にして、代わりにペアリングコードを入力してください。",
   "pairing.input.incomplete": "ペアリングコードは ABCD-EFGH-JKLM のような英数字 12 文字で、0、O、1、I は使いません。",
   "pairing.locked": "このデバイスからの誤ったコードが多すぎます。{time} に再試行してください。",

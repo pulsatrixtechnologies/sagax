@@ -1868,7 +1868,7 @@
   "botPanel.skills.actions": "Acciones por respuesta",
   "botPanel.skills.unlimited": "Sin límite",
   "pairing.input.emailCode": "Este es el código de un correo de inicio de sesión, no un código de emparejamiento.",
-  "pairing.input.sixDigits": "Seis dígitos es el código que muestra un ordenador más antiguo para los teléfonos. El código de emparejamiento de un servidor tiene 12 letras y dígitos.",
+  "pairing.input.sixDigits": "Seis dígitos sirven para emparejar un teléfono con un ordenador. El código de emparejamiento de un servidor tiene 12 letras y dígitos.",
   "pairing.input.scriptKey": "Esta es una clave para scripts, no un código de emparejamiento. Mantenla en secreto y escribe el código de emparejamiento.",
   "pairing.input.incomplete": "Un código de emparejamiento tiene 12 letras y dígitos, como ABCD-EFGH-JKLM, nunca 0, O, 1 ni I.",
   "pairing.locked": "Demasiados códigos incorrectos desde este dispositivo. Vuelve a intentarlo a las {time}.",

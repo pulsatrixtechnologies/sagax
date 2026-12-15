@@ -4,7 +4,8 @@ import http, { createServer } from "node:http";
 import { createConnection } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { readPairingInput } from "../shared/pairing-code.ts";
+import * as shared from "../shared/pairing-code.ts";
+import { PAIRING_CODE_ALPHABET, readPairingInput } from "./pairing-code.mjs";
 import {
   companionPairingCode,
   DESKTOP_COMPANION_FIELD,
@@ -159,13 +160,28 @@ describe("desktop companion pairing", () => {
     }
   });
 
+  it("reads the code box with the one pairing rule the server and the renderer import, never a copy (upstream 4760)", async () => {
+    // shared/pairing-code.ts is that same module, not a second rule
+    expect(shared.readPairingInput).toBe(readPairingInput);
+    expect(shared.readCompanionPairingInput).toBeTypeOf("function");
+    expect(fs.readFileSync(new URL("./desktop-companion-client.mjs", import.meta.url), "utf8")).not.toContain(PAIRING_CODE_ALPHABET);
+    // a script's key is refused, as the settings page refuses it, never sent as a code
+    for (const typed of ["sgx_sess_ABCDE", `omb_sess_${"k".repeat(10)}`, `sgx_pair_${"k".repeat(43)}`]) {
+      expect(readPairingInput(typed).kind === "code").toBe(false);
+      expect(companionPairingCode(typed)).toBe("");
+    }
+    const fetchImpl = vi.fn();
+    await expect(pairDesktopCompanion({ endpoint: access.endpoint, code: "sgx_sess_ABCDE", deviceName: "Laptop", fetchImpl })).rejects.toThrow();
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
   it("says until when a locked device waits, for the settings page to show in the person's language (upstream 4760)", async () => {
     const retryAt = Date.UTC(2026, 11, 15, 15, 42);
     await expect(pairDesktopCompanion({
       endpoint: access.endpoint,
       code: "ABCD-EFGH-JKLM",
       deviceName: "Laptop",
-      fetchImpl: async () => new Response(JSON.stringify({ error: "too many wrong codes", code: "pairing_locked", retryAt }), { status: 401 }),
+      fetchImpl: async () => new Response(JSON.stringify({ error: "too many wrong codes", code: "pairing_locked", retryAt }), { status: 429 }),
     })).rejects.toThrow(`pairing_locked:${retryAt}`);
   });
 

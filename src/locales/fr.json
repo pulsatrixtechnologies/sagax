@@ -17512,7 +17512,7 @@
   "botPanel.skills.actions": "Actions par réponse",
   "botPanel.skills.unlimited": "Illimité",
   "pairing.input.emailCode": "C’est le code d’un courriel de connexion, pas un code de jumelage.",
-  "pairing.input.sixDigits": "Six chiffres, c’est le code qu’un ordinateur plus ancien affiche pour les téléphones. Le code de jumelage d’un serveur a 12 lettres et chiffres.",
+  "pairing.input.sixDigits": "Six chiffres, c’est pour jumeler un téléphone à un ordinateur. Le code de jumelage d’un serveur a 12 lettres et chiffres.",
   "pairing.input.scriptKey": "C’est une clé pour les scripts, pas un code de jumelage. Garde-la secrète et saisis plutôt le code de jumelage.",
   "pairing.input.incomplete": "Un code de jumelage a 12 lettres et chiffres, comme ABCD-EFGH-JKLM, jamais 0, O, 1 ou I.",
   "pairing.locked": "Trop de codes erronés depuis cet appareil. Réessaie à {time}.",

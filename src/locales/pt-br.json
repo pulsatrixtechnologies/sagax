@@ -2689,7 +2689,7 @@
   "botPanel.skills.actions": "Ações por resposta",
   "botPanel.skills.unlimited": "Sem limite",
   "pairing.input.emailCode": "Este é o código de um e-mail de login, não um código de pareamento.",
-  "pairing.input.sixDigits": "Seis dígitos é o código que um computador mais antigo mostra para celulares. O código de pareamento de um servidor tem 12 letras e dígitos.",
+  "pairing.input.sixDigits": "Seis dígitos servem para parear um celular com um computador. O código de pareamento de um servidor tem 12 letras e dígitos.",
   "pairing.input.scriptKey": "Esta é uma chave para scripts, não um código de pareamento. Mantenha-a em segredo e digite o código de pareamento.",
   "pairing.input.incomplete": "Um código de pareamento tem 12 letras e dígitos, como ABCD-EFGH-JKLM, nunca 0, O, 1 ou I.",
   "pairing.locked": "Códigos errados demais deste dispositivo. Tente de novo às {time}.",

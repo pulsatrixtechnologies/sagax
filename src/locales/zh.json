@@ -2599,7 +2599,7 @@
   "botPanel.skills.actions": "每次回复的操作次数",
   "botPanel.skills.unlimited": "无限制",
   "pairing.input.emailCode": "这是登录邮件中的验证码，不是配对码。",
-  "pairing.input.sixDigits": "六位数字是旧版电脑为手机显示的代码。服务器的配对码由 12 个字母和数字组成。",
+  "pairing.input.sixDigits": "六位数字用于将手机与电脑配对。服务器的配对码由 12 个字母和数字组成。",
   "pairing.input.scriptKey": "这是供脚本使用的密钥，不是配对码。请妥善保密，改为输入配对码。",
   "pairing.input.incomplete": "配对码由 12 个字母和数字组成，例如 ABCD-EFGH-JKLM，不含 0、O、1 或 I。",
   "pairing.locked": "此设备输入错误代码次数过多。请在 {time} 再试。",

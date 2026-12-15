@@ -1,5 +1,6 @@
 // The sidecar's copy of the pairing code rule must stay the shared one
-// (shared/pairing-code.ts): one rule, two builds (upstream 4760).
+// (electron/pairing-code.mjs, re-exported by shared/pairing-code.ts): one
+// rule, two builds (upstream 4760).
 import { describe, expect, it } from "vitest";
 
 import * as shared from "../../shared/pairing-code.ts";

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { pairingInputProblemText, pairingLockedText } from "@/lib/pairing-input-text";
-import { readPairingInput, type PairingInputProblem } from "../../shared/pairing-code";
+import { readCompanionPairingInput, type PairingInputProblem } from "../../shared/pairing-code";
 import { settingsSectionLabel } from "@/lib/settings-link";
 import { Laptop, Loader2, Unplug } from "lucide-react";
 import { Card, FIELD, PILL, PillSelect, PRIMARY_PILL } from "./SettingsPrimitives";
@@ -24,8 +24,7 @@ function errorText(error: unknown): string {
 /** What the companion code box can send: the other computer's 12-character
  * code, or the six digits an older computer shows; otherwise why not. */
 export function companionCodeProblem(code: string): PairingInputProblem | null {
-  const read = readPairingInput(code);
-  return read.kind === "code" || read.kind === "six_digits" ? null : read.kind === "credential" ? "incomplete" : read.kind;
+  return readCompanionPairingInput(code).problem ?? null;
 }
 
 export function isServerPairingLink(input: string): boolean {

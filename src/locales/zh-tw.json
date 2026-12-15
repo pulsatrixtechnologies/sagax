@@ -3520,7 +3520,7 @@
   "botPanel.skills.actions": "每次回覆的操作次數",
   "botPanel.skills.unlimited": "無限制",
   "pairing.input.emailCode": "這是登入電子郵件中的驗證碼，不是配對碼。",
-  "pairing.input.sixDigits": "六位數字是舊版電腦為手機顯示的代碼。伺服器的配對碼由 12 個字母和數字組成。",
+  "pairing.input.sixDigits": "六位數字用於將手機與電腦配對。伺服器的配對碼由 12 個字母和數字組成。",
   "pairing.input.scriptKey": "這是給指令碼使用的金鑰，不是配對碼。請妥善保密，改為輸入配對碼。",
   "pairing.input.incomplete": "配對碼由 12 個字母和數字組成，例如 ABCD-EFGH-JKLM，不含 0、O、1 或 I。",
   "pairing.locked": "此裝置輸入錯誤代碼次數過多。請在 {time} 再試。",

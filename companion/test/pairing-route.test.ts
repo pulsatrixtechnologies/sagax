@@ -63,8 +63,10 @@ it("tells a guessing device when its lock ends", async () => {
   const port = await sidecar(devices);
   devices.openPairing();
   let last = await pair(port, { code: "ZZZZ-ZZZZ-ZZZZ", deviceName: "Guess" });
+  // a wrong code is 401; the lock is 429, as the server's own pairing answers
+  expect(last.status).toBe(401);
   for (let i = 1; i < MAX_PAIRING_ATTEMPTS; i++) last = await pair(port, { code: "ZZZZ-ZZZZ-ZZZZ", deviceName: "Guess" });
-  expect(last).toMatchObject({ status: 401, body: { code: "pairing_locked", retryAt: expect.any(Number), error: expect.stringMatching(/try again at \d{1,2}:\d{2} [AP]M$/) } });
+  expect(last).toMatchObject({ status: 429, body: { code: "pairing_locked", retryAt: expect.any(Number), error: expect.stringMatching(/try again at \d{1,2}:\d{2} [AP]M$/) } });
   // the lock is this address's: the registry still pairs another device
   const { pairingCode } = devices.pairing()!;
   expect(devices.redeem(pairingCode, "iPhone", undefined, undefined, "192.168.1.40")).toHaveProperty("token");

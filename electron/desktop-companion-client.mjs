@@ -11,12 +11,11 @@ import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
 import path from "node:path";
+import { readCompanionPairingInput } from "./pairing-code.mjs";
 
 export const DESKTOP_COMPANION_FIELD = "desktopCompanionRemote";
 const DEVICE_TOKEN = /^(?:sgx|omb)_[A-Za-z0-9_-]{43}$/;
 const DEVICE_ID = /^[0-9a-f-]{36}$/i;
-const SIX_DIGITS = /^\d{6}$/;
-const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 /** The prefix of a refusal the settings page shows as "try again at <time>"
  * in the person's language: `pairing_locked:<retryAt>`. */
 export const PAIRING_LOCKED_PREFIX = "pairing_locked:";
@@ -120,14 +119,10 @@ export function withoutDesktopCompanionAccess(credentials) {
 
 /** What to send for a typed code: the other computer's 12-character code,
  * normalized, or the six digits an older computer shows; "" for anything
- * else. shared/pairing-code.ts readPairingInput's `code` and `six_digits` in
- * Electron's plain JavaScript, pinned to it by a test (upstream 4760). */
+ * else, such as a script's key. Read by the one pairing reader
+ * (pairing-code.mjs), as the settings page reads it (upstream 4760). */
 export function companionPairingCode(raw) {
-  const value = String(raw ?? "").trim();
-  const digits = value.replace(/[\s-]/g, "");
-  if (SIX_DIGITS.test(digits)) return digits;
-  const code = value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/0/g, "O").replace(/1/g, "I");
-  return code.length === 12 && [...code].every((symbol) => PAIRING_CODE_ALPHABET.includes(symbol)) ? code : "";
+  return readCompanionPairingInput(raw).code ?? "";
 }
 
 async function errorMessage(response) {

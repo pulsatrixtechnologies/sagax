@@ -16,6 +16,8 @@ describe("pairing refusals in the person's language (upstream 4760)", () => {
   it("names what was pasted instead of a pairing code", () => {
     expect(pairingRefusalText("pairing_input_email_code", undefined)).toBe("This is the code from a sign-in email, not a pairing code.");
     expect(pairingRefusalText("pairing_input_six_digits", undefined)).toMatch(/^Six digits/);
+    // current computers still show six digits for phones: never "an older computer's"
+    expect(pairingRefusalText("pairing_input_six_digits", undefined)).not.toMatch(/older/i);
     expect(pairingRefusalText("pairing_input_script_key", undefined)).toMatch(/key for scripts/);
     expect(pairingRefusalText("server_restarted", undefined)).toBeNull();
     expect(pairingRefusalText("pairing_locked", undefined)).toBeNull();

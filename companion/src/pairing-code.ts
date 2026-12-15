@@ -1,6 +1,6 @@
 // The pairing code the phone link issues beside its six digits (upstream
-// 4760): the same 12 symbols a Sagax server issues. shared/pairing-code.ts is
-// the rule; this copy exists only because the sidecar's build stops at
+// 4760): the same 12 symbols a Sagax server issues. electron/pairing-code.mjs
+// is the rule; this copy exists only because the sidecar's build stops at
 // companion/src, and companion/test/pairing-code.test.ts pins the two together.
 import { randomBytes } from "node:crypto";
 

@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-import { formatPairingCode, generatePairingCode, PAIRING_CODE_ALPHABET, readPairingInput, serverPairingInputProblem } from "./pairing-code.ts";
+import { formatPairingCode, generatePairingCode, PAIRING_CODE_ALPHABET, PAIRING_CODE_LENGTH, readCompanionPairingInput, readPairingInput, serverPairingInputProblem } from "./pairing-code.ts";
 
 describe("the pairing code reader (upstream 4760)", () => {
   it("reads a 12-character code however it was typed", () => {
@@ -33,5 +34,23 @@ describe("the pairing code reader (upstream 4760)", () => {
     expect(serverPairingInputProblem("123456")).toBe("six_digits");
     expect(serverPairingInputProblem("12345678")).toBe("email_code");
     expect(serverPairingInputProblem(`sgx_sess_${"k".repeat(43)}`)).toBe("script_key");
+  });
+
+  it("tells another computer's phone link box what it cannot take", () => {
+    expect(readCompanionPairingInput("abcd-efgh jklm")).toEqual({ code: "ABCDEFGHJKLM" });
+    expect(readCompanionPairingInput("123 456")).toEqual({ code: "123456" });
+    expect(readCompanionPairingInput("12345678")).toEqual({ problem: "email_code" });
+    expect(readCompanionPairingInput("sgx_sess_ABCDE")).toEqual({ problem: "script_key" });
+    expect(readCompanionPairingInput(`sgx_pair_${"k".repeat(43)}`)).toEqual({ problem: "incomplete" });
+  });
+
+  it("is the alphabet and length the phone apps read a server's code with", () => {
+    // the phone apps cannot import this file: their copies are pinned here
+    const read = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8");
+    const swift = read("../ios/Sources/CompanionCore/Client.swift");
+    expect(swift).toContain(`serverCodeAlphabet = "${PAIRING_CODE_ALPHABET}"`);
+    expect(swift).toContain(`code.count == ${PAIRING_CODE_LENGTH}, code.allSatisfy(serverCodeAlphabet.contains)`);
+    const kotlin = read("../android/core/src/main/kotlin/com/openmausbot/companion/core/Connection.kt");
+    expect(kotlin).toContain(`it.length == ${PAIRING_CODE_LENGTH} && it.all { symbol -> symbol in "${PAIRING_CODE_ALPHABET}" }`);
   });
 });

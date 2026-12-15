@@ -296,8 +296,13 @@ export function gateServer(input: {
   const withhold = name !== "agents"
     ? [...new Set((input.withhold ?? []).filter((tool) => typeof tool === "string" && tool.length > 0 && !tool.includes("__")))].sort()
     : [];
-  if (budget <= 0 && !scoped && !aliased && !approval && !search && !withhold.length && !schemaProfile) return null;
-  if (!scoped && !aliased && !approval && !search && !withhold.length && input.gateRemote !== true && remoteMcpSpec(server)) return null;
+  // A URL server the address check let through at one address (its spec's
+  // `address`) is always mounted through Sagax's own client, which connects to
+  // that address: an engine's own client would resolve the name again, and a
+  // name that answers a private address by then would be dialled.
+  const pinned = server !== null && typeof server === "object" && Object.hasOwn(server, "address");
+  if (budget <= 0 && !scoped && !aliased && !approval && !search && !withhold.length && !schemaProfile && !pinned) return null;
+  if (!scoped && !aliased && !approval && !search && !withhold.length && input.gateRemote !== true && !pinned && remoteMcpSpec(server)) return null;
   // The directory is the remote proxy's; it sits inside the gate, which
   // knows to look through call_tool at the tool underneath.
   // The gate's own search replaces the remote proxy's directory.
@@ -317,6 +322,8 @@ export function gateServer(input: {
   if (!spec) {
     if (scoped) throw new Error("Tool selection requires a supported MCP server.");
     if (approval) throw new Error("Approval gating requires a supported MCP server.");
+    // never handed to an engine with an address it could not be held to
+    if (pinned) throw new Error("A server held to its checked address requires a supported MCP server.");
     return null;
   }
   const env = {

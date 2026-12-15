@@ -211,6 +211,12 @@ export type RuntimeEvent = RuntimeEventBase &
          * bot's own files is answered without the person
          * (server/own-file-reads.ts). Like `command`, never broadcast. */
         reads?: string[];
+        /** A read the engine runs with no ask at its own Ask level (its read
+         * tools in its launch folder, a shell line that only reads there),
+         * asked only because a phone call's turn asks for every built-in
+         * (server/own-file-reads.ts launchFolderRead). Set by the Claude
+         * driver on such a turn only. */
+        launchFolderRead?: true;
         choices?: string[];
         /** A provider's structured ask (Claude's AskUserQuestion): the whole
          * set of questions, each with its own options, so the card can offer

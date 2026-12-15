@@ -12,7 +12,7 @@ import type { ServedWaitingItem } from "../../shared/waiting-items";
  * shares nothing and is never folded into another. */
 function questionIdentity(message: Message): string | null {
   const card = message.card!;
-  const questions: string[] = card.questionRequest?.questions.map((question) =>
+  const questions: string[] = (card.questionRequest?.questions ?? []).map((question) =>
     [
       question.question,
       question.multiSelect === true ? "multi" : "",

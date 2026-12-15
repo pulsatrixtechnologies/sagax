@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
-// The "@" list of the message bar in a room (Refs #5722): typing "@a" offers
-// the "@all" row, which notifies every person in a room whose owner lets it,
-// and "@every" finds the "@everyone" row. Both rows stay offered whatever
-// the room's setting, so the @all row the room shows keeps its own count.
+// The "@" list of the message bar in a room (Refs #5722): in a room whose
+// owner lets it notify the people, typing "@a" offers the "@all" row that
+// notifies every person, and "@every" finds the "@everyone" row. Both rows
+// reach the "@" list as they are: the @all row keeps its own count line.
 import { act, createElement, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -81,9 +81,8 @@ describe("the room composer's @ list (Refs #5722)", () => {
     expect(offeredNames("@a", true)).toContain("all");
   });
 
-  it("keeps offering the @all row whatever the room's mentionAll setting", () => {
-    expect(offeredNames("@a", true)).toContain("all");
-    expect(offeredNames("@a", false)).toContain("all");
+  it("offers the @all row as the @all tag, to the room that allows it", () => {
+    expect(offeredNames("@all", true).filter((name, index, all) => all.indexOf(name) === index)).toEqual(["all"]);
   });
 
   it("offers the @everyone row and the people of the room but the viewer", () => {

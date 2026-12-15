@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useOrgPeople } from "@/lib/perspicax-org";
-import { roomAllowsMentionAll, roomMentionPeople } from "@/lib/person-mentions";
+import { MENTION_ALL, roomAllowsMentionAll, roomMentionPeople } from "@/lib/person-mentions";
 import { viewerActorId } from "@/lib/viewer";
 import { activeLocale, t } from "@/lib/i18n";
 import { canTeachInBrowser } from "@/lib/bot-capabilities";
@@ -261,9 +261,10 @@ export function useComposerCommands({
     if (!mention || mention.start === dismissedAt) return [];
     const pool: MentionChoice[] = group
       ? [
-          // The completion offers @everyone only (Refs #5722): a typed "@all"
-          // finds this row, and once sent it reads as @everyone.
           ...(!group.dm ? [{ id: "__everyone__", name: "everyone" }] : []),
+          // @all stays as its own row (Refs #5722): it notifies every person
+          // in a room that allows it, and once sent it reads as @everyone.
+          ...(mentionAll ? [{ id: "__all__", name: MENTION_ALL, all: true as const }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),
         ]

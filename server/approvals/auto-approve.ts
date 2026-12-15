@@ -217,10 +217,6 @@ export type AutoVerdictSource =
   /** A plain read of the bot's own files (SOUL.md, skills, memory, conversation
    * folders): answered at every level (server/own-file-reads.ts). */
   | "own-files"
-  /** On a phone call's turn, a read the engine runs with no ask at its own
-   * Ask level, asked only so the call's line sees it first
-   * (server/own-file-reads.ts launchFolderRead). */
-  | "launch-folder-read"
   /** 2026-10-21 (parité 1C): a message send whose every recipient is on the
    * bot's allowed recipients (shared/allowed-recipients.ts). */
   | "allowed-recipient"
@@ -309,14 +305,6 @@ export function autoVerdict(
      * level after the safety hold and the person's own rules, never when a
      * security key protects it, and never in a guest's turn. */
     ownFilesRead?: boolean;
-    /** On a phone call's turn, a read the engine runs with no ask at its own
-     * Ask level (its read tools in its launch folder, a shell line that only
-     * reads there), asked only because that turn asks for every built-in so
-     * the call's line sees it first (drivers/claude/turn-prepare-mcp.ts).
-     * Answered as the engine would at Ask, with no card, after the safety
-     * hold and the person's own rules, never when a security key protects
-     * it; the line is still asked before it runs. */
-    launchFolderRead?: boolean;
     /** 2026-10-19 (owner setup, server/approvals/owner-autonomy.ts): a Perspicax read
      * or lease on Sagax's own mount that the caller found applies at this
      * level (perspicaxSelfAnswerAt). Answered after the safety hold and the
@@ -467,9 +455,6 @@ export function autoVerdict(
   }
   if (context?.ownFilesRead && selfAnswerable) {
     return { approve: `approved ${tool} (its own files)`, source: "own-files" };
-  }
-  if (context?.launchFolderRead && selfAnswerable) {
-    return { approve: `approved ${tool} (a read it makes unasked at Ask)`, source: "launch-folder-read" };
   }
   if (context?.ownComputerChoice && selfAnswerable) {
     return { approve: `approved ${tool} (choosing among your own computers)`, source: "own-computer-choice" };

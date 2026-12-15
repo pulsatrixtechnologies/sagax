@@ -1,10 +1,11 @@
-// The licensing boundary (LICENSING.md, D-20261203-063): business/ is under
-// the PolyForm Noncommercial License 1.0.0 with the Pulsatrix Additional
-// Permission, the rest of the tree (the core) under the Apache License 2.0.
-// A build without business/ must stay a whole, working, all-Apache Sagax, so
-// no file outside business/ may import, require or point a URL into it;
-// business/ may use the core. Every source file in business/ names its
-// license on its first line. The CI job "open-source edition builds without
+// The business/ boundary (LICENSING.md, D-20261203-063): business/ holds the
+// business features, under the PolyForm Noncommercial License 1.0.0 with the
+// Pulsatrix Additional Permission like the rest of the code Pulsatrix wrote
+// (#7955: before, the rest of the tree was under the Apache License 2.0).
+// A build without business/ must stay a whole, working Sagax, so no file
+// outside business/ may import, require or point a URL into it; business/
+// may use the core. Every source file in business/ names its license on its
+// first line. The CI job "source-available edition builds without
 // enterprise/ and business/" (ci.yml, foss) deletes the folder and
 // typechecks the core to prove it.
 import { execFileSync } from "node:child_process";

@@ -304,41 +304,15 @@ export function perspicaxInviteUrl(issuer: string): string {
   return `${issuer.replace(/\/+$/, "")}/console/org?new=1`;
 }
 
-/** M-20261215-004: an account the person took off their own list that they
- * sign in to (GET /api/me/engines `removedAccounts`): offered again in Add a
- * provider, never on their list. */
-export interface RemovedAccount {
-  instanceId: string;
-  driver: string;
-  displayName: string;
-}
-
 let enginesPending: Promise<MyEngine[] | null> | null = null;
 let enginesGeneration = 0;
 const engineListeners = new Set<(engines: MyEngine[] | null) => void>();
-// the removed accounts of the answer the engines came with, keyed by that list
-const removedOfEngines = new WeakMap<MyEngine[], RemovedAccount[]>();
 
 function loadMyEngines(): Promise<MyEngine[] | null> {
   enginesPending ??= loadPerspicaxOrg().then((org) => (org
-    ? api<{ engines: MyEngine[]; removedAccounts?: RemovedAccount[] }>("/api/me/engines").then((body) => {
-      const engines = body.engines ?? [];
-      removedOfEngines.set(engines, Array.isArray(body.removedAccounts) ? body.removedAccounts : []);
-      return engines;
-    }, () => null)
+    ? api<{ engines: MyEngine[] }>("/api/me/engines").then((body) => body.engines ?? [], () => null)
     : null));
   return enginesPending;
-}
-
-/** The removed accounts that came with this answer of useMyEngines. */
-export function removedAccountsOf(engines: MyEngine[] | null): RemovedAccount[] {
-  return (engines && removedOfEngines.get(engines)) ?? [];
-}
-
-/** M-20261215-004: puts a removed account back on the person's own list
- * (Add a provider), then reads the person's engines again. */
-export async function restoreMyAccount(instanceId: string): Promise<void> {
-  await api(`/api/me/engines/${encodeURIComponent(instanceId)}/restore`, { method: "POST", body: JSON.stringify({}) });
 }
 
 /** The person's own subscription on an engine signs out (Disconnect, on the

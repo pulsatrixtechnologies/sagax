@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type InstanceInfo } from "@/state/store";
 import { useStoreFields, useStoreCommands } from "@/state/store-selector";
 import { useOfferedInstances } from "@/lib/offered-instances";
-import { removedAccountsOf, useMyEngines, type MyEngine } from "@/lib/perspicax-org";
+import { useMyEngines, type MyEngine } from "@/lib/perspicax-org";
 import { loadLocalModels, saveLocalModels, type LocalModelSettings } from "@/lib/desktop-local-models";
 import { lineUses, pageProviderRows, providerGroups, providerRows, splitProviderRows, visibleProviderRows, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
 import { useProviderAccounts } from "@/lib/provider-accounts";
@@ -195,7 +195,6 @@ export function useProviderList(): ProviderList {
     allInstances: state.instances,
     allowedEngines: state.config?.allowedEngines ?? null,
     mine: organization ? mine : null,
-    removedAccounts: organization ? removedAccountsOf(mine) : [],
     manageKeys: keys,
     savedKeys,
     keyRowOf: keyRowForEngine,

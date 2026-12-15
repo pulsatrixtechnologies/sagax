@@ -29942,7 +29942,7 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
     cfg,
     serverEngineAllowedFor,
     engineNotAvailableReason,
-    engineNameForPerson, accountNames, orgEngineHidden,
+    engineNameForPerson, accountNames,
     // 2026-11-18: the person's bots on an account move before it goes
     accountMoves: accountMovesHost(),
     // #4435: the entry of a person's own account, removed with it

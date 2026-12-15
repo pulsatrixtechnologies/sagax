@@ -114,11 +114,26 @@ function updateChannel(groupId: string, value: unknown) {
     if (!applied.ok) throw Object.assign(new Error(applied.error), { status: 400 });
     patch.humanIds = applied.humanIds;
   }
+  // The recorded lead of the room. Absent: left alone, and patchGroup prunes
+  // a stale one once the new member list lands. Explicit null clears it; an
+  // explicit member or Auto responder also names the lead (the roster's
+  // "Make lead" sends both in one patch), so the record follows the routing.
+  if (body.leadBotId !== undefined && body.leadBotId !== null) {
+    if (typeof body.leadBotId !== "string" || !body.leadBotId.trim()) {
+      throw Object.assign(new Error("leadBotId must be a bot id or null"), { status: 400 });
+    }
+    const memberIds = (patch.memberIds as string[] | undefined) ?? existing.memberIds;
+    if (!memberIds.includes(body.leadBotId.trim())) throw Object.assign(new Error("the lead must be a member of the room"), { status: 400 });
+    patch.leadBotId = body.leadBotId.trim();
+  }
   if (body.defaultResponder !== undefined) {
     const memberIds = (patch.memberIds as string[] | undefined) ?? existing.memberIds;
     const responder = host.checkedGroupResponder(body.defaultResponder, memberIds);
     if (!responder) throw Object.assign(new Error("invalid default responder"), { status: 400 });
     patch.defaultResponder = responder;
+    if (responder.kind === "member") patch.leadBotId = responder.botId;
+    else if (responder.kind === "auto" && responder.fallbackBotId) patch.leadBotId = responder.fallbackBotId;
+    else if (responder.kind === "auto") patch.leadBotId = undefined;
   }
   if (Object.prototype.hasOwnProperty.call(body, "turnTimeoutMinutes")) {
     if (!existing.dm) {

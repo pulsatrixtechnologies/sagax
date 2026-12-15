@@ -56,6 +56,16 @@ export function groupLeadBotId(group: Pick<Group, "defaultResponder">, members: 
   return undefined;
 }
 
+/** The room's lead for display: the recorded lead (set when the role is made
+ * or handed over), while it is still a member, so a room its lead stepped
+ * away from still names them and reads as having no lead until the next one;
+ * a room with no record (older rooms) falls back to the responder's lead. */
+export function roomLeadBotId(group: Pick<Group, "defaultResponder" | "leadBotId">, members: ReadonlyArray<{ id: string }>): string | undefined {
+  const recorded = group.leadBotId;
+  if (recorded !== undefined) return members.some((member) => member.id === recorded) ? recorded : undefined;
+  return groupLeadBotId(group, members);
+}
+
 /** Making a bot the lead from its row: an Auto room keeps Auto with that
  * bot as its fallback; any other room answers through that bot. */
 export function leadResponder(group: Pick<Group, "defaultResponder">, members: ReadonlyArray<{ id: string }>, botId: string): GroupDefaultResponder {

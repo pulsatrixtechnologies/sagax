@@ -234,6 +234,11 @@ export interface Group extends GroupPicture {
   /** People in this channel, beside the bots. Absent on a bot-to-bot dm. */
   humanIds?: string[];
   defaultResponder: GroupDefaultResponder;
+  /** The bot the person made this room's lead; a room whose lead left keeps
+   * its name here until the retarget or a new lead (server/store.ts), which
+   * is what the roster reads to flag a room with no lead. Absent on rooms
+   * created before the field existed. */
+  leadBotId?: string;
   bulletin: string;
   unread: boolean;
   /** Kept in the home's pinned row, like a bot. Only true is a pin. */

@@ -1775,6 +1775,8 @@ export class Store {
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
+      /** The room's lead when it is opened with one (a bot's room: its opener). */
+      leadBotId?: string;
     },
     humanIds?: string[],
     /** A direct conversation between two people (server/people/people-dms.ts),
@@ -1798,6 +1800,7 @@ export class Store {
       defaultResponder: dm
         ? { kind: "mentions" }
         : normalizeGroupDefaultResponder(setup?.defaultResponder, memberIds, false),
+      ...(setup?.leadBotId ? { leadBotId: setup.leadBotId } : {}),
       bulletin: setup?.bulletin ?? "",
       unread: false,
       createdAt,
@@ -1834,7 +1837,7 @@ export class Store {
     );
   }
 
-patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages">>): GroupRecord | null {
+patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages" | "leadBotId">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "humanIds")) {
@@ -1875,6 +1878,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       group.memberIds,
       Boolean(group.dm),
     );
+    // A lead who left the room takes its recorded lead with it: the room
+    // then has no lead (the client flags it) until the retarget or a new one.
+    if (group.leadBotId !== undefined && !group.memberIds.includes(group.leadBotId)) delete group.leadBotId;
     // A member who left the room takes its hold and held messages with it.
     if (Object.prototype.hasOwnProperty.call(patch, "memberIds")) pruneRoomHolds(group);
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
@@ -3202,6 +3208,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (!selected) return null;
     const owner = this.botOwnerKey(selected);
     const changed: BotRecord[] = [];
+    const promoted: BotRecord[] = [];
+    let retired: BotRecord | undefined;
     for (const bot of this.bots) {
       if (this.botOwnerKey(bot) !== owner) continue;
       const next = bot.id === id;
@@ -3210,19 +3218,67 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         bot.chiefOfStaff = true;
         // A person's main contact must stay reachable in the sidebar.
         bot.hidden = false;
+        promoted.push(bot);
       } else {
+        retired = bot;
         bot.chiefOfStaff = false;
         delete bot.managedSections;
       }
       changed.push(bot);
     }
     if (changed.length) this.saveBots();
-    for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
+    // Rooms the retired Primary Bot led go to the new one as one change:
+    // its own record only changes here (the loop above only un-hides a bot
+    // that was already its Primary Bot).
+    const retargeted = retired ? this.retargetRoomsToPrimary(retired.id, id) : 0;
+    for (const bot of retargeted ? promoted : changed) this.emit({ type: "bot", botId: bot.id });
     return changed;
   }
 
+  /** Hand the rooms a Primary Bot led to the next one (the retarget): each
+   * room naming `retiredId` as its lead (or routed to it alone), and each
+   * room that names no one and answers through every member, gains
+   * `successorId` as a member once and becomes its lead. A room routed to
+   * the retired bot answers through the new one instead; a room set to
+   * everyone or mentions keeps that routing. Rooms led by anyone else keep
+   * their lead. Returns the rooms' new lead. */
+  private retargetRoomsToPrimary(retiredId: string, successorId: string): BotRecord[] {
+    const successor = this.bot(successorId);
+    const retargeted: BotRecord[] = [];
+    if (!successor) return retargeted;
+    for (const group of this.groups) {
+      if (group.dm) continue;
+      const responder = group.defaultResponder;
+      // A room that answers through everyone or mentions keeps its routing;
+      // one routed to another bot is not the retired one's room.
+      if (responder.kind === "member" && responder.botId !== retiredId) continue;
+      if (responder.kind === "auto" && responder.fallbackBotId !== undefined && responder.fallbackBotId !== retiredId) continue;
+      const named = group.leadBotId === retiredId
+        || (responder.kind === "member" && responder.botId === retiredId)
+        || (responder.kind === "auto" && responder.fallbackBotId === retiredId);
+      // A room that names no one and answers through every member still
+      // belongs to the retired lead: it gains the new one as its lead.
+      const unled = responder.kind !== "member" && group.leadBotId === undefined;
+      if (!named && !unled) continue;
+      const members = group.memberIds.includes(successorId) ? group.memberIds : [...group.memberIds, successorId];
+      const next: GroupDefaultResponder = responder.kind === "member" || responder.kind === "auto"
+        ? { kind: "member", botId: successorId }
+        : responder;
+      this.patchGroup(group.id, { memberIds: members, defaultResponder: next, leadBotId: successorId });
+      retargeted.push(successor);
+    }
+    if (retargeted.length) {
+      this.saveGroups();
+      // The room events patchGroup emitted reach every client already.
+      this.emit({ type: "bot", botId: successorId });
+    }
+    return retargeted;
+  }
+
   /** Step this bot down from Primary Bot. The role is not handed to anyone
-   * else. Managed teams belonged to the role, so they go with it. */
+   * else: the rooms it led keep its name on them (leadBotId), and the client
+   * flags them as having no lead. Managed teams belonged to the role, so they
+   * go with it. */
   clearPrimaryBot(id: string): BotRecord[] | null {
     const selected = this.bot(id);
     if (!selected) return null;

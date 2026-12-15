@@ -1792,6 +1792,12 @@ export interface WireGroup extends GroupPicture {
   /** People in this channel, beside the bots. Absent on a bot-to-bot dm. */
   humanIds?: string[];
   defaultResponder: GroupDefaultResponder;
+  /** The bot the person made this room's lead (its Primary Bot lead when a
+   * room was opened by a bot, or "Make lead" on its row): a room the lead
+   * stopped leading still names them until the retarget or a new lead, which
+   * is what the client reads to flag a room with no lead. Absent on rooms
+   * created before the field existed; the responder then speaks for the lead. */
+  leadBotId?: string;
   /** The room's shared instructions. */
   bulletin: string;
   unread: boolean;

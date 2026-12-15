@@ -166,6 +166,17 @@ describe("classifyTask", () => {
     expect(classifyTask({ text }).taskClass).not.toBe("coding");
   });
 
+  // #6679: the script words also sent everyday sentences to code
+  it.each([
+    ["the script of a meeting", "Can you send me the script of the meeting?"],
+    ["a script for a talk", "I need the script for my talk tomorrow."],
+    ["le script d'une réunion", "Envoie-moi le script de la réunion de ce matin."],
+    ["a person named like a shell", "Tell Bash I'll be late for lunch."],
+    ["a person named like a shell, in French", "Dis à Bash que je serai en retard."],
+  ] as const)("reads the script words in their everyday sense as everyday words: %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).not.toBe("coding");
+  });
+
   it("lets the bot's role break a tie", () => {
     expect(classifyTask({ text: "Take care of the thing we discussed this morning with the whole team, carefully and completely, please. ".repeat(3), role: "Senior software engineer" }).taskClass).toBe("coding");
     expect(classifyTask({ text: "Take care of the thing we discussed this morning with the whole team, carefully and completely, please. ".repeat(3), role: "Research analyst" }).taskClass).toBe("long-reading");

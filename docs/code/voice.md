@@ -381,12 +381,15 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   a command or reads a file (`CLAUDE_HOST_TOOLS` as ask rules: a read in its
   own folder and a read-only shell line, unasked at Ask, ask too); the chat
   family asks for Messages too, so each of those reaches the line first.
-  Such an engine counts as showing every operation only for a bot at Full
-  access (`operationsShown` in `server/voice/phone-line-voice.ts`): at the
-  bot's own Ask each read would be a card said to the caller, so the line
-  checks each request whole there, as before; so too for words that would be
-  steered into a turn already running there that is not the call's (a
-  routine, a typed message), which runs at its own level. `engineOperationsShown`
+  Such an engine counts as showing every operation for a bot at Full access
+  or at its own Ask (`operationsShown` in `server/voice/phone-line-voice.ts`):
+  a read it runs unasked at Ask (its read tools in its launch folder, a shell
+  line that only reads there: `launchFolderRead` in `server/own-file-reads.ts`,
+  marked on the ask by the Claude driver) is answered with no card, as the
+  engine would at Ask, once the line let it run (`launch-folder-read`). At
+  any other level, and for words that would be steered into a turn already
+  running there that is not the call's (a routine, a typed message), which
+  runs at its own level, the line checks each request whole, as before. `engineOperationsShown`
   (`server/runtime/capabilities.ts`) says which engines show every
   operation; a request that goes to any other engine is shown whole
   (`about: request`) and checked by the line before the bot gets it, as

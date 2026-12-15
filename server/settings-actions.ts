@@ -84,6 +84,17 @@ export type SettingsActionInput = {
   botColor: string;
 };
 
+/** #7963: the value a set writes. Only thread.archived reads the text "null",
+ * an empty text, 0 and false as not archived (a bot's tool call does not
+ * always carry a JSON null, and every place reads a number, 0 included, as a
+ * time, so the thread stayed hidden); it sends the app's own restore, null.
+ * Every other key gets its value as is: "" stays "" (bot.voice "" is no voice). */
+function settingInput(spec: SettingSpec, value: unknown): unknown {
+  if (spec.key !== "thread.archived") return value;
+  if (typeof value === "string" && (value.trim() === "" || value.trim() === "null")) return null;
+  return value === 0 || value === false ? null : value;
+}
+
 /** #3581: quiet mode is retired: what it did is how every bot behaves. A
  * bot that still sets one of its keys (the person said "be quiet") gets the
  * one line it says, in the person's language, and nothing changes. */
@@ -621,7 +632,7 @@ export function createSettingsActions(deps: SettingsActionDeps) {
 
     if (action !== "set") return text(400, "action is list, get or set.");
     if (!("value" in args)) return text(400, "set needs a value.");
-    const value = args.value;
+    const value = settingInput(spec, args.value);
     if (!valueFits(spec.value, value)) return text(400, `${spec.key} takes ${spec.value}.`);
     if (mascotSettings.has(spec.key)) {
       const target = ids.target;

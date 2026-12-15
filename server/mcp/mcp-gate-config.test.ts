@@ -13,6 +13,18 @@ const input = { name: "notes", server, threadId: "disposable-thread", budget: 0 
 const remote = { type: "http" as const, url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer disposable-remote-token" } };
 
 describe("MCP scope configuration", () => {
+  // A person's own server that the address check let through at one public
+  // address is never handed to an engine's own client, which would resolve
+  // its name again: it always goes through Sagax's remote proxy, with that
+  // address, and a spec whose address cannot be held is refused.
+  it("always mounts a server held to its checked address through Sagax's own client", () => {
+    expect(gateServer({ ...input, server: remote })).toBeNull();
+    const gated = gateServer({ ...input, server: { ...remote, address: "140.82.112.21" } });
+    const upstream = JSON.parse(gated!.env.SAGAX_GATE_UPSTREAM) as { env: Record<string, string> };
+    expect(JSON.parse(upstream.env.SAGAX_REMOTE_MCP_SERVER!)).toMatchObject({ url: remote.url, address: "140.82.112.21" });
+    expect(() => gateServer({ ...input, server: { ...remote, address: "10.0.0.5" } })).toThrow(/checked address/);
+  });
+
   it("preserves the legacy budget-zero escape hatch only when selection is absent", () => {
     expect(gateServer(input)).toBeNull();
     const gated = gateServer({ ...input, toolScope: { allow: [] } });

@@ -785,6 +785,17 @@ describe("One provider's page (#4329 B3)", () => {
     expect(host.querySelector("[data-provider-page-advanced]")!.textContent).toContain("Codex");
   });
 
+  it("a Codex sign-in made with an API key is shown as an API key, with no Sign out that cannot work", async () => {
+    fixture.instances = [
+      instance("codex", "codex", "Codex", { access: "subscription", authentication: { method: "device-code" as const, signOut: true }, snapshot: { state: "available", authenticated: true, account: { method: "api-key" } } }),
+    ];
+    await page("openai");
+    const line = host.querySelector<HTMLElement>('[data-provider-line="account:codex"]')!;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toContain("Uses an API key");
+    expect(line.querySelector('[data-provider-action="signOut"]')).toBeNull();
+  });
+
   it("removes a second Claude account from its own row, never from Advanced too (#4415)", async () => {
     visibility.providerAdvanced = true;
     const account = (configDir: string, isDefault: boolean) => ({ configDir, signInCommand: "claude auth login", signInShell: "sh" as const, isDefault });

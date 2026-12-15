@@ -16,7 +16,7 @@ import { createPersonalHostAnswerCached, createPersonalHostRefusalCached, person
 const FUNNEL_URL = "https://box.example.ts.net/mcp";
 const TAILNET_URL = "http://workstation.example.ts.net:9001/mcp";
 /** what the check remembers for one person and address, and for how long */
-type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null; dialable?: boolean }>;
+type HostChecks = Map<string, { at: number; route: string; refused: boolean; reason: string | null; dialable?: boolean; address?: string }>;
 const dirs: string[] = [];
 afterEach(async () => {
   await closeTailnetRoute();
@@ -226,16 +226,16 @@ describe("personalHostRefusalCached", () => {
     const checks: HostChecks = new Map();
     const { fresh, freshRoute } = await withFakeResolver();
     const answer = fresh.createPersonalHostAnswerCached(() => host(dir, checks));
-    expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
+    expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
     // a person with no node of theirs reads the same public address the same way
-    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
+    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
     // a machine of their network is still left out: the host never dials it
     expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "host", refused: true, reason: "route_not_ready" });
     expect(await answer("http://100.64.9.9:9001/mcp", "pr_ada")).toEqual({ route: "tailnet", refused: true, reason: "route_not_ready" });
     // the path arrives: the kept answer is asked again, not served for five minutes
     freshRoute.attachTailnetRoute({ dial: async () => { throw new Error("no call is dialed in this file"); } });
     expect(await answer(FUNNEL_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
-    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null });
+    expect(await answer(FUNNEL_URL, "pr_nimbus")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
     await freshRoute.closeTailnetRoute();
   });
 
@@ -251,10 +251,52 @@ describe("personalHostRefusalCached", () => {
     expect(await answer(TAILNET_URL, "pr_ada")).toEqual({ route: "tailnet", refused: false, reason: null });
     // no node of theirs: the host would dial it, and http never goes in the clear
     expect(await answer(TAILNET_URL, "pr_nimbus")).toEqual({ route: "host", refused: true, reason: "tailnet_off" });
-    expect(await answer("https://140.82.112.21/mcp", "pr_ada")).toEqual({ route: "host", refused: false, reason: null });
+    expect(await answer("https://140.82.112.21/mcp", "pr_ada")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
     // loopback written as such is their computer, which is not connected here
     expect(await answer("http://127.0.0.1:9001/mcp", "pr_ada")).toEqual({ route: "computer", refused: true, reason: "computer_off" });
     expect(await answer("https://10.0.0.5:9001/mcp", "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
+  });
+});
+
+// A name the check let through at a public address, which answers a private one
+// a minute later (DNS rebinding): for the five minutes its answer is kept for
+// that person, the mount gets the address checked and the name is not asked
+// again; another person's check is their own; once the five minutes are over
+// the name is asked again and refused, with no address to connect to.
+describe("personalHostAnswerCached and a name that changes its answer", () => {
+  it("keeps the address it let through with its answer, five minutes per person", async () => {
+    const asked: string[] = [];
+    vi.resetModules();
+    vi.doMock("node:dns/promises", async (original) => ({
+      ...(await original<typeof import("node:dns/promises")>()),
+      lookup: async (name: string) => {
+        asked.push(name);
+        return [{ address: asked.length === 1 ? "140.82.112.21" : "10.0.0.5", family: 4 }];
+      },
+    }));
+    let fresh: typeof import("./personalHostRefusalCached.ts");
+    try {
+      fresh = await import("./personalHostRefusalCached.ts");
+    } finally {
+      vi.doUnmock("node:dns/promises");
+    }
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    try {
+      const server = host(tempDir());
+      const answer = fresh.createPersonalHostAnswerCached(() => server);
+      const url = "https://flips.example/mcp";
+      expect(await answer(url, "pr_ada")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
+      now.mockReturnValue(1_000_000 + 4 * 60_000);
+      expect(await answer(url, "pr_ada")).toEqual({ route: "host", refused: false, reason: null, address: "140.82.112.21" });
+      expect(asked).toEqual(["flips.example"]);
+      expect(await answer(url, "pr_nimbus")).toEqual({ route: "host", refused: true, reason: "private_address" });
+      now.mockReturnValue(1_000_000 + 5 * 60_000 + 1);
+      expect(await answer(url, "pr_ada")).toEqual({ route: "host", refused: true, reason: "private_address" });
+      expect(asked).toEqual(["flips.example", "flips.example", "flips.example"]);
+    } finally {
+      now.mockRestore();
+      vi.resetModules();
+    }
   });
 });
 

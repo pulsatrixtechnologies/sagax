@@ -476,7 +476,7 @@ add({
 function threadField(key: string, field: string, value: SettingValue, label: string, where: string, classes?: SettingSpec["classes"]): void {
   add({
     key, family: "thread", target: "thread", label, where, value,
-    read: (ids) => ({ path: "/api/bots", query: { messages: "0" }, list: "bots", match: "id", field: `tasks[threadId=${ids.target}].${field}` }),
+    read: (ids) => ({ path: "/api/bots", query: { messages: "0" }, list: "bots", match: "id", field: `tasks[threadId=${ids.target}]`, shape: (row) => (row as Record<string, unknown>)[field] }), // the row: a field it lacks (restored) reads null, not 404
     write: (ids, v) => ({ method: "PATCH", path: `/api/bots/${enc(ids.botId!)}/tasks/${enc(ids.target!)}`, body: { [field]: v } }),
     ...(classes ? { classes } : {}),
   });

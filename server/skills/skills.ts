@@ -90,7 +90,7 @@ export const MAX_STAGED_SKILLS = 20;
 export const STAGED_GIST_MAX = 240;
 /** Learned skills are duplicated onto their durable review card. Keep that
  * exact review payload bounded while leaving fetched skill imports unchanged. */
-export const STAGED_SKILL_FILE_MAX_BYTES = 32 * 1024;
+export const STAGED_SKILL_FILE_MAX_BYTES = 64 * 1024;
 
 interface SkillManifestEntry {
   template?: boolean;

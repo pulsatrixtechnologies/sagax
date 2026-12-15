@@ -74,6 +74,8 @@ export async function handleCreateOrManageRoom(call: InternalRoomsCall): Promise
         bulletin: redactSecretsInText(parsed.data.bulletin ?? ""),
         // The Primary Bot leads; on Auto it is the fallback when the decision model is unsure.
         defaultResponder: deciderReady(cfg, "roomRouting") ? { kind: "auto", fallbackBotId: chief.id } : { kind: "member", botId: chief.id },
+        // Recorded so the retarget finds this room when the role changes hands.
+        leadBotId: chief.id,
       },
     });
     const group = (roomOwnerId && store.patchGroup(created.id, { createdBy: roomOwnerId })) || created;

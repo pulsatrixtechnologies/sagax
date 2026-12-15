@@ -66,6 +66,8 @@ export interface ProviderRow {
   manage: boolean;
   /** The Claude account row: the claude.ai connectors open in it. */
   claude?: boolean;
+  /** The account's engine signs in with an API key: the line reads as a key, and its sign-out is not offered. */
+  onApiKey?: boolean;
   /** 2026-10-29: the person's second sign-in on an engine that keeps two
    * (Grok on an organization server): a row of its own (#4415). */
   slot?: "second";
@@ -213,6 +215,8 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       keyWhere: subscription ? "session" : "server",
       state: ready ? "connected" : instance.snapshot.state === "available" && instance.snapshot.authenticated === false ? "available" : instance.snapshot.state === "unavailable" ? "available" : "keyMissing",
       instanceIds: [instance.instanceId], brings: [], manage: input.manageKeys, ...(instance.driverKind === "claudeAgent" ? { claude: true } : {}),
+      // a sign-in the engine made with an API key: the line says so, never a ChatGPT or Claude account
+      ...(instance.snapshot.account?.method === "api-key" ? { onApiKey: true } : {}),
     });
   }
 

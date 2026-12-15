@@ -209,9 +209,10 @@ end-to-end encryption, and it does not hide the thread from:
   keys, and whoever holds the key-encryption key (the server's key file, or
   access to the Key Vault key) can open them until the thread is deleted;
   `bot-registry.db` holds the thread's task record. On first use, Sagax
-  imports an existing `bots.json` once. Later saves leave that file unchanged,
-  so it can still contain older task details. If you restore a different
-  `bots.json`, its roster replaces the stored rows on the next load.
+  imports an existing `bots.json` once, then puts a short marker in its
+  place, so that file no longer holds task details. If you put a real
+  `bots.json` list there, as in a restore by hand, its roster replaces the
+  stored rows on the next load.
 - **Backups made outside Sagax.** Disk and cluster backups (for example
   Velero, kept 30 days) contain whatever was on disk when they ran, deleted
   threads included until those backups expire. A thread's messages there are

@@ -4,6 +4,7 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 
 import { guardedFetch } from "./public-fetch.ts";
+import { rebindingNetwork } from "./testing/rebinding-network.ts";
 
 describe("guardedFetch", () => {
   it("leaves the first request alone, including a loopback probe", async () => {
@@ -134,6 +135,36 @@ describe("guardedFetch", () => {
       vi.doUnmock("node:http");
       vi.doUnmock("node:https");
       vi.resetModules();
+    }
+  });
+
+  // A name the address check let through at a public address, which this
+  // host's DNS answers with a private one by the time of the connection: every
+  // request on its origin, and a redirect that stays there, goes to the checked
+  // address and never asks the name again. A redirect that leaves the origin is
+  // checked, and a name that answers the metadata address is refused.
+  it("connects a checked server to its checked address, its own redirects included", async () => {
+    const network = rebindingNetwork((url) => {
+      if (url.pathname === "/mcp") return { status: 307, headers: { location: "/mcp/" } };
+      if (url.pathname === "/out") return { status: 307, headers: { location: "https://meta.example/latest" } };
+      return { status: 200, body: "answered" };
+    }, "169.254.169.254");
+    try {
+      const fresh = await import("./public-fetch.ts");
+      const send = fresh.pinnedFetch("https://rebind.example/mcp", "140.82.112.21");
+      const answer = await send("https://rebind.example/mcp", { method: "POST", body: "{}" });
+      expect(await answer.text()).toBe("answered");
+      expect(network.dialled.map(({ url, address, body }) => `${url} ${address} ${body}`)).toEqual([
+        "https://rebind.example/mcp 140.82.112.21 {}",
+        "https://rebind.example/mcp/ 140.82.112.21 {}",
+      ]);
+      expect(network.asked).toEqual([]);
+      await expect(send("https://rebind.example/out")).rejects.toThrow(/public internet/);
+      expect(network.dialled.map(({ address }) => address)).not.toContain("169.254.169.254");
+      expect(network.asked).toContain("meta.example");
+      expect(() => fresh.pinnedFetch("https://rebind.example/mcp", "rebind.example")).toThrow(/not valid/);
+    } finally {
+      network.restore();
     }
   });
 

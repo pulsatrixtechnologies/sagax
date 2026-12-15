@@ -15,7 +15,7 @@ import { BotEditorStore, initialState, type Bot, type Group } from "../state/sto
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { GroupPanel, PanelSection } from "../components/GroupPanel";
 import { ChannelMembers } from "../components/ChannelMembers";
-import { groupLeadBotId, leadResponder } from "../lib/group-panel";
+import { leadResponder, roomLeadBotId } from "../lib/group-panel";
 import type { Routine } from "../../shared/routines";
 import type { BotActivityItem } from "../../shared/bot-activity";
 import "../styles.css";
@@ -99,7 +99,7 @@ function Parity() {
     dispatch: (action: { type: string; patch?: Partial<Group> }) => { if (action.type === "patchGroup" && action.patch) setGroup((current) => ({ ...current, ...action.patch })); },
     flushBotPatches: (id: string) => Promise.resolve(members.find((m) => m.id === id)),
   } as never;
-  const lead = groupLeadBotId(group, members);
+  const lead = roomLeadBotId(group, members);
   return (
     <BotEditorStore value={store}>
       <div className="flex min-h-screen bg-raised text-ink" data-parity-row>

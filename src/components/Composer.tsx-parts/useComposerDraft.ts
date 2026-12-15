@@ -6,6 +6,7 @@ import {
   currentDraftText,
   markDraftEdited,
   recoverFailedComposerSend,
+  replaceComposerDraft,
   useComposerDraft as useDraftStore,
   useComposerChannelMode,
   useDraftAttachmentPending,
@@ -22,6 +23,23 @@ import {
 import { prewarmConversation } from "@/lib/prewarm";
 import { goalTextFromComposer } from "@/lib/composer-commands";
 import type { ComposerDraftSnapshot } from "./types";
+
+/** #7965: a /clear (New chat) taken in a bot's composer that makes a new
+ * conversation, by bot: the draft it emptied and the bot's conversations
+ * before it. The server makes the new conversation after the command, and
+ * what the person types meanwhile lands in that draft: the bot's next
+ * conversation on screen takes it, once, only if it is one made since. */
+const newChatHolds = new Map<string, { draftId: string; before: ReadonlySet<string> }>();
+
+/** /clear was taken in this draft: what is typed next follows the conversation it makes. */
+export function holdDraftForNewChat(botId: string, draftId: string, before: Iterable<string>): void {
+  newChatHolds.set(botId, { draftId, before: new Set(before) });
+}
+
+/** A /clear that may make no conversation (yet): nothing is held for it. */
+export function dropNewChatHold(botId: string): void {
+  newChatHolds.delete(botId);
+}
 
 export function useComposerDraftState({
   draftId,
@@ -72,6 +90,19 @@ export function useComposerDraftState({
   useEffect(() => {
     prewarmConversation(api, warmBotId, warmThreadId);
   }, [warmBotId, warmThreadId]);
+  // #7965: the conversation made by a /clear taken in another one of this
+  // bot's: the words typed there since the command come here, never over a
+  // draft this conversation already has. Any other conversation of the bot
+  // opening first ends the hold, and the words stay where they were typed.
+  useEffect(() => {
+    const held = warmBotId ? newChatHolds.get(warmBotId) : undefined;
+    if (!warmBotId || !warmThreadId || held === undefined || held.draftId === draftId) return;
+    newChatHolds.delete(warmBotId);
+    const typed = currentDraftText(held.draftId);
+    if (held.before.has(warmThreadId) || !typed || currentDraftText(draftId)) return;
+    replaceComposerDraft(draftId, typed);
+    replaceComposerDraft(held.draftId, "");
+  }, [warmBotId, warmThreadId, draftId]);
   const editText = useCallback(
     (next: string) => {
       markDraftEdited(draftId);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { skillDiscoveryAvailable, skillDiscoveryPage, type DiscoveredSkill } from "./skill-discovery.ts";
-import { CAPABILITY_PROMPT_MAX_BYTES, capabilityPrompt, capabilityPromptGroups, rankNativeSkills } from "../capabilities/capability-prompt.ts";
+import { CAPABILITY_PROMPT_MAX_BYTES, capabilityPrompt, capabilityPromptGroups } from "../capabilities/capability-prompt.ts";
 import { availableTools, catalogProfileFromEnv } from "../drivers/agents-catalog.ts";
 
 const row = (id: number, extra: Partial<DiscoveredSkill> = {}): DiscoveredSkill => ({
@@ -88,22 +88,19 @@ describe("one skills discovery contract", () => {
 });
 
 describe("finding skills among many", () => {
-  it("lists the skills that fit the bot first, and leaves the rest as they were", () => {
-    const others = ["ledger", "invoices", "payroll", "calendar"].map((name) => ({ name, description: "Nothing to do with tax" }));
-    const skills = [...others, { name: "tax-notes", description: "Prepares tax filing notes" }, { name: "tax-forms", description: "Fills tax forms" }];
-    const ranked = rankNativeSkills(skills, { name: "Tax helper", role: "Prepares tax filing notes and tax forms for the owner" });
-    expect(ranked.map((skill) => skill.name).slice(0, 2)).toEqual(["tax-notes", "tax-forms"]);
-    expect(new Set(ranked.map((skill) => skill.name))).toEqual(new Set(skills.map((skill) => skill.name)));
-    expect(rankNativeSkills(skills, {}).map((skill) => skill.name)).toEqual(skills.map((skill) => skill.name));
-  });
-
-  it("matches each word of a query in a name, even a longer one", () => {
+  // Upstream #4834: skills_list finds the skills past the prompt index, so a
+  // query matches word by word, names holding every word first.
+  it("matches every word of a query, names first, and never a disabled row's description", () => {
     const rows = [
-      row(1, { name: "monthly-invoices" }), row(2, { name: "invoice", id: "person:skill:invoice" }),
-      row(3, { name: "expense-reports" }), row(4, { name: "invoices-export", id: "person:skill:invoices-export" }),
+      row(1, { name: "monthly-invoices", description: "Sends the invoices" }),
+      row(2, { name: "expense-reports", description: "Monthly expense summary" }),
+      row(3, { name: "ledger", description: "Keeps the monthly invoices ledger" }),
+      row(4, { name: "payroll", enabled: false, description: "monthly invoices" }),
+      row(5, { name: "invoices-export", description: "Exports invoices" }),
     ];
-    expect(skillDiscoveryPage(rows, "monthly invoices").skills.map((entry) => entry.name)).toEqual(["monthly-invoices", "invoices-export"]);
-    expect(skillDiscoveryPage(rows, "expense reports").skills.map((entry) => entry.name)).toEqual(["expense-reports"]);
-    expect(skillDiscoveryPage(rows, "invoices").skills.map((entry) => entry.name)).toEqual(["invoices-export", "monthly-invoices", "invoice"]);
+    expect(skillDiscoveryPage(rows, "monthly invoices").skills.map((entry) => entry.name)).toEqual(["monthly-invoices", "ledger"]);
+    expect(skillDiscoveryPage(rows, "Expense  Reports").skills.map((entry) => entry.name)).toEqual(["expense-reports"]);
+    expect(skillDiscoveryPage(rows, "invoices").skills.map((entry) => entry.name)).toEqual(["monthly-invoices", "invoices-export", "ledger"]);
+    expect(skillDiscoveryPage(rows, "monthly invoices").total).toBe(2);
   });
 });

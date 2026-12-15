@@ -34,38 +34,27 @@ export function orderedSkillDiscovery(rows: readonly DiscoveredSkill[]): Discove
   return [...rows].sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-/** Upstream #4834: with hundreds of imported skills a whole-name substring
- * match finds almost nothing ("invoice" never matches "monthly-invoices").
- * Every word of the query must still occur; a multi-word query also matches
- * by any one word, so nothing a name holds under several words loses its
- * route. */
-function searchTermsOf(query: string): string[] {
-  const needle = query.trim().toLowerCase();
-  return needle ? [...new Set(needle.split(/\s+/).filter(Boolean))] : [];
-}
-
-/** First the names holding every word (a name holding one of several words
- * comes next), then the other fields, and never a match by description
- * alone: an unreviewed description is content, not a name. */
-function searchRank(row: DiscoveredSkill, terms: readonly string[]): number {
+/** Upstream #4834: skills_list is how a bot finds the skills past its
+ * prompt index, so a query matches word by word ("monthly invoices" finds
+ * "monthly-invoices"): every word must occur in the row, and the rows whose
+ * name holds every word come first. A disabled row's description is never
+ * searched, as it is never shown. */
+function searchRank(row: DiscoveredSkill, words: readonly string[]): number {
+  const holdsEvery = (value: string) => words.every((word) => value.includes(word));
   const name = row.name.toLowerCase();
-  const every = (value: string) => terms.every((term) => value.includes(term));
-  if (every(name)) return 0;
-  if (terms.length > 1 && terms.some((term) => name.includes(term))) return 0.5;
-  const fields = [row.source, row.scope, row.kind, ...(row.enabled ? [row.description ?? ""] : [])]
-    .map((value) => value.toLowerCase());
-  return fields.some(every) ? 1 : Number.POSITIVE_INFINITY;
+  if (holdsEvery(name)) return 0;
+  const text = [row.name, row.source, row.scope, row.kind, row.enabled ? row.description ?? "" : ""].join("\n").toLowerCase();
+  return holdsEvery(text) ? 1 : Number.POSITIVE_INFINITY;
 }
 
 /** Disabled metadata is never provider-visible. Filter before pagination,
  * and return a next offset so a large install cannot silently lose skills. */
 export function skillDiscoveryPage(rows: readonly DiscoveredSkill[], query = "", offset = 0) {
-  const terms = searchTermsOf(query);
-  const ranked = (terms.length ? orderedSkillDiscovery(rows)
-    .map((row) => ({ row, rank: searchRank(row, terms) }))
+  const words = [...new Set(query.trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  const ranked = orderedSkillDiscovery(rows)
+    .map((row) => ({ row, rank: words.length ? searchRank(row, words) : 0 }))
     .filter((entry) => Number.isFinite(entry.rank))
-    .sort((a, b) => a.rank - b.rank || (a.row.id < b.row.id ? -1 : a.row.id > b.row.id ? 1 : 0))
-    : orderedSkillDiscovery(rows).map((row) => ({ row, rank: 0 })))
+    .sort((a, b) => a.rank - b.rank)
     .map((entry) => entry.row);
   const skills: DiscoveredSkill[] = ranked.slice(offset, offset + DISCOVERY_PAGE_SIZE).map((row) => {
     if (row.enabled) { const { filePath: _filePath, capability: _capability, ...entry } = row; return entry; }

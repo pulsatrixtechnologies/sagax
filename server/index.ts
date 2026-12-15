@@ -1190,7 +1190,7 @@ import { engineWorksInFiles } from "../shared/capabilities.ts";
 import { reservedMcpName } from "../shared/mcp-reserved-names.ts";
 import { createBotPluginRoutes, createPersonalPluginRoutes } from "./routes/bot-plugins.ts";
 import { personalPluginStorage } from "./plugins/person-plugins.ts";
-import { capabilityPrompt, capabilityPromptGroups, rankNativeSkills } from "./capabilities/capability-prompt.ts";
+import { capabilityPrompt, capabilityPromptGroups } from "./capabilities/capability-prompt.ts";
 import { createLifecycleHookRoutes } from "./routes/lifecycle-hooks.ts";
 import { createMessagesRoutes } from "./routes/messages.ts";
 import { createMacAppsRoutes } from "./routes/mac-apps.ts";
@@ -7652,7 +7652,6 @@ bindLeafHost({
   get customSecretVault() { return customSecretVault; },
   get grokBridgeService() { return grokBridgeService; },
   get listNativeBotSkills() { return listNativeBotSkills; },
-  get rankNativeSkills() { return rankNativeSkills; },
   get mcpServersHost() { return mcpServersHost; },
   get sideJobs() { return sideJobs; },
   get skillReview() { return skillReview; },

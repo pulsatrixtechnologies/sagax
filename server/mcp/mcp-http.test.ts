@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { McpHttpError, McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch, remoteMcpSpec } from "./mcp-http.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
-import { rebindingNetwork } from "../testing/rebinding-network.ts";
+import { rebindingNetwork, type Answer } from "../testing/rebinding-network.ts";
 
 let fake: FakeHttpMcp | undefined;
 let client: RemoteMcpClient | undefined;
@@ -18,7 +18,7 @@ afterEach(async () => {
 // address only, its redirect inside the server's origin included, and never
 // asks the name again. A spec that names any other address is refused whole.
 it("connects a server held to its checked address there, never to a second answer of its name", async () => {
-  const network = rebindingNetwork((url, body) => {
+  const network = rebindingNetwork((url, body): Answer => {
     if (url.pathname === "/mcp") return { status: 307, headers: { location: "/mcp/" } };
     const frame = JSON.parse(body) as { id?: number };
     if (frame.id === undefined) return { status: 202 };

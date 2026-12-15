@@ -1884,5 +1884,12 @@
   "botPanel.skills.noPeers": "Keine",
   "botPanel.skills.myPeers": "Meine verbundenen Bots",
   "botPanel.skills.actions": "Aktionen pro Antwort",
-  "botPanel.skills.unlimited": "Unbegrenzt"
+  "botPanel.skills.unlimited": "Unbegrenzt",
+  "pairing.input.emailCode": "Das ist der Code aus einer Anmelde-E-Mail, kein Kopplungscode.",
+  "pairing.input.sixDigits": "Sechs Ziffern koppeln ein Telefon mit einem Computer. Der Kopplungscode eines Servers hat 12 Buchstaben und Ziffern.",
+  "pairing.input.scriptKey": "Das ist ein Schlüssel für Skripte, kein Kopplungscode. Halte ihn geheim und gib stattdessen den Kopplungscode ein.",
+  "pairing.input.incomplete": "Ein Kopplungscode hat 12 Buchstaben und Ziffern, etwa ABCD-EFGH-JKLM, nie 0, O, 1 oder I.",
+  "pairing.locked": "Zu viele falsche Codes von diesem Gerät. Versuche es um {time} erneut.",
+  "phone.code.otherComputer": "Gib auf einem anderen Computer mit Sagax stattdessen diesen Code ein:",
+  "remote.client.companion.code": "Companion-Code"
 }

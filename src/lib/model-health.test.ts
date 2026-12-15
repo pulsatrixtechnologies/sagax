@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MyEngine } from "@/lib/perspicax-org";
 import type { InstanceInfo } from "@/state/store";
-import { HEALTH_TTL_MS, engineRuns, modelUsable, refreshModelHealth, resetModelHealthClock, signInRequired, startingModel, usableModels } from "./model-health";
+import { HEALTH_TTL_MS, engineRuns, keptForComputerModels, modelUsable, refreshModelHealth, resetModelHealthClock, signInRequired, startingModel, usableModels } from "./model-health";
 
 const solo = { orgMode: false };
 const engine = (instanceId: string, extra: Partial<InstanceInfo> = {}, snapshot: Partial<InstanceInfo["snapshot"]> = {}): InstanceInfo => ({
@@ -82,6 +82,31 @@ describe("which models can run a turn", () => {
     expect(modelUsable(engine("claude", {}, { authenticated: false }), "claude-big", org)).toBe(true);
     expect(modelUsable(engine("codex"), "codex-big", org)).toBe(false);
     expect(usableModels([engine("claude"), engine("codex")], org).map((entry) => entry.modelId)).toEqual(["claude-big", "claude-small"]);
+  });
+});
+
+// [M-20261215-007] a model of the person's own computer runs on no account
+// of theirs: an engine they have no account on still runs it, never its own
+// cloud models, and never a model it cannot run.
+describe("the person's computer models on an engine they have no account on [M-20261215-007]", () => {
+  const desk = "deskabc123::demo-local-35b";
+  const facts = (instanceId: string) => ({ instanceId, driver: "x", displayName: instanceId, installed: true,
+    subscription: { supported: true, signedIn: false }, myKey: false, orgKey: false, myTurns: "none" }) as unknown as MyEngine;
+  const carrier = (driverKind: string, snapshot: Partial<InstanceInfo["snapshot"]> = {}) => engine("carrier", {
+    driverKind, access: "subscription",
+    models: { default: "carrier-big", options: [{ id: "carrier-big", label: "Big" }, { id: desk, label: "Demo Local", custom: true, local: true }] },
+  }, { authenticated: false, ...snapshot });
+  const org = { orgMode: true, myEngines: [facts("carrier")] };
+
+  it("runs the computer's model, not the engine's cloud one, nor on an engine that cannot run it", () => {
+    expect(engineRuns(carrier("grokAgent"), org)).toBe(false);
+    expect(modelUsable(carrier("grokAgent"), desk, org)).toBe(true);
+    expect(modelUsable(carrier("grokAgent"), "carrier-big", org)).toBe(false);
+    expect(keptForComputerModels(carrier("codex"), org)).toBe(true);
+    // never on an engine that cannot run it or is not installed
+    expect(modelUsable(carrier("openai-compat"), desk, org)).toBe(false);
+    expect(keptForComputerModels(carrier("openai-compat"), org)).toBe(false);
+    expect(modelUsable(carrier("grokAgent", { state: "unavailable" }), desk, org)).toBe(false);
   });
 });
 

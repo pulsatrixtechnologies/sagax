@@ -319,7 +319,7 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
  * provider, the OpenAI row on the page is the person's key), so Advanced
  * holds its one Connect. */
 function accountProviders(accounts: string | null): { providers?: unknown[] } {
-  if (!accounts || !/^(\d+|out)$/.test(accounts)) return {};
+  if (!accounts || !/^(\d+|out|out-all)$/.test(accounts)) return {};
   const claude = { provider: "claude-ai", vendor: "anthropic", manageUrl: "https://claude.ai/customize/connectors" };
   const openai = { provider: "chatgpt-apps", vendor: "openai", manageUrl: "https://chatgpt.com/#settings/Connectors" };
   const xai = { provider: "grok-com", vendor: "xai", manageUrl: "https://grok.com/connectors" };
@@ -330,6 +330,8 @@ function accountProviders(accounts: string | null): { providers?: unknown[] } {
   ];
   // &accounts=25: one account with a real count, folded until opened
   if (accounts === "25") return { providers: [{ ...claude, available: true, connectors: Array.from({ length: 25 }, (_, index) => ({ name: `Example connector ${index + 1}`, status: index % 7 === 3 ? "needs_auth" : "connected" })) }] };
+  // &accounts=out-all (M-20261215-006): no provider signed in; with org=1&grok=out the xAI one has no account at all
+  if (accounts === "out-all") return { providers: [claude, openai, xai].map((entry) => ({ ...entry, available: false, reason: "not_signed_in", connectors: [] })) };
   if (accounts === "out") return { providers: [{ ...claude, available: false, reason: "not_signed_in", connectors: [] }, { ...openai, available: false, reason: "not_signed_in", connectors: [] }, lists[2]] };
   return { providers: lists.slice(0, Math.max(1, Math.min(3, Number(accounts) || 1))) };
 }
@@ -408,13 +410,25 @@ function accountScenes(scene: string, config: Record<string, unknown>, role: "ad
       [`/api/me/engines/${added}/login/status`]: waiting({ authorizationUrl: "https://claude.ai/oauth/authorize?code=true" }),
     };
   }
-  // #4426: a provider's only account, signed in: nothing to remove
+  // #4426: a provider's only account, signed in; M-20261215-005: on an
+  // organization server it has its Remove too
   if (scene === "claude-one") {
     return {
       ...org,
       "/api/instances": { instances: [engine("claude", "claudeAgent", "Claude", true), pi] },
       "/api/me/engines": { engines: [mine("claude", "claudeAgent", "Claude", true), piMine] },
       "/api/me/providers": { keys: [], servers: [] },
+    };
+  }
+  // M-20261215-004: the person removed Claude from their own list: Add a
+  // provider offers it again under Sign in with your account
+  if (scene === "claude-removed") {
+    return {
+      ...org,
+      "/api/instances": { instances: [engine("codex", "codex", "Codex", true), pi] },
+      "/api/me/engines": { engines: [mine("codex", "codex", "Codex", true), piMine], removedAccounts: [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude" }] },
+      "/api/me/providers": { keys: [], servers: [] },
+      "/api/me/engines/claude/restore": { ok: true },
     };
   }
   if (scene === "openai") {

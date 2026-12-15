@@ -102,3 +102,18 @@ describe("the Wi-Fi pairing panel on a Windows Public network", () => {
     }
   });
 });
+
+describe("the manual codes while pairing (upstream 4760)", () => {
+  it("keeps the six digits for phone apps and adds the 12-character code for another computer", () => {
+    const html = render({ state: { ...state, pairing: { ...state.pairing!, pairingCode: "ABCDEFGHJKLM" } } });
+    expect(html).toContain("123456");
+    expect(html).toContain("From another computer with Sagax, type this code instead:");
+    expect(html).toContain("ABCD-EFGH-JKLM");
+  });
+
+  it("shows only the six digits from an older sidecar", () => {
+    const html = render({});
+    expect(html).toContain("123456");
+    expect(html).not.toContain("From another computer");
+  });
+});

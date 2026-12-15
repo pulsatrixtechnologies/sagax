@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
+import { pairingInputProblemText, pairingLockedText } from "@/lib/pairing-input-text";
+import { readCompanionPairingInput, type PairingInputProblem } from "../../shared/pairing-code";
 import { settingsSectionLabel } from "@/lib/settings-link";
 import { Laptop, Loader2, Unplug } from "lucide-react";
 import { Card, FIELD, PILL, PillSelect, PRIMARY_PILL } from "./SettingsPrimitives";
@@ -12,7 +14,17 @@ function errorText(error: unknown): string {
     /^Error invoking remote method '[^']*':\s*(?:Error:\s*)?/,
     "",
   );
+  // The other computer locked this one out for a moment (upstream 4760):
+  // electron/desktop-companion-client.mjs hands over when it ends.
+  const locked = /^pairing_locked:(\d+)$/.exec(stripped);
+  if (locked) return pairingLockedText(Number(locked[1]));
   return readableError(stripped);
+}
+
+/** What the companion code box can send: the other computer's 12-character
+ * code, or the six digits a computer shows for phones; otherwise why not. */
+export function companionCodeProblem(code: string): PairingInputProblem | null {
+  return readCompanionPairingInput(code).problem ?? null;
 }
 
 export function isServerPairingLink(input: string): boolean {
@@ -76,6 +88,8 @@ export function RemoteComputerSection({ embedded = false }: { embedded?: boolean
         await environments.addFromLink(serverLink.trim());
         refreshState();
       } else if (bridge) {
+        const problem = companionCodeProblem(code);
+        if (problem) throw new Error(pairingInputProblemText(problem));
         await bridge.pair(endpoint, code);
         refreshState();
       }
@@ -172,12 +186,12 @@ export function RemoteComputerSection({ embedded = false }: { embedded?: boolean
                 {t("remote.client.companion.code")}
                 <input
                   value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="000000"
+                  onChange={(event) => setCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 14))}
+                  placeholder="XXXX-XXXX-XXXX"
                   disabled={busy}
-                  inputMode="numeric"
+                  autoCapitalize="characters"
                   autoComplete="one-time-code"
-                  className={`${inputClass} max-w-40 font-mono tracking-[0.2em]`}
+                  className={`${inputClass} max-w-56 font-mono tracking-[0.2em]`}
                 />
               </label>
             </>
@@ -185,7 +199,7 @@ export function RemoteComputerSection({ embedded = false }: { embedded?: boolean
           {error ? <p role="alert" className="text-[12.5px] text-danger">{error}</p> : null}
           <button
             type="submit"
-            disabled={busy || (serverMode ? !serverLink.trim() : endpoint.trim() === "" || code.length !== 6)}
+            disabled={busy || (serverMode ? !serverLink.trim() : endpoint.trim() === "" || code.trim() === "")}
             className={`${PRIMARY_PILL} inline-flex w-fit items-center gap-1.5`}
           >
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Laptop size={13} />}

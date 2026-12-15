@@ -169,6 +169,18 @@ describe("importing a whole team", () => {
     expect(app.store.bot(result.bots.find((bot) => bot.installedPackage?.agentKey === "lead")!.id)!.mcpServers).toEqual([]);
   });
 
+  it("runs the one limit check on a connection: a shared server may not take any bot past 20 (server/mcp/mcp-server-cap.ts)", async () => {
+    const servers: Record<string, unknown> = {};
+    for (let i = 0; i < 10; i++) servers[`paul${i}`] = { type: "http", url: `https://p${i}.example.com`, enabled: true, bot: "paul" };
+    for (let i = 0; i < 10; i++) servers[`shared${i}`] = { type: "http", url: `https://s${i}.example.com`, enabled: true };
+    const app = await installation({ servers });
+    const result = app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, app.deps);
+    if (result.alreadyAdded) throw new Error("unexpected");
+    expect(result.skipped).toContainEqual({ part: "connections[crm]", reason: "too_many_connections" });
+    expect(result.connections).toEqual([]);
+    expect(Object.keys(app.mcp.servers)).toHaveLength(20);
+  });
+
   it("leaves nothing behind when the last step fails", async () => {
     const app = await installation();
     const before = app.snapshot();

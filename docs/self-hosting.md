@@ -447,8 +447,13 @@ screen follows.
 
 From the **desktop app**, use the server dropdown above Search → **Connect
 to a server…**, or **Settings → Servers**. Enter the server's
-HTTPS address or full pairing link, with an optional name. Custom domains and
-Cloudflare tunnel addresses work; Tailscale is not required. Generate a fresh
+address or full pairing link, with an optional name. Custom domains and
+Cloudflare tunnel addresses work; Tailscale is not required. An address is
+https unless the server is on your own network: there plain http works too
+(a private address such as `192.168.1.20:8799`, a `.local`, `.home.arpa` or
+`.ts.net` name, or a name with no dot and its port), and an address typed
+without `http://` or `https://` is read as http, except a `.ts.net` name or
+an explicit `:443`. A refused address says what is wrong with it. Generate a fresh
 link for each device: `pnpm omb pair --label "My desktop"` creates an
 owner link without the phone wizard; add `--client` for chat-only access.
 A code already used by your phone cannot also pair your desktop.
@@ -1843,6 +1848,25 @@ again once at the next start, told to check what it already did, and the bot
 that asked for it is told. A person's own turn and a running routine are not
 run again: the conversation says it was interrupted. Update between runs
 where you can.
+
+Going back to an older release: what a release writes, the release before it
+still reads. Three numbers say what a release wrote, one per part of the data
+folder, and each is raised only with a change an older release could not read:
+
+- the folder's own layout, in `data-format.json`: a server that finds a newer
+  one refuses to start and says so before it creates, repairs or migrates
+  anything in the folder, and leaves the folder as it is. The server writes
+  this file (atomically, never through a symlink); one it cannot write is
+  logged and the start goes on.
+- the job runtime's rows, in `runtime.db` (its `PRAGMA user_version`): a newer
+  one also refuses the start, before any other setting is applied to it and
+  before a row is read or written.
+- the saved bots and their conversations, in `bot-registry.db` (its
+  `PRAGMA user_version`): a newer `bot-registry.db` does not stop the start. It
+  reads as unreadable: no bot loads and nothing is saved over it, so the bots
+  come back once a release that knows it opens the folder again.
+
+In every case the data is left as it is: update instead of going back.
 
 Stop the server before a filesystem backup so SQLite is copied consistently.
 Back up the entire app data directory and, separately, the service user's

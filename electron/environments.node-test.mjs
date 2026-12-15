@@ -96,6 +96,90 @@ test("hosted workspace input accepts addresses and keeps valid codes only in the
   assert.equal(env.parsePairingLink("https://a.example/pair#code=%"), null);
 });
 
+// Upstream 4763: a server the person runs at home or on a tailnet usually has no
+// certificate, so the connect form takes plain http there, and an address typed
+// without a scheme on such a network is read as http. The open internet stays
+// https only. Neutral names only: this repository is public.
+test("hosted workspace input takes plain http on a private network, https elsewhere", () => {
+  const origins = {
+    "http://192.168.1.20:8799": "http://192.168.1.20:8799",
+    "http://nas:8799": "http://nas:8799",
+    "http://box.tail0abc.ts.net:8799": "http://box.tail0abc.ts.net:8799",
+    "http://100.64.5.6:8799": "http://100.64.5.6:8799",
+    "http://[fd00::12]:8799": "http://[fd00::12]:8799",
+    "192.168.1.20:8799": "http://192.168.1.20:8799",
+    "10.0.0.5": "http://10.0.0.5",
+    "nas.local:8799": "http://nas.local:8799",
+    "nas:8799": "http://nas:8799",
+    "localhost:8799": "http://localhost:8799",
+    "box.tail0abc.ts.net": "https://box.tail0abc.ts.net",
+    "https://192.168.1.20:8443": "https://192.168.1.20:8443",
+    "bots.company.com": "https://bots.company.com",
+  };
+  for (const [address, origin] of Object.entries(origins)) {
+    assert.equal(env.parseHostedWorkspaceLink(address)?.origin, origin, address);
+  }
+  const paired = env.parseHostedWorkspaceLink("http://192.168.1.20:8799/pair#code=ABCD-EFGH-JKLM");
+  assert.equal(paired?.url, "http://192.168.1.20:8799/pair#code=ABCD-EFGH-JKLM");
+  for (const bad of ["http://cloud.example.com", "http://203.0.113.9:8799", "http://8.8.8.8", "nas", "ABCD-EFGH-JKLM", "ABCDEFGHJKLM"]) {
+    assert.equal(env.parseHostedWorkspaceLink(bad), null, bad);
+  }
+});
+
+test("a refused address says what is wrong with it", () => {
+  const problem = (input) => env.readHostedWorkspaceLink(input).problem ?? "";
+  assert.match(problem(""), /Enter the server's address/);
+  assert.match(problem("ABCD-EFGH-JKLM"), /pairing code alone/);
+  assert.match(problem("http://cloud.example.com"), /http:\/\/ works only on your own network.*Use https:\/\//);
+  assert.match(problem("https://a.example/?code=SECRET"), /after #, not in the URL query/);
+  assert.match(problem("https://a.example/?x=1"), /has a query/);
+  assert.match(problem("https://a.example/other"), /has a path after the server's name/);
+  assert.match(problem("https://user:password@a.example"), /user name and password/);
+  assert.match(problem("https://a.example/pair#code=%20"), /not a pairing code/);
+  assert.match(problem("https://a.example/#section"), /after # is not a pairing code/);
+  assert.match(problem("nas"), /Add the port \(like :8799\)/);
+  assert.match(problem("ftp://a.example"), /must start with https:\/\//);
+  assert.match(problem("https://a.example\\@b.example"), /space or a backslash/);
+  assert.equal(env.readHostedWorkspaceLink("https://bots.company.com").problem, undefined);
+});
+
+// A one-label name with a trailing dot ("nas.") is absolute: public DNS answers
+// it, the local search list never fills it in, so it is the open internet.
+test("a one-label name with a trailing dot is not a private network name", () => {
+  for (const bad of ["http://ai.:8799", "http://nas.:8799", "http://nas."]) {
+    assert.equal(env.parseHostedWorkspaceLink(bad), null, bad);
+  }
+  assert.equal(env.parseHostedWorkspaceLink("ai.:8799")?.origin, "https://ai.:8799");
+  assert.equal(env.parseHostedWorkspaceLink("https://ai.")?.origin, "https://ai.");
+});
+
+// An address typed without a scheme with an explicit :443 asks for https: it
+// must not become plain http on port 80.
+test("an address without a scheme on port 443 stays https on 443", () => {
+  for (const [address, origin] of Object.entries({
+    "192.168.1.20:443": "https://192.168.1.20",
+    "nas.local:443": "https://nas.local",
+    "nas:443": "https://nas",
+    "192.168.1.20:443/pair#code=ABCD-EFGH-JKLM": "https://192.168.1.20",
+  })) {
+    assert.equal(env.parseHostedWorkspaceLink(address)?.origin, origin, address);
+  }
+  assert.equal(env.parseHostedWorkspaceLink("http://192.168.1.20:443")?.origin, "http://192.168.1.20:443");
+  assert.equal(env.parseHostedWorkspaceLink("192.168.1.20:80")?.origin, "http://192.168.1.20");
+  assert.equal(env.parseHostedWorkspaceLink("nas:80")?.origin, "http://nas");
+});
+
+// The form shows its sentence in a dialog, and Add Server from Copied Pairing
+// Link reads the clipboard: a copied password read as a name or a path must not
+// come back on screen.
+test("a refusal never repeats what was typed or pasted", () => {
+  for (const input of ["s3cretPassw0rd", "http://s3cretPassw0rd.example.com", "https://a.example/s3cretPassw0rd", "http://203.0.113.9:8799/s3cretPassw0rd"]) {
+    const { problem } = env.readHostedWorkspaceLink(input);
+    assert.ok(problem, input);
+    assert.doesNotMatch(problem, /s3cretPassw0rd|203\.0\.113\.9/i, input);
+  }
+});
+
 test("workspace shell exposes only current identity and rejects subframes and unrelated windows", () => {
   const state = { environments: [{ id: "cloud", name: "Acme", origin: "https://acme.example" }], activeId: "cloud" };
   assert.deepEqual(env.workspaceSummary(state), { local: false, name: "Acme", origin: "https://acme.example" });

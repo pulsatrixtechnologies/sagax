@@ -4,6 +4,7 @@ import { brand } from "./brand";
 // the browser must hold a session cookie from pairing (see /pair).
 
 import { isDefinitiveSessionRefusal, sessionRetryDelay, UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
+import { pairingRefusalText } from "./pairing-input-text";
 import { readableError } from "./plain-error";
 
 export interface EnvironmentDescriptor {
@@ -357,7 +358,9 @@ export async function pairWithCode(
   // The server restarted since the code was made: open codes live in memory
   // only, so it is gone and a fresh sign-in is the only way forward.
   const restarted = Reflect.get(Object(body), "code") === "server_restarted";
-  return { ok: false, error: typeof error === "string" ? error : readableError(`${res.status} ${res.statusText}`), status: res.status, ...(restarted ? { restarted: true as const } : {}) };
+  // A locked device or another kind of input, said in the person's language.
+  const named = pairingRefusalText(Reflect.get(Object(body), "code"), Reflect.get(Object(body), "retryAt"));
+  return { ok: false, error: named ?? (typeof error === "string" ? error : readableError(`${res.status} ${res.statusText}`)), status: res.status, ...(restarted ? { restarted: true as const } : {}) };
 }
 
 /** Whether this server's /api/auth/pair answers `preview: true` without

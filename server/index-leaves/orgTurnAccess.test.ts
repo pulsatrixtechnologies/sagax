@@ -178,7 +178,7 @@ class FakeAccessLost extends Error {
   }
 }
 
-function expiredOrgServer(options: { driver?: string; speaker?: string; orgKey?: boolean; disabled?: boolean } = {}) {
+function expiredOrgServer(options: { driver?: string; speaker?: string; orgKey?: boolean; disabled?: boolean; neverSignedIn?: boolean; orgEngineAllowed?: boolean; accountOwner?: string } = {}) {
   const driver = options.driver ?? "claudeAgent";
   const instance = { instanceId: "demo-engine", driverKind: driver };
   const speaker = { origin: "person" as const, principalId: options.speaker ?? PERSON };
@@ -186,15 +186,17 @@ function expiredOrgServer(options: { driver?: string; speaker?: string; orgKey?:
     identity: "perspicax",
     speaker,
     owner: { principalId: PERSON, sub: "SUB-PERSON", ...(options.disabled ? { disabled: true } : {}) },
-    instance: { instanceId: instance.instanceId, driver, installed: true },
+    instance: { instanceId: instance.instanceId, driver, installed: true, ...(options.accountOwner ? { accountOwner: options.accountOwner } : {}) },
     person: (principalId) => (principalId === OTHER ? { sub: "SUB-OTHER" } : undefined),
     // both people signed in once; both sign-ins expired since
-    subscriptionSignedIn: () => true,
+    // ([M-20261215-007] or never signed in at all)
+    subscriptionSignedIn: () => options.neverSignedIn !== true,
     subscriptionExpired: () => true,
     hasKey: () => false,
     // the organization's key is on the server, and not given to this person
     keyBacked: options.orgKey === true,
     serverEngineAllowed: () => false,
+    ...(options.orgEngineAllowed === undefined ? {} : { orgEngineAllowed: options.orgEngineAllowed }),
   });
   const keyAsked: string[] = [];
   const host = {
@@ -254,5 +256,43 @@ describe("organization server, expired sign-in, no key [D-20261210-021]", () => 
     expect(await expiredOrgServer({ driver: "codex" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, codexHome: `/fake/data/principals/${PERSON}/codex` });
     expect(await expiredOrgServer({ driver: "grokAgent" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, engineHome: `/fake/data/principals/${PERSON}/grokAgent` });
     expect(await expiredOrgServer({ driver: "kimiAgent" }).turn(LOCAL_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, engineHome: `/fake/data/principals/${PERSON}/kimiAgent` });
+  });
+});
+
+// [M-20261215-007] "i have local Ai setup but they arent showing up": the
+// person has no account at all on the engine their computer's models ride
+// on (never signed in, or the organization's key not given to them). A turn
+// on such a model runs from their own folder of the engine, on no account and
+// with no key: the computer's model takes the endpoint the turn names. The
+// plan is the real one; no provider is called.
+describe("organization server, no account on the engine at all [M-20261215-007]", () => {
+  const DESK_ROW = "deskdemo::demo-local-35b";
+
+  it("a turn on a model of the person's computer runs from their own folder; the engine's cloud model still asks for the account", async () => {
+    for (const orgKey of [false, true]) {
+      const server = expiredOrgServer({ driver: "grokAgent", neverSignedIn: true, orgKey });
+      const cause = orgKey ? "server_engine_not_allowed" : "no_credentials";
+      expect(server.refusal(DESK_ROW)).toBeNull();
+      const access = await server.turn(DESK_ROW);
+      expect(access).toEqual({ via: "server", identity: `local:${PERSON}`, engineHome: `/fake/data/principals/${PERSON}/grokAgent` });
+      expect(access).not.toHaveProperty("environment");
+      expect(server.keyAsked).toEqual([]);
+      expect(server.refusal(CLOUD_ROW)).toMatchObject({ reason: "no_access", cause, payerPrincipalId: PERSON });
+      await expect(server.turn(CLOUD_ROW)).rejects.toMatchObject({ refusal: { reason: "no_access", cause } });
+    }
+    expect(await expiredOrgServer({ driver: "codex", neverSignedIn: true }).turn(DESK_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, codexHome: `/fake/data/principals/${PERSON}/codex` });
+    expect(await expiredOrgServer({ driver: "claudeAgent", neverSignedIn: true }).turn(DESK_ROW)).toEqual({ via: "server", identity: `local:${PERSON}`, claudeConfigDir: `/fake/data/principals/${PERSON}/claudeAgent` });
+    // it lifts nothing else: a loopback row, an engine without a folder of
+    // the person's, the organization's list, another person's account
+    const neverSignedIn = expiredOrgServer({ driver: "grokAgent", neverSignedIn: true });
+    // the server's own machine is shared by every member (#1422)
+    expect(neverSignedIn.refusal(LOCAL_ROW.replace("deskdemo", "ollama"))).toMatchObject({ cause: "no_credentials" });
+    expect(expiredOrgServer({ driver: "openai-compat", neverSignedIn: true }).refusal(DESK_ROW)).toMatchObject({ cause: "no_credentials" });
+    const outsideList = expiredOrgServer({ driver: "grokAgent", neverSignedIn: true, orgKey: true, orgEngineAllowed: false });
+    expect(outsideList.refusal(DESK_ROW)).toMatchObject({ cause: "server_engine_not_allowed" });
+    await expect(outsideList.turn(DESK_ROW)).rejects.toMatchObject({ refusal: { cause: "server_engine_not_allowed" } });
+    const othersAccount = expiredOrgServer({ driver: "grokAgent", neverSignedIn: true, accountOwner: OTHER });
+    expect(othersAccount.refusal(DESK_ROW)).toMatchObject({ cause: "no_credentials" });
+    await expect(othersAccount.turn(DESK_ROW)).rejects.toMatchObject({ refusal: { cause: "no_credentials" } });
   });
 });

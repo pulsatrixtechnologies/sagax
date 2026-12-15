@@ -153,6 +153,42 @@ describe("a bot adding a server where bots are boxed", () => {
     const plain = addBotMcpServer({}, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true);
     expect(plain.ok && plain.server).toEqual({ command: "npx", args: ["-y", "@x/notes-mcp"], env: {}, enabled: false });
   });
+
+  it("a web connection it adds is its own too, and starts only for it", async () => {
+    const { customMcpServers } = await import("../config.ts");
+    const added = addBotMcpServer({}, { name: "linear", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" } }, "iris", dataDir(), true);
+    if (!added.ok) throw new Error(added.error);
+    expect(added.server).toEqual({ type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" }, enabled: false, bot: "iris" });
+    // as stored, and again switched on by the person: every bot's own list reaches it
+    const cfg = { mcpServers: { linear: { ...added.server, enabled: true }, shared: { type: "http", url: "https://b.example/mcp", enabled: true } } } as never;
+    expect(Object.keys(customMcpServers(cfg, undefined, "iris"))).toEqual(["linear", "shared"]);
+    expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["shared"]);
+  });
+
+  it("runs the one limit check on what it adds: a plain command stays shared, so it counts for every bot", () => {
+    const data = dataDir();
+    const current: Record<string, unknown> = {};
+    for (let i = 0; i < 10; i++) current[`paul${i}`] = { command: "npx", enabled: true, bot: "paul" };
+    for (let i = 0; i < 10; i++) current[`shared${i}`] = { command: "npx", enabled: true };
+    // Paul reaches 20 already: a shared server would take him to 21.
+    expect(addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true)).toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
+    // Iris's own server counts only for her: she reaches 11.
+    const linear = addBotMcpServer(current, { name: "linear", type: "http", url: "https://mcp.example.test/mcp" }, "iris", data, true);
+    expect(linear.ok && linear.next.linear).toMatchObject({ bot: "iris" });
+    const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
+    const irisTen: Record<string, unknown> = { ...current };
+    for (let i = 0; i < 10; i++) irisTen[`iris${i}`] = { command: "npx", enabled: true, bot: "iris" };
+    expect(addBotMcpServer(irisTen, { name: "blender", ...python(script) }, "iris", data, true), "Iris would reach 21").toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
+    expect(existsSync(join(data, "workspaces", "iris", "tools", "srv")), "nothing is copied for a refused add").toBe(false);
+    const install: Record<string, unknown> = {};
+    for (let b = 0; b < 20; b++) for (let i = 0; i < 5; i++) install[`b${b}x${i}`] = { command: "npx", enabled: true, bot: `b${b}` };
+    expect(addBotMcpServer(install, { name: "extra", type: "http", url: "https://mcp.example.test/mcp" }, "iris", data, true))
+      .toMatchObject({ ok: false, error: "You can add at most 100 MCP servers." });
+  });
 });
 
 describe("a bot adding a server where every bot reaches every folder (a desktop)", () => {
@@ -166,5 +202,23 @@ describe("a bot adding a server where every bot reaches every folder (a desktop)
     const theirs = addBotMcpServer({}, { name: "theirs", ...python(join(data, "workspaces", "paul", "s.py")) }, "iris", data, false);
     expect(theirs.ok && theirs.server, "another bot's files are reachable here").toMatchObject({ args: [join(data, "workspaces", "paul", "s.py")] });
     expect(theirs.ok && "bot" in theirs.server).toBe(false);
+  });
+
+  it("a web connection it adds stays every bot's, as on main", async () => {
+    const { customMcpServers } = await import("../config.ts");
+    const added = addBotMcpServer({}, { name: "linear", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" } }, "iris", dataDir(), false);
+    if (!added.ok) throw new Error(added.error);
+    expect(added.server).toEqual({ type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" }, enabled: false });
+    const cfg = { mcpServers: { linear: { ...added.server, enabled: true } } } as never;
+    expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["linear"]);
+  });
+
+  it("the one limit check holds here too: a 21st shared server is refused for every bot", () => {
+    const data = dataDir();
+    const current: Record<string, unknown> = {};
+    for (let i = 0; i < 20; i++) current[`shared${i}`] = { command: "npx", enabled: true };
+    expect(addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, false)).toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
   });
 });

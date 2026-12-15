@@ -55,7 +55,7 @@ export interface AuthPublicRouteDeps {
       fallbackLabel?: string;
       attemptId?: string;
       browser?: boolean;
-    }): { ok: true; token: string; session: PublicSession } | { ok: false; status: number; error: string; code?: string };
+    }): { ok: true; token: string; session: PublicSession } | { ok: false; status: number; error: string; code?: string; retryAt?: number };
     previewBrowserSignIn(code: string): unknown | null;
     previewSignInPrincipal(code: string): { expiresAt: number; principalId: string } | null;
     authenticate(token: string | undefined): SessionRecord | null;
@@ -184,7 +184,7 @@ export function createAuthPublicRoutes(deps: AuthPublicRouteDeps): PreAuthRouteH
       });
       if (!result.ok) {
         console.warn(`pairing refused from ${requestSource(req)}: ${result.error}`);
-        return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}) });
+        return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}), ...(result.retryAt ? { retryAt: result.retryAt } : {}) });
       }
       const environment = deps.environmentForPair();
       if (wantsCookie) {

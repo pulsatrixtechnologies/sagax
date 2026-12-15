@@ -563,6 +563,7 @@ import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextIn
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
 import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServers, mcpServerNameError, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer } from "./mcp/mcp-registry.ts";
+import { mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
@@ -1026,7 +1027,7 @@ import { createElevenLabsVoice } from "./tts/elevenlabs-voice.ts";
 import { createFishVoice } from "./tts/fish-voice.ts";
 import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
-import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
+import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
 import { forgetTurnReach,
   registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
@@ -2915,6 +2916,7 @@ bindLeafHost({
   get mcpViewer() { return mcpViewer; },
   get sharedMcpPersonalRefusal() { return sharedMcpPersonalRefusal; },
   get mcpPolicyRefusal() { return mcpPolicyRefusal; },
+  get mcpServersRefusal() { return mcpServersRefusal; },
   get mcpServerBody() { return mcpServerBody; },
   get mcpServersAsPerson() { return mcpServersAsPerson; },
   get refreshMcpOAuth() { return refreshMcpOAuth; },
@@ -7671,6 +7673,7 @@ bindLeafHost({
   get drainQueuedSendsNow() { return drainQueuedSendsNow; },
   get noteHeldSkip() { return noteHeldSkip; },
   get roomHeld() { return roomHeld; },
+  get roomWriterOwns() { return roomWriterOwns; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
@@ -8633,7 +8636,12 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
 // (the words and the hold record are server/room-holds.ts). These keep the names
 // the routes, the turn host and the leaf tables bind, with this process's store.
 const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
-const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+/** The writer of a room line owns these members: its sender, else the operator here (department tags, Refs #5722). */
+const roomWriterOwns = (senderId?: string) => (member: { id: string }) => {
+  const bot = store.bot(member.id);
+  return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === (senderId ?? localPrincipalId()).trim().toLowerCase();
+};
+const applyRoomHoldsFromMessage = (groupId: string, text: string, senderId?: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember, roomWriterOwns(senderId));
 const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
@@ -27510,12 +27518,14 @@ ROUTES.push(createPluginRoutes({
       if (mcpConfigBusy) return { status: 409, body: { error: "MCP servers are already being updated." } };
       mcpConfigBusy = true;
       try {
-        if (Object.keys(current).length >= MAX_MCP_SERVERS) return { status: 400, body: { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.`, code: "too_many" } };
         name = pluginServerName(listing, new Set(Object.keys(current)));
         // On at once: a server that still needs its sign-in is never mounted
         // for a turn (engineMcpServers), so nothing runs before it is ready.
         const parsed = parseMcpServerMutation(name, { type: listing.transport, url: listing.url, enabled: true });
         if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+        if (room) return { status: room.status, body: { error: room.error, code: "too_many" } };
         const refusal = mcpPolicyRefusal(name, parsed.server);
         if (refusal) return { status: 403, body: { error: refusal, code: "managed_policy" } };
         persistMcpServers({ ...current, [name]: parsed.server });
@@ -29931,7 +29941,7 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
     cfg,
     serverEngineAllowedFor,
     engineNotAvailableReason,
-    engineNameForPerson, accountNames,
+    engineNameForPerson, accountNames, orgEngineHidden,
     // 2026-11-18: the person's bots on an account move before it goes
     accountMoves: accountMovesHost(),
     // #4435: the entry of a person's own account, removed with it
@@ -32279,6 +32289,7 @@ ROUTES.push(createHarnessConnectorRoutes({
   claudeAccountFor: claudeAccountForPrincipal,
   inventory: claudeAiInventory,
   registry: connectorRegistry,
+  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
   onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
 }));
 

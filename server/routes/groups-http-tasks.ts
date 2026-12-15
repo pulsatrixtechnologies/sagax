@@ -142,7 +142,7 @@ export async function patchGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _s
     json,
     readBody,
   } = ctx;
-  const { store, groupThreadIsWorking } = deps;
+  const { store, groupThreadIsWorking, messageSender, profileName } = deps;
   const m = path.match(/^\/api\/groups\/([\w-]+)\/tasks\/([\w-]+)$/);
   if (!(m && method === "PATCH")) return PASS;
   const body = await readBody(req);
@@ -153,7 +153,8 @@ export async function patchGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _s
     return json(res, 400, { error: "body must be a JSON object" });
   }
   // Archive, snooze and folder are a bot thread's too (server/threads/thread-folders.ts).
-  const allowed = new Set(["title", "pinned", "turnTimeoutMinutes", "archivedAt", "snoozedUntil", "projectId"]);
+  // `closed` closes a finished thread or reopens it (Refs #5722).
+  const allowed = new Set(["title", "pinned", "turnTimeoutMinutes", "archivedAt", "snoozedUntil", "projectId", "closed"]);
   if (Object.keys(body).some((key) => !allowed.has(key))) return json(res, 400, { error: "unsupported channel thread setting" });
   // A person conversation has no turns, so no turn limit.
   if (group.peopleDm && Object.prototype.hasOwnProperty.call(body, "turnTimeoutMinutes")) return json(res, 400, { error: "a conversation between two people has no turn limit", code: "people_dm" });
@@ -162,6 +163,11 @@ export async function patchGroupTask(deps: GroupsHttpDeps, ctx: RouteContext, _s
   const organization = parseThreadOrganization(body, (projectId) => Boolean(store.groupProject(group.id, projectId)));
   if (!organization.ok) return json(res, 400, { error: organization.error });
   const { pinned: _pinnedField, ...organizing } = organization.patch;
+  const closing = body.closed !== undefined;
+  if (closing && typeof body.closed !== "boolean") return json(res, 400, { error: "closed must be a boolean" });
+  // A thread still running is not finished: wait for it or stop it first.
+  if (body.closed === true && groupThreadIsWorking(group.id, m[2])) return json(res, 409, { error: "this task is running — stop it first" });
+  if (closing) Object.assign(organizing, { closedBy: body.closed === true ? { botId: "", name: messageSender(auth)?.name ?? profileName(), at: Date.now() } : undefined });
   const filing = Object.keys(organizing).length > 0;
   const pinning = body.pinned !== undefined;
   const renaming = body.title !== undefined;

@@ -62,24 +62,98 @@ function parsePairingLink(input) {
   }
 }
 
-/** The desktop connection form accepts a hostname, HTTPS address or pairing
- * link. Keep codes out of queries/history and refuse unrelated URL paths. */
-function parseHostedWorkspaceLink(input) {
-  if (typeof input !== "string") return null;
-  const text = input.trim();
-  if (!text || /[\s\\]/.test(text)) return null;
-  try {
-    const url = new URL(text.includes("://") ? text : `https://${text}`);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
-    if (url.username || url.password || url.search || !["/", "/pair", "/pair/"].includes(url.pathname)) return null;
-    if (!loopback && !url.hostname.includes(".")) return null;
-    const parsed = parsePairingLink(url.href);
-    if (!parsed || (url.hash && (!parsed.code || !/^[A-Z0-9-]{12,16}$/i.test(parsed.code)))) return null;
-    return parsed;
-  } catch {
-    return null;
+/** A host as Chromium reads one: lower case, no brackets on an IPv6 address, no
+ * trailing dot. */
+function bareHost(host) {
+  return String(host ?? "").trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+}
+
+/** The four octets of a dotted IPv4 address, or null for anything else. */
+function ipv4(host) {
+  const parts = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!parts) return null;
+  const octets = parts.slice(1).map(Number);
+  return octets.some((octet) => octet > 255) ? null : octets;
+}
+
+/** Loopback: Chromium already treats these pages as secure. */
+function isLoopbackHost(host) {
+  const name = bareHost(host);
+  const v4 = ipv4(name);
+  return name === "localhost" || name.endsWith(".localhost") || name === "::1" || (v4 !== null && v4[0] === 127);
+}
+
+/** A host only this machine or a network the person runs can reach: loopback, RFC
+ * 1918, the carrier-NAT range Tailscale hands out (100.64/10), link-local, their
+ * IPv6 equivalents, `*.ts.net`, `*.local`, `*.home.arpa`, and a bare name the
+ * local resolver fills in. Any other host is the open internet. */
+function isPrivateNetworkHost(host) {
+  const name = bareHost(host);
+  if (!name) return false;
+  const v4 = ipv4(name);
+  if (v4) {
+    const [a, b] = v4;
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
   }
+  if (/^\d+(\.\d+){0,3}$/.test(name)) return false; // a public address written badly is not a home name
+  if (name.includes(":")) return name === "::1" || /^f[cd][0-9a-f]{0,2}:/.test(name) || /^fe[89ab][0-9a-f]?:/.test(name);
+  if (isLoopbackHost(name)) return true;
+  if ([".ts.net", ".local", ".home.arpa"].some((suffix) => name.endsWith(suffix))) return true;
+  return !name.includes(".") && /^[a-z0-9-]+$/.test(name);
+}
+
+const PAIRING_CODE = /^[A-Z0-9-]{12,16}$/i;
+
+/** What the desktop's connect form was given, read once: `{ link }` (a
+ * pairing link as parsePairingLink returns it) or `{ problem }`, one sentence
+ * that says what is wrong with it. It takes a server address with or without
+ * its scheme, or a pairing link (`/pair#code=...`). https is the default; plain
+ * http is taken on a private network only (isPrivateNetworkHost), where a
+ * server the person runs at home or on a tailnet usually has no certificate,
+ * and an address written without a scheme there is read as http, except a
+ * Tailscale name (`*.ts.net`), which carries one. A code travels in the hash
+ * only: a query string reaches server logs (upstream 4763). */
+function readHostedWorkspaceLink(input) {
+  const text = typeof input === "string" ? input.trim() : "";
+  if (!text) return { problem: "Enter the server's address or paste its pairing link." };
+  if (/[\s\\]/.test(text)) return { problem: "The address has a space or a backslash in it: paste only the server's address or its pairing link." };
+  if (/^[A-Z0-9]{4}(-?[A-Z0-9]{4}){2}$/.test(text)) {
+    return { problem: "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address." };
+  }
+  const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  let url;
+  try {
+    url = new URL(schemed ? text : `https://${text}`);
+  } catch {
+    return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { problem: "The address must start with https:// (or http:// on your own network)." };
+  if (url.username || url.password) return { problem: "Leave the user name and password out of the address: the server signs you in." };
+  if (url.searchParams.has("code")) return { problem: "Keep the pairing code after #, not in the URL query." };
+  if (url.search) return { problem: "The address has a query (?...): paste only the server's address or its pairing link." };
+  if (!["/", "/pair", "/pair/"].includes(url.pathname)) return { problem: `The address has a path (${url.pathname}): paste only the server's address or its /pair link.` };
+  const host = bareHost(url.hostname);
+  const loopback = isLoopbackHost(host);
+  const privateHost = isPrivateNetworkHost(host);
+  if (!host.includes(".") && !host.includes(":") && !loopback && !schemed && !url.port) {
+    return { problem: `Add the port (${host}:8799) or http:// before a server name with no dot in it.` };
+  }
+  if (!host.includes(".") && !host.includes(":") && !privateHost) return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
+  if (!schemed && privateHost && !host.endsWith(".ts.net")) url.protocol = "http:";
+  if (url.protocol === "http:" && !privateHost) {
+    return { problem: `http:// works only on your own network (a private address, a .local, .home.arpa or .ts.net name, or a name with no dot). Use https://${url.host}.` };
+  }
+  if (url.hash && !/(?:^|[#&])code=/.test(url.hash)) return { problem: "The part after # is not a pairing code: paste the whole pairing link the server printed." };
+  const parsed = parsePairingLink(url.href);
+  if (!parsed || (url.hash && (!parsed.code || !PAIRING_CODE.test(parsed.code)))) {
+    return { problem: "The pairing code after #code= is not a pairing code: copy the whole link the server printed again." };
+  }
+  return { link: parsed };
+}
+
+/** The pairing link readHostedWorkspaceLink reads, or null when it refuses. */
+function parseHostedWorkspaceLink(input) {
+  return readHostedWorkspaceLink(input).link ?? null;
 }
 
 const SIGN_IN_CREDENTIAL = /^(?:sgx|omb)_pair_[A-Za-z0-9_-]{43}$/;
@@ -523,6 +597,9 @@ module.exports = {
   parseAuthReturnLink,
   parsePairingLink,
   parseHostedWorkspaceLink,
+  readHostedWorkspaceLink,
+  isLoopbackHost,
+  isPrivateNetworkHost,
   serializeEnvironments,
   startupEnvironmentDir,
   withActive,

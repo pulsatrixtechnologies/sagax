@@ -447,8 +447,13 @@ screen follows.
 
 From the **desktop app**, use the server dropdown above Search → **Connect
 to a server…**, or **Settings → Servers**. Enter the server's
-HTTPS address or full pairing link, with an optional name. Custom domains and
-Cloudflare tunnel addresses work; Tailscale is not required. Generate a fresh
+address or full pairing link, with an optional name. Custom domains and
+Cloudflare tunnel addresses work; Tailscale is not required. An address is
+https unless the server is on your own network: there plain http works too
+(a private address such as `192.168.1.20:8799`, a `.local`, `.home.arpa` or
+`.ts.net` name, or a name with no dot and its port), and an address typed
+without `http://` or `https://` is read as http, except a `.ts.net` name. A
+refused address says what is wrong with it. Generate a fresh
 link for each device: `pnpm omb pair --label "My desktop"` creates an
 owner link without the phone wizard; add `--client` for chat-only access.
 A code already used by your phone cannot also pair your desktop.

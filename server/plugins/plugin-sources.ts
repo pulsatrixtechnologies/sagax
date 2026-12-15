@@ -125,6 +125,10 @@ export interface MarketplacePluginEntry {
    * convert (codes, server/plugins/cursor-catalog.ts). */
   convertedFrom?: string;
   notConverted?: string[];
+  /** #6409 (D-20261206-008): the action a version's update needs from the
+   * person, kept raw; one reading for both places that declare it:
+   * shared/plugin-action.ts. */
+  requiresAction?: PluginActionDeclaration;
   /** Where its files are: inside the marketplace, or another repository. */
   source: { kind: "path"; path: string } | { kind: "git"; git: GitSource; path?: string };
 }
@@ -221,6 +225,7 @@ export function readMarketplaceManifest(root: string): { name: string; descripti
       ...(text(entry.category, 40) ? { category: text(entry.category, 40) } : {}),
       ...pluginMarks(entry),
       ...conversionMarks(entry),
+      ...versionActionMark(entry),
       source,
     });
   }
@@ -235,6 +240,23 @@ function conversionMarks(entry: Record<string, unknown>): Pick<MarketplacePlugin
     : [];
   return { ...(from ? { convertedFrom: from } : {}), ...(notes.length ? { notConverted: notes } : {}) };
 }
+
+// #6409 (D-20261206-008): an entry may carry `requiresAction`, the action a
+// plugin's update needs from the person. The entry keeps the raw shape; the
+// one reading (kinds, text, place, versions it applies to) is
+// shared/plugin-action.ts, shared with the plugin folder's own plugin.json.
+const versionActionMark = (entry: Record<string, unknown>): Pick<MarketplacePluginEntry, "requiresAction"> => {
+  const raw = entry.requiresAction;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const value = raw as PluginActionDeclaration;
+  const kept = {
+    ...(value.kind !== undefined ? { kind: value.kind } : {}),
+    ...(value.text !== undefined ? { text: value.text } : {}),
+    ...(value.opens !== undefined ? { opens: value.opens } : {}),
+    ...(value.appliesTo !== undefined ? { appliesTo: value.appliesTo } : {}),
+  };
+  return Object.keys(kept).length ? { requiresAction: kept } : {};
+};
 
 /** A manifest entry's site and icon, when it declares them. */
 function pluginMarks(entry: Record<string, unknown>): Pick<MarketplacePluginEntry, "homepage" | "icon"> {

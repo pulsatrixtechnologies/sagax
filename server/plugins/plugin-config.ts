@@ -18,6 +18,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
+import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 
 export const PLUGIN_CONFIG_MAX_FIELDS = 30;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
@@ -53,6 +54,23 @@ export function readPluginConfigFields(pluginDir: string): PluginConfigField[] {
     return [];
   }
   return pluginConfigFields((manifest as { userConfig?: unknown } | null)?.userConfig);
+}
+
+// #6409: the action a version's update needs from the person, declared in
+// the plugin folder's own plugin.json (`userConfig.requiresAction`): the raw
+// declaration, read with the same care as the marketplace entry's
+// `requiresAction` (one reading: shared/plugin-action.ts). Undefined when
+// the folder declares none.
+export function readPluginAction(pluginDir: string): PluginActionDeclaration | undefined {
+  let manifest: unknown;
+  try {
+    const file = join(pluginDir, ".claude-plugin", "plugin.json");
+    if (statSync(file).size > 1_048_576) return undefined;
+    manifest = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return undefined;
+  }
+  return (manifest as { userConfig?: { requiresAction?: unknown } } | null)?.userConfig?.requiresAction as PluginActionDeclaration | undefined;
 }
 
 /** The declared fields, cleaned: unknown types read as string. Pure. */

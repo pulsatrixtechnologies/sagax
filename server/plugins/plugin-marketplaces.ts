@@ -53,6 +53,7 @@ import {
   type GitSource,
   type MarketplacePolicy,
   type MarketplacePluginEntry,
+  type PluginActionDeclaration,
 } from "./plugin-sources.ts";
 import type { StoredMcpServer } from "../mcp/mcp-registry.ts";
 import { parseSkillMd } from "../../shared/skill-md.ts";
@@ -194,6 +195,9 @@ export interface MarketplaceView {
     updateKey?: string;
     availableVersion?: string;
     updateNotes?: string;
+    /** #6409 (D-20261206-008): the action the offered version needs from the
+     * person, read at the update for the one card (shared/plugin-action.ts) */
+    requiresAction?: PluginActionDeclaration;
     servers: string[];
     skills: string[];
   }>;
@@ -602,6 +606,7 @@ export class PluginMarketplaces {
             ...(installed?.version && installed.version !== entry.version ? { installedVersion: installed.version } : {}),
             ...(update ? { updateAvailable: true } : {}),
             ...listed,
+            ...(installed && entry.requiresAction ? { requiresAction: entry.requiresAction } : {}),
             servers: installed?.servers ?? [],
             skills: installed?.skills ?? [],
           };

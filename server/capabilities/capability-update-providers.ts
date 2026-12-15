@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { pluginActionFor, pluginActionOf, type PluginAction, type PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { githubSkillFetch, type GithubCredential } from "../github/github-access.ts";
 import {
@@ -58,6 +59,14 @@ export interface InstalledPluginRecord extends Place, Organization {
   /** the existing marketplace rule (pluginUpdateAvailable) */
   updateAvailable: boolean;
   notes?: string;
+  /** #6409 (D-20261206-008): the action the offered version needs from the
+   * person, read at the update from the declaration the record names
+   * (`actionDeclaration`), when `actionVersion` is the version now offered.
+   * server/index.ts fills these from the marketplace entry or the plugin
+   * folder's own plugin.json. */
+  actionDeclaration?: PluginActionDeclaration;
+  /** the version the declaration was read with: the offered version */
+  actionVersion?: string;
 }
 
 export interface PluginProviderDeps {
@@ -70,10 +79,15 @@ export interface PluginProviderDeps {
   checkEvery?: number;
 }
 
+/** The version an update offers (the same rule the listing shows). */
+export function pluginAvailableVersion(record: InstalledPluginRecord): string | undefined {
+  const installed = record.installedVersion ?? record.version;
+  return record.updateAvailable ? record.version && record.version !== installed ? record.version : undefined : undefined;
+}
+
 export function pluginUpdateItem(record: InstalledPluginRecord): UpdateItem {
   const installed = record.installedVersion ?? record.version;
-  const newVersion = record.version && record.version !== installed ? record.version : undefined;
-  const available = record.updateAvailable ? newVersion ?? record.offeredRevision?.slice(0, 7) ?? record.version : undefined;
+  const available = record.updateAvailable ? pluginAvailableVersion(record) ?? record.offeredRevision?.slice(0, 7) ?? record.version : undefined;
   const notes = record.updateAvailable ? shortNotes(record.notes) : undefined;
   return {
     ...base("plugin", record, record.id, record.name, record),
@@ -83,6 +97,21 @@ export function pluginUpdateItem(record: InstalledPluginRecord): UpdateItem {
     ...(notes ? { updateNotes: notes } : {}),
   };
 }
+
+/** #6409: the action a plugin's version needs from the person (reconnect,
+ * permission or setting). One reading, shared with the marketplace entry's
+ * `requiresAction` and a plugin.json's userConfig: shared/plugin-action.ts.
+ * Read at the update (pluginUpdateAction), for the one card the update
+ * service raises through the keyed item card path (capability-updates.ts). */
+export type { PluginAction };
+
+/** #6409: the action the version `to` (the version the update landed on)
+ * needs from the person, read at the update. Pure. */
+export function pluginUpdateAction(record: InstalledPluginRecord, to: string | undefined): PluginAction | undefined {
+  if (!record.actionDeclaration || !to || to !== record.actionVersion) return undefined;
+  return pluginActionFor(record.actionDeclaration, to);
+}
+
 
 /** The fields a plugin listing adds (it already says version,
  * installedVersion when it differs, and updateAvailable). */
@@ -106,7 +135,11 @@ export function pluginUpdateProvider(deps: PluginProviderDeps): UpdateProvider {
       const record = await find(person, item.key);
       if (!record) throw new Error("This plugin is no longer installed.");
       const done = await deps.install(person, record);
-      return done?.version ? { to: done.version } : {};
+      const to = done?.version;
+      // #6409: the action the version this update landed on needs, read at
+      // the update (never the old version's declaration)
+      const action = pluginUpdateAction(record, to);
+      return { ...(to ? { to } : {}), ...(action ? { action } : {}) };
     },
   };
 }

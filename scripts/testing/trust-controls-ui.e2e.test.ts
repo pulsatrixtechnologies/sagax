@@ -86,12 +86,12 @@ describe("trust controls in the real renderer", () => {
       await expect.poll(() => evaluate(`[...document.querySelectorAll('[role=option]')].some(option => option.textContent.trim() === ${JSON.stringify(name)})`)).toBe(true);
       await evaluate(`[...document.querySelectorAll('[role=option]')].find(option => option.textContent.trim() === ${JSON.stringify(name)}).click(); true`);
     };
-    // upstream #4676: no daily cap field any more; the stored number is the
-    // fixed one phone apps still decode.
-    await policy("Send without asking");
-    await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "allow", dailyCap: 25 });
+    await policy("Allow a daily amount");
+    await type("Daily outbound limit", "7");
+    await ui("press", "--keys", "Tab");
+    await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "allow", dailyCap: 7 });
     await policy("Ask every time");
-    await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "ask", dailyCap: 25 });
+    await expect.poll(async () => (await saved()).outbound, { timeout: 10_000 }).toEqual({ policy: "ask", dailyCap: 7 });
 
     // Composio and its per-app scopes were removed in #1014
     // (a35880dfbb). That retired control no longer belongs in this smoke.

@@ -144,7 +144,7 @@ function botReach(key: string, field: string, label: string, where: string, clas
 }
 botReach("bot.managedSections", "managedSections", "Teams the Primary Bot manages (e.g. Built-in)", "Bot editor > Permissions > Managed teams");
 botField("bot.approvePeerComms", "approvePeerComms", "boolean", "Ask before talking to other bots", "Bot editor > Permissions", (v, ctx) => v === false ? selfReach(v, ctx) : ["own"]);
-botField("bot.outbound", "outbound", "object", "Send on your behalf ({policy: ask|allow})", "Bot editor > Permissions",
+botField("bot.outbound", "outbound", "object", "Send on your behalf ({policy: ask|allow, dailyCap})", "Bot editor > Permissions",
   (value) => (value as { policy?: unknown } | null)?.policy === "allow" ? ["rule-change"] : ["own"]);
 botReach("bot.peers", "peers", "Teammates it may reach", "Bot editor > Team", selfReach);
 botField("bot.visibility", "visibility", "any", "Who sees the bot (everyone, admins, {people})", "Bot editor > Visibility",

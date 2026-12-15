@@ -220,8 +220,8 @@ describe("the cap counts wire bytes of the undrained tail", () => {
     // The check runs on the undrained tail only: many small complete
     // events, drained as they arrive, never count against the cap, so the
     // reader keeps going to the end of the stream.
-    // Reason for the changed call: the cap is per event now, for every
-    // reader, so this call passes no cap mode.
+    // Reason for the changed call: the cap is per event now for the
+    // long-lived stream, so this call passes that mode.
     const events = 40;
     const response = new Response(sharedStream("https://fixture.example/messages", events, 512, false, true), {
       headers: { "content-type": "text/event-stream" },
@@ -230,7 +230,7 @@ describe("the cap counts wire bytes of the undrained tail", () => {
     await expect(readSse(response, new AbortController().signal, (event) => {
       received.push(event);
       return undefined;
-    }, 4096)).resolves.toBeUndefined();
+    }, 4096, false, true)).resolves.toBeUndefined();
     expect(received).toHaveLength(events + 1);
     expect(response.body?.locked).toBe(false);
   });

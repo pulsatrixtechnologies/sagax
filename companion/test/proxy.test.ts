@@ -530,10 +530,10 @@ describe("the sidecar in front of an unmodified harness", () => {
   it("carries the page reader's data reads to the harness, and a closed page stays closed (#8060)", async () => {
     // A page of the person's own: a copy of a starter app, made as the
     // computer's owner directly on the harness.
-    const samples = (await (await fetch(`${HARNESS}/api/pages/samples`)).json()).samples as Array<{ id: string }>;
+    const samples = ((await (await fetch(`${HARNESS}/api/pages/samples`)).json()) as { samples: Array<{ id: string }> }).samples;
     const copied = await fetch(`${HARNESS}/api/pages/samples/${samples[0].id}/copy`, { method: "POST" });
     expect(copied.status).toBe(200);
-    const page = (await copied.json()).page;
+    const page = ((await copied.json()) as { page: { id: string } }).page;
 
     // The capabilities declaration: the harness answers it.
     const caps = await device("GET", `/api/pages/${page.id}/capabilities?lang=en`);

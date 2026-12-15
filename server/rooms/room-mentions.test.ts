@@ -34,6 +34,12 @@ describe("room mentions", () => {
     expect(send("@all standup", { mentionAll: true })?.audience).toEqual(["pr_bob", "pr_carol"]);
   });
 
+  // Refs #5722: @all is one of the tags that address everyone.
+  it("reads @all as @everyone for the notification audience", () => {
+    expect(send("@ALL standup", { mentionAll: true })?.audience).toEqual(["pr_bob", "pr_carol"]);
+    expect(send("write to x@all.com", { mentionAll: true })).toBeNull();
+  });
+
   it("only the room's people, and never a conversation between two people", () => {
     expect(roomMentionNotification({ room, threadId: "t1", text: "@Dave hi", sender: { principalId: "pr_alice", name: "Alice" }, people: [...people, { id: "pr_dave", names: ["Dave"] }] })).toBeNull();
     expect(send("@Carol hi", { peopleDm: true })).toBeNull();

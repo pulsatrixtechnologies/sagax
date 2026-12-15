@@ -4,6 +4,7 @@
 import { botVaultPrincipal, isVaultFillField, type VaultFillField } from "../../shared/credential-vault.ts";
 import { LOGIN_MODE, REDACTED_CREDENTIAL, type FillRequest } from "../vault/credential-fill.ts";
 import type { CredentialVault, FillResolution, OnePasswordFieldReader } from "../vault/credential-vault.ts";
+import type { MailCodeReader } from "../vault/mail-codes.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
 
 export const COMPUTER_FILL_CREDENTIAL_TOOL = "fill_credential";
@@ -48,18 +49,20 @@ export function computerFillResolverFor(
   vault: CredentialVault,
   context: { principalId: string; botId: string; threadId: string },
   readOnePassword?: OnePasswordFieldReader,
+  /** The codes a login's sender emails (server/vault/mail-codes.ts). */
+  readMailCodes?: MailCodeReader,
 ): ComputerFillAccess {
   const teamPrincipal = botVaultPrincipal(context.botId);
   const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
   return {
     async resolveComputer(request) {
-      const fromTeam = await vault.resolveForComputerFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const fromTeam = await vault.resolveForComputerFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
       if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
       if (fromTeam.code !== "unknown_item" && fromTeam.code !== "unavailable") {
         return { ok: false as const, message: fromTeam.message, code: fromTeam.code };
       }
-      const resolved = await vault.resolveForComputerFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const resolved = await vault.resolveForComputerFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
       return resolved.ok
         ? { ok: true as const, value: resolved.value, label: labelOf(resolved) }
         : { ok: false as const, message: resolved.message, code: resolved.code };

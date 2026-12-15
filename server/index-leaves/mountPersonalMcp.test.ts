@@ -19,7 +19,7 @@ const remote = (url: string, extra: Partial<PersonalMcpServer> = {}): PersonalMc
 /** The address check's answer for one person and address: the route the mount
  * takes and the refusal with its reason. A bare boolean is a refusal (or not) of
  * an address the host dials. */
-type Answer = { route: "tailnet" | "computer" | "host"; refused: boolean; reason: string | null };
+type Answer = { route: "tailnet" | "computer" | "host"; refused: boolean; reason: string | null; address?: string };
 type Check = (url: string, principal?: string) => Promise<boolean | Answer>;
 const asAnswer = (value: boolean | Answer): Answer => typeof value === "boolean" ? { route: "host", refused: value, reason: value ? "private_address" : null } : value;
 
@@ -424,6 +424,19 @@ describe("a personal server on the person's own computer mounts only on their co
     expect(custom.docs).toMatchObject({ url: "https://docs.example.com/mcp" });
     expect(custom.lab).toMatchObject({ url: LOCAL_URL });
   });
+});
+
+// The address check let a name through at one public address: the mount hands
+// that address with the server, so the connection goes there and never to a
+// second answer of the name (server/mcp/mcp-gate-config.ts mounts it through
+// Sagax's own client). Each person's mount carries their own check's address;
+// a lab's answer, with no address, mounts the server as written.
+it("hands the address the check let through with the server, per person", async () => {
+  const people = { a: { servers: { docs: remote("https://docs.example.com/mcp") } }, b: { servers: { docs: remote("https://docs.example.com/mcp") } } };
+  const checked: Check = async (_url, principal) => ({ route: "host", refused: false, reason: null, address: principal === "a" ? "140.82.112.21" : "140.82.112.22" });
+  expect((await mount(people, "a", checked)).custom.docs).toEqual({ type: "http", url: "https://docs.example.com/mcp", headers: {}, address: "140.82.112.21" });
+  expect((await mount(people, "b", checked)).custom.docs).toEqual({ type: "http", url: "https://docs.example.com/mcp", headers: {}, address: "140.82.112.22" });
+  expect((await mount(people, "a", async () => false)).custom.docs).toEqual({ type: "http", url: "https://docs.example.com/mcp", headers: {} });
 });
 
 it("mounts only the speaking person's wait and leaves other connectors on the global wait", async () => {

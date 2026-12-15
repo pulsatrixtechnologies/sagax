@@ -261,7 +261,7 @@ export function SidebarSectionList({
                 className={stack}
               >
                 {sectionChiefItems.map((bot) => (
-                  <div key={bot.id} {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}
@@ -279,14 +279,15 @@ export function SidebarSectionList({
                 ))}
                 {sectionGroupItems.map((group) => roomDrag.wrap(
                   group.id,
-                  // Every row carries the drag mark, a person included (#7939):
-                  // the rail's thin divider hangs off it (styles.css), so a
-                  // person left without one sits under no separator and two
-                  // people in a row read as one group. A person's row files
-                  // into a section like a room's (its section is dropped when
-                  // the conversation is filed), so dragging follows the same
-                  // rule: no bot-to-bot chat, no person, a room yes.
-                  <div key={group.id} {...(group.dm ? {} : itemDragProps("group", group.id))}>
+                  // Every row carries the rail divider mark, a person
+                  // included (#7939): the rail's thin separator (styles.css)
+                  // hangs off this attribute, not off the drag mark, so a
+                  // person gets the line without becoming draggable and
+                  // fileable into sections. Dragging stays as it was: a room
+                  // files into a section like a room's (its section is
+                  // dropped when the conversation is filed), a person and a
+                  // bot-to-bot chat do not.
+                  <div key={group.id} data-sidebar-rail-divider {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
                     {renderGroup({
                       group,
                       density,
@@ -297,7 +298,7 @@ export function SidebarSectionList({
                   </div>,
                 ))}
                 {sectionBotItems.map((bot) => (
-                  <div key={bot.id} {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
                     {botDropLine?.sectionId === id && botDropLine.beforeId === bot.id && (
                       <div data-sidebar-bot-drop-line="" className="mx-2 h-0.5 rounded-full bg-accent" />
                     )}

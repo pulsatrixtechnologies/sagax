@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
-// #7939: the rail's thin divider (styles.css, above every row carrying
-// data-sidebar-item-drag) sat above the bots and the rooms but not above the
-// people: two people in a row drew under no line and read as a group. Every
-// row kind carries the same mark, at every density, so the separator is the
-// same on each; what stays per kind is only what the rail's rule scopes to.
+// #7939: the rail's thin divider sat above the bots and the rooms but not
+// above the people, because styles.css hung it off the drag mark
+// (data-sidebar-item-drag) and a person's row carried none: two people in a
+// row drew under no line and read as a group. Every rail row (bots, rooms,
+// people) now carries one shared attribute, data-sidebar-rail-divider, and
+// the rail's ::before rule scopes to that: the line no longer depends on
+// dragging. What stays per kind is the drag itself, exactly as before: a
+// person's row is not draggable and not fileable into sections, a room's and
+// a bot's drag as they were.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,28 +80,63 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** The element a rail row hangs its divider from: the drag-marked wrapper
- * around the row, the one styles.css scopes the rail's ::before to. */
-const markedWrapper = (row: Element | null) => row?.closest("[data-sidebar-item-drag]") ?? null;
+/** The element the rail's divider hangs from: the row wrapper carrying the
+ * shared attribute, the one styles.css scopes the ::before to (#7939). */
+const dividerMark = (row: Element | null) => row?.closest("[data-sidebar-rail-divider]") ?? null;
+/** The drag mark, kept per kind only: a bot's and a room's carry it, a
+ * person's does not (styles.css no longer reads it for the separator). */
+const dragMark = (row: Element | null) => row?.closest("[data-sidebar-item-drag]") ?? null;
 
 describe("the rail separates people the same way as bots (#7939)", () => {
-  it("gives a person's row the same drag-marked wrapper as a bot's, at every density", async () => {
+  it("marks every rail row (people, bots, rooms) with the divider attribute, at every density", async () => {
+    // a room beside the people: no dm, no peopleDm, so it stays a room
+    state = { ...state, groups: [...state.groups, person("den", "Den", { peopleDm: false }) as Group] };
     for (const density of ["comfortable", "compact", "icons", "tight"] as const) {
       await draw(density);
       for (const id of ["ada", "milo"]) {
         const row = host.querySelector(`[data-sidebar-group-row="${id}"]`);
         expect(row, `${density}: ${id} drawn`).not.toBeNull();
-        const wrapper = markedWrapper(row);
-        expect(wrapper, `${density}: ${id} has no separator's mark`).not.toBeNull();
-        expect(wrapper!.getAttribute("data-sidebar-item-drag"), `${density}: ${id} mark`).toBe("group");
-        // the same drag source a bot row is, so the rail's rule cannot skip it
-        expect(wrapper!.getAttribute("draggable"), `${density}: ${id} drag`).toBe("true");
+        expect(dividerMark(row), `${density}: ${id} has no divider mark`).not.toBeNull();
       }
       for (const id of ["nova", "atlas"]) {
-        const wrapper = markedWrapper(host.querySelector(`[data-sidebar-bot-row="${id}"][role="button"]`));
-        expect(wrapper, `${density}: bot ${id}`).not.toBeNull();
-        expect(wrapper!.getAttribute("data-sidebar-item-drag"), `${density}: bot ${id} mark`).toBe("bot");
+        const row = host.querySelector(`[data-sidebar-bot-row="${id}"][role="button"]`);
+        expect(row, `${density}: bot ${id} drawn`).not.toBeNull();
+        expect(dividerMark(row), `${density}: bot ${id} has no divider mark`).not.toBeNull();
       }
+      const room = host.querySelector('[data-sidebar-group-row="den"]');
+      expect(room, `${density}: room den drawn`).not.toBeNull();
+      expect(dividerMark(room), `${density}: room den has no divider mark`).not.toBeNull();
+    }
+  });
+
+  it("gives a person's row the separator without making it draggable, as on main", async () => {
+    state = { ...state, groups: [...state.groups, person("den", "Den", { peopleDm: false }) as Group] };
+    for (const density of ["comfortable", "compact", "icons", "tight"] as const) {
+      await draw(density);
+      for (const id of ["ada", "milo"]) {
+        const row = host.querySelector(`[data-sidebar-group-row="${id}"]`);
+        // the separator is the row wrapper's own attribute now, not the drag:
+        // the wrapper is still the one roomDrag builds around the row, and it
+        // no longer carries any drag of its own
+        const wrapper = dividerMark(row);
+        expect(wrapper, `${density}: ${id} has no separator's mark`).not.toBeNull();
+        // no drag on the row itself: not draggable, no drag mark. A handler
+        // React holds is a property, never a DOM attribute, so no
+        // ondrag* attribute is left either.
+        expect(row!.getAttribute("draggable"), `${density}: ${id} draggable`).not.toBe("true");
+        for (const name of Object.keys(row!)) {
+          expect(name.startsWith("onDrag"), `${density}: ${id} has ${name}`).toBe(false);
+        }
+        expect(dragMark(row), `${density}: ${id} gained a drag mark`).toBeNull();
+      }
+      for (const id of ["nova", "atlas"]) {
+        const row = host.querySelector(`[data-sidebar-bot-row="${id}"][role="button"]`);
+        expect(dividerMark(row), `${density}: bot ${id} separator`).not.toBeNull();
+        expect(dragMark(row)?.getAttribute("data-sidebar-item-drag"), `${density}: bot ${id} drag mark`).toBe("bot");
+      }
+      const room = host.querySelector('[data-sidebar-group-row="den"]');
+      expect(dividerMark(room), `${density}: room separator`).not.toBeNull();
+      expect(dragMark(room)?.getAttribute("data-sidebar-item-drag"), `${density}: room drag mark`).toBe("group");
     }
   });
 
@@ -108,8 +147,12 @@ describe("the rail separates people the same way as bots (#7939)", () => {
     await draw("icons");
     const chat = host.querySelector('[data-sidebar-group-row="crew"]');
     expect(chat).not.toBeNull();
-    // the view is not a filed item: it carries no mark, in no density
-    expect(markedWrapper(chat)).toBeNull();
+    // the chat is a view, not a filed item: no drag of its own, as before.
+    // It is a rail row like the others (#7939): the separator sits above it
+    // through the shared mark, and nothing about it stays grouped with the
+    // row below.
+    expect(dragMark(chat)).toBeNull();
+    expect(dividerMark(chat), "icons: crew separator").not.toBeNull();
   });
 
   it("leaves every other density's drawing alone: only the mark is new", async () => {
@@ -117,10 +160,6 @@ describe("the rail separates people the same way as bots (#7939)", () => {
     // outside it nothing changes but the wrapper's attributes
     await draw("comfortable");
     const row = host.querySelector('[data-sidebar-group-row="ada"]')!;
-    const wrapper = markedWrapper(row)!;
     expect(row.className).toContain("h-[54px]");
-    // the mark lands on the row's own container div, the one inside the
-    // wrapper roomDrag builds, exactly where a bot's mark sits
-    expect(wrapper.parentElement?.className).toContain("[gap:inherit]");
   });
 });

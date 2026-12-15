@@ -1475,8 +1475,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   requestId?: string;
   /** permission cards: the tool being requested. */
   tool?: string;
-  /** permission cards: the tool.itemId of the call row this card holds (same scope: one turn). */
-  heldItemId?: string;
+  heldItemId?: string; // permission cards: the tool.itemId of the call row this card holds (one turn).
   /** why this card is waiting: guard, mode, sandbox or delivery error. */
   held?: string;
   /** Terminal: this proposal went stale while open (revision mismatch or

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
-import { AudioLines, Mic, MicOff, PhoneOff } from "lucide-react";
+import { AudioLines, Mic, MicOff, Phone } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
@@ -13,8 +13,8 @@ type Bridge = NonNullable<Window["quickPanel"]>;
 
 const box = (frame: PickFrame) => ({ left: frame.x, top: frame.y, width: frame.width, height: frame.height });
 const same = (a: PickFrame, b: PickFrame) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-// The wave's bars: their phase in the 900 ms swing, so they never move together.
-const WAVE = [0, 220, 90, 310, 140, 400, 60, 260, 180];
+// The wave's bars: each one's height and its phase in the 900 ms swing, so they never move together.
+const WAVE = [[6, 0], [12, 220], [20, 90], [14, 310], [22, 140], [10, 400], [16, 60], [8, 260], [5, 180]] as const;
 
 /** Covers the screen while the person picks in another app. The main process reads what is under the
  * pointer and says where its outline goes; a press here only says "take it" (and whether the add key is
@@ -110,15 +110,15 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             <BotAvatar bot={bot} size={30} state="idle" animated={false} />
           </span>
           {state === "listening" && call ? <>
-            <span className="point-wave" aria-hidden>{WAVE.map((delay, index) =>
-              <i key={index} style={{ animationDelay: `-${delay}ms` }} />)}</span>
+            <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
+              <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
             <span className="point-call-label">{phaseLabel(call.phase, call.muted)}</span>
             <button type="button" className="point-btn" aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
               onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
               {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
             </button>
             <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
-              onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><PhoneOff size={18} /></button>
+              onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
           </> : <>
             <span className="point-line">
               {sent ? <span>{t("quickBar.pick.asking", { name: bot.name })}</span> : <span key={`${state}-${turn}`}>{guide}</span>}
@@ -131,6 +131,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
               }}><Mic size={19} /></button>}
             {voice?.offer && !call && <button type="button" className="point-btn point-voice" aria-label={t("voiceMode.start", { name: bot.name })}
               onClick={() => input({ kind: "call", botId: bot.id, action: "start" })}><AudioLines size={19} /></button>}
+            {call && <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
+              onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>}
           </>}
         </div>
       </div>

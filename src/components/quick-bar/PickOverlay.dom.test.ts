@@ -119,5 +119,7 @@ it("the voice button calls, the call listens over the picks, and a send says who
   overlay = draw({ voice: { ...voice, call: { ...call, phase: "thinking" } }, picking: { picked: [frame] } });
   expect(bar.dataset.state).toBe("sending");
   expect(bar.textContent).toContain("Asking Wren…");
+  // The call can still be ended while it thinks.
+  expect(bar.querySelector('button[aria-label="Hang up"]')).not.toBeNull();
   expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(true);
 });

@@ -74,7 +74,7 @@
 .point-bar[data-state="listening"] .point-row { gap: 16px; padding: 0 8px; }
 .point-avatar[data-live] { box-shadow: 0 0 0 2px var(--color-menu), 0 0 0 4px color-mix(in srgb, var(--bot) 60%, transparent); }
 .point-wave { display: flex; align-items: center; gap: 3px; height: 24px; }
-.point-wave i { width: 3px; height: 22px; border-radius: 2px; background: var(--bot); transform-origin: 50% 50%;
+.point-wave i { width: 3px; border-radius: 2px; background: var(--bot); transform-origin: 50% 50%;
   animation: point-wave 900ms ease-in-out infinite alternate; }
 .point-call-label { flex: 1; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
 
@@ -85,12 +85,12 @@
 @keyframes point-name-out { to { opacity: 0; transform: scale(.97); filter: blur(3px); } }
 @keyframes point-line-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes point-bloom { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
-@keyframes point-wave { from { transform: scaleY(.25); } to { transform: scaleY(1); } }
+@keyframes point-wave { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
 
 /* Reduced motion: plain fades, no sweep, a still wave. */
 @media (prefers-reduced-motion: reduce) {
   .point-tag, .point-name, .point-line > span, .point-bar, .point-picked { animation-name: point-fade; }
   .point-name[data-out] { animation: none; opacity: 0; transition: opacity 160ms; }
   .point-sweep { display: none; }
-  .point-wave i { animation: none; transform: scaleY(.6); }
+  .point-wave i { animation: none; }
 }

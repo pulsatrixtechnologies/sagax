@@ -139,6 +139,32 @@ describe("the place a teammate reads comes from the server (#7933 review)", () =
     expect(row.textContent).not.toContain("Tower");
   });
 
+  // #8047: a computer run with no server answer is the owner's computer, not
+  // the viewer's: the row names a computer, never "This computer".
+  it("with no server answer, a computer run invited to shows a computer, never this computer (#8047)", async () => {
+    await loadLocale("en");
+    live.bridge = bridge;
+    flushSync(() => root.render(createElement(RoutineConfiguration, {
+      routine: { ...routine, owner }, bots: [{ id: "nimbus", name: "Nimbus", computer: "local", computerOrder: ["computer:tower", "cloud"] }] as never,
+    })));
+    const row = host.querySelector("[data-routine-config-runs-on]")!;
+    expect(row.textContent).not.toContain("This computer");
+    expect(row.textContent).toContain("The bot's computer");
+    expect(row.querySelector("[data-routine-place]")).toBeNull();
+    expect(row.textContent).not.toContain("Tower");
+  });
+
+  it("with no server answer, a cloud run keeps the short cloud label (#8047)", async () => {
+    await loadLocale("en");
+    live.bridge = bridge;
+    flushSync(() => root.render(createElement(RoutineConfiguration, {
+      routine: { ...routine, runOn: "cloud", owner }, bots: [],
+    })));
+    const row = host.querySelector("[data-routine-config-runs-on]")!;
+    expect(row.textContent).toContain("Cloud computer");
+    expect(row.textContent).not.toContain("This computer");
+  });
+
   it("with no server answer a teammate's row stays short, and never shows the viewer's computers", async () => {
     await loadLocale("en");
     live.bridge = bridge;
@@ -146,7 +172,9 @@ describe("the place a teammate reads comes from the server (#7933 review)", () =
       routine: { ...routine, owner }, bots: [{ id: "nimbus", name: "Nimbus", computer: "local", computerOrder: ["computer:tower", "cloud"] }] as never,
     })));
     const row = host.querySelector("[data-routine-config-runs-on]")!;
-    expect(row.textContent).toContain("This computer");
+    // #8047: the fallback now names a computer, never the viewer's computer.
+    expect(row.textContent).toContain("The bot's computer");
+    expect(row.textContent).not.toContain("This computer");
     expect(row.querySelector("[data-routine-place]")).toBeNull();
     expect(row.textContent).not.toContain("Tower");
   });

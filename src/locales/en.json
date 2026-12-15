@@ -6779,6 +6779,7 @@
   "routines.runsOn.boatHint": "Runs the whole job on the bot's cloud computer while Sagax is open.",
   "routines.runsOn.boatHintCloudHome": "Runs the whole job on the bot's cloud computer, even when your computer is off.",
   "routines.runsOn.botCloud": "The bot's cloud computer",
+  "routines.runsOn.botComputer": "The bot's computer",
   "routines.runsOn.botVm": "The bot's virtual machine",
   "routines.runsOn.cloudHome": "My Cloud",
   "routines.runsOn.cloudHomeHint": "Runs on schedule, even when your computer is off.",

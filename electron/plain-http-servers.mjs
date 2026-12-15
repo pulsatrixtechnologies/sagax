@@ -12,12 +12,9 @@
 // there the session would travel in clear anyway, and the connect form takes
 // plain http on a private network only. Pure: tested without Electron.
 
-import environments from "./environments.cjs";
+import privateNetworkHost from "./private-network-host.cjs";
 
-// One reading of "loopback" and "private network" for the desktop: the connect
-// form (environments.cjs readHostedWorkspaceLink) takes plain http on the same
-// hosts this file vouches for.
-const { isLoopbackHost, isPrivateNetworkHost } = environments;
+const { isLoopbackHost, isPrivateNetworkHost } = privateNetworkHost;
 
 /** The saved servers reached over plain http on a private network, in the order
  * they were saved, without duplicates. An entry with no origin (a folder on this

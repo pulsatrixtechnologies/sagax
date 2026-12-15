@@ -797,6 +797,19 @@ describe("connection security and discovery", () => {
     expect(() => validateBaseUrl("http://0.0.0.0:8799")).toThrow("Insecure cleartext HTTP");
   });
 
+  // Upstream 4763: a server the person runs at home or on a tailnet usually has
+  // no certificate, so plain http reaches it with no flag; the open internet
+  // still needs https or ALLOW_INSECURE_HTTP=true.
+  it("accepts plain HTTP on a private network, and on the open internet only with ALLOW_INSECURE_HTTP", () => {
+    for (const origin of ["http://192.168.1.20:8799", "http://10.0.0.5:8799", "http://100.64.5.6:8799", "http://box.tail0abc.ts.net:8799", "http://nas.local:8799", "http://nas:8799", "http://[fd00::12]:8799"]) {
+      expect(validateBaseUrl(origin)).toBe(origin);
+    }
+    expect(() => validateBaseUrl("http://maus.example.com")).toThrow("rejected on the open internet");
+    expect(() => validateBaseUrl("http://203.0.113.9:8799")).toThrow("Insecure cleartext HTTP");
+    process.env.ALLOW_INSECURE_HTTP = "true";
+    expect(validateBaseUrl("http://maus.example.com")).toBe("http://maus.example.com");
+  });
+
   it("skips a foreign process and discovers the real fallback port", async () => {
     globalThis.fetch = vi.fn(async (url: any) => {
       if (String(url).includes(":8799")) return jsonResponse({ app: "not-openmausbot" });

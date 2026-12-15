@@ -4,6 +4,7 @@
 // Old names set in an MCP client config (OPENMAUSBOT_URL) become SAGAX_* first.
 import "../electron/legacy-env-boot.mjs";
 import { HEALTH_APP, isOwnHealth } from "../electron/legacy-names.mjs";
+import { isPrivateNetworkHost } from "../electron/private-network-host.cjs";
 import { attachStdioFrameReader } from "../server/mcp/stdio-frame-reader.ts";
 
 export function validateBaseUrl(url: string): string {
@@ -23,11 +24,12 @@ export function validateBaseUrl(url: string): string {
   if ((parsed.pathname !== "/" && parsed.pathname !== "") || parsed.search || parsed.hash) {
     throw new Error("Sagax URL must be an origin without a path, query, or fragment");
   }
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  const isLoopback = hostname === "127.0.0.1" || hostname === "localhost" || hostname === "::1";
-  if (parsed.protocol === "http:" && !isLoopback && process.env.ALLOW_INSECURE_HTTP !== "true") {
+  // Plain http reaches a server on this machine or a network the person runs
+  // (a private address, a tailnet, a .local name) as the desktop's connect form
+  // does (upstream 4763); on the open internet it needs ALLOW_INSECURE_HTTP.
+  if (parsed.protocol === "http:" && !isPrivateNetworkHost(parsed.hostname) && process.env.ALLOW_INSECURE_HTTP !== "true") {
     throw new Error(
-      `Insecure cleartext HTTP origin '${parsed.origin}' is rejected. Use https:// or set ALLOW_INSECURE_HTTP=true.`,
+      `Insecure cleartext HTTP origin '${parsed.origin}' is rejected on the open internet. Use https://, a private network address, or set ALLOW_INSECURE_HTTP=true.`,
     );
   }
   return parsed.origin;

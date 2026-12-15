@@ -93,8 +93,10 @@ With no configuration, the MCP process probes Sagax's three desktop ports (`8799
 and accepts only a health response that identifies itself as Sagax. This handles the desktop's normal
 fallback when another local process already owns port 8799.
 
-Set `SAGAX_PORT` to force one local port, or `SAGAX_URL` to use an explicit HTTP(S) origin. Cleartext remote
-HTTP is rejected unless `ALLOW_INSECURE_HTTP=true`; HTTPS should be used outside loopback. An optional
+Set `SAGAX_PORT` to force one local port, or `SAGAX_URL` to use an explicit HTTP(S) origin. Plain HTTP works
+on this machine and on a private network (a private address such as `192.168.1.20`, a tailnet address or
+`.ts.net` name, a `.local` or `.home.arpa` name, or a name with no dot); on the open internet it is rejected
+unless `ALLOW_INSECURE_HTTP=true`, so use HTTPS there. An optional
 `SAGAX_TOKEN` is sent as a bearer token for authenticated reverse proxies. When a token is set, an
 explicit `SAGAX_URL` or `SAGAX_PORT` is required so the credential is never sent while probing unrelated
 local ports. `SAGAX_MCP_TIMEOUT_MS` can set an HTTP timeout between 1,000 and 120,000 milliseconds.

@@ -88,19 +88,23 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   assert.deepEqual(panel.calls, ["hide"]);
   overlay.emit("ready-to-show");
   overlay.webContents.emit("did-finish-load");
-  assert.deepEqual(overlay.webContents.sent.at(-1), ["quick:view", { bots: snapshot.bots, selected: "wren", locale: "en", app: "Example", theme: undefined, picking: { frame: undefined } }]);
+  // The overlay also gets the page's voice and answer, so its bar can listen and say it is asking.
+  assert.deepEqual(overlay.webContents.sent.at(-1), ["quick:view", { bots: snapshot.bots, selected: "wren", locale: "en", app: "Example", theme: undefined,
+    voice: undefined, answer: snapshot.answer, picking: { frame: undefined, picked: [] } }]);
   await tick();
+  await settle();
   // The point read is the system's, and the outline is placed inside the overlay.
-  assert.deepEqual(state.reads, [["hover", 150, 270]]);
-  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 } });
+  // A new outline also names its app, with its own read, for the tag above it.
+  assert.deepEqual(state.reads, [["hover", 150, 270], ["source", 150, 270]]);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 }, role: "AXRow", app: "Sheets", picked: [] });
   // A pointer that rests reads nothing more.
   await tick();
-  assert.equal(state.reads.length, 1);
+  assert.equal(state.reads.length, 2);
   // A click is taken at the system's pointer, whatever the page says.
   state.cursor = { x: 160, y: 280 };
   emit("quick:input", source, { kind: "pickAt" });
   emit("quick:input", panel.webContents, { kind: "pickAt" });
-  assert.equal(state.reads.length, 1);
+  assert.equal(state.reads.length, 2);
   emit("quick:input", overlay.webContents, { kind: "pickAt", x: 1, y: 1 });
   await settle();
   assert.deepEqual(state.reads.at(-1), ["element", 160, 280]);
@@ -117,6 +121,67 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   assert.equal(source.sent.length, 2);
   emit("quick:input", panel.webContents, { kind: "unpick", id: "p1" });
   assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "unpick", id: "p1" }]);
+});
+
+test("with the add key held each click adds a pick, the overlay stays and shows every picked outline", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  await tick();
+  const picked = () => source.sent.filter(([, action]) => action.kind === "picked").length;
+  emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+  await settle();
+  assert.equal(picked(), 1);
+  assert.ok(!overlay.isDestroyed());
+  assert.deepEqual(panel.calls, ["hide"]);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, [{ x: 40, y: 60, width: 300, height: 40 }]);
+  // Another element: its outline joins the first.
+  state.answer = JSON.stringify({ ...found, frame: { x: 300, y: 400, width: 120, height: 30 } });
+  state.cursor = { x: 310, y: 410 };
+  await tick();
+  await settle();
+  emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+  await settle();
+  assert.equal(picked(), 2);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked,
+    [{ x: 40, y: 60, width: 300, height: 40 }, { x: 200, y: 200, width: 120, height: 30 }]);
+  // A plain click takes the last one and brings the bar back.
+  emit("quick:input", overlay.webContents, { kind: "pickAt" });
+  await settle();
+  assert.equal(picked(), 3);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "picked" }]);
+  assert.ok(overlay.isDestroyed());
+});
+
+test("the overlay follows the page's voice and answer, and only its voice controls reach that page", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  await tick();
+  await settle();
+  const voice = { call: { phase: "listening" } };
+  emit("quick:snapshot", source, { ...snapshot, voice, answer: { lines: [], busy: true } });
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].voice, voice);
+  assert.equal(overlay.webContents.sent.at(-1)[1].answer.busy, true);
+  for (const action of [{ kind: "call", botId: "wren", action: "start" }, { kind: "dictate", botId: "wren", action: "start" }]) {
+    emit("quick:input", overlay.webContents, action);
+    assert.deepEqual(source.sent.at(-1), ["quick:action", action]);
+  }
+  const before = source.sent.length;
+  emit("quick:input", overlay.webContents, { kind: "send", botId: "wren", text: "hi" });
+  emit("quick:input", overlay.webContents, { kind: "call", botId: 7, action: "start" });
+  emit("quick:input", panel.webContents, { kind: "call", botId: "wren", action: "start" });
+  assert.equal(source.sent.length, before);
+  // A live call keeps the pick open past the idle limit.
+  t.mock.timers.tick(14_000);
+  emit("quick:snapshot", source, { ...snapshot, voice });
+  t.mock.timers.tick(14_000);
+  await settle();
+  assert.ok(!overlay.isDestroyed());
 });
 
 test("Escape, a moved conversation and a closed bar each end the pick, and the pointer follows to another screen", async t => {

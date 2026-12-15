@@ -67,6 +67,7 @@ export function createQuickBarReader({
       const result = JSON.parse(raw);
       if (!result) return null;
       if (mode === "hover") return { role: result.role, frame: result.frame };
+      if (mode === "source") return typeof result.app === "string" ? { app: result.app } : null;
       if (mode === "selection" && !result.text) return null;
       return result;
     }
@@ -101,6 +102,8 @@ export function createQuickBarReader({
     }
     const session = {
       hover: point => read("hover", point),
+      // The app's name only, for the tag above the outline: the same read a drag makes first.
+      source: point => read("source", point),
       element: point => read("element", point),
       selection: () => read("selection", { x: 0, y: 0 }),
       startRegion,

@@ -64,6 +64,17 @@ test("hover requests geometry only, click and focused selection are separate", a
   assert.deepEqual(calls, [["hover", -90, 30], ["element", -90, 30], ["selection", 0, 0]]);
 });
 
+test("the app under the pointer is its own read, naming only the app", async () => {
+  const { calls, open } = fixture();
+  const pick = open();
+  // The tag above the outline names the app with the read a drag already makes: no title, no text.
+  assert.deepEqual(await pick.source(point), { app: item.app });
+  assert.deepEqual(calls, [["source", -90, 30]]);
+  pick.close();
+  assert.equal(await pick.source(point), null);
+  assert.equal(calls.length, 1);
+});
+
 test("missing trust, secure input, invalid points and unavailable targets return nothing", async () => {
   const { calls, open, native } = fixture();
   const pick = open();

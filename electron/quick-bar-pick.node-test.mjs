@@ -71,6 +71,33 @@ test("chat and voice deliver only the chosen fields once to the original convers
   }
 });
 
+test("with the add key held, each pick is delivered and the session stays open for the next one", async () => {
+  const { open, events, target } = fixture();
+  const pick = open();
+  assert.deepEqual(await pick.source(point), item.app);
+  await pick.element(point, true);
+  await pick.element(point, true);
+  const { kind: _kind, ...to } = target;
+  const value = { kind: "element", app: item.app, title: item.title, text: item.text };
+  assert.deepEqual(events.filter(event => event.pick), [{ to, pick: value }, { to, pick: value }]);
+  assert.ok(!events.includes("picked") && !events.includes("terminated"));
+  // A plain click takes one more and ends the pick, as before.
+  await pick.element(point);
+  assert.equal(events.filter(event => event.pick).length, 3);
+  assert.deepEqual(events.slice(-2), ["terminated", "picked"]);
+  assert.equal(await pick.source(point), null);
+});
+
+test("a held pick with nothing to read ends the pick and says so", async () => {
+  const { open, events, worker } = fixture();
+  worker.postMessage = request => {
+    events.push(request);
+    queueMicrotask(() => worker.emit("message", JSON.stringify({ ...item, title: "", text: "" })));
+  };
+  await open().element(point, true);
+  assert.deepEqual(events.slice(-2), ["terminated", "unavailable"]);
+});
+
 test("mouse-up can race the source read and delivers only a cropped PNG and app", async () => {
   const { open, events } = fixture();
   const pick = open();

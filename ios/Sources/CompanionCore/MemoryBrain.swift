@@ -1,5 +1,5 @@
 // iPad lot 5 (2026-11-03): the memory map read as a brain, ported from
-// src/lib/memory-brain.ts (itself the Perspicax console's, PTI, Apache-2.0):
+// src/lib/memory-brain.ts (itself the Perspicax console's, PTI):
 // the radial layout (the root at the centre, the tiers then the topics on
 // concentric rings, the notes as leaves on the outer ring), how recent each
 // branch is, the edge style, the node size and the search spotlight. The

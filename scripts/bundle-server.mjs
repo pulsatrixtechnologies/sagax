@@ -180,9 +180,9 @@ await build({
   logLevel: "info",
 });
 
-// This distribution does not include the source-available enterprise layer.
-// server/enterprise.ts boots the open-source edition when the directory is
-// absent. Do not bundle that directory into an Apache package.
+// This distribution does not include the original project's enterprise layer.
+// server/enterprise.ts boots the source-available edition when the directory is
+// absent. Do not bundle that directory into this package.
 if (existsSync(join(root, "enterprise", "server", "index.ts")) || existsSync(join(root, "enterprise", "server", "index.js"))) {
   console.error("enterprise/ is not part of this distribution and must not be bundled");
   process.exit(1);

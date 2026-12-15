@@ -3,8 +3,8 @@ import XCTest
 
 final class AboutLicenseTests: XCTestCase {
     func testTheFooterFollowsTheAppLanguageAndFallsBackToTheSystem() {
-        let english = "© 2026 Pulsatrix Technologies inc. The core uses the Apache License 2.0. Business features and Apple apps use the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Store distribution of those parts or derivatives requires prior written permission."
-        let french = "© 2026 Pulsatrix Technologies inc. Le cœur est sous licence Apache 2.0. Les fonctions d’affaires et les apps Apple sont sous licence PolyForm Noncommercial 1.0.0 avec les conditions de Pulsatrix. Il faut une permission écrite préalable pour distribuer ces parties ou leurs dérivés en boutique."
+        let english = "© 2026 Pulsatrix Technologies inc. Sagax is source available under the PolyForm Noncommercial License 1.0.0 with Pulsatrix terms. Code from the original project keeps the Apache License 2.0, and third-party components keep their own licenses. Store distribution of Sagax or derivatives requires prior written permission."
+        let french = "© 2026 Pulsatrix Technologies inc. Sagax est à code source disponible, sous licence PolyForm Noncommercial 1.0.0 avec les conditions de Pulsatrix. Le code du projet d’origine reste sous licence Apache 2.0, et les composants de tiers gardent leur propre licence. Il faut une permission écrite préalable pour distribuer Sagax ou ses dérivés en boutique."
 
         let defaults = UserDefaults.standard
         let previousLanguage = defaults.object(forKey: PrefKey.language)

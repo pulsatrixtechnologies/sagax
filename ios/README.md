@@ -357,14 +357,15 @@ simulator build to catch any unexpected legacy identifiers in the bundle.
 ## License
 
 The app in this directory (iPhone and iPad, Apple Watch, CarPlay and Siri,
-the notification extension) is under the PolyForm Noncommercial License
-1.0.0 ([LICENSE](LICENSE)) with the Pulsatrix Additional Permission 1.0
-([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)) from the first
-release after 0.8.187. It is free for personal use, nonprofits and public
-bodies, small organizations, one person for their own work, a test lab
-and a 90-day proof of concept. Other commercial use comes with a Perspicax
-plan. The [widgets](Widgets/LICENSE), the
-[share extension](ShareExtension/LICENSE) and the original-project code
-listed in [LICENSE-SCOPE.md](LICENSE-SCOPE.md) stay under Apache 2.0. Every release up to and
-including 0.8.187 is entirely under the Apache License 2.0. The map of the
-whole repository is [LICENSING.md](../LICENSING.md).
+the widgets, the share extension, the notification extension) is under the
+PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE)) with the
+Pulsatrix Additional Permission 1.0
+([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)), like the rest of
+the code written by Pulsatrix Technologies inc. in this repository. It is
+free for personal use, nonprofits and public bodies, small organizations,
+one person for their own work, a test lab and a 90-day proof of concept.
+Other commercial use comes with a Perspicax plan. The original-project
+code listed in
+[LICENSES/Apache-2.0-SCOPE.md](../LICENSES/Apache-2.0-SCOPE.md) stays under
+the Apache License 2.0 ([LICENSE-SCOPE.md](LICENSE-SCOPE.md)). The map of
+the whole repository is [LICENSING.md](../LICENSING.md).

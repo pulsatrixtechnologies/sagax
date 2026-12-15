@@ -169,7 +169,7 @@ export function orgServerEnv(org) {
 
 /** The enterprise stub of the organization fixture, there for its
  * hosted-workspace bridge that authorizes every session. A present layer
- * alone decides the features, so it grants every one the open-source edition
+ * alone decides the features, so it grants every one the source-available edition
  * runs with: the captures match the product. */
 export function orgEnterpriseStub(dir) {
   mkdirSync(join(dir, "server"), { recursive: true });

@@ -60,15 +60,15 @@ cpSync(join(root, "dist"), join(out, "dist"), { recursive: true });
 if (existsSync(join(root, "skills"))) cpSync(join(root, "skills"), join(out, "skills"), { recursive: true });
 cpSync(join(root, "LICENSE"), join(out, "LICENSE"));
 if (existsSync(join(root, "NOTICE"))) copyFileSync(join(root, "NOTICE"), join(out, "NOTICE"));
-// The core is Apache-2.0; business/ has its own license and additional
-// permission. LICENSING.md maps which part is under which (one package).
-for (const name of ["LICENSING.md", "TRADEMARKS.md"]) {
+// The package is under the root LICENSE (PolyForm Noncommercial) with the
+// additional permission next to it; the code that comes from the original
+// project keeps the Apache-2.0 text of LICENSES/. LICENSING.md maps which
+// part is under which, and the files keep the paths it links to.
+for (const name of ["ADDITIONAL-PERMISSION.md", "LICENSING.md", "TRADEMARKS.md"]) {
   copyFileSync(join(root, name), join(out, name));
 }
-mkdirSync(join(out, "licenses"), { recursive: true });
-for (const name of ["LICENSE", "ADDITIONAL-PERMISSION.md"]) {
-  copyFileSync(join(root, "business", name), join(out, "licenses", `business-${name}`));
-}
+mkdirSync(join(out, "LICENSES"), { recursive: true });
+copyFileSync(join(root, "LICENSES", "Apache-2.0.txt"), join(out, "LICENSES", "Apache-2.0.txt"));
 
 // The bin lives next to the bundle so serverEntry() finds index.js by path.
 writeFileSync(join(out, "cli.js"), `#!/usr/bin/env node\nimport "./dist-server/openmausbot.js";\n`);
@@ -92,7 +92,7 @@ writeFileSync(
       // npm picks per platform from their optional packages. The server
       // loads them through nativeRequire (server/data/engine.ts).
       dependencies: Object.fromEntries(NATIVE_DEPENDENCIES.map((name) => [name, pinned(name)])),
-      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "licenses", "README.md"],
+      files: ["cli.js", "dist-server", "dist", "skills", "LICENSE", "ADDITIONAL-PERMISSION.md", "NOTICE", "LICENSING.md", "TRADEMARKS.md", "LICENSES", "README.md"],
       engines: { node: ">=24" },
       repository: { type: "git", url: `git+${REPOSITORY}.git` },
       homepage: `${REPOSITORY}#readme`,

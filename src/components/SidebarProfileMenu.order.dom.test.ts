@@ -7,6 +7,9 @@
 // hairline at the top, at the end or twice in a row. The keyboard walks the
 // rows in the order they are drawn. The Inbox is no row of it: it is the
 // sidebar foot's bell (M-20261210-019, SidebarInboxBell.test.ts).
+// D-20261214-014 (#7338): Sidebar view sits between Settings and Help, the
+// same four densities as Settings > Appearance; the two drawn lists below
+// gained that one row, nothing else moved.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,10 +132,10 @@ describe("the account menu as drawn, and its keyboard order", () => {
 
   it("draws Usage alone, then My profile and My apps, then Settings, Help and Archived bots, and no Inbox row", () => {
     const panel = render([archived]);
-    expect(drawn(panel)).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "help", "archived"]);
+    expect(drawn(panel)).toEqual(["usage", HR, "my-profile", "pages", HR, "settings", "sidebar-view", "help", "archived"]);
     expect(panel.querySelector('[data-menu-key="inbox"]')).toBeNull();
     // Tab and the arrow keys' shared helper walk the rows in that same order
-    expect(ownMenuItems(panel).map((node) => node.dataset.menuKey)).toEqual(["usage", "my-profile", "pages", "settings", "help", "archived"]);
+    expect(ownMenuItems(panel).map((node) => node.dataset.menuKey)).toEqual(["usage", "my-profile", "pages", "settings", "sidebar-view", "help", "archived"]);
   });
 
   it("starts on My profile with no hairline above it while Usage is hidden", () => {
@@ -140,6 +143,6 @@ describe("the account menu as drawn, and its keyboard order", () => {
     hidden.zones.sidebar.hidden = [...hidden.zones.sidebar.hidden, "accountUsage"];
     setUiLayout(hidden);
     const panel = render([]);
-    expect(drawn(panel)).toEqual(["my-profile", "pages", HR, "settings", "help"]);
+    expect(drawn(panel)).toEqual(["my-profile", "pages", HR, "settings", "sidebar-view", "help"]);
   });
 });

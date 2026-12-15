@@ -612,7 +612,9 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const mine = mineOfRow(row, list);
   // M-20261207-032: the second sign-in (Grok) is named as such, with its own address
   const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
-  const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
+  // A sign-in the engine made with an API key has no address: the line says
+  // so, and canSignOut offers no Sign out that cannot work.
+  const address = row.onApiKey ? null : row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
   const { bots, selectedId } = useStoreFields("bots", "selectedId");
@@ -704,7 +706,8 @@ function AccountLine({ row, group, list, index, total, open, show }: {
           <span className="block text-[12px] leading-4 text-ink-secondary [overflow-wrap:anywhere]" data-provider-account-line={row.id}>
             {address && <><span data-provider-account-address="">{address}</span> · </>}
             <StatusText tone={tone}>{state}</StatusText>
-            {plan && <> · {plan}</>}
+            {row.onApiKey && <> · {t("engines.account.usesApiKey")}</>}
+            {plan && !row.onApiKey && <> · {plan}</>}
           </span>
           {row.state === "connected" && (
             <span className="block text-[12px] leading-4 text-ink-secondary" data-account-balance="">

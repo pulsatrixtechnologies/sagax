@@ -2,10 +2,10 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-import { acquireDataDirLease } from "../../electron/data-dir-lease.mjs";
+import { LEASE_NAME, acquireDataDirLease } from "../../electron/data-dir-lease.mjs";
 
-/** The lease record's file name in a data directory; its lock file adds `.lock`. */
-export const LEASE_NAME = "openmausbot-server.lease";
+/** The lease record's file name, taken from the module that writes it. */
+export { LEASE_NAME };
 
 /**
  * Where a container stopped hard said it ran (#5950): another host name and

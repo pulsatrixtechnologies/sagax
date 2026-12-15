@@ -7,7 +7,8 @@ import { readMachineId } from "./data-dir-lease-machine.mjs";
 import { dataFormatRefusal } from "./data-format.mjs";
 import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-lease-permissions.mjs";
 
-const LEASE_NAME = "openmausbot-server.lease";
+/** The lease record's file name in a data directory; its lock file adds `.lock`. */
+export const LEASE_NAME = "openmausbot-server.lease";
 const DELEGATED_CHILD_DIR = ".openmausbot-server-child";
 // This is an internal, parent-to-utility-process capability. Callers must get
 // it from utilityServerLeaseEnvironment(); neither its name nor its token is part

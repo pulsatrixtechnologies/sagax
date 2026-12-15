@@ -149,7 +149,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Avatar picture | Bot editor > Identity > Avatar | `sagax_settings` get, set `bot.avatar` | simple |
 | Color | Bot editor > Look | `sagax_settings` get, set `bot.color` | simple |
 | Mascot skin | Bot editor > Look | `sagax_settings` get, set `bot.skin` | simple |
-| Mascot look | Bot editor > Look | `sagax_settings` get, set `bot.mascot` | simple |
+| Propose a look in chat. Pass the requested picker look (e.g. {character: shiba, skins: {shiba: sesame}} or {shape: gem, material: metal, color: blue}) or {ideas: [look, look, look]}. Only the person applies it on the card. | Bot editor > Look | `sagax_settings` get, set `bot.mascot` | simple |
 | Mascot body | Bot editor > Look | `sagax_settings` get, set `bot.mascotBody` | simple |
 | Mascot expression | Bot editor > Look | `sagax_settings` get, set `bot.mascotExpression` | simple |
 | Voice | Bot editor > Voice | `sagax_settings` get, set `bot.voice` | simple |
@@ -163,6 +163,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Model and effort ({instanceId, model, effort}) | Bot editor > Model | `sagax_settings` get, set `bot.model` | simple |
 | Reasoning effort (low, medium, high, ...; keeps the model) | Bot editor > Model > Effort | `sagax_settings` get, set `bot.effort` | simple |
 | Fallback models | Bot editor > Model > Fallback | `sagax_settings` get, set `bot.fallback` | simple |
+| Photo model ({instanceId, model}): a message that carries pictures runs on it; null for the bot's own model | Bot editor > Model > Photos | `sagax_settings` get, set `bot.photoModel` | simple |
 | Runs with: the engine that runs this bot's model (piAgent, opencodeGo, openai-compat, or its own tool's kind such as claudeAgent or codex; null for the provider's default). Only what the provider's connection allows | Bot editor > Model > Runs with | `sagax_settings` get, set `bot.harness` | simple |
 | Context size in tokens (one of the sizes its model offers, such as 200000 or 1000000; null for the default) | Bot editor > Model > Context size | `sagax_settings` get, set `bot.contextWindow` | simple |
 | Compact threads when context reaches this share of the window (0 to 1, e.g. 0.75) or this many tokens; null follows the server | Bot editor > Model > Compact at | `sagax_settings` get, set `bot.compactAt` | simple |
@@ -401,6 +402,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Reach me by WhatsApp: connect your own WhatsApp Business number ({ accessToken, phoneNumberId, appSecret?, templateName?, templateLanguage?, businessAccountId? } from your Meta app; the template is checked with Meta), change { templateName?, templateLanguage?, appSecret?, businessAccountId? } or check the template again with { update: true }, prove your number with { link: {} } (a wa.me code), { link: { number } } (the code by your template) then { link: { code } }, or { disconnect: true } | Bot panel > Overview > Reach me > WhatsApp | `sagax_settings` set `notifications.reachMeWhatsApp` | simple |
 | Notification sounds | Settings > General > Notifications | `sagax_settings` get, set `notifications.sounds` | simple |
 | Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip) | Settings > General > Notifications | `sagax_settings` get, set `notifications.soundChoice` | simple |
+| Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it) | Settings > General > Notifications | `sagax_settings` get, set `notifications.soundVolume` | simple |
 | Persistent notifications | Settings > General > Notifications | `sagax_settings` get, set `notifications.persistent` | simple |
 | Dock badge | Settings > General > Notifications | `sagax_settings` get, set `notifications.dockBadge` | simple |
 | Approval chime | Settings > General > Notifications | `sagax_settings` get, set `notifications.approvalChime` | simple |
@@ -418,7 +420,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 |---|---|---|---|
 | What a click on the chat bar's voice button starts (dictation, the default; conversation: the voice conversation) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.composerVoiceMode` | simple |
 | The dictation's language (auto, the default: detected; or a language code such as fr, en) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.dictationLanguage` | simple |
-| Voice mode (voice, speed, language) | Settings > Providers > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
+| Voice mode (voice, speed, language; tts and stt: who speaks and who hears, auto or one provider such as computer; ttsBackup and sttBackup: the provider tried right after, such as computer; bots: the same per bot) | Settings > Providers > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
 | Fish Audio model | Settings > Providers > Voice | `sagax_settings` get, set `models.fishModel` | simple; organisation : organisation |
 | Image generation | Settings > Providers > Models > Images | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
 | Decision model | Settings > Providers > Models > Decision model | `sagax_settings` get, set `models.decider` | simple; organisation : organisation |

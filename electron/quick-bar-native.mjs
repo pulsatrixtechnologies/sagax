@@ -6,16 +6,6 @@ import { capturePermission, captureThumbnailSize, pickCaptureSource } from "./sc
 
 const require = createRequire(import.meta.url);
 const valid = p => Number.isFinite(p?.x) && Number.isFinite(p?.y);
-// What the tag over an outline shows: the app's name, its icon (a small PNG) and the element's title, one line.
-const ICON_MAX = 64 * 1024;
-const TITLE_MAX = 200;
-function about({ app, icon, title }) {
-  const found = { app };
-  if (typeof icon === "string" && icon.length <= ICON_MAX && /^[A-Za-z0-9+/]+={0,2}$/.test(icon)) found.icon = icon;
-  const line = typeof title === "string" ? title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "";
-  if (line) found.title = line;
-  return found;
-}
 
 function cropRect(start, end, display, size) {
   const { x, y } = display.bounds;
@@ -77,7 +67,6 @@ export function createQuickBarReader({
       const result = JSON.parse(raw);
       if (!result) return null;
       if (mode === "hover") return { role: result.role, frame: result.frame };
-      if (mode === "source") return typeof result.app === "string" ? about(result) : null;
       if (mode === "selection" && !result.text) return null;
       return result;
     }
@@ -112,8 +101,6 @@ export function createQuickBarReader({
     }
     const session = {
       hover: point => read("hover", point),
-      // The tag above the outline: the app's name and icon and the element's title, the read a drag makes first.
-      source: point => read("source", point),
       element: point => read("element", point),
       selection: () => read("selection", { x: 0, y: 0 }),
       startRegion,

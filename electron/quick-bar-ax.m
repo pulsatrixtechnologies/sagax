@@ -82,29 +82,6 @@ static id elementUnder(double x, double y) {
     return nil;
 }
 
-// The app's own icon at 48 px (the tag draws it at 24 px on a 2x screen), as PNG in base64. Core
-// Graphics only, so this runs on the read worker without AppKit drawing.
-static NSString *iconData(NSRunningApplication *running) {
-    NSImage *icon = running.icon;
-    if (!icon) return nil;
-    NSRect rect = NSMakeRect(0, 0, 48, 48);
-    CGImageRef image = [icon CGImageForProposedRect:&rect context:nil hints:nil];
-    if (!image) return nil;
-    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
-    CGContextRef context = CGBitmapContextCreate(NULL, 48, 48, 8, 0, space, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
-    CGColorSpaceRelease(space);
-    if (!context) return nil;
-    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
-    CGContextDrawImage(context, CGRectMake(0, 0, 48, 48), image);
-    CGImageRef scaled = CGBitmapContextCreateImage(context);
-    CGContextRelease(context);
-    if (!scaled) return nil;
-    NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:scaled];
-    CGImageRelease(scaled);
-    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-    return png.length ? [png base64EncodedStringWithOptions:0] : nil;
-}
-
 static NSDictionary *inspect(NSString *mode, double x, double y) {
     if (!AXIsProcessTrusted() || IsSecureEventInputEnabled()) return nil;
     id system = CFBridgingRelease(AXUIElementCreateSystemWide());
@@ -122,20 +99,9 @@ static NSDictionary *inspect(NSString *mode, double x, double y) {
     if (AXUIElementGetPid((__bridge AXUIElementRef)element, &pid) != kAXErrorSuccess ||
         pid == NSProcessInfo.processInfo.processIdentifier) return nil;
     if ([mode isEqualToString:@"hover"]) return geometry(element);
-    NSRunningApplication *running = [NSRunningApplication runningApplicationWithProcessIdentifier:pid];
-    NSString *app = running.localizedName;
+    NSString *app = [NSRunningApplication runningApplicationWithProcessIdentifier:pid].localizedName;
     if (!app.length) return nil;
-    if ([mode isEqualToString:@"source"]) {
-        // The tag over the outline: the app's name and icon, and the element's own title, never its value.
-        NSMutableDictionary *about = [@{@"app":app} mutableCopy];
-        NSString *icon = iconData(running);
-        if (icon) about[@"icon"] = icon;
-        if (IsSecureEventInputEnabled() || !safeTarget(element)) return about;
-        NSString *title = stringValue(attribute(element, kAXTitleAttribute, NULL));
-        if (!title.length) title = stringValue(attribute(element, kAXDescriptionAttribute, NULL));
-        if (title.length) about[@"title"] = title;
-        return about;
-    }
+    if ([mode isEqualToString:@"source"]) return @{@"app":app};
     NSMutableDictionary *result = [geometry(element) mutableCopy];
     if (!result || IsSecureEventInputEnabled() || !safeTarget(element)) return nil;
     result[@"app"] = app;

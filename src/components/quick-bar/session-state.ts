@@ -5,8 +5,7 @@ import type { PickContent, PickNote } from "./protocol";
 // ceiling 0).
 
 /** A pick held for the next message: what the main process read, with the id its chip removes it by. */
-/** pass: the point layer it was taken in, when it came from one. */
-export type HeldPick = PickContent & { id: string; pass?: number };
+export type HeldPick = PickContent & { id: string };
 
 export interface Session {
   viewer: string;

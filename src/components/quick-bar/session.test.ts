@@ -109,23 +109,6 @@ it("holds what was picked for this conversation only, shows it as chips and send
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ text: "And then?" }));
 });
 
-it("a plain click in a point layer takes its pick in place of that layer's earlier ones, the add key keeps them", () => {
-  const session = handleQuickAction({ kind: "start", botId: "wren" }, null, bots, "local-owner", false, dispatch, vi.fn())!;
-  const act = (action: Parameters<typeof handleQuickAction>[0], current: typeof session) =>
-    handleQuickAction(action, current, bots, "local-owner", false, dispatch, vi.fn())!;
-  const target = { viewer: "local-owner", botId: "wren", threadId: session.threadId };
-  const pick = (title: string) => ({ kind: "element", app: "Mail", title, text: "" }) as const;
-  // A pick from an earlier layer stays, whatever happens in the next one.
-  const before = act({ kind: "picked", target, pick: pick("Inbox"), pass: 1, replace: true }, session);
-  const first = act({ kind: "picked", target, pick: pick("Q4 budget review"), pass: 2, replace: true }, before);
-  const added = act({ kind: "picked", target, pick: pick("Cloud line"), pass: 2 }, first);
-  expect(added.picks!.map(held => held.kind === "element" && held.title)).toEqual(["Inbox", "Q4 budget review", "Cloud line"]);
-  const replaced = act({ kind: "picked", target, pick: pick("Board"), pass: 2, replace: true }, added);
-  expect(replaced.picks!.map(held => held.kind === "element" && held.title)).toEqual(["Inbox", "Board"]);
-  // Without a layer (the older bar entry) a pick only ever adds.
-  expect(act({ kind: "picked", target, pick: pick("Notes"), replace: true }, replaced).picks).toHaveLength(3);
-});
-
 it("keeps a picked title that holds a blank line inside one quotation", () => {
   const session = handleQuickAction({ kind: "start", botId: "wren" }, null, bots, "local-owner", false, dispatch, vi.fn())!;
   const picked = handleQuickAction(

@@ -385,6 +385,54 @@ describe("catalog speech routes", () => {
     expect(usage[0]?.model).toBe("grok-tts");
   });
 
+  it("speaks and hears through the computer chosen as the backup when the primary xAI voice has no credits (D-20261215-007)", async () => {
+    const credits = "The xAI account needs credits to generate speech.";
+    for (const backup of [true, false]) {
+      const { call, xai, usage } = harness({
+        orgMeansForMembers: () => true,
+        mediaSourcesFor: async () => [computer],
+        preference: () => ({ tts: "xai", ...(backup ? { ttsBackup: "computer", sttBackup: "computer" } : {}) }),
+      });
+      xai.synthesize.mockRejectedValue(new Error(credits));
+      xai.transcribe.mockRejectedValue(new Error(credits));
+      const remote = vi.fn(async (url: string) => url.endsWith("/audio/transcriptions")
+        ? Response.json({ text: "Hello from the computer" })
+        : new Response(new Uint8Array([9]), { headers: { "content-type": "audio/wav" } }));
+      vi.stubGlobal("fetch", remote);
+      const spoken = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "Hello" } });
+      const heard = await call({ method: "POST", path: "/api/bots/b-quasar/voice/transcribe", raw: WAV, contentType: "audio/wav" });
+      expect(xai.synthesize).toHaveBeenCalled();
+      if (backup) {
+        expect(spoken.status).toBe(200);
+        expect(spoken.bytes).toEqual(Buffer.from([9]));
+        expect(heard.body.text).toBe("Hello from the computer");
+        expect(usage.map((row) => row.model)).toEqual(["computer-tts", "computer-stt"]);
+        // the status names the computer once the primary was refused, so a call starts on it
+        const status = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
+        expect(status.body).toMatchObject({ tts: "computer", stt: "computer" });
+      } else {
+        // no backup chosen: Auto's order never names a computer by itself
+        expect(spoken.status).not.toBe(200);
+        expect(remote).not.toHaveBeenCalled();
+      }
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("lets a local call fall to the backup the person chose, and to nothing else (D-20261215-007)", async () => {
+    for (const backup of ["xai", undefined]) {
+      const { call, xai } = harness({ orgMeansForMembers: () => true, mediaSourcesFor: async () => [], preference: () => ({ tts: "computer", ...(backup ? { ttsBackup: backup } : {}) }) });
+      const spoken = await call({ method: "POST", path: "/api/bots/b-quasar/voice/stream?localCall=1", body: { text: "Hello" } });
+      if (backup) {
+        expect(spoken.status).toBe(200);
+        expect(xai.synthesizeStream).toHaveBeenCalledTimes(1);
+      } else {
+        expect(spoken.body).toEqual({ code: "local_voice_unavailable", error: catalogVoiceWord("unreachable") });
+        expect(xai.synthesizeStream).not.toHaveBeenCalled();
+      }
+    }
+  });
+
   it("tries another advertised computer endpoint before a paid vendor", async () => {
     const second = { ...computer, baseUrl: "https://second.test/v1", model: "second-reader" };
     const { call, xai, usage } = harness({ mediaSourcesFor: async (_person, use) => use === "speech" ? [computer, second] : [] });

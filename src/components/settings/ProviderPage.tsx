@@ -42,7 +42,7 @@ import {
 } from "@/lib/provider-rows";
 import { COMPUTER_PROVIDER_ID } from "../../../shared/model-provider";
 import { PERSONAL_PROVIDER_NAMES } from "../../../shared/provider-accounts";
-import { addedAccount, removableAccount, removableFromOwnList } from "../../../shared/added-account";
+import { addedAccount, removableAccount } from "../../../shared/added-account";
 import { AddAnotherAccount, EngineRow } from "../EnginesSettings";
 import { EngineApiKeyField } from "../EngineApiKeyField";
 import { engineReady } from "../EngineLibrary";
@@ -596,9 +596,8 @@ function accountLead(row: ProviderRow, list: ProviderList): { instanceId: string
 }
 
 /** One account (#4376, #4415): its name (renamed in place), the address and
- * state under it, ONE way in or out (Sign in, Sign out), and Remove: on an
- * organization server always (M-20261215-005), on a solo one while the
- * provider keeps another account (#4426, the first one too). A sign-in
+ * state under it, ONE way in or out (Sign in, Sign out), and Remove while
+ * the provider keeps another account (#4426, the first one too). A sign-in
  * runs in the row itself: its state takes the button's place, its one step
  * sits under it. */
 function AccountLine({ row, group, list, index, total, open, show }: {
@@ -650,9 +649,7 @@ function AccountLine({ row, group, list, index, total, open, show }: {
     .map((other) => other!.instanceId)
     // an account a person added on an organization server is theirs, not the provider's account for everyone (the server leaves it out of its count too)
     .filter((id) => !(orgServer && addedAccount(id, driver)));
-  // M-20261215-005: on an organization server the only account of its
-  // provider too, connected or not (it comes back from Add a provider)
-  const removable = row.slot ? Boolean(mine) : Boolean(lead) && (list.organization ? removableFromOwnList(lead!) : (addedAccount(lead!, driver) || removableAccount(lead!, others)) && !list.member);
+  const removable = row.slot ? Boolean(mine) : Boolean(lead) && (addedAccount(lead!, driver) || removableAccount(lead!, others)) && (list.organization || !list.member);
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);

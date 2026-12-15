@@ -18,7 +18,7 @@
 // group under the providers of shared/model-provider.ts, the one grouping
 // the menu, Active models and the phone read too.
 import type { InstanceInfo } from "@/state/store";
-import type { MyEngine, RemovedAccount } from "@/lib/perspicax-org";
+import type { MyEngine } from "@/lib/perspicax-org";
 import type { LocalModelSettings } from "@/lib/desktop-local-models";
 import type { KeyRowId } from "@/components/settings/ProviderKeys";
 import type { PersonalVoiceKeyProvider, PersonalVoiceKeysView } from "../../shared/person-voice-keys";
@@ -71,12 +71,6 @@ export interface ProviderRow {
   /** 2026-10-29: the person's second sign-in on an engine that keeps two
    * (Grok on an organization server): a row of its own (#4415). */
   slot?: "second";
-  /** M-20261215-004: an account the person took off their own list, offered
-   * again in Add a provider only (never on their list or its page). */
-  removed?: true;
-  /** The provider it belongs to when no engine of the page says it (a
-   * removed account's engine is not listed to the person). */
-  provider?: string;
 }
 
 export interface ProviderInput {
@@ -90,8 +84,6 @@ export interface ProviderInput {
   allowedEngines: readonly string[] | null;
   /** On an organization server: the person's own access per engine. */
   mine: readonly MyEngine[] | null;
-  /** M-20261215-004: the accounts the person took off their own list. */
-  removedAccounts?: readonly RemovedAccount[];
   /** The viewer sees and manages the organization's (or server's) keys. */
   manageKeys: boolean;
   /** The keys of the server's list that are saved (or included). */
@@ -225,18 +217,6 @@ export function providerRows(input: ProviderInput): ProviderRow[] {
       instanceIds: [instance.instanceId], brings: [], manage: input.manageKeys, ...(instance.driverKind === "claudeAgent" ? { claude: true } : {}),
       // a sign-in the engine made with an API key: the line says so, never a ChatGPT or Claude account
       ...(instance.snapshot.account?.method === "api-key" ? { onApiKey: true } : {}),
-    });
-  }
-
-  // M-20261215-004: an account the person took off their own list waits to
-  // be connected again (Add a provider), its provider read off its engine;
-  // picking it brings back the engines on its same sign-in with it
-  for (const account of input.organization ? input.removedAccounts ?? [] : []) {
-    const home = providerOfInstance({ instanceId: account.instanceId, driverKind: account.driver, displayName: account.displayName });
-    rows.push({
-      id: `account:${account.instanceId}`, kind: "account", name: account.displayName, payer: "me", keyWhere: "session", state: "available",
-      instanceIds: [account.instanceId], brings: [], manage: true, removed: true,
-      ...(home && home.kind !== "other" ? { provider: home.id } : {}), ...(account.driver === "claudeAgent" ? { claude: true } : {}),
     });
   }
 
@@ -445,7 +425,6 @@ export function providerGroupKey(row: ProviderRow, instances: ReadonlyArray<Pick
   if (row.kind === "server") return `server:${row.accountServer?.instanceId ?? row.compatServerId ?? row.id}`;
   const explicit = rowVendor(row);
   if (explicit) return vendorOfEngineName(explicit) ?? explicit;
-  if (row.provider) return row.provider;
   const instance = instances.find((entry) => row.instanceIds.includes(entry.instanceId));
   const home = instance ? providerOfInstance({ instanceId: instance.instanceId, driverKind: instance.driverKind, displayName: instance.displayName, ...(instance.providerAccount ? { providerAccount: instance.providerAccount } : {}) }) : null;
   return home && home.kind !== "other" ? home.id : row.id;
@@ -465,7 +444,7 @@ export function visibleProviderRows(rows: readonly ProviderRow[]): ProviderRow[]
 /** The rows a provider's page lists: the visible ones and the accounts and
  * keys still to connect (a second account signs in from there). */
 export function pageProviderRows(rows: readonly ProviderRow[]): ProviderRow[] {
-  return rows.filter((row) => row.state !== "adminOff" && row.payer !== "org" && !row.removed);
+  return rows.filter((row) => row.state !== "adminOff" && row.payer !== "org");
 }
 
 /**

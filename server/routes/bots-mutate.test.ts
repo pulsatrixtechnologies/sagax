@@ -10,6 +10,7 @@ import { commitBotPatch } from "./bots-mutate-patch-commit.ts";
 import { createBotPatchState, type BotPatchState, type BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import type { EngineCredentialInput } from "../engines/engine-credentials.ts";
 import { forgetToolKeepInMemory, readToolKeep, setToolAlwaysListed, toolKeepTurn } from "../tools/tool-keep.ts";
+import { OUTBOUND_DEFAULT_CAP, normalizeOutboundPolicy } from "../../shared/outbound.ts";
 
 function context(path: string, method = "GET", body: unknown = {}, headers: Record<string, string> = {}) {
   const json = vi.fn();
@@ -279,6 +280,60 @@ describe("bots-mutate routes", () => {
     const refused = await run("1M");
     expect(refused.stopped).toBe(true);
     expect(refused.json).toHaveBeenCalledWith(expect.anything(), 400, expect.objectContaining({ error: expect.stringContaining("contextWindow") }));
+  });
+
+  // upstream #4676: the daily cap limited nothing (the server never enforced
+  // it, the count only counts), so a save asks for a policy alone and never
+  // refuses over the number an older client still sends.
+  it("saves the sending policy alone and never refuses over a cap number", async () => {
+    const run = async (outbound: unknown) => {
+      const json = vi.fn();
+      const known: Record<string, unknown> = {
+        store: { bot: () => bot, tasks: () => [{ threadId: "thread-1" }] },
+        auth: { kind: "session", scopes: ["client"] }, req: { headers: {} },
+        normalizeOutboundPolicy, parseBotProfilePatch: () => ({ ok: true, patch: {} }), lockedLookRefusal: () => null, json,
+      };
+      const env = new Proxy(known, { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+      const state = { ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray), body: { outbound }, existingBot: bot } as unknown as BotPatchState;
+      const stopped = await buildBotPatchProfile(env as unknown as BotsMutateEnv, state);
+      return { stopped, patch: state.patch as Record<string, unknown>, json };
+    };
+    const allowed = await run({ policy: "allow" });
+    expect(allowed.stopped).toBe(false);
+    expect(allowed.patch.outbound).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+    for (const dailyCap of [0, 2.5, 5000]) {
+      const older = await run({ policy: "allow", dailyCap });
+      expect(older.stopped).toBe(false);
+      expect(older.patch.outbound).toEqual({ policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP });
+    }
+    const refused = await run({ policy: "sometimes" });
+    expect(refused.stopped).toBe(true);
+    expect(refused.json).toHaveBeenCalledWith(expect.anything(), 400, { error: "outbound must be { policy: ask | allow }" });
+  });
+
+  // upstream #4676: with the cap gone, keeping "allow" is no loosening, even
+  // when the bot still stores a smaller number from before.
+  it("keeping a bot on allow is no loosening, whatever number it stored before", async () => {
+    const run = async (before: { policy: "ask" | "allow"; dailyCap: number }) => {
+      const json = vi.fn();
+      const existing = { ...bot, outbound: before };
+      const known: Record<string, unknown> = {
+        json, res: {}, req: { headers: {} }, auth: { kind: "loopback", scopes: ["client"] }, DESKTOP_MANAGED: false,
+        store: { bot: () => existing, bots: [existing, { ...bot, id: "busy", busy: true }],
+          patchBot: (_id: string, patch: Record<string, unknown>) => ({ ...existing, ...patch }), groups: [], setPrimaryBot: () => [], clearAutoSurfacePins: vi.fn() },
+      };
+      const env = new Proxy(known, { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+      const outbound = { policy: "allow", dailyCap: OUTBOUND_DEFAULT_CAP };
+      const state = {
+        ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray),
+        body: { outbound }, patch: { outbound }, existingBot: existing, profile: { patch: {} },
+      } as unknown as BotPatchState;
+      await commitBotPatch(env as unknown as BotsMutateEnv, state);
+      return json;
+    };
+    expect(await run({ policy: "allow", dailyCap: 7 })).not.toHaveBeenCalledWith(expect.anything(), 409, expect.anything());
+    // turning sending on is still a loosening, refused through the bare local API while a bot works
+    expect(await run({ policy: "ask", dailyCap: OUTBOUND_DEFAULT_CAP })).toHaveBeenCalledWith(expect.anything(), 409, expect.anything());
   });
 
   it("marks the open conversation read", async () => {

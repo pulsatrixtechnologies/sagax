@@ -262,10 +262,10 @@ describe("startCallBrainTurn", () => {
   });
 
   // #6679: the person heard "I'm looking", then nothing
-  it.each([
+  it.each<[string, () => null]>([
     ["fails", () => { throw new Error("the engine is down"); }],
     ["is at its usage limit (the turn is not admitted)", () => null],
-  ] as const)("says one short line on the call when the usual model %s after the hand-off", async (_name, usual) => {
+  ])("says one short line on the call when the usual model %s after the hand-off", async (_name, usual) => {
     fake.options.reply = () => "[look] Je regarde ton agenda.";
     const t = setup();
     t.host.startTurn = vi.fn(async () => usual());

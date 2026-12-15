@@ -68,16 +68,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/org/org-routine-run-as.e2e.test.ts",
-      "test": "routine modal: Runs as > the run acts as the chosen person, through their delegation",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/remote-support/remote-support-local.test.ts",
       "test": "remote support on this computer > the catalog and the guide no longer ask for a nodekey",
       "platforms": [

@@ -1,6 +1,7 @@
 // A bot's turn sees only its own folders, so a command MCP server whose program or files are in one bot's folder is
-// that bot's own: no other bot can reach those files, and it starts only for that bot. Files in one of a bot's conversation folders (task-workspaces/<bot>/<thread>) go when that conversation does,
-// boxed or not, so a server the bot adds from there is copied into the bot's own folder first, under tools/.
+// that bot's own: no other bot can reach those files, and it starts only for that bot. Files in one of a bot's
+// conversation folders (task-workspaces/<bot>/<thread>) go when that conversation does, so a server the bot adds from
+// there is copied into the bot's own folder first, under tools/.
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 

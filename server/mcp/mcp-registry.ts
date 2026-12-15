@@ -97,8 +97,8 @@ export function mcpServerRoomFor(current: Record<string, unknown>, botId: string
   for (const [name, value] of Object.entries(current)) {
     const parsed = parseStoredMcpServer(name, value);
     if (!parsed.ok || !parsed.server.enabled) continue;
-    if (parsed.server.bot) { if (parsed.server.bot === botId) own++; }
-    else if (botId === undefined) shared++;
+    if (parsed.server.bot && parsed.server.bot === botId) own++;
+    else if (!parsed.server.bot && botId === undefined) shared++;
   }
   return Math.max(0, MAX_BOT_MCP_SERVERS - own - shared);
 }

@@ -135,7 +135,7 @@ describe("existing installs", () => {
   });
 });
 
-describe("a bot adding a server (its own, either way bots run)", () => {
+describe("a bot adding a server", () => {
   it("makes one in its own folder its own, saved off as always", () => {
     const data = dataDir();
     const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));

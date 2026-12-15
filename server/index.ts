@@ -346,6 +346,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -24168,6 +24169,7 @@ const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
+const personSearchRoutes = createPersonSearchRoutes(getLeafHost);
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24275,14 +24277,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   }),
   // sagax_approvals (server/routes/primary-approvals-internal.ts)
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
-  // sagax_web_search (server/routes/web-search-internal.ts): the person's own key
-  createWebSearchInternalRoutes({
-    config: (capability) => {
-      const scope = webSearchScopeForThread(capability.threadId);
-      return scope ? webSearchStore.config(scope) : null;
-    },
-    refuseAddress: webSearchAddressRefusal
-  }),
+  // sagax_web_search and start_research: one search step, the person's own
+  // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
+  ...personSearchRoutes.internal,
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -30745,6 +30742,8 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
+// The person's own research runs (server/routes/research.ts): theirs, no admin right.
+ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,

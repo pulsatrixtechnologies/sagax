@@ -1,4 +1,5 @@
 import type { RoutineReadinessAnswer } from "../../shared/routine-readiness.ts";
+import { citedPaths } from "../routines/routine-cited-paths.ts";
 // POST /api/internal/routine-run: the run_routine tool starts one of the
 // calling bot's routines now. Behind the agents capability (see
 // internal-route.ts).
@@ -32,6 +33,8 @@ export function routineRunNowAllowed(input: {
   return principalId === input.botOwner || principalId === input.runAs;
 }
 
+type RoutineCheckWarning = { code: string; path: string; line: number; message: string };
+
 export interface RoutineRunInternalDeps<R extends { id: string; botId: string }, Run extends { id: string }> {
   /** The source conversation belongs to the calling bot. */
   ownsThread(botId: string, threadId: string): boolean;
@@ -42,8 +45,13 @@ export interface RoutineRunInternalDeps<R extends { id: string; botId: string },
   mayRunNow(principalId: string | undefined, routine: R): boolean;
   check?(routine: R): Promise<RoutineReadinessAnswer>;
   /** #1996: the paths its instructions cite that cannot be found, as
-   * warnings next to the check. Never changes ok, never blocks a run. */
-  missingPaths?(routine: R): Array<{ code: string; path: string; line: number; message: string }>;
+   * warnings next to the check. Never changes ok, never blocks a run.
+   * #7933: looked for where the routine will run, for the person this turn
+   * speaks for; a place that cannot be read is said (`path_unchecked`), not
+   * called missing. An empty answer means every cited path was found.
+   * #7933 review: an answer that threw says every cited path as not
+   * checked, never silence. */
+  missingPaths?(routine: R, speaker: string | undefined): RoutineCheckWarning[] | Promise<RoutineCheckWarning[]>;
   inFlight(routineId: string): boolean;
   /** The run of this routine that is queued, running or waiting, if any:
    * run_routine answers with it instead of refusing (one pass at a time). */
@@ -133,8 +141,16 @@ export function createRoutineRunInternalRoutes<R extends { id: string; botId: st
     if (body.action === "check" || body.check === true) {
       if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });
       const answer = await deps.check(target);
-      let warnings: ReturnType<NonNullable<typeof deps.missingPaths>> = [];
-      try { warnings = deps.missingPaths?.(target) ?? []; } catch { warnings = []; }
+      let warnings: RoutineCheckWarning[] = [];
+      // An empty answer is a successful look: every cited path was found
+      // (#1996). Every place the look cannot read already answers
+      // path_unchecked with its own reason, so only an answer that threw is
+      // said here: each cited path as not checked, never silence.
+      if (deps.missingPaths) try { warnings = await deps.missingPaths(target, speaker); } catch {
+        warnings = citedPaths(String((target as { prompt?: unknown }).prompt ?? "")).map(({ path, line }) => ({
+          code: "path_unchecked", path, line, message: `Line ${line} cites ${path}. It was not checked: the check could not read the environment this routine runs in. The run still starts.`,
+        }));
+      }
       return json(res, 200, warnings.length ? { ...answer, warnings } : answer);
     }
     if (deps.inFlight(target.id)) {

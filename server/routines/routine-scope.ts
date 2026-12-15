@@ -136,9 +136,7 @@ function matchesFacts(query: RoutineScopeQuery, botId: string, facts: RoutineSco
   return true;
 }
 
-// runPlace: where the owner's run lands now, which tells whether the owner's
-// computer is online (#7933 second review).
-const REDACTED_ROUTINE_FIELDS = ["phoneLine", "requires", "prompt", "attachments", "sourceThreadId", "resultsThreadId", "runPlace"] as const;
+const REDACTED_ROUTINE_FIELDS = ["phoneLine", "requires", "prompt", "attachments", "sourceThreadId", "resultsThreadId"] as const;
 const REDACTED_RUN_FIELDS = [
   "phoneLine", "requires", "readiness", "readinessEngine", "prompt", "attachments", "output", "report", "attention", "denials",
   // the room cards it drew (#4219)

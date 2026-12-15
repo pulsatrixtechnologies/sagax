@@ -68,10 +68,13 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   that needs it, or `"*"` (absent: every version). A declaration that is not
   one (another kind, no text, an address that is not https) raises nothing.
   The card is plain text, never Markdown: the text loses the characters that
-  make a link, a picture, code, emphasis, math or a table, and a text that
-  holds an address (`://`, `www.`) is refused. `opens` is read with
-  `manifestUrl(value, true)` (`shared/manifest-url.ts`: https, no
-  credentials, at most 500 characters, normalized); one with a space, a
+  make a link, a picture, code, emphasis, math or a table, and the ampersand
+  (a character reference such as `&#58;` would be drawn as the colon it
+  names), and a text that holds an address (`://`, `www.`) is refused. The
+  plugin's name, the card's title, loses the same characters and its address
+  is broken up. `opens` is read with `manifestUrl(value, true)`
+  (`shared/manifest-url.ts`: https, no credentials, normalized, at most 500
+  characters as written and once normalized); one with a space, a
   newline or more text after it, or one the chat would draw as a picture or
   a player, is refused. The address sits alone on its line as its own link.
   An organization plugin never raises the card (its version is the

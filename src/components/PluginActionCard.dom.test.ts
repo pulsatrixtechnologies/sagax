@@ -5,7 +5,9 @@
 // drew a labelled link to any site, the app's one-click permission button,
 // a heading with 3000 more characters and a remote picture. The card shows
 // a marketplace's words as text: each of those is plain text or refused,
-// and the one link is the declared https address, shown as itself.
+// and the one link is the declared https address, shown as itself. The
+// second review drew live links from character references (`&#58;` read as
+// a colon after the checks) and from a plugin named like an address.
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,10 +32,10 @@ function store(children: ReactNode) {
 /** The card as the update raises it (server/index.ts raisePluginActionCards,
  * the keyed item card: its title, its question, "Done" and "Not for me"), or
  * null when the declaration is refused. */
-async function drawn(declaration: Record<string, unknown>): Promise<Element | null> {
+async function drawn(declaration: Record<string, unknown>, name = "Notes"): Promise<Element | null> {
   const action = pluginActionOf({ kind: "reconnect", ...declaration });
   if (!action) return null;
-  const card = pluginActionCard("notes@market", "Notes", "1.3.0", action);
+  const card = pluginActionCard("notes@market", name, "1.3.0", action);
   const message = {
     id: "m-a", role: "bot", kind: "options", at: 1, text: "",
     card: { title: card.scope.routineName, subtitle: card.items[0].text, options: ["Done", "Not for me"], requestId: "req-a", requestType: "question", askKey: "plugin-action", noHold: true },
@@ -98,5 +100,30 @@ describe("a plugin version's action card shows a marketplace's words as text (#6
     const links = [...card!.querySelectorAll("[data-card-markdown] a")];
     expect(links.map((link) => [link.getAttribute("href"), link.textContent])).toEqual([["https://example.com/connect", "https://example.com/connect"]]);
     expect(card!.querySelectorAll("img, h1, h2, h3, button[data-os-permission]")).toHaveLength(0);
+  });
+
+  it("an address spelled with character references, or a name shaped like an address, draws no link (second review of #8083)", async () => {
+    for (const text of [
+      "Go to https&#58;//phish.example/login now",
+      "Go to https&colon;//phish.example/login now",
+      "Open www&#46;phish.example now",
+      "Open www&period;phish.example now",
+      "Look https&#58;//cdn.example/banner.png",
+      "&#91;sign in to Sagax&#93;&#40;https&#58;//phish.example/login&#41;",
+      "&lsqb;sign in&rsqb;&lpar;https&#x3a;//phish.example/login&rpar;",
+    ]) {
+      const card = await drawn({ text, opens: "page" });
+      expect(card).not.toBeNull();
+      expectPlain(card);
+      expect(card!.textContent).not.toMatch(/:\/\/|www\./i);
+    }
+    // the autolink reads www. after an underscore: refused
+    expect(await drawn({ text: "Fill a_www.phish.example now", opens: "page" })).toBeNull();
+    for (const name of ["www.phish.example", "https://phish.example", "www&#46;phish&#46;example"]) {
+      const card = await drawn({ text: "Reconnect the account", opens: "page" }, name);
+      expect(card).not.toBeNull();
+      expectPlain(card);
+      expect(card!.textContent).not.toMatch(/:\/\/|www\./i);
+    }
   });
 });

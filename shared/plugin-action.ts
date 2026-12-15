@@ -14,15 +14,19 @@
 // The card is plain text: a third-party marketplace's words are shown as
 // words, never as Markdown (the card's question is drawn by the chat's
 // Markdown renderer). The text loses the characters that would make a link,
-// a picture, code, emphasis or a table, and a text that holds an address is
-// not a declaration (the address belongs in `opens`). `opens` is read with
-// manifestUrl (https, no credentials, bounded, normalized), nothing may ride
-// with it (no space, no newline), and a picture or a player is not a place.
+// a picture, code, emphasis or a table, and the ampersand that starts a
+// character reference (the renderer decodes `&#58;` to a colon, then links
+// the decoded text), and a text that holds an address is not a declaration
+// (the address belongs in `opens`). The plugin's name loses the same
+// characters and its address is broken up. `opens` is read with manifestUrl
+// (https, no credentials, normalized, bounded after normalization), nothing
+// may ride with it (no space, no newline), and a picture or a player is not
+// a place.
 //
 // Pure: no store, no clock.
 
 import { bareImageKind, bareMediaKind } from "./bare-image-urls.ts";
-import { manifestUrl } from "./manifest-url.ts";
+import { MANIFEST_URL_MAX, manifestUrl } from "./manifest-url.ts";
 import { youtubeVideoId } from "./video-widget.ts";
 
 /** One short sentence: a longer text is not a declaration. */
@@ -63,12 +67,15 @@ export function pluginActionCardKey(pluginId: string, version: string | undefine
 
 // What Markdown (and the chat's renderer: math, tables, LaTeX delimiters)
 // reads as markup on one line that never starts the line: links and pictures
-// ([ ]), autolinks and HTML (<), code (`), emphasis (*, ~), escapes and LaTeX
-// (\), math ($), tables (|). An underscore inside a word stays (API_KEY):
-// only one at a word's edge can open emphasis.
-const MARKUP = /[[\]<`*~\\$|]|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/gu;
-/** An address in the words: any scheme (https://, sagax://) or a www. host. */
-const ADDRESS = /:\/\/|\bwww\./i;
+// ([ ]), autolinks and HTML (<), character references (&: `&#58;`, `&colon;`
+// and `&lpar;` are drawn as the characters they name, and an address spelled
+// with them is linked), code (`), emphasis (*, ~), escapes and LaTeX (\),
+// math ($), tables (|). An underscore inside a word stays (API_KEY): only one
+// at a word's edge can open emphasis.
+const MARKUP = /[[\]<&`*~\\$|]|_(?![\p{L}\p{N}])|(?<![\p{L}\p{N}])_/gu;
+/** An address in the words: any scheme (https://, sagax://) or a www. host
+ * (anywhere: the autolink reads one after an underscore or any punctuation). */
+const ADDRESS = /:\/\/|www\./i;
 /** A version shown on the card: the usual version characters only. */
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,39}$/;
 
@@ -78,8 +85,14 @@ export function pluginActionWords(value: string): string {
   return value.replace(/\s+/g, " ").replace(MARKUP, "").replace(/\s+/g, " ").trim();
 }
 
+/** Plain words with any address in them broken up, never linked: the card's
+ * title (the plugin's name) and a hand-made action's words. */
+function unlinkedWords(value: string): string {
+  return pluginActionWords(value).replace(/:\/\//g, ": //").replace(/www\./gi, "www ");
+}
+
 /** The place a declaration opens, read with manifestUrl (https only, no
- * credentials, at most 500 characters, normalized): undefined when it is not
+ * credentials, normalized, at most 500 characters before and after): undefined when it is not
  * one, when anything rides with it (a space, a newline, more text), or when
  * the chat would draw it as a picture or a player. */
 export function pluginActionAddress(value: unknown): string | undefined {
@@ -88,7 +101,8 @@ export function pluginActionAddress(value: unknown): string | undefined {
   // oxlint-disable-next-line no-control-regex -- a control character never rides with an address
   if (/[\s\u0000-\u001f\u007f]/.test(raw)) return undefined;
   const href = manifestUrl(raw, true);
-  if (!href || bareImageKind(href) || bareMediaKind(href) || youtubeVideoId(href)) return undefined;
+  // an address that grows past the bound when normalized (percent-encoded) is refused here, not dropped by the card
+  if (!href || href.length > MANIFEST_URL_MAX || bareImageKind(href) || bareMediaKind(href) || youtubeVideoId(href)) return undefined;
   return href;
 }
 
@@ -121,10 +135,10 @@ export function pluginActionFor(declaration: PluginActionDeclaration, version: s
  * open when the place is one, alone on its line as its own link. All of it
  * plain text (the action is read again here, so a hand-made one is too). */
 export function pluginActionCard(pluginId: string, name: string, version: string, action: PluginAction): { scope: { routineId: string; routineName: string }; items: [{ text: string }] } {
-  const title = pluginActionWords(name);
+  const title = unlinkedWords(name);
   const shown = VERSION.test(version) ? ` ${version}` : "";
   // a hand-made action's address is broken up, never linked (a read one has none)
-  const text = pluginActionWords(action.text).replace(/:\/\//g, ": //").replace(/\bwww\./gi, "www ");
+  const text = unlinkedWords(action.text);
   const address = action.opens === "page" ? undefined : pluginActionAddress(action.opens);
   const link = address ? `\n\n<${address}>` : "";
   return { scope: { routineId: pluginActionCardKey(pluginId, version), routineName: title }, items: [{ text: `${title}${shown}: ${text}${link}` }] };

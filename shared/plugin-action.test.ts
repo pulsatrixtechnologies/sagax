@@ -45,6 +45,10 @@ describe("a plugin version's action the person must take (#6409)", () => {
     expect(read("[Allow](sagax:permission/screen) _here_ ~~or~~ $x$ | \\(y\\)")?.text).toBe("Allow(sagax:permission/screen) here or x (y)");
     // an underscore inside a word is a word (it never opens emphasis)
     expect(read("Fill the new API_KEY setting")?.text).toBe("Fill the new API_KEY setting");
+    // a character reference is its characters, never the one it names (second review of #8083)
+    expect(read("Go to https&#58;//phish.example/login now")?.text).toBe("Go to https#58;//phish.example/login now");
+    expect(read("Open www&period;phish.example now")?.text).toBe("Open wwwperiod;phish.example now");
+    expect(read("Fill a_www.phish.example now")).toBeNull();
   });
 
   it("reads opens as one https address, normalized, with nothing riding on it (review of #8083)", () => {
@@ -60,6 +64,8 @@ describe("a plugin version's action the person must take (#6409)", () => {
     expect(opens("sagax://permission/screen")).toBeNull();
     expect(opens("https://user:secret@a.example/")).toBeNull();
     expect(opens(`https://a.example/${"x".repeat(500)}`)).toBeNull();
+    // under the bound as written, past it once normalized (percent-encoded): refused here, not dropped by the card
+    expect(opens(`https://a.example/${"\u754c".repeat(470)}`)).toBeNull();
     // a picture, a player, a video: never a place to act
     expect(opens("https://cdn.example/banner.png")).toBeNull();
     expect(opens("https://cdn.example/clip.mp4")).toBeNull();
@@ -72,5 +78,7 @@ describe("a plugin version's action the person must take (#6409)", () => {
     // a hand-made action is read again: the markup goes, an address in the words is not linked, a picture is not a place, a version that is not one is not shown
     expect(pluginActionCard("n@m", "Notes", "[1.3](https://phish.example)", { kind: "reconnect", text: "[Allow](sagax://permission/screen)", opens: "https://cdn.example/banner.png" }).items[0].text)
       .toBe("Notes: Allow(sagax: //permission/screen)");
+    // a name shaped like an address is broken up the same way (second review of #8083)
+    expect(pluginActionCard("n@m", "www.phish.example", "1.3.0", { kind: "reconnect", text: "Reconnect", opens: "page" }).scope.routineName).toBe("www phish.example");
   });
 });

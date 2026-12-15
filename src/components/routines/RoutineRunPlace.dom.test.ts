@@ -98,6 +98,19 @@ describe("the live Runs on row follows the bot's own computer setting (#7933)", 
     showLive({});
     expect(usedName()).toBe("Tower");
   });
+
+  // #7995: a bridge status may carry no desktops list, and no devices list,
+  // as the routines list in My profile can get it. The row still renders by
+  // the same rule instead of throwing on the missing list.
+  it("a bridge status with no desktops or devices list still shows the row (#7995)", async () => {
+    await loadLocale("en");
+    live.bridge = { ...bridge, desktops: undefined } as unknown as DesktopBridgeStatus;
+    flushSync(() => root.render(createElement(RoutineConfiguration, { routine, bots: [bot({})] })));
+    expect(usedName()).toBe("Tower");
+    live.bridge = { ...bridge, desktops: undefined, devices: undefined } as unknown as DesktopBridgeStatus;
+    flushSync(() => root.render(createElement(RoutineConfiguration, { routine, bots: [bot({})] })));
+    expect(usedName()).toBe("Cloud");
+  });
 });
 
 // #7933 review: a viewer who is not the owner reads the place the server

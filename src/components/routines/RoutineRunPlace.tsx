@@ -79,7 +79,8 @@ function RoutineRunPlaceLive({ runOn, botComputer, botOrder, hideNames, fallback
   const configured = useSandboxConfigured(bridge !== null);
   if (!bridge) return <>{fallback}</>;
   // A Local VM the bot lists counts only on a computer whose app registered one.
-  const vmDesktops = new Set(bridge.desktops.filter((desktop) => desktop.capabilities?.localVm).map((desktop) => desktop.id));
+  // The status may carry no desktops list, as it may carry no devices (#7995).
+  const vmDesktops = new Set((bridge.desktops ?? []).filter((desktop) => desktop.capabilities?.localVm).map((desktop) => desktop.id));
   const devices = (bridge.devices ?? []).flatMap((device) => device.kind === "computer" && device.access
     ? [{ key: device.key, name: device.name, online: device.online, access: device.access, localVm: device.desktopId !== null && vmDesktops.has(device.desktopId) }]
     : []);

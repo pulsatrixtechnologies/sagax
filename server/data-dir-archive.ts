@@ -1,9 +1,11 @@
 // A copy of one data folder: sagax backup, and sagax restore --verify.
 //
 // Files are copied as they sit on disk. Rows already sealed stay sealed.
-// Nothing here opens a database, unwraps a key, or turns encryption off.
-// Paths the workspace backup already leaves out (clear keys, sign-in
-// tokens, live databases) stay out of the archive too.
+// Nothing here unwraps a key or turns encryption off. Paths the workspace
+// backup already leaves out (clear keys, sign-in tokens, live databases)
+// stay out of the archive too. The bot index is one of them: its roster is
+// read from bot-registry.db and carried inline as bots.json, as the
+// workspace backup carries it (#8007).
 //
 // restore --verify checks every hash and writes nothing. Writing back
 // needs the explicit --apply flag, and even then only the archived files
@@ -13,6 +15,7 @@ import { createHash } from "node:crypto";
 import { closeSync, createReadStream, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
+import { rosterForCopy } from "./bots/bot-registry.ts";
 import { omittedFromWorkspaceBackup } from "./workspace-backup.ts";
 
 const MAGIC = Buffer.from("SGBK1\n");
@@ -101,15 +104,23 @@ export async function createDataArchive(dataDir: string, outFile: string): Promi
   }
   if (!rootStat.isDirectory()) throw new Error("The data folder is not a directory.");
   const destination = resolve(outFile);
-  const files = listedFiles(root, destination);
+  // Before anything is written: an index that cannot be read fails the backup and says why.
+  const roster = rosterForCopy(root);
+  const inline = roster ? Buffer.from(JSON.stringify(roster)) : undefined;
+  // The old bots.json (or its marker) gives way to the rows' roster.
+  const files = listedFiles(root, destination).filter((file) => !(inline && file.path === "bots.json"));
   for (const file of files) file.sha256 = await hashFile(join(resolve(dataDir), file.path));
+  if (inline) {
+    files.push({ path: "bots.json", bytes: inline.length, sha256: createHash("sha256").update(inline).digest("hex"), mode: 0o600 });
+    files.sort((a, b) => a.path.localeCompare(b.path));
+  }
   mkdirSync(dirname(destination), { recursive: true });
   const fd = openSync(destination, "w", 0o600);
   try {
     writeAll(fd, MAGIC);
     writeAll(fd, Buffer.from(`${JSON.stringify({ v: 1, files })}\n`));
     for (const file of files) {
-      const body = readFileSync(join(resolve(dataDir), file.path));
+      const body = inline && file.path === "bots.json" ? inline : readFileSync(join(resolve(dataDir), file.path));
       if (body.length !== file.bytes) throw new Error(`"${file.path}" changed while it was copied.`);
       writeAll(fd, body);
     }

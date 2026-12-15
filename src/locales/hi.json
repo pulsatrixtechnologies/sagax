@@ -1866,5 +1866,7 @@
   "pairing.input.incomplete": "पेयरिंग कोड में 12 अक्षर और अंक होते हैं, जैसे ABCD-EFGH-JKLM, कभी 0, O, 1 या I नहीं।",
   "pairing.locked": "इस डिवाइस से बहुत सारे गलत कोड। {time} पर फिर से कोशिश करें।",
   "phone.code.otherComputer": "Sagax वाले किसी दूसरे कंप्यूटर पर, इसकी जगह यह कोड लिखें:",
-  "remote.client.companion.code": "कंपैनियन कोड"
+  "remote.client.companion.code": "कंपैनियन कोड",
+  "harnessConnectors.addInAccounts": "कनेक्टेड खातों में अपना {provider} खाता जोड़ें: इसके कनेक्टर यहाँ दिखते हैं, और कुछ कनेक्ट करने की ज़रूरत नहीं।",
+  "harnessConnectors.openAccounts": "कनेक्टेड खाते खोलें"
 }

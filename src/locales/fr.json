@@ -6557,6 +6557,8 @@
   "harnessConnectors.accountsTitle": "Connecteurs de tes comptes",
   "harnessConnectors.loadingAccounts": "Vérification de tes comptes...",
   "harnessConnectors.show": "Voir les connecteurs",
+  "harnessConnectors.addInAccounts": "Ajoute ton compte {provider} dans Comptes connectés : ses connecteurs s'affichent ici, rien d'autre à connecter.",
+  "harnessConnectors.openAccounts": "Ouvrir Comptes connectés",
   "settings.section.organization": "Organisation",
   "settings.section.appearance": "Apparence",
   "settings.section.activity": "Activité",

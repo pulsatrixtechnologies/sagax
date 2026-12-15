@@ -17,7 +17,7 @@ export function createFleetRoutes(deps: FleetRouteDeps): RouteHandler {
       // Admin scope by default (server/auth/request-auth.ts), checked before this
       // point; the socket's own permissions decide whether this workspace may
       // drive the agent at all. The `admin` feature is always on in the
-      // open-source edition: only an enterprise layer that withholds it ends here.
+      // source-available edition: only an enterprise layer that withholds it ends here.
       if (!entitled("admin")) {
         json(res, 403, { error: "Installations are off: the enterprise layer on this server does not grant its admin feature." });
         return;

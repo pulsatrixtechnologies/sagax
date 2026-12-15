@@ -17,7 +17,7 @@ method on the path stays admin-only and unrouted. It returns
 has complete hosted configuration (an https Admin origin and a valid workspace
 slug), portal membership, the workspace access hook, and a live `admin`
 grant from the enterprise layer that provides that hook
-(`hostedAccessEntitled()`: the open-source edition's own `admin` feature never
+(`hostedAccessEntitled()`: the source-available edition's own `admin` feature never
 counts). Hidden or missing agents return 404. A local install and a
 local-membership workspace return `{available:false}`, not an error, and the
 Slack section is then absent from the settings rail. The URL is built from

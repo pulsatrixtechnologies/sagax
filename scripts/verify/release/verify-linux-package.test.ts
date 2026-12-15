@@ -7,14 +7,16 @@ const root = fileURLToPath(new URL("../../..", import.meta.url));
 const readText = (path: string | URL): string => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
 
 describe("verify-linux-package cloudflared pin", () => {
-  it("compares the packaged cloudflared license to the repo LICENSE, which is the Apache 2.0 text", () => {
+  // The Apache 2.0 text was the root LICENSE until #7955; the root now carries
+  // the PolyForm Noncommercial text, and the Apache text is LICENSES/Apache-2.0.txt.
+  it("compares the packaged cloudflared license to LICENSES/Apache-2.0.txt, which is the Apache 2.0 text", () => {
     const src = readText(new URL("./verify-linux-package.mjs", import.meta.url));
-    expect(src).toContain('cloudflared-LICENSE.txt")) !== sha256(path.join(root, "LICENSE"))');
-    const license = readText(`${root}/LICENSE`);
+    expect(src).toContain('cloudflared-LICENSE.txt")) !== sha256(path.join(root, "LICENSES", "Apache-2.0.txt"))');
+    const license = readText(`${root}/LICENSES/Apache-2.0.txt`);
     expect(license).toMatch(/Apache License\s+Version 2\.0, January 2004/);
     expect(license).toContain("END OF TERMS AND CONDITIONS");
     const yml = readText(`${root}/electron-builder.yml`);
-    expect(yml).toMatch(/- from: LICENSE\n\s+to: licenses\/cloudflared-LICENSE\.txt/);
+    expect(yml).toMatch(/- from: LICENSES\/Apache-2\.0\.txt\n\s+to: licenses\/cloudflared-LICENSE\.txt/);
   });
 
   it("pins DEB Maintainer to electron-builder.yml, not the upstream author", () => {

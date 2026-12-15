@@ -23,7 +23,7 @@
   do not spend tokens and still run at the cap.
 - Price turns from the operator's list (`driver/model`, then model, then
   `default`) into a billable column in `/api/usage` and its CSV.
-- On with no key: the open-source edition has `budgets` and `billing` on.
+- On with no key: the source-available edition has `budgets` and `billing` on.
   Only an enterprise layer installed from outside this tree can withhold
   them, and the settings are then inert.
 
@@ -67,7 +67,7 @@ pnpm exec vitest run server/usage/spend.test.ts server/models/model-prices.test.
 
 These cover price precedence and cached-input pricing, month-to-date sums
 with the short cache and the just-booked note, the cap enforced with the
-open-source default gate, inert behaviour when a layer withholds `budgets` or
+source-available default gate, inert behaviour when a layer withholds `budgets` or
 no cap is set, the warning threshold, the 409 shape, the saver persisting
 `anthropic`, `budgets` and `billing`, the billable column in summaries and
 CSV, estimated costs counting against the cap, the list-price table (every

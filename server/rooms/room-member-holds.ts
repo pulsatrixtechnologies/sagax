@@ -3,7 +3,7 @@
  * message as it is accepted, remembering what was addressed to a member while
  * it was held, and bringing it back. The store and the interrupt come in as
  * deps, so the rule reads here and is tested without index.ts. */
-import { mentionedBots, type BotRecord, type GroupRecord, type Store } from "../store.ts";
+import { mentionedRoomMembers, type BotRecord, type GroupRecord, type RoomWriterOwns, type Store } from "../store.ts";
 import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeldMessage } from "../room-holds.ts";
 import { peerName } from "../peers/peer-roster.ts";
 import { transcriptText } from "../messages/replies.ts";
@@ -31,12 +31,14 @@ export function setRoomHold(store: Store, groupId: string, botId: string, held: 
   return store.group(groupId) ?? null;
 }
 
-/** Applied at accept, before the message queues behind a busy room, so a stop reaches a member working now. */
-export function applyRoomHoldsFromMessage(store: Store, groupId: string, text: string, interrupt: (groupId: string, botId: string) => void): void {
+/** Applied at accept, before the message queues behind a busy room, so a stop reaches a member working now.
+ * A line names members the way it routes them (mentionedRoomMembers): "stop @Sales" holds every member of
+ * the writer's own Sales team that "@Sales" would start, and "@Sales" brings them back. */
+export function applyRoomHoldsFromMessage(store: Store, groupId: string, text: string, interrupt: (groupId: string, botId: string) => void, writerOwns?: RoomWriterOwns<BotRecord>): void {
   const group = store.group(groupId);
   if (!group || group.dm) return;
   const members = group.memberIds.map((id) => store.bot(id)).filter((bot): bot is BotRecord => Boolean(bot) && !bot!.hidden);
-  const mentioned = mentionedBots(text, members).map((bot) => bot.id);
+  const mentioned = mentionedRoomMembers(text, members, writerOwns).map((bot) => bot.id);
   const change = applyHoldDirective(group.holds, classifyHoldDirective(text, mentioned), members.map((bot) => bot.id), Date.now());
   if (!change.held.length && !change.released.length) return;
   store.patchGroup(groupId, { holds: change.holds });

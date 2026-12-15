@@ -54,7 +54,7 @@ export function ownerOf<T extends Owner>(owners: readonly T[], id: string): T | 
   return owner;
 }
 
-type ActivityOwner = Thread & { id: string; tasks?: readonly (Thread & { updatedAt?: number; snoozedUntil?: number })[] };
+type ActivityOwner = Thread & { id: string; tasks?: readonly (Thread & { updatedAt?: number; snoozedUntil?: number; closedBy?: unknown })[] };
 type Directory = { bots: readonly ActivityOwner[]; groups: readonly ActivityOwner[] };
 type ActivityHit = { list: keyof Directory; at: number; owner: ActivityOwner };
 type ActivityIndex = Directory & { botCount: number; groupCount: number; hits: Map<string, ActivityHit[]> };
@@ -93,8 +93,11 @@ export function advanceActivity(store: Directory, id: string, stamp: number, wak
     const task = taskIn(owner.tasks, id)!;
     const next = Math.max(task.updatedAt ?? 0, stamp);
     if (task.updatedAt !== next) task.updatedAt = next;
-    if (list === "groups" && task.snoozedUntil === 0) {
-      delete task.snoozedUntil;
+    // A room thread's next message wakes an until-activity snooze, and
+    // reopens the thread if someone closed it once finished (Refs #5722).
+    if (list === "groups" && (task.snoozedUntil === 0 || task.closedBy !== undefined)) {
+      if (task.snoozedUntil === 0) delete task.snoozedUntil;
+      delete task.closedBy;
       wake(owner.id);
     }
   }

@@ -79,7 +79,12 @@ describe("shopping on a call", () => {
       emit({ type: "message", threadId, message: { ...card, id: own ? card.id : "other", requestMessageId, widget } });
     }
     emit({ type: "message", threadId: "home", message: { id: "end", at: 1, role: "bot", kind: "text", text: "RAW WIDGET", turnTerminal: true } });
-    await expect(result).resolves.toEqual({ kind: "answer", text: answer });
+    // Changed with the reland of the phone call lot (#7932, #8013): a result
+    // that is not a card now also names the line of the person the turn
+    // answered (`request`, here the request line "0"), on purpose, so a phone
+    // line can be told that request is over (realtime-call-host.ts). The
+    // spoken text is unchanged.
+    await expect(result).resolves.toEqual({ kind: "answer", text: answer, request: "0" });
   });
 
   it("never streams or repeats the widget as a spoken answer", () => {
@@ -106,7 +111,8 @@ describe("shopping on a call", () => {
     send({ ...rows[0]!, sendId: "queued" });
     send(rows[1]!);
     emit({ type: "bot", botId: "bot" });
-    await expect(result).resolves.toEqual({ kind: "answer", text: "Nimbus lamp, 25 CAD, En stock. Nimbus lamp Mini, 19 USD, En rupture de stock." });
+    // `request`: the queued line its send receipt matched ("0"); see the note above (#8013).
+    await expect(result).resolves.toEqual({ kind: "answer", text: "Nimbus lamp, 25 CAD, En stock. Nimbus lamp Mini, 19 USD, En rupture de stock.", request: "0" });
   });
 
   it("asks for real product cards during the call", () => {

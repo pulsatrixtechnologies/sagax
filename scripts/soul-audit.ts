@@ -16,11 +16,11 @@
 // never/always lines outside a voice section. A voice or persona section is
 // never flagged, so "Never open the way you opened the last reply" under
 // Voice is not a finding. Exit code 1 when a soul is flagged.
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
 
 import { defaultDataDir } from "../electron/legacy-names.mjs";
+import { registrySnapshot } from "../server/bots/bot-registry.ts";
 import { soulUnits } from "../server/bots/soul-sort.ts";
 
 export interface SoulFinding {
@@ -121,9 +121,9 @@ function souls(args: string[]): Array<{ name: string; id?: string; soul: string 
     });
   }
   const dir = at("--data-dir") ?? process.env.SAGAX_DATA_DIR ?? defaultDataDir({ home: homedir() });
-  const path = join(dir, "bots.json");
-  if (!existsSync(path)) throw new Error(`No bots.json in ${dir}. Pass --data-dir or --file.`);
-  const bots = JSON.parse(readFileSync(path, "utf8")) as Array<{ id?: string; name?: string; soul?: string; hidden?: boolean }>;
+  // The saved bots are the rows of bot-registry.db; bots.json is only a marker once they hold them (#8007).
+  const bots = registrySnapshot(dir) as Array<{ id?: string; name?: string; soul?: string; hidden?: boolean }> | undefined;
+  if (!bots) throw new Error(`No saved bots in ${dir}. Pass --data-dir or --file.`);
   return bots.filter((bot) => !bot.hidden).map((bot) => ({ name: bot.name ?? "?", ...(bot.id ? { id: bot.id } : {}), soul: bot.soul ?? "" }));
 }
 

@@ -1,10 +1,11 @@
 # Contribution terms
 
-Sagax is owned by Pulsatrix Technologies inc. Its core is licensed under
-the Apache License 2.0 (see [LICENSE](LICENSE)); the `business/` and `ios/`
-directories use the PolyForm Noncommercial License 1.0.0 with the Pulsatrix
-Additional Permission 1.0. The iOS widgets, share extension and existing
-original-project code stay under Apache 2.0 (see [LICENSING.md](LICENSING.md)).
+Sagax is owned by Pulsatrix Technologies inc. Everything written by
+Pulsatrix Technologies inc. is licensed under the PolyForm Noncommercial
+License 1.0.0 (see [LICENSE](LICENSE)) with the Pulsatrix Additional
+Permission 1.0. The code that comes from the original project stays under
+the Apache License 2.0, and third-party components keep their own licenses
+(see [LICENSING.md](LICENSING.md)).
 
 Every contribution from someone outside Pulsatrix Technologies inc. needs a
 signed contributor agreement before it is merged.
@@ -14,8 +15,8 @@ worldwide, non-exclusive, royalty-free, irrevocable license to use, copy,
 modify, sublicense and distribute your contribution under any terms,
 including commercial ones, together with a matching patent license. You
 keep the copyright in your contribution. The agreement covers every part of
-the repository, `business/` and `ios/` included: a contribution there is
-distributed under that directory's license.
+the repository: a contribution is distributed under the repository's
+license.
 
 Ask a maintainer for the agreement before opening a pull request. Pull
 requests without one are not merged.

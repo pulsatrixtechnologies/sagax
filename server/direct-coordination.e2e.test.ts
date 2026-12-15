@@ -923,6 +923,18 @@ it("parks a message behind outstanding teammate work when the bot opts in, then 
   await expect.poll(() => f.nodes().find((node: any) => node.parentId)?.status, { timeout: 15_000 }).toBe("running");
   const assignment = f.nodes().find((node: any) => node.parentId);
 
+  // A gate alone does not hold the conversation: the Chief's assigning turn
+  // can still be finishing when the message below arrives. While that turn
+  // runs the send joins it (server/admission.ts "direct-busy" steers first),
+  // and a loaded runner hit exactly that on 2026-12-14: the receipt had no
+  // `queued`. Wait until the Chief is free and still awaiting its teammate,
+  // the same point the steered-message test above waits for, then send.
+  await expect.poll(async () => {
+    const chief = (await f.api("/api/bots?messages=0")).bots.find((bot: any) => bot.id === f.chief.id);
+    return { busy: chief.busy, waitingForTeammates: chief.waitingForTeammates };
+  }, { timeout: 15_000 }).toEqual({ busy: false, waitingForTeammates: true });
+  expect(f.nodes().find((node: any) => node.id === assignment.id).status).toBe("running");
+
   const receipt = await f.api(`/api/bots/${f.chief.id}/messages`, { text: "Also make sure the export is UTF-8.", threadId: f.chief.activeTaskId });
   // It parked: not run, not even on the transcript yet.
   expect(receipt.queued).toBe(true);

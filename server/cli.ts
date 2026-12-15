@@ -1297,8 +1297,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     case "task":
       return options.taskAction === "wait" ? runTaskWait(options) : runTaskGive(options);
     case "fleet":
-      // Sagax needs no license key: every workspace runs the open-source
-      // edition with every feature on. SAGAX_LICENSE_KEY, when the operator's
+      // Sagax needs no license key: every workspace runs the
+      // source-available edition with every feature on. SAGAX_LICENSE_KEY, when the operator's
       // environment has one, is only carried into each workspace's
       // environment for an enterprise layer installed outside this tree
       // (server/enterprise.ts); there is no flag for it.

@@ -34,8 +34,8 @@ function configStatus() {
     openrouter: { configured: Boolean(host.cfg.openrouter?.key) },
     // a fleet agent on this server means Settings → Installations has something to drive
     fleet: { available: fleetAvailable(fleetSocketPath()) },
-    // the features this server runs with (every one in the open-source
-    // edition), so Settings shows only what works here
+    // the features this server runs with (every one in the
+    // source-available edition), so Settings shows only what works here
     edition: host.editionForSettings(editionStatus()),
     // settings, not secrets: the cap and the operator's own price list
     budgets: {

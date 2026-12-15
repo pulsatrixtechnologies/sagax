@@ -197,7 +197,7 @@ writeFileSync(
 
 // The packaged tree carries the bundled enterprise layer inside the server
 // root (server/enterprise/server/index.js). server/enterprise.ts must find it
-// there, or a licensed install silently runs the open-source edition.
+// there, or a licensed install silently runs the source-available edition.
 const layerShipped = existsSync(join(staging, "server", "enterprise", "server", "index.js"));
 let editionReport = null;
 if (listening) {

@@ -49,7 +49,7 @@ export const WHOLE_TREE_TESTS = new Set([
   "scripts/testing/agents-md.guard.test.ts",
   "scripts/self-knowledge/knowledge.test.ts",
   "scripts/testing/ios-modifier-chain.guard.test.ts",
-  "scripts/testing/ios-license-scope.guard.test.ts",
+  "scripts/testing/license-scope.guard.test.ts",
   "scripts/testing/business-boundary.guard.test.ts",
   "scripts/testing/docs-media.guard.test.ts",
   "scripts/testing/jc-rules.guard.test.ts",

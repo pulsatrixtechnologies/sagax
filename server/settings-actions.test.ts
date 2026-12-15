@@ -240,9 +240,9 @@ describe("sagax_settings", () => {
   });
 
   // #7963: a bot restores an archived thread. A tool call does not always
-  // carry a JSON null, so the text "null" and an empty value clear an
-  // optional key as null does; thread.archived also reads 0 and false as not
-  // archived (any number reads as a time). Each sends the app's own restore.
+  // carry a JSON null, so for thread.archived only the text "null", an empty
+  // value, 0 and false read as not archived (any number reads as a time).
+  // Each sends the app's own restore.
   it("#7963: null, \"null\", an empty value, 0 and false restore an archived thread; a time still archives", async () => {
     const h = harness();
     for (const value of [null, "null", "", " ", 0, false]) {
@@ -253,13 +253,26 @@ describe("sagax_settings", () => {
     expect(String((await h.call({ action: "set", key: "thread.archived", target: "th1", value: 1700000000000 })).body.text)).toContain("Done");
     expect(h.planned.at(-1)).toMatchObject({ body: { archivedAt: 1700000000000 } });
     expect((await h.call({ action: "set", key: "thread.archived", target: "th1", value: "soon" })).body.error).toMatch(/^thread\.archived takes number\?\./);
-    // any optional key clears the same way; 0 stays a real value elsewhere
-    // (a snooze until new activity), and a required key keeps its kind
+    // [D-20261206-089] changed: this line asserted that "null" cleared every
+    // optional key; the review found that broke bot.voice "" and let "" clear
+    // a custom domain, a photo or a spend cap. Only thread.archived reads the
+    // text, so another key gets its value as is (here the project named null).
     expect(String((await h.call({ action: "set", key: "thread.project", target: "th1", value: "null" })).body.text)).toContain("Done");
-    expect(h.planned.at(-1)).toMatchObject({ body: { projectId: null } });
+    expect(h.planned.at(-1)).toMatchObject({ body: { projectId: "null" } });
+    // 0 stays a real value elsewhere (a snooze until new activity), and a
+    // required key keeps its kind
     expect(String((await h.call({ action: "set", key: "thread.snoozedUntil", target: "th1", value: 0 })).body.text)).toContain("Done");
     expect(h.planned.at(-1)).toMatchObject({ body: { snoozedUntil: 0 } });
     expect((await h.call({ action: "set", key: "thread.pinned", target: "th1", value: "null" })).body.error).toMatch(/^thread\.pinned takes boolean\./);
+  });
+
+  // #7963 review: an empty voice is how the bot editor resets the voice; the
+  // restore's text reading must not turn it into null (the bot PATCH refuses
+  // a null voice)
+  it("#7963: bot.voice \"\" still passes through as \"\"", async () => {
+    const h = harness();
+    expect(String((await h.call({ action: "set", key: "bot.voice", value: "" })).body.text)).toContain("Done");
+    expect(h.planned.at(-1)).toMatchObject({ method: "PATCH", path: "/api/bots/b1", body: { voice: "" } });
   });
 
   // #1674: a model change is the bot's own, as Edit bot makes it: it names

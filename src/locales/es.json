@@ -1876,5 +1876,19 @@
   "pairing.input.incomplete": "Un código de emparejamiento tiene 12 letras y dígitos, como ABCD-EFGH-JKLM, nunca 0, O, 1 ni I.",
   "pairing.locked": "Demasiados códigos incorrectos desde este dispositivo. Vuelve a intentarlo a las {time}.",
   "phone.code.otherComputer": "Desde otro ordenador con Sagax, escribe este código:",
-  "remote.client.companion.code": "Código del compañero"
+  "remote.client.companion.code": "Código del compañero",
+  "quickBar.pick.hover": "Pasa el cursor por cualquier cosa y haz clic para elegir",
+  "quickBar.pick.more": "Mantén {key} para elegir más",
+  "quickBar.pick.close": "{key} para cerrar",
+  "quickBar.pick.asking": "Preguntando a {name}…",
+  "quickBar.pick.role.button": "Botón",
+  "quickBar.pick.role.link": "Enlace",
+  "quickBar.pick.role.text": "Texto",
+  "quickBar.pick.role.field": "Campo de texto",
+  "quickBar.pick.role.image": "Imagen",
+  "quickBar.pick.role.row": "Fila",
+  "quickBar.pick.role.table": "Tabla",
+  "quickBar.pick.role.list": "Lista",
+  "quickBar.pick.role.page": "Página",
+  "quickBar.pick.role.item": "Elemento"
 }

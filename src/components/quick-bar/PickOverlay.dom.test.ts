@@ -1,0 +1,123 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PickOverlay } from "./PickOverlay";
+import type { QuickView } from "./protocol";
+
+const frame = { x: 40, y: 120, width: 300, height: 40 };
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const input = vi.fn();
+
+function draw(view: Partial<QuickView>) {
+  const full: QuickView = { bots: [{ id: "a", name: "Wren", title: "", color: "green" }], selected: "a", locale: "en", app: "Sagax", picking: {}, ...view };
+  flushSync(() => root.render(createElement(PickOverlay, { view: full, input })));
+  return host.querySelector<HTMLElement>("[data-pick-overlay]")!;
+}
+const press = (target: Element, init: MouseEventInit = {}) =>
+  flushSync(() => target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, ...init })));
+const key = (type: "keydown" | "keyup", init: KeyboardEventInit) =>
+  flushSync(() => window.dispatchEvent(new KeyboardEvent(type, init)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  input.mockClear();
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+it("a plain click takes one element, a click with ⌘ held asks for more, and Escape closes", () => {
+  const overlay = draw({ picking: { frame } });
+  press(overlay);
+  expect(input).toHaveBeenLastCalledWith({ kind: "pickAt" });
+  press(overlay, { metaKey: true });
+  expect(input).toHaveBeenLastCalledWith({ kind: "pickAt", more: true });
+  // A press on the bar's own controls is never a pick.
+  input.mockClear();
+  press(overlay.querySelector("[data-point-bar]")!);
+  expect(input).not.toHaveBeenCalled();
+  key("keydown", { key: "Escape" });
+  expect(input).toHaveBeenLastCalledWith({ kind: "close" });
+});
+
+it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
+  const overlay = draw({ picking: { frame } });
+  // A move is not a discrete event: act lets React apply it.
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  act(() => { overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 200, clientY: 140 })); });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  expect([cursor.style.left, cursor.style.top]).toEqual(["200px", "140px"]);
+  expect(cursor.querySelector("[data-point-more]")).toBeNull();
+  key("keydown", { key: "Meta", metaKey: true });
+  expect(cursor.querySelector("[data-point-more]")).not.toBeNull();
+  key("keyup", { key: "Meta", metaKey: false });
+  expect(cursor.querySelector("[data-point-more]")).toBeNull();
+  // The bot's name by the pointer leaves after a while.
+  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(false);
+  flushSync(() => vi.advanceTimersByTime(2500));
+  expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(true);
+});
+
+it("rests, then outlines with the app and what the element is above it", () => {
+  let overlay = draw({ picking: {} });
+  const bar = () => overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar().dataset.state).toBe("rest");
+  expect(bar().textContent).toContain("Hover anything, click to select");
+  expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
+  // The guide line turns: how to pick more, then how to leave.
+  flushSync(() => vi.advanceTimersByTime(3500));
+  expect(bar().textContent).toContain("Hold ⌘ to pick more");
+  flushSync(() => vi.advanceTimersByTime(3500));
+  expect(bar().textContent).toContain("Esc to close");
+  overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail" } });
+  expect(bar().dataset.state).toBe("hover");
+  const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;
+  expect([outline.style.left, outline.style.top, outline.style.width, outline.style.height]).toEqual(["40px", "120px", "300px", "40px"]);
+  const tag = overlay.querySelector<HTMLElement>("[data-pick-tag]")!;
+  expect(tag.textContent).toBe("MMailText field");
+  expect([tag.style.left, tag.style.top]).toEqual(["40px", "75px"]);
+});
+
+it("keeps every picked outline, and says ⌘ picks more", () => {
+  let overlay = draw({ picking: { frame, picked: [frame] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("picked");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  // The outline under the pointer is the picked one: only the picked frame shows.
+  expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
+  expect(overlay.querySelector("[data-point-bar]")!.textContent).toContain("Hold ⌘ to pick more");
+  overlay = draw({ picking: { frame: null, picked: [frame, { ...frame, y: 300 }] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("several");
+  expect([...overlay.querySelectorAll<HTMLElement>("[data-pick-picked]")].map(done => done.style.top)).toEqual(["120px", "300px"]);
+});
+
+it("the voice button calls, the call listens over the picks, and a send says who is asked", () => {
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  let overlay = draw({ voice, picking: { picked: [frame] } });
+  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label^="Talk with Wren"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "start" });
+  // The mic dictates into the bar's field: the bar comes back for it.
+  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Start dictation"]')!.click());
+  expect(input.mock.calls.slice(-2)).toEqual([[{ kind: "dictate", botId: "a", action: "start" }], [{ kind: "close" }]]);
+  const call = { phase: "listening", muted: false } as NonNullable<NonNullable<QuickView["voice"]>["call"]>;
+  overlay = draw({ voice: { ...voice, call }, picking: { picked: [frame] } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("listening");
+  expect(bar.textContent).toContain("Listening");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  flushSync(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Hang up"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "end" });
+  overlay = draw({ voice: { ...voice, call: { ...call, phase: "thinking" } }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.textContent).toContain("Asking Wren…");
+  expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(true);
+});

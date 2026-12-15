@@ -1,0 +1,67 @@
+import type { LocaleKey } from "@/locales";
+import type { PickFrame, QuickView } from "./protocol";
+
+// The layer shown while the person points at another app (PickOverlay.tsx):
+// which of its six looks it wears, what its guide line says, where the tag
+// over the outline goes and what the tag calls the element. Values measured
+// on the reference design (#7748, D-20261215-017).
+
+export type PointState = "rest" | "hover" | "picked" | "several" | "listening" | "sending";
+
+/** A call and a send win over what is under the pointer; then what was picked; then the outline. */
+export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">): PointState {
+  const call = view.voice?.call;
+  if (call?.phase === "thinking" || (!call && view.answer?.busy)) return "sending";
+  if (call) return "listening";
+  const picked = view.picking?.picked?.length ?? 0;
+  if (picked > 1) return "several";
+  if (picked === 1) return "picked";
+  return view.picking?.frame ? "hover" : "rest";
+}
+
+/** The lines the bar turns through, one at a time: what a click does first, then how to pick more and how to leave. */
+export function guideLines(state: PointState): LocaleKey[] {
+  if (state === "listening" || state === "sending") return [];
+  if (state === "picked" || state === "several") return ["quickBar.pick.more", "quickBar.pick.close"];
+  return ["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.close"];
+}
+
+/** How long each guide line stays, and how long it takes to come in. */
+export const GUIDE_CYCLE_MS = 3500;
+/** How long the bot's name stays by the pointer once the layer opens. */
+export const NAME_HOLD_MS = 2500;
+
+const TAG_HEIGHT = 36;
+const TAG_GAP = 9;
+const TAG_ROOM = 45;
+const TAG_INSET = 6;
+
+/** The tag sits 9 px above the outline; with less than 45 px above, inside its top left corner. */
+export function tagPlace(frame: PickFrame): { left: number; top: number; inside: boolean } {
+  if (frame.y < TAG_ROOM) return { left: frame.x + TAG_INSET, top: frame.y + TAG_INSET, inside: true };
+  return { left: frame.x, top: frame.y - TAG_GAP - TAG_HEIGHT, inside: false };
+}
+
+const roles: Record<string, LocaleKey> = {
+  AXButton: "quickBar.pick.role.button",
+  AXMenuButton: "quickBar.pick.role.button",
+  AXPopUpButton: "quickBar.pick.role.button",
+  AXLink: "quickBar.pick.role.link",
+  AXStaticText: "quickBar.pick.role.text",
+  AXHeading: "quickBar.pick.role.text",
+  AXTextArea: "quickBar.pick.role.field",
+  AXTextField: "quickBar.pick.role.field",
+  AXComboBox: "quickBar.pick.role.field",
+  AXImage: "quickBar.pick.role.image",
+  AXRow: "quickBar.pick.role.row",
+  AXCell: "quickBar.pick.role.row",
+  AXTable: "quickBar.pick.role.table",
+  AXOutline: "quickBar.pick.role.table",
+  AXList: "quickBar.pick.role.list",
+  AXWebArea: "quickBar.pick.role.page",
+};
+
+/** What the tag calls the element under the pointer, from the system's role for it. */
+export function roleKey(role: string | undefined): LocaleKey {
+  return (role && roles[role]) || "quickBar.pick.role.item";
+}

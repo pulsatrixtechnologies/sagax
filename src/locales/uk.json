@@ -2349,5 +2349,19 @@
   "pairing.input.scriptKey": "Це ключ для скриптів, а не код сполучення. Тримайте його в таємниці й введіть код сполучення.",
   "pairing.input.incomplete": "Код сполучення має 12 літер і цифр, наприклад ABCD-EFGH-JKLM, ніколи 0, O, 1 чи I.",
   "pairing.locked": "Забагато неправильних кодів із цього пристрою. Спробуйте знову о {time}.",
-  "phone.code.otherComputer": "На іншому комп’ютері із Sagax введіть цей код:"
+  "phone.code.otherComputer": "На іншому комп’ютері із Sagax введіть цей код:",
+  "quickBar.pick.hover": "Наведіть на будь-що й клацніть, щоб вибрати",
+  "quickBar.pick.more": "Утримуйте {key}, щоб вибрати ще",
+  "quickBar.pick.close": "{key}, щоб закрити",
+  "quickBar.pick.asking": "Запитуємо {name}…",
+  "quickBar.pick.role.button": "Кнопка",
+  "quickBar.pick.role.link": "Посилання",
+  "quickBar.pick.role.text": "Текст",
+  "quickBar.pick.role.field": "Текстове поле",
+  "quickBar.pick.role.image": "Зображення",
+  "quickBar.pick.role.row": "Рядок",
+  "quickBar.pick.role.table": "Таблиця",
+  "quickBar.pick.role.list": "Список",
+  "quickBar.pick.role.page": "Сторінка",
+  "quickBar.pick.role.item": "Елемент"
 }

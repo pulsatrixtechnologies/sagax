@@ -56,8 +56,9 @@ export type QuickView = {
   target?: PickTarget | null;
   picks?: PickChip[];
   pickNote?: PickNote;
-  /** Set on the window that covers the screen while the person picks. */
-  picking?: { frame?: PickFrame | null };
+  /** Set on the window that covers the screen while the person picks: the outline under the pointer, the
+   * system's role for it and its app's name, and the outlines already picked with the add key held. */
+  picking?: { frame?: PickFrame | null; role?: string; app?: string; picked?: PickFrame[] };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;
@@ -77,7 +78,7 @@ export type QuickAction =
   | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent }
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
-  | { kind: "pickAt" }
+  | { kind: "pickAt"; more?: boolean }
   | { kind: "choose" | "open"; botId: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };

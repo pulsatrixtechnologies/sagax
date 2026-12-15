@@ -1866,5 +1866,19 @@
   "pairing.input.incomplete": "पेयरिंग कोड में 12 अक्षर और अंक होते हैं, जैसे ABCD-EFGH-JKLM, कभी 0, O, 1 या I नहीं।",
   "pairing.locked": "इस डिवाइस से बहुत सारे गलत कोड। {time} पर फिर से कोशिश करें।",
   "phone.code.otherComputer": "Sagax वाले किसी दूसरे कंप्यूटर पर, इसकी जगह यह कोड लिखें:",
-  "remote.client.companion.code": "कंपैनियन कोड"
+  "remote.client.companion.code": "कंपैनियन कोड",
+  "quickBar.pick.hover": "किसी भी चीज़ पर पॉइंटर ले जाएँ, चुनने के लिए क्लिक करें",
+  "quickBar.pick.more": "और चुनने के लिए {key} दबाए रखें",
+  "quickBar.pick.close": "बंद करने के लिए {key}",
+  "quickBar.pick.asking": "{name} से पूछ रहे हैं…",
+  "quickBar.pick.role.button": "बटन",
+  "quickBar.pick.role.link": "लिंक",
+  "quickBar.pick.role.text": "टेक्स्ट",
+  "quickBar.pick.role.field": "टेक्स्ट फ़ील्ड",
+  "quickBar.pick.role.image": "इमेज",
+  "quickBar.pick.role.row": "पंक्ति",
+  "quickBar.pick.role.table": "तालिका",
+  "quickBar.pick.role.list": "सूची",
+  "quickBar.pick.role.page": "पेज",
+  "quickBar.pick.role.item": "आइटम"
 }

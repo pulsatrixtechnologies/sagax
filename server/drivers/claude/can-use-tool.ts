@@ -88,6 +88,8 @@ export function claudeCanUseTool(
       input: asPermissionInput(classified.askInput),
       at: Date.now(),
       ...(disclosure ? { disclosure } : {}),
+      // the call row's itemId, so the card pairs with its row by id (D-20261215-013)
+      ...(toolUseID ? { heldItemId: toolUseID } : {}),
     });
     if (answer.behavior === "allow") {
       await send(allowPermissionResult(

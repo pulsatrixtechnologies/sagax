@@ -80,7 +80,7 @@ export function mentionRanges(text: string, peers: readonly MentionPeer[], every
     // identity (Refs #5722).
     const everyoneEnd = everyone ? everyoneTagAt(text, at) : undefined;
     if (everyoneEnd !== undefined) {
-      ranges.push({ start: at, end: everyoneEnd + 1 });
+      ranges.push({ start: at, end: everyoneEnd });
       at = everyoneEnd;
       continue;
     }

@@ -189,6 +189,10 @@ describe("classifyTask", () => {
     ["a script for a backup", "Write a script for the backup of my server"],
     ["a script of the deploy", "Write the script of the deploy for staging"],
     ["un script de la sauvegarde", "Écris le script de la sauvegarde de mes fichiers"],
+    // a text noun used as a modifier before another noun is code (#6679)
+    ["a script for the presentation layer", "Write a script for the presentation layer"],
+    ["a script for the video encoding pipeline", "a script for the video encoding pipeline"],
+    ["a script for the meeting room booking API", "a script for the meeting room booking API"],
   ] as const)("reads a script for anything but a text as code: %s", (_name, text) => {
     expect(classifyTask({ text }).taskClass).toBe("coding");
   });

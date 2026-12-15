@@ -311,6 +311,19 @@ describe("realtime call bridge", () => {
     expect(frames.at(-1)).toEqual({ type: "ended", by: "upstream", reason: "server" });
   });
 
+  // #6679: a call in French heard the English failure line
+  it.each([
+    ["fr", "Ça n’a pas fonctionné. Tu peux réessayer."],
+    ["fr-CA", "Ça n’a pas fonctionné. Tu peux réessayer."],
+    ["en", "That didn’t work. You can try again."],
+    ["es", "That didn’t work. You can try again."],
+  ])("a failed turn says its short line in the call's language (%s)", async (language, line) => {
+    const { upstream } = setup({ language, work: async () => ({ kind: "failed" as const, reason: "error" }) });
+    heard(upstream, "u1", "Are you there?");
+    await flush();
+    expect(upstream.of("conversation.item.create").map((event) => event.item.content[0].text)).toEqual([line]);
+  });
+
   it("logs counters only, never words", () => {
     const lines: string[] = [];
     const { bridge, upstream } = setup({ log: (line) => lines.push(line) });

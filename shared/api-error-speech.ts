@@ -44,3 +44,10 @@ export function voiceTimeoutQuietLine(step: string, ms: number | undefined): str
  * of the live call (server/voice/realtime-call.ts) and of the call's brain
  * when the usual model cannot take a line handed to it (server/voice/call-brain.ts). */
 export const CALL_TURN_FAILED_LINE = { en: "That didn’t work. You can try again.", fr: "Ça n’a pas fonctionné. Tu peux réessayer." } as const;
+
+/** The short line in the call's language (#6679): French for a call whose
+ * language is French (any region), English for any other, a call in none,
+ * or one in another language. */
+export function callTurnFailedLine(language?: string): string {
+  return CALL_TURN_FAILED_LINE[language?.split("-")[0] === "fr" ? "fr" : "en"];
+}

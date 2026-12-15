@@ -343,6 +343,9 @@ export function memoryUpkeepDeps(host: () => Record<string, any>, lot: Pick<Upke
     capturable: (threadId: string) => !host().store.isConfidentialThread(threadId),
     quietMs: () => host().captureQuietMs(host().cfg),
     tidyHour: () => host().tidyHour(host().cfg),
+    // Every "memory upkeep:" line goes to the server's log, failures included:
+    // the server log view reads them (main passed it at the call site).
+    log: (line: string) => console.log(line),
     ...lot,
   };
 }

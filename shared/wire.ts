@@ -10,6 +10,8 @@
  * as server-private. */
 import type { BotWorkRules } from "./bot-work-rules.ts";
 import type { WireTurnTiming } from "./wire-turn-timing.ts";
+import type { RoomLeadRecord } from "./room-lead.ts";
+export type { RoomLeadRecord } from "./room-lead.ts";
 export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
@@ -1771,7 +1773,7 @@ export interface GroupTask {
 
 /** A room as a client may see it: the record plus the computed working
  * flag (publicGroupState). */
-export interface WireGroup extends GroupPicture {
+export interface WireGroup extends GroupPicture, RoomLeadRecord {
   /** Computed from the usage ledger, not stored in groups.json. */
   usage?: GroupThreadUsage | null;
   /** transient: each member's context in the active thread, from its last

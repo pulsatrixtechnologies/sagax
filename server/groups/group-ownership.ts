@@ -23,6 +23,7 @@ type OwnedGroup = {
   defaultResponder?: unknown;
   memberIds?: readonly string[];
   mentionAll?: boolean;
+  leadBotId?: unknown;
 };
 
 const norm = (value: string) => value.trim().toLowerCase();
@@ -98,7 +99,7 @@ export function pairChannelOwnedBy(
 }
 
 /** The fields only the owner may change. */
-export const OWNER_ONLY_GROUP_FIELDS = ["name", "avatarUrl", "bulletin", "cwd", "defaultResponder", "memberIds", "humanIds", "mentionAll"] as const;
+export const OWNER_ONLY_GROUP_FIELDS = ["name", "avatarUrl", "bulletin", "cwd", "defaultResponder", "memberIds", "humanIds", "mentionAll", "leadBotId"] as const;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -109,6 +110,7 @@ function changes(group: OwnedGroup, field: (typeof OWNER_ONLY_GROUP_FIELDS)[numb
     case "bulletin": return value !== (group.bulletin ?? "");
     case "cwd": return (typeof value === "string" ? value.trim() || null : value ?? null) !== (group.cwd ?? null);
     case "defaultResponder": return !same(value, group.defaultResponder);
+    case "leadBotId": return (value ?? null) !== (group.leadBotId ?? null);
     case "mentionAll": return (value === true) !== (group.mentionAll === true);
     case "memberIds": return !same(value, group.memberIds ?? []);
     case "humanIds": {

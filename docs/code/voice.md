@@ -384,7 +384,9 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   Such an engine counts as showing every operation only for a bot at Full
   access (`operationsShown` in `server/voice/phone-line-voice.ts`): at the
   bot's own Ask each read would be a card said to the caller, so the line
-  checks each request whole there, as before. `engineOperationsShown`
+  checks each request whole there, as before; so too for words that would be
+  steered into a turn already running there that is not the call's (a
+  routine, a typed message), which runs at its own level. `engineOperationsShown`
   (`server/runtime/capabilities.ts`) says which engines show every
   operation; a request that goes to any other engine is shown whole
   (`about: request`) and checked by the line before the bot gets it, as
@@ -395,8 +397,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   where this server classes what is read: the public web (false), a file by
   the sensitive path rule (`server/safety/sensitive-path.ts`). A read
   nothing here classes says nothing, and the line checks it as an action.
-  What needs the line's check is the line's own rule. Not seen: what an
-  engine reads in its own launch folder with its own read tools. Tests:
+  What needs the line's check is the line's own rule. Tests:
   `server/voice/call-line-check.test.ts`,
   `server/runtime-events/request-opened-call-line.test.ts`,
   `server/request-pipeline/run-internal.call-line.test.ts`,

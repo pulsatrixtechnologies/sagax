@@ -18,6 +18,7 @@
 // by the bot's own model (server/voice/phone-call-summary.ts).
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { engineOperationsShown } from "../runtime/capabilities.ts";
+import { callLineAsksTurn, type TurnCallHost } from "./call-line-check.ts";
 import { botOwnText, type BotTextHost, type CallModel } from "./phone-call-summary.ts";
 import { createPhoneCallVoice, type PersonAuth } from "./phone-call-voice.ts";
 import type { VoiceKeys } from "./voice-keys.ts";
@@ -72,9 +73,12 @@ export interface CallBotHost {
   store: {
     bot(botId: string): { modelSelection: CallModel } | undefined;
     projectBotForTask(botId: string, threadId: string): { modelSelection: CallModel } | null;
+    messagesFor?: TurnCallHost["store"]["messagesFor"];
   };
   registry: { get(instanceId: string): { driverKind: string } | undefined };
   approvalModeForTurn(bot: unknown, peerInitiated: boolean, threadId: string): string;
+  /** The request a conversation's running turn answers, while one runs. */
+  directRequestOwners?: TurnCallHost["directRequestOwners"];
 }
 
 /** The engine and model that bot's turns run on in this conversation. */
@@ -91,15 +95,20 @@ export function callModel(host: () => CallBotHost, botId: string, threadId: stri
  * with every built-in asked, its own reads included, and this server
  * answers each at Full once the line let it run. At the bot's own Ask its
  * reads would become cards said to the caller, and at any other level the
- * engine answers some itself: the line checks each request whole there. */
+ * engine answers some itself: the line checks each request whole there.
+ * Words steered into a turn already running there that is not this call's
+ * (a routine, a typed message) would run at that turn's own level, unasked:
+ * the line checks them whole too. */
 export function operationsShown(host: () => CallBotHost, botId: string, threadId: string): boolean {
-  const { store, registry, approvalModeForTurn } = host();
+  const server = host();
+  const { store, registry, approvalModeForTurn } = server;
   const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
   const shown = bot ? engineOperationsShown(registry.get(bot.modelSelection.instanceId)?.driverKind) : undefined;
   if (!bot || !shown) return false;
   if (shown === "server") return true;
-  const level = approvalModeForTurn(bot, false, threadId);
-  return level === "full";
+  if (approvalModeForTurn(bot, false, threadId) !== "full") return false;
+  if (!server.directRequestOwners?.get(threadId)) return true;
+  return Boolean(store.messagesFor) && callLineAsksTurn(server as TurnCallHost, threadId);
 }
 
 /** The answers of the organization link's voice routes

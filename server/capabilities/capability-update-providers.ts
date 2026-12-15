@@ -6,7 +6,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { pluginActionFor, pluginActionOf, type PluginAction, type PluginActionDeclaration } from "../../shared/plugin-action.ts";
+import { pluginActionFor, type PluginAction, type PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
 import { githubSkillFetch, type GithubCredential } from "../github/github-access.ts";
 import {

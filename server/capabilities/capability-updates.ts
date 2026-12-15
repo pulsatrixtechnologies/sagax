@@ -14,12 +14,11 @@
 // console decides its version, so an update of it answers failed with that
 // reason.
 
+// #6409: the action a plugin version's update needs from the person.
+import { pluginActionCardKey, pluginIdOfItemKey, type PluginAction } from "../../shared/plugin-action.ts";
+
 export type UpdateKind = "plugin" | "skill" | "connector";
 export type UpdateScope = "me" | "bot" | "installation" | "organization";
-
-// #6409: the action a plugin version's update needs from the person, read
-// with shared/plugin-action.ts. Imported, never re-declared.
-import { pluginActionCardKey, pluginIdOfItemKey, type PluginAction } from "../../shared/plugin-action.ts";
 
 export interface UpdateItem {
   /** Stable, never shown: `<kind>:<scope>:<target>:<id>`. */
@@ -88,9 +87,6 @@ export interface UpdateProvider {
   update(person: UpdatePerson, item: UpdateItem): Promise<{ to?: string; notes?: string; /** #6409: the action the version this update lands on needs from the person */ action?: PluginAction } | void>;
   /** The least time between two checks of this kind (default STALE_AFTER_MS). */
   checkEvery?: number;
-  /** #6409 (D-20261206-008): the action the version an update of one of the
-   * person's items lands on needs from the person (the provider reads it at
-   * the update: `UpdateResult.actionRequired`). Absent: this kind raises none. */
 }
 
 /** The live frame a person's app reads again on (the SSE stream). */

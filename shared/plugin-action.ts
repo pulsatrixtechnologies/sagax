@@ -13,7 +13,9 @@
 //   (server/plugins/plugin-config.ts).
 //
 // Pure: no store, no clock.
-import { shortNotes } from "../server/capabilities/capability-updates.ts";
+
+/** One short sentence: a longer text is not a declaration. */
+export const PLUGIN_ACTION_TEXT_MAX = 200;
 
 export type PluginActionKind = "reconnect" | "permission" | "setting";
 
@@ -55,8 +57,8 @@ export function pluginActionOf(value: unknown): PluginAction | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const raw = value as PluginActionDeclaration;
   if (raw.kind !== "reconnect" && raw.kind !== "permission" && raw.kind !== "setting") return null;
-  const text = shortNotes(typeof raw.text === "string" ? raw.text : undefined);
-  if (!text) return null;
+  const text = typeof raw.text === "string" ? raw.text.replace(/\s+/g, " ").trim() : "";
+  if (!text || text.length > PLUGIN_ACTION_TEXT_MAX) return null;
   if (raw.opens === "page") return { kind: raw.kind, text, opens: "page" };
   if (typeof raw.opens === "string" && /^https:\/\//i.test(raw.opens)) return { kind: raw.kind, text, opens: raw.opens };
   return null;

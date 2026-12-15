@@ -1,4 +1,5 @@
 import { execChild } from "../process/spawn-helper.ts";
+import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { z } from "zod";

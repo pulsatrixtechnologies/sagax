@@ -31,6 +31,7 @@
 // token for the marketplace first, then the person's GitHub connection,
 // then the organization's tokens); the token itself stays per bot
 // (server/plugins/marketplace-tokens.ts), never here.
+import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { copyTreeAsync } from "./plugin-tree-copy.ts";
@@ -53,7 +54,6 @@ import {
   type GitSource,
   type MarketplacePolicy,
   type MarketplacePluginEntry,
-  type PluginActionDeclaration,
 } from "./plugin-sources.ts";
 import type { StoredMcpServer } from "../mcp/mcp-registry.ts";
 import { parseSkillMd } from "../../shared/skill-md.ts";

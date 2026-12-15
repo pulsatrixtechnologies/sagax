@@ -166,12 +166,32 @@ function pairInOrder(cards: readonly number[], calls: readonly number[]): Map<nu
  * tool (callNames; any call row when the card names only a kind such as
  * "other"), paired in order (pairInOrder): two calls of one tool written
  * before their cards are held by their own cards, first with first. A card
+ * that names the call row itself (heldItemId, D-20261215-013) is paired with
+ * that row exactly, whatever the order, and a card whose id matches no row of
+ * the turn pairs with nothing and never falls back to position; a row a card
+ * claims by id, matched or not, never re-enters the fallback's pool. A card
  * settled without an allow (denied, the person's typed deny message included,
  * expired or dismissed) marks the row it holds. A call that ran later, after
  * a refusal, is another row: it stays the engine's. */
 function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
   const refused = new Set<ToolRow>();
   const held = new Set<number>();
+  // a row a card claims by id (heldItemId) is that card's: it never enters
+  // the fallback's pool, whether the card matched it or not
+  const claimedBy = (index: number): string | undefined => {
+    const id = rows[index]?.tool?.itemId;
+    return id ? rows.find((other) => other.card && permissionCard(other) && other.card.heldItemId === id)?.card?.heldItemId : undefined;
+  };
+  // cards that name their call row are paired with it first, exactly
+  rows.forEach((row, at) => {
+    const id = row.card && permissionCard(row) ? row.card.heldItemId : undefined;
+    if (!id) return;
+    const index = rows.findIndex((other, otherAt) => otherAt !== at && other.role === "bot" && other.kind === "activity" && other.tool?.itemId === id);
+    if (index < 0) return;
+    held.add(index);
+    const card = row.card!;
+    if (card.answered !== "allow" && (card.answered || card.expired || card.dismissed)) refused.add(rows[index]!.tool!);
+  });
   const groups = new Map<string, { names: string[]; cards: number[] }>();
   rows.forEach((row, at) => {
     if (!row.card || !permissionCard(row)) return;
@@ -185,7 +205,7 @@ function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
   for (const { names, cards } of [...groups.values()].sort((a, b) => b.names.length - a.names.length)) {
     const calls = rows.flatMap((other, index) => {
       const tool = other.role === "bot" && other.kind === "activity" ? other.tool : undefined;
-      return tool?.name?.trim() && !held.has(index) && (!names.length || callNames(tool).some((name) => names.includes(name))) ? [index] : [];
+      return tool?.name?.trim() && !held.has(index) && claimedBy(index) === undefined && (!names.length || callNames(tool).some((name) => names.includes(name))) ? [index] : [];
     });
     for (const [at, index] of pairInOrder(cards, calls)) {
       held.add(index);

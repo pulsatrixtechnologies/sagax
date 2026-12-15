@@ -356,6 +356,62 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("run_command", "Loading the deal...\nRefused: not now please")], notOk)).toBe("tool_failure");
   });
 
+  // D-20261215-013: every card carries the identifier of its question. A
+  // permission card holds one call row and names it (heldItemId, the row's
+  // tool.itemId): the card is paired with that row exactly, whatever the
+  // order; a row a card claims by id, matched or not, never re-enters the
+  // fallback's pool; a card whose id matches no row of the turn (a teammate's
+  // copy, another turn's card) pairs with nothing and never falls back to
+  // position. Cards with no id (older stored cards, producers that cannot
+  // carry one) keep pairInOrder on the rows that remain.
+  const idCard = (tool: string, settled: { answered?: string; expired?: boolean; dismissed?: boolean }, itemId: string, mcpTool?: string): Row =>
+    ({ role: "bot", kind: "options", card: { title: "Approval needed", subtitle: "Update the deal", options: [], requestId: `req-${itemId}`, requestType: "permission", tool, ...(mcpTool ? { mcpTool } : {}), heldItemId: itemId, ...settled } } as Row);
+  const idCall = (name: string, ok: boolean, itemId: string, output?: string): Row =>
+    ({ role: "bot", kind: "activity", tool: { name, ok, itemId, ...(output ? { output } : {}) } } as Row);
+  it("heldItemId pairs the card with exactly its call, whatever the order", () => {
+    const read = tool("read_file");
+    const failed = idCall("mcp__crm__update_deal", false, "L2", "HTTP 422: the deal stage is closed");
+    // the card names L2, the failed one: its no reads on that call, so the
+    // turn is never continued whatever the order of the rows
+    expect(decideUnfinishedTurn([read, idCard("mcp__crm__update_deal", { answered: "deny" }, "L2"), failed], notOk)).toBeNull();
+    expect(decideUnfinishedTurn([read, failed, idCard("mcp__crm__update_deal", { answered: "deny" }, "L2")], notOk)).toBeNull();
+    // a card allowed on the call leaves the call the engine's: a real failure
+    expect(decideUnfinishedTurn([read, idCard("mcp__crm__update_deal", { answered: "allow" }, "L2"), failed], notOk)).toBe("tool_failure");
+  });
+
+  it("a batch written before its cards: the no is read on the card's own id", () => {
+    const rows = [idCall("mcp__crm__update_deal", true, "L1"), idCall("mcp__crm__update_deal", false, "L2", "HTTP 422: the deal stage is closed"),
+      idCard("mcp__crm__update_deal", { answered: "deny" }, "L2"), idCard("mcp__crm__update_deal", { answered: "allow" }, "L1")];
+    // the "no" is on L2, the failed call: the turn is never continued
+    expect(decideUnfinishedTurn(rows, notOk)).toBeNull();
+    // the control: with no ids the fallback pairs in order, so the "no" lands
+    // on L1 (the ok call): the failed L2 row reads as the engine's
+    const withoutIds = rows.map((row) => row.card ? { ...row, card: { ...row.card, heldItemId: undefined } } as Row : row);
+    expect(decideUnfinishedTurn(withoutIds, notOk)).toBe("tool_failure");
+  });
+
+  it("a row an id card holds leaves the pool: an id-less card never takes it", () => {
+    // the bridge's allowed card holds no row (its id matches none); the
+    // refused card holds L2 by id, so the turn is never continued
+    const rows = [idCall("run_command", true, "L1"), idCard("my_chrome:browser_click", { answered: "allow" }, "bridge-card", "browser_click"),
+      idCall("run_command", false, "L2", "HTTP 422: the command failed"), idCard("run_command", { answered: "deny" }, "L2")];
+    expect(decideUnfinishedTurn(rows, notOk)).toBeNull();
+  });
+
+  it("a card whose heldItemId matches no row pairs with nothing and never falls back to position", () => {
+    // a card carrying an id that matches no row of the turn pairs with nothing
+    // and never falls back to position: a teammate's copy, another turn's
+    // card. Its name is not the failed call's, so the fallback's pairing
+    // would not take it either; the real failure stands and the turn is
+    // continued.
+    const read = tool("read_file");
+    const failed = idCall("mcp__crm__update_deal", false, "L2", "HTTP 422: the deal stage is closed");
+    expect(decideUnfinishedTurn([read, idCard("other", { answered: "deny" }, "other-turn-row", "browser_click"), failed], notOk)).toBe("tool_failure");
+    // the control: the same shape with no id names a tool of the turn (the
+    // failed call's), pairs with it by position and its no marks it
+    expect(decideUnfinishedTurn([read, card("mcp__crm__update_deal", { answered: "deny" }), failed], notOk)).toBeNull();
+  });
+
   // #5658, sixth review: producers whose card is not among the turn's rows, or
   // carries no link, read by their words, each written from the producer's own
   // constant or function.

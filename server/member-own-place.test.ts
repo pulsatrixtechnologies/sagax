@@ -49,7 +49,7 @@ describe("a code host's plugin server mounted for the person", () => {
       scopedPluginMcp: () => [{ name: "github", spec: { type: "http", url: "https://api.example.test/mcp", headers: { Authorization: "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}" } }, scope: "person", plugin: "github", dir: "/p" }],
       userSandbox: {},
       managedPolicy: { filterMcp: (servers: object) => servers },
-      personalHostRefusalCached: async () => false,
+      personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
       githubAccountToken: () => "person-token",
     });
     const mount = createMountPluginMcp(() => host);

@@ -807,6 +807,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/me\\/providers\\/servers\\/([^/]+)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true,"destructive":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/me\\/records\\/([^/]{1,128})\\/([^/]{1,128})\\/([^/]{1,300})(\\/detail)?$","tier":"read","readOnly":true,"scope":"me:read","defaultEnabled":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/me\\/records\\/([^/]{1,128})\\/([^/]{1,128})\\/([^/]{1,300})(\\/detail)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
+  {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/research\\/([\\w-]+)(\\/stop)?$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/me\\/sessions\\/([\\w-]+)$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":false,"destructive":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/skills-library(?:\\/([a-z0-9-]+)(?:\\/(review|files))?)?$","tier":"write","readOnly":false,"scope":"me:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/me\\/tool-grants\\/(tg_[\\w-]+)\\/revoke$","tier":"admin","readOnly":false,"scope":"tool-grants:admin","defaultEnabled":false,"destructive":true},

@@ -55,6 +55,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "scheduled-sends/": "callerOwnId",
   // a sample of the published pages page: the same for everyone, copied into the caller's own pages
   "samples/": "callerOwnId",
+  // a run of the caller's own research file: the handler opens only the caller's (server/routes/research.ts)
+  "research/": "callerOwnId",
   "{callerOwnId}/": "callerOwnId",
   "store/": "callerOwnId",
   "data-approvals/": "callerOwnId",

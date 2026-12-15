@@ -911,6 +911,8 @@ describe("agents-proxy MCP surface", () => {
       "send_dtmf",
       "transfer",
       "hang_up",
+      // deep research lot 2: a kept report, on every engine
+      "start_research",
     ]);
     const ask = list.result.tools.find((tool: { name: string }) => tool.name === "ask_bot");
     const delegate = list.result.tools.find((tool: { name: string }) => tool.name === "delegate_bot");

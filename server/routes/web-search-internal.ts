@@ -6,8 +6,8 @@
 // request body, the answer, an error or a log line.
 import { wrapUntrusted } from "../../shared/safety-review.ts";
 import { WEB_SEARCH_QUERY_MAX } from "../../shared/web-search.ts";
-import { formatWebSearchResults, runWebSearch, WebSearchError, type WebSearchConfig, type WebSearchFetch } from "../web-search/providers.ts";
-import { readyConfig } from "../web-search/store.ts";
+import { personWebSearch } from "../web-search/person-search.ts";
+import { formatWebSearchResults, type WebSearchConfig, type WebSearchFetch } from "../web-search/providers.ts";
 import type { InternalCapabilityView, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 
@@ -29,23 +29,13 @@ export function createWebSearchInternalRoutes(deps: WebSearchInternalDeps): Inte
     const body = await readBody();
     const query = typeof body.query === "string" ? body.query.replace(/\s+/g, " ").trim().slice(0, WEB_SEARCH_QUERY_MAX) : "";
     if (!query) return json(res, 400, { error: "query: what to search for." });
-    const config = deps.config(capability);
-    if (!config || !readyConfig(config)) {
-      return json(res, 404, { error: "No web search provider is set up for this person. They can add one in Settings > Models > Web search." });
-    }
-    if (config.baseUrl && deps.refuseAddress) {
-      const refusal = await deps.refuseAddress(config.baseUrl);
-      if (refusal) return json(res, 403, { error: refusal });
-    }
-    try {
-      const results = await runWebSearch(config, query, {
-        ...(typeof body.count === "number" ? { count: body.count } : {}),
-        ...(deps.fetch ? { fetch: deps.fetch } : {}),
-      });
-      return json(res, 200, { text: wrapUntrusted("web search", formatWebSearchResults(query, config.provider, results)) });
-    } catch (error) {
-      if (error instanceof WebSearchError) return json(res, 502, { error: error.message, code: error.code });
-      return json(res, 502, { error: "The web search failed." });
-    }
+    // the one search step a research shares (server/web-search/person-search.ts)
+    const found = await personWebSearch(
+      { config: () => deps.config(capability), ...(deps.refuseAddress ? { refuseAddress: deps.refuseAddress } : {}), ...(deps.fetch ? { fetch: deps.fetch } : {}) },
+      query,
+      typeof body.count === "number" ? { count: body.count } : {},
+    );
+    if (!found.ok) return json(res, found.status, { error: found.error, ...(found.code ? { code: found.code } : {}) });
+    return json(res, 200, { text: wrapUntrusted("web search", formatWebSearchResults(query, found.provider, found.results)) });
   };
 }

@@ -6,7 +6,7 @@
 // orgEngineTurnRefusal), and each person's pi home stays their own
 // (piLocalTurnAccess).
 import { LOCAL_HOSTS } from "../drivers/local-inject.ts";
-import { isModelServerProvider } from "../drivers/pi-model-servers.ts";
+import { isModelServerProvider, modelServerProvider } from "../drivers/pi-model-servers.ts";
 
 export function isPiLocalModel(driverKind: string | undefined, model: string | null | undefined): boolean {
   if (driverKind !== "piAgent" || !model) return false;
@@ -29,6 +29,16 @@ export function isPiModelServerModel(driverKind: string | undefined, model: stri
  * host's (#1422) or a Perspicax model server's (#2024). */
 export function isPiServedModel(driverKind: string | undefined, model: string | null | undefined): boolean {
   return isPiLocalModel(driverKind, model) || isPiModelServerModel(driverKind, model);
+}
+
+/** A pi model the server serves on the organization's own means: a local
+ * host's, which on an organization server is the server itself, or the
+ * organization's model server (`px-org-<id>/<model>`). A person's own model
+ * server (`px-own-<id>/<model>`) is theirs. Neither records an account
+ * (index-leaves/orgTurnAccess.ts), so this is what tells them apart. */
+export function isPiOrgServedModel(driverKind: string | undefined, model: string | null | undefined): boolean {
+  return isPiLocalModel(driverKind, model)
+    || (isPiModelServerModel(driverKind, model) && model!.startsWith(modelServerProvider({ instanceId: "", scope: "org" })));
 }
 
 /** #1422: whether a missing-key refusal is lifted for the selection being

@@ -10,6 +10,7 @@ const { join, resolve } = require("node:path");
 const { createServer } = require("node:net");
 const { once } = require("node:events");
 const { setTimeout: delay } = require("node:timers/promises");
+const { DatabaseSync } = require("node:sqlite");
 const { createTrustedApprovalModeCoordinator } = require("../electron/approval-trusted-mode.cjs");
 
 const root = resolve(__dirname, "..");
@@ -25,6 +26,17 @@ async function freePort() {
   const port = server.address().port;
   await new Promise((done) => server.close(done));
   return port;
+}
+
+// A saved bot with its conversations: rows of bot-registry.db, never bots.json, which holds only a marker (#8007).
+function savedBot(id) {
+  const db = new DatabaseSync(join(home, "bot-registry.db"), { readOnly: true });
+  try {
+    const [bot, ...tasks] = db.prepare("SELECT body FROM records WHERE bot = ? ORDER BY thread != '', position").all(id).map((row) => JSON.parse(row.body));
+    return bot && { ...bot, tasks };
+  } finally {
+    db.close();
+  }
 }
 
 async function until(check) {
@@ -177,7 +189,7 @@ app.whenReady().then(async () => {
   const future = (await api(`/api/bots/${whole.id}/tasks`, "POST", { title: "Future thread" })).body.task;
   assert.equal(threadLevel((await api("/api/bots?messages=0")).body.bots.find(bot => bot.id === whole.id), future.threadId), "full");
   assert.equal((await api("/api/bots?messages=0")).body.bots.find(bot => bot.id === untouched.id).approvalMode, untouched.approvalMode);
-  const persisted = JSON.parse(readFileSync(join(home, "bots.json"), "utf8")).find(bot => bot.id === whole.id);
+  const persisted = savedBot(whole.id);
   assert.equal(persisted.approvalMode, "full");
   assert.ok(persisted.tasks.every(task => task.approvalMode === undefined && task.approvalOwn === undefined));
   assert.equal(persisted.approvalGrant, undefined);

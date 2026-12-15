@@ -10,7 +10,7 @@ import {
 import { isAbsolute, join, parse, posix, relative, resolve, sep, win32 } from "node:path";
 import { homedir } from "node:os";
 import { backup, DatabaseSync } from "node:sqlite";
-import { REGISTRY_DB, registrySnapshot } from "./bots/bot-registry.ts";
+import { REGISTRY_DB, REGISTRY_FILES, rosterForCopy } from "./bots/bot-registry.ts";
 import { cjkSearchText } from "./messages/cjk-search.ts";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -81,6 +81,8 @@ const EXCLUDED = new Set([
   // A Cloud home's record of who its owner was (server/cloud-owner.ts): this
   // machine's own, kept in place by a restore, which settles what it brought.
   "cloud-owner.json",
+  // The bot index goes out as its roster, inline as bots.json, never as files (#8007).
+  ...REGISTRY_FILES,
 ]);
 // 2026-10-18 15:55 « Exclure tout » (workspace-backup-policy.ts savedSignInPath)
 const NO_SECRET_NOTE = "No secret is included: engine sign-ins and API keys, provider keys, personal connections, the credential vault, MCP sign-ins, headers and environment values, GitHub tokens, cloud agent keys, trigger secrets, phone push registrations and signing keys. Settings are included. After a restore, reconnect what the reconnect list names; this device keeps its own.";
@@ -149,7 +151,7 @@ function preserved(name: string): boolean {
   // Existing WAL/SHM belong to the old database and must move into safety,
   // never accompany a different restored main database.
   const folded = name.toLowerCase();
-  return excluded(folded) && !LIVE_DATABASE_SIDECARS.has(folded);
+  return excluded(folded) && !LIVE_DATABASE_SIDECARS.has(folded) && !REGISTRY_FILES.includes(folded);
 }
 /** SQLite databases the snapshot copies through the backup API (a consistent
  * copy with committed WAL records), by name → the snapshot file. */
@@ -646,7 +648,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
   const environmentSecrets = environmentSecretPaths(dataDir);
   try {
     const root = realpathSync(dataDir);
-    const current = registrySnapshot(root);
+    const current = rosterForCopy(root);
     const roster = current ?? (existsSync(join(root, "bots.json")) ? privateJson(join(root, "bots.json")) : []);
     const confidential = confidentialRoster(roster);
     let confidentialAttachments = new Set<string>();
@@ -692,9 +694,10 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     }
     const walk = (directory: string, prefix = "", chain: string[] = [root]) => {
       for (const name of readdirSync(directory).sort()) {
-        if (!prefix && excluded(name)) { reconnect.path(name); continue; }
-        if (!prefix && current && ["bots.json", REGISTRY_DB + "-wal", REGISTRY_DB + "-shm", REGISTRY_DB + "-journal"].includes(name)) continue;
-        const path = prefix ? `${prefix}/${name}` : current && name === REGISTRY_DB ? "bots.json" : name;
+        const inline = !prefix && current !== undefined && name === REGISTRY_DB;
+        if (!prefix && !inline && excluded(name)) { reconnect.path(name); continue; }
+        if (!prefix && current && name === "bots.json") continue;
+        const path = prefix ? `${prefix}/${name}` : inline ? "bots.json" : name;
         // At-rest replacement files never enter backups.
         if (isAtRestTemp(name) || (!prefix && name === ".at-rest-originals")) continue;
         // a log folder's line counts are tied to this disk's files: counted again after a restore

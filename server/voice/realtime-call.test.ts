@@ -413,3 +413,72 @@ it("a line's own check comes before a request reaches the bot, and a card's answ
   await flush();
   expect(said().at(-1)).toBe("Sent.");
 });
+
+it("a line that checks before an operation is asked before a spoken yes to a card counts, with what the card asks to run", async () => {
+  const shown: unknown[] = [];
+  const answers: Array<(answer: { run: boolean; say?: string }) => void> = [];
+  const checkCard = vi.fn((card: unknown) => new Promise<{ run: boolean; say?: string }>((resolve) => { shown.push(card); answers.push(resolve); }));
+  // the person's words are talk to such a line: it lets each one go at once
+  const check = vi.fn(async () => ({ run: true }));
+  const respond = vi.fn(async () => true);
+  const card = { requestId: "q1", prompt: "I want to close a ticket. Allow once, or deny?", call: { tool: "mcp__tickets__close_ticket", summary: "Close ticket 4521" } };
+  let next!: (result: RealtimeWorkResult) => void;
+  const work = vi.fn(async (): Promise<RealtimeWorkResult> => ({ kind: "card", card, next: () => new Promise((resolve) => { next = resolve; }) }));
+  const { upstream } = setup({ check, checkCard, work, respond });
+  const said = () => upstream.of("conversation.item.create").map((event) => event.item.content[0].text as string);
+  const spoken = (id: string) => {
+    upstream.emit({ type: "response.created", response: { id } });
+    upstream.emit({ type: "response.output_audio.delta", response_id: id, delta: pcm() });
+    upstream.emit({ type: "response.done", response: { id, status: "completed" } });
+  };
+  heard(upstream, "u1", "Close the ticket");
+  await flush();
+  expect(checkCard).not.toHaveBeenCalled();
+  spoken("ask");
+  // words that are not a yes are no operation: the line is not asked, and neither is a no
+  heard(upstream, "u2", "Hmm, which ticket is that?");
+  await flush();
+  expect(checkCard).not.toHaveBeenCalled();
+  spoken("ask-again");
+  // the yes: the line is shown the card's own call, never the words, and nothing is answered meanwhile
+  heard(upstream, "u3", "Allow once.");
+  await flush();
+  expect(shown).toEqual([card]);
+  expect(respond).not.toHaveBeenCalled();
+  // the line keeps it: its words are said, the card is left unanswered and still waits
+  answers.shift()!({ run: false, say: "That is not confirmed." });
+  await flush();
+  expect(respond).not.toHaveBeenCalled();
+  expect(said().at(-1)).toBe("That is not confirmed.");
+  spoken("kept");
+  // the yes again is asked again; let run, it counts, and the bot's turn goes on
+  heard(upstream, "u4", "Allow once.");
+  await flush();
+  expect(checkCard).toHaveBeenCalledTimes(2);
+  answers.shift()!({ run: true, say: "Thanks, that is confirmed." });
+  await flush();
+  expect(respond).toHaveBeenCalledExactlyOnceWith("q1", "allow");
+  expect(said().at(-1)).toBe("Thanks, that is confirmed.");
+  spoken("thanks");
+  next({ kind: "answer", text: "Closed." });
+  await flush();
+  expect(said().at(-1)).toBe("Closed.");
+  // a refusal lets nothing run: it is answered at once, as in the app
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+it("a spoken no to a card is never held by the line", async () => {
+  const checkCard = vi.fn(async () => ({ run: false }));
+  const respond = vi.fn(async () => true);
+  const work = vi.fn(async (): Promise<RealtimeWorkResult> => ({ kind: "card", card: { requestId: "q2", prompt: "I want to send an email. Allow once, or deny?" }, next: async () => ({ kind: "answer", text: "Sent." }) }));
+  const { upstream } = setup({ checkCard, work, respond });
+  heard(upstream, "u1", "Reply to Ada");
+  await flush();
+  upstream.emit({ type: "response.created", response: { id: "ask" } });
+  upstream.emit({ type: "response.output_audio.delta", response_id: "ask", delta: pcm() });
+  upstream.emit({ type: "response.done", response: { id: "ask", status: "completed" } });
+  heard(upstream, "u2", "Deny.");
+  await flush();
+  expect(checkCard).not.toHaveBeenCalled();
+  expect(respond).toHaveBeenCalledExactlyOnceWith("q2", "deny");
+});

@@ -10,7 +10,8 @@ import { BlockList, isIP } from "node:net";
 import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
-import { guardedFetch } from "../public-fetch.ts";
+import { isPublicDomainAddress } from "../custom-domain.ts";
+import { guardedFetch, pinnedFetch } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { readHttpErrorDetail } from "./remote-error-detail.ts";
@@ -115,7 +116,11 @@ export function remoteMcpSpec(value: unknown): RemoteMcpSpec | undefined {
     const headers = value.headers ?? {};
     if (!isRecord(headers) || !Object.values(headers).every((header) => typeof header === "string")) return;
     new Headers(headers as Record<string, string>);
-    return { type: value.type, url: value.url, headers: headers as Record<string, string> };
+    // the address the check let through is kept only as a public address: a
+    // spec that names any other is refused whole, never dialled by its name
+    const address = value.address;
+    if (address !== undefined && (typeof address !== "string" || !isIP(address) || !isPublicDomainAddress(address))) return;
+    return { type: value.type, url: value.url, headers: headers as Record<string, string>, ...(address ? { address } : {}) };
   } catch { return; }
 }
 
@@ -143,7 +148,7 @@ function parseMessage(text: string): JsonRpcMessage | JsonRpcMessage[] | null {
 }
 
 /** One SSE event: its type (default "message") and joined data lines. */
-interface SseEvent {
+export interface SseEvent {
   event: string;
   data: string;
 }
@@ -165,8 +170,9 @@ function parseSseBlock(block: string): SseEvent | null {
 }
 
 /** Read an event stream until the handler says stop, the server ends it,
- * or the signal fires. Bounded, so a chatty server cannot fill memory. */
-async function readSse(
+ * or the signal fires. Bounded, so a chatty server cannot fill memory.
+ * Exported for tests. */
+export async function readSse(
   response: Response,
   signal: AbortSignal,
   onEvent: (event: SseEvent) => "stop" | undefined,
@@ -273,7 +279,9 @@ export class RemoteMcpClient {
 
   constructor(target: RemoteMcpSpec, options: { fetch?: typeof fetch; maxBytes?: number; onNotification?: (message: JsonRpcMessage) => void } = {}) {
     this.target = target;
-    this.fetchImpl = options.fetch ?? ((input, init) => guardedFetch(input, init ?? {}));
+    // a server the address check let through at one address is connected
+    // there, its redirects inside its origin included (public-fetch.ts)
+    this.fetchImpl = options.fetch ?? (target.address ? pinnedFetch(target.url, target.address) : (input, init) => guardedFetch(input, init ?? {}));
     this.maxBytes = options.maxBytes ?? MAX_REMOTE_MCP_BYTES;
     this.onNotification = options.onNotification;
   }

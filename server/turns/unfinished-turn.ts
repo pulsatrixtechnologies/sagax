@@ -127,27 +127,72 @@ function callNames(tool: ToolRow): string[] {
   }
 }
 
+/** The tools a permission card names, bare: its MCP tool and its tool, none
+ * when it names only a kind such as "other". */
+function cardNames(card: NonNullable<Row["card"]>): string[] {
+  return [...new Set([card.mcpTool, card.tool].map((name) => (name ? bareTool(name) : "")).filter((name) => name && name !== "other"))];
+}
+
+/** Cards paired with call rows in order: the k-th card holds a row after the
+ * row of the card before it, so a batch of calls written before their cards
+ * (row, row, card, card) pairs first with first. Most cards paired, then the
+ * least total distance (each card beside its row, a row before its card on a
+ * tie), so a row then its card, a card then its row, and a call of the same
+ * tool that ran without a card all read as before. Positions in the turn's
+ * rows; the result maps a card's position to its row's. */
+function pairInOrder(cards: readonly number[], calls: readonly number[]): Map<number, number> {
+  type Best = { paired: number; distance: number; step: "card" | "call" | "pair" | "" };
+  const better = (a: Best, b: Best) => a.paired > b.paired || (a.paired === b.paired && a.distance < b.distance);
+  const best: Best[][] = cards.map(() => []);
+  const at = (i: number, j: number): Best => (i < 0 || j < 0 ? { paired: 0, distance: 0, step: "" } : best[i]![j]!);
+  cards.forEach((card, i) => calls.forEach((call, j) => {
+    const skipCall: Best = { ...at(i, j - 1), step: "call" };
+    const skipCard: Best = { ...at(i - 1, j), step: "card" };
+    const pair: Best = { paired: at(i - 1, j - 1).paired + 1, distance: at(i - 1, j - 1).distance + Math.abs(card - call), step: "pair" };
+    best[i]![j] = [skipCard, pair].reduce((kept, next) => (better(next, kept) ? next : kept), skipCall);
+  }));
+  const pairs = new Map<number, number>();
+  for (let i = cards.length - 1, j = calls.length - 1; i >= 0 && j >= 0;) {
+    const { step } = at(i, j);
+    if (step === "pair") pairs.set(cards[i--]!, calls[j--]!);
+    else if (step === "card") i--;
+    else j--;
+  }
+  return pairs;
+}
+
 /** The calls the person's card did not answer yes, read from the turn's rows,
- * not from any words: a permission card settled without an allow (denied, the
- * person's typed deny message included, expired or dismissed) held the call
- * row nearest to it that names the same tool (callNames; any call row when
- * the card names only a kind such as "other"). A call that ran later, after a
- * refusal, is another row: it stays the engine's. */
+ * not from any words. Every permission card holds one call row that names its
+ * tool (callNames; any call row when the card names only a kind such as
+ * "other"), paired in order (pairInOrder): two calls of one tool written
+ * before their cards are held by their own cards, first with first. A card
+ * settled without an allow (denied, the person's typed deny message included,
+ * expired or dismissed) marks the row it holds. A call that ran later, after
+ * a refusal, is another row: it stays the engine's. */
 function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
   const refused = new Set<ToolRow>();
+  const held = new Set<number>();
+  const groups = new Map<string, { names: string[]; cards: number[] }>();
   rows.forEach((row, at) => {
-    const card = row.card;
-    if (!card || !permissionCard(row) || card.answered === "allow" || !(card.answered || card.expired || card.dismissed)) return;
-    const named = [card.mcpTool, card.tool].map((name) => (name ? bareTool(name) : "")).filter((name) => name && name !== "other");
-    let held: ToolRow | undefined;
-    let distance = Infinity;
-    rows.forEach((other, index) => {
-      const tool = other.role === "bot" && other.kind === "activity" ? other.tool : undefined;
-      if (!tool?.name?.trim() || refused.has(tool) || (named.length && !callNames(tool).some((name) => named.includes(name)))) return;
-      if (Math.abs(index - at) < distance) [held, distance] = [tool, Math.abs(index - at)];
-    });
-    if (held) refused.add(held);
+    if (!row.card || !permissionCard(row)) return;
+    const names = cardNames(row.card);
+    const key = names.sort().join(" ");
+    const group = groups.get(key) ?? { names, cards: [] };
+    group.cards.push(at);
+    groups.set(key, group);
   });
+  // cards that name their tool first, then cards that name only a kind
+  for (const { names, cards } of [...groups.values()].sort((a, b) => b.names.length - a.names.length)) {
+    const calls = rows.flatMap((other, index) => {
+      const tool = other.role === "bot" && other.kind === "activity" ? other.tool : undefined;
+      return tool?.name?.trim() && !held.has(index) && (!names.length || callNames(tool).some((name) => names.includes(name))) ? [index] : [];
+    });
+    for (const [at, index] of pairInOrder(cards, calls)) {
+      held.add(index);
+      const card = rows[at]!.card!;
+      if (card.answered !== "allow" && (card.answered || card.expired || card.dismissed)) refused.add(rows[index]!.tool!);
+    }
+  }
   return refused;
 }
 
@@ -156,25 +201,6 @@ function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
  * never a tool. */
 function marksNoTool(tool: ToolRow): boolean {
   return Boolean(tool.setup || tool.claudeUpdate || tool.place || tool.terminal || tool.limitFailover || tool.limitResetsAt !== undefined);
-}
-
-/** A route's body that says the card ended without a yes, as data: the
- * teammate routes' approvalOutcome (message_person, post_to_room) or each
- * of approvals[].approvalOutcome (ask_bot, delegate_bot's 403), and the
- * connector route's declined. */
-function bodySaysRefused(output: unknown): boolean {
-  if (typeof output !== "string" || !/^\s*\{/.test(output)) return false;
-  let body: unknown;
-  try {
-    body = JSON.parse(output);
-  } catch {
-    return false;
-  }
-  if (!body || typeof body !== "object") return false;
-  const { approvalOutcome, approvals, declined } = body as { approvalOutcome?: unknown; approvals?: unknown; declined?: unknown };
-  const refused = (outcome: unknown) => typeof outcome === "string" && Object.hasOwn(PEER_REFUSAL, outcome);
-  return declined === true || refused(approvalOutcome)
-    || (Array.isArray(approvals) && approvals.length > 0 && approvals.every((approval) => refused((approval as { approvalOutcome?: unknown } | null)?.approvalOutcome)));
 }
 
 /** The fallback for a call whose card is not among the turn's rows (a
@@ -191,7 +217,8 @@ function bodySaysRefused(output: unknown): boolean {
  * outcome or several joined (ask_bot, delegate_bot), or one bare outcome
  * (message_person, post_to_room), ask_bot's "Couldn't reach that bot: " or the
  * sandbox bridge's "Refused: " before any of them or its default "the approval
- * was declined", a held connector call's card left to expire, the MCP gate's
+ * was declined" (also on its own line after the script's other output,
+ * bridgeRefusedLine), a held connector call's card left to expire, the MCP gate's
  * and My Chrome's "Not approved: …". A typed deny message has no fixed words:
  * only its card says it (cardRefusedCalls). */
 const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -204,6 +231,11 @@ const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)}|${esca
   `.*\\b${escaped(CALL_DECLINED_TAIL)}`,
 ].join("|")})`, "i");
 
+/** The sandbox bridge's "Refused: " sentence on its own line anywhere in the
+ * script runner's output, after whatever the script printed before it. */
+const bridgeRefusedLine = (words: string): boolean =>
+  words.split(/\r?\n/).some((line) => line.trimStart().startsWith(SANDBOX_REFUSED_PREFIX) && PERSON_REFUSED.test(line.trim()));
+
 /** A row that is not a call the engine ran: a failed-turn row ("error: …"),
  * a notice, a setup, update, place or usage-limit line, a call refused before
  * it ran (a rule, a grant, a role, a confidential thread, the person's own no
@@ -212,13 +244,13 @@ const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)}|${esca
  * account's own limit or spend. `refused`: the calls a card of the turn held
  * and the person did not answer yes (cardRefusedCalls), read first. */
 function notACallItRan(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
-  if (refused.has(tool) || bodySaysRefused(tool.output)) return true;
+  if (refused.has(tool)) return true;
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
   if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
   if (settledWithoutYes(name) || settledChipDeclined(name)) return true;
   const words = toolFailureText(tool.output)?.trim();
-  return Boolean(words && (isEngineLimitWords(words) || PERSON_REFUSED.test(words)));
+  return Boolean(words && (isEngineLimitWords(words) || PERSON_REFUSED.test(words) || bridgeRefusedLine(words)));
 }
 
 /** What a call the turn's end closed says (closeCutToolRows): the turn ended

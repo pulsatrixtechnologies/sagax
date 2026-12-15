@@ -300,13 +300,6 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__browser__browser_click", "not now please"), card("my_chrome:browser_click", { answered: "deny" })], notOk)).toBeNull();
   });
 
-  it("a route's body that says its card ended without a yes, as data, whatever its error words", () => {
-    for (const body of [{ ok: false, declined: true, error: "not now please" }, { error: "x", approvalOutcome: "deny" }, { error: "x", approvals: [{ botId: "b", approvalOutcome: "expired" }] }]) {
-      expect(decideUnfinishedTurn([tool("read_file"), heldCall("call_connector", JSON.stringify(body))], notOk), JSON.stringify(body)).toBeNull();
-    }
-    expect(decideUnfinishedTurn([tool("read_file"), heldCall("call_connector", JSON.stringify({ ok: false, error: "not now please" }))], notOk)).toBe("tool_failure");
-  });
-
   it("the same words with no card, with the card allowed, or with a card for another tool: the call ran and failed", () => {
     const typed = "Refused: not now please";
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__crm__update_deal", typed)], notOk)).toBe("tool_failure");
@@ -318,6 +311,49 @@ describe("decideUnfinishedTurn", () => {
       heldCall("mcp__crm__update_deal", "HTTP 422: the deal stage is closed")], notOk)).toBe("tool_failure");
     // an ok turn's tools ending silent after an allowed card are still continued
     expect(decideUnfinishedTurn([text("Done."), tool("read_file"), card("mcp__crm__update_deal", { answered: "allow" }), { role: "bot", kind: "activity", tool: { name: "mcp__crm__update_deal", ok: true } } as Row], person)).toBe("after_tools");
+  });
+
+  // #5658, seventh review: two calls of one tool written before their cards
+  // (a batch shown before the asks): each card holds its own call, first
+  // with first, so the person's no on the first never marks the second.
+  it("two calls of one tool before their cards: the k-th card holds the k-th call", () => {
+    const routineNotOk = { ...routine, failureCause: "tool_error", stopReason: "tool_error" };
+    const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
+    const refusedFirst = heldCall("mcp__crm__update_deal", "not now please");
+    const ranAndFailed = heldCall("mcp__crm__update_deal", "HTTP 422: the deal stage is closed");
+    for (const rows of [
+      [refusedFirst, ranAndFailed, card("mcp__crm__update_deal", { answered: "deny" }), card("mcp__crm__update_deal", { answered: "allow" })],
+      // row, card, row, card (the chat engine's order)
+      [refusedFirst, card("mcp__crm__update_deal", { answered: "deny" }), ranAndFailed, card("mcp__crm__update_deal", { answered: "allow" })],
+      // card, row, card, row (Claude's ask before its row)
+      [card("other", { answered: "deny" }, "crm__update_deal"), refusedFirst, card("other", { answered: "allow" }, "crm__update_deal"), ranAndFailed],
+    ]) {
+      expect(decideUnfinishedTurn(rows, notOk)).toBe("tool_failure");
+      expect(decideUnfinishedTurn(rows, routineNotOk)).toBe("tool_failure");
+      expect(decideUnfinishedTurn(rows, automatedOk)).toBe("after_tools");
+    }
+    // the second card refused: the last call is the refused one
+    const allowedThenRefused = [ranAndFailed, refusedFirst, card("mcp__crm__update_deal", { answered: "allow" }), card("mcp__crm__update_deal", { answered: "deny" })];
+    expect(decideUnfinishedTurn(allowedThenRefused, notOk)).toBeNull();
+    expect(decideUnfinishedTurn(allowedThenRefused, routineNotOk)).toBeNull();
+    expect(decideUnfinishedTurn(allowedThenRefused, automatedOk)).toBeNull();
+    // a call of the same tool that ran without a card before the refused one
+    expect(decideUnfinishedTurn([{ role: "bot", kind: "activity", tool: { name: "Bash", ok: true } } as Row, heldCall("Bash", "not now please"), card("Bash", { answered: "deny" })], notOk)).toBeNull();
+  });
+
+  // #5658, seventh review: the sandbox bridge's sentence after the script's
+  // other output, on its own line (perspicax/sandbox-bridge.ts, run by the
+  // script runner).
+  it("the bridge's \"Refused: \" sentence on its own line after the script's other output", () => {
+    for (const sentence of [sandboxRefusal(undefined), sandboxRefusal(DENIED_BY_THE_USER)]) {
+      const rows = [tool("read_file"), heldCall("run_command", `Loading the deal...\n${sentence}\n`)];
+      expect(decideUnfinishedTurn(rows, notOk), sentence).toBeNull();
+      expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), sentence).toBeNull();
+      expect(decideUnfinishedTurn(rows, { ...person, automated: true }), sentence).toBeNull();
+    }
+    // the words inside another line, or a typed deny with no card, stay the script's failure
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("run_command", `error: ${sandboxRefusal(undefined)}`)], notOk)).toBe("tool_failure");
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("run_command", "Loading the deal...\nRefused: not now please")], notOk)).toBe("tool_failure");
   });
 
   // #5658, sixth review: producers whose card is not among the turn's rows, or

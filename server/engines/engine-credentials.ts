@@ -101,7 +101,6 @@ import type { TurnPayerMode } from "../../shared/turn-payer.ts";
 import { DRIVER_KEY_PROVIDERS } from "../../shared/harness-matrix.ts";
 import { grantOfTurn, orgBotAccountAccess, orgBotAccountStep, type OrgBotAccountsOfBot } from "../org/org-bot-accounts.ts";
 import { engineFolderOf } from "./engine-folder.ts";
-import { subscriptionDriver, subscriptionTurnFolder } from "./engine-subscription-homes.ts";
 import { ENGINE_VENDOR_ALIAS } from "../../shared/model-provider.ts";
 import {
   formOfAccessVia,
@@ -267,7 +266,9 @@ export type SubscriptionDriver = "claudeAgent" | "codex" | "grokAgent" | "kimiAg
 /** Drivers a person can sign in to with their own subscription: Claude and
  * Codex through their login controllers, Grok Build (`grok login
  * --device-auth`) and Kimi Code (`kimi login`) through a device code. */
-export { subscriptionDriver };
+export function subscriptionDriver(driver: string): driver is SubscriptionDriver {
+  return driver === "claudeAgent" || driver === "codex" || driver === "grokAgent" || driver === "kimiAgent";
+}
 
 const NAMED_ENGINE_HOME_DRIVERS = new Set(["vibeAgent", "kiroAgent", "commandCodeAgent"]);
 
@@ -851,7 +852,7 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
     };
   }
   if (plan.via === "subscription" && subscriptionDriver(driver) && payer) {
-    const where = engineFolderOf(driver, subscriptionTurnFolder(driver, deps.loginDir(payer, driver, input.instance.instanceId)));
+    const where = engineFolderOf(driver, deps.loginDir(payer, driver, input.instance.instanceId));
     return { ok: true, plan, access: { via: "subscription", identity: subscriptionIdentity(payer, input.instance.instanceId), ...where } };
   }
   if (keyVia(plan.via) && plan.localKey && payer) {

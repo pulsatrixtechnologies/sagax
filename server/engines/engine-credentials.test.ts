@@ -218,11 +218,6 @@ describe("materializeEngineAccess", () => {
     expect(resolveEngineAccess(signedOutB)).not.toMatchObject({ via: "subscription" });
   });
 
-  // Reason (D-20261206-089, kept): the Codex line asserts the person's own
-  // login directory for every subscription driver, the same shape as the
-  // Claude line. A second folder named "-bot" (issue #5898) was tried and
-  // dropped: nothing created it and nothing linked the sign-in into it, so
-  // the turn would have run signed out (review of #8049).
   it("a subscription points the driver at the speaker's own login directory", async () => {
     const claude = input({ speaker: bob, signedIn: [`${BOB}/claudeAgent`] });
     expect(await materializeEngineAccess(claude, resolveEngineAccess(claude), deps({ ok: false, error: "no_key" }))).toMatchObject({ ok: true, access: { via: "subscription", identity: `subscription:${BOB_PID}`, claudeConfigDir: `/data/principals/${BOB_PID}/claude` } });

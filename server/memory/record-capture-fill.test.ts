@@ -14,7 +14,7 @@ import { DATA_DIR } from "../config.ts";
 import type { CallResultBody } from "../bots/telephony-event.ts";
 import { callCommitments, CALL_SOURCE } from "../person-memory/call-promises.ts";
 import { PersonRecords } from "../person-memory/record-store.ts";
-import { OWN_RECORD_ID, serializeRecord, emptyRecord, addFact } from "../person-memory/record-format.ts";
+import { OWN_RECORD_ID, serializeRecord, emptyRecord, addFact, parseRecord } from "../person-memory/record-format.ts";
 import { RECORD_MARKER } from "./record-capture-filing.ts";
 import { ORGANIZE_MARKER } from "./memory-organize.ts";
 import { createMemoryUpkeep, type UpkeepBot } from "./memory-upkeep.ts";
@@ -266,6 +266,54 @@ describe("a conversation fills the records", () => {
     expect(standing).toContain("2027-01-19");
     // the journal is one row for the whole filing
     expect(records.journal.lastStanding()?.files.length).toBeGreaterThanOrEqual(2);
+  });
+
+  /** A live decision of the person's, the one a later decision replaces. */
+  const seedOldDecision = () => {
+    const doc = emptyRecord("decision", "Keep the old catalogue");
+    addFact(doc, { date: "2026-11-12", source: "email", text: "The old catalogue closes on 2026-12-15", from: { source: "mail", item: "msg-1", read: "2026-11-12", sure: 0.9 } });
+    records.save("decisions/keep-the-old-catalogue", serializeRecord(doc), { actor: "person", via: "seed", machine: true });
+  };
+  /** The fact line of a record that holds these words. */
+  const factLine = (id: string, words: string) => parseRecord(records.read(id)!.text).facts.find((item): item is Extract<typeof item, { kind: "fact" }> => item.kind === "fact" && item.text.includes(words));
+  const SAM = { id: 1, text: "Sam Lee now leads the north region", kind: "fact", evidence: "Sam Lee now leads the north region, the manager said" };
+
+  it("the decision a filing replaces is read from that filing, keyed to its fact, however the filings are ordered", async () => {
+    seedOldDecision();
+    answer = () => JSON.stringify([
+      SAM,
+      { id: 2, text: "We decided to close the old catalogue now: the old catalogue closes on 2027-01-19", kind: "decision", evidence: "We decided to close the old catalogue now: the old catalogue closes on 2027-01-19" },
+    ]);
+    // the filings answered in the other order than the facts
+    filingAnswer = () => JSON.stringify([
+      { id: 2, record: "decision", name: "Close the old catalogue now", replaces: "Keep the old catalogue" },
+      { id: 1, record: "person", name: "Sam Lee" },
+    ]);
+    const report = await loop().capture({
+      botId: BOT.id,
+      threadId: "chat-order",
+      turns: [{ person: "Sam Lee now leads the north region, the manager said. We decided to close the old catalogue now: the old catalogue closes on 2027-01-19.", bot: ACK }],
+    });
+    expect(report.records).toBe(2);
+    const fresh = records.list("decision").find((record) => record.id !== "decisions/keep-the-old-catalogue")!;
+    const decision = factLine(fresh.id, "2027-01-19")!;
+    const sam = factLine("people/sam-lee", "Sam Lee")!;
+    // struck by the new decision's own line, never by the person fact
+    expect(factLine("decisions/keep-the-old-catalogue", "2026-12-15")).toMatchObject({ struck: true, replacedBy: decision.mark });
+    expect(sam.mark).not.toBe(decision.mark);
+  });
+
+  it("a filing whose key matches no fact strikes no decision, even when it names one it replaces", async () => {
+    seedOldDecision();
+    answer = () => JSON.stringify([SAM]);
+    filingAnswer = () => JSON.stringify([
+      { id: 9, record: "decision", name: "Close the old catalogue now", replaces: "Keep the old catalogue" },
+      { id: 1, record: "person", name: "Sam Lee" },
+    ]);
+    const report = await loop().capture({ botId: BOT.id, threadId: "chat-stray", turns: [{ person: "Sam Lee now leads the north region, the manager said.", bot: ACK }] });
+    expect(report.records).toBe(1);
+    expect(factLine("decisions/keep-the-old-catalogue", "2026-12-15")).toMatchObject({ struck: false, replacedBy: null });
+    expect(records.list("decision").map((record) => record.id)).toEqual(["decisions/keep-the-old-catalogue"]);
   });
 
   it("a fact about the person fills their one own record, never a second one beside it", async () => {

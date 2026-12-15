@@ -519,12 +519,6 @@ function writeRecordFilings(
   const known = knownRecords(store);
   const texts = items.map((item) => item.text);
   const context = contextNames(texts.map((text) => [text]), known);
-  // a decision this filing stands in for, by name, in any conversation
-  const replacements = new Map<number, string>();
-  filings.forEach((filing, at) => {
-    const hit = decisionsReplaced(known, filing)[0];
-    if (hit) replacements.set(at, hit.id);
-  });
   /** The files of one filing act, each read once, each written once. */
   const files = new Map<string, { id: string; before: string | null; doc: RecordDoc | null }>();
   const fileOf = (id: string): { id: string; before: string | null; doc: RecordDoc | null } => {
@@ -603,8 +597,10 @@ function writeRecordFilings(
       if (filing.due && !doc.header.due) doc.header.due = filing.due;
       if (!doc.header.state) doc.header.state = "open";
     }
-    // a decision that stands in for another: the old one struck, both marked
-    const old = replacements.get(at);
+    // a decision that stands in for another: the old one struck, both marked.
+    // Read from this filing, the one keyed to this fact, never from another
+    // filing that sits at the fact's place in the list.
+    const old = decisionsReplaced(known, filing)[0]?.id;
     if (old && old !== id) {
       const previous = fileOf(old);
       const oldDoc = previous.doc;

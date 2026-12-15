@@ -63,7 +63,10 @@ export function CodexAccountSettings({ instance }: { instance: InstanceInfo }) {
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const email = instance.snapshot.account?.email;
-  const canSignOut = instance.authentication?.signOut === true;
+  // Codex logs in with an API key here as well: no ChatGPT account, and no
+  // sign-out that `codex logout` as a ChatGPT sign-out could confirm.
+  const onApiKey = instance.snapshot.account?.method === "api-key";
+  const canSignOut = instance.authentication?.signOut === true && !onApiKey;
   const plan = instance.snapshot.chatgptPlan === true;
   const signOutHint = t(plan ? "engineSetup.chatgpt.signOutHint" : "engineSetup.device.signOutHint");
   const assigned = state.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId).length;
@@ -100,7 +103,7 @@ export function CodexAccountSettings({ instance }: { instance: InstanceInfo }) {
         <div className="min-w-0 flex-1 basis-44">
           <span className="flex items-center gap-1.5 font-medium text-success">
             <Check size={13} className="shrink-0" />
-            {t(plan ? "engineSetup.chatgpt.connectedAccount" : "engineSetup.device.connectedAccount")}
+            {plan ? t("engineSetup.chatgpt.connectedAccount") : onApiKey ? t("engines.account.usesApiKey") : t("engineSetup.device.connectedAccount")}
           </span>
           {email && <p className="mt-1 break-words text-ink-secondary">{email}</p>}
         </div>

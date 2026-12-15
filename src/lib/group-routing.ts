@@ -1,5 +1,5 @@
 import type { Bot, ConfigStatus, Group, GroupDefaultResponder } from "@/state/store";
-import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../../shared/mention-boundary";
 import { isViewersPrimaryBot } from "./primary-bot";
 import { t } from "./i18n";
 
@@ -87,16 +87,10 @@ export function roomRespondersForComposer<T extends { id: string; name: string; 
   group: Pick<Group, "defaultResponder">,
 ): T[] {
   const available = members.filter((member) => !member.hidden);
-  const everyone = "everyone";
-  let everyoneAt = -1;
-  while ((everyoneAt = text.indexOf("@", everyoneAt + 1)) !== -1) {
-    if (
-      isMentionBoundary(text, everyoneAt)
-      && text.slice(everyoneAt + 1, everyoneAt + 1 + everyone.length).toLowerCase() === everyone
-      && !isMentionNameContinuation(text.slice(everyoneAt + 1 + everyone.length))
-    ) {
-      return available;
-    }
+  // An @everyone / @all tag wins before a member name (the server resolves it
+  // the same way, Refs #5722): "@All" names everyone, not a bot called All.
+  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
+    if (everyoneTagAt(text, at) !== undefined) return available;
   }
   const mentioned = mentionedMembers(text, available);
   if (mentioned.length) return mentioned;

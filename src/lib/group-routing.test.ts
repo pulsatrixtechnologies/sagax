@@ -68,6 +68,14 @@ describe("roomRespondersForComposer", () => {
     expect(roomRespondersForComposer("user@everyone /@everyone", members, mentionsOnly)).toEqual([]);
     expect(roomRespondersForComposer("İ @everyone", members, mentionsOnly)).toEqual(members);
   });
+
+  // Refs #5722: @all addresses everyone exactly as @everyone does.
+  it("reads @all as @everyone, never inside an address such as x@all.com", () => {
+    const mentionsOnly = { defaultResponder: { kind: "mentions" } } as const;
+    expect(roomRespondersForComposer("@all hello", members, mentionsOnly)).toEqual(members);
+    expect(roomRespondersForComposer("@ALL hello", members, mentionsOnly)).toEqual(members);
+    expect(roomRespondersForComposer("write to x@all.com", members, mentionsOnly)).toEqual([]);
+  });
 });
 
 describe("goalCoordinatorForComposer", () => {

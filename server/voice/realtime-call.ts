@@ -79,14 +79,19 @@ export interface RealtimeSocket {
 export interface RealtimeCard {
   requestId: string;
   prompt: string;
+  /** What the card asks to run, as the card names it (a phone line is shown it before a spoken yes counts). */
+  call?: { tool?: string; mcpTool?: string; input?: string; summary?: string };
+  /** The line of the person whose request opened the card (its message id), when known. */
+  request?: string;
 }
 
+/** `request`: the line of the person the turn answered (its message id), when known. */
 export type RealtimeWorkResult =
-  | { kind: "answer"; text: string }
+  | { kind: "answer"; text: string; request?: string }
   /** the turn waits on the person: `next` resolves once it goes on */
   | { kind: "card"; card: RealtimeCard; next: () => Promise<RealtimeWorkResult> }
-  | { kind: "failed"; reason: string }
-  | { kind: "timeout" };
+  | { kind: "failed"; reason: string; request?: string }
+  | { kind: "timeout"; request?: string };
 
 export interface RealtimeBridgeDeps {
   /** Opens the upstream realtime session with the key (Authorization header). */
@@ -106,6 +111,10 @@ export interface RealtimeBridgeDeps {
    * the bot; `say` is said in either case, word for word. Absent: every
    * request runs, as in the app. */
   check?(request: string, signal: AbortSignal): Promise<{ run: boolean; say?: string }>;
+  /** The line's check before the person's spoken yes to a card lets its
+   * operation run. `run` false leaves the card as it is, unanswered; `say`
+   * is said in either case. Absent: the yes counts at once, as in the app. */
+  checkCard?(card: RealtimeCard, signal: AbortSignal): Promise<{ run: boolean; say?: string }>;
   /** The call's id (Message.callId on the lines it sends the bot). */
   callId?: string;
   voice?: string;
@@ -449,6 +458,14 @@ export class RealtimeCallBridge {
       // Without a check nothing is waited on: the turn starts at once.
       if (!heardCard && this.deps.check) {
         const checked = await this.deps.check(text, this.waits.signal);
+        if (this.closed) return;
+        if (checked.say && utterance === this.utterance) this.say(checked.say);
+        if (!checked.run) return;
+      }
+      // The yes to a card is about to let an operation run: the line's
+      // check comes before it counts. Kept, the card waits as it was.
+      if (heardCard && this.deps.checkCard && spokenConsent(text, "voice") === "allow") {
+        const checked = await this.deps.checkCard(heardCard.card, this.waits.signal);
         if (this.closed) return;
         if (checked.say && utterance === this.utterance) this.say(checked.say);
         if (!checked.run) return;

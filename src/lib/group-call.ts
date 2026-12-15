@@ -1,4 +1,5 @@
 import type { Bot } from "@/state/store";
+import { everyoneTagAt } from "../../shared/mention-boundary";
 
 export interface SpokenGroupMessage {
   text: string;
@@ -15,7 +16,9 @@ export function routeSpokenGroupMessage(text: string, members: Bot[]): SpokenGro
   const trimmed = text.trim();
   if (!trimmed) return { text: "", addressed: false };
 
-  if (/(?:^|\s)@everyone\b/i.test(trimmed)) return { text: trimmed, addressed: true };
+  for (let at = trimmed.indexOf("@"); at !== -1; at = trimmed.indexOf("@", at + 1)) {
+    if (everyoneTagAt(trimmed, at) !== undefined) return { text: trimmed, addressed: true };
+  }
   const explicitlyMentioned = members.some((member) => {
     const tag = new RegExp("(?:^|\\s)@" + escapeRegExp(member.name) + "(?=\\s|[,.!?:;]|$)", "i");
     return tag.test(trimmed);

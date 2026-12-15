@@ -142,7 +142,13 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
       url = routed.url;
       headers = { ...headers, ...routed.headers };
     }
-    mount(name, { type: server.type, url, headers });
+    // An address the host dials itself goes with the public address its check
+    // let through (cached five minutes per person, with the answer): Sagax's own
+    // client connects there and never asks the name again, so a name that
+    // answers a private address after the check reaches nothing private
+    // (server/mcp/mcp-gate-config.ts `gateServer`, server/public-fetch.ts).
+    const pinned = answer.route === "host" && answer.address ? { address: answer.address } : {};
+    mount(name, { type: server.type, url, headers, ...pinned });
   }
   // said at every mount, an empty list included: a turn that mounts none of
   // them leaves no port of their computer open from the turn before

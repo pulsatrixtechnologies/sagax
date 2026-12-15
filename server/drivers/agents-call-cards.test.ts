@@ -6,6 +6,7 @@ import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, type CatalogProfile } from "./agents-catalog.ts";
 import type { HarnessClient } from "./agents-client.ts";
 import { ROOM_WIDGET_DESCRIPTIONS } from "./agents-widget-tools.ts";
+import { toolRequestHeaders } from "../testing/agent-tool-request.ts";
 
 const PROFILE: CatalogProfile = { externalRuntime: false, coordinating: false, ownThreadCreation: false, skillAuthoring: false, sharedComputers: false, voiceNotes: false, cloudHome: false, chief: false, botId: "bot-scout" };
 
@@ -64,6 +65,11 @@ describe("the widget tools in the catalog", () => {
   });
 });
 
+// Changed with the reland of the phone call lot (#7932, #8013): each request
+// a tool sends the harness now names the tool and one id of its call
+// (toolRequestHeaders), on purpose, so a phone line is shown what is about to
+// run before the route runs. Every exact request asserted in this file
+// carries them; its path, method and body are unchanged.
 describe("show_widget", () => {
   it("posts the tree as the model wrote it and tells the model to end its turn", async () => {
     const { api, apiResponse, context } = harness();
@@ -72,6 +78,7 @@ describe("show_widget", () => {
     expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
       method: "POST",
       body: JSON.stringify({ tool: "show_widget", widget: WIDGET_SAMPLES.pullRequests }),
+      headers: toolRequestHeaders("show_widget"),
     });
     expect(api).not.toHaveBeenCalled();
     expect(result).toEqual({
@@ -137,6 +144,7 @@ describe("update_widget", () => {
     expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
       method: "POST",
       body: JSON.stringify({ tool: "update_widget", widget_id: "m7", widget: WIDGET_SAMPLES.buildStatus }),
+      headers: toolRequestHeaders("update_widget"),
     });
     expect(result).toEqual({ text: "Updated widget m7." });
   });
@@ -165,6 +173,7 @@ describe("show_html", () => {
     expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
       method: "POST",
       body: JSON.stringify({ tool: "show_html", html: "<h1>Rapport</h1>", title: "Rapport" }),
+      headers: toolRequestHeaders("show_html"),
     });
     expect(api).not.toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
@@ -209,6 +218,7 @@ describe("update_html", () => {
     expect(apiResponse).toHaveBeenCalledWith("/api/internal/options-card", {
       method: "POST",
       body: JSON.stringify({ tool: "update_html", app_id: "m7", html: "<p>50%</p>" }),
+      headers: toolRequestHeaders("update_html"),
     });
     expect(result).toEqual({ text: "Updated live app m7." });
     apiResponse.mockClear();
@@ -222,7 +232,7 @@ describe("page_comments (2026-10-28, Annotate)", () => {
     expect(availableTools(PROFILE).some((tool) => tool.name === "page_comments")).toBe(true);
     const { apiResponse, context } = harness({ ok: true, status: 200, body: { pageId: "page_12345678", comments: [] } });
     const result = await callTool("page_comments", { page_id: "page_12345678", action: "reply", thread_id: "t1", text: "Fait" }, context);
-    expect(apiResponse).toHaveBeenCalledWith("/api/internal/page-comments", { method: "POST", body: JSON.stringify({ page_id: "page_12345678", action: "reply", thread_id: "t1", text: "Fait" }) });
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/page-comments", { method: "POST", body: JSON.stringify({ page_id: "page_12345678", action: "reply", thread_id: "t1", text: "Fait" }), headers: toolRequestHeaders("page_comments") });
     expect(JSON.parse(result.text!)).toEqual({ pageId: "page_12345678", comments: [] });
     const refused = harness({ ok: false, status: 404, body: { error: "page_id: no page of yours for this person has that id." } });
     const answer = await callTool("page_comments", { page_id: "x", action: "list" }, refused.context);
@@ -236,7 +246,7 @@ describe("page_records (#6437)", () => {
     expect(availableTools({ ...PROFILE, room: true }).some((tool) => tool.name === "page_records")).toBe(false);
     const { apiResponse, context } = harness({ ok: true, status: 200, body: { pageId: "page_12345678", docs: [] } });
     const result = await callTool("page_records", { page_id: "page_12345678", collection: "rows", action: "list" }, context);
-    expect(apiResponse).toHaveBeenCalledWith("/api/internal/page-records", { method: "POST", body: JSON.stringify({ page_id: "page_12345678", collection: "rows", action: "list" }) });
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/page-records", { method: "POST", body: JSON.stringify({ page_id: "page_12345678", collection: "rows", action: "list" }), headers: toolRequestHeaders("page_records") });
     expect(JSON.parse(result.text!)).toEqual({ pageId: "page_12345678", docs: [] });
     const refused = harness({ ok: false, status: 404, body: { error: "page_id: no page of yours for this person has that id." } });
     const answer = await callTool("page_records", { page_id: "x", collection: "rows", action: "list" }, refused.context);

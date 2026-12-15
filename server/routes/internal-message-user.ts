@@ -35,7 +35,7 @@ export interface MessageUserStore {
     memberIds: string[],
     dm: boolean,
     section: string | undefined,
-    setup: { defaultResponder: { kind: "member"; botId: string } },
+    setup: { defaultResponder: { kind: "member"; botId: string }; leadBotId?: string },
     humanIds: string[],
     extra: { createdBy: string },
   ): MessageUserGroup;
@@ -97,7 +97,7 @@ export function createInternalMessageUserRoutes(deps: MessageUserDeps): Internal
     if (!group) {
       const name = botPersonGroupName(deps.personName(ownerId), deps.personName(targetId) || ref.trim(), bot.name);
       // No section: the group stays private to its two people.
-      group = store.createGroup(name, [bot.id], false, undefined, { defaultResponder: { kind: "member", botId: bot.id } }, [ownerId, targetId], { createdBy: ownerId });
+      group = store.createGroup(name, [bot.id], false, undefined, { defaultResponder: { kind: "member", botId: bot.id }, leadBotId: bot.id }, [ownerId, targetId], { createdBy: ownerId });
     }
     if (group.id === source.group?.id) {
       return json(res, 409, { error: "you are already speaking in that group: say it in your reply instead" });

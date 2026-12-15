@@ -5,7 +5,7 @@ vi.hoisted(() => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 });
 
-import { callVoiceRoute, forgetVoiceModeStatus, refreshVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
+import { callBackupRoute, callVoiceRoute, forgetVoiceModeStatus, refreshVoiceMode, voiceModeCheckNow } from "@/lib/voice-mode/api";
 import { voiceUnavailableView } from "./VoiceModeCallButton";
 
 const ready = (status: Record<string, unknown>) => ({ state: "ready" as const, status: { provider: "xai" as const, organization: true, ...status } as never });
@@ -25,10 +25,38 @@ describe("voice mode call button on an organization server", () => {
     const status = ready({ available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } }).status;
     // nothing offered speaks the picked source: the call keeps the realtime
     // voice, and the pill names the source that could not serve (#6331)
-    expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: false });
+    // Changed for D-20261215-007: the flag was inverted (#6439), so the pill
+    // stayed silent here and said "not reachable" on every Auto call; it now
+    // names the picked source that could not serve, as this comment says.
+    expect(callVoiceRoute(status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: true });
+    expect(callVoiceRoute(status, "quasar", { ...settings, tts: "auto" })).toEqual({ kind: "realtime", localUnavailable: false });
     expect(callVoiceRoute(status, "quasar", { ...settings, tts: "xai" })).toEqual({ kind: "local", tts: "xai", stt: "xai", canFallback: true, duplex: false });
     // the server says it runs the full-duplex call path: the call may use it
     expect(callVoiceRoute(Object.assign({}, status, { duplex: true }), "quasar", { ...settings, tts: "xai" })).toMatchObject({ kind: "local", duplex: true });
+  });
+
+  it("starts the call on the backup the person chose when the primary cannot serve (D-20261215-007)", () => {
+    const settings = { voice: "", speed: 1, language: "auto", ttsBackup: "computer", sttBackup: "computer" } as const;
+    const providers = { tts: ["xai", "computer"], stt: ["xai", "computer"] };
+    const backup = { kind: "local", tts: "computer", stt: "computer", canFallback: false, duplex: false };
+    // Auto speaks first on the realtime voice; the computer waits behind it
+    const auto = callVoiceRoute(ready({ available: true, realtime: true, tts: "xai", stt: "xai", providers }).status, "quasar", settings);
+    expect(auto).toEqual({ kind: "realtime", localUnavailable: false, backup });
+    // the realtime voice refused the call (no credits, a refused key): the computer takes it, never twice
+    expect(callBackupRoute(auto, "realtime_key_refused")).toEqual(backup);
+    expect(callBackupRoute(auto, "realtime_unreachable")).toEqual(backup);
+    expect(callBackupRoute(auto, "microphone")).toBeNull();
+    expect(callBackupRoute(backup as never, "realtime_key_refused")).toBeNull();
+    // the server already names the computer first (the primary was refused lately): the call starts on it
+    expect(callVoiceRoute(ready({ available: true, realtime: true, tts: "computer", stt: "computer", providers }).status, "quasar", settings)).toEqual(backup);
+    // no realtime voice at all: the backup serves
+    expect(callVoiceRoute(ready({ available: true, realtime: false, tts: "computer", providers }).status, "quasar", settings)).toEqual(backup);
+    // a bot on the computer itself: the person's backup is that same voice, so none;
+    // its ears stay Auto's (the server hears on the backup when they give way)
+    expect(callVoiceRoute(ready({ available: true, realtime: true, tts: "computer", stt: "xai", providers }).status, "quasar", { ...settings, bots: { quasar: { tts: "computer" } } }))
+      .toEqual({ kind: "local", tts: "computer", stt: "xai", canFallback: true, duplex: false });
+    // the computer is not reachable now: the realtime voice as before, with nothing to fall back to
+    expect(callVoiceRoute(ready({ available: true, realtime: true, providers: { tts: ["xai"], stt: ["xai"] } }).status, "quasar", settings)).toEqual({ kind: "realtime", localUnavailable: false });
   });
 
   it("offers a single unreachable notice and retry if a local source has no realtime fallback", () => {

@@ -895,7 +895,6 @@ import { readToolRuns } from "./activity/activity.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder, parseLocalPromptMode, usesCompactPrompt, usesStablePrompt } from "./context/compact-prompt.ts";
 import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
-import { OutboundCounts } from "./outbound-counts.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
@@ -1026,7 +1025,7 @@ import { createElevenLabsVoice } from "./tts/elevenlabs-voice.ts";
 import { createFishVoice } from "./tts/fish-voice.ts";
 import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
-import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
+import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
 import { forgetTurnReach,
   registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
@@ -1211,6 +1210,7 @@ import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
+import { createPluginActionRaiser } from "./plugins/plugin-action-wiring.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
 import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
@@ -3360,7 +3360,6 @@ bindLeafHost({
   get OrgLibrary() { return OrgLibrary; },
   get OrgSettingOwnedElsewhere() { return OrgSettingOwnedElsewhere; },
   get OrgTeams() { return OrgTeams; },
-  get OutboundCounts() { return OutboundCounts; },
   get OutboundRequestService() { return OutboundRequestService; },
   get OwnerApprovalStore() { return OwnerApprovalStore; },
   get OwnerIdentityStore() { return OwnerIdentityStore; },
@@ -7103,7 +7102,6 @@ bindLeafHost({
   get validateModelProposal() { return validateModelProposal; },
   get teamMemory() { return teamMemory; },
   get outboundRequests() { return outboundRequests; },
-  get outboundCounts() { return outboundCounts; },
   get settleTeamMemoryCards() { return settleTeamMemoryCards; },
   get resolveAndSendTrust() { return resolveAndSendTrust; },
   get profileRequests() { return profileRequests; },
@@ -7673,6 +7671,7 @@ bindLeafHost({
   get drainQueuedSendsNow() { return drainQueuedSendsNow; },
   get noteHeldSkip() { return noteHeldSkip; },
   get roomHeld() { return roomHeld; },
+  get roomWriterOwns() { return roomWriterOwns; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
@@ -8635,7 +8634,12 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
 // (the words and the hold record are server/room-holds.ts). These keep the names
 // the routes, the turn host and the leaf tables bind, with this process's store.
 const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
-const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+/** The writer of a room line owns these members: its sender, else the operator here (department tags, Refs #5722). */
+const roomWriterOwns = (senderId?: string) => (member: { id: string }) => {
+  const bot = store.bot(member.id);
+  return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === (senderId ?? localPrincipalId()).trim().toLowerCase();
+};
+const applyRoomHoldsFromMessage = (groupId: string, text: string, senderId?: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember, roomWriterOwns(senderId));
 const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
@@ -22298,7 +22302,6 @@ const validateModelProposal = (selection: ModelSelection, current?: BotRecord): 
 };
 const teamMemory = new TeamMemory(join(DATA_DIR, "team-memory.json"));
 const outboundRequests = new OutboundRequestService();
-const outboundCounts = new OutboundCounts(join(DATA_DIR, "outbound-counts.json"));
 
 /** The team-memory page settled an entry (Accept, an edit, Delete): every
  * open card that proposed it closes with that outcome and its answerer, in
@@ -27325,6 +27328,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: the action the offered version needs, read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   };
@@ -27343,6 +27348,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   }
@@ -27476,6 +27483,9 @@ const capabilityUpdates = new CapabilityUpdates({
   // the bots' owners, as their own GET sees them (an admin manages this
   // installation's items); the people who read their list are known too
   people: () => updatePeople().map((person) => ({ id: person, manager: IDENTITY.kind !== "perspicax" || principalIsOrgAdmin(person) })),
+  // #6409 (D-20261206-008): a plugin update that needs a gesture raises the
+  // one action card in the person's conversation (#4233 keyed item card path)
+  actionCards: createPluginActionRaiser({ records: pluginUpdateRecords, ownBots: updateOwnBots, threadFor: conversationOrStart, syncCards: syncItemCardsIn }),
   // a plugin the catalog moved on is updated by itself (#475 side of the host); no banner, the item page keeps the history
   autoUpdate: { kinds: ["plugin"] },
   history: new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json")),
@@ -29940,7 +29950,7 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
     cfg,
     serverEngineAllowedFor,
     engineNotAvailableReason,
-    engineNameForPerson, accountNames,
+    engineNameForPerson, accountNames, orgEngineHidden,
     // 2026-11-18: the person's bots on an account move before it goes
     accountMoves: accountMovesHost(),
     // #4435: the entry of a person's own account, removed with it
@@ -32289,6 +32299,7 @@ ROUTES.push(createHarnessConnectorRoutes({
   claudeAccountFor: claudeAccountForPrincipal,
   inventory: claudeAiInventory,
   registry: connectorRegistry,
+  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
   onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
 }));
 
@@ -37244,7 +37255,7 @@ ROUTES.push(createBotAvatarGenerateRoutes({
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));
-ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner, outboundCounts }));
+ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner }));
 ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
 ROUTES.push(createBotSecretCardRoutes({
   getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,

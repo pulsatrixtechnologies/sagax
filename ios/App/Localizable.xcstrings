@@ -4454,28 +4454,6 @@
         }
       }
     },
-    "%lld of %lld used today": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld of %lld used today"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sur %lld utilisés aujourd'hui"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld usados hoje"
-          }
-        }
-      }
-    },
     "%lld on": {
       "localizations": {
         "en": {
@@ -11186,24 +11164,24 @@
         }
       }
     },
-    "Allow a daily amount": {
+    "Send without asking": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow a daily amount"
+            "value": "Send without asking"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autoriser un nombre par jour"
+            "value": "Envoyer sans demander"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permitir uma quantidade diária"
+            "value": "Enviar sem perguntar"
           }
         }
       }
@@ -27125,28 +27103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Os registros diários são o próprio registro do bot do que ele fez; não são carregados nas conversas e aqui são só leitura."
-          }
-        }
-      }
-    },
-    "Daily outbound limit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily outbound limit"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limite d'envois par jour"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limite diário de envios"
           }
         }
       }
@@ -96332,28 +96288,6 @@
         }
       }
     },
-    "Up to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Up to"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jusqu'à"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Até"
-          }
-        }
-      }
-    },
     "Up to date at %@": {
       "localizations": {
         "en": {
@@ -105224,28 +105158,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "um intervalo personalizado"
-          }
-        }
-      }
-    },
-    "a day": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a day"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "par jour"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "por dia"
           }
         }
       }

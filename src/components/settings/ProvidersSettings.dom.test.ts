@@ -29,6 +29,8 @@ import { createMemberInstanceView } from "../../../server/index-leaves/memberIns
 const fixture = vi.hoisted(() => ({
   org: null as null | { org: { name: string; identity: { kind: "perspicax"; issuer: string } } },
   mine: null as null | MyEngine[],
+  /** M-20261215-004: the accounts the person took off their own list */
+  removed: [] as import("@/lib/perspicax-org").RemovedAccount[],
   config: {} as Record<string, unknown>,
   instances: [] as InstanceInfo[],
   bots: [] as import("@/state/store").Bot[],
@@ -119,6 +121,7 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
   usePerspicaxOrg: () => fixture.org,
   useMyEngines: () => fixture.mine,
+  removedAccountsOf: () => fixture.removed,
 }));
 vi.mock("@/lib/desktop-local-models", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/desktop-local-models")>(),
@@ -190,6 +193,7 @@ beforeEach(() => {
   resetSettingsCards();
   fixture.org = null;
   fixture.mine = null;
+  fixture.removed = [];
   fixture.config = { viewer: { operator: true, role: "admin" } };
   fixture.instances = [];
   fixture.dispatch = vi.fn();
@@ -650,6 +654,33 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     await click(add.querySelector('[data-add-provider-choice="mistral"]'));
     expect(host.querySelector("[data-add-provider]")!.getAttribute("data-step")).toBe("personalKey");
     expect(host.querySelectorAll("[data-add-provider] input[type=password]")).toHaveLength(1);
+  });
+
+  // M-20261215-004: Claude was gone for good once the person removed the
+  // organization's Claude account from their own list
+  it("offers an account the person removed under Sign in with your account; picking it brings it back and opens its line", async () => {
+    fixture.org = ORG;
+    fixture.config = { viewer: { operator: false, role: "admin" } };
+    fixture.instances = [instance("codex", "codex", "Codex", { access: "subscription" })];
+    fixture.mine = [mine("codex", "codex", "Codex", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })];
+    fixture.removed = [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude Code" }];
+    fixture.answer = (path, init) => path === "/api/me/engines/claude/restore" && init?.method === "POST" ? { ok: true } : undefined;
+    await render();
+    expect(host.querySelector('[data-provider-open="anthropic"]'), "never back on the list by itself").toBeNull();
+    await click(host.querySelector("[data-add-provider-open]"));
+    const choice = host.querySelector('[data-add-provider-section="signIn"] [data-add-provider-choice="anthropic"]');
+    expect(choice, "offered where the person signs in").not.toBeNull();
+    expect(host.querySelector('[data-add-provider-section="keys"] [data-add-provider-choice="anthropic"]'), "never as a key instead").toBeNull();
+    await click(choice);
+    expect(apiCalls("POST").filter(([path]) => String(path).endsWith("/restore"))).toEqual([["/api/me/engines/claude/restore", "{}"]]);
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:anthropic" });
+  });
+
+  it("offers a removed account even while another account of its provider is connected (pure, M-20261215-004)", () => {
+    const removed = { id: "account:claude", kind: "account", name: "Claude Code", payer: "me", keyWhere: "session", state: "available", instanceIds: ["claude"], brings: [], manage: true, removed: true, provider: "anthropic" };
+    const list = { groups: [{ id: "anthropic" }], toConnect: [removed], instances: [], organization: true, manageKeys: false, accounts: { view: { keys: [], servers: [] } }, piServers: { servers: [] }, local: null };
+    const choices = addChoices(list as never, null);
+    expect(choices.signIn.map((choice) => [choice.id, choice.kind === "signIn" ? choice.row.id : null])).toEqual([["anthropic", "account:claude"]]);
   });
 
   it("offers nothing already connected (pure)", () => {
@@ -1448,7 +1479,8 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       const accounts = host.querySelector<HTMLElement>('[data-settings-group="provider-accounts"]')!;
       const rows = accounts.querySelectorAll<HTMLElement>("[data-provider-account]");
       expect(rows).toHaveLength(1);
-      expect([...rows[0]!.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut"]);
+      // one way out (Sign out); M-20261215-005: the only account has its Remove too
+      expect([...rows[0]!.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut", "remove"]);
       noOldBlocks(accounts);
       vi.mocked(apiMock).mockClear();
       fixture.answer = (path) => path === "/api/me/engines/codex/login/sign-out" ? { ok: true } : undefined;
@@ -1569,14 +1601,23 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       expect(posts().some(([path]) => String(path).endsWith("/login/sign-out")), "no sign-out first").toBe(false);
     });
 
-    it("the only account has nothing to remove: its row is where to sign in", async () => {
-      fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
-      fixture.mine = [mine("claude", "claudeAgent", "Claude Code", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })];
-      await page("anthropic");
-      expect([...line("account:claude").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut"]);
-      fixture.mine = [mine("claude", "claudeAgent", "Claude Code", { subscription: { supported: true, signedIn: false } })];
-      await page("anthropic");
-      expect([...line("account:claude").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signIn"]);
+    // #4426 kept the only account (its row is where to sign in); no decision
+    // carried that limit and M-20261215-005 lifts it on an organization
+    // server: the person takes it off their own list, connected or not, the
+    // engine stays for everyone else and Add a provider offers it back.
+    it("the only account is removed from the person's own list too, connected or not (M-20261215-005)", async () => {
+      for (const signedIn of [true, false]) {
+        fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+        fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn }, ...(signedIn ? { myTurns: "subscription" as const } : {}) })];
+        fixture.answer = (path, init) => path === "/api/me/engines/grok" && init?.method === "DELETE" ? { ok: true } : undefined;
+        await page("xai");
+        expect([...line("account:grok").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual([signedIn ? "signOut" : "signIn", "remove"]);
+        vi.mocked(apiMock).mockClear();
+        await click(line("account:grok").querySelector<HTMLElement>('[data-provider-action="remove"] button'));
+        expect(dialog(), "one confirmation first").not.toBeNull();
+        await confirmDialog();
+        expect(apiCalls("DELETE").map(([path]) => path)).toEqual(["/api/me/engines/grok"]);
+      }
     });
   });
 

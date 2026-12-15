@@ -53,7 +53,7 @@ export function composerImageTargetsSupport(
     if (mode === "goal") {
       return botSupportsImages(goalCoordinatorForComposer(message, members, group, viewerId) ?? undefined);
     }
-    return roomTakesImages(group, roomRespondersForComposer(message, members, group), botSupportsImages);
+    return roomTakesImages(group, roomRespondersForComposer(message, members, group, viewerId), botSupportsImages);
   };
   return { botSupportsImages, imageTargetsSupport };
 }

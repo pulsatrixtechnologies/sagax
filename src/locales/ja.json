@@ -1210,11 +1210,8 @@
   "botPanel.permissions.outbound": "あなたに代わって送信",
   "botPanel.permissions.askEvery": "毎回確認",
   "botPanel.permissions.askEveryHint": "送信のたびにあなたの操作を待ちます。",
-  "botPanel.permissions.allowDaily": "1日の上限を許可",
-  "botPanel.permissions.allowDailyHint": "下の上限まで、送信は自動で出ます。",
-  "botPanel.permissions.aDay": "1日あたり",
-  "botPanel.permissions.dailyLimit": "1日の送信上限",
-  "botPanel.permissions.usedToday": "今日 {cap} 件中 {today} 件使用",
+  "botPanel.permissions.allowDaily": "確認せずに送信",
+  "botPanel.permissions.allowDailyHint": "送信は確認なしで自動的に出ます。",
   "botPanel.teams.additional": "追加のチーム",
   "botPanel.teams.help": "選んだチームで {name} が bot をまとめ、設定変更を提案できるようにします。自分のチームはすでに含まれます。ほかの bot の権限はそのままで、関係のないチャット履歴は非公開のままです。",
   "botPanel.teams.legend": "{name} が働けるチーム",
@@ -3643,5 +3640,7 @@
   "pairing.input.scriptKey": "これはスクリプト用のキーで、ペアリングコードではありません。秘密にして、代わりにペアリングコードを入力してください。",
   "pairing.input.incomplete": "ペアリングコードは ABCD-EFGH-JKLM のような英数字 12 文字で、0、O、1、I は使いません。",
   "pairing.locked": "このデバイスからの誤ったコードが多すぎます。{time} に再試行してください。",
-  "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:"
+  "phone.code.otherComputer": "Sagax がある別のコンピューターでは、代わりにこのコードを入力してください:",
+  "harnessConnectors.addInAccounts": "接続済みアカウントで{provider}アカウントを追加してください。コネクタはここに表示され、ほかに接続するものはありません。",
+  "harnessConnectors.openAccounts": "接続済みアカウントを開く"
 }

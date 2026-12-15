@@ -1973,11 +1973,8 @@
   "botPanel.permissions.outbound": "代你傳送",
   "botPanel.permissions.askEvery": "每次都問",
   "botPanel.permissions.askEveryHint": "每次傳送都等待你的確認。",
-  "botPanel.permissions.allowDaily": "允許每日數量",
-  "botPanel.permissions.allowDailyHint": "傳送會自動發出，直到下面的上限。",
-  "botPanel.permissions.aDay": "每天",
-  "botPanel.permissions.dailyLimit": "每日傳送上限",
-  "botPanel.permissions.usedToday": "今天已用 {today}/{cap}",
+  "botPanel.permissions.allowDaily": "不詢問直接傳送",
+  "botPanel.permissions.allowDailyHint": "每次傳送都會自動發出。",
   "botPanel.teams.additional": "其他團隊",
   "botPanel.teams.help": "讓 {name} 在你選擇的團隊中協調 bot 並提議設定變更。你自己的團隊已經包含在內。其他 bot 維持各自的權限，無關的聊天紀錄仍然私密。",
   "botPanel.teams.legend": "{name} 可以協作的團隊",
@@ -3527,5 +3524,7 @@
   "pairing.input.scriptKey": "這是給指令碼使用的金鑰，不是配對碼。請妥善保密，改為輸入配對碼。",
   "pairing.input.incomplete": "配對碼由 12 個字母和數字組成，例如 ABCD-EFGH-JKLM，不含 0、O、1 或 I。",
   "pairing.locked": "此裝置輸入錯誤代碼次數過多。請在 {time} 再試。",
-  "phone.code.otherComputer": "在另一台裝有 Sagax 的電腦上，請改為輸入此代碼："
+  "phone.code.otherComputer": "在另一台裝有 Sagax 的電腦上，請改為輸入此代碼：",
+  "harnessConnectors.addInAccounts": "在「已連結的帳號」中新增你的 {provider} 帳號：它的連接器會顯示在這裡，不需要再連結其他項目。",
+  "harnessConnectors.openAccounts": "開啟已連結的帳號"
 }

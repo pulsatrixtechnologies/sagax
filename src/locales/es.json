@@ -1208,11 +1208,8 @@
   "botPanel.permissions.outbound": "Envíos en tu nombre",
   "botPanel.permissions.askEvery": "Preguntar cada vez",
   "botPanel.permissions.askEveryHint": "Cada envío espera tu toque.",
-  "botPanel.permissions.allowDaily": "Permitir una cantidad diaria",
-  "botPanel.permissions.allowDailyHint": "Los envíos salen solos, hasta el tope de abajo.",
-  "botPanel.permissions.aDay": "al día",
-  "botPanel.permissions.dailyLimit": "Límite diario de envíos",
-  "botPanel.permissions.usedToday": "{today} de {cap} usados hoy",
+  "botPanel.permissions.allowDaily": "Enviar sin preguntar",
+  "botPanel.permissions.allowDailyHint": "Cada envío sale solo.",
   "botPanel.teams.additional": "Equipos adicionales",
   "botPanel.teams.help": "Deja que {name} coordine bots y proponga cambios de configuración en los equipos que elijas. Tu equipo ya está incluido. Los otros bots conservan sus permisos, y el historial de chat ajeno sigue privado.",
   "botPanel.teams.legend": "Equipos con los que {name} puede trabajar",
@@ -1876,5 +1873,7 @@
   "pairing.input.incomplete": "Un código de emparejamiento tiene 12 letras y dígitos, como ABCD-EFGH-JKLM, nunca 0, O, 1 ni I.",
   "pairing.locked": "Demasiados códigos incorrectos desde este dispositivo. Vuelve a intentarlo a las {time}.",
   "phone.code.otherComputer": "Desde otro ordenador con Sagax, escribe este código:",
-  "remote.client.companion.code": "Código del compañero"
+  "remote.client.companion.code": "Código del compañero",
+  "harnessConnectors.addInAccounts": "Añade tu cuenta de {provider} en Cuentas conectadas: sus conectores aparecen aquí, sin nada más que conectar.",
+  "harnessConnectors.openAccounts": "Abrir Cuentas conectadas"
 }

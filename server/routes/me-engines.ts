@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { PASS, type RouteHandler } from "./table.ts";
 import { cleanAccountName } from "../engines/account-names.ts";
 import type { AccountMovesHost } from "../engines/account-moves.ts";
-import { ONLY_ACCOUNT_ERROR, addedAccount, removableAccount, separateAccountInstance } from "../../shared/added-account.ts";
+import { ONLY_ACCOUNT_ERROR, removableFromOwnList, separateAccountInstance } from "../../shared/added-account.ts";
 
 /** The person's sign-in folder of an engine, or null when it keeps none
  * (#4415: engines reading the same folder are one account). */
@@ -94,15 +94,45 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
   res.setHeader("cache-control", "no-store");
   const principalId = auth.kind === "session" ? auth.session.principalId?.trim() || "" : deps.localPrincipalId();
   if (!principalId || !deps.isPrincipalId(principalId)) return json(res, 403, { error: "sign in as a person first" });
+  const driverOf = (candidate: any): string => candidate.shadow?.driverKind ?? candidate.live?.driverKind ?? "";
+  /** M-20261215-004: the one way a removed account comes back on the
+   * person's own list, with the engines on its same sign-in (they left
+   * together, as one account). False: not an account this person reaches. */
+  const restoreAccount = (instanceId: string): boolean => {
+    const offered = deps.orgOfferedEngines(deps.registry.entries(), principalId)
+      .filter((candidate: any) => deps.personalProviderInstances.visible(candidate.instanceId, principalId));
+    const entry = offered.find((candidate: any) => candidate.instanceId === instanceId);
+    if (!entry) return false;
+    const driver = driverOf(entry);
+    const folder = deps.isLoginDriver(driver) && !deps.keyOnlyInstance?.(instanceId) ? signInFolder(deps, principalId, driver, instanceId) : null;
+    for (const candidate of offered) {
+      const same = candidate === entry || (folder !== null && driverOf(candidate) === driver && signInFolder(deps, principalId, driver, candidate.instanceId) === folder);
+      if (same && deps.accountNames?.removed?.(principalId, candidate.instanceId)) deps.accountNames.restore(principalId, candidate.instanceId);
+    }
+    return true;
+  };
   if (method === "GET" && path === "/api/me/engines") {
     const owner = deps.providerAccountOwner(principalId);
     if (owner) await deps.syncPersonalProviders(owner).catch(() => undefined);
     // #4415: two engines that read the person's same sign-in folder (Codex
     // and the ChatGPT plan, say) are one account: the later one names the first
     const signInLeads = new Map<string, string>();
-    const engines = deps.orgOfferedEngines(deps.registry.entries(), principalId)
-      .filter((entry: any) => deps.personalProviderInstances.visible(entry.instanceId, principalId))
-      // #4415: an account the person took off their own list
+    const offered = deps.orgOfferedEngines(deps.registry.entries(), principalId)
+      .filter((entry: any) => deps.personalProviderInstances.visible(entry.instanceId, principalId));
+    // #4415: an account the person took off their own list is not on it.
+    // M-20261215-004: one they sign in to stays offered in Add a provider
+    // (`removedAccounts`), where picking it or signing in brings it back.
+    // D-20261126-018: a new choice, so never a provider the organization hid
+    // (the account-moves engine list leaves them out the same way).
+    const removedAccounts = offered
+      .filter((entry: any) => deps.accountNames?.removed?.(principalId, entry.instanceId) && !deps.orgEngineHidden?.(entry.instanceId))
+      .flatMap((entry: any) => {
+        const driver = driverOf(entry);
+        if (!deps.isLoginDriver(driver) || deps.keyOnlyInstance?.(entry.instanceId)) return [];
+        const live = deps.registry.get(entry.instanceId);
+        return [{ instanceId: entry.instanceId, driver, displayName: deps.engineNameForPerson(entry.instanceId, live ? deps.engineDisplayName(live) : entry.instanceId, driver, principalId) }];
+      });
+    const engines = offered
       .filter((entry: any) => !deps.accountNames?.removed?.(principalId, entry.instanceId))
       .map((entry: any) => {
       const { driver, orgNotAllowed, installed, supported, signedIn, expired, myKey, localKey, orgKeySet, orgKey, myTurns } = myEngineAccess(deps, principalId, entry);
@@ -137,7 +167,19 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
         ...(supported && deps.secondLoginSupported(driver) ? { accounts: deps.grokAccountsFor(principalId, entry.instanceId) } : {})
       };
     });
-    return json(res, 200, { engines, ...(deps.perspicaxKeysUrl() ? { keysUrl: deps.perspicaxKeysUrl() } : {}) });
+    return json(res, 200, { engines, ...(removedAccounts.length ? { removedAccounts } : {}), ...(deps.perspicaxKeysUrl() ? { keysUrl: deps.perspicaxKeysUrl() } : {}) });
+  }
+  // M-20261215-004: POST /api/me/engines/:id/restore puts an account the
+  // person removed back on their own list (Add a provider)
+  const restoring = /^\/api\/me\/engines\/([\w.-]+)\/restore$/.exec(path);
+  if (restoring) {
+    if (method !== "POST") return json(res, 405, { error: "method not allowed" });
+    if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
+      return json(res, 415, { error: "content-type must be application/json" });
+    }
+    await readBody(req, 4096).catch(() => null);
+    if (!restoreAccount(restoring[1])) return json(res, 404, { error: "unknown account" });
+    return json(res, 200, { ok: true });
   }
   // #4376: PUT /api/me/engines/:id/name {name} the person's own name for one
   // of their accounts ("" gives back the engine's), kept for them alone
@@ -157,7 +199,6 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
     deps.accountNames.set(principalId, instanceId, name);
     return json(res, 200, { ok: true, ...(name ? { displayName: name } : {}) });
   }
-  const driverOf = (candidate: any): string => candidate.shadow?.driverKind ?? candidate.live?.driverKind ?? "";
   /** One of the person's accounts: its engines (one sign-in may stand for
    * two, Codex and the ChatGPT plan), and their other accounts of the same
    * tool. Null: not on their list. */
@@ -187,9 +228,10 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
     return json(res, 200, plan);
   }
   // #4415, #4426: DELETE /api/me/engines/:id takes one of the person's
-  // accounts off their own list, the first one too while the provider keeps
-  // another, and signs them out of it in the same gesture. The organization's
-  // engine stays for everyone else. A person's own account (#4435) leaves
+  // accounts off their own list, the only one of its provider too, connected
+  // or not (M-20261215-005), and signs them out of it in the same gesture. The
+  // organization's engine stays for everyone else; Add a provider offers it
+  // back (M-20261215-004). A person's own account (#4435) leaves
   // the fleet too. 2026-11-18 (owner rule): its bots move first, as the one
   // confirmation showed (server/engines/account-moves.ts), never a refusal.
   const removing = method === "DELETE" ? /^\/api\/me\/engines\/([\w.-]+)$/.exec(path) : null;
@@ -201,7 +243,7 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
     // and the ChatGPT plan) go together, as the page lists them in one row.
     const { driver, signsIn, account, others } = found;
     // a key engine is removed with its key, never as an account
-    if (deps.keyOnlyInstance?.(instanceId) || !(addedAccount(instanceId, driver) || removableAccount(instanceId, others))) return json(res, 400, { error: ONLY_ACCOUNT_ERROR });
+    if (deps.keyOnlyInstance?.(instanceId) || !removableFromOwnList(instanceId)) return json(res, 400, { error: ONLY_ACCOUNT_ERROR });
     // #4435: the person's own account goes for good (its entry, its sign-in
     // folder); the organization's stays for everyone else, off this list only
     const own = deps.personalProviderInstances.ownerOf?.(instanceId) === principalId.toLowerCase();
@@ -246,7 +288,10 @@ export function createMeEnginesRoutes(deps: MeEnginesRouteDeps): RouteHandler {
   const owner = auth.kind === "session" ? auth.session.id : "loopback";
   try {
     if (status && method === "GET") {
-      return json(res, 200, { auth: await deps.logins.status(principalId, instanceId, owner, url.searchParams.get("flowId") ?? "", slot) });
+      const answer = await deps.logins.status(principalId, instanceId, owner, url.searchParams.get("flowId") ?? "", slot);
+      // M-20261215-004: signing in to a removed account brings it back
+      if (answer?.phase === "succeeded" && slot !== "second") restoreAccount(instanceId);
+      return json(res, 200, { auth: answer });
     }
     if (!action || method !== "POST") return json(res, 405, { error: "method not allowed" });
     if (!String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {

@@ -156,7 +156,7 @@ describe("orchestration bench (cause C)", () => {
       const route = createRoutineRunInternalRoutes({
         ownsThread: () => true, routines: () => [{ id: "r1", botId: "dispatcher" }], speaker: () => undefined, personTurn: () => true, mayRunNow: () => true,
         inFlight: () => true, inFlightRun: () => ({ id: "run-1" }), runNow: () => ({ id: "run-2" }), audit: () => {},
-      } as Parameters<typeof createRoutineRunInternalRoutes>[0]);
+      } as unknown as Parameters<typeof createRoutineRunInternalRoutes>[0]);
       let status = 0; let body: Record<string, unknown> = {};
       await route({ res: {} as never, path: "/api/internal/routine-run", method: "POST", capability: { botId: "dispatcher", threadId: "t" } as never,
         readBody: async () => ({ routineId: "r1" }), json: (_res: unknown, s: number, b: Record<string, unknown>) => { status = s; body = b; return true; } } as never);

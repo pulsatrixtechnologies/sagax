@@ -15,7 +15,7 @@ import { usePanelCall } from "../floating-bots/use-floating-call-ui";
 import { voiceAccessActions, voiceAccessCardText, type VoiceAccessCard } from "../voice-mode/voice-access-card";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
 import type { QuickVoice, VoiceAction, VoiceHelp } from "./protocol";
-import type { Session } from "./session";
+import type { Session } from "./session-state";
 
 type Failure = { message: string; actions?: VoiceHelp[]; keysUrl?: string };
 

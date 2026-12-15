@@ -714,7 +714,7 @@ export function createHostComputerRouter(deps: {
       setVm(principalId, hostId, { engine, state: "failed", name, ...storage, error: code.message, updatedAt: now() });
       return { text: `I could not get an install code for the VM's remote agent: ${code.message}`, isError: true };
     }
-    const agentInstall = `curl -fsSL ${AGENT_INSTALLER_URL} | sh && ${code.installCommands?.linux ?? code.installCommand}`;
+    const agentInstall = `curl -fsSL ${AGENT_INSTALLER_URL} | sh && ${code.installCommands.linux}`;
     const command = provisionCommand(engine, { ...DEFAULT_VM, name, agentInstall });
     setVm(principalId, hostId, { engine, state: "provisioning", name, ...storage, step: "Starting", updatedAt: now() });
     const started = await execOn(principalId, botId, hostId, command, 60_000);

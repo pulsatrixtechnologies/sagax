@@ -21,7 +21,8 @@ export type { OrgImportContext } from "./org-import-context.ts";
 // A failure anywhere rolls back every record this import created.
 import { createHash, randomUUID } from "node:crypto";
 
-import { mcpServerNameError, MAX_MCP_SERVERS, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { mcpServerNameError, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { mcpServersRefusal } from "../mcp/mcp-server-cap.ts";
 import {
   AGENT_PARTS, agentReleaseValues, connectionLocalValue, connectionReleaseValue, pair, pairs, playbookValues,
   ROOM_PARTS, roomReleaseValues, ROUTINE_PARTS, routineReleaseValues, scheduleValue, sha256Hex, TEAM_PARTS,
@@ -327,10 +328,6 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
       const next: Record<string, unknown> = { ...deps.mcp.servers() };
       for (const connection of pkg.connections) {
         const part = `connections[${connection.key}]`;
-        if (Object.keys(next).length >= MAX_MCP_SERVERS) {
-          skipped.push({ part, reason: "too_many_connections" });
-          continue;
-        }
         const serverName = freeServerName(connection.key, next);
         const server = {
           type: connection.mcp.transport,
@@ -341,6 +338,11 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
         };
         if (!serverName || !parseStoredMcpServer(serverName, server).ok) {
           skipped.push({ part, reason: "connection_invalid" });
+          continue;
+        }
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        if (mcpServersRefusal(next, [{ server: { ...server } }])) {
+          skipped.push({ part, reason: "too_many_connections" });
           continue;
         }
         if (deps.mcp.refusal(serverName, server)) {

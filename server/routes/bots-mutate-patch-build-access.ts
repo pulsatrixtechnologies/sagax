@@ -1,6 +1,7 @@
 // PATCH /api/bots/:id access, approval, peers, and standing grants (#1383).
 // Never imports server/index.ts.
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
+import { botMcpSelectionRefusal } from "../mcp/mcp-server-cap.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
 import { parseBuiltinPluginsPatch } from "../../shared/builtin-plugins.ts";
 import { botProductsAfter, parseBotProductsPatch } from "../../shared/bot-products.ts";
@@ -31,8 +32,10 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     } else {
       requestedMcpServers = [...new Set(body.mcpServers as string[])];
-      if (requestedMcpServers.length > env.MAX_MCP_SERVERS) {
-        env.json(env.res, 400, { error: `Select at most ${env.MAX_MCP_SERVERS} MCP servers.` });
+      // Main's own bound on a chosen list, through the one limit check (server/mcp/mcp-server-cap.ts).
+      const refusal = botMcpSelectionRefusal(requestedMcpServers);
+      if (refusal) {
+        env.json(env.res, refusal.status, { error: refusal.error });
         return true;
       }
     }

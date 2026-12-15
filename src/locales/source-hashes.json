@@ -14703,6 +14703,8 @@
       "pages.thisComputer": "26f9f95a152ffb426e3ed80cf650c2b81ac0694df0cfb5c3c01dbc25fd9f73cf",
       "pages.installHintMac": "41c8802219b79aa148228e90a662fbe78666ef71834fe0c6071d6f30566055c6",
       "pages.installedHintMac": "147df0c63f89f58deae431e5a6cffe256907e5a53ffc249076563e529321c8cf",
+      "pages.installHintWindows": "a05d444a87421d09e1ffc7a679b2541abfe44cca07aeb72665b74067e9af5313",
+      "pages.installedHintWindows": "e17d135b19d9a3fe836cc9b800525c2997e4aab92d5a2aaf732499e543c05f36",
       "pages.installFailed": "0995a3ba49a3ee419768d9fd972a2b379b285ab1aa4ba8a749560c8f003951ef",
       "pages.keepUpdated": "fe5b51ea24a7632af6ec9505c5121e0c3f5b392008df4c774da8e6adcdc7bc6c",
       "pages.keepUpdatedHint": "741b8165f7d89715dd9786cf76c93671cbdbe2549f4b9d2208051948052a2660",

@@ -589,6 +589,23 @@ describe("staged skill writes", () => {
     expect(skillsSystemPrompt(bot)).toContain("- file-expense:");
   });
 
+  it("lets a learned SKILL.md reach 64 KB and refuses a larger one", () => {
+    const base = SKILL("roomy-notes", "Notes with a long body.");
+    const pad = (extra: number) =>
+      base + "x".repeat(64 * 1024 - Buffer.byteLength(base, "utf8") + extra);
+    const staged = stageSkillWrite(bot, {
+      action: "create",
+      files: [{ path: "SKILL.md", content: pad(0) }],
+    });
+    expect(staged).toMatchObject({ name: "roomy-notes" });
+    expect(staged).not.toHaveProperty("error");
+    const tooBig = stageSkillWrite(bot, {
+      action: "create",
+      files: [{ path: "SKILL.md", content: pad(1) }],
+    });
+    expect(tooBig).toMatchObject({ error: "learned SKILL.md files must be at most 64KB" });
+  });
+
   it("updates only the reviewed skill version and preserves the latest enablement", () => {
     const created = stageSkillWrite(bot, {
       action: "create",

@@ -61,6 +61,12 @@ function sourceStamp(file: string): string {
   return [stat.ino, stat.size, stat.mtimeMs].join(":");
 }
 
+/** The stamp keeps the inode, which releases 0.8.205 to 0.8.207 compare, but a copy that keeps mtimes (cp -Rp, ditto,
+ * Finder, Time Machine, Migration Assistant, rsync -a) gives the same list a new one: size and mtime decide (#8007). */
+function sameSource(stamp: string, stored: string): boolean {
+  return stamp.slice(stamp.indexOf(":") + 1) === stored.slice(stored.indexOf(":") + 1);
+}
+
 function save(db: DatabaseSync, text: string): void {
   const bots: BotRecord[] = JSON.parse(text);
   if (!Array.isArray(bots)) throw new Error("Expected a bot list");
@@ -101,11 +107,15 @@ function load(db: DatabaseSync, file: string, marker: boolean): string {
   if (marker) {
     // The marker is never imported, and rows that never held a roster are not one (#8007).
     if (!previous) throw new Error(MISSING_INDEX);
+    // A crash between the marker and its stamp, a copy or a restore leaves another stamp: releases 0.8.205 to
+    // 0.8.207 read the rows only when the whole stamp matches.
+    const stamp = sourceStamp(file);
+    if (stamp !== previous.source) setSource(db, stamp);
     return roster(db);
   }
   const stamp = sourceStamp(file);
   // A list found at a first start, or put in the marker's place by hand (a restore), wins.
-  if (!previous || (stamp && stamp !== previous.source)) {
+  if (!previous || (stamp && !sameSource(stamp, String(previous.source)))) {
     save(db, stamp ? readFileSync(file, "utf8") : "[]");
     setSource(db, stamp);
   }

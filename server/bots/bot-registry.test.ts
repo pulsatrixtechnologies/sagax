@@ -1,4 +1,4 @@
-import { cpSync, existsSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, statSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -100,8 +100,9 @@ it("puts the marker in place of bots.json once, right after the import, with its
   expect(stamp(file)).toBe(written);
 });
 
-it("keeps the newer rows of a folder whose stored stamp matches its old bots.json, and gives it the marker (#8007)", () => {
-  // As releases 0.8.205 to 0.8.207 leave a folder: rows changed since the import, bots.json as it was then.
+// As releases 0.8.205 to 0.8.207 leave a folder: rows changed since the import, bots.json as it was then.
+const kept = [{ id: "fern", tasks: [{ threadId: "bud" }, { threadId: "leaf" }, { threadId: "after-import" }] }, { id: "mint" }];
+function leftByReleases205To207(): void {
   const db = new DatabaseSync(join(root, REGISTRY_DB));
   try {
     db.exec(`CREATE TABLE registry (source TEXT NOT NULL);
@@ -112,7 +113,10 @@ it("keeps the newer rows of a folder whose stored stamp matches its old bots.jso
     for (const [index, threadId] of ["bud", "leaf", "after-import"].entries()) put.run("fern", threadId, index, JSON.stringify({ threadId }));
     put.run("mint", "", 1, JSON.stringify({ id: "mint" }));
   } finally { db.close(); }
-  const kept = [{ id: "fern", tasks: [{ threadId: "bud" }, { threadId: "leaf" }, { threadId: "after-import" }] }, { id: "mint" }];
+}
+
+it("keeps the newer rows of a folder whose stored stamp matches its old bots.json, and gives it the marker (#8007)", () => {
+  leftByReleases205To207();
   expect(JSON.parse(botRegistry(file).read())).toEqual(kept);
   expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
   expect(JSON.parse(botRegistry(file).read())).toEqual(kept);
@@ -130,6 +134,32 @@ it("keeps every row of a folder copied with new inodes (#8007)", () => {
   expect(stamp(join(copy, "bots.json"))).not.toBe(stamp(file));
   expect(JSON.parse(botRegistry(join(copy, "bots.json")).read())).toEqual(grown);
   expect(registrySnapshot(copy)).toEqual(grown);
+});
+
+it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied with its mtimes (cp -Rp, ditto, Finder, Time Machine, rsync -a) (#8007)", () => {
+  // Whole seconds, which every such copy keeps exactly.
+  utimesSync(file, 1_700_000_000, 1_700_000_000);
+  leftByReleases205To207();
+  const copy = mkdtempSync(join(tmpdir(), "registry-copy-"));
+  copies.push(copy);
+  cpSync(root, copy, { recursive: true, preserveTimestamps: true });
+  const copied = join(copy, "bots.json");
+  // A new inode, the same size and mtime: the list the rows were imported from.
+  expect(statSync(copied).ino).not.toBe(statSync(file).ino);
+  expect(stamp(copied).split(":").slice(1)).toEqual(stamp(file).split(":").slice(1));
+  expect(JSON.parse(botRegistry(copied).read())).toEqual(kept);
+  expect(readFileSync(copied, "utf8")).toBe(REGISTRY_MARKER_TEXT);
+});
+
+it("stores the marker's stamp when it finds the marker without it, so releases 0.8.205 to 0.8.207 keep reading the rows (#8007)", () => {
+  botRegistry(file).read();
+  // As a crash between the marker's rename and its stamp leaves the folder: the stamp of the list it replaced.
+  const db = new DatabaseSync(join(root, REGISTRY_DB));
+  try { db.prepare("UPDATE registry SET source=?").run("1:2:3"); } finally { db.close(); }
+  expect(JSON.parse(botRegistry(file).read())).toEqual(seed);
+  // Those releases read the rows only when the whole stored stamp matches bots.json.
+  expect(storedSource(root)).toBe(stamp(file));
+  expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
 });
 
 it("replaces the rows with a real bots.json put in place by hand, then puts the marker back (#8007)", () => {

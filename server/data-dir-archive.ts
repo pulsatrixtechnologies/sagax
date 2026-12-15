@@ -5,7 +5,9 @@
 // backup already leaves out (clear keys, sign-in tokens, live databases)
 // stay out of the archive too. The bot index is one of them: its roster is
 // read from bot-registry.db and carried inline as bots.json, as the
-// workspace backup carries it (#8007).
+// workspace backup carries it (#8007). An archive of 0.8.205 to 0.8.207
+// still holds the index: restoring it puts the marker in place of its
+// bots.json, so the rows load instead of that older list.
 //
 // restore --verify checks every hash and writes nothing. Writing back
 // needs the explicit --apply flag, and even then only the archived files
@@ -15,7 +17,8 @@ import { createHash } from "node:crypto";
 import { closeSync, createReadStream, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, statSync, writeSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
-import { rosterForCopy } from "./bots/bot-registry.ts";
+import { REGISTRY_DB, rosterForCopy } from "./bots/bot-registry.ts";
+import { REGISTRY_MARKER_TEXT } from "./bots/bot-registry-fence.ts";
 import { omittedFromWorkspaceBackup } from "./workspace-backup.ts";
 
 const MAGIC = Buffer.from("SGBK1\n");
@@ -191,15 +194,20 @@ export function restoreDataArchive(archive: string, dataDir: string, apply: bool
       header += one.toString("utf8");
     }
     const parsed = JSON.parse(header) as { files: ArchiveFile[] };
+    // An archive of 0.8.205 to 0.8.207 holds the index itself, beside the list it was imported from: the marker
+    // takes that list's place, so the index's rows load (#8007).
+    const holdsIndex = parsed.files.some((file) => file.path === REGISTRY_DB);
     const root = resolve(dataDir);
     mkdirSync(root, { recursive: true });
     for (const file of parsed.files) {
-      const body = readExact(fd, file.bytes);
+      const marker = holdsIndex && file.path === "bots.json";
+      const archived = readExact(fd, file.bytes);
+      const body = marker ? Buffer.from(REGISTRY_MARKER_TEXT) : archived;
       const target = resolve(root, file.path);
       if (relative(root, target).startsWith("..") || relative(root, target) === "") throw new Error("The archive names a path outside the data folder.");
       mkdirSync(dirname(target), { recursive: true });
       const temp = `${target}.restore-tmp`;
-      const out = openSync(temp, "w", file.mode & 0o777);
+      const out = openSync(temp, "w", marker ? 0o600 : file.mode & 0o777);
       try {
         writeAll(out, body);
       } finally {

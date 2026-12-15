@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -13,6 +14,13 @@ function archivedPaths(archive: string): string[] {
   const text = readFileSync(archive).toString("latin1");
   const start = text.indexOf("\n") + 1;
   return (JSON.parse(text.slice(start, text.indexOf("\n", start))) as { files: Array<{ path: string }> }).files.map((file) => file.path);
+}
+
+/** An archive as sagax backup of 0.8.205 to 0.8.207 wrote it: every file as it sits on disk, the index included. */
+function archiveOfReleases205To207(data: string, out: string): void {
+  const files = readdirSync(data).sort().map((path) => ({ path, body: readFileSync(join(data, path)) }));
+  const list = files.map(({ path, body }) => ({ path, bytes: body.length, sha256: createHash("sha256").update(body).digest("hex"), mode: 0o600 }));
+  writeFileSync(out, Buffer.concat([Buffer.from("SGBK1\n"), Buffer.from(`${JSON.stringify({ v: 1, files: list })}\n`), ...files.map(({ body }) => body)]));
 }
 
 describe("sagax backup and restore --verify", () => {
@@ -105,5 +113,40 @@ describe("sagax backup and restore --verify", () => {
     try { db.exec(`CREATE TABLE records (bot TEXT); PRAGMA user_version=${REGISTRY_VERSION + 1}`); } finally { db.close(); }
     await expect(createDataArchive(data, archive)).rejects.toThrow(/Saved bots could not be read \(.*newer release/);
     expect(existsSync(archive)).toBe(false);
+  });
+  it("restores an archive of 0.8.205 to 0.8.207, which holds the index beside the old bots.json, with every row; a list put in place by hand afterwards still wins (#8007)", () => {
+    const root = mkdtempSync(join(tmpdir(), "sagax-backup-"));
+    dirs.push(root);
+    const data = join(root, "data");
+    const dest = join(root, "restored");
+    const archive = join(root, "copy.sgbk");
+    mkdirSync(data, { recursive: true });
+    // bots.json as it was at the import; the rows changed since, with that list's stamp stored
+    writeFileSync(join(data, "bots.json"), JSON.stringify([{ id: "fern", tasks: [{ threadId: "bud" }] }, { id: "mint" }]));
+    const stat = statSync(join(data, "bots.json"));
+    const db = new DatabaseSync(join(data, REGISTRY_DB));
+    try {
+      db.exec(`PRAGMA journal_mode=WAL; CREATE TABLE registry (source TEXT NOT NULL);
+        CREATE TABLE records (bot TEXT NOT NULL, thread TEXT NOT NULL, position INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(bot, thread)) WITHOUT ROWID;`);
+      db.prepare("INSERT INTO registry VALUES (?)").run(`${stat.ino}:${stat.size}:${stat.mtimeMs}`);
+      const put = db.prepare("INSERT INTO records VALUES (?, ?, ?, ?)");
+      put.run("fern", "", 0, JSON.stringify({ id: "fern", tasks: [] }));
+      put.run("fern", "bud", 0, JSON.stringify({ threadId: "bud" }));
+      put.run("fern", "after-import", 1, JSON.stringify({ threadId: "after-import" }));
+      put.run("mint", "", 1, JSON.stringify({ id: "mint" }));
+      put.run("ivy", "", 2, JSON.stringify({ id: "ivy" }));
+      // the index open, as on a running server: its -wal and -shm go in too
+      archiveOfReleases205To207(data, archive);
+    } finally { db.close(); }
+    expect(archivedPaths(archive)).toEqual(expect.arrayContaining(["bots.json", REGISTRY_DB, `${REGISTRY_DB}-wal`]));
+    expect(restoreDataArchive(archive, dest, true)).toMatchObject({ ok: true, applied: true });
+    const file = join(dest, "bots.json");
+    const rows = [{ id: "fern", tasks: [{ threadId: "bud" }, { threadId: "after-import" }] }, { id: "mint" }, { id: "ivy" }];
+    expect(JSON.parse(botRegistry(file).read())).toEqual(rows);
+    expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
+    expect(registrySnapshot(dest)).toEqual(rows);
+    const byHand = [{ id: "oak" }];
+    writeFileSync(file, JSON.stringify(byHand));
+    expect(JSON.parse(botRegistry(file).read())).toEqual(byHand);
   });
 });

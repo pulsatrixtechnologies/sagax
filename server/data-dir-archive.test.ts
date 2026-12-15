@@ -149,4 +149,29 @@ describe("sagax backup and restore --verify", () => {
     writeFileSync(file, JSON.stringify(byHand));
     expect(JSON.parse(botRegistry(file).read())).toEqual(byHand);
   });
+
+  it("restores an archive of 0.8.205 to 0.8.207 that holds the index without bots.json over a folder that still holds a list, with every row (#8007)", () => {
+    const root = mkdtempSync(join(tmpdir(), "sagax-backup-"));
+    dirs.push(root);
+    const data = join(root, "data");
+    const dest = join(root, "restored");
+    const archive = join(root, "copy.sgbk");
+    mkdirSync(data, { recursive: true });
+    mkdirSync(dest, { recursive: true });
+    // an install that never had bots.json: those releases stored an empty stamp
+    const db = new DatabaseSync(join(data, REGISTRY_DB));
+    try {
+      db.exec(`CREATE TABLE registry (source TEXT NOT NULL);
+        CREATE TABLE records (bot TEXT NOT NULL, thread TEXT NOT NULL, position INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY(bot, thread)) WITHOUT ROWID;`);
+      db.prepare("INSERT INTO registry VALUES (?)").run("");
+      db.prepare("INSERT INTO records VALUES (?, ?, ?, ?)").run("oak", "", 0, JSON.stringify({ id: "oak" }));
+    } finally { db.close(); }
+    archiveOfReleases205To207(data, archive);
+    expect(archivedPaths(archive)).toEqual([REGISTRY_DB]);
+    const file = join(dest, "bots.json");
+    writeFileSync(file, JSON.stringify([{ id: "pine" }]));
+    expect(restoreDataArchive(archive, dest, true)).toMatchObject({ ok: true, applied: true });
+    expect(JSON.parse(botRegistry(file).read())).toEqual([{ id: "oak" }]);
+    expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
+  });
 });

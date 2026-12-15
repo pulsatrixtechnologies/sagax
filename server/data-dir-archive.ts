@@ -7,7 +7,8 @@
 // read from bot-registry.db and carried inline as bots.json, as the
 // workspace backup carries it (#8007). An archive of 0.8.205 to 0.8.207
 // still holds the index: restoring it puts the marker in place of its
-// bots.json, so the rows load instead of that older list.
+// bots.json, or of the folder's own when it holds none, so the rows load
+// instead of an older list.
 //
 // restore --verify checks every hash and writes nothing. Writing back
 // needs the explicit --apply flag, and even then only the archived files
@@ -18,7 +19,7 @@ import { closeSync, createReadStream, mkdirSync, openSync, readdirSync, readFile
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 import { REGISTRY_DB, rosterForCopy } from "./bots/bot-registry.ts";
-import { REGISTRY_MARKER_TEXT } from "./bots/bot-registry-fence.ts";
+import { REGISTRY_MARKER_TEXT, writeRegistryMarker } from "./bots/bot-registry-fence.ts";
 import { omittedFromWorkspaceBackup } from "./workspace-backup.ts";
 
 const MAGIC = Buffer.from("SGBK1\n");
@@ -216,6 +217,8 @@ export function restoreDataArchive(archive: string, dataDir: string, apply: bool
       // rename is the replace. It happens only because --apply was passed.
       renameSync(temp, target);
     }
+    // An install that never had bots.json archived the index alone: a list left in the folder must not load over it.
+    if (holdsIndex && !parsed.files.some((file) => file.path === "bots.json")) writeRegistryMarker(join(root, "bots.json"));
   } finally {
     closeSync(fd);
   }

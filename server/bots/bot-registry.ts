@@ -61,10 +61,14 @@ function sourceStamp(file: string): string {
   return [stat.ino, stat.size, stat.mtimeMs].join(":");
 }
 
-/** The stamp keeps the inode, which releases 0.8.205 to 0.8.207 compare, but a copy that keeps mtimes (cp -Rp, ditto,
- * Finder, Time Machine, Migration Assistant, rsync -a) gives the same list a new one: size and mtime decide (#8007). */
+/** The stamp keeps the inode and the exact mtime, which releases 0.8.205 to 0.8.207 compare whole. A copy gives the
+ * list a new inode, and macOS's bundled rsync -a cuts its mtime to the second: the size and the mtime's whole second
+ * decide, so a copy that keeps the mtime at least to the second (cp -Rp, ditto, rsync -a) is the same list. A copy
+ * with a new mtime (a plain cp -R) is not (#8007). */
 function sameSource(stamp: string, stored: string): boolean {
-  return stamp.slice(stamp.indexOf(":") + 1) === stored.slice(stored.indexOf(":") + 1);
+  const [, size, mtime] = stamp.split(":");
+  const [, storedSize, storedMtime] = stored.split(":");
+  return size === storedSize && Math.floor(Number(mtime) / 1000) === Math.floor(Number(storedMtime) / 1000);
 }
 
 function save(db: DatabaseSync, text: string): void {

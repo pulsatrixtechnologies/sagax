@@ -136,8 +136,8 @@ it("keeps every row of a folder copied with new inodes (#8007)", () => {
   expect(registrySnapshot(copy)).toEqual(grown);
 });
 
-it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied with its mtimes (cp -Rp, ditto, Finder, Time Machine, rsync -a) (#8007)", () => {
-  // Whole seconds, which every such copy keeps exactly.
+it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied with its exact mtimes (cp -Rp, ditto) (#8007)", () => {
+  // Whole seconds, which cpSync keeps exactly, as cp -Rp and ditto keep any mtime.
   utimesSync(file, 1_700_000_000, 1_700_000_000);
   leftByReleases205To207();
   const copy = mkdtempSync(join(tmpdir(), "registry-copy-"));
@@ -147,6 +147,21 @@ it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied with its mtimes (
   // A new inode, the same size and mtime: the list the rows were imported from.
   expect(statSync(copied).ino).not.toBe(statSync(file).ino);
   expect(stamp(copied).split(":").slice(1)).toEqual(stamp(file).split(":").slice(1));
+  expect(JSON.parse(botRegistry(copied).read())).toEqual(kept);
+  expect(readFileSync(copied, "utf8")).toBe(REGISTRY_MARKER_TEXT);
+});
+
+it("keeps the newer rows of a 0.8.205 to 0.8.207 folder copied by macOS's bundled rsync -a, which cuts mtimes to the second (#8007)", () => {
+  // A sub-second mtime, as a list written by a running release has; the copy keeps only its whole second.
+  utimesSync(file, 1_700_000_000.987, 1_700_000_000.987);
+  leftByReleases205To207();
+  const copy = mkdtempSync(join(tmpdir(), "registry-copy-"));
+  copies.push(copy);
+  cpSync(root, copy, { recursive: true });
+  const copied = join(copy, "bots.json");
+  utimesSync(copied, 1_700_000_000, 1_700_000_000);
+  expect(statSync(copied).mtimeMs).toBe(1_700_000_000_000);
+  expect(statSync(file).mtimeMs).toBeGreaterThan(1_700_000_000_000);
   expect(JSON.parse(botRegistry(copied).read())).toEqual(kept);
   expect(readFileSync(copied, "utf8")).toBe(REGISTRY_MARKER_TEXT);
 });

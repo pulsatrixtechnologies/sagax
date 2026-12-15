@@ -57,6 +57,34 @@ function keepWindow(kept: InspectorEntry[], previous: InspectorEntry[], keep: Re
   return held.length === 0 ? kept : [...held, ...kept];
 }
 
+/** Live events held while the person reads above the tail, bounded like the
+ * page: once they go in, only the last `INSPECTOR_WINDOW_LIMIT` can stay, so
+ * older ones are dropped here and only counted (`dropped`), and the page's
+ * total still counts every event of the turn. */
+export interface HeldInspectorRuntime {
+  events: RuntimeEvent[];
+  dropped: number;
+}
+
+export const NO_HELD_RUNTIME: HeldInspectorRuntime = { events: [], dropped: 0 };
+
+/** `held` with `events` after it, in the order they came, bounded to the
+ * window. `held` is only read, never changed. */
+export function holdInspectorRuntime(held: HeldInspectorRuntime, events: readonly RuntimeEvent[]): HeldInspectorRuntime {
+  if (events.length === 0) return held;
+  const all = [...held.events, ...events];
+  const over = Math.max(0, all.length - INSPECTOR_WINDOW_LIMIT);
+  return { events: over > 0 ? all.slice(over) : all, dropped: held.dropped + over };
+}
+
+/** Held live events going in at the tail, in order, as one batch: the ones
+ * the hold dropped are counted in the runtime total. The page is only read. */
+export function releaseInspectorRuntime(page: InspectorPage | null, held: HeldInspectorRuntime, keep?: ReadonlySet<string>): InspectorPage | null {
+  const next = appendInspectorRuntime(page, held.events, keep);
+  if (!next || held.dropped === 0) return next;
+  return { ...next, total: { ...next.total, runtime: next.total.runtime + held.dropped } };
+}
+
 /** A fresh disk read over what the panel already holds. The read wins, except
  * for live events it has not written yet (a read can lag the stream), which
  * are kept and counted once. */

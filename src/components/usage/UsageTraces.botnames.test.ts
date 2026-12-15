@@ -2,18 +2,12 @@
 // Settings > Usage names each job under the bot's current name, not the name
 // the ledger booked when the job ran: a renamed bot no longer appears under
 // its old name, and a bot that is gone keeps the name it was booked under.
-import { act, createElement } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ bots: [] as Array<{ id: string; name: string }> }));
 
-// No live store here: the panel reads the person's bots from this fixture,
-// through the store hook the screen's selector read falls back to.
-vi.mock("@/state/store", async (original) => ({
-  ...await original<typeof import("@/state/store")>(),
-  useStore: () => ({ state: { bots: fixture.bots }, dispatch: vi.fn(), flushBotPatches: () => Promise.resolve() }),
-}));
 // React keeps its own copy of the dispatcher: without this, the context hooks
 // (useContext, useSyncExternalStore) would run the real ones, which need React's
 // copy, not this test's.
@@ -24,6 +18,7 @@ vi.mock("react", async (original) => ({
 }));
 
 const { UsageTraces } = await import("./UsageTraces");
+const { StoreSourceContext } = await import("@/state/store-source");
 import type { UsageJobTrace, UsageTraceList } from "@/lib/usage-trace";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,9 +57,15 @@ const list = (jobs: UsageJobTrace[]): UsageTraceList => ({
 let host: HTMLDivElement;
 let root: Root;
 
-async function render(jobs: UsageJobTrace[], bots: Array<{ id: string; name: string }>) {
-  fixture.bots = bots;
-  await act(async () => { root.render(createElement(UsageTraces, { load: () => Promise.resolve(list(jobs)) })); });
+// The person's bots come from a published store source, the way the app's
+// provider gives them; `null` renders with no store at all, as the gallery
+// page does.
+async function render(jobs: UsageJobTrace[], bots: Array<{ id: string; name: string }> | null) {
+  fixture.bots = bots ?? [];
+  const screen = createElement(UsageTraces, { load: () => Promise.resolve(list(jobs)) });
+  const source = { getState: () => ({ bots: fixture.bots }), subscribe: () => () => {}, dispatch: vi.fn() };
+  const tree = bots ? createElement(StoreSourceContext.Provider, { value: source, children: screen }) : screen;
+  await act(async () => { root.render(createElement(StrictMode, null, tree)); });
   await act(async () => { await Promise.resolve(); });
 }
 
@@ -89,6 +90,11 @@ describe("Settings > Usage bot names", () => {
 
   it("keeps the booked name for a bot that is gone", async () => {
     await render([job()], [{ id: "other", name: "Scout" }]);
+    expect(host.textContent ?? "").toContain("Old helper");
+  });
+
+  it("renders with no store at all (the gallery page), each row under its booked name", async () => {
+    await render([job()], null);
     expect(host.textContent ?? "").toContain("Old helper");
   });
 });

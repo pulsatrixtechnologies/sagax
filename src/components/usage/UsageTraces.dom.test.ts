@@ -4,14 +4,7 @@
 // only). Owner/admin gating is done by UsageSection; this covers the render.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-// No live store here: the screen's bot names come from an empty store, so
-// every job keeps the name the ledger booked.
-vi.mock("@/state/store", async (original) => ({
-  ...await original<typeof import("@/state/store")>(),
-  useStore: () => ({ state: { bots: [] }, dispatch: vi.fn(), flushBotPatches: () => Promise.resolve() }),
-}));
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { UsageTraces } from "./UsageTraces";
 import type { UsageJobTrace, UsageTraceList } from "@/lib/usage-trace";

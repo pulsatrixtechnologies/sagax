@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 import type { InspectorEntry, InspectorPage } from "../../shared/inspector";
-import { appendInspectorRuntime, boundInspectorEntries, mergeInspectorSnapshot } from "./inspector-window.ts";
+import { appendInspectorRuntime, boundInspectorEntries, holdInspectorRuntime, INSPECTOR_WINDOW_LIMIT, mergeInspectorSnapshot, NO_HELD_RUNTIME, releaseInspectorRuntime } from "./inspector-window.ts";
 
 const event = (n: number): RuntimeEvent => ({
   eventId: `e${n}`, provider: "fixture", threadId: "t", createdAt: String(n).padStart(4, "0"), type: "turn.started",
@@ -134,5 +134,27 @@ describe("mergeInspectorSnapshot", () => {
 
   it("does not bring back old rows once the window has moved past them", () => {
     expect(mergeInspectorSnapshot(page(2), page(4, { total: { runtime: 4, native: 0 } }))).toEqual(page(4, { total: { runtime: 4, native: 0 } }));
+  });
+});
+
+describe("holdInspectorRuntime", () => {
+  it("holds no more live events than the window keeps, and counts the ones it drops", () => {
+    let held = NO_HELD_RUNTIME;
+    for (let n = 0; n < 1_000; n++) held = holdInspectorRuntime(held, [event(n)]);
+    expect(held.events).toHaveLength(INSPECTOR_WINDOW_LIMIT);
+    expect(held.events[0].eventId).toBe("e600");
+    expect(held.events.at(-1)?.eventId).toBe("e999");
+    expect(held.dropped).toBe(600);
+    // What it is given is only read.
+    expect(NO_HELD_RUNTIME).toEqual({ events: [], dropped: 0 });
+  });
+
+  it("goes in as the same page every live event would have left, its total counting each one", () => {
+    let held = NO_HELD_RUNTIME;
+    for (let n = 100; n < 1_100; n++) held = holdInspectorRuntime(held, [event(n)]);
+    const released = releaseInspectorRuntime(page(100), held)!;
+    const appended = appendInspectorRuntime(page(100), Array.from({ length: 1_000 }, (_, n) => event(n + 100)))!;
+    expect(released).toEqual(appended);
+    expect(released.total.runtime).toBe(1_100);
   });
 });

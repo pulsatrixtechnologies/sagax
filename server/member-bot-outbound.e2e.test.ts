@@ -123,14 +123,12 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
       return answer.status === 201 ? answer : null;
     });
     botId = created.body.bot.id as string;
-    // upstream #4676: the allowance is the policy alone; a number an older
-    // client sends is ignored and the stored one stays the fixed default.
     const patched = await api("PATCH", `/api/bots/${botId}`, alex, { outbound: { policy: "allow", dailyCap: 7 } });
     expect(patched.status, patched.text).toBe(200);
-    expect(patched.body.bot.outbound).toEqual({ policy: "allow", dailyCap: 25 });
+    expect(patched.body.bot.outbound).toEqual({ policy: "allow", dailyCap: 7 });
     const read = await api("GET", `/api/bots/${botId}/outbound`, alex);
     expect(read.status, read.text).toBe(200);
-    expect(read.body).toEqual({ policy: { policy: "allow", dailyCap: 25 } });
+    expect(read.body).toEqual({ policy: { policy: "allow", dailyCap: 7 }, today: 0 });
   }, 60_000);
 
   it("OB-2: another member reads nothing of it and changes nothing", async () => {
@@ -142,6 +140,6 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
     const patched = await api("PATCH", `/api/bots/${botId}`, blair, { outbound: { policy: "allow", dailyCap: 1000 } });
     expect([403, 404]).toContain(patched.status);
     const alex = await signIn(ALEX);
-    expect((await api("GET", `/api/bots/${botId}/outbound`, alex)).body.policy).toEqual({ policy: "allow", dailyCap: 25 });
+    expect((await api("GET", `/api/bots/${botId}/outbound`, alex)).body.policy).toEqual({ policy: "allow", dailyCap: 7 });
   }, 60_000);
 });

@@ -269,14 +269,26 @@ describe("install code (Computers panel, 2026-11-06)", () => {
     });
   });
 
+  // [M-20261215-018] A missing line stays null end to end: the route passes
+  // it on and the dialog reads it as "no command". Expectation now null, not
+  // "": the empty string is what hid the missing line before.
   it("keeps a null line for a system the server holds no build for", async () => {
     const { hosts } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z", install_commands: { unix: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh", windows: null } }) } });
     const out = await hosts.installCode(viewer, { scope: "view-only" });
     expect(out.ok && out.installCommands).toEqual({
       macos: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
       linux: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
-      windows: "",
+      windows: null,
     });
+  });
+
+  // [M-20261215-018] No install link: the server's install-code answer names
+  // no page route (GET /assist answers session codes only), so installCode
+  // never hands the dialog a link to guess.
+  it("hands the dialog no install link when the server names none", async () => {
+    const { hosts } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z", install_commands: { unix: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh" } }) } });
+    const out = await hosts.installCode(viewer, { scope: "view-only" });
+    expect(out.ok && (out as { installPageUrl?: unknown }).installPageUrl).toBeNull();
   });
 
   it("defaults to full-control and reports a missing code, seat or install line", async () => {

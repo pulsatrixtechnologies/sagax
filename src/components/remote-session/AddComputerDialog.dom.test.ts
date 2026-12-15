@@ -10,7 +10,7 @@ import type { UnattendedHostRow } from "../../../shared/remote-unattended-host";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const calls = vi.hoisted(() => ({ issued: [] as unknown[], dispatched: [] as unknown[], bots: [] as unknown[] }));
+const calls = vi.hoisted(() => ({ issued: [] as unknown[], dispatched: [] as unknown[], bots: [] as unknown[], code: null as Record<string, unknown> | null }));
 const fakeStore = () => ({
   state: { bots: [{ id: "b-helper", name: "Helper", hidden: false }, { id: "b-chief", name: "Ember", chiefOfStaff: true, hidden: false }], config: {} },
   dispatch: (action: unknown) => { calls.dispatched.push(action); },
@@ -26,7 +26,7 @@ vi.mock("./remote-hosts-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./remote-hosts-client")>()),
   createHostInstallCode: async (options: unknown) => {
     calls.issued.push(options);
-    return STUB;
+    return calls.code ? (calls.code as unknown as typeof STUB) : STUB;
   },
   setRemoteHostBots: async (hostId: string, botIds: string[] | null) => { calls.bots.push([hostId, botIds]); return { bots: botIds }; },
 }));
@@ -36,7 +36,7 @@ let root: Root;
 let el: HTMLDivElement;
 const onClose = vi.fn();
 beforeEach(() => {
-  setLocale("en"); calls.issued.length = 0; calls.dispatched.length = 0; calls.bots.length = 0; onClose.mockReset();
+  setLocale("en"); calls.issued.length = 0; calls.dispatched.length = 0; calls.bots.length = 0; calls.code = null; onClose.mockReset();
   el = document.createElement("div"); document.body.append(el); root = createRoot(el);
 });
 afterEach(() => { act(() => root.unmount()); el.remove(); });
@@ -77,9 +77,11 @@ describe("AddComputerDialog", () => {
     expect(text).toContain("PowerShell");
   });
 
-  // [M-20261215-018] Each OS shows the server's own line for it, and the
-  // install link opens the branded page, never the machine enroll address.
-  it("shows the server's line for each system and links the branded page", async () => {
+  // [M-20261215-018] Each OS shows the server's own line for it, and with no
+  // install link in the answer there is no link: /assist is a session page,
+  // never linked for an install code, and the machine enroll address is never
+  // turned into a page.
+  it("shows the server's line for each system and shows no link without one", async () => {
     for (const [os, line] of [["macos", STUB.installCommands.macos], ["linux", STUB.installCommands.linux], ["windows", STUB.installCommands.windows]] as const) {
       await mount();
       await click(`[data-add-computer-os="${os}"]`);
@@ -88,12 +90,39 @@ describe("AddComputerDialog", () => {
       const shown = document.querySelector('code[data-unattended-value="command"]')?.textContent;
       expect(shown).toBe(line);
       expect(document.body.textContent).not.toContain("sagax-remote-access.exe install");
-      const href = document.querySelector<HTMLElement>("[data-add-computer-open-link]")?.getAttribute("href");
-      expect(href).toBe("https://px.example/assist/K7QM");
-      expect(href).not.toContain("/tc/");
+      expect(document.querySelector("[data-add-computer-open-link]")).toBeNull();
       await click("[data-add-computer-back]");
       await click("[data-add-computer-back]");
     }
+  });
+
+  // [M-20261215-018] A link is shown only as the server sent it, whole:
+  // never built from the enroll address (the origin is never written twice),
+  // and an address Sagax does not recognise gets no link at all.
+  it("links only a recognized install page, never a doubled origin", async () => {
+    const stub = (enrollUrl: string, page: string | null) => {
+      calls.code = { ...STUB, enrollUrl, installPageUrl: page };
+    };
+    const toDone = async () => {
+      await click('[data-add-computer-os="macos"]');
+      await click("[data-add-computer-next]");
+      await click("[data-add-computer-generate]");
+    };
+    const href = () => document.querySelector<HTMLElement>("[data-add-computer-open-link]")?.getAttribute("href");
+    // A recognized install page, sent whole, is linked as is.
+    await stub("https://px.example/tc/K7QM/enroll", "https://px.example/install/K7QM");
+    await mount(); await toDone();
+    expect(href()).toBe("https://px.example/install/K7QM");
+    // No link named, the enroll address is never turned into one: no link.
+    await click("[data-add-computer-back]"); await click("[data-add-computer-back]");
+    await stub("https://px.example/tc/K7QM/enroll", null);
+    await mount(); await toDone();
+    expect(document.querySelector("[data-add-computer-open-link]")).toBeNull();
+    // The enroll address is also not relinked when the server repeats it.
+    await click("[data-add-computer-back]"); await click("[data-add-computer-back]");
+    await stub("https://px.example/tc/K7QM/enroll", "https://px.example/tc/K7QM/enroll");
+    await mount(); await toDone();
+    expect(document.querySelector("[data-add-computer-open-link]")).toBeNull();
   });
 
   // A system the server holds no build for names no command, and the dialog

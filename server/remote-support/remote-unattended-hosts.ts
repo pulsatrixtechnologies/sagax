@@ -85,7 +85,14 @@ export type HostOpenOutcome =
       otherSession?: true }
   | { ok: false; error: "invalid" | "unavailable" | "refused" | "not_found"; message: string };
 export type HostCodeOutcome =
-  | { ok: true; code: string; enrollUrl: string | null; org: string; scope: UnattendedHostScope; expiresAt: string | null; installCommands: { macos: string; linux: string; windows: string } }
+  | { ok: true; code: string; enrollUrl: string | null; org: string; scope: UnattendedHostScope; expiresAt: string | null
+      /** The server's paste line per OS, whole; null where it holds no build
+       * for that system, kept null end to end ([M-20261215-018]). */
+      installCommands: { macos: string | null; linux: string | null; windows: string | null }
+      /** An install link the server named in its answer, whole; null when it
+       * names none. Sagax never builds one: the session page answers no
+       * install code, so a guessed link is never shown ([M-20261215-018]). */
+      installPageUrl: string | null }
   | { ok: false; error: "unavailable" | "refused"; message: string };
 export type HostRevokeOutcome = { ok: true } | { ok: false; error: "invalid" | "unavailable" | "refused"; message: string };
 
@@ -119,6 +126,21 @@ export function cleanReason(raw: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim().slice(0, REVOKE_REASON_MAX);
 }
 
+
+/** An install link the server named in its install-code answer, whole
+ * ([M-20261215-018]): null unless the answer carries an https address. Sagax
+ * builds no link of its own: the session page (/assist/<CODE>) answers no
+ * install code, so a guessed page is never offered. */
+export function installPageUrlFromAnswer(answer: Record<string, unknown>): string | null {
+  const url = typeof answer.install_page_url === "string" ? answer.install_page_url.trim() : "";
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
 
 /** How long the way to close a session the host has not taken is kept: far
  * longer than any caller waits for the host (a minute or two). */
@@ -403,7 +425,8 @@ export function createUnattendedHosts(deps: {
         org: answeredOrg,
         scope: answeredScope,
         expiresAt: expires,
-        installCommands: { macos: unix ?? "", linux: unix ?? "", windows: windows ?? "" },
+        installCommands: { macos: unix, linux: unix, windows },
+        installPageUrl: installPageUrlFromAnswer(answer),
       };
     },
 

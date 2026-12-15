@@ -35,7 +35,7 @@ async function serve(principalId: string | null = "tech@example.org") {
   const dir = mkdtempSync(path.join(tmpdir(), "remote-hosts-route-")); dirs.push(dir);
   const teams = new RemoteHostTeams(path.join(dir, "teams.json"), () => NOW);
   const access = new RemoteHostAccess(path.join(dir, "access.json"), () => NOW);
-  const installCode = vi.fn(async () => ({ ok: true as const, code: "K7QM", enrollUrl: null, org: "Acme", scope: "view-only" as const, expiresAt: null, installCommands: { macos: "sudo m", linux: "sudo l", windows: "w" } }));
+  const installCode = vi.fn(async () => ({ ok: true as const, code: "K7QM", enrollUrl: null, org: "Acme", scope: "view-only" as const, expiresAt: null, installCommands: { macos: "sudo m", linux: "sudo l", windows: "w" }, installPageUrl: null }));
   const routes = [createRemoteHostsRoutes({
     principalId: (a) => (a.kind === "session" ? (a.session as { principalId?: string }).principalId : undefined),
     available: async () => ({ available: true, hosts: [row(HOST, new Date(NOW - 30_000).toISOString()), row(OFF, null)] }),
@@ -76,6 +76,29 @@ describe("/api/remote-hosts", () => {
     expect(body).not.toHaveProperty("installCommand");
     expect(installCode).toHaveBeenCalledWith("tech@example.org", { scope: "view-only", consentRef: "CW-1" });
     expect((await send(`${base}/api/remote-hosts/code`, "POST", { scope: "root" })).status).toBe(400);
+  });
+
+  // [M-20261215-018] A missing line travels to the dialog as null (never an
+  // empty string), so the dialog shows the no-command sentence.
+  it("answers a missing install line as null, not an empty string", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "remote-hosts-route-")); dirs.push(dir);
+    const teams = new RemoteHostTeams(path.join(dir, "teams.json"), () => NOW);
+    const routes = [createRemoteHostsRoutes({
+      principalId: (a) => (a.kind === "session" ? (a.session as { principalId?: string }).principalId : undefined),
+      available: async () => ({ available: true, hosts: [] }),
+      installCode: vi.fn(async () => ({ ok: true as const, code: "K7QM", enrollUrl: null, org: "Acme", scope: "view-only" as const, expiresAt: null, installCommands: { macos: "sudo m", linux: "sudo l", windows: null }, installPageUrl: null })),
+      teams,
+      sectionsFor: () => ["Support"],
+      now: () => NOW,
+    })];
+    const server = createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      if (!await dispatchRoutes(routes, { req, res, url, path: url.pathname, method: req.method ?? "GET", auth: auth("tech@example.org"), json, readBody })) json(res, 404, {});
+    });
+    servers.push(server);
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
+    const body = await (await send(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/remote-hosts/code`, "POST", { scope: "view-only" })).json() as { installCommands: Record<string, unknown> };
+    expect(body.installCommands.windows).toBeNull();
   });
 
   it("saves what bots may do with one of the caller's hosts and lists it", async () => {

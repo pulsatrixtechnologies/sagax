@@ -81,22 +81,24 @@ export function commandFor(issued: HostInstallCode, os: UnattendedHostOs): strin
   return issued.installCommands?.[os] ?? null;
 }
 
-/** The branded page the server answers for the code: /assist/<CODE> on the
- * server's origin ([M-20261215-018]). Built from the code alone, the same
- * shape Perspicax serves every session's page_url with; never the machine
- * enroll address (/tc/<CODE>/enroll), which a browser cannot open. */
+/** The install link to show, or null for none ([M-20261215-018]): the server
+ * names it in its install-code answer (installPageUrl), whole and as sent.
+ * Sagax never builds one from the code (GET /assist is a session page and
+ * answers no install code) and never links the machine enroll address
+ * (/tc/<CODE>/enroll), whose origin is never written twice around it. */
 export function installPageUrl(issued: HostInstallCode): string | null {
-  const url = issued.enrollUrl;
+  const url = issued.installPageUrl;
   if (!url) return null;
-  let parsed: URL;
+  const enroll = issued.enrollUrl;
+  // An address Sagax does not recognise gets no link: only the exact
+  // /tc/<CODE>/enroll shape is known here, and it is the machine route.
+  if (enroll && url === enroll) return null;
   try {
-    parsed = new URL(url);
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
-  if (parsed.protocol !== "https:") return null;
-  const suffix = `/tc/${issued.code}/enroll`;
-  return parsed.origin + (url.endsWith(suffix) ? `/assist/${issued.code}` : url);
 }
 
 /** "14 min", "0:45", or "" once the code expired. */

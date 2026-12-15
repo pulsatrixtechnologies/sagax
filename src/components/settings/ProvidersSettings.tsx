@@ -9,9 +9,7 @@ import { SHOW_CLOUD_AGENT_KEYS } from "./provider-settings-visibility";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, ChevronRight, KeyRound, Plus, Search } from "lucide-react";
 
-import { useStoreFields, useStoreDispatch, useStoreCommands } from "@/state/store-selector";
-import { readableError } from "@/lib/plain-error";
-import { reloadMyEngines, restoreMyAccount } from "@/lib/perspicax-org";
+import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -130,17 +128,14 @@ function AnotherServerStep({ list, onClose }: { list: ProviderList; onClose: () 
 }
 
 /** What Add a provider lists (#4329 B2): a provider already connected is
- * not in it, unless the person took one of its accounts off their list
- * (M-20261215-004: offered again until they bring it back). Sign-ins first,
- * keys, then another server and this computer. A vendor offered as a
- * sign-in gets its key from "Use a key instead". */
+ * not in it. Sign-ins first, keys, then another server and this computer.
+ * A vendor offered as a sign-in gets its key from "Use a key instead". */
 export function addChoices(list: ProviderList, config: Parameters<typeof keyRowSaved>[1]): { signIn: AddChoice[]; keys: AddChoice[]; other: AddChoice[] } {
   const waiting = providerGroups(list.toConnect.filter((row) => row.payer !== "org"), list.instances);
   const connected = new Set(list.groups.map((group) => group.id));
   const signIn: AddChoice[] = waiting
-    .filter((group) => group.kind === "account" && (!connected.has(group.id) || group.rows.some((row) => row.removed)))
-    .map((group) => ({ kind: "signIn", id: group.id, name: group.name, group,
-      row: (connected.has(group.id) ? group.rows.find((row) => row.removed) : undefined) ?? group.rows.find((row) => row.kind === "account") ?? group.rows[0]! }));
+    .filter((group) => group.kind === "account" && !connected.has(group.id))
+    .map((group) => ({ kind: "signIn", id: group.id, name: group.name, group, row: group.rows.find((row) => row.kind === "account") ?? group.rows[0]! }));
   const taken = new Set([...connected, ...signIn.map((choice) => choice.id)]);
   const keys: AddChoice[] = [];
   const savedPersonal = new Set(list.accounts.view?.keys.map((key) => key.provider) ?? []);
@@ -187,35 +182,15 @@ function ChoiceLogo({ choice, list }: { choice: AddChoice; list: ProviderList })
   return <ProviderLogo group={group} instances={list.instances} />;
 }
 
-/** M-20261215-004: an account the person took off their own list comes
- * back on it (the one restore of the server), then their list is read again. */
-function useBringBack(): (row: ProviderRow) => Promise<void> {
-  const { refreshInstances } = useStoreCommands();
-  return async (row) => {
-    await restoreMyAccount(row.instanceIds[0]!);
-    await Promise.all([reloadMyEngines().catch(() => null), Promise.resolve(refreshInstances()).catch(() => {})]);
-  };
-}
-
 /** "Add a provider" (#4329 B2): one list, two columns, a search; pick, then one step. */
 function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => void }) {
   const state = useStoreFields("config");
   const dispatch = useStoreDispatch();
-  const bringBack = useBringBack();
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<AddChoice | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const choices = addChoices(list, state.config);
   const match = (choice: AddChoice) => !query.trim() || choice.name.toLowerCase().includes(query.trim().toLowerCase());
   const pick = (choice: AddChoice) => {
-    setError(null);
-    // a removed account comes back on the list, then its page opens at its line
-    if (choice.kind === "signIn" && choice.row.removed) {
-      void bringBack(choice.row)
-        .then(() => { onClose(); openProviderPage(dispatch, choice.group.id, choice.row.id); })
-        .catch((cause: unknown) => setError(readableError(cause)));
-      return;
-    }
     if (choice.kind === "signIn" || choice.kind === "engineKey") { onClose(); openProviderPage(dispatch, choice.group.id, choice.row.id); return; }
     if (choice.kind === "computer") { list.setLocal({ expose: true }); onClose(); openProviderPage(dispatch, COMPUTER_PROVIDER_ID); return; }
     setPicked(choice);
@@ -276,7 +251,6 @@ function AddProvider({ list, onClose }: { list: ProviderList; onClose: () => voi
         </label>
         <button type="button" className={PILL} onClick={onClose}>{t("common.cancel")}</button>
       </div>
-      {error && <p role="alert" data-add-provider-error="" className="px-3 text-[12px] leading-4 text-danger">{error}</p>}
       {sections.length ? sections : <p className="px-3 py-2 text-[12.5px] text-ink-secondary">{t("providers.add.none")}</p>}
     </div>
   );
@@ -300,7 +274,6 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
   const botsLink = useBotsLink();
   const open = (group: ProviderGroup, row?: ProviderRow) => openProviderPage(dispatch, group.id, row?.id);
   const openRow = (row: ProviderRow) => openProviderPage(dispatch, row.kind === "local" ? COMPUTER_PROVIDER_ID : providerGroupKey(row, list.instances), row.id);
-  const bringBack = useBringBack();
 
   // Another page's "Add the key" (openProviderKeyDialog) opens that key's line.
   useEffect(() => {
@@ -312,11 +285,9 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
   // A claude.ai card's "Reconnect the account" opens the Claude account's line.
   useEffect(() => {
     if (rowRequest !== "claude") return;
-    // M-20261215-004: a Claude account the person removed comes back first
-    const match = list.rows.find((row) => row.claude && !row.removed) ?? list.rows.find((row) => row.claude);
+    const match = list.rows.find((row) => row.claude);
     if (!match) return;
     takeProviderRow();
-    if (match.removed) { void bringBack(match).then(() => openRow(match), () => openRow(match)); return; }
     openRow(match);
   }, [rowRequest, list.rows]); // eslint-disable-line react-hooks/exhaustive-deps
 

@@ -44,22 +44,6 @@ const older = (catalog: ProviderCatalog): ProviderCatalog => JSON.parse(JSON.str
 const words = (rows: ReturnType<typeof providerRows>) => new Map(rows.map((row) => [row.id, row.brings.filter((item) => typeof item === "string")]));
 
 describe("providerRows", () => {
-  // M-20261215-004: the organization's Claude account the person removed
-  // from their own list could never come back
-  it("offers an account the person removed under its provider, to connect again only: never on their list or its page", () => {
-    const instances = [instance("codex", "codex", "subscription")];
-    const rows = providerRows(base({ organization: true, instances, allInstances: instances, manageKeys: false,
-      mine: [mine("codex", "codex", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })],
-      removedAccounts: [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude Code" }] }));
-    const removed = rows.find((row) => row.id === "account:claude")!;
-    expect(removed).toMatchObject({ kind: "account", payer: "me", state: "available", instanceIds: ["claude"], removed: true, claude: true });
-    expect(providerGroupKey(removed, instances)).toBe("anthropic");
-    expect(splitProviderRows(rows).toConnect.map((row) => row.id)).toEqual(["account:claude"]);
-    expect(visibleProviderRows(rows).some((row) => row.removed)).toBe(false);
-    expect(pageProviderRows(rows).some((row) => row.removed)).toBe(false);
-    // a solo server keeps no such list
-    expect(providerRows(base({ instances, allInstances: instances, removedAccounts: [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude Code" }] })).some((row) => row.removed)).toBe(false);
-  });
   it("lists one sign-in read by two engines as ONE account row, both engines behind it (#4415)", () => {
     const instances = [instance("codex", "codex", "subscription"), instance("chatgpt", "codex", "subscription"), instance("chatgpt-00000001-aaaa-4bbb-8ccc-dddddddddddd", "codex", "subscription")];
     const rows = providerRows(base({ organization: true, instances, allInstances: instances, manageKeys: false, mine: [

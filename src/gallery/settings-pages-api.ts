@@ -410,25 +410,13 @@ function accountScenes(scene: string, config: Record<string, unknown>, role: "ad
       [`/api/me/engines/${added}/login/status`]: waiting({ authorizationUrl: "https://claude.ai/oauth/authorize?code=true" }),
     };
   }
-  // #4426: a provider's only account, signed in; M-20261215-005: on an
-  // organization server it has its Remove too
+  // #4426: a provider's only account, signed in: nothing to remove
   if (scene === "claude-one") {
     return {
       ...org,
       "/api/instances": { instances: [engine("claude", "claudeAgent", "Claude", true), pi] },
       "/api/me/engines": { engines: [mine("claude", "claudeAgent", "Claude", true), piMine] },
       "/api/me/providers": { keys: [], servers: [] },
-    };
-  }
-  // M-20261215-004: the person removed Claude from their own list: Add a
-  // provider offers it again under Sign in with your account
-  if (scene === "claude-removed") {
-    return {
-      ...org,
-      "/api/instances": { instances: [engine("codex", "codex", "Codex", true), pi] },
-      "/api/me/engines": { engines: [mine("codex", "codex", "Codex", true), piMine], removedAccounts: [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude" }] },
-      "/api/me/providers": { keys: [], servers: [] },
-      "/api/me/engines/claude/restore": { ok: true },
     };
   }
   if (scene === "openai") {

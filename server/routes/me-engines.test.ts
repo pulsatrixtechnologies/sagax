@@ -193,14 +193,77 @@ describe("createMeEnginesRoutes", () => {
     expect(deps.logins.signOut).toHaveBeenCalledTimes(1);
   });
 
-  it("refuses a provider's only account, the row where to sign in, and keeps it (#4426)", async () => {
-    const deps = personDeps({ orgOfferedEngines: () => [{ instanceId: "codex", live: { driverKind: "codex" } }, { instanceId: "chatgpt", live: { driverKind: "codex" } }] });
+  // #4426 refused a provider's only account (the row where to sign in); no
+  // decision carried that limit and M-20261215-005 lifts it: the person takes
+  // it off their own list, connected or not, and the engine stays for everyone
+  // else. A key engine is still removed with its key, never as an account.
+  it("takes a provider's only account off the person's own list, connected or not (M-20261215-005)", async () => {
+    for (const signedIn of [true, false]) {
+      const base = personDeps();
+      const deps = personDeps({
+        orgOfferedEngines: () => [{ instanceId: "codex", live: { driverKind: "codex" } }, { instanceId: "chatgpt", live: { driverKind: "codex" } }],
+        logins: { ...base.logins, signedIn: () => signedIn, signOut: vi.fn(async () => undefined) },
+      });
+      const route = createMeEnginesRoutes(deps);
+      const only = ctx("/api/me/engines/codex", "DELETE");
+      await route(only.context);
+      expect(only.sent[0]).toEqual({ status: 200, body: { ok: true } });
+      expect(deps.accountNames.remove.mock.calls).toEqual([["pr_1", "codex"], ["pr_1", "chatgpt"]]);
+      expect(deps.logins.signOut).toHaveBeenCalledTimes(signedIn ? 1 : 0);
+    }
+    const key = personDeps({ keyOnlyInstance: () => true });
+    const refused = ctx("/api/me/engines/codex", "DELETE");
+    await createMeEnginesRoutes(key)(refused.context);
+    expect(refused.sent[0]?.status).toBe(400);
+    expect(key.accountNames.remove).not.toHaveBeenCalled();
+  });
+
+  it("offers a removed account in Add a provider and brings it back when the person picks it or signs in to it again (M-20261215-004)", async () => {
+    const gone = new Set(["claude"]);
+    const accountNames = {
+      removed: (_p: string, id: string) => gone.has(id),
+      remove: vi.fn((_p: string, id: string) => { gone.add(id); }),
+      restore: vi.fn((_p: string, id: string) => { gone.delete(id); }),
+    };
+    const offered = [{ instanceId: "claude", live: { driverKind: "claudeAgent" } }, { instanceId: "codex", live: { driverKind: "codex" } }];
+    const base = personDeps();
+    const deps = personDeps({
+      orgOfferedEngines: () => offered,
+      registry: { entries: () => offered, get: () => ({}) },
+      engineDisplayName: () => "Claude",
+      subscriptionDriver: () => true,
+      loginSlotOf: (value: string | null) => (value === "second" ? "second" : "primary"),
+      accountNames,
+      logins: { ...base.logins, loginDir: (_p: string, driver: string) => `/data/${driver}`, signedIn: () => false, status: vi.fn(async () => ({ phase: "succeeded" })) },
+    });
     const route = createMeEnginesRoutes(deps);
-    const only = ctx("/api/me/engines/codex", "DELETE");
-    await route(only.context);
-    expect(only.sent[0]).toEqual({ status: 400, body: { error: "A provider's only account cannot be removed." } });
-    expect(deps.accountNames.remove).not.toHaveBeenCalled();
-    expect(deps.logins.signOut).not.toHaveBeenCalled();
+    const list = async () => {
+      const call = ctx("/api/me/engines", "GET");
+      await route(call.context);
+      return call.sent[0]!.body as { engines: Array<{ instanceId: string }>; removedAccounts?: Array<{ instanceId: string; driver: string; displayName: string }> };
+    };
+    // off the person's list, still offered where they sign in
+    let body = await list();
+    expect(body.engines.map((engine) => engine.instanceId)).toEqual(["codex"]);
+    expect(body.removedAccounts).toEqual([{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude" }]);
+    // picked in Add a provider: back on the list
+    const picked = ctx("/api/me/engines/claude/restore", "POST", {});
+    await route(picked.context);
+    expect(picked.sent[0]).toEqual({ status: 200, body: { ok: true } });
+    expect(accountNames.restore).toHaveBeenCalledWith("pr_1", "claude");
+    body = await list();
+    expect(body.engines.map((engine) => engine.instanceId)).toEqual(["claude", "codex"]);
+    expect(body.removedAccounts).toBeUndefined();
+    // removed again, then signed in to again: back on the list
+    gone.add("claude");
+    const signedIn = ctx("/api/me/engines/claude/login/status", "GET");
+    await route(signedIn.context);
+    expect(signedIn.sent[0]).toEqual({ status: 200, body: { auth: { phase: "succeeded" } } });
+    expect((await list()).engines.map((engine) => engine.instanceId)).toEqual(["claude", "codex"]);
+    // an account the person does not reach is not theirs to bring back
+    const unknown = ctx("/api/me/engines/nobody/restore", "POST", {});
+    await route(unknown.context);
+    expect(unknown.sent[0]?.status).toBe(404);
   });
 
   it("moves the person's bots on the account, then removes it, and lists no removed account (2026-11-18)", async () => {

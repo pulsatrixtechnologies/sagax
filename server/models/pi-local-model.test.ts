@@ -4,7 +4,18 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
-import { isPiLocalModel, isPiModelServerModel, isPiServedModel, piLocalKeyRefusalLifted } from "./pi-local-model.ts";
+import { isPiLocalModel, isPiModelServerModel, isPiOrgServedModel, isPiServedModel, piLocalKeyRefusalLifted } from "./pi-local-model.ts";
+
+describe("isPiOrgServedModel", () => {
+  it("is a local host's model, the server itself on an organization server, or the organization's model server, never a person's own", () => {
+    expect(isPiOrgServedModel("piAgent", "ollama/llama3")).toBe(true);
+    expect(isPiOrgServedModel("piAgent", "px-org-lab/chat")).toBe(true);
+    expect(isPiOrgServedModel("piAgent", "px-own-lab/chat")).toBe(false);
+    expect(isPiOrgServedModel("piAgent", "anthropic/claude-opus-5")).toBe(false);
+    expect(isPiOrgServedModel("codex", "px-org-lab/chat")).toBe(false);
+    expect(isPiOrgServedModel("piAgent", undefined)).toBe(false);
+  });
+});
 
 describe("isPiLocalModel (#1422)", () => {
   it("is a pi model on a local host", () => {

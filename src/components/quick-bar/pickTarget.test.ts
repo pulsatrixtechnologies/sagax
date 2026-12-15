@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it } from "vitest";
 import type { Bot } from "@/state/store";
-import { pickMessages, pickTarget } from "./pickTarget";
+import { pickMessages } from "./pick-messages";
+import { pickTarget } from "./pickTarget";
 import fr from "../../locales/fr.json";
 
 it("only resolves the viewer's own normal conversation", () => {

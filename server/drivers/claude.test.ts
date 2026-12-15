@@ -45,7 +45,7 @@ import {
   ONE_SHOT_SYSTEM_PROMPT,
   oneShotIsolationArgs,
 } from "./claude.ts";
-import { CLAUDE_HOST_TOOLS, CLAUDE_ORG_TOOLS, CLAUDE_UNUSED_TOOLS } from "./host-tools.ts";
+import { CLAUDE_ORG_TOOLS, CLAUDE_UNUSED_TOOLS } from "./host-tools.ts";
 import { CLAUDE_AI_TOOLS_MATCHER, engineConnectorToolsMatcher } from "./claude/connector-files-matcher.ts";
 import { AUTO_ALLOWLIST_COPY, claudeLaunchLevel } from "../testing/claude-level.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -2178,34 +2178,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "turn.completed");
   });
 
-  // A phone call's turn asks for every built-in only so the call's line sees
-  // each first: a read the engine runs unasked at Ask says so, and the server
-  // answers it with no card at the bot's own Ask (request-opened.ts).
-  it("says which ask of a phone call's turn is a read the engine runs unasked at Ask", async () => {
-    await create("hang");
-    const folder = mkdtempSync(join(tmpdir(), "claude-launch-read-"));
-    try {
-      writeFileSync(join(folder, "notes.md"), "notes\n");
-      const asked = async (threadId: string, callLine: boolean, input: Record<string, unknown>) => {
-        await instance.adapter.sendTurn({ threadId, text: "go", approvalMode: "ask", cwd: folder, ...(callLine ? { callLine: true as const } : {}) });
-        await recorder.until((e) => e.type === "session.started" && e.threadId === threadId);
-        const conn = await connectSocket(permissionSocketPath(threadId));
-        conn.write(JSON.stringify({ t: "ask", id: `ask-${threadId}`, tool: "Read", input }) + "\n");
-        const opened = await recorder.until((e) => e.type === "request.opened" && e.threadId === threadId) as { launchFolderRead?: true };
-        conn.end();
-        await instance.adapter.interruptTurn(threadId);
-        await recorder.until((e) => e.type === "turn.completed" && e.threadId === threadId);
-        return opened.launchFolderRead;
-      };
-      expect(await asked("t-launch-call", true, { file_path: "notes.md" })).toBe(true);
-      // a read past its folder, which it asks for at Ask anyway; any turn that is not a call's
-      expect(await asked("t-launch-out", true, { file_path: join(homedir(), ".ssh", "id_rsa") })).toBeUndefined();
-      expect(await asked("t-launch-plain", false, { file_path: "notes.md" })).toBeUndefined();
-    } finally {
-      rmSync(folder, { recursive: true, force: true });
-    }
-  });
-
   it("answers to unknown or already-resolved asks resolve `unavailable` — typed, never a throw", async () => {
     await create("hang");
     await instance.adapter.sendTurn({ threadId: "t-perm-2", text: "go" });
@@ -3918,76 +3890,6 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     const allowed = seen.argv[seen.argv.indexOf("--allowedTools") + 1];
     expect(allowed).not.toContain("mcp__computer");
     expect(instance.adapter.capabilities.localComputerMcp).toBe(true);
-  });
-
-  // A phone call's turn whose line is asked before each operation
-  // (voice/call-line-check.ts): the mounts pre-allowed at every level that
-  // run operations, and the instance's standing allow rules, ask like any
-  // tool there, and so does each built-in that reads or runs something here,
-  // so the line is asked first. Any other turn keeps them.
-  it("pre-allows no mount that runs operations, nor the instance's allow rules, and asks for every built-in, on a phone call's turn", async () => {
-    process.env.SAGAX_CLAUDE_ALLOW = '["Bash(git status)"]';
-    try {
-      await create();
-      const dump = join(scratch, "call-line-dump.json");
-      process.env.FAKE_CLAUDE_DUMP = dump;
-      const stdio = (name: string) => ({ command: process.execPath, args: [`/fake/${name}.js`], env: {} });
-      const integrations = { localComputer: stdio("computer"), phone: stdio("phone"), messages: stdio("messages"), dweb: { url: "http://127.0.0.1:1" } };
-      const seenFor = async (threadId: string, callLine: boolean) => {
-        const { turnId } = await instance.adapter.sendTurn({ threadId, text: "hi", approvalMode: "ask", integrations, ...(callLine ? { callLine: true as const } : {}) });
-        await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
-        const seen = JSON.parse(readFileSync(dump, "utf8"));
-        return { allowed: String(seen.argv[seen.argv.indexOf("--allowedTools") + 1]).split(","), allow: seen.settings.permissions?.allow, ask: seen.settings.permissions?.ask };
-      };
-      const mounts = ["mcp__computer", "mcp__phone", "mcp__messages", "mcp__dweb"];
-      const plain = await seenFor("t-no-call", false);
-      expect(plain.allowed).toEqual(expect.arrayContaining(mounts));
-      expect(plain.allow).toEqual(["Bash(git status)"]);
-      expect(plain.ask).toBeUndefined();
-      const call = await seenFor("t-call-line", true);
-      for (const mount of mounts) expect(call.allowed).not.toContain(mount);
-      expect(call.allowed).toContain("mcp__ogb");
-      expect(call.allow).toBeUndefined();
-      // a read in its own folder and a read-only shell line run unasked at Ask: on a call's turn each built-in asks
-      expect(call.ask).toEqual([...CLAUDE_HOST_TOOLS]);
-      expect(call.ask).toEqual(expect.arrayContaining(["Read", "Bash", "Glob", "Grep"]));
-    } finally {
-      delete process.env.SAGAX_CLAUDE_ALLOW;
-    }
-  });
-
-  // At the bot's own Ask a call's warm and its turns differ in nothing else:
-  // a process launched without the call's ask rules would run a read of its
-  // folder and a read-only shell line with no line asked. A call's turn
-  // launches anew with them; a warm made with them is taken.
-  it("never gives a phone call's turn a process warmed without the call's ask rules", async () => {
-    process.env.SAGAX_CLAUDE_ALLOW = '["Bash(git status)"]';
-    try {
-      await create();
-      const launches = join(scratch, "call-warm-launches.jsonl");
-      const dump = join(scratch, "call-warm-dump.json");
-      process.env.FAKE_CLAUDE_LAUNCH_LOG = launches;
-      process.env.FAKE_CLAUDE_DUMP = dump;
-      const callTurnAfter = async (threadId: string, warmCallLine: boolean) => {
-        await instance.adapter.sendTurn({ threadId, text: "", keepWarm: true, warmOnly: true, approvalMode: "ask", ...(warmCallLine ? { callLine: true as const } : {}) });
-        const { turnId, reused } = await instance.adapter.sendTurn({ threadId, text: "read my notes", keepWarm: true, approvalMode: "ask", callLine: true });
-        await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
-        const permissions = JSON.parse(readFileSync(dump, "utf8")).settings?.permissions;
-        return { reused, allow: permissions?.allow, ask: permissions?.ask };
-      };
-      const plainWarm = await callTurnAfter("t-call-warm-plain", false);
-      expect(plainWarm.reused).toBeUndefined();
-      expect(launchLines(launches)).toHaveLength(2);
-      expect(plainWarm.allow).toBeUndefined();
-      expect(plainWarm.ask).toEqual([...CLAUDE_HOST_TOOLS]);
-      const callWarm = await callTurnAfter("t-call-warm-line", true);
-      expect(callWarm.reused).toBe(true);
-      expect(launchLines(launches)).toHaveLength(3);
-      expect(callWarm.allow).toBeUndefined();
-      expect(callWarm.ask).toEqual([...CLAUDE_HOST_TOOLS]);
-    } finally {
-      delete process.env.SAGAX_CLAUDE_ALLOW;
-    }
   });
 
   it("resumes with --resume when a cursor exists and reports that session id", async () => {

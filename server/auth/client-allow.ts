@@ -370,6 +370,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]+\/memory\/file$/ },
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal|upkeep|semantic)$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/memory\/(?:journal\/[\w-]+\/revert|tidy|rename|import)$/ },
+  // 2026-12-14: the offline brief (#6579, lot 2 of #5951) for the desktop's
+  // store (server/routes/bot-offline-brief.ts). The bot.use gate is checked
+  // in the handler: their own bots and the bots shared with them, 404 else.
+  { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/ },
   // 2026-10-26: the bot's change history, its SOUL.md undo and a
   // version restore: the owner (or an edit grant) or an admin, checked in
   // the handlers.

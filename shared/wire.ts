@@ -1748,6 +1748,8 @@ export interface GroupTask {
   /** When this thread was archived. Absent = unarchived. Same contract as
    * WireTask.archivedAt; a person conversation's threads use it. */
   archivedAt?: number;
+  /** Who closed this finished thread (a person: empty botId), as WireTask.closedBy; its next message reopens it. */
+  closedBy?: TaskClosedBy;
   /** Same contract as WireTask.snoozedUntil: 0 = until new activity (the
    * store clears it on the next message), a future epoch ms = until then. */
   snoozedUntil?: number;

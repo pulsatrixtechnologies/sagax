@@ -86,6 +86,11 @@ it("rests, then outlines with the app and what the element is above it", () => {
   const tag = overlay.querySelector<HTMLElement>("[data-pick-tag]")!;
   expect(tag.textContent).toBe("MMailText field");
   expect([tag.style.left, tag.style.top]).toEqual(["40px", "75px"]);
+  // With the app's icon and the element's title, read with the app's name (D-20261215-017): icon, app, "kind, title".
+  overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail", icon: "iVBORw0KGgo=", title: "Q4 budget review" } });
+  const shown = overlay.querySelector<HTMLElement>("[data-pick-tag]")!;
+  expect(shown.querySelector("img.point-tag-icon")!.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+  expect(shown.textContent).toBe("MailText field, Q4 budget review");
 });
 
 it("keeps every picked outline, and says ⌘ picks more", () => {

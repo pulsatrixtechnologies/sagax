@@ -1870,6 +1870,8 @@
   "quickBar.pick.hover": "किसी भी चीज़ पर पॉइंटर ले जाएँ, चुनने के लिए क्लिक करें",
   "quickBar.pick.more": "और चुनने के लिए {key} दबाए रखें",
   "quickBar.pick.close": "बंद करने के लिए {key}",
+  "quickBar.pick.switch": "बॉट बदलने के लिए {key}",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "{name} से पूछ रहे हैं…",
   "quickBar.pick.role.button": "बटन",
   "quickBar.pick.role.link": "लिंक",

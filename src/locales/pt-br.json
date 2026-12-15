@@ -31,6 +31,8 @@
   "quickBar.pick.remove": "Remover",
   "quickBar.pick.more": "Segure {key} para escolher mais",
   "quickBar.pick.close": "{key} para fechar",
+  "quickBar.pick.switch": "{key} para trocar de bot",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Perguntando a {name}…",
   "quickBar.pick.role.button": "Botão",
   "quickBar.pick.role.link": "Link",

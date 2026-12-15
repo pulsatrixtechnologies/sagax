@@ -1880,6 +1880,8 @@
   "quickBar.pick.hover": "Pasa el cursor por cualquier cosa y haz clic para elegir",
   "quickBar.pick.more": "Mantén {key} para elegir más",
   "quickBar.pick.close": "{key} para cerrar",
+  "quickBar.pick.switch": "{key} para cambiar de bot",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Preguntando a {name}…",
   "quickBar.pick.role.button": "Botón",
   "quickBar.pick.role.link": "Enlace",

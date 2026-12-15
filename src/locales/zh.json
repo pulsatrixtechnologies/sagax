@@ -2610,6 +2610,8 @@
   "quickBar.pick.hover": "将指针移到任意内容上，点按即可选择",
   "quickBar.pick.more": "按住 {key} 可选择更多",
   "quickBar.pick.close": "按 {key} 关闭",
+  "quickBar.pick.switch": "按 {key} 切换机器人",
+  "quickBar.pick.tag": "{kind}，{title}",
   "quickBar.pick.asking": "正在询问 {name}…",
   "quickBar.pick.role.button": "按钮",
   "quickBar.pick.role.link": "链接",

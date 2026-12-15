@@ -54,7 +54,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const { bots, selected, locale, app, theme, voice, answer } = live.view;
     const inside = box => ({ ...box, x: box.x - x, y: box.y - y });
     const frame = run.frame && inside(run.frame);
-    const picking = run.frame ? { frame, role: run.role, app: run.app ?? undefined, picked: run.picked.map(inside) } : { frame, picked: run.picked.map(inside) };
+    const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon } : {};
+    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside) } : { frame, picked: run.picked.map(inside) };
     run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer
@@ -79,15 +80,15 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     if (JSON.stringify(next) === JSON.stringify(run.frame ?? null)) return;
     run.frame = next;
     run.role = typeof found?.role === "string" ? found.role : undefined;
-    run.app = null;
+    run.about = null;
     draw(run);
     if (!next) return;
-    // The tag above the outline names the app: one read per new outline, never per move.
+    // The tag above the outline names the app (its icon) and the element: one read per new outline, never per move.
     run.reading = true;
-    const name = await run.session.source(point);
+    const about = await run.session.source(point);
     run.reading = false;
-    if (active !== run || run.frame !== next || !name) return;
-    run.app = name;
+    if (active !== run || run.frame !== next || !about) return;
+    run.about = about;
     draw(run);
   }
 

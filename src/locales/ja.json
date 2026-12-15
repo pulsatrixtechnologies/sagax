@@ -3647,6 +3647,8 @@
   "quickBar.pick.hover": "ポインタを合わせてクリックで選択",
   "quickBar.pick.more": "{key} を押したままで複数選択",
   "quickBar.pick.close": "{key} で閉じる",
+  "quickBar.pick.switch": "{key} でボットを切り替え",
+  "quickBar.pick.tag": "{kind}、{title}",
   "quickBar.pick.asking": "{name} に質問中…",
   "quickBar.pick.role.button": "ボタン",
   "quickBar.pick.role.link": "リンク",

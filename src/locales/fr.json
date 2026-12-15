@@ -3325,6 +3325,8 @@
   "quickBar.pick.remove": "Retirer",
   "quickBar.pick.more": "Maintiens {key} pour en choisir d’autres",
   "quickBar.pick.close": "{key} pour fermer",
+  "quickBar.pick.switch": "{key} pour changer de bot",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Envoi à {name}…",
   "quickBar.pick.role.button": "Bouton",
   "quickBar.pick.role.link": "Lien",

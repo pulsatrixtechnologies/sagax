@@ -57,8 +57,8 @@ export type QuickView = {
   picks?: PickChip[];
   pickNote?: PickNote;
   /** Set on the window that covers the screen while the person picks: the outline under the pointer, the
-   * system's role for it and its app's name, and the outlines already picked with the add key held. */
-  picking?: { frame?: PickFrame | null; role?: string; app?: string; picked?: PickFrame[] };
+   * system's role for it, its app's name and icon (PNG in base64) and its own title, and the outlines already picked. */
+  picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[] };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;

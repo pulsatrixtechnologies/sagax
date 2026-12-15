@@ -4105,6 +4105,8 @@
   "quickBar.pick.hover": "Hover anything, click to select",
   "quickBar.pick.more": "Hold {key} to pick more",
   "quickBar.pick.close": "{key} to close",
+  "quickBar.pick.switch": "{key} to switch bots",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Asking {name}…",
   "quickBar.pick.role.button": "Button",
   "quickBar.pick.role.link": "Link",

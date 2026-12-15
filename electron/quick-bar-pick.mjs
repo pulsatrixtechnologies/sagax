@@ -101,14 +101,16 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
         hovering = null;
         return current() && !choosing && !drag ? frame : null;
       },
-      // The app under the pointer, by name only, between two hovers.
+      // The app under the pointer (name and icon) and the element's title, between two hovers.
       async source(point) {
         if (choosing || drag || !current() || hovering) return null;
         const at = { ...point };
         hovering = read(() => pick.source(at));
         const found = await hovering;
         hovering = null;
-        return current() && !choosing && !drag && typeof found?.app === "string" ? found.app : null;
+        if (!current() || choosing || drag || typeof found?.app !== "string") return null;
+        const { app, icon, title } = found;
+        return { app, ...typeof icon === "string" ? { icon } : {}, ...typeof title === "string" ? { title } : {} };
       },
       element(point, more = false) {
         const at = { ...point };

@@ -74,7 +74,7 @@ test("chat and voice deliver only the chosen fields once to the original convers
 test("with the add key held, each pick is delivered and the session stays open for the next one", async () => {
   const { open, events, target } = fixture();
   const pick = open();
-  assert.deepEqual(await pick.source(point), item.app);
+  assert.deepEqual(await pick.source(point), { app: item.app, title: item.title });
   await pick.element(point, true);
   await pick.element(point, true);
   const { kind: _kind, ...to } = target;

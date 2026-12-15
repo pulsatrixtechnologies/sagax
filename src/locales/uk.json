@@ -2353,6 +2353,8 @@
   "quickBar.pick.hover": "Наведіть на будь-що й клацніть, щоб вибрати",
   "quickBar.pick.more": "Утримуйте {key}, щоб вибрати ще",
   "quickBar.pick.close": "{key}, щоб закрити",
+  "quickBar.pick.switch": "{key}, щоб змінити бота",
+  "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Запитуємо {name}…",
   "quickBar.pick.role.button": "Кнопка",
   "quickBar.pick.role.link": "Посилання",

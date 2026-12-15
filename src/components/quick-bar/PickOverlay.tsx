@@ -86,10 +86,14 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
       {hovering && <div data-pick-outline className="point-frame point-hover" style={box(frame)} />}
       {tag && <div data-pick-tag key={`${frame!.x},${frame!.y}`} className="point-tag" style={{ left: tag.left, top: tag.top }}>
         {view.picking?.app && <>
-          <span className="point-tag-icon" aria-hidden>{view.picking.app.slice(0, 1).toUpperCase()}</span>
+          {/* The app's own icon, read with its name; its initial only when the system gives none. */}
+          {view.picking.icon ? <img className="point-tag-icon" src={`data:image/png;base64,${view.picking.icon}`} alt="" draggable={false} />
+            : <span className="point-tag-icon" aria-hidden>{view.picking.app.slice(0, 1).toUpperCase()}</span>}
           <span className="point-tag-app">{view.picking.app}</span>
         </>}
-        <span className="point-tag-label">{t(roleKey(view.picking?.role))}</span>
+        <span className="point-tag-label">{view.picking?.title
+          ? t("quickBar.pick.tag", { kind: t(roleKey(view.picking.role)), title: view.picking.title })
+          : t(roleKey(view.picking?.role))}</span>
       </div>}
       {pointer && <div data-point-cursor className="point-cursor" style={{ left: pointer.x, top: pointer.y }}>
         <svg className="point-arrow" width="34" height="34" viewBox="-4 -4 30 30" aria-hidden>

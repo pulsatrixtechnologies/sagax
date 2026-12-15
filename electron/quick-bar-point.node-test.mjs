@@ -96,7 +96,9 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   // The point read is the system's, and the outline is placed inside the overlay.
   // A new outline also names its app, with its own read, for the tag above it.
   assert.deepEqual(state.reads, [["hover", 150, 270], ["source", 150, 270]]);
-  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 }, role: "AXRow", app: "Sheets", picked: [] });
+  // That read also gives the element's title (and the app's icon when the system has one) for the tag.
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 }, role: "AXRow", app: "Sheets",
+    title: "Open tickets", icon: undefined, picked: [] });
   // A pointer that rests reads nothing more.
   await tick();
   assert.equal(state.reads.length, 2);

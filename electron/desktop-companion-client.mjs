@@ -118,7 +118,7 @@ export function withoutDesktopCompanionAccess(credentials) {
 }
 
 /** What to send for a typed code: the other computer's 12-character code,
- * normalized, or the six digits an older computer shows; "" for anything
+ * normalized, or the six digits a computer shows for phones; "" for anything
  * else, such as a script's key. Read by the one pairing reader
  * (pairing-code.mjs), as the settings page reads it (upstream 4760). */
 export function companionPairingCode(raw) {

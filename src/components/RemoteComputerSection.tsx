@@ -22,7 +22,7 @@ function errorText(error: unknown): string {
 }
 
 /** What the companion code box can send: the other computer's 12-character
- * code, or the six digits an older computer shows; otherwise why not. */
+ * code, or the six digits a computer shows for phones; otherwise why not. */
 export function companionCodeProblem(code: string): PairingInputProblem | null {
   return readCompanionPairingInput(code).problem ?? null;
 }

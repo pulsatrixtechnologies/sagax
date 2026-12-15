@@ -83,7 +83,7 @@ export function serverPairingInputProblem(raw) {
 }
 
 /** What another computer's phone link takes in its code box: its 12-character
- * code or the six digits an older computer shows, normalized; otherwise why
+ * code or the six digits a computer shows for phones, normalized; otherwise why
  * not (a pasted QR credential is not typed there: incomplete). The settings
  * page and Electron main both read the box with this. */
 export function readCompanionPairingInput(raw) {

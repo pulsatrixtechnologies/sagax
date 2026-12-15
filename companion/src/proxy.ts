@@ -512,8 +512,7 @@ export function createProxyHandler(options: ProxyOptions) {
             req.socket.remoteAddress,
           );
           if ("error" in result) {
-            // A locked device is told to wait (429), as the server's own
-            // pairing answers; a wrong or spent code stays 401.
+            // A locked device waits (429), as on the server; a wrong or spent code stays 401.
             return sendJson(res, result.code === "pairing_locked" ? 429 : 401, {
               error: result.error,
               ...(result.code ? { code: result.code } : {}),

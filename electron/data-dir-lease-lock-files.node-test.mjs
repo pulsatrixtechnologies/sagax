@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir, uptime as osUptime } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { hostname, uptime as osUptime } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -11,6 +11,9 @@ import {
   MODULE_URL, closedRuntimeDatabase, exitedPid, holdExclusive, holdRuntimeDatabase, killHard, liveSleeper, olderThanThisProcess, runNode, spawnHolder, wmicAvailable,
 } from "../scripts/testing/data-dir-lease-processes.mjs";
 import {
+  DEAD_CONTAINER, LEASE_NAME, OTHER_CONTAINER, recordWrittenByThisProcess, removeTemporaryDirectories, temporaryDirectory, temporaryRoot,
+} from "../scripts/testing/data-dir-lease-records.mjs";
+import {
   acquireDataDirLease,
   acquireDataDirLeaseForProcess,
   dataDirLeaseIsActive,
@@ -18,22 +21,12 @@ import {
 } from "./data-dir-lease.mjs";
 
 const ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
-const LEASE_NAME = "openmausbot-server.lease";
 /**
  * The identifier of a machine that is not this one. A record carrying it names
  * another computer whatever its host name or boot id, because no second machine
  * draws the same identifier and no shared file carries it over.
  */
 const OTHER_MACHINE = "a1b2c3d4e5f60718";
-const roots = [];
-
-function temporaryDirectory(name = "data") {
-  const root = mkdtempSync(path.join(tmpdir(), "omb-electron-lease-"));
-  roots.push(root);
-  const dataDir = path.join(root, name);
-  mkdirSync(dataDir, { recursive: true });
-  return { root, dataDir };
-}
 
 function delegationEntry(lease) {
   const entries = Object.entries(lease.utilityServerLeaseEnvironment());
@@ -52,11 +45,7 @@ function reshapeRecord(dataDir, overrides) {
   return record;
 }
 
-// Node runs afterEach before the test's own after hooks. Windows cannot
-// remove a lock or database until those hooks have stopped its holder.
-test.after(() => {
-  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-});
+test.after(removeTemporaryDirectories);
 
 test("an Electron parent delegates one child claim without releasing its own lease", async () => {
   const { dataDir } = temporaryDirectory();
@@ -355,8 +344,7 @@ test("a foreign-host reaper fails closed and identifies its preserved recovery r
 });
 
 test("legacy data is moved before lease creation", () => {
-  const root = mkdtempSync(path.join(tmpdir(), "omb-electron-legacy-"));
-  roots.push(root);
+  const root = temporaryRoot("omb-electron-legacy-");
   const legacyDataDir = path.join(root, ".opengrokbot");
   const dataDir = path.join(root, ".openmausbot");
   mkdirSync(legacyDataDir);
@@ -379,17 +367,6 @@ test("process entry API remains compatible with a standalone server", () => {
   assert.equal(lease.ownerPid, process.pid);
   assert.equal(lease.release(), true);
 });
-
-/**
- * Read the lease record this build actually writes, so the boot-identity tests
- * assert against the real on-disk shape instead of a hand-copied duplicate.
- */
-function recordWrittenByThisProcess(dataDir) {
-  const lease = acquireDataDirLease(dataDir);
-  const record = JSON.parse(readFileSync(path.join(dataDir, LEASE_NAME), "utf8"));
-  lease.release();
-  return record;
-}
 
 /**
  * A record as a build before the directory lock wrote it: no `lock` mark, so
@@ -718,9 +695,8 @@ test("Linux records the real pid namespace and start time, and a live sibling wi
 // pid 7 under its own host name; its replacement, a new container on the same
 // volume under another host name and in another pid namespace, was pid 7 too,
 // so kill(7, 0) answered for the reader and every start failed. Here the
-// reader's own pid plays the reused pid 7, and the probes play the namespaces.
-const DEAD_CONTAINER = "c0ffee5e1f01";
-const OTHER_CONTAINER = { host: DEAD_CONTAINER, pidns: "pid:[4026532101]", start: 1234 };
+// reader's own pid plays the reused pid 7 (OTHER_CONTAINER), and the probes
+// play the namespaces.
 
 function asReplacementContainer(t) {
   withIdentity(t, { ns: "pid:[4026532202]", starts: { [process.pid]: 98_765 } });
@@ -959,62 +935,4 @@ test("a busy lock gives the same recovery steps with a dead lease or no record",
   assert.throws(() => acquireDataDirLease(dataDir), checkBusyLock);
   await killHard(holder);
   assert.equal(acquireDataDirLease(dataDir).release(), true);
-});
-
-/**
- * The lease module in a fresh instance on a filesystem without working locks
- * (some network shares): SQLite answers every lock there with its I/O error
- * for a lock, SQLITE_IOERR_LOCK. The module reaches SQLite through
- * process.getBuiltinModule once per instance, so the stand-in is in place
- * before that instance first asks.
- */
-async function leaseModuleWithoutWorkingLocks(t) {
-  const sqlite = process.getBuiltinModule("node:sqlite");
-  class DatabaseWithoutLocks extends sqlite.DatabaseSync {
-    exec(sql) {
-      if (/^BEGIN\b/i.test(sql)) {
-        throw Object.assign(new Error("disk I/O error"), { code: "ERR_SQLITE_ERROR", errcode: 3850, errstr: "disk I/O error" });
-      }
-      return super.exec(sql);
-    }
-  }
-  const getBuiltinModule = process.getBuiltinModule;
-  process.getBuiltinModule = (id) => (id === "node:sqlite" ? { ...sqlite, DatabaseSync: DatabaseWithoutLocks } : getBuiltinModule.call(process, id));
-  t.after(() => {
-    process.getBuiltinModule = getBuiltinModule;
-  });
-  t.mock.method(console, "warn", () => {});
-  return import(`${MODULE_URL}?without-working-locks-${randomUUID()}`);
-}
-
-test("a dead lease on a filesystem without working locks names its files, the reason and what to do", async (t) => {
-  // #5961 point 5. The lock cannot be taken there, so only the record speaks;
-  // a server stopped hard in another container leaves a record no pid can
-  // settle, and the start is refused until someone acts.
-  const { dataDir } = temporaryDirectory();
-  const base = recordWrittenByThisProcess(dataDir);
-  if (base.boot === null) return t.skip("no boot identity on this platform");
-  const lease = await leaseModuleWithoutWorkingLocks(t);
-  const leasePath = path.join(dataDir, LEASE_NAME);
-  const lockFile = `${leasePath}.lock`;
-  writeFileSync(leasePath, `${JSON.stringify({ ...base, ...OTHER_CONTAINER, pid: await exitedPid(), token: randomUUID(), lock: 1 })}\n`, { mode: 0o600 });
-  const planted = readFileSync(leasePath, "utf8");
-
-  assert.throws(() => lease.acquireDataDirLease(dataDir), (error) => {
-    assert.ok(error.message.includes(JSON.stringify(leasePath)), error.message);
-    assert.ok(error.message.includes(JSON.stringify(lockFile)), error.message);
-    assert.match(error.message, /file locks do not work on the filesystem holding this folder/i, error.message);
-    assert.match(error.message, /if no Sagax is running on this folder on any computer or in any container, delete this lease record and start again/i, error.message);
-    assert.match(error.message, /move the data folder to a local disk/i, error.message);
-    return true;
-  });
-  assert.equal(readFileSync(leasePath, "utf8"), planted, "the record is refused, not retired");
-  const warnings = console.warn.mock.calls.map((call) => call.arguments.join(" "));
-  assert.deepEqual(warnings, [
-    "[data-dir-lease] Sagax runs without its directory lock (file locks do not work on the filesystem holding this folder); the data-directory lease record alone decides who holds the directory.",
-  ]);
-
-  // What the message says to do is enough: with the record deleted, the start goes through.
-  rmSync(leasePath);
-  assert.equal(lease.acquireDataDirLease(dataDir).release(), true);
 });

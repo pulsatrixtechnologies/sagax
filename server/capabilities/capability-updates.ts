@@ -454,6 +454,8 @@ export class CapabilityUpdates {
     const people = new Map<string, UpdatePerson>();
     for (const person of this.options.people?.() ?? []) people.set(person.id, person);
     for (const person of this.seen.values()) people.set(person.id, person);
+    /** #6409: the actions this pass's updates landed here need, not yet raised. */
+    const raised: Array<{ key: string; cardKey: string; action: PluginAction }> = [];
     for (const person of people.values()) {
       let items: UpdateItem[];
       try {
@@ -466,9 +468,13 @@ export class CapabilityUpdates {
         if (this.autoTried.has(tried)) continue;
         this.autoTried.add(tried);
         const result = await this.updateOne(person, item);
-        if (result.status === "updated") done += 1;
-        else if (result.status === "failed") this.log(`[capability-updates] automatic update of ${item.name} failed, the old version stays: ${result.error ?? ""}`);
+        if (result.status === "updated") {
+          done += 1;
+          if (result.actionRequired && result.actionVersion) raised.push({ key: item.key, cardKey: pluginActionCardKey(pluginIdOfItemKey(item.key), result.actionVersion), action: result.actionRequired });
+        } else if (result.status === "failed") this.log(`[capability-updates] automatic update of ${item.name} failed, the old version stays: ${result.error ?? ""}`);
       }
+      this.raiseActionCards(person, raised);
+      raised.length = 0;
     }
     return done;
   }

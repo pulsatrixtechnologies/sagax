@@ -27344,13 +27344,10 @@ function raisePluginActionCards(person: UpdatePerson, raised: readonly { key: st
  * version's entry is never read. */
 function pluginActionOfEntry(
   declaration: Record<string, unknown> | undefined,
-  version: string | undefined,
   pluginDir?: string,
-  installedVersion?: string,
-): Pick<InstalledPluginRecord, "actionDeclaration" | "actionVersion"> {
-  if (!version || (installedVersion && installedVersion === version)) return {};
+): Pick<InstalledPluginRecord, "actionDeclaration"> {
   const found = declaration ?? (pluginDir ? readPluginAction(pluginDir) : undefined);
-  return found ? { actionDeclaration: found, actionVersion: version } : {};
+  return found ? { actionDeclaration: found } : {};
 }
 async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPluginRecord[]> {
   const viewer: MarketplaceViewer = person.context ? marketplaceViewer(person.context as RequestAuth) : IDENTITY.kind === "perspicax" ? { principal: person.id } : { seesAll: true };
@@ -27366,7 +27363,7 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
         // #6409: the action the offered version needs, read at the update
-        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction, plugin.version, undefined, plugin.installedVersion) : {}),
+        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction) : {}),
       });
     }
   };
@@ -27386,7 +27383,7 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
         // #6409: read at the update
-        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction, plugin.version, pluginMarketplaces.pluginDir(market.name, plugin.name), plugin.installedVersion) : {}),
+        ...(plugin.requiresAction ? pluginActionOfEntry(plugin.requiresAction, pluginMarketplaces.pluginDir(market.name, plugin.name)) : {}),
       });
     }
   }

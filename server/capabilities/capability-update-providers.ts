@@ -59,14 +59,11 @@ export interface InstalledPluginRecord extends Place, Organization {
   /** the existing marketplace rule (pluginUpdateAvailable) */
   updateAvailable: boolean;
   notes?: string;
-  /** #6409 (D-20261206-008): the action the offered version needs from the
-   * person, read at the update from the declaration the record names
-   * (`actionDeclaration`), when `actionVersion` is the version now offered.
-   * server/index.ts fills these from the marketplace entry or the plugin
-   * folder's own plugin.json. */
+  /** #6409 (D-20261206-008): the action a version needs from the person, as
+   * the person's own items declare it. server/index.ts fills it from the
+   * marketplace entry's `requiresAction` or the plugin folder's own
+   * plugin.json (`userConfig.requiresAction`). */
   actionDeclaration?: PluginActionDeclaration;
-  /** the version the declaration was read with: the offered version */
-  actionVersion?: string;
 }
 
 export interface PluginProviderDeps {
@@ -108,7 +105,7 @@ export type { PluginAction };
 /** #6409: the action the version `to` (the version the update landed on)
  * needs from the person, read at the update. Pure. */
 export function pluginUpdateAction(record: InstalledPluginRecord, to: string | undefined): PluginAction | undefined {
-  if (!record.actionDeclaration || !to || to !== record.actionVersion) return undefined;
+  if (!record.actionDeclaration || !to) return undefined;
   return pluginActionFor(record.actionDeclaration, to);
 }
 

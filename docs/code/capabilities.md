@@ -57,6 +57,23 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   `connections.mcpServer` and `connections.mcpServerRemove`, and target
   `all` on any bot key for every bot of the person speaking (never another
   person's). The same routes as the page; no card of their own.
+- A plugin's version may declare an action it needs from the person (#6409,
+  D-20261206-008): `requiresAction: { kind: "reconnect" | "permission" |
+  "setting", text, opens, appliesTo }` on a marketplace entry, or
+  `userConfig.requiresAction` in the plugin's own `.claude-plugin/plugin.json`
+  (one reading, `shared/plugin-action.ts`). `text` is one short sentence,
+  `opens` is `"page"` (the plugin's page) or an https address, `appliesTo`
+  names one version or `"*"` (absent: every version). The listing carries a
+  marketplace entry's as `requiresAction` only while its update is offered;
+  at the update the provider reads the declaration against the version the
+  update lands on (`pluginUpdateAction`). The service raises it once per
+  person and per plugin version (`actionCards`, in
+  `capability-updates.ts`) as the one keyed ask_choice card of that
+  conversation (`syncItemCardsIn`, `server/turns/person-item-cards.ts`):
+  the plugin's name, the version, what to do and the link. Its per-person
+  dismissal is the card surface's own: "Done" or "Not for me" (put away)
+  clears it, and the service never asks again for a person and version it
+  has raised.
 - Tests: `server/capabilities/capability-updates.test.ts`,
   `server/routes/capability-updates.test.ts`,
   `server/settings-actions.capabilities.test.ts`,

@@ -86,10 +86,11 @@ export async function patchGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scrat
   if (humans) { const code = humans.startsWith("unknown team") ? "unknown_team" : humans.startsWith("unknown person") ? "unknown_person" : "not_channel_editor"; return json(res, code === "not_channel_editor" ? 403 : 400, { error: humans, code }); }
   // A paired phone's companion edits a room like a member session does.
   if ((auth.kind === "session" && !auth.scopes.includes("admin")) || companionRequest(req, auth)) {
-    // The owner of an organization group also picks its default responder,
-    // and its working folder with folders.roomWorkingFolder (2026-10-09).
+    // The owner of an organization group also picks its default responder
+    // and the recorded lead that rides with it (#5898), and its working
+    // folder with folders.roomWorkingFolder (2026-10-09).
     const folder = ownerRule && isPerspicax && callerCan(auth, "folders.roomWorkingFolder");
-    const field = clientGroupPatchViolation(body, ownerRule ? ["defaultResponder", "mentionAll", ...(folder ? ["cwd"] : [])] : []);
+    const field = clientGroupPatchViolation(body, ownerRule ? ["defaultResponder", "leadBotId", "mentionAll", ...(folder ? ["cwd"] : [])] : []);
     if (field === "cwd" && ownerRule && isPerspicax) return json(res, 403, { ...permissionRefusal("folders.roomWorkingFolder"), field });
     if (field) return json(res, 403, { error: `forbidden: this session may rename or mark a room, not change "${field}" (needs the admin scope)` });
   }

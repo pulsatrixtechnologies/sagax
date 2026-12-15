@@ -316,6 +316,19 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   { method: "DELETE", path: /^\/api\/pages\/[\w-]+$/ },
   { method: "GET", path: /^\/api\/pages\/[\w-]+\/versions\/\d+$/ },
   { method: "POST", path: /^\/api\/pages\/[\w-]+\/(?:publish|decline|revoke)$/ },
+  // The page's data reads (#8060). A page that declares capabilities reads
+  // its data through the page reader's broker (src/page-reader/capabilities.ts,
+  // served by server/routes/page-data.ts): the capabilities declaration, one
+  // declared data source, the Ask first card's answer, and the link-opening
+  // check (its "Always allow" write). The same patterns as the page routes
+  // above, and the same checks: the paired device's token here, the harness's
+  // owner check on every page call there. Nothing wider (no data-refresh,
+  // no viewer, no forgetting a link).
+  { method: "GET", path: /^\/api\/pages\/[\w-]+\/capabilities$/ },
+  { method: "GET", path: /^\/api\/pages\/[\w-]+\/data\/[\w-]+$/ },
+  { method: "POST", path: /^\/api\/pages\/[\w-]+\/data-approvals\/[\w-]+$/ },
+  { method: "GET", path: /^\/api\/pages\/[\w-]+\/link-approvals$/ },
+  { method: "POST", path: /^\/api\/pages\/[\w-]+\/link-approvals$/ },
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/soul$/ },
   { method: "DELETE", path: /^\/api\/bots\/[\w-]+$/ },
   { method: "GET", path: /^\/api\/mcp\/servers$/ },

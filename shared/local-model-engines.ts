@@ -58,6 +58,20 @@ export function isDesktopModelId(id: string | null | undefined): boolean {
   return sep > 0 && /^desk[a-z0-9]{3,24}$/.test(id.slice(0, sep));
 }
 
+/** The engines that run a model of the person's own computer on no account
+ * of theirs: each skips its own sign-in for such a pick and runs from a
+ * folder of the person's own (server/engines/engine-folder-access.ts). */
+const NO_ACCOUNT_DESKTOP_ENGINES = new Set(["claudeAgent", "codex", "grokAgent", "kimiAgent"]);
+
+/** [M-20261215-007] True when this engine runs this model of the person's own
+ * computer with no account of the person on the engine: never signed in,
+ * signed out, or the organization's key not given to them. The one rule for
+ * the model picker (an engine kept for those models alone) and the turn (the
+ * refusal it lifts). The organization's list of engines still applies. */
+export function desktopRowRunsWithoutAccount(driverKind: string | undefined, id: string | null | undefined): boolean {
+  return NO_ACCOUNT_DESKTOP_ENGINES.has(driverKind ?? "") && isDesktopModelId(id);
+}
+
 const LOOPBACK_COMPUTER_HOSTS = new Set(LOCAL_HOSTS.map((host) => host.id));
 
 const COMPUTER_MODEL_ID = /^[\w][\w./:+-]*$/;

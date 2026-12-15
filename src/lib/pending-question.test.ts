@@ -28,6 +28,36 @@ describe("pendingQuestions", () => {
   });
 });
 
+// #7964: the bot asked the same question again; the window listed every copy.
+describe("the question window lists each question once (#7964)", () => {
+  const asked = (id: string, at: number, more: Record<string, unknown> = {}): Message =>
+    ({ id, at, role: "bot", kind: "options", from: { botId: "b1", name: "B", color: "blue" }, attention: { kind: "question", threadId: "t1" },
+      card: { title: "Where should I deliver?", subtitle: "", options: [], requestId: `r-${id}`,
+        questionRequest: { version: 1, questions: [{ question: "Where should I deliver?", options: [{ label: "Windows" }, { label: "Organization server" }] }] },
+      ...more } }) as unknown as Message;
+
+  it("three identical open question cards are one entry, the newest kept", () => {
+    const list = [asked("a", 10), asked("b", 20), asked("c", 30)];
+    expect(pendingQuestions(list).map((m) => m.id)).toEqual(["c"]);
+  });
+
+  it("answering the copy the window holds retires every copy of that question", () => {
+    // the window draws the newest copy (c); the person answers it, so no
+    // copy of the question is open any more (the older copies a and b too)
+    const open = pendingQuestions([asked("a", 10), asked("b", 20), asked("c", 30)]);
+    const answered = open.map((message) => ({ ...message, card: { ...message.card!, answered: "Windows" } }));
+    expect(pendingQuestions(answered).map((m) => m.id)).toEqual([]);
+  });
+
+  it("two different questions stay two", () => {
+    const list = [asked("a", 10), asked("b", 20), asked("c", 30, { questionRequest: { version: 1, questions: [{ question: "Which site?", options: [{ label: "Yes" }, { label: "No" }] }] } })];
+    expect(pendingQuestions(list).map((m) => m.id)).toEqual(["b", "c"]);
+    // another bot asking the same words is its own question
+    const otherBot = [{ ...asked("d", 40), from: { botId: "b2", name: "Other", color: "blue" } } as Message];
+    expect(pendingQuestions([...list, ...otherBot]).map((m) => m.id)).toEqual(["b", "c", "d"]);
+  });
+});
+
 describe("pinnedQuestionAnswer (#3214)", () => {
   const one = (more: Record<string, unknown> = {}, q: Record<string, unknown> = {}) =>
     pinnedItemsFrom([served(question("q", { questionRequest: { version: 1, questions: [{ question: "Which one?", options: [{ label: "A" }], ...q }] }, ...more }), "question")], "now")[0];

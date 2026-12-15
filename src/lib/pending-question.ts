@@ -5,11 +5,54 @@ import { isFirstRunQuizCard, WATCHER_OPTIONS_CARD_BOT_ID } from "../../shared/op
 import { sameInputQuestion, type PersonAttentionCard } from "../../shared/person-attention";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
 
-/** Open structured requests in transcript order. The pinned card can also
- * draw flat option lists with their original answer and dismissal actions. */
+/** What one open card asks: the bot that posted it, its thread and its kind
+ * when it sits in a person's conversation, its words and its choices (#7964,
+ * the same reading sameInputQuestion gives a relayed question against the
+ * request it represents). A card with no words at all (a bare request id)
+ * shares nothing and is never folded into another. */
+function questionIdentity(message: Message): string | null {
+  const card = message.card!;
+  const questions: string[] = card.questionRequest?.questions.map((question) =>
+    [
+      question.question,
+      question.multiSelect === true ? "multi" : "",
+      (question.options ?? []).map((option) => `${option.label}${option.description ? ` ${option.description}` : ""}${option.disabled ? " (off)" : ""}`).join("|"),
+    ].join(" "),
+  ) ?? [];
+  const title = (card.title ?? "").trim();
+  const subtitle = (card.subtitle ?? "").trim();
+  const flat = card.options.map((option) => option.trim()).filter(Boolean);
+  const text = [title, subtitle, ...questions, ...flat].join("\n");
+  if (!text.trim()) return null;
+  const thread = message.attention?.threadId;
+  const attention = message.attention?.kind;
+  return JSON.stringify([message.from?.botId ?? "", thread ?? "", attention ?? "", text]);
+}
+
+/** #7964: the bot asked the same question again, so the transcript holds
+ * several open cards of one question under different request ids, and the
+ * question window lists each of them. Only the newest (the last one, the
+ * card the bot waits on now) is kept; the earlier copies go, drawn once
+ * through the one that answers them. */
+function latestOfEachQuestion(messages: readonly Message[]): Message[] {
+  const latest = new Map<string, Message>();
+  for (const message of messages) {
+    const key = questionIdentity(message);
+    if (key) latest.set(key, message);
+  }
+  const kept = new Set(latest.values());
+  return messages.filter((message) => {
+    const key = questionIdentity(message);
+    return !key || kept.has(message);
+  });
+}
+
+/** Open structured requests in transcript order, each question once (#7964).
+ * The pinned card can also draw flat option lists with their original answer
+ * and dismissal actions. */
 export function pendingQuestions(messages: readonly Message[], includeFlatChoices = false): Message[] {
   const lastReply = includeFlatChoices ? messages.findLastIndex((message) => message.role === "user" && message.kind === "text") : -1;
-  return messages.filter((message, index) => {
+  const open = messages.filter((message, index) => {
     const card = message.card;
     if (message.kind !== "options" || !card || card.tool || card.answered || card.dismissed || card.expired) return false;
     if (card.requestId && card.questionRequest) return true;
@@ -19,6 +62,7 @@ export function pendingQuestions(messages: readonly Message[], includeFlatChoice
     // identifiable by their author and, like the inline copy, retire on reply.
     return message.from?.botId === WATCHER_OPTIONS_CARD_BOT_ID && isFirstRunQuizCard(card) && index > lastReply;
   });
+  return latestOfEachQuestion(open);
 }
 
 /** #3512: open offer and proposal cards a bot posted on its own (a

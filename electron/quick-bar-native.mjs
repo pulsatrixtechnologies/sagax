@@ -1,5 +1,6 @@
 import { createReadChannel } from "./quick-bar-read-channel.mjs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { quickBarPermissions } from "./quick-bar-permission.mjs";
 import { capturePermission, captureThumbnailSize, pickCaptureSource } from "./screen-capture-hotkey.mjs";
 
@@ -26,7 +27,11 @@ function cropRect(start, end, display, size) {
 // identify the original private conversation AND pick, even across navigation.
 export function createQuickBarReader({
   platform = process.platform, version = process.getSystemVersion?.(),
-  load = () => require("./resources/quick-bar.node"),
+  // The native reader is built at packaging time (build:speech runs
+  // electron/build-quick-bar.mjs) and listed in electron-builder.yml, so a
+  // source checkout does not hold it: it loads only when a pick starts, by a
+  // path, and a missing build leaves picking off (beginPick answers null).
+  load = () => require(fileURLToPath(new URL("./resources/quick-bar.node", import.meta.url))),
   createChannel = createReadChannel, screen, desktopCapturer, systemPreferences,
 }) {
   const permissions = quickBarPermissions(platform, version);

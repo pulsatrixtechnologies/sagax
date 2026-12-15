@@ -279,7 +279,14 @@ export function SidebarSectionList({
                 ))}
                 {sectionGroupItems.map((group) => roomDrag.wrap(
                   group.id,
-                  <div key={group.id} {...(group.dm || group.peopleDm ? {} : itemDragProps("group", group.id))}>
+                  // Every row carries the drag mark, a person included (#7939):
+                  // the rail's thin divider hangs off it (styles.css), so a
+                  // person left without one sits under no separator and two
+                  // people in a row read as one group. A person's row files
+                  // into a section like a room's (its section is dropped when
+                  // the conversation is filed), so dragging follows the same
+                  // rule: no bot-to-bot chat, no person, a room yes.
+                  <div key={group.id} {...(group.dm ? {} : itemDragProps("group", group.id))}>
                     {renderGroup({
                       group,
                       density,

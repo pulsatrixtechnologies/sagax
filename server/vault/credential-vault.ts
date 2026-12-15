@@ -39,6 +39,8 @@ import {
   parseVaultInjection,
   VAULT_INJECTION_MODES,
   vaultDomainMatches,
+  domainOfPage,
+  underBasePath,
   type VaultApiInjection,
   type VaultFillField,
   type VaultGrantMode,
@@ -82,7 +84,7 @@ import {
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
 import { cartKey, paymentFormKey } from "./payment-approval-keys.ts";
-import { mailCodesFor, mailOf, mailSenderFrom, setLoginSender, type MailCodeReader } from "./mail-codes.ts";
+import { mailCodeFor, mailCodeMissing, parseMailSender, type MailCodeReader } from "./mail-codes.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
@@ -211,9 +213,12 @@ const itemSchema = z.object({
   name: z.string().min(1).max(120),
   username: z.string().max(512).optional(),
   domains: z.array(z.string()).max(MAX_VAULT_DOMAINS),
-  password: z.string().max(4_096).optional(), totpSeed: z.string().max(1_024).optional(),
-  mailFrom: z.string().max(512).optional(), // the login's emailed-code sender, never to a bot
-  apiKey: z.string().max(16_384).optional(), notes: z.string().max(16_384).optional(),
+  password: z.string().max(4_096).optional(),
+  totpSeed: z.string().max(1_024).optional(),
+  /** login: the sender its emailed one-time codes come from (server/vault/mail-codes.ts); never to a bot. */
+  mailFrom: z.string().max(512).optional(),
+  apiKey: z.string().max(16_384).optional(),
+  notes: z.string().max(16_384).optional(),
   card: cardSchema.optional(),
   address: addressSchema.optional(),
   contact: contactSchema.optional(),
@@ -314,9 +319,12 @@ export interface VaultItemInput {
   name?: unknown;
   username?: unknown;
   domains?: unknown;
-  password?: unknown; totpSeed?: unknown;
-  mailFrom?: unknown; // the login's emailed-code sender; null turns it off
-  apiKey?: unknown; notes?: unknown;
+  password?: unknown;
+  totpSeed?: unknown;
+  /** login: the sender its emailed one-time codes come from; null or "" turns it off. */
+  mailFrom?: unknown;
+  apiKey?: unknown;
+  notes?: unknown;
   /** apiKey: how Sagax sends it (VaultApiInjection); null turns it off. */
   injection?: unknown;
   /** apiKey: the command variable's name; null or "" turns it off. */
@@ -349,15 +357,6 @@ export interface VaultImportOutcome {
 export type RequestResolution =
   | { ok: true; value: string; injection: VaultApiInjection; username?: string; domains: string[]; label: string }
   | { ok: false; code: "unknown_item" | "not_injectable" | "not_granted" | "wrong_origin" | "no_value" | "unavailable"; message: string };
-
-/** Whether a URL's path is under the injection's base path (/v1 covers /v1
- * and /v1/..., never /v10). */
-function underBasePath(injection: VaultApiInjection, url: string): boolean {
-  if (!injection.basePath) return true;
-  let path: string;
-  try { path = new URL(url).pathname; } catch { return false; }
-  return path === injection.basePath || path.startsWith(`${injection.basePath}/`);
-}
 
 export type FillResolution =
   | { ok: true; value: string; item: VaultItemListing; field: VaultFillField }
@@ -414,8 +413,10 @@ export function listingOf(item: StoredVaultItem, now: number = Date.now()): Vaul
     name: item.name,
     ...(item.username ? { username: item.username } : {}),
     domains: [...item.domains],
-    ...mailOf(item), hasPassword: Boolean(item.password) || (item.source === "1password" && item.kind === "login"),
-    hasTotp: Boolean(item.totpSeed), hasApiKey: Boolean(item.apiKey), hasNotes: Boolean(item.notes),
+    hasPassword: Boolean(item.password) || (item.source === "1password" && item.kind === "login"),
+    hasTotp: Boolean(item.totpSeed),
+    hasApiKey: Boolean(item.apiKey),
+    hasNotes: Boolean(item.notes),
     ...(item.card ? { card: publicCard(item.card) } : {}),
     ...(item.address ? { address: { ...item.address } } : {}),
     ...(item.contact ? { contact: { ...item.contact } } : {}),
@@ -803,10 +804,12 @@ export class CredentialVault {
   async resolveForFill(
     principalId: string,
     request: { handle: unknown; field: VaultFillField; botId: string; threadId: string; pageUrl: string; form?: string },
-    readOnePassword?: OnePasswordFieldReader, readCodes?: MailCodeReader,
+    readOnePassword?: OnePasswordFieldReader,
+    readCodes?: MailCodeReader,
   ): Promise<FillResolution> {
+    // a Shop Pay or Link one-time card, named by its purchase (2026-10-29)
     const walletPurchase = purchaseIdFromWalletHandle(request.handle);
-    if (walletPurchase) return this.resolveWalletCard(principalId, walletPurchase, request); // a Shop Pay or Link card (2026-10-29)
+    if (walletPurchase) return this.resolveWalletCard(principalId, walletPurchase, request);
     const itemId = itemIdFromHandle(request.handle);
     let item: StoredVaultItem | undefined;
     try {
@@ -837,17 +840,16 @@ export class CredentialVault {
     } else if (request.field === "username") value = item.username ?? null;
     else if (request.field === "password") value = item.password ?? null;
     else if (request.field === "apiKey") value = item.apiKey ?? null;
-    else if (request.field === "totp") { // its seed, then 1Password, then the mail (upstream #5291)
+    else if (request.field === "totp") {
       const params = item.totpSeed ? parseTotpSeed(item.totpSeed) : null;
       value = params ? totp(params, this.now()) : null;
       if (!value && item.source === "1password" && item.onePassword && readOnePassword) {
         try { value = await readOnePassword(item.onePassword, "totp"); } catch { value = null; }
       }
-      if (!value && readCodes && item.mailFrom) { // the site emails its codes (upstream #5291)
-        try { value = (await readCodes({ handle: request.handle, since: this.now(), from: mailSenderFrom(item.mailFrom) }))[0] ?? null; } catch { value = null; } }
+      // last, the code the login's sender emailed for this sign-in (upstream #5291)
+      if (!value && readCodes && item.mailFrom) value = await mailCodeFor(readCodes, item, request, () => this.now());
     }
-    const missing = request.field === "totp" ? (item.mailFrom ? "one-time code (no code of its own, and none from its sender)" : "one-time code") : request.field;
-    if (!value) return { ok: false, code: "no_value", message: `${botName(item)} has no ${missing} saved. Nothing was filled.` };
+    if (!value) return { ok: false, code: "no_value", message: `${botName(item)} has no ${request.field === "totp" ? "one-time code" : request.field} saved${request.field === "totp" ? mailCodeMissing(item) : ""}. Nothing was filled.` };
     const now = this.now();
     try {
       this.mutate(principalId, (items) => {
@@ -878,8 +880,11 @@ export class CredentialVault {
   async resolveForComputerFill(
     principalId: string,
     request: { handle: unknown; field: VaultFillField; botId: string; threadId: string },
-    readOnePassword?: OnePasswordFieldReader, readCodes?: MailCodeReader, // Reuse the browser path with a synthetic https URL; unbound notes refuse.
+    readOnePassword?: OnePasswordFieldReader,
+    readCodes?: MailCodeReader,
   ): Promise<FillResolution> {
+    // Reuse the browser path with a synthetic https URL that matches the
+    // item's first site when one is bound; unbound notes refuse.
     let item: StoredVaultItem | undefined;
     const itemId = itemIdFromHandle(request.handle);
     try {
@@ -1621,7 +1626,7 @@ export class CredentialVault {
     return {
       ok: true,
       value,
-      item: { id: `w${purchaseId.slice(4)}`, kind: "card", name: `${name} one-time card`, domains: [row.domain], hasMail: false, hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false, source: "local", grants: [], createdAt: row.createdAt, updatedAt: now }, // a card listing
+      item: { id: `w${purchaseId.slice(4)}`, kind: "card", name: `${name} one-time card`, domains: [row.domain], hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false, source: "local", grants: [], createdAt: row.createdAt, updatedAt: now },
       field: request.field,
     };
   }
@@ -1662,8 +1667,13 @@ function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: bool
     if (seed) item.totpSeed = seed;
     else delete item.totpSeed;
   }
-  if (item.kind === "login" && input.mailFrom !== undefined) setLoginSender(item, input.mailFrom);
-  if (loginLike && input.apiKey !== undefined) { // the API key Sagax sends itself (credential-http.ts)
+  if (item.kind === "login" && input.mailFrom !== undefined) {
+    const sender = parseMailSender(input.mailFrom);
+    if (sender && typeof sender === "object") throw new CredentialVaultError(sender.error, "invalid_mail");
+    if (sender) item.mailFrom = sender;
+    else delete item.mailFrom;
+  }
+  if (loginLike && input.apiKey !== undefined) {
     const apiKey = text(input.apiKey, "API key", 16_384).trim();
     if (apiKey) item.apiKey = apiKey;
     else delete item.apiKey;
@@ -1717,16 +1727,6 @@ function visibleText(value: string): string {
     if (code >= 32 && code !== 127) text += char;
   }
   return text.trim();
-}
-
-function domainOfPage(pageUrl: string): string | null {
-  try {
-    const url = new URL(pageUrl);
-    if (url.username || url.password || url.protocol !== "https:") return null;
-    return normalizeVaultDomain(url.host);
-  } catch {
-    return null;
-  }
 }
 
 function purchaseCovers(row: StoredPurchase, botId: string, threadId: string, domain: string, now: number): boolean {
@@ -1785,7 +1785,8 @@ export function fillResolverFor(
     /** An order was recorded or its tracking changed: when to check again
      * (hours), or 0 once delivered (server/order-follow-ups.ts). */
     onOrder?: (listing: PurchaseListing, checkAgainHours: number) => void;
-    readMailCodes?: MailCodeReader; // the sign-in's emailed codes, sender bound only (mail-codes.ts)
+    /** The codes a login's sender emails (server/vault/mail-codes.ts). */
+    readMailCodes?: MailCodeReader;
   } = {},
 ): {
   resolve(request: { handle: string; field: VaultFillField; pageUrl: string; form?: string }): Promise<{ ok: true; value: string; label: string } | { ok: false; message: string; code: string }>;
@@ -1797,16 +1798,15 @@ export function fillResolverFor(
   const teamPrincipal = botVaultPrincipal(context.botId);
   const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
-  const readMailCodes = mailCodesFor(options.readMailCodes, (id) => vault.item(context.principalId, id) ?? vault.item(teamPrincipal, id));
   return {
     async resolve(request) {
       // Team bot vault first (shared logins), then the person's own vault.
-      const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
+      const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, options.readMailCodes);
       if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
       if (fromTeam.code !== "unknown_item" && fromTeam.code !== "unavailable") {
         return { ok: false as const, message: fromTeam.message, code: fromTeam.code };
       }
-      const resolved = await vault.resolveForFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
+      const resolved = await vault.resolveForFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, options.readMailCodes);
       // a 1Password item's own title never reaches the bot (review of #954)
       return resolved.ok ? { ok: true as const, value: resolved.value, label: labelOf(resolved) } : { ok: false as const, message: resolved.message, code: resolved.code };
     },

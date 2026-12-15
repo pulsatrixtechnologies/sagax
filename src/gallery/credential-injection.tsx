@@ -22,7 +22,7 @@ const only = params.get("only");
 const bots = [{ id: "bot-helper", name: "Assistant" }, { id: "bot-research", name: "Recherche" }];
 const base: VaultItemListing = {
   id: "a1b2c3d4e5f6a7b8c9d0e1f2", kind: "apiKey", name: "Example API", domains: ["api.example.com"],
-  hasMail: false, hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false, source: "local",
+  hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false, source: "local",
   injection: { mode: "bearer", basePath: "/v1" },
   grants: [{ botId: "bot-helper", mode: "always", grantedAt: 1 }],
   createdAt: 1, updatedAt: 1, lastUsedAt: Date.UTC(2026, 9, 26, 14, 5), lastUsedBy: "bot-helper",

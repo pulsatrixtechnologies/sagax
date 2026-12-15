@@ -23,7 +23,6 @@ import {
   nextTraceSort,
   orderTraceJobs,
   TRACE_DEFAULT_PAGE_SIZE,
-  currentBotName,
   type TracePaging,
   freshInput,
   triggerLabelOf,
@@ -32,7 +31,9 @@ import {
   type UsageTraceSort,
   type UsageTraceSortKey,
 } from "@/lib/usage-trace";
-import { useStoreOptional } from "@/state/store";
+import type { StepNameOf } from "@/lib/step-label";
+import { useStoreSelector } from "@/state/store-selector";
+import { botNames } from "../ToolActivity";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SettingsPager } from "../SettingsPager";
 
@@ -69,9 +70,11 @@ function CostLabel({ job }: { job: UsageJobTrace }) {
   );
 }
 
-function JobRow({ job }: { job: UsageJobTrace }) {
+/** Usage rows keep the name a bot had when they were booked; a bot that is
+ * still the person's shows under its current name (the id-to-name reader of
+ * the step labels, read once above and handed down). */
+function JobRow({ job, nameOf }: { job: UsageJobTrace; nameOf?: StepNameOf }) {
   const [open, setOpen] = useState(false);
-  const store = useStoreOptional();
   const fresh = freshInput(job);
   return (
     <div className="flex flex-col border-b-[0.5px] border-border last:border-0">
@@ -84,7 +87,7 @@ function JobRow({ job }: { job: UsageJobTrace }) {
         >
           <ChevronRight className={cn("size-3.5 shrink-0 text-ink-secondary transition-transform", open && "rotate-90")} aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] text-ink">{currentBotName(store?.state.bots, job.botId, job.botName)}</span>
+            <span className="block truncate text-[13px] text-ink">{nameOf?.(job.botId) ?? job.botName}</span>
             <span className="block truncate text-[11px] text-ink-secondary">
               {t("usage.trace.turns", { count: String(job.turns) })}
             </span>
@@ -184,6 +187,10 @@ export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: str
   const [pageSize, setPageSize] = useState<number>(TRACE_DEFAULT_PAGE_SIZE);
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<UsageTraceSort>({ key: "recent", dir: "desc" });
+  // The person's bots, read once through a narrow selector: a row shows its
+  // bot under the bot's current name, and this screen re-renders only when
+  // the bots change, never on every dispatch of the store.
+  const nameOf = botNames(useStoreSelector((state) => state.bots));
   useEffect(() => { setOffset(0); }, [load, pageSize]);
   useEffect(() => {
     let alive = true;
@@ -236,7 +243,7 @@ export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: str
               <span className="w-6 shrink-0" aria-hidden />
             </div>
             <div>
-              {jobs.map((job) => <JobRow key={job.jobId} job={job} />)}
+              {jobs.map((job) => <JobRow key={job.jobId} job={job} nameOf={nameOf} />)}
             </div>
             {list.truncated && (
               <p className="px-3 py-2 text-[11px] text-ink-secondary">{t("usage.trace.truncated", { count: String(totalJobs) })}</p>

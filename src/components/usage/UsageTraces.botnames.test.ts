@@ -8,10 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixture = vi.hoisted(() => ({ bots: [] as Array<{ id: string; name: string }> }));
 
-// No live store here: the panel reads the person's bots from this fixture.
+// No live store here: the panel reads the person's bots from this fixture,
+// through the store hook the screen's selector read falls back to.
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
-  useStoreOptional: () => ({ state: { bots: fixture.bots }, dispatch: vi.fn(), flushBotPatches: () => Promise.resolve() }),
+  useStore: () => ({ state: { bots: fixture.bots }, dispatch: vi.fn(), flushBotPatches: () => Promise.resolve() }),
 }));
 // React keeps its own copy of the dispatcher: without this, the context hooks
 // (useContext, useSyncExternalStore) would run the real ones, which need React's

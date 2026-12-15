@@ -31,11 +31,22 @@ vi.mock("@/state/store", async (original) => ({
 }));
 
 const { UsageTraces } = await import("./UsageTraces");
+// A step label's module, reached through the selector above.
+void import("../ToolActivity");
 const { botNames } = await import("../ToolActivity");
 const { useStoreSelector, shallowEqual } = await import("@/state/store-selector");
 const { StoreSourceContext } = await import("@/state/store-source");
 import type { UsageJobTrace, UsageTraceList } from "@/lib/usage-trace";
 import type { Bot } from "@/state/store";
+
+// The panels' React copy is the store module's copy, not this test's: without
+// this, the hooks it calls (useContext, useSyncExternalStore) would run the
+// real ones, which need React's copy, not this test's.
+vi.mock("react", async (original) => ({
+  ...await original(),
+  // The real hook, which the store's hooks call.
+  useDebugValue: (...args: unknown[]) => (original as unknown as { useDebugValue: (...a: unknown[]) => void }).useDebugValue(...args),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

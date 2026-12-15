@@ -132,14 +132,6 @@ export function formatDuration(ms: number): string {
 /** The human label for who triggered a job. A person or a routine arrives
  * already named by the server; the machine and bot-to-bot kinds are localized
  * here so the app, not the ledger, owns their wording. */
-/** Usage rows keep the name a bot had when they were booked; a bot that is
- * still the person's shows under its current name. */
-export function currentBotName<T extends { id: string; name: string }>(
-  bots: readonly T[] | undefined, id: string, booked: string,
-): string {
-  return bots?.find((bot) => bot.id === id)?.name ?? booked;
-}
-
 export function triggerLabelOf(job: Pick<UsageJobTrace, "triggerKind" | "triggerLabel" | "routineId">): string {
   if (job.triggerKind === "owner") return t("usage.trace.trigger.owner");
   if (job.triggerKind === "bot") return t("usage.trace.trigger.bot");

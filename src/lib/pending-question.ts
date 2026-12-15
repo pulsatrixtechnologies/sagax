@@ -30,20 +30,30 @@ function questionIdentity(message: Message): string | null {
 }
 
 /** #7964: the bot asked the same question again, so the transcript holds
- * several open cards of one question under different request ids, and the
- * question window lists each of them. Only the newest (the last one, the
- * card the bot waits on now) is kept; the earlier copies go, drawn once
- * through the one that answers them. */
-function latestOfEachQuestion(messages: readonly Message[]): Message[] {
-  const latest = new Map<string, Message>();
-  for (const message of messages) {
+ * several cards of one question under different request ids, and the
+ * question window listed every open one. An open card is kept only when no
+ * newer card of the same question exists in the full transcript, answered or
+ * not: answering the newest copy settles all earlier ones. Cards with no
+ * real question (empty questions array, a bare request id) are never folded. */
+function latestOfEachQuestion(open: readonly Message[], all: readonly Message[]): Message[] {
+  // index the newest card of each question identity among cards that carry a
+  // real question (non-empty questions array); cards with empty questions are
+  // not folded and always stay
+  const newest = new Map<string, Message>();
+  for (const message of all) {
+    const card = message.card;
+    if (!card?.questionRequest?.questions?.length) continue;
     const key = questionIdentity(message);
-    if (key) latest.set(key, message);
+    if (key) newest.set(key, message);
   }
-  const kept = new Set(latest.values());
-  return messages.filter((message) => {
+  return open.filter((message) => {
     const key = questionIdentity(message);
-    return !key || kept.has(message);
+    if (!key) return true;
+    // only fold when a newer card of the same real question exists in the
+    // transcript (answered or not); if the key is absent from newest, the
+    // card has no newer copy and stays
+    const top = newest.get(key);
+    return !top || top === message;
   });
 }
 
@@ -62,7 +72,7 @@ export function pendingQuestions(messages: readonly Message[], includeFlatChoice
     // identifiable by their author and, like the inline copy, retire on reply.
     return message.from?.botId === WATCHER_OPTIONS_CARD_BOT_ID && isFirstRunQuizCard(card) && index > lastReply;
   });
-  return latestOfEachQuestion(open);
+  return latestOfEachQuestion(open, messages);
 }
 
 /** #3512: open offer and proposal cards a bot posted on its own (a

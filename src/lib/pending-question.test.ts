@@ -42,11 +42,15 @@ describe("the question window lists each question once (#7964)", () => {
   });
 
   it("answering the copy the window holds retires every copy of that question", () => {
-    // the window draws the newest copy (c); the person answers it, so no
-    // copy of the question is open any more (the older copies a and b too)
-    const open = pendingQuestions([asked("a", 10), asked("b", 20), asked("c", 30)]);
-    const answered = open.map((message) => ({ ...message, card: { ...message.card!, answered: "Windows" } }));
-    expect(pendingQuestions(answered).map((m) => m.id)).toEqual([]);
+    // full transcript: a and b are still open, c is answered.
+    // The window must show nothing: c is the newest copy and it is answered,
+    // so the earlier open copies a and b are settled too.
+    const transcript = [
+      asked("a", 10),
+      asked("b", 20),
+      { ...asked("c", 30), card: { ...asked("c", 30).card!, answered: "Windows" } } as Message,
+    ];
+    expect(pendingQuestions(transcript).map((m) => m.id)).toEqual([]);
   });
 
   it("two different questions stay two", () => {

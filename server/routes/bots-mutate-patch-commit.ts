@@ -34,7 +34,7 @@ export async function commitBotPatch(env: BotsMutateEnv, state: BotPatchState): 
   // These three fields were validated above before joining the broad patch.
   const trustPatch = patch as Pick<Partial<BotRecord>, "outbound" | "fallback">;
   if (body.outbound !== undefined && trustPatch.outbound?.policy === "allow" &&
-      (existingBot?.outbound?.policy !== "allow" || trustPatch.outbound.dailyCap > existingBot.outbound.dailyCap)) loosened.push("outbound");
+      existingBot?.outbound?.policy !== "allow") loosened.push("outbound");
   if (body.fallback !== undefined && trustPatch.fallback?.some((candidate: any) =>
       !existingBot?.fallback?.some((previous: any) => previous.instanceId === candidate.instanceId && previous.model === candidate.model))) loosened.push("fallback");
   if (Array.isArray(patch.managedSections) && patch.managedSections.some((section: any) => !(existingBot?.managedSections ?? []).includes(section))) {

@@ -4603,7 +4603,7 @@ if (process.platform === "win32") {
       const appId = validAppId(raw);
       if (!appId) return false;
       const mine = appShortcutsOf({ shell, appData: app.getPath("appData"), exePath: process.execPath, appId });
-      for (const { name } of mine) shell.writeShortcutLink(path.win32.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", name), "remove", {});
+      for (const { name } of mine) shell.writeShortcutLink(path.win32.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", name), "replace", {});
       return mine.length > 0;
     },
   };

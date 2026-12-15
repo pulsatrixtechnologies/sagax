@@ -111,7 +111,8 @@ export function appShortcutOptions({ exePath, appId, iconPath = null }) {
 export function writeAppShortcut({ shell, appData, exePath, appId, title, iconPath = null, remove = false }) {
   const link = appShortcutPath({ appData, title });
   if (remove) {
-    return isInstalledAppShortcut(shell.readShortcutLink(link)) && shell.writeShortcutLink(link, "remove", {}) ? link : null;
+    // Electron spells the removal "replace" with no options.
+    return isInstalledAppShortcut(shell.readShortcutLink(link)) && shell.writeShortcutLink(link, "replace", {}) ? link : null;
   }
   return shell.writeShortcutLink(link, "create", appShortcutOptions({ exePath, appId, iconPath })) ? link : null;
 }

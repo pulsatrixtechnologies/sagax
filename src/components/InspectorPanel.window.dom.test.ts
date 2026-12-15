@@ -52,23 +52,41 @@ const frame = (event: RuntimeEvent) => ({ kind: "runtime", event }) as const;
 // is back at the bottom once the view sits at the end again.
 const ROW_HEIGHT = 20;
 const VIEWPORT = 600;
-const viewport = (element: HTMLElement, rowCount: () => number) => {
+const viewport = (element: HTMLElement) => {
+  // The height comes from what is drawn, as in a browser: the panel reads it
+  // right after a page update, while React holds the new rows.
+  let drawn = 0;
   Object.defineProperties(element, {
-    scrollHeight: { configurable: true, get: () => rowCount() * ROW_HEIGHT },
+    scrollHeight: { configurable: true, get: () => drawn * ROW_HEIGHT },
     clientHeight: { configurable: true, get: () => VIEWPORT },
     scrollTop: {
       configurable: true,
       get() { return (this as { top?: number }).top ?? 0; },
-      set(top: number) { (this as { top?: number }).top = Math.max(0, Math.min(top, rowCount() * ROW_HEIGHT - VIEWPORT)); },
+      set(top: number) { (this as { top?: number }).top = Math.max(0, Math.min(top, drawn * ROW_HEIGHT - VIEWPORT)); },
     },
   });
+  const measure = () => { drawn = element.querySelectorAll(":scope > div > button").length; };
+  new MutationObserver(measure).observe(element, { childList: true, subtree: true });
+  measure();
 };
 const scroll = (element: HTMLElement, top: number) => { element.scrollTop = top; };
+// The time a row shows: the event's, in the local zone (the row shows
+// getHours, not UTC), so a test reads it back whatever zone it runs in.
+const pad = (n: number) => String(n).padStart(2, "0");
+const local = (n: number) => {
+  const d = new Date(at(n));
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
 
 let host: HTMLDivElement;
 let root: Root;
-const settle = () => new Promise((done) => setTimeout(done, 0));
-const rows = () => host.querySelectorAll('[role="tabpanel"] button');
+// One macrotask, then the animation frames a browser runs before the next
+// paint: the panel follows the tail in a frame, not in the same task.
+const settle = async () => {
+  await new Promise((done) => setTimeout(done, 0));
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(undefined))));
+};
+const rows = () => [...host.querySelectorAll<HTMLElement>('[role="tabpanel"] button')];
 const countLine = () => [...host.querySelectorAll("span")].find((span) => span.className.includes("text-[11px]"))?.textContent;
 
 beforeEach(() => {
@@ -114,8 +132,8 @@ describe("Inspector during a long turn", () => {
     const labels = [...rows()].map((row) => row.textContent);
     expect(labels).toHaveLength(400);
     // Any timezone: the row of event 600 and the row of event 999, by time.
-    expect(labels[0]).toMatch(/^(..):10:00\.\d{3}/);
-    expect(labels.at(-1)).toMatch(/^(..):16:39\.\d{3}/);
+    expect(labels[0]).toMatch(new RegExp(`^${local(600)}\\.\\d{3}`));
+    expect(labels.at(-1)).toMatch(new RegExp(`^${local(999)}\\.\\d{3}`));
     expect(countLine()).toContain("400");
   });
 
@@ -123,26 +141,31 @@ describe("Inspector during a long turn", () => {
     act(() => root.render(createElement(InspectorPanel, { bot })));
     await act(async () => { await settle(); });
     act(() => host.querySelector<HTMLElement>("#inspector-tab-events")!.click());
-    await act(async () => {
-      for (let n = 0; n < 100; n++) fixture.listeners[0].onFrame?.(frame(runtime(n)));
-      await settle();
-    });
+    // The turn already ran 500 events: the lens holds its last 400 (100 to
+    // 499).
+    for (let start = 0; start < 500; start += 100) {
+      await act(async () => {
+        for (let n = start; n < start + 100; n++) fixture.listeners[0].onFrame?.(frame(runtime(n)));
+        await settle();
+      });
+    }
+    expect(rows()).toHaveLength(400);
     const list = host.querySelector<HTMLElement>('[role="tabpanel"] div');
-    viewport(list!, () => rows().length);
-    // The person opens the first row of the turn.
+    viewport(list!);
+    // The person opens the first row they see (event 100).
     act(() => rows()[0].click());
-    const open = rows()[0].closest("div")!.querySelector("pre");
+    const open = rows()[0].closest("div")?.querySelector("pre");
     expect(open?.textContent).toContain("turn.started");
 
     // 450 more events of the turn, in batches.
-    for (let start = 100; start < 550; start += 50) {
+    for (let start = 500; start < 950; start += 50) {
       await act(async () => {
         for (let n = start; n < start + 50; n++) fixture.listeners[0].onFrame?.(frame(runtime(n)));
         await settle();
       });
     }
     expect(rows()).toHaveLength(400);
-    const still = [...rows()][0].closest("div")!.querySelector("pre");
+    const still = rows()[0].closest("div")?.querySelector("pre");
     expect(still?.textContent).toContain("turn.started");
     expect(countLine()).toContain("400");
     // Scrolled up, at a row, among 450 newer ones: the list stays where it is.
@@ -159,10 +182,13 @@ describe("Inspector during a long turn", () => {
       await settle();
     });
     const list = host.querySelector<HTMLElement>('[role="tabpanel"] div');
-    viewport(list!, () => rows().length);
-    expect(list!.scrollTop).toBe(100 * ROW_HEIGHT - VIEWPORT);
+    viewport(list!);
+    await settle();
+    expect(list!.scrollHeight).toBe(100 * ROW_HEIGHT);
     // The person scrolls up to read earlier events.
     act(() => { scroll(list!, 400); list!.dispatchEvent(new Event("scroll")); });
+    await settle();
+    expect(list!.scrollTop).toBe(400);
 
     for (let start = 100; start < 550; start += 50) {
       await act(async () => {
@@ -172,7 +198,7 @@ describe("Inspector during a long turn", () => {
     }
     // Nothing newer was added under their reading: the last row is still
     // event 99, where they left it.
-    expect(rows().at(-1)?.textContent).toMatch(/^(..):11:39\.\d{3}/);
+    expect(rows().at(-1)?.textContent).toMatch(new RegExp(`^${local(99)}\\.\\d{3}`));
 
     // Back to the tail: the held events arrive, and the lens follows again.
     await act(async () => {
@@ -181,7 +207,7 @@ describe("Inspector during a long turn", () => {
       await settle();
     });
     expect(rows()).toHaveLength(400);
-    expect(rows().at(-1)?.textContent).toMatch(/^(..):19:09\.\d{3}/);
+    expect(rows().at(-1)?.textContent).toMatch(new RegExp(`^${local(549)}\\.\\d{3}`));
     expect(list!.scrollTop).toBe(400 * ROW_HEIGHT - VIEWPORT);
     expect(countLine()).toContain("550");
   });

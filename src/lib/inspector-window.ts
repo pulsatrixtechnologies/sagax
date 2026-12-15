@@ -23,8 +23,11 @@ export function boundInspectorEntries(entries: InspectorEntry[]): InspectorEntry
  * events the page already holds (a replay, or twice in one batch) are dropped,
  * the window is bounded, and the runtime total counts every new event. The
  * previous page is only read, never changed, so the app can run this as a
- * page updater twice (React StrictMode, src/main.tsx) and get the same page. */
-export function appendInspectorRuntime(page: InspectorPage | null, events: readonly RuntimeEvent[]): InspectorPage | null {
+ * page updater twice (React StrictMode, src/main.tsx) and get the same page.
+ * `keep` names the event ids the window must not drop (a row the person has
+ * open): they stay even if newer events push them past the window; every
+ * other entry follows the last `INSPECTOR_WINDOW_LIMIT` of its kind. */
+export function appendInspectorRuntime(page: InspectorPage | null, events: readonly RuntimeEvent[], keep?: ReadonlySet<string>): InspectorPage | null {
   if (events.length === 0) return page;
   const previous = page ?? { entries: [], total: { runtime: 0, native: 0 } };
   // What a page holds is known to it: a replay, or a read that repeats live
@@ -41,8 +44,17 @@ export function appendInspectorRuntime(page: InspectorPage | null, events: reado
     added.push({ kind: "runtime", at: event.createdAt, data: event });
   }
   if (added.length === 0) return page;
-  const entries = boundInspectorEntries([...previous.entries, ...added]);
+  const entries = keepWindow(boundInspectorEntries([...previous.entries, ...added]), previous.entries, keep);
   return { entries, total: { ...previous.total, runtime: previous.total.runtime + added.length } };
+}
+
+/** The bounded entries, plus what `keep` still names: an event the window
+ * dropped but that the person has open stays, ahead of the newer entries. */
+function keepWindow(kept: InspectorEntry[], previous: InspectorEntry[], keep: ReadonlySet<string> | undefined): InspectorEntry[] {
+  if (!keep?.size) return kept;
+  const bounded = new Set(kept);
+  const held = previous.filter((entry) => entry.kind === "runtime" && keep.has(entry.data.eventId) && !bounded.has(entry));
+  return held.length === 0 ? kept : [...held, ...kept];
 }
 
 /** A fresh disk read over what the panel already holds. The read wins, except

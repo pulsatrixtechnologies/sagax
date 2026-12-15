@@ -47,6 +47,12 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
+  /** What the person is reading in the list: rows they have open, and whether
+   * they are at the tail. While either holds, the window and the live events
+   * wait for them (onScroll) so a row they read is not pushed out under them. */
+  const reading = useRef({ open: 0, atTail: false });
+  /** Live events held while the person reads above the tail (see onScroll). */
+  const heldRuntime = useRef<RuntimeEvent[]>([]);
   const loadAbort = useRef<AbortController | null>(null);
   /** The Reload button reads the disk through the same path the live stream
    * does. */
@@ -89,6 +95,7 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
     setPage(null);
     setExpanded(new Set());
     stickToBottom.current = true;
+    reading.current = { open: 0, atTail: true };
     void load();
     return () => loadAbort.current?.abort();
   }, [load]);
@@ -113,8 +120,12 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
         // A disk read answers with what was on disk when it started, which a
         // turn can outlive: live events of the read's flight wait for its
         // answer and are added to the page it leaves (load).
-        if (loadInFlight.current) loadInFlight.current.live.push(runtime);
-        else setPage((prev) => appendInspectorRuntime(prev, [runtime]));
+        const inFlight = loadInFlight.current;
+        if (inFlight) inFlight.live.push(runtime);
+        // A person reading above the tail (scrolled up, or with a row open):
+        // the event waits and goes in when they return to the tail (onScroll).
+        else if (reading.current.open > 0 || !reading.current.atTail) heldRuntime.current.push(runtime);
+        else setPage((prev) => appendInspectorRuntime(prev, [runtime], expanded));
         if (runtime.type === "turn.completed" || runtime.type === "runtime.error") {
           if (settle) clearTimeout(settle);
           settle = setTimeout(() => void load(), 400);
@@ -134,15 +145,28 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   );
   const rows = useMemo(() => toRows(entries), [entries]);
 
-  // follow the tail unless the user has scrolled up to read
+  // follow the tail unless the user has scrolled up to read: once the new
+  // rows are drawn, so the height read is the drawn one (and the same update
+  // under React StrictMode reads the same height).
   useEffect(() => {
     const el = listRef.current;
-    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+    if (!el || !stickToBottom.current) return;
+    const follow = () => { el.scrollTop = el.scrollHeight; };
+    const frame = requestAnimationFrame(follow);
+    return () => cancelAnimationFrame(frame);
   }, [page?.entries.length, rows.length, lens]);
   const onScroll = () => {
     const el = listRef.current;
     if (!el) return;
     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    reading.current.atTail = stickToBottom.current;
+    // Back at the tail with nothing of theirs open: the live events held
+    // while they read go in (they arrive in one page update, and the list
+    // follows the tail again, above).
+    if (stickToBottom.current && reading.current.open === 0 && heldRuntime.current.length > 0) {
+      const held = heldRuntime.current.splice(0);
+      setPage((prev) => appendInspectorRuntime(prev, held, expanded));
+    }
   };
 
   const toggle = (key: string) =>
@@ -152,6 +176,15 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
       else next.add(key);
       return next;
     });
+  /** While a row is open, the window (lib/inspector-window) keeps it even if
+   * newer events push it past the last 400, and no live event is held (it
+   * would never go in: the row stays open). Closed rows again: the held
+   * events go in as the scroll handler would have them. */
+  useEffect(() => {
+    reading.current.open = expanded.size;
+    const el = listRef.current;
+    if (expanded.size === 0 && el && stickToBottom.current) el.scrollTop = el.scrollHeight;
+  }, [expanded]);
 
   const shown = entries.length;
   const total = lens === "raw" ? (page?.total.native ?? 0) : (page?.total.runtime ?? 0);

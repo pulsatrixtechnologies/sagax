@@ -6,7 +6,8 @@ import { withTeamDefaultsForCreate } from "../team/team-defaults.ts";
 import { validateBotCwd } from "../bots/bot-cwd.ts";
 import { parseBotProfilePatch } from "../bots/bot-profile.ts";
 import { parseVisibility } from "../bots/bot-visibility.ts";
-import { mcpServerNameError, MAX_MCP_SERVERS } from "../mcp/mcp-registry.ts";
+import { mcpServerNameError } from "../mcp/mcp-registry.ts";
+import { botMcpSelectionRefusal } from "../mcp/mcp-server-cap.ts";
 import { MEMBER_AUTO_NOT_ALLOWED } from "../approvals/member-auto-approval.ts";
 import { journalMemoryWrite } from "../memory/memory-journal.ts";
 import { resolveBotCreationDefaults } from "../bots/new-bot-defaults.ts";
@@ -141,7 +142,9 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
         && !personalProfileOf(creatingBotOwnerId(auth), settings.browserProfile)) {
         return json(res, 400, { error: "browserProfile must name an existing browser profile" });
       }
-      if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || (settings.mcpServers?.length ?? 0) > MAX_MCP_SERVERS) {
+      // Main's own bound on a chosen list, through the one limit check (server/mcp/mcp-server-cap.ts), before the bot
+      // exists: nothing is created for a list that is refused.
+      if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || botMcpSelectionRefusal(settings.mcpServers ?? [])) {
         return json(res, 400, { error: "Invalid MCP server selection" });
       }
       if (settings.managedSections?.length) {

@@ -2133,7 +2133,7 @@ import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
-import { createMemoryUpkeepWiring, lotFourDeps } from "./index-leaves/memoryUpkeepWiring.ts";
+import { createMemoryUpkeepWiring, lotFourDeps, roomCaptureAllowed } from "./index-leaves/memoryUpkeepWiring.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -18088,16 +18088,6 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-/** Whether a room may feed this bot's memory capture (Learn from group
- * chats): the switch is on, the bot is still a member with upkeep on, and
- * everyone who can see the bot can see the room (roomFeedsBot) — the bot's
- * memory reaches every chat it has, so a room fewer people can see never
- * feeds it. Bot-to-bot channels have no person writing in them. */
-function roomCaptureAllowed(room: GroupRecord, bot: BotRecord | null | undefined): bot is BotRecord {
-  if (!bot || !roomMemoryCaptureEnabled(cfg) || room.dm) return false;
-  return room.memberIds.includes(bot.id) && upkeepEnabled(bot) && roomFeedsBot(room, bot);
-}
-
 // A finished turn of an upkeep bot waits for capture. The person's own 1:1
 // conversation, and — with Learn from group chats on — a room the bot is a
 // member of, under roomCaptureAllowed's rules. Never a turn another bot or
@@ -18114,8 +18104,8 @@ bus.subscribe((event: RuntimeEvent) => {
       const path = store.activePath(event.threadId);
       const reply = path.findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === event.turnId);
       const member = reply?.from ? store.bot(reply.from.botId) : undefined;
-      if (!roomCaptureAllowed(room, member) || isUnattended(member.id, event.threadId)) return;
-      const turn = captureRoomTurnFor(path, member.id, event.turnId);
+      if (!roomCaptureAllowed(getLeafHost, room, member) || isUnattended(member.id, event.threadId)) return;
+      const turn = captureRoomTurnFor(path, member.id, event.turnId, effectiveBotOwner(member));
       if (turn) memoryUpkeep.noteTurn(member.id, event.threadId, turn);
       return;
     }

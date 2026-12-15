@@ -16,7 +16,7 @@ export type Host = Record<string, any>;
  * everyone who can see the bot can see the room (roomFeedsBot) — the bot's
  * memory reaches every chat it has, so a room fewer people can see never
  * feeds it. Bot-to-bot channels have no person writing in them. */
-function roomCaptureAllowed(getHost: () => Host, room: any, bot: any): boolean {
+export function roomCaptureAllowed<B extends { id: string }>(getHost: () => Host, room: { dm?: unknown; memberIds: readonly string[] }, bot: B | null | undefined): bot is B {
   const host = getHost();
   if (!bot || !roomMemoryCaptureEnabled(host.cfg) || room.dm) return false;
   return room.memberIds.includes(bot.id) && host.upkeepEnabled(bot) && host.roomFeedsBot(room, bot);
@@ -74,7 +74,8 @@ export function createMemoryUpkeepWiring(getHost: () => Host, lotFour: ReturnTyp
     if (host.routines?.runForThread(threadId)) return null;
     if (host.store.isConfidentialThread(threadId)) return null;
     const room = host.store.groupByThread(threadId);
-    if (room) return roomCaptureAllowed(getHost, room, host.store.bot(botId)) ? captureRoomTurnFor(host.store.activePath(threadId), botId, turnId) : null;
+    const member = host.store.bot(botId);
+    if (room) return roomCaptureAllowed(getHost, room, member) ? captureRoomTurnFor(host.store.activePath(threadId), botId, turnId, String(host.effectiveBotOwner(member) ?? "")) : null;
     if (host.store.botByThread(threadId)?.id !== botId) return null;
     return host.captureTurnFor(threadId, turnId);
   };

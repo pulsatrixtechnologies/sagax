@@ -26,7 +26,7 @@
 // and Codex, server/drivers/codex-background-text.ts); on any other
 // engine the helper model writes them when one is set (server/side-jobs.ts),
 // and otherwise they are skipped and only the deterministic tidy steps run.
-import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost } from "./memory-upkeep-phases.ts";
+import { captureCallPhase, fileCandidatesPhase, runTidyPhase, type MemoryPhaseHost, type RecordAsk } from "./memory-upkeep-phases.ts";
 
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -34,6 +34,9 @@ import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { CaptureBuffer, captureSize, worthCapturing, type Candidate, type CaptureBatch, type CaptureTurn } from "./memory-capture.ts";
+import type { PersonRecords } from "../person-memory/record-store.ts";
+import type { CallPromise } from "../person-memory/call-promises.ts";
+import { recordFilingPrompt, type KnownRecord } from "./record-capture-filing.ts";
 import { factIdentity, isExpired, lineFactIdentity, notebookIdentities, parseMemoryEntries } from "./memory-entries.ts";
 import { mergeTopicText } from "./memory-topics.ts";
 import { applyMoves, MAX_MOVES, organizeCandidates, organizePrompt, parseMoves } from "./memory-organize.ts";
@@ -104,6 +107,13 @@ export interface UpkeepDeps {
    * for a thread that became confidential while its turns waited
    * (server/threads/confidential-threads.ts). Absent: every thread. */
   capturable?: (threadId: string) => boolean;
+  /** The person's records a conversation of this bot fills, opened with its
+   * thread as a turn in it opens them. Absent or null: capture writes the
+   * bot's notes only, as before (lot 4). */
+  records?: (botId: string, threadId: string) => PersonRecords | null;
+  /** The commitments of the finished phone calls behind these batches, per
+   * thread. Absent: no call is read as a promise. */
+  callPromises?: (batches: readonly CaptureBatch[]) => ReadonlyArray<{ threadId: string; promises: readonly CallPromise[] }>;
   quietMs: () => number;
   tidyHour: () => number;
   /** Wraps each synchronous burst of writes this makes to one bot's memory
@@ -149,6 +159,8 @@ export interface CaptureReport {
   topics: number;
   /** Facts added to the shared About me. */
   aboutMe: number;
+  /** Facts filed into the person's records, and promises from phone calls. */
+  records?: number;
   /** MEMORY.md entries moved into topic files afterwards. */
   organized?: number;
   /** Facts the model found that memory already held: the "N already known"
@@ -310,6 +322,34 @@ export interface MemoryUpkeep {
   idle(): Promise<void>;
 }
 
+/** The upkeep's deps from the host bag, minus what only the wiring knows:
+ * which room may feed a bot (its membership and visibility may have
+ * changed), and the turn still waiting at a shutdown. */
+export function memoryUpkeepDeps(host: () => Record<string, any>, lot: Pick<UpkeepDeps, "records" | "callPromises">): Omit<UpkeepDeps, "mayCapture" | "restoreTurn"> {
+  return {
+    bots: () => host().store.bots,
+    bot: (id: string) => host().store.bot(id) ?? undefined,
+    engine: (botId: string) => host().sideJobs.text("memory", botId),
+    busy: (botId: string) => host().botHasActiveTurn(botId),
+    // #3424: what a bot learns lands in its own person's About me, never the
+    // operator's for a member's bot
+    addToAboutMe: (from, texts) => {
+      const bot = host().store.bot(from.botId);
+      const owner = bot ? host().personAboutMe.ofBot(host().effectiveBotOwner(bot)) : null;
+      return owner ? host().personAboutMe.learn(owner, from, texts, host().memoryDate()) : 0;
+    },
+    sourceLabel: (botId, threadId) => host().memorySourceLabel({ room: host().store.groupByThread(threadId), task: host().store.taskByThread(botId, threadId), threadId }),
+    // A confidential thread is never captured, even a turn queued before it became one.
+    capturable: (threadId: string) => !host().store.isConfidentialThread(threadId),
+    quietMs: () => host().captureQuietMs(host().cfg),
+    tidyHour: () => host().tidyHour(host().cfg),
+    // Every "memory upkeep:" line goes to the server's log, failures included:
+    // the server log view reads them (main passed it at the call site).
+    log: (line: string) => console.log(line),
+    ...lot,
+  };
+}
+
 export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
   const now = () => deps.now?.() ?? new Date();
   const log = (line: string) => deps.log?.(line);
@@ -371,9 +411,39 @@ export function createMemoryUpkeep(deps: UpkeepDeps): MemoryUpkeep {
 
   /** One model call for one bot's waiting threads, each read as its own
    * conversation. A thread that may not be captured (confidential) is left
-   * out before the prompt is built and checked again after the answer. */
+   * out before the prompt is built and checked again after the answer. The
+   * second reading of the capture (lot 4) is asked after that answer, on the
+   * facts that survived, never before the checks. */
   async function captureCall(batches: readonly CaptureBatch[]): Promise<CaptureReport> {
-    return captureCallPhase(phases, batches);
+    // the finished calls are taken only when the records are written: a
+    // capture that stops before leaves them for the next one
+    const takeCalls = (conversations: readonly CaptureBatch[]) => (deps.callPromises?.(conversations) ?? []).map((entry) => ({ threadId: entry.threadId, promises: entry.promises }));
+    return captureCallPhase(phases, batches, takeCalls, recordFilingAnswers);
+  }
+
+  /** The second reading of a capture (lot 4): the person's records. For the
+   * facts of each conversation that survived the capture's own checks, one
+   * more text call on the bot's own engine says which record each goes to.
+   * It lists every fact under its key, and each answer carries the key of
+   * its fact back (server/memory/record-capture-filing.ts). No text engine,
+   * or a call that does not answer: nothing is filed for that conversation. */
+  async function recordFilingAnswers(asking: readonly RecordAsk[]): Promise<ReadonlyMap<string, string>> {
+    const engine = deps.engine(asking[0]!.conversation.botId);
+    if (!engine?.generateText) return new Map();
+    const today = memoryDate(now());
+    const answers = await Promise.all(asking.map(({ conversation, store, facts }) => {
+      const known = store.list().map((record): KnownRecord => ({ id: record.id, kind: record.kind, title: record.title, aliases: record.aliases }));
+      const recordsText = known.length ? `Known records already (reuse their exact title when one fits):\n${known.slice(0, 60).map((record) => `- ${record.kind}: ${record.title}`).join("\n")}` : "(none yet)";
+      return askModel(engine, recordFilingPrompt({
+        botName: deps.bot(conversation.botId)?.name ?? "",
+        conversations: [conversation.turns],
+        today,
+        known,
+        recordsText,
+        facts: facts.map((fact) => ({ id: fact.id!, text: fact.text })),
+      }));
+    }));
+    return new Map(asking.flatMap((entry, i) => (answers[i] === null || answers[i] === undefined ? [] : [[entry.conversation.threadId, answers[i]!] as const])));
   }
 
   const ownedBy = (batch: CaptureBatch) => batch.turns.every((turn) => turn.owner !== false);

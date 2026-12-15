@@ -6138,7 +6138,7 @@
   "remote.checkAgain": "Check again",
   "remote.client.active": "Remote connection",
   "remote.client.companion.address": "Companion address",
-  "remote.client.companion.code": "Six-digit companion code",
+  "remote.client.companion.code": "Companion code",
   "remote.client.companion.hint": "On the other desktop app, open {settings} and create a six-digit companion code. Use its managed Sagax HTTPS address or full Tailscale name ending in .ts.net. For a self-hosted server or custom domain, choose Self-hosted server in this computer’s installed app.",
   "remote.client.companion.option": "Desktop companion",
   "remote.client.connected": "Connected to {name}",
@@ -17529,5 +17529,11 @@
   "botPanel.skills.noPeers": "None",
   "botPanel.skills.myPeers": "My connected bots",
   "botPanel.skills.actions": "Actions per reply",
-  "botPanel.skills.unlimited": "Unlimited"
+  "botPanel.skills.unlimited": "Unlimited",
+  "pairing.input.emailCode": "This is the code from a sign-in email, not a pairing code.",
+  "pairing.input.sixDigits": "Six digits pair a phone with a computer. A server’s pairing code has 12 letters and digits.",
+  "pairing.input.scriptKey": "This is a key for scripts, not a pairing code. Keep it secret and type the pairing code instead.",
+  "pairing.input.incomplete": "A pairing code has 12 letters and digits, such as ABCD-EFGH-JKLM, never 0, O, 1 or I.",
+  "pairing.locked": "Too many wrong codes from this device. Try again at {time}.",
+  "phone.code.otherComputer": "From another computer with Sagax, type this code instead:"
 }

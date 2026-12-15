@@ -11,6 +11,7 @@
 //
 // JSON-only CSRF, lockout via sessions.exchange, live-session check before
 // minting a code, and org admin-target refusal stay identical.
+import { isPrivateNetworkHost } from "../../electron/private-network-host.cjs";
 import { deviceSessionLabel } from "../../shared/device-identity.ts";
 import { phonePairingLink } from "../../shared/pairing-link.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -33,7 +34,7 @@ export interface CompanionPairRouteDeps {
       fallbackLabel?: string;
       attemptId?: string;
     }): { ok: true; token: string; session: { id: string; label: string; createdAt: number; lastSeenAt: number } }
-      | { ok: false; status: number; error: string; code?: string };
+      | { ok: false; status: number; error: string; code?: string; retryAt?: number };
   };
   serverName(): string;
 }
@@ -57,6 +58,21 @@ export interface PairingAdminRouteDeps {
   orgAdminCaller(auth: RequestAuth): boolean;
   /** False when this server has no phone key, so a paired phone cannot enter secrets here. */
   phoneSecretsReady?: () => boolean;
+}
+
+/** The session's own address, for a pairing link when the server has no
+ * public URL, only when the code it carries stays off the open internet in
+ * clear text: https, or plain http to a private network (upstream 4760). One
+ * reading of "private network" (electron/private-network-host.cjs, #8058). */
+export function linkFallbackOrigin(origin: string | null | undefined): string | null {
+  if (!origin) return null;
+  try {
+    const url = new URL(origin);
+    if (url.protocol === "https:") return origin;
+    return url.protocol === "http:" && isPrivateNetworkHost(url.hostname) ? origin : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Companion app pairing shape (iOS/Android). Public like /api/auth/pair. */
@@ -83,7 +99,7 @@ export function createCompanionPairRoutes(deps: CompanionPairRouteDeps): PreAuth
     });
     if (!paired.ok) {
       console.warn(`pairing refused from ${requestSource(req)}: ${paired.error}`);
-      return json(res, paired.status, { error: paired.error, ...(paired.code ? { code: paired.code } : {}) });
+      return json(res, paired.status, { error: paired.error, ...(paired.code ? { code: paired.code } : {}), ...(paired.retryAt ? { retryAt: paired.retryAt } : {}) });
     }
     return json(res, 200, {
       token: paired.token,
@@ -138,7 +154,7 @@ export function createPairingAdminRoutes(deps: PairingAdminRouteDeps): RouteHand
         throw error;
       }
       const origin = requestOrigin(req);
-      const base = deps.publicUrl() ?? (auth.kind === "session" && origin ? origin : null);
+      const base = deps.publicUrl() ?? (auth.kind === "session" ? linkFallbackOrigin(origin) : null);
       const code = formatPairingCode(opened.code);
       const serverName = deps.serverName();
       const invite = base ? phonePairingLink({ address: base, token: opened.credential, name: serverName }) : null;

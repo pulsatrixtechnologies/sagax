@@ -17,6 +17,8 @@ import { keyRowForEngine, openProviderKeyDialog } from "./settings/ProviderKeys"
 import { EngineApiKeyField } from "./EngineApiKeyField";
 import { RefreshEngines } from "./EngineLibrary";
 import { readableError } from "@/lib/plain-error";
+import { servedPage } from "@/lib/desktop";
+import { isLoopbackHost } from "../../shared/loopback-host";
 
 type Platform = "darwin" | "win32" | "linux";
 
@@ -68,10 +70,13 @@ export function serverTerminal(cloudHome: boolean): boolean {
 }
 
 /** Google's redirect goes to 127.0.0.1 on the server, which the person's
- * browser cannot reach when the server is a Cloud or another computer: there
- * the paste-the-redirect step is the only way to finish, so it starts open. */
+ * browser cannot reach when the server is a Cloud or another computer (a
+ * paired desktop, or a page that computer's server serves): there the
+ * paste-the-redirect step is the only way to finish, so it starts open. */
 export function redirectPasteOpen(cloudHome: boolean): boolean {
-  return cloudHome || window.ogb?.remoteClient?.active === true;
+  return cloudHome
+    || window.ogb?.remoteClient?.active === true
+    || (servedPage() && !isLoopbackHost(window.location?.hostname ?? ""));
 }
 
 /** Grok Build cannot run here (no Grok CLI on this server, an older Cloud

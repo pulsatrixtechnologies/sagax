@@ -263,6 +263,16 @@ function words(...alternatives: string[]): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
 }
 
+/** A script of a meeting, a talk, a speech, a video or a presentation ("the
+ * script of the meeting", "le script de la réunion", "the script for my
+ * talk") is a text, not code; a script for anything else ("a script for the
+ * backup of my server", "un script pour mon serveur") is code (#6679). */
+const SCRIPT_TEXT_DETERMINER = "(?:the|this|that|my|your|our|his|her|their|a|an|la|le|les|ma|mon|mes|ta|ton|tes|sa|son|ses|notre|nos|votre|vos|cette|ce|ces|un|une) ";
+const SCRIPT_TEXT_NOUN = "(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?![\\p{L}\\p{N}_])";
+const SCRIPT_AS_TEXT = `(?! (?:(?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?|(?:du|des) |de l['’]|d['’](?:une? )?)${SCRIPT_TEXT_NOUN})`;
+/** Bash as the shell, never a person named Bash (#6679). */
+const BASH_AS_CODE = ["(in|en|with|avec|using|via) bash", "bash (scripts?|commands?|commandes?|one-?liners?|aliases?|loops?|boucles?|functions?|fonctions?|shell|prompt)"];
+
 /** Keyword patterns per class, English and French. A word that is also
  * everyday language ("rapport", "minutes", "fonction", "code" or "image"
  * alone, "options") is left out or only counted inside a phrase. */
@@ -284,10 +294,11 @@ const KEYWORDS: Readonly<Record<Exclude<TaskClass, "general" | "large-context">,
       "build", "tests?", "unit tests?", "tests unitaires", "typescript", "javascript", "python", "rust", "golang", "kotlin", "sql", "regex",
       "api endpoint", "functions?", "méthodes?", "classes?", "pull request", "PR", "commit", "merge", "branch", "branche", "lint\\w*",
       "stack ?trace", "exception", "segfault", "repo(sitory)?", "dépôt",
-      // D-20261207-037: a script is code (a request said on a call goes beside the call)
-      "scripts?", "scripting", "scripter", "bash", "powershell"),
+      // D-20261207-037: a script is code (a request said on a call goes beside the call),
+      // never the text of a meeting or a talk, nor a person named Bash (#6679)
+      `scripts?${SCRIPT_AS_TEXT}`, "scripting", "scripter", ...BASH_AS_CODE, "powershell"),
     // ...and "a script" asked for counts once more, so "my documents" or "my photos" beside it never outweighs it
-    words("(a|an|the|this|my|your|un|une|le|ce|mon|ton)(?: \\p{L}+)? scripts?"),
+    words(`(a|an|the|this|my|your|un|une|le|ce|mon|ton)(?: \\p{L}+)? scripts?${SCRIPT_AS_TEXT}`),
     /```/,
     /\b[\w./-]+\.(ts|tsx|js|py|go|rs|java|swift|kt|rb|cs|cpp|c|h)\b/,
   ],

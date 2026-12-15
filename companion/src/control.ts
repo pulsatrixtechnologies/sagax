@@ -293,7 +293,7 @@ export function companionState(options: Omit<ControlOptions, "controlToken">) {
       currentHostedUrl(options),
     ),
     ...(secretPublicKey ? { secretPublicKey } : {}),
-    pairing: pairing ? { code: pairing.code, token: pairing.token, expiresAt: pairing.expiresAt } : null,
+    pairing: pairing ? { code: pairing.code, pairingCode: pairing.pairingCode, token: pairing.token, expiresAt: pairing.expiresAt } : null,
     devices: options.devices.list(),
     connectedDeviceIds: options.connectedDeviceIds?.() ?? [],
     discovery: options.discovery(),

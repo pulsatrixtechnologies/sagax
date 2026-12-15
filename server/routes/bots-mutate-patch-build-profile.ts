@@ -261,11 +261,11 @@ export async function buildBotPatchProfile(env: BotsMutateEnv, state: BotPatchSt
     }
     patch.imageModelSelection = photo.value;
   }
-  // sending on the person's behalf: ask every time, or let the sends go out
+  // sending on the person's behalf: ask every time, or a daily allowance
   if (body.outbound !== undefined) {
     const policy = env.normalizeOutboundPolicy(body.outbound);
     if (!policy) {
-      env.json(env.res, 400, { error: "outbound must be { policy: ask | allow }" });
+      env.json(env.res, 400, { error: "outbound must be { policy: ask | allow, dailyCap: 1..1000 }" });
       return true;
     }
     patch.outbound = policy;

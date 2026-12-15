@@ -111,9 +111,8 @@ struct BotPanelFallback: View {
 }
 
 /// More > Permissions' "Sending on your behalf" (`PermissionsSection.tsx`
-/// OutboundControl): Ask every time, or Send without asking. The daily cap
-/// is gone (upstream #4676): it limited nothing, so no number field and no
-/// count of today. Separate from the approval level: Full access does
+/// OutboundControl): Ask every time, or Allow a daily amount (1 to 1000)
+/// with today's count. Separate from the approval level: Full access does
 /// not bypass it. An admin session's field, and the owner's on their own bot
 /// on an organization server (`SurfaceFeature.botOutbound`, #1098).
 struct BotPanelOutbound: View {
@@ -121,7 +120,10 @@ struct BotPanelOutbound: View {
     @EnvironmentObject private var session: Session
     let bot: Bot
 
+    @State private var capDraft = ""
+    @State private var today: Int?
     @State private var saving = false
+    @FocusState private var editingCap: Bool
 
     private var policy: OutboundPolicy { bot.outbound ?? .default }
 
@@ -134,15 +136,45 @@ struct BotPanelOutbound: View {
                 .padding(.top, 2)
             HStack(spacing: 4) {
                 choice("ask", title: "Ask every time")
-                choice("allow", title: "Send without asking")
+                choice("allow", title: "Allow a daily amount")
             }
             .padding(2)
             .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .padding(.top, 12)
+            if policy.policy == "allow" {
+                HStack(spacing: 12) {
+                    HStack(spacing: 8) {
+                        Text("Up to")
+                        TextField("", text: $capDraft)
+                            .keyboardType(.numberPad)
+                            .focused($editingCap)
+                            .monospacedDigit()
+                            .foregroundStyle(theme.ink)
+                            .padding(.horizontal, 8)
+                            .frame(width: 80, height: 28)
+                            .background(theme.inset, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                            .onSubmit(commitCap)
+                            .accessibilityLabel(Text("Daily outbound limit"))
+                        Text("a day")
+                    }
+                    if let today {
+                        Text("\(today) of \(policy.dailyCap) used today").monospacedDigit()
+                    }
+                }
+                .font(theme.font(13))
+                .foregroundStyle(theme.inkSecondary)
+                .padding(.top, 12)
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onAppear { capDraft = String(policy.dailyCap) }
+        .onValueChange(of: policy.dailyCap) { capDraft = String($0) }
+        .onValueChange(of: editingCap) { if !$0 { commitCap() } }
+        .task(id: "\(bot.id)-\(policy.policy)-\(policy.dailyCap)") {
+            today = try? await session.settingsClient?.botOutboundToday(botId: bot.id)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("desktop-panel-outbound")
     }
@@ -164,6 +196,11 @@ struct BotPanelOutbound: View {
         .buttonStyle(.plain)
         .disabled(saving)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func commitCap() {
+        guard let cap = OutboundPolicy.cap(capDraft) else { capDraft = String(policy.dailyCap); return }
+        if cap != policy.dailyCap { save(OutboundPolicy(policy: policy.policy, dailyCap: cap)) }
     }
 
     private func save(_ next: OutboundPolicy) {

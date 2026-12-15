@@ -193,12 +193,20 @@ describe("decideUnfinishedTurn", () => {
   // #5658, third review: the person denied the send card (the connector
   // matrix's chat rows, connector-matrix.e2e.test.ts): the chat engine ends
   // the turn not ok ("tool_error") on the refused call, whose output is the
-  // note Sagax gave it. A refusal never ran: it is never continued as a tool
-  // failure, which raised the same card again.
+  // note Sagax gave it ("The call to Fixture Mail (send_message) was
+  // declined, so it was not run."). A refusal never ran: it is never
+  // continued as a tool failure, which raised the same card again.
   it("a call the person denied, dismissed or left to expire is a refusal, never a tool failure", () => {
     const refused = (output: string): Row => ({ role: "bot", kind: "activity", tool: { name: "call_tool", ok: false, output } } as Row);
     const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
-    for (const output of ["Permission denied or expired; the tool was not executed.", "Denied by the user.", "Denied by the user, on a call.", "Denied from Sagax"]) {
+    for (const output of [
+      "The call to Fixture Mail (send_message) was declined, so it was not run.",
+      "Permission denied or expired; the tool was not executed.",
+      "Denied by the user.", "Denied by the user, on a call.", "Denied from Sagax",
+      "Nobody answered this approval before the turn ended, so it was declined.",
+      "Nobody answered this approval in time, so it was declined.",
+      "Refused: the approval was declined",
+    ]) {
       const rows = [tool("read_file"), refused(output)];
       expect(decideUnfinishedTurn(rows, { ...person, ok: false, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
       expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();

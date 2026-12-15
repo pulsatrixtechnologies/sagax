@@ -105,10 +105,20 @@ function marksNoTool(tool: ToolRow): boolean {
 }
 
 /** What a call the person refused returns: the note Sagax gives the engine
- * for a card denied or left to expire (the chat engines' "Permission denied
- * or expired; the tool was not executed.", a client's "Denied by the user."
- * and its call and live-call variants, the default "Denied from Sagax"). */
-const PERSON_REFUSED = /^(?:permission denied or expired; the tool was not executed\b|denied by the user\b|denied from sagax\b)/i;
+ * for a card denied or left to expire. The person's own deny message (a
+ * client's "Denied by the user." and its call variants, the default "Denied
+ * from Sagax"), the chat engines' "Permission denied or expired; the tool
+ * was not executed.", a held connector call's "The call to <app> (<tool>) was
+ * declined, so it was not run." (routes/internal-connectors.ts), an expired
+ * card's "Nobody answered this approval …, so it was declined.", the sandbox
+ * bridge's "Refused: the approval was declined". */
+const PERSON_REFUSED = new RegExp([
+  /^denied (?:by the user|from sagax)\b/.source,
+  /^permission denied or expired; the tool was not executed\b/.source,
+  /\bwas declined, so it was not run\b/.source,
+  /^nobody answered this approval\b[^.]*\bso it was declined\b/.source,
+  /^(?:refused: )?the approval was declined\b/.source,
+].join("|"), "i");
 
 /** A row that is not a call the engine ran: a failed-turn row ("error: …"),
  * a notice, a setup, update, place or usage-limit line, a call refused before

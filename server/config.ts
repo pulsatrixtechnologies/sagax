@@ -46,6 +46,7 @@ import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schem
 import { isPersonalBrowserProfileId } from "../shared/person-settings.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./browser/egress/policy.ts";
 import { currentEnvName, defaultDataDir } from "../electron/legacy-names.mjs";
+import { checkDataFormat, stampDataFormat } from "./runtime/data-format.ts";
 
 const optionalText = z.string().optional();
 const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -1370,6 +1371,10 @@ export function ensureDirs() {
     // the owner, SYSTEM and Administrators, inheritance off (ensureOwnerOnlyDataDir).
     ensureOwnerOnlyDataDir(dir);
   }
+  // A folder a newer release wrote is refused here, before any migration
+  // (#5898, upstream #5172).
+  checkDataFormat(DATA_DIR);
+  stampDataFormat(DATA_DIR);
   migrateLegacyFeatureFlags();
   migrateLegacyNewBotEffort();
   migrateGrokVoiceKey();

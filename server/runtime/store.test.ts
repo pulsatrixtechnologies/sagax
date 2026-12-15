@@ -1,12 +1,13 @@
 // The runtime store: rows, events, the inbox lane, pruning and nested
 // transactions over node:sqlite, in memory and on disk.
-import { mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { openRuntimeStore, type RuntimeStore } from "./store.ts";
+import { DATA_FORMAT, DATA_FORMAT_FILE } from "./data-format.ts";
+import { openRuntimeStore, RUNTIME_FORMAT, type RuntimeStore } from "./store.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { TERMINAL, type Assignment } from "./types.ts";
 
@@ -316,10 +317,72 @@ describe("runtime store", () => {
       }
       const probe = new DatabaseSync(path);
       expect((probe.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toBe("wal");
+      expect(Number((probe.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(RUNTIME_FORMAT);
       probe.close();
       const again = openRuntimeStore(path);
       expect(again.get("root")?.brief).toBe("Ship it");
       again.close();
+      // The folder says which format it holds once a release has opened it.
+      expect(JSON.parse(readFileSync(join(dir, "nested", DATA_FORMAT_FILE), "utf8")).format).toBe(DATA_FORMAT);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  // #5898, upstream #5172: the N-1 rule for the data folder.
+  it("stamps the folder's format, and an unstamped folder of a previous release still opens", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      const path = join(dir, "runtime.db");
+      const store = openRuntimeStore(path);
+      expect(existsSync(join(dir, DATA_FORMAT_FILE))).toBe(true);
+      store.insert(assignment("kept"), { kind: "enqueued" });
+      store.close();
+      // A folder this release knows nothing about: read and written as before.
+      writeFileSync(join(dir, DATA_FORMAT_FILE), "not a stamp\n");
+      const again = openRuntimeStore(path);
+      expect(again.get("kept")?.id).toBe("kept");
+      again.close();
+      expect(JSON.parse(readFileSync(join(dir, DATA_FORMAT_FILE), "utf8")).format).toBe(DATA_FORMAT);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  it("refuses a folder a newer release wrote, and leaves it as it is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      writeFileSync(join(dir, DATA_FORMAT_FILE), `${JSON.stringify({ format: DATA_FORMAT + 1 })}\n`);
+      const before = readFileSync(join(dir, DATA_FORMAT_FILE), "utf8");
+      expect(() => openRuntimeStore(join(dir, "runtime.db"))).toThrow(/newer release \(data format 2\)/);
+      expect(existsSync(join(dir, "runtime.db"))).toBe(false);
+      expect(readFileSync(join(dir, DATA_FORMAT_FILE), "utf8")).toBe(before);
+      // The same release's folder still opens, with its rows.
+      writeFileSync(join(dir, DATA_FORMAT_FILE), `${JSON.stringify({ format: DATA_FORMAT })}\n`);
+      const store = openRuntimeStore(join(dir, "runtime.db"));
+      store.insert(assignment("kept"), { kind: "enqueued" });
+      expect(store.get("kept")?.id).toBe("kept");
+      store.close();
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  it("refuses a database a newer release wrote, and leaves its rows as they are", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      const path = join(dir, "runtime.db");
+      const store = openRuntimeStore(path);
+      store.insert(assignment("kept"), { kind: "enqueued" });
+      store.close();
+      const newer = new DatabaseSync(path);
+      newer.exec(`PRAGMA user_version=${RUNTIME_FORMAT + 1}`);
+      newer.close();
+      expect(() => openRuntimeStore(path)).toThrow(/runtime\.db was written by a newer release \(version 2\)/);
+      const untouched = new DatabaseSync(path, { readOnly: true });
+      expect(untouched.prepare("SELECT count(*) AS n FROM assignments").get()).toEqual({ n: 1 });
+      expect(Number((untouched.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(RUNTIME_FORMAT + 1);
+      untouched.close();
     } finally {
       await removeTempDir(dir);
     }

@@ -10,6 +10,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 import { readDecisions } from "../decision-log.ts";
 import { CALL_LINE_REFUSAL, holdCallLine, type LineOperation } from "../voice/call-line-check.ts";
+import { handleRequestOpened } from "./request-opened.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
 
 const DATA_DIR = mkdtempSync(join(tmpdir(), "call-line-"));
@@ -119,6 +120,94 @@ describe("an automatic answer on a phone call whose line checks before an operat
     await settle();
     expect(h.answers()).toEqual([{ behavior: "allow" }]);
     expect(hold).not.toHaveBeenCalled();
+    line.letGo();
+  });
+});
+
+// The whole request step (request-opened.ts), at the bot's own Ask: a read
+// the engine runs unasked there is asked for on a call's turn only so the
+// line sees it first (drivers/claude/turn-spawn.ts launchFolderRead). It is
+// answered as at Ask, with no card, once the line lets it run; any other
+// read of the same turn, or the same read of a turn the call did not start,
+// is the card it always was.
+function wholeHarness(threadId: string, said?: { id: string; request: string }) {
+  const pushMessage = vi.fn((message: any) => ({ id: `m${pushMessage.mock.calls.length}`, ...message }));
+  const respondToRequest = vi.fn(async () => "allowed-once");
+  const known: Record<string, unknown> = {
+    store: new Proxy({ messagesFor: () => [] }, { get: (target: any, key) => target[key] ?? (() => undefined) }),
+    directTurnGenerationByThread: new Map([[threadId, "g-1"]]),
+    directRequestOwners: new Map([[threadId, { messageId: said?.request ?? "m-routine", origin: said ? { kind: "user", request: "read my notes", call: said } : { kind: "outside" } }]]),
+    groupSpeakers: new Map(),
+    registry: { get: () => ({ adapter: { respondToRequest } }) },
+    shouldIgnoreProviderEvent: () => false,
+    watchdog: { setWaitingOnHuman: () => undefined },
+    readAndDraft: { answers: () => false },
+    heavyExpertFence: undefined,
+    agentCardGuard: { opened: () => null },
+    turnRoutineLineage: new Map(),
+    turnSpeakerPrincipals: new Map(),
+    approvalModeForTurn: () => "ask",
+    fullAccessDecision: () => ({ acts: false }),
+    takeEmailSendPass: () => null,
+    foreignMcpServerNames: () => [],
+    sagaxInternalTool: () => null,
+    perspicaxMcp: undefined,
+    reachMeTeams: undefined,
+    autoAnswerStepUp: () => [],
+    approvalOwnerId: () => "person-1",
+    effectiveBotOwner: () => "person-1",
+    ownerModeLineageFor: () => "owner",
+    mountedDestinationOf: () => null,
+    cfg: {},
+    customRules: { rulesOf: () => [] },
+    ownerApprovals: { rulesOf: () => [] },
+    cwActionPasses: { take: () => null },
+    nativeReviewNoticed: new Set(),
+    askMessageByRequest: new Map(),
+    sessionModelByThread: new Map(),
+    turnAccessByThread: new Map(),
+    DATA_DIR,
+  };
+  const host = new Proxy(known, { get: (target, key: string) => (key in target ? target[key] : () => undefined) });
+  const asker = { id: "bot-1", name: "Nimbus", modelSelection: { instanceId: "engine" } };
+  const read = (requestId: string, launchFolderRead: boolean) => handleRequestOpened(
+    { type: "request.opened", requestType: "permission", threadId, requestId, tool: "Read", input: JSON.stringify({ file_path: "notes.md" }), summary: "Read notes.md", ...(launchFolderRead ? { launchFolderRead: true } : {}) },
+    { bot: asker, pushMessage }, host,
+  );
+  const answers = () => respondToRequest.mock.calls.map((call) => (call as unknown[])[2]);
+  const cards = () => pushMessage.mock.calls.filter(([message]) => message.kind !== "activity");
+  return { read, answers, cards };
+}
+
+describe("a read a call's turn asks for only so the line sees it first, at the bot's own Ask", () => {
+  it("asks the line with its request, then is answered with no card", async () => {
+    const shown: LineOperation[] = [];
+    const line = holdCallLine("call-l1", "thread-l1", async (operation) => { shown.push(operation); return { run: true }; });
+    const h = wholeHarness("thread-l1", { id: "call-l1", request: "m-said-l1" });
+    h.read("r-l1", true);
+    await settle();
+    expect(shown.map((operation) => [operation.name, operation.request])).toEqual([["Read", "m-said-l1"]]);
+    expect(h.answers()).toEqual([{ behavior: "allow" }]);
+    expect(h.cards()).toEqual([]);
+    await expect.poll(() => readDecisions(DATA_DIR, 50).filter((row) => row.requestId === "r-l1").map((row) => row.source)).toEqual(["launch-folder-read"]);
+    line.letGo();
+  });
+
+  it("is refused when the line keeps it, and is a card when nothing marks it or no call started its turn", async () => {
+    const line = holdCallLine("call-l2", "thread-l2", async () => ({ run: false }));
+    const kept = wholeHarness("thread-l2", { id: "call-l2", request: "m-said-l2" });
+    kept.read("r-l2", true);
+    await settle();
+    expect(kept.answers()).toEqual([{ behavior: "deny", message: CALL_LINE_REFUSAL, source: "auto" }]);
+    const unmarked = wholeHarness("thread-l2", { id: "call-l2", request: "m-said-l2" });
+    unmarked.read("r-l3", false);
+    const routine = wholeHarness("thread-l2");
+    routine.read("r-l4", true);
+    await settle();
+    expect(unmarked.answers()).toEqual([]);
+    expect(unmarked.cards()).toHaveLength(1);
+    expect(routine.answers()).toEqual([]);
+    expect(routine.cards()).toHaveLength(1);
     line.letGo();
   });
 });

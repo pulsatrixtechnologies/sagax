@@ -18,6 +18,7 @@ import {
   reservedMcpServers,
   suggestMcpServerName,
 } from "./mcp-registry.ts";
+import { botMcpSelectionRefusal } from "./mcp-server-cap.ts";
 
 describe("custom MCP registry", () => {
   it("parses stdio servers and keeps newly added commands disabled", () => {
@@ -501,5 +502,38 @@ describe("a server's own result size limit", () => {
   it("survives a pasted config block", () => {
     const parsed = parseMcpServersImport(JSON.stringify({ mcpServers: { fx: { command: "npx", resultBudget: 20_000 } } }));
     expect(parsed.ok && parsed.servers.fx?.resultBudget).toBe(20_000);
+  });
+});
+
+describe("the one limit check on every path (server/mcp/mcp-server-cap.ts)", () => {
+  const shared = (i: number): Record<string, unknown> => ({ [`shared${i}`]: { command: "npx", enabled: true } });
+  const owned = (bot: string, i: number): Record<string, unknown> => ({ [`${bot}${i}`]: { command: "npx", enabled: true, bot } });
+
+  it("counts shared servers for a bot on its own add, and refuses past 20", () => {
+    const current: Record<string, unknown> = Object.fromEntries(
+      [...Array(20)].flatMap((_, i) => Object.entries(shared(i))),
+      ...[...Array(30)].flatMap((_, i) => Object.entries(owned("paul", i))),
+    );
+    expect(addDisabledMcpServer(current, { name: "notes", command: "npx" }, "iris")).toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
+    const nearly = Object.fromEntries([...Array(19)].flatMap((_, i) => Object.entries(shared(i))));
+    expect(addDisabledMcpServer(nearly, { name: "notes", command: "npx" }, "iris")).toMatchObject({ ok: true });
+  });
+
+  it("refuses a chosen list past 20 for the bot, and a second one past the install's cap", () => {
+    const current: Record<string, unknown> = Object.fromEntries([...Array(25)].flatMap((_, i) => Object.entries(shared(i))));
+    const all = new Map(Object.entries(current).map(([name, value]) => [name, value as { bot?: unknown }]));
+    expect(botMcpSelectionRefusal(current, [...Array(21)].map((_, i) => `shared${i}`), all, "iris")).toMatchObject({
+      status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
+    expect(botMcpSelectionRefusal(current, [...Array(20)].map((_, i) => `shared${i}`), all, "iris"), "20 shared fit").toBeNull();
+    const full: Record<string, unknown> = Object.fromEntries([...Array(99)].flatMap((_, i) => Object.entries(owned("paul", i))));
+    full.last = { command: "npx", enabled: true };
+    const fullAll = new Map(Object.entries(full).map(([name, value]) => [name, value as { bot?: unknown }]));
+    expect(botMcpSelectionRefusal(full, ["last"], fullAll, "paul"), "100 servers in the install, one chosen").toBeNull();
+    expect(botMcpSelectionRefusal({ ...full, extra: { command: "npx", enabled: true } }, ["extra"], new Map([["extra", { }]]), "paul")).toMatchObject({
+      status: 400, error: "You can add at most 100 MCP servers.",
+    });
   });
 });

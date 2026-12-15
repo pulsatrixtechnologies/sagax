@@ -22,7 +22,6 @@ import { probeMcpServer } from "../mcp/mcp-probe.ts";
 import {
   isRemoteMcpServer,
   MAX_DISABLED_TOOLS,
-  MAX_MCP_SERVERS,
   mcpServerNotFound,
   parseMcpServerMutation,
   parseMcpServersImport,
@@ -30,6 +29,7 @@ import {
   type StoredMcpServer,
   type StoredRemoteMcpServer,
 } from "../mcp/mcp-registry.ts";
+import { mcpServersRefusal } from "../mcp/mcp-server-cap.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -237,11 +237,11 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         const name = typeof body?.name === "string" ? body.name : "";
         const current = deps.mcpServers() ?? {};
         if (Object.hasOwn(current, name)) return json(res, 409, { error: "An MCP server with that name already exists." });
-        if (Object.keys(current).length >= MAX_MCP_SERVERS) {
-          return json(res, 400, { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.` });
-        }
         const parsed = parseMcpServerMutation(name, deps.mcpServerBody(body));
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+        if (room) return json(res, room.status, { error: room.error });
         if (deps.identityKind() === "perspicax" && !isRemoteMcpServer(parsed.server)) {
           return json(res, 403, { error: deps.ORG_HOST_COMMAND_REFUSAL, code: "org_host_command" });
         }
@@ -279,9 +279,9 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (taken.length) {
           return json(res, 409, { error: `Already added: ${taken.join(", ")}. Remove or rename ${taken.length === 1 ? "it" : "them"} first.` });
         }
-        if (Object.keys(current).length + names.length > MAX_MCP_SERVERS) {
-          return json(res, 400, { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.` });
-        }
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, names.map((entry) => ({ server: parsed.servers[entry]! })));
+        if (room) return json(res, room.status, { error: room.error });
         if (deps.identityKind() === "perspicax" && names.some((entry) => !isRemoteMcpServer(parsed.servers[entry] as McpServerSpec))) {
           return json(res, 403, { error: deps.ORG_HOST_COMMAND_REFUSAL, code: "org_host_command" });
         }

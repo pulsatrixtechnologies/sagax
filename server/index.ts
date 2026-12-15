@@ -562,6 +562,7 @@ import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextIn
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
 import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServers, mcpServerNameError, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer } from "./mcp/mcp-registry.ts";
+import { botMcpSelectionRefusal, mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
@@ -2915,6 +2916,7 @@ bindLeafHost({
   get mcpViewer() { return mcpViewer; },
   get sharedMcpPersonalRefusal() { return sharedMcpPersonalRefusal; },
   get mcpPolicyRefusal() { return mcpPolicyRefusal; },
+  get mcpServersRefusal() { return mcpServersRefusal; },
   get mcpServerBody() { return mcpServerBody; },
   get mcpServersAsPerson() { return mcpServersAsPerson; },
   get refreshMcpOAuth() { return refreshMcpOAuth; },
@@ -23307,6 +23309,17 @@ function sharedMcpPersonalRefusal(name: string, server: StoredMcpServer, persona
 
 /** GET /api/mcp/servers for a person who does not manage the installation's
  * servers: the names a bot's MCP choice offers, and their state. */
+/** Which bot (if any) owns each stored MCP server, for the one limit check on a bot's chosen list
+ * (server/mcp/mcp-server-cap.ts). Unreadable entries are absent, so they count as shared. */
+function mcpServerOwners(): Map<string, { bot?: unknown }> {
+  const out = new Map<string, { bot?: unknown }>();
+  for (const [name, raw] of Object.entries(cfg.mcpServers ?? {})) {
+    const parsed = parseStoredMcpServer(name, raw);
+    if (parsed.ok && "bot" in parsed.server) out.set(name, { bot: parsed.server.bot });
+  }
+  return out;
+}
+
 /** Adding or editing a server the organisation has not approved is refused. */
 function mcpPolicyRefusal(name: string, server: object): string | undefined {
   return managedPolicy.mcpRefusal(name, "url" in server && typeof server.url === "string" ? server.url : undefined);
@@ -27515,12 +27528,14 @@ ROUTES.push(createPluginRoutes({
       if (mcpConfigBusy) return { status: 409, body: { error: "MCP servers are already being updated." } };
       mcpConfigBusy = true;
       try {
-        if (Object.keys(current).length >= MAX_MCP_SERVERS) return { status: 400, body: { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.`, code: "too_many" } };
         name = pluginServerName(listing, new Set(Object.keys(current)));
         // On at once: a server that still needs its sign-in is never mounted
         // for a turn (engineMcpServers), so nothing runs before it is ready.
         const parsed = parseMcpServerMutation(name, { type: listing.transport, url: listing.url, enabled: true });
         if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+        if (room) return { status: room.status, body: { error: room.error, code: "too_many" } };
         const refusal = mcpPolicyRefusal(name, parsed.server);
         if (refusal) return { status: 403, body: { error: refusal, code: "managed_policy" } };
         persistMcpServers({ ...current, [name]: parsed.server });
@@ -36518,6 +36533,7 @@ ROUTES.push(createBotsCoreRoutes({
   creatingBotOwnerId,
   storedAvatarExists,
   imageReach: serverImageReach(getLeafHost),
+  mcpServerOwners: () => mcpServerOwners(),
   personalProfileOf,
   memberFolderRefusal,
   memberFolderPrincipal,
@@ -37273,6 +37289,7 @@ ROUTES.push(createBotsMutateRoutes({
   IDENTITY,
   MAX_MCP_SERVERS,
   MAX_WORKSPACE_BOTS,
+  mcpServerOwners: () => mcpServerOwners(),
   MEMBER_AUTO_NOT_ALLOWED,
   MEMBER_BOT_FULL_ACCESS,
   MY_CHROME_PROFILE,

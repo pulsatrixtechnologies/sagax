@@ -158,6 +158,9 @@ export interface BotsCoreRouteDeps {
   storedAvatarExists(avatarUrl: string): boolean;
   /** When set, a bot picture must be a stored image this person already reads (#6675). Absent keeps the existence check. */
   imageReach?: ImageReach;
+  /** Which bot (if any) owns each stored MCP server, for the one limit check on a new bot's chosen list
+   * (server/mcp/mcp-server-cap.ts). Absent: every stored server counts as shared. */
+  mcpServerOwners?(servers: { mcpServers?: Record<string, unknown> | undefined }): Map<string, { bot?: unknown }>;
   personalProfileOf(principalId: string | null | undefined, profileId: unknown): boolean;
   memberFolderRefusal(principal: string | null, folder: string | null | undefined): { error: string; code?: string } | null;
   memberFolderPrincipal(auth: RequestAuth): string | null;

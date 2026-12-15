@@ -135,11 +135,11 @@ describe("existing installs", () => {
   });
 });
 
-describe("a bot adding a server", () => {
+describe("a bot adding a server where bots are boxed", () => {
   it("makes one in its own folder its own, saved off as always", () => {
     const data = dataDir();
     const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
-    const added = addBotMcpServer({}, { name: "blender", ...python(script) }, "iris", data);
+    const added = addBotMcpServer({}, { name: "blender", ...python(script) }, "iris", data, true);
     if (!added.ok) throw new Error(added.error);
     expect(added.server).toMatchObject({ bot: "iris", enabled: false, args: [join(data, "workspaces", "iris", "tools", "srv", "server.py")] });
     expect(added.moved).toEqual([{ from: join(data, "task-workspaces", "iris", "t1", "srv"), to: join(data, "workspaces", "iris", "tools", "srv") }]);
@@ -148,26 +148,15 @@ describe("a bot adding a server", () => {
 
   it("refuses one that uses another bot's files, and keeps a plain command every bot's", () => {
     const data = dataDir();
-    expect(addBotMcpServer({}, { name: "theirs", ...python(join(data, "workspaces", "paul", "s.py")) }, "iris", data))
+    expect(addBotMcpServer({}, { name: "theirs", ...python(join(data, "workspaces", "paul", "s.py")) }, "iris", data, true))
       .toMatchObject({ ok: false, status: 400, error: expect.stringMatching(/another bot's folder/) });
-    const plain = addBotMcpServer({}, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data);
-    expect(plain.ok && plain.server).toEqual({ command: "npx", args: ["-y", "@x/notes-mcp"], env: {}, enabled: false, bot: "iris" });
-  });
-});
-
-describe("where every bot reaches every folder (a desktop)", () => {
-  it("keeps files from a conversation folder in its own folder, and the server is still that bot's own", () => {
-    const data = dataDir();
-    const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
-    const added = addBotMcpServer({}, { name: "blender", ...python(script) }, "iris", data);
-    if (!added.ok) throw new Error(added.error);
-    expect(added.server).toEqual({ ...python(join(data, "workspaces", "iris", "tools", "srv", "server.py")), enabled: false, bot: "iris" });
-    expect(added.moved).toHaveLength(1);
+    const plain = addBotMcpServer({}, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true);
+    expect(plain.ok && plain.server).toEqual({ command: "npx", args: ["-y", "@x/notes-mcp"], env: {}, enabled: false });
   });
 
   it("a web connection it adds is its own too, and starts only for it", async () => {
     const { customMcpServers } = await import("../config.ts");
-    const added = addBotMcpServer({}, { name: "linear", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" } }, "iris", dataDir());
+    const added = addBotMcpServer({}, { name: "linear", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" } }, "iris", dataDir(), true);
     if (!added.ok) throw new Error(added.error);
     expect(added.server).toEqual({ type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" }, enabled: false, bot: "iris" });
     // as stored, and again switched on by the person: every bot's own list reaches it
@@ -176,18 +165,53 @@ describe("where every bot reaches every folder (a desktop)", () => {
     expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["shared"]);
   });
 
-  it("counts against that bot's room, not the other bots', and the install's own cap still holds", () => {
+  it("counts shared servers against that bot's room, not the other bots'", () => {
     const data = dataDir();
     const current: Record<string, unknown> = {};
     for (let i = 0; i < 20; i++) current[`paul${i}`] = { command: "npx", enabled: true, bot: "paul" };
-    for (let i = 0; i < 20; i++) current[`shared${i}`] = { command: "npx", enabled: true };
-    const iris = addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data);
-    expect(iris.ok, "Paul's own servers and shared ones are not Iris's").toBe(true);
-    const full = { ...current };
-    for (let i = 0; i < 20; i++) full[`mine${i}`] = { command: "npx", enabled: true, bot: "iris" };
-    expect(addBotMcpServer(full, { name: "more", command: "npx" }, "iris", data)).toMatchObject({ ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/) });
+    for (let i = 0; i < 19; i++) current[`shared${i}`] = { command: "npx", enabled: true };
+    const iris = addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true);
+    expect(iris.ok, "Paul's own servers are not Iris's").toBe(true);
+    // 20 shared servers alone reach the bot's cap.
+    const nearly = { ...current };
+    for (let i = 0; i < 20; i++) nearly[`shared${i}`] = { command: "npx", enabled: true };
+    expect(addBotMcpServer(nearly, { name: "more", command: "npx" }, "iris", data, true)).toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
     const install: Record<string, unknown> = {};
     for (let i = 0; i < 100; i++) install[`s${i}`] = { command: "npx", enabled: true, bot: "paul" };
-    expect(addBotMcpServer(install, { name: "extra", command: "npx" }, "iris", data)).toMatchObject({ ok: false, error: "You can add at most 100 MCP servers." });
+    expect(addBotMcpServer(install, { name: "extra", command: "npx" }, "iris", data, true)).toMatchObject({ ok: false, error: "You can add at most 100 MCP servers." });
+  });
+});
+
+describe("where every bot reaches every folder (a desktop)", () => {
+  it("still keeps files from a conversation folder in its own folder, but the server stays every bot's", () => {
+    const data = dataDir();
+    const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
+    const added = addBotMcpServer({}, { name: "blender", ...python(script) }, "iris", data, false);
+    if (!added.ok) throw new Error(added.error);
+    expect(added.server).toEqual({ ...python(join(data, "workspaces", "iris", "tools", "srv", "server.py")), enabled: false });
+    expect(added.moved).toHaveLength(1);
+    const theirs = addBotMcpServer({}, { name: "theirs", ...python(join(data, "workspaces", "paul", "s.py")) }, "iris", data, false);
+    expect(theirs.ok && theirs.server, "another bot's files are reachable here").toMatchObject({ args: [join(data, "workspaces", "paul", "s.py")] });
+    expect(theirs.ok && "bot" in theirs.server).toBe(false);
+  });
+
+  it("a web connection it adds stays every bot's, as on main", async () => {
+    const { customMcpServers } = await import("../config.ts");
+    const added = addBotMcpServer({}, { name: "linear", type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" } }, "iris", dataDir(), false);
+    if (!added.ok) throw new Error(added.error);
+    expect(added.server).toEqual({ type: "http", url: "https://mcp.example.test/mcp", headers: { Authorization: "Bearer k" }, enabled: false });
+    const cfg = { mcpServers: { linear: { ...added.server, enabled: true } } } as never;
+    expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["linear"]);
+  });
+
+  it("the one limit check still holds for that bot: shared servers count against its room", () => {
+    const data = dataDir();
+    const current: Record<string, unknown> = {};
+    for (let i = 0; i < 20; i++) current[`shared${i}`] = { command: "npx", enabled: true };
+    expect(addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, false)).toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
   });
 });

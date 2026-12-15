@@ -1,7 +1,8 @@
-// A bot's turn sees only its own folders, so a command MCP server whose program or files are in one bot's folder is
-// that bot's own: no other bot can reach those files, and it starts only for that bot. Files in one of a bot's
-// conversation folders (task-workspaces/<bot>/<thread>) go when that conversation does, so a server the bot adds from
-// there is copied into the bot's own folder first, under tools/.
+// Where bots are boxed (a hosted Cloud), a bot's turn sees only its own folders, so a command MCP server whose program
+// or files are in one bot's folder is that bot's own: no other bot can reach those files, and it starts only for that
+// bot. Unboxed (desktop), every bot reaches every folder and the server stays every bot's. Files in one of a bot's
+// conversation folders (task-workspaces/<bot>/<thread>) go when that conversation does, boxed or not, so a server the
+// bot adds from there is copied into the bot's own folder first, under tools/.
 import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, realpathSync } from "node:fs";
 import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
 
@@ -9,8 +10,6 @@ import type { StdioMcpSpec } from "../contracts.ts";
 import {
   addDisabledMcpServer,
   isRemoteMcpServer,
-  MAX_BOT_MCP_SERVERS,
-  mcpServerRoomFor,
   parseStoredMcpServer,
   type DisabledMcpServerAdd,
   type StoredStdioMcpServer,
@@ -131,24 +130,26 @@ export function keepInBotFolder(server: StoredStdioMcpServer, use: BotFolderUse,
 
 export type BotMcpServerAdd = DisabledMcpServerAdd & { moved?: Array<{ from: string; to: string }> };
 
-/** A bot's add_mcp_server: saved off as always, and the server is that bot's own, so it counts against that bot's room
- * and goes with it (mcpServerRoomFor). Files from one of its conversation folders are kept in its own folder; a server
- * using another bot's files is refused, since only that bot reaches them. */
-export function addBotMcpServer(current: Record<string, unknown>, body: unknown, botId: string, dataDir: string): BotMcpServerAdd {
-  if (mcpServerRoomFor(current, botId) <= 0) {
-    return { ok: false, status: 400, error: `That bot already reaches at most ${MAX_BOT_MCP_SERVERS} MCP servers. Turn one off for it, or remove one it owns.` };
-  }
-  const added = addDisabledMcpServer(current, body);
+/** A bot's add_mcp_server: saved off as always, with files from one of its conversation folders kept in its own
+ * folder. `boxed`: no bot reaches another's folders, so a server using this bot's files becomes its own, and one using
+ * another bot's files is refused; unboxed (desktop), every bot reaches them and the server stays every bot's. The
+ * limit check (server/mcp/mcp-server-cap.ts) runs for that bot whether or not bots are boxed: it reaches at most
+ * MAX_BOT_MCP_SERVERS servers, the shared ones included. */
+export function addBotMcpServer(current: Record<string, unknown>, body: unknown, botId: string, dataDir: string, boxed: boolean): BotMcpServerAdd {
+  const added = addDisabledMcpServer(current, body, botId);
   if (!added.ok) return added;
-  if (isRemoteMcpServer(added.server)) return { ...added, server: { ...added.server, bot: botId } };
+  // A web connection is the one bot's own wherever bots are boxed: it starts only for that bot, and goes with it.
+  if (isRemoteMcpServer(added.server)) return boxed ? { ...added, server: { ...added.server, bot: botId } } : added;
   const use = botFolderUse(added.server, dataDir);
-  if (!use) return { ...added, server: { ...added.server, bot: botId } };
-  if (use === "several" || use.botId !== botId) {
+  if (!use) return added;
+  const theirs = use === "several" || use.botId !== botId;
+  if (theirs && boxed) {
     return { ok: false, status: 400, error: "That command uses files in another bot's folder, which only that bot can reach. Use files in your own folder." };
   }
+  if (theirs) return added;
   const kept = keepInBotFolder(added.server, use, dataDir);
   if (!kept.ok) return { ok: false, status: 400, error: `This server could not be kept: ${kept.error}` };
-  const server = { ...kept.server, bot: botId };
+  const server = boxed ? { ...kept.server, bot: botId } : kept.server;
   return { ...added, server, next: { ...current, [added.name]: server }, moved: kept.moved };
 }
 

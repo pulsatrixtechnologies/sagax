@@ -19,7 +19,9 @@ import { cn } from "@/lib/cn";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { useCaptionChrome, useMacInsetChrome } from "@/components/DesktopCapabilities";
-import { formatTime, inspectorCountLine, toRows, type InspectorEntry, type InspectorPage, type InspectorRow } from "@/lib/inspector";
+import { formatTime, inspectorCountLine, toRows, type InspectorRow } from "@/lib/inspector";
+import { appendInspectorRuntime, mergeInspectorSnapshot } from "@/lib/inspector-window";
+import type { InspectorPage } from "../../shared/inspector";
 import { listenLiveFrames } from "@/lib/live-events";
 import type { RuntimeEvent } from "../../shared/runtime-events";
 import { RunLog } from "./RunLog";
@@ -46,23 +48,38 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
   const loadAbort = useRef<AbortController | null>(null);
+  /** The Reload button reads the disk through the same path the live stream
+   * does. */
   const managedRefresh = useRef<() => void>(() => {});
+  /** The disk read in flight, with the live events that arrive during its
+   * flight: its answer is what was on disk when it started, and the events
+   * after it belong to the page it leaves (load), so none is lost. */
+  const loadInFlight = useRef<{ live: RuntimeEvent[] } | null>(null);
 
   const load = useCallback(async () => {
     loadAbort.current?.abort();
     const controller = new AbortController();
     loadAbort.current = controller;
+    const liveDuringRead: RuntimeEvent[] = [];
+    loadInFlight.current = { live: liveDuringRead };
     try {
       const next = await api<InspectorPage>(`/api/threads/${threadId}/events?limit=400`, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
-      setPage(next);
+      // The read wins over what the panel holds, except the live events it
+      // has not written yet (a read can lag the stream), which it keeps.
+      // Live events that arrived while this read ran are newer than its
+      // answer: they are kept (mergeInspectorSnapshot) and added to the page
+      // it leaves, so no event of the turn is lost.
+      const merged = liveDuringRead.length > 0 ? appendInspectorRuntime(next, liveDuringRead) ?? next : next;
+      setPage((prev) => mergeInspectorSnapshot(prev, merged));
       setError(null);
     } catch (e) {
       if (controller.signal.aborted) return;
       setError(readableError(e));
     } finally {
+      loadInFlight.current = null;
       if (loadAbort.current === controller) loadAbort.current = null;
     }
   }, [threadId]);
@@ -78,69 +95,34 @@ export function InspectorPanel({ bot }: { bot: Bot }) {
 
   // live: append this thread's runtime events as the app's stream carries
   // them, and re-read the disk when a turn settles so the native tee (not on
-  // the stream) catches up.
+  // the stream) catches up. What the panel holds is a window (lib/inspector-
+  // window): on a long turn with the panel open it keeps the last 400 events
+  // of each log kind instead of every one, so neither the page nor the
+  // re-render grows with the length of the turn.
   useEffect(() => {
-    let alive = true;
     let settle: ReturnType<typeof setTimeout> | null = null;
-    let refreshGeneration = 0;
-    let refreshing = false;
-    const pendingRuntime: RuntimeEvent[] = [];
-
-    const appendRuntime = (runtime: RuntimeEvent) => {
-      setPage((prev) => {
-        // A disk refresh and replay can overlap. eventId is canonical, so a
-        // replayed entry already present in the snapshot is an exact no-op.
-        if (
-          prev?.entries.some(
-            (entry) => entry.kind === "runtime" && entry.data.eventId === runtime.eventId,
-          )
-        ) {
-          return prev;
-        }
-        const entry: InspectorEntry = { kind: "runtime", at: runtime.createdAt, data: runtime };
-        if (!prev) return { entries: [entry], total: { runtime: 1, native: 0 } };
-        return { ...prev, entries: [...prev.entries, entry], total: { ...prev.total, runtime: prev.total.runtime + 1 } };
-      });
-    };
-
-    const flushPendingRuntime = () => {
-      for (const runtime of pendingRuntime.splice(0)) appendRuntime(runtime);
-    };
-
-    const refresh = async () => {
-      const generation = ++refreshGeneration;
-      refreshing = true;
-      await load();
-      // A later refresh aborts the earlier fetch. Only its completion owns
-      // the buffered live tail, otherwise the earlier finally can flush
-      // frames immediately before the newer snapshot overwrites them.
-      if (!alive || generation !== refreshGeneration) return;
-      refreshing = false;
-      // A failed reload keeps the previous page, so frames buffered during
-      // it still belong there; after a good one, eventId drops repeats.
-      flushPendingRuntime();
-    };
-    const requestRefresh = () => void refresh();
-    managedRefresh.current = requestRefresh;
 
     // A gap the stream could not replay is on disk: reload it.
+    managedRefresh.current = () => void load();
     const stopLive = listenLiveFrames({
-      onMissedFrames: requestRefresh,
+      onMissedFrames: () => void load(),
       onFrame: (frame) => {
         if (frame.kind !== "runtime") return;
         const runtime = frame.event;
         if (runtime.threadId !== threadId) return;
-        if (refreshing) pendingRuntime.push(runtime);
-        else appendRuntime(runtime);
+        // A disk read answers with what was on disk when it started, which a
+        // turn can outlive: live events of the read's flight wait for its
+        // answer and are added to the page it leaves (load).
+        if (loadInFlight.current) loadInFlight.current.live.push(runtime);
+        else setPage((prev) => appendInspectorRuntime(prev, [runtime]));
         if (runtime.type === "turn.completed" || runtime.type === "runtime.error") {
           if (settle) clearTimeout(settle);
-          settle = setTimeout(requestRefresh, 400);
+          settle = setTimeout(() => void load(), 400);
         }
       },
     });
     return () => {
-      alive = false;
-      if (managedRefresh.current === requestRefresh) managedRefresh.current = () => {};
+      managedRefresh.current = () => {};
       stopLive();
       if (settle) clearTimeout(settle);
     };

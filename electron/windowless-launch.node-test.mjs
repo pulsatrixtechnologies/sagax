@@ -35,7 +35,7 @@ test("main decides the mode once at boot, and the bridge never reaches it", () =
   // the launch mode, the Dock icon or the boot window.
   assert.doesNotMatch(mainFunction("desktopBridge"), /windowlessLaunch/);
   // Boot opens the window, except for the helper.
-  assert.match(MAIN, /\n  if \(windowlessLaunch\.bootOpensWindow\(\) && !restoredOrganizationEntry && !deliveredOrganizationEntry && \(!mainWindow \|\| mainWindow\.isDestroyed\(\)\)\) createWindow\(\);\n/);
+  assert.match(MAIN, /\n  if \(windowlessLaunch\.bootOpensWindow\(\)\) \{\n    if \(!restoredOrganizationEntry && !deliveredOrganizationEntry && \(!mainWindow \|\| mainWindow\.isDestroyed\(\)\)\) createWindow\(\);\n  \}\n/);
   // Every window main opens goes through createWindow, which asks first.
   assert.match(mainFunction("createWindow"), /const quietLogin = !windowlessLaunch\.windowOpens\(\) && firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow\(app, app\.getPath\("userData"\)\);\n  firstWindowPending = false;/);
   // The activate event and the link opener come from the module.
@@ -81,7 +81,7 @@ function launchFixture(t, { openedAtLogin, platform = "darwin" }) {
   const dock = { hidden: 0, shown: 0, hide() { this.hidden += 1; }, show() { this.shown += 1; return Promise.resolve(); } };
   const app = { getPath: () => dir, getLoginItemSettings: () => ({ wasOpenedAtLogin: openedAtLogin }), dock };
   const launch = windowless.createWindowlessLaunch();
-  const mode = launch.arm({ app, userDataDir: dir, platform });
+  launch.arm({ app, userDataDir: dir, platform });
   let quietReads = 0;
   const start = MAIN.indexOf("function mainPageWebPreferences()");
   const end = MAIN.indexOf("const primary = screen.getPrimaryDisplay()", start);
@@ -98,13 +98,13 @@ function launchFixture(t, { openedAtLogin, platform = "darwin" }) {
       return loginLaunchHidesWindow(loginLaunchVerdict(a, userDataDir, { platform }));
     },
   });
-  return { launch, mode, dock, createWindow, quietReads: () => quietReads };
+  return { launch, app, dock, createWindow, quietReads: () => quietReads };
 }
 
 test("an ordinary launch keeps main's behaviour: boot opens the window, shown, and the Dock is never touched", (t) => {
   for (const [name, options] of [["a hand launch", { openedAtLogin: false }], ["a sign-in launch off macOS", { openedAtLogin: true, platform: "win32" }]]) {
-    const { launch, mode, dock, createWindow, quietReads } = launchFixture(t, options);
-    assert.equal(mode, "window", name);
+    const { launch, dock, createWindow, quietReads } = launchFixture(t, options);
+    assert.equal(dock.hidden, 0, `${name}: the Dock icon stays at boot`);
     assert.equal(launch.bootOpensWindow(), true, `${name}: boot opens the window`);
     assert.equal(createWindow(), true, `${name}: the first window shows`);
     assert.equal(createWindow(), true, `${name}: a later window shows`);
@@ -114,13 +114,13 @@ test("an ordinary launch keeps main's behaviour: boot opens the window, shown, a
 });
 
 test("the helper hides the Dock once at boot; its first window after a sign-in launch is visible with its Dock icon", (t) => {
-  const { launch, mode, dock, createWindow, quietReads } = launchFixture(t, { openedAtLogin: true });
-  assert.equal(mode, "helper");
+  const { launch, dock, createWindow, quietReads } = launchFixture(t, { openedAtLogin: true });
   assert.equal(dock.hidden, 1, "the Dock icon (and the menu bar) went at boot");
   assert.equal(launch.bootOpensWindow(), false, "boot opens no window, whatever the bridge does");
-  assert.equal(launch.arm({ app: { getLoginItemSettings: () => ({ wasOpenedAtLogin: false }), dock }, userDataDir: tmpdir(), platform: "darwin" }), "helper", "decided once");
+  // A second arm, here with what a hand launch would read, decides nothing.
+  launch.arm({ app: { getLoginItemSettings: () => ({ wasOpenedAtLogin: false }), dock }, userDataDir: tmpdir(), platform: "darwin" });
   assert.equal(dock.hidden, 1, "hidden once");
-  assert.equal(launch.bootOpensWindow(), false, "a second arm changes nothing");
+  assert.equal(launch.bootOpensWindow(), false, "still the helper: decided once");
   // The person opens the app (activate) or a link: main's createWindow.
   assert.equal(createWindow(), true, "the helper's first window shows: it is the person's, not a quiet login");
   assert.equal(dock.shown, 1, "the Dock icon and the menu bar came back with it");

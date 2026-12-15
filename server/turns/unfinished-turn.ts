@@ -1,29 +1,44 @@
 // A turn that ends without doing what it said (2026-11-02, "I click a button,
 // it says it is doing something and never comes back").
 //
-// Two shapes end a person's turn silently:
+// Three shapes end a turn unfinished:
 // - "announced": the last thing the bot wrote announces an action ("I'll
 //   open it", "Je vais regarder", "Let me check") and no tool call came
 //   after it.
 // - "after_tools": the bot called tools after its last words (or had no
 //   words at all) and the turn ended on those calls, with nothing said.
+// - "tool_failure" (#5658): the turn ended not ok because its last tool call
+//   failed.
 //
 // The reference design always closes a turn with an answer. So does Sagax:
 // such a turn is continued once, automatically, with a short internal note
-// to do it now or say plainly that it cannot. Bounded: one note per person's
-// turn (the continued turn is never continued again), never after a question
-// to the person, a card or widget the person must answer, a stop or a loop
-// the loop guard is handling. Since #5658 a turn that ended not ok because a
-// tool failed is continued once too, and an automated turn (a routine run, a
-// bot-to-bot turn, a webhook) is continued too on an announcement without
-// action. A not ok turn is never continued on its own rows: a usage limit, a
-// setup failure or a refused call is not a tool's failure, whoever the turn
-// was for (decideUnfinishedTurn).
+// to do it now or say plainly that it cannot. Bounded: one note per message
+// (the person's, or the prompt of a routine run or another bot; the continued
+// turn is never continued again), never after a question to the person, a
+// card or widget the person must answer, a stop, a voice call, a relaunch
+// (finish-until, a working goal) or a loop the loop guard is handling.
+// Exactly when (decideUnfinishedTurn):
+// - a person's turn that ended ok: "announced" or "after_tools";
+// - an automated turn (a routine run, a bot-to-bot turn, a webhook) that ended
+//   ok: "announced", or "after_tools" only when the last call row is a call
+//   the engine ran, never a call refused before it ran (a rule, a grant, a
+//   role), a usage limit, a setup failure or a failed-turn row;
+// - any turn that ended not ok: "tool_failure" only when its last call ran
+//   and failed and nothing else stopped the turn. Its failure cause (the
+//   caller's turnFailureCause, and the words of the turn's own failed-turn
+//   rows) is sorted: a usage limit, a sign-in or plan-access refusal, a setup
+//   failure or a lost network is not a tool's failure; a plain stop token
+//   (exit_before_result, failed, error) or the tool's own error lets the rows
+//   decide. Never "announced" or "after_tools".
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { toolFailureText } from "../../shared/tool-failure-text.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
+import { classifyError, needsReconnect } from "../drivers/retry.ts";
+import { classifyRoutineFailure as readinessFailureClass } from "../routines/routine-recovery.ts";
+import { CUT_TOOL_OUTPUT, ENDED_TOOL_OUTPUT, PERSON_STOP_TOOL_OUTPUT, RESTART_TOOL_OUTPUT, endedToolOutput } from "../threads/subagent-cleanup.ts";
+import { limitKindOf } from "../usage/limit-reset-time.ts";
 
 export type UnfinishedKind = "announced" | "after_tools" | "tool_failure";
 
@@ -76,31 +91,83 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
 type ToolRow = NonNullable<Row["tool"]>;
 
-/** How a tool call's row ended, for decideUnfinishedTurn. */
-type ToolOutcome = "ok" | "failed" | "unknown";
-
-/** A failed tool call a retry can answer: one the engine ran and marked
- * failed. Not a notice row (a setup or placement message, a failed-turn row,
- * "error: …") and not a call refused before it ran: a rule, a grant, a role,
- * a confidential thread; nor an engine that could not start or an account
- * refused, a usage limit or a spend the person has to top up. */
-function toolOutcome(tool: ToolRow): ToolOutcome {
-  const name = tool.name?.trim() ?? "";
-  if (tool.ok === true) return "ok";
-  if (tool.ok !== false) return "unknown";
-  if (!name || failedTurnCause(name) !== null || name.startsWith("notice:")) return "unknown";
-  if (tool.setup || tool.claudeUpdate || tool.place || tool.limitResetsAt !== undefined) return "unknown";
-  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return "unknown";
-  const words = toolFailureText(tool.output);
-  if (words && isEngineLimitWords(words)) return "unknown";
-  return "failed";
+/** A row that carries a setup, update, place, limit or terminal mark: what
+ * stopped the turn is the engine's setup, its account or a backup's refusal,
+ * never a tool. */
+function marksNoTool(tool: ToolRow): boolean {
+  return Boolean(tool.setup || tool.claudeUpdate || tool.place || tool.terminal || tool.limitFailover || tool.limitResetsAt !== undefined);
 }
 
-/** The last tool call of a finished turn, by its row: one still running, or
- * one the turn ended around, reads "unknown". */
-function lastToolOutcome(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool">[]): ToolOutcome {
-  const calls = rows.filter((row) => row.role === "bot" && row.kind === "activity" && typeof row.tool?.name === "string" && row.tool.name.trim());
-  return calls.length ? toolOutcome(calls.at(-1)!.tool!) : "unknown";
+/** A row that is not a call the engine ran: a failed-turn row ("error: …"),
+ * a notice, a setup, update, place or usage-limit line, a call refused before
+ * it ran (a rule, a grant, a role, a confidential thread), or one whose words
+ * are the account's own limit or spend. */
+function notACallItRan(tool: ToolRow): boolean {
+  const name = tool.name?.trim() ?? "";
+  if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
+  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
+  const words = toolFailureText(tool.output);
+  return Boolean(words && isEngineLimitWords(words));
+}
+
+/** What a call the turn's end closed says (closeCutToolRows): the turn ended
+ * around the call, the call itself did not fail. */
+const CUT_OUTPUTS = new Set([CUT_TOOL_OUTPUT, PERSON_STOP_TOOL_OUTPUT, ENDED_TOOL_OUTPUT, RESTART_TOOL_OUTPUT,
+  ...["interrupted", "cancelled", "superseded", "exit_before_result"].map((stopReason) => endedToolOutput({ stopped: false, clientStopped: false, stopReason }))]);
+
+/** A failed call a retry can answer: one the engine ran and marked failed,
+ * not one still running or one the turn ended around. */
+function callFailed(tool: ToolRow): boolean {
+  if (tool.ok !== false || notACallItRan(tool)) return false;
+  return !(typeof tool.output === "string" && CUT_OUTPUTS.has(tool.output.trim()));
+}
+
+/** The turn's rows that name a call or report it, oldest first. */
+function callRows(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool">[]): ToolRow[] {
+  return rows.flatMap((row) => row.role === "bot" && row.kind === "activity" && typeof row.tool?.name === "string" && row.tool.name.trim() ? [row.tool] : []);
+}
+
+/** Words of a lost network or a signed-out account the shared classifier
+ * (classifyError) leaves to "unknown". */
+const NETWORK_LOST = /\b(?:network|connection|internet)\b[^.\n]{0,24}\b(?:lost|dropped|down|unreachable)\b|\blost (?:the |its |your |a )?(?:network|connection|internet)\b|\boffline\b/i;
+const SIGNED_OUT = /\bnot signed in\b|\bsigned out\b|\bsign-?in (?:has )?expired\b|\bsign in again\b/i;
+
+/** Whether what stopped a not ok turn is something other than a tool: a
+ * usage limit or a spent balance (limitKindOf), a sign-in or plan-access
+ * refusal, a setup failure (readinessFailureClass's owner verdicts), or a lost
+ * network. A plain stop token (exit_before_result, failed, error,
+ * interrupted) is none of these. `stopReason` is the engine's stop token; a
+ * cause that is itself a token is read as one. */
+export function stoppedByOtherThanTool(cause: string, stopReason?: string | null): boolean {
+  const words = cause.trim();
+  const stop = stopReason?.trim() || (/^[a-z][a-z_]*$/.test(words) ? words : undefined);
+  if (limitKindOf(words, stop)) return true;
+  if (readinessFailureClass(words, { stopReason: stop }).kind === "owner") return true;
+  const { reason } = classifyError({ text: words });
+  return needsReconnect(reason) || reason === "connection_reset" || NETWORK_LOST.test(words) || SIGNED_OUT.test(words);
+}
+
+/** Whether a not ok turn ended because its last call failed: that call ran
+ * and failed, and no cause says something else stopped the turn. The turn's
+ * own failed-turn rows after the call ("error: <cause>", written for the
+ * runtime's error or a silent end) report the end, not a call: they are read
+ * past, their words sorted like the caller's cause; one with a setup, limit or
+ * terminal mark is no tool's failure. A cause in the failed call's own words
+ * is the tool's error. */
+function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failureCause: string | undefined, stopReason: string | null | undefined): boolean {
+  const calls = callRows(rows);
+  const reported: string[] = [];
+  while (calls.length) {
+    const words = failedTurnCause(calls.at(-1)!.name);
+    if (words === null || marksNoTool(calls.at(-1)!)) break;
+    reported.push(words);
+    calls.pop();
+  }
+  const last = calls.at(-1);
+  if (!last || !callFailed(last)) return false;
+  const own = toolFailureText(last.output)?.trim();
+  const causes = [failureCause?.trim(), ...reported].filter((cause): cause is string => Boolean(cause));
+  return !causes.some((cause) => !(own && cause.includes(own)) && stoppedByOtherThanTool(cause, stopReason));
 }
 
 /** The internal note the continued turn gets. Never shown as the person's
@@ -141,12 +208,13 @@ export interface UnfinishedTurnContext {
   ok: boolean;
   stopped: boolean;
   /** What stopped a not ok turn, as the caller read it (turnFailureCause):
-   * the runtime's own error or the engine's stop token. tool_failure means
-   * the turn failed because a tool failed, so a turn that failed for any
-   * other reason (a usage limit, a sign-in refusal, a lost network) is never
-   * continued as one, whoever the turn was for. Undefined when the caller
-   * holds no cause; the rows decide then. */
+   * the runtime's own error, else the engine's stop token. Sorted
+   * (stoppedByOtherThanTool): a usage limit, a sign-in or plan-access
+   * refusal, a setup failure or a lost network is never a tool's failure; a
+   * plain stop token or the failed tool's own words let the rows decide. */
   failureCause?: string;
+  /** The engine's stop token for a not ok turn, read with the cause. */
+  stopReason?: string | null;
   /** routine run, bot-to-bot, webhook: not a person waiting in the chat */
   automated: boolean;
   voiceCall: boolean;
@@ -156,20 +224,18 @@ export interface UnfinishedTurnContext {
   wasContinuation: boolean;
 }
 
-/** Whether to continue a settled turn, and as what. A turn that ended ok is
- * read on its own rows; one that ended not ok is continued as "tool_failure"
- * only when a tool failed and nothing else stopped the turn: the caller's own
- * cause (context.failureCause) is read first, and the turn's rows when no
- * cause came with it. A not ok turn never falls back to the rows' reading
- * (announced, after_tools): a usage limit, a setup failure or a refused call
- * is not a tool's failure, whoever the turn was for. */
+/** Whether to continue a settled turn, and as what (the file's header says
+ * exactly when). A person's turn that ended ok reads its rows. An automated
+ * one that ended ok reads them too, but its tools ending silent count only
+ * when the last call row is a call the engine ran: a refused call, a usage
+ * limit, a setup failure or a failed-turn row ends it. A turn that ended not
+ * ok is continued as "tool_failure" only when its last call failed and
+ * nothing else stopped it (endedOnFailedTool), whoever it was for. */
 export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>[0], context: UnfinishedTurnContext): UnfinishedKind | null {
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
+  if (!context.ok) return endedOnFailedTool(rows, context.failureCause, context.stopReason) ? "tool_failure" : null;
   const kind = unfinishedTurnKind(rows);
-  if (context.ok && !context.automated) return kind;
-  if (!context.ok) {
-    if (lastToolOutcome(rows) !== "failed") return null;
-    return context.failureCause?.trim() ? null : "tool_failure";
-  }
-  return context.automated ? kind : null;
+  if (!context.automated || kind !== "after_tools") return kind;
+  const last = callRows(rows).at(-1);
+  return last && !notACallItRan(last) ? kind : null;
 }

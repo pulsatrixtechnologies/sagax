@@ -682,7 +682,7 @@ import { toolWorkingStep } from "./working-step.ts";
 import { autoRecallLogLine, turnStartLogLine } from "./turns/turn-log.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT, CONFIDENTIAL_PEER_REFUSED, ConfidentialMemoryPasses, confidentialBrowserSession } from "./threads/confidential-threads.ts";
 import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
-import { TurnStops, outwardActions, stoppedTurnOutcome } from "./turns/turn-outcome.ts";
+import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
 import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnseen, sessionStart, unseenMessages, withUnseenMessages } from "./context/delta-context.ts";
@@ -16311,15 +16311,10 @@ const lastReply = new Map<string, string>();
 const turnReplyRepeats = new TurnReplyRepeats();
 /** Dated reads from a connected app during the current turn. */
 const appPiecesByThread = new Map<string, AppPiece[]>();
-/** Why a settled turn failed, for the person's incident and the bot's work
- * log: the turn's own last error as TurnStops holds it ("This Claude account
- * has reached its weekly limit, which resets …"), else the provider's stop
- * token, which alone says little ("stop_sequence", "quota"). Undefined for a
- * turn that did not fail. Requesters read the whole account
- * (stoppedTurnText). */
+/** Why a settled turn failed (server/turns/turn-outcome.ts). Requesters
+ * read the whole account (stoppedTurnText). */
 function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolean; stopReason?: string | null }): string | undefined {
-  if (event.ok) return undefined;
-  return turnStops.read(event.threadId, event.turnId)?.error ?? (event.stopReason?.trim() || undefined);
+  return turnFailureCauseOf(turnStops, event);
 }
 
 // Usage limits

@@ -190,6 +190,17 @@ describe("callBrainSaid (D-20261207-036)", () => {
     expect(callBrainSaid("[ LOOK ]Let me open your budget file. [/look]", true)).toEqual({ text: "Let me open your budget file.", handOff: true, complete: true });
     expect(callBrainSaid("Je regarde ta boîte de réception. [look] Tu as deux courriels.", false)).toEqual({ text: "Je regarde ta boîte de réception.", handOff: true, complete: true });
   });
+
+  // #6679: a mark that follows its words speaks only those words
+  // ("I'll look [look] at that." speaks "I'll look"), and a mark left
+  // unclosed at the very end of the answer is spoken as it is
+  it("speaks only the words before a mid-sentence mark, and an unclosed mark at the end as it is", () => {
+    expect(callBrainSaid("Sure, I'll look [look] at that.", false)).toEqual({ text: "Sure, I'll look", handOff: false, complete: false });
+    expect(callBrainSaid("Sure, I'll look [look] at that.", true)).toEqual({ text: "Sure, I'll look", handOff: false, complete: true });
+    expect(callBrainSaid("I'll look [ LOOK ] at that.", true)).toEqual({ text: "I'll look", handOff: false, complete: true });
+    expect(callBrainSaid("I'll look [look", true)).toEqual({ text: "I'll look [look", handOff: false, complete: true });
+    expect(callBrainSaid("That is [lo", true)).toEqual({ text: "That is [lo", handOff: false, complete: true });
+  });
 });
 
 describe("endsTheCall", () => {

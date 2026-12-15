@@ -217,12 +217,17 @@ export function callBrainRequest(input: {
 
 /** What may be said of the brain's answer so far (`done`: the answer is
  * over), and whether it hands the line to the bot's usual model
- * (D-20261207-036). The look mark is never said. With the mark, only one
- * sentence is: the words before the mark when there are any, else the first
- * sentence after it; `complete` says that sentence is whole, so the model
- * is stopped there and nothing it writes next (an invented result) is said
- * or kept. While the answer runs, the words from an opening bracket on wait,
- * since they may be the start of the mark. */
+ * (D-20261207-036). The look mark is never said, wherever it falls
+ * (#6679): a mark at the start of a sentence hands the line over, and only
+ * that one sentence is: the words before the mark when there are any, else
+ * the first sentence after it; a mark inside a sentence ends its sentence
+ * ("I'll look [look] at that." speaks "I'll look") and the answer is then
+ * the brain's; `complete` says that sentence is whole, so the model is
+ * stopped there and nothing it writes next (an invented result) is said or
+ * kept. While the answer runs, the words from an opening bracket on wait,
+ * since they may be the start of the mark ("[look" closes into the mark);
+ * a mark left unclosed at the very end is spoken as it is once the answer is
+ * over (D-20261207-036, callBrainSaid). */
 export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
   const hold = (text: string) => {
     if (done) return text;
@@ -230,12 +235,27 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
     return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
   };
   const mark = new RegExp(LOOK_MARK.source, "i").exec(raw);
-  if (!mark) return { text: hold(raw), handOff: false, complete: false };
-  const before = raw.slice(0, mark.index).trim();
-  if (before) return { text: before, handOff: true, complete: true };
-  const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
+  if (!mark) return { text: hold(raw), handOff: false, complete: done };
+  // A mark that starts its sentence (nothing said of it yet) hands the line
+  // over, the words before it being its one sentence; a mark that follows
+  // words ("I'll look [look] at that.") speaks only those words, the words
+  // after it are never spoken, and the answer stays the brain's (#6679).
+  const before = raw.slice(0, mark.index);
+  // The words before a mark behind a whole sentence are that sentence and
+  // hand the line over; behind words that form no sentence ("Sure, I'll
+  // look") they are spoken and the answer stays the brain's (#6679).
+  const stop = SENTENCE_END.exec(before);
+  if (before.trim()) return stop
+    ? { text: before.slice(0, stop.index + 1).trim(), handOff: true, complete: true }
+    : { text: before.trim(), handOff: false, complete: done };
+  const after = hold(raw.slice(mark.index + mark[0].length).replace(markPattern(), "").trimStart());
   const end = SENTENCE_END.exec(after);
   return end ? { text: after.slice(0, end.index + 1), handOff: true, complete: true } : { text: after, handOff: true, complete: done };
+}
+
+/** The pattern of the marks, fresh: a global pattern keeps where it last stopped. */
+function markPattern(): RegExp {
+  return new RegExp(LOOK_MARK.source, "gi");
 }
 
 const END_OF_CALL = [

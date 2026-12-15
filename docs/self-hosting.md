@@ -1844,6 +1844,12 @@ that asked for it is told. A person's own turn and a running routine are not
 run again: the conversation says it was interrupted. Update between runs
 where you can.
 
+Going back to an older release: the data folder says the format it holds in
+`data-format.json`, and what a release writes the release before it still
+reads. A server that finds a folder (or a database) a newer release wrote
+refuses to start and says so, before it reads or writes anything, and leaves
+the data as it is: update instead of going back.
+
 Stop the server before a filesystem backup so SQLite is copied consistently.
 Back up the entire app data directory and, separately, the service user's
 engine credentials, browser state, and external workspaces. For Docker, the

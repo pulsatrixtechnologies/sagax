@@ -6097,8 +6097,8 @@ app.whenReady().then(async () => {
   if (!PERF_BENCH) startUpdater();
   refreshApplicationMenu();
   applyUsageTray();
-  // A link, and the Dock icon or the app opened again (macOS activate): the
-  // window the red button hid (macOS) comes back as it was (windowless-launch.mjs).
+  // the window the red button hid (macOS) comes back as it was, on a link or
+  // on activate: the Dock icon, or the app opened again (windowless-launch.mjs)
   openWindowForLink = installWindowReopen({ app, mainWindow: () => mainWindow, allWindows: () => BrowserWindow.getAllWindows(), createWindow });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 

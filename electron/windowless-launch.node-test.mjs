@@ -41,6 +41,13 @@ test("main decides the mode once at boot, and the bridge never reaches it", () =
   // The activate event and the link opener come from the module.
   assert.match(MAIN, /openWindowForLink = installWindowReopen\(\{ app, mainWindow: \(\) => mainWindow, allWindows: \(\) => BrowserWindow\.getAllWindows\(\), createWindow \}\);/);
   assert.doesNotMatch(MAIN, /app\.on\("activate"/);
+  // The module holds only what main wires and the mode rule: no boot error
+  // reporter that main would not call.
+  assert.deepEqual(Object.keys(windowless).sort(), ["createWindowlessLaunch", "installWindowReopen", "launchMode", "launchModeAtLogin"]);
+  // The rules these comments carry stay in main.
+  assert.match(MAIN, /only "Restart to update", the person's click, installs/);
+  assert.match(MAIN, /the window the red button hid \(macOS\) comes back as it was/);
+  assert.match(MAIN, /drop the orphaned secret rather than\n  \/\/ keep a third-party key at rest with no way to remove it\./);
 });
 
 test("the mode is the login window decision, and both modules read one rule", () => {

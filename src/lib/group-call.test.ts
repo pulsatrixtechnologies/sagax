@@ -36,6 +36,15 @@ describe("routeSpokenGroupMessage", () => {
     });
   });
 
+  // Refs #5722: @all is one of the tags that address everyone, as @everyone is.
+  it("treats a typed @all as an @everyone tag, never inside an address", () => {
+    expect(routeSpokenGroupMessage("@ALL give me your view", members)).toEqual({
+      text: "@ALL give me your view",
+      addressed: true,
+    });
+    expect(routeSpokenGroupMessage("write to x@all.com", members).addressed).toBe(false);
+  });
+
   it("preserves explicit tags and ordinary speech", () => {
     expect(routeSpokenGroupMessage("@Milind please continue", members)).toEqual({
       text: "@Milind please continue",

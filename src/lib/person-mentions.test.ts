@@ -39,6 +39,14 @@ describe("person mentions in a room", () => {
     expect(roomAllowsMentionAll({})).toBe(false);
   });
 
+  it("leaves a plain @everyone message to @all: a room notifies only @all (Refs #5722)", () => {
+    // @everyone reaches every bot of the room; only @all rings the people's
+    // phones, and only in a room that allows it, as on main.
+    expect(tagged("@everyone standup in 5")).toEqual([]);
+    expect(tagged("@everyone standup in 5", { mentionAll: true })).toEqual([]);
+    expect(tagged("mail everyone@all.test @Everyone, @everyone_else", { mentionAll: true })).toEqual([]);
+  });
+
   it("offers everyone in the room but the viewer, by their display name", () => {
     expect(roomMentionPeople(room, directory, "PR_ALICE").map((entry) => entry.name)).toEqual(["Ann", "Ann Lee", "Bob Tremblay", "Zoé Côté", "All"]);
     expect(roomMentionPeople({ ...room, peopleDm: true }, directory, "pr_alice")).toEqual([]);

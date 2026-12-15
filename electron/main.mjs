@@ -35,6 +35,7 @@ import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
 import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
+import { createWindowlessLaunch, installWindowReopen } from "./windowless-launch.mjs";
 import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
@@ -124,7 +125,7 @@ import { createComputerSharing, validateSharedFolders } from "./computer-sharing
 import { createDesktopBridge, sweepBotTmpRoot } from "./desktop-bridge.mjs";
 import { MAC_APP_IDS, macAppEnabled, macAppOfTool, macAppsStatus, macAppsStatusLive, requestMacAppAutomation, runMacAppCall, testMacApp, writeMacAppSettings } from "./mac-apps.mjs";
 import { applyAppIcon, createAppIconStore, devBundleHasSystemIcon, parseAppIconRequest, windowIconImage } from "./app-icon.mjs";
-import { WINDOWS_APP_USER_MODEL_ID, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { WINDOWS_APP_USER_MODEL_ID, createWindowsAppLaunchers, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -1060,6 +1061,7 @@ const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
 const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let desktopLog = null;
 let desktopShutdownStarted = false;
+const windowlessLaunch = createWindowlessLaunch(); // #6555
 import {
   companionAdvertisedHostedUrl,
   companionEnabledAtRest,
@@ -3867,7 +3869,8 @@ let firstWindowPending = true;
  */
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
-  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  // The windowless helper's window is the person's: shown, with its Dock icon (#6555).
+  const quietLogin = !windowlessLaunch.windowOpens() && firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
   firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
@@ -4581,8 +4584,9 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
-// Install an app on this computer (#6601): a macOS launcher (electron/app-launchers.mjs).
+// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs).
 if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
+if (process.platform === "win32") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createWindowsAppLaunchers({ shell, appData: app.getPath("appData"), exePath: process.execPath, iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => savedAppIcon()?.ico ?? null }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);
@@ -5851,6 +5855,7 @@ app.whenReady().then(async () => {
   const customAppIcon = savedAppIcon();
   if (customAppIcon) { try { showAppIcon(customAppIcon); } catch (error) { console.warn("[app-icon] restore failed", error); } }
   else if (process.platform === "darwin" && !app.isPackaged && !devBundleHasSystemIcon()) app.dock.setIcon(APP_ICON);
+  windowlessLaunch.arm({ app, userDataDir: app.getPath("userData") });
   startupPhase("reading saved credentials");
   secureCredentials = await loadSecureCredentials();
   // The AssemblyAI key only fed the removed Teach a skill recorder, and its
@@ -6079,7 +6084,8 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
+  if (!windowlessLaunch.bootOpensWindow()) slog("windowless helper launch: no window at boot (#6555)");
+  else if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the
@@ -6091,19 +6097,9 @@ app.whenReady().then(async () => {
   if (!PERF_BENCH) startUpdater();
   refreshApplicationMenu();
   applyUsageTray();
-  openWindowForLink = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) createWindow();
-  };
-  app.on("activate", () => {
-    // the window the red button hid (macOS) comes back as it was
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      return;
-    }
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // the window the red button hid (macOS) comes back as it was, on a link or
+  // on activate: the Dock icon, or the app opened again (windowless-launch.mjs)
+  openWindowForLink = installWindowReopen({ app, mainWindow: () => mainWindow, allWindows: () => BrowserWindow.getAllWindows(), createWindow });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 
 // The startup splash is the only window while boot runs; its recovery

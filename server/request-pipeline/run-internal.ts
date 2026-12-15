@@ -15,6 +15,7 @@ import { DESKTOP_BRIDGE_TOOLS } from "../desktop/desktop-bridge-tools.ts";
 import { isLoopbackAddress } from "../people/personal-mcp-path.ts";
 import { USER_SANDBOX_TOOLS } from "../sandbox/user-sandbox-tools.ts";
 import { isToolListRequest, noteTurnServed, turnServedMount } from "../turns/turn-trace.ts";
+import { callLineToolRefusal } from "../voice/call-line-check.ts";
 export type Host = Record<string, any>;
 
 const PROXIED_TOOL_LIST_PATHS = new Set([
@@ -276,6 +277,10 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       json(res, 403, { error: "this internal capability cannot access that service" });
       return true;
     }
+    // A turn that works for a phone call whose line is asked before an
+    // operation: one of this server's own tools is shown to the line first.
+    const lineRefusal = await callLineToolRefusal(host, internalCapability, req.headers);
+    if (lineRefusal) { json(res, 403, lineRefusal); return true; }
     // #3623: while the engine's setup waits for its tool servers, the turn's
     // trace notes this mount's first request and its tool list answer
     // (toolsServed on the latency line). Mount and times only.

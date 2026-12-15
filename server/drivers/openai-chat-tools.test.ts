@@ -320,6 +320,33 @@ describe("approvals that follow the other engines", () => {
   });
 });
 
+describe("a Messages tool on a phone call's turn", () => {
+  // The phone line is asked before an operation and before a read of the
+  // person's information (voice/call-line-check.ts). Messages runs unasked
+  // on any other turn; on a call's turn it asks like any tool, so the line
+  // is asked first.
+  it("asks before it runs on a call's turn, and runs unasked on any other turn", async () => {
+    const f = await fixture((_body, response, round) => {
+      if (round === 1 || round === 3) sse(response, [chunk({ tool_calls: [toolCall("messages_write", `{"name":"read${round}","value":"1"}`, `call_m${round}`)] }, "tool_calls")]);
+      else answer(response);
+    });
+    const messages = f.integrations!.custom!.audit as NonNullable<SendTurnInput["integrations"]>["messages"];
+    await f.start({ integrations: { messages } });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.recorder.events.filter((event) => event.type === "request.opened")).toHaveLength(0);
+    expect(f.effects().map((effect) => effect.name)).toEqual(["read1"]);
+
+    f.recorder.events.splice(0);
+    await f.start({ integrations: { messages }, callLine: true });
+    const opened = await f.recorder.until((event) => event.type === "request.opened");
+    expect(opened).toMatchObject({ requestType: "permission", tool: "messages_write" });
+    expect(f.effects().map((effect) => effect.name)).toEqual(["read1"]);
+    await f.instance.adapter.respondToRequest(f.threadId, opened.requestId!, { behavior: "allow" });
+    expect(await f.completed()).toMatchObject({ ok: true });
+    expect(f.effects().map((effect) => effect.name)).toEqual(["read1", "read3"]);
+  });
+});
+
 describe("a step refused beside the bot's reply", () => {
   const REPLY = "Here is the summary.";
   /** One turn: the first message carries the call (with the reply or not), its card is answered, the bot ends in words. */

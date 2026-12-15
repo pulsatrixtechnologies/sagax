@@ -80,6 +80,16 @@ describe("roomResponders", () => {
     expect(roomResponders("user@everyone /@everyone", members, mentionsOnly)).toEqual([]);
   });
 
+  // Refs #5722: @all addresses everyone exactly as @everyone does.
+  it("fans a room message out to every member on @all, as it does on @everyone", () => {
+    const mentionsOnly = { kind: "mentions" } as const;
+    expect(roomResponders("@all standup", members, mentionsOnly)).toEqual(members);
+    expect(roomResponders("@ALL standup", members, mentionsOnly)).toEqual(members);
+    expect(roomResponders("【@All】 standup", members, mentionsOnly)).toEqual(members);
+    expect(roomResponders("@allison standup", members, mentionsOnly)).toEqual([]);
+    expect(roomResponders("write to x@all.com", members, mentionsOnly)).toEqual([]);
+  });
+
   it("keeps bot-to-bot channels on their last-speaker routing", () => {
     expect(normalizeGroupDefaultResponder({ kind: "everyone" }, members.map((member) => member.id), true)).toEqual({
       kind: "mentions",

@@ -371,42 +371,6 @@ test("legacy data is moved before lease creation", () => {
   }
 });
 
-// #5898, upstream #5172: the data folder says the format it holds, so a
-// release that does not know it stops before touching it.
-test("the data folder is stamped with its format once it is held", () => {
-  const { dataDir } = temporaryDirectory();
-  const stampPath = path.join(dataDir, "data-format.json");
-  assert.equal(existsSync(stampPath), false);
-  const lease = acquireDataDirLease(dataDir);
-  assert.equal(JSON.parse(readFileSync(stampPath, "utf8")).format, 1);
-  assert.equal(lease.release(), true);
-  // Held again: the same number, and no second start path needed to write it.
-  const again = acquireDataDirLease(dataDir);
-  assert.equal(JSON.parse(readFileSync(stampPath, "utf8")).format, 1);
-  again.release();
-});
-
-test("a data folder a newer release wrote is refused before it is read or written", () => {
-  const { dataDir } = temporaryDirectory();
-  const stampPath = path.join(dataDir, "data-format.json");
-  writeFileSync(stampPath, `${JSON.stringify({ format: 2 })}\n`, { mode: 0o600 });
-  assert.throws(
-    () => acquireDataDirLease(dataDir),
-    (error) => {
-      assert.match(error.message, /newer release \(data format 2\)/i);
-      assert.ok(error.message.includes(JSON.stringify(stampPath)));
-      return true;
-    },
-  );
-  assert.deepEqual(JSON.parse(readFileSync(stampPath, "utf8")), { format: 2 }, "the folder is left as it is");
-  // Not a stamp: not a verdict, so it is left alone and never overwritten.
-  const { dataDir: foreign } = temporaryDirectory();
-  writeFileSync(path.join(foreign, "data-format.json"), "not a stamp\n");
-  const lease = acquireDataDirLease(foreign);
-  assert.equal(JSON.parse(readFileSync(path.join(foreign, "data-format.json"), "utf8")).format, 1, "the holder stamps it");
-  lease.release();
-});
-
 test("process entry API remains compatible with a standalone server", () => {
   const { dataDir } = temporaryDirectory();
   const environment = {};

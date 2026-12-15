@@ -123,6 +123,12 @@ it("keeps every picked outline, and says ⌘ picks more", () => {
   overlay = draw({ picking: { frame: null, picked: [frame, { ...frame, y: 300 }] } });
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("several");
   expect([...overlay.querySelectorAll<HTMLElement>("[data-pick-picked]")].map(done => done.style.top)).toEqual(["120px", "300px"]);
+  // One pick keeps its tag (state 3); with several, the pointer over a picked outline shows no tag (state 4),
+  // and over an element not picked yet the tag is back.
+  expect(draw({ picking: { frame, app: "Mail", picked: [frame] } }).querySelector("[data-pick-tag]")).not.toBeNull();
+  expect(draw({ picking: { frame, app: "Mail", picked: [frame, { ...frame, y: 300 }] } }).querySelector("[data-pick-tag]")).toBeNull();
+  expect(draw({ picking: { frame: { ...frame, y: 400 }, app: "Mail", picked: [frame, { ...frame, y: 300 }] } })
+    .querySelector("[data-pick-tag]")).not.toBeNull();
 });
 
 it("the voice button calls, the call listens over the picks, and a send says who is asked", () => {

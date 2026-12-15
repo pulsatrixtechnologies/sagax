@@ -103,7 +103,9 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const key = lines.length ? lines[turn % lines.length]! : undefined;
   const keyName = key === "quickBar.pick.more" ? "⌘" : key === "quickBar.pick.switch" ? t("desktopViewer.keyTab") : t("desktopViewer.keyEscape");
   const guide = key && t(key, { key: keyName });
-  const tag = frame && state !== "listening" && state !== "sending" ? tagPlace(frame) : null;
+  // With several picks, an outline already picked carries no tag: it would cover the other frames (mockup A state 4).
+  const onPicked = Boolean(frame && picked.some(done => same(done, frame)));
+  const tag = frame && state !== "listening" && state !== "sending" && !(onPicked && picked.length > 1) ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
   // On send the picks fly into the bar: the outlines picked just before (the page drops them as it sends).

@@ -436,6 +436,44 @@ describe("iOS parity routes", () => {
     expect(isCloudDesktopAccess("GET", "/api/bots/bot_1/links")).toBe(false);
   });
 
+  // The phone's page reader (src/page-reader/capabilities.ts, the broker
+  // both wrappers run) reads a page's data with the reader's own session:
+  // the capabilities declaration, one declared data source, the Ask first
+  // card's answer, and the link-opening check. The proxy strips the query
+  // string before the allowlist sees a request, so these are the bare
+  // paths; the query only names a version, a language or an origin.
+  it("lets the page reader's data reads through, and nothing wider (#8060)", () => {
+    for (const [method, path] of [
+      ["GET", "/api/pages/pg_1/capabilities"],
+      ["GET", "/api/pages/pg_1/data/team-board"],
+      ["POST", "/api/pages/pg_1/data-approvals/ap_1"],
+      ["GET", "/api/pages/pg_1/link-approvals"],
+      ["POST", "/api/pages/pg_1/link-approvals"],
+    ] as const) expect(allowed(method, path), `${method} ${path}`).toBe(true);
+    // Still refused, as before: another method, or a wider path. The page
+    // itself stays under the harness's own owner check, exactly as the
+    // page routes already listed are.
+    for (const [method, path] of [
+      ["POST", "/api/pages/pg_1/capabilities"],
+      ["GET", "/api/pages/pg_1/data"],
+      ["GET", "/api/pages/pg_1/data/team-board/extra"],
+      ["POST", "/api/pages/pg_1/data/team-board"],
+      ["GET", "/api/pages/pg_1/data-approvals"],
+      ["GET", "/api/pages/pg_1/data-approvals/ap_1/extra"],
+      ["PUT", "/api/pages/pg_1/data-approvals/ap_1"],
+      ["GET", "/api/pages/pg_1/capabilities/extra"],
+      ["DELETE", "/api/pages/pg_1/link-approvals"],
+      ["GET", "/api/pages/pg_1/data/%2e%2e"],
+    ] as const) expect(allowed(method, path), `${method} ${path}`).toBe(false);
+    // The paired device's session is still required for all of them.
+    for (const [method, path] of [
+      ["GET", "/api/pages/pg_1/capabilities"],
+      ["GET", "/api/pages/pg_1/data/team-board"],
+      ["POST", "/api/pages/pg_1/data-approvals/ap_1"],
+      ["GET", "/api/pages/pg_1/link-approvals"],
+    ] as const) expect(ask(method, path, false)?.status, `${method} ${path}`).toBe(401);
+  });
+
   it("lets the MCP sign-in return without a device token, and nothing else", () => {
     expect(denyReason({ method: "GET", path: "/api/mcp-oauth/callback", authenticated: false })).toBeNull();
     expect(denyReason({ method: "POST", path: "/api/mcp-oauth/callback", authenticated: false })?.status).toBe(401);

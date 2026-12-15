@@ -521,6 +521,49 @@ describe("the sidecar in front of an unmodified harness", () => {
     expect(phoneRoom.body.group).toMatchObject({ defaultResponder: { kind: "mentions" }, setupCompletedAt: expect.any(Number) });
   });
 
+  // #8060: the phone's page reader (src/page-reader/capabilities.ts) reads a
+  // page's data through this sidecar. A page of the person's own crosses to
+  // the harness, which answers with its own owner check; a page they cannot
+  // open stays refused, by the harness this time. This one-person test server
+  // has no second person, so the page they cannot open is one the server does
+  // not know: the same 404 a reading link gets, never the sidecar's "no route".
+  it("carries the page reader's data reads to the harness, and a closed page stays closed (#8060)", async () => {
+    // A page of the person's own: a copy of a starter app, made as the
+    // computer's owner directly on the harness.
+    const samples = ((await (await fetch(`${HARNESS}/api/pages/samples`)).json()) as { samples: Array<{ id: string }> }).samples;
+    const copied = await fetch(`${HARNESS}/api/pages/samples/${samples[0].id}/copy`, { method: "POST" });
+    expect(copied.status).toBe(200);
+    const page = ((await copied.json()) as { page: { id: string } }).page;
+
+    // The capabilities declaration: the harness answers it.
+    const caps = await device("GET", `/api/pages/${page.id}/capabilities?lang=en`);
+    expect(caps.status).toBe(200);
+    expect(caps.body.capabilities).toBeDefined();
+
+    // A data source this page does not declare: the harness's own answer
+    // (not declared), never the sidecar's "no route".
+    const data = await device("GET", `/api/pages/${page.id}/data/no-such-source?lang=en`);
+    expect(data.status).toBe(403);
+    expect(data.body.code).toBe("not_declared");
+
+    // The Ask first card's answer for a card that is not there: refused by
+    // the harness with its own 404, not by the sidecar.
+    const approval = await device("POST", `/api/pages/${page.id}/data-approvals/ap_missing?lang=en`, { body: { answer: "once" } });
+    expect(approval.status).toBe(404);
+    expect(String(approval.body?.error ?? "")).not.toMatch(/^no route/);
+
+    // The link-opening check: the harness's state for an exact origin.
+    const link = await device("GET", `/api/pages/${page.id}/link-approvals?origin=https%3A%2F%2Fexample.com`);
+    expect(link.status).toBe(200);
+    expect(link.body.allowed).toBe(false);
+
+    // A page the person cannot open: refused as before, a 404 from the
+    // harness rather than a page's answer.
+    const closed = await device("GET", "/api/pages/pg_missing/capabilities?lang=en");
+    expect(closed.status).toBe(404);
+    expect(String(closed.body?.error ?? "")).not.toMatch(/^no route/);
+  });
+
   it("switches the voice engine through its own route, one field and nothing else", async () => {
     const switched = await device("PUT", "/api/tts/provider", { body: { provider: "fish" } });
     expect(switched.status).toBe(200);

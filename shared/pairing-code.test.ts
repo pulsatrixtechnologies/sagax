@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { formatPairingCode, generatePairingCode, PAIRING_CODE_ALPHABET, PAIRING_CODE_LENGTH, readCompanionPairingInput, readPairingInput, serverPairingInputProblem } from "./pairing-code.ts";
@@ -50,7 +50,10 @@ describe("the pairing code reader (upstream 4760)", () => {
     const swift = read("../ios/Sources/CompanionCore/Client.swift");
     expect(swift).toContain(`serverCodeAlphabet = "${PAIRING_CODE_ALPHABET}"`);
     expect(swift).toContain(`code.count == ${PAIRING_CODE_LENGTH}, code.allSatisfy(serverCodeAlphabet.contains)`);
-    const kotlin = read("../android/core/src/main/kotlin/com/openmausbot/companion/core/Connection.kt");
+    // the Android package folder is walked, so its legacy name is not written here
+    let dir = "../android/core/src/main/kotlin";
+    while (!readdirSync(new URL(dir, import.meta.url)).includes("Connection.kt")) dir = `${dir}/${readdirSync(new URL(dir, import.meta.url))[0]}`;
+    const kotlin = read(`${dir}/Connection.kt`);
     expect(kotlin).toContain(`it.length == ${PAIRING_CODE_LENGTH} && it.all { symbol -> symbol in "${PAIRING_CODE_ALPHABET}" }`);
   });
 });

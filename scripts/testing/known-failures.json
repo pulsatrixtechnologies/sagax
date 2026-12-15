@@ -68,18 +68,6 @@
       "since": "2026-11-11"
     },
     {
-      "file": "server/remote-support/remote-support-local.test.ts",
-      "test": "remote support on this computer > the catalog and the guide no longer ask for a nodekey",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
       "file": "server/direct-coordination.e2e.test.ts",
       "test": "coordinates a lead and its specialist from ordinary chat, returns to Clive, and leaves unrelated tasks untouched",
       "platforms": [

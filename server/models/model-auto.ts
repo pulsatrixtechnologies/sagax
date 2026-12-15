@@ -263,9 +263,13 @@ function words(...alternatives: string[]): RegExp {
   return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}_])`, "giu");
 }
 
-/** A script of something ("the script of the meeting", "le script de la
- * réunion", "the script for my talk") is a text, not code (#6679). */
-const SCRIPT_AS_TEXT = "(?! (?:of|for|de|du|des|pour) (?:(?:the|this|that|my|your|our|his|her|their|a|an|la|le|les|ma|mon|mes|ta|ton|tes|sa|son|ses|notre|nos|votre|vos|cette|ce|ces|un|une)(?![\\p{L}\\p{N}_])|l['’]))";
+/** A script of a meeting, a talk, a speech, a video or a presentation ("the
+ * script of the meeting", "le script de la réunion", "the script for my
+ * talk") is a text, not code; a script for anything else ("a script for the
+ * backup of my server", "un script pour mon serveur") is code (#6679). */
+const SCRIPT_TEXT_DETERMINER = "(?:the|this|that|my|your|our|his|her|their|a|an|la|le|les|ma|mon|mes|ta|ton|tes|sa|son|ses|notre|nos|votre|vos|cette|ce|ces|un|une) ";
+const SCRIPT_TEXT_NOUN = "(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?![\\p{L}\\p{N}_])";
+const SCRIPT_AS_TEXT = `(?! (?:(?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?|(?:du|des) |de l['’]|d['’](?:une? )?)${SCRIPT_TEXT_NOUN})`;
 /** Bash as the shell, never a person named Bash (#6679). */
 const BASH_AS_CODE = ["(in|en|with|avec|using|via) bash", "bash (scripts?|commands?|commandes?|one-?liners?|aliases?|loops?|boucles?|functions?|fonctions?|shell|prompt)"];
 

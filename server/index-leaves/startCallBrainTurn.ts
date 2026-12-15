@@ -257,7 +257,7 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     speak(delta);
   };
   /** #6679: the usual model could not take the line handed to it (it
-   * failed, or a usage limit refused its turn). After "I'm looking", the
+   * failed, or its turn was refused at its start). After "I'm looking", the
    * call says so in one short line instead of nothing. */
   const cannot = () => {
     // the call's language, else the one of the sentence just said and the words it answers
@@ -288,13 +288,22 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       const last = host.store.activePath(threadId).findLast((row: Message) => row.role === "user" && row.kind === "text");
       // newer words started their own turn, which reads this line too
       if (last?.id !== userMessage.id || host.threadBusy(botId, threadId)) return;
+      // A turn refused at its start (a usage limit, an engine the organization
+      // refuses, the owner's model offline) still returns the person's
+      // message; its notice comes through onDispatchError before that
+      // (server/turns/start-turn-prepare-admit.ts). A later failure of an
+      // admitted turn is its own to report.
+      let admitting = true;
+      let refused = false;
       const started = await host.startTurn(botId, text, {
         threadId, userMessage, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker, voiceCall: input.voiceCall,
         // A failed local request needs the same fast pick as a missing
         // endpoint. A lookup needs the conversation's usual tools.
         callBrainFallback: reason === "unavailable",
+        onDispatchError: () => { if (admitting) refused = true; },
       });
-      if (!started && reason === "lookup") cannot();
+      admitting = false;
+      if ((!started || refused) && reason === "lookup") cannot();
     } catch (error) {
       console.warn(`[call-brain] ${threadId}: the bot's own model could not take the line: ${error instanceof Error ? error.message : String(error)}`);
       if (reason === "lookup") cannot();

@@ -3,7 +3,7 @@
 // engine owns the answer, permission cards, and any tool use.
 import { randomUUID } from "node:crypto";
 
-import { voiceTimeoutQuietLine } from "../../shared/api-error-speech.ts";
+import { CALL_TURN_FAILED_LINE, voiceTimeoutQuietLine } from "../../shared/api-error-speech.ts";
 import { isProviderVoiceId, XAI_DEFAULT_VOICE } from "../../shared/voice-providers.ts";
 import { spokenConsent } from "../../shared/call-consent.ts";
 import { speakable } from "../tts/speech-text.ts";
@@ -532,7 +532,7 @@ export class RealtimeCallBridge {
         text = french ? "Ça continue dans la conversation." : "This will continue in the chat.";
         break;
       case "failed":
-        text = french ? "Ça n’a pas fonctionné. Tu peux réessayer." : "That didn’t work. You can try again.";
+        text = CALL_TURN_FAILED_LINE[french ? "fr" : "en"];
         break;
     }
     if (!text) return;

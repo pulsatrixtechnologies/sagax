@@ -31,6 +31,7 @@ import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
+import { CALL_TURN_FAILED_LINE } from "../../shared/api-error-speech.ts";
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
 import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
@@ -145,6 +146,10 @@ const OPEN_LOOK_MARK = /\[\s*\/?\s*look\s*$/i;
 const MARK_PIECE = /\[\s*\/?\s*(?:l(?:o(?:o(?:k)?)?)?)?\s*$/i;
 /** The end of a sentence: its stop, then a space or the end. */
 const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
+/** Words after a mark inside a sentence that go on with it: a small letter
+ * or the sentence's own stop. A capital, a number or anything else starts a
+ * new sentence (#6679). */
+const GOES_ON = /^[\p{Ll},.;:!?\u2026]/u;
 
 /** The brain's call instruction: the speaking style of the voice test page
  * (D-20261207-028: two sentences, a small reaction first, the tone of a
@@ -228,7 +233,9 @@ export function callBrainRequest(input: {
  * or kept. While the answer runs, the words from an opening bracket on wait,
  * since they may be the start of the mark. Wherever the mark falls, it
  * leaves one clean sentence (#6679): inside a sentence ("I'll look [look]
- * at that.") the words on both sides of it are that sentence, and once the
+ * at that.") the words on both sides of it are that sentence, a new
+ * sentence after it ("Let me check [look] You have...") is never said or
+ * kept (the words before the mark are, and the model stops), and once the
  * answer is over a mark left open at its end is the mark, a piece of it is
  * dropped: neither is ever said. */
 export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
@@ -245,19 +252,27 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
   const before = raw.slice(0, mark.index).trim();
   // the words before the mark end their sentence: that sentence is said
   if (before && SENTENCE_END.test(before.slice(-1))) return { text: before, handOff: true, complete: true };
-  // else the sentence goes on after the mark (or starts there)
   const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
-  const glue = before && after && !/^[,.;:!?…]/.test(after) ? " " : "";
+  if (before && !after) {
+    // nothing after the mark yet: while the answer runs, the words before it
+    // (as they streamed) wait to see whether their sentence goes on
+    return done ? { text: before, handOff: true, complete: true } : { text: raw.slice(0, mark.index).trimStart(), handOff: true, complete: false };
+  }
+  // a new sentence after the mark is one the model made up (D-20261207-036):
+  // only the words before the mark are said, and the model is stopped there
+  if (before && !GOES_ON.test(after)) return { text: before, handOff: true, complete: true };
+  // else the sentence goes on after the mark (or starts there)
+  const glue = before && !/^[,.;:!?…]/.test(after) ? " " : "";
   const sentence = `${before}${glue}${after}`;
   const end = SENTENCE_END.exec(sentence.slice(before.length));
   return end ? { text: sentence.slice(0, before.length + end.index + 1), handOff: true, complete: true } : { text: sentence, handOff: true, complete: done };
 }
 
 /** What the call says when the usual model cannot take a line handed to it
- * (#6679): rather than nothing after "I'm looking", the words the live call
- * already says for a turn that failed (server/voice/realtime-call.ts). */
+ * (#6679): rather than nothing after "I'm looking", the line the live call
+ * already says for a turn that failed (one constant for both). */
 export function callBrainCannotLine(language: string | undefined): string {
-  return language?.split("-")[0] === "fr" ? "Ça n’a pas fonctionné. Tu peux réessayer." : "That didn’t work. You can try again.";
+  return CALL_TURN_FAILED_LINE[language?.split("-")[0] === "fr" ? "fr" : "en"];
 }
 
 const END_OF_CALL = [

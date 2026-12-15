@@ -173,8 +173,24 @@ describe("classifyTask", () => {
     ["le script d'une réunion", "Envoie-moi le script de la réunion de ce matin."],
     ["a person named like a shell", "Tell Bash I'll be late for lunch."],
     ["a person named like a shell, in French", "Dis à Bash que je serai en retard."],
+    ["the script of a speech", "Can you read the script of my speech before tonight?"],
+    ["le script d'une vidéo", "Relis le script d'une vidéo que je tourne demain."],
+    ["le script d'une présentation", "Envoie-moi le script pour ma présentation de lundi."],
   ] as const)("reads the script words in their everyday sense as everyday words: %s", (_name, text) => {
     expect(classifyTask({ text }).taskClass).not.toBe("coding");
+  });
+
+  // #6679: only the text of a meeting, a talk or a video is not code; a
+  // script for anything else (a server, a migration, a backup) still is (D-20261207-037)
+  it.each([
+    ["a script for a server, in French", "Écris-moi un script pour mon serveur"],
+    ["a script for a migration, in French", "Fais un script pour la migration"],
+    ["a script for a migration", "I need a script for the migration of the database"],
+    ["a script for a backup", "Write a script for the backup of my server"],
+    ["a script of the deploy", "Write the script of the deploy for staging"],
+    ["un script de la sauvegarde", "Écris le script de la sauvegarde de mes fichiers"],
+  ] as const)("reads a script for anything but a text as code: %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).toBe("coding");
   });
 
   it("lets the bot's role break a tie", () => {

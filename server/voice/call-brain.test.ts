@@ -203,6 +203,19 @@ describe("callBrainSaid (D-20261207-036)", () => {
     expect(callBrainSaid("I'll look [look] at th", false)).toEqual({ text: "I'll look at th", handOff: true, complete: false });
   });
 
+  // #6679: a new sentence after the mark is what the model made up (D-20261207-036)
+  it("says only the words before the mark when a new sentence follows it, and stops the model there", () => {
+    expect(callBrainSaid("Let me check [look] You have two meetings at 3.", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("Je regarde [look] Tu as deux réunions à trois heures.", true)).toEqual({ text: "Je regarde", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check [look] 2 meetings at 3.", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    // while it streams: cut at the first word of the new sentence, nothing of it said
+    expect(callBrainSaid("Let me check [look] Y", false)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check [look] You have two meet", false)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    // nothing after the mark yet: the words before it (as they streamed) wait to see how it goes on
+    expect(callBrainSaid("Let me check [look] ", false)).toEqual({ text: "Let me check ", handOff: true, complete: false });
+    expect(callBrainSaid("Let me check [look]", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+  });
+
   // #6679: an unclosed mark at the very end was spoken as it was
   it("never says a mark left open at the end of the answer, and reads it as the mark", () => {
     expect(callBrainSaid("Let me check your calendar. [look", true)).toEqual({ text: "Let me check your calendar.", handOff: true, complete: true });

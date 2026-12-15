@@ -1,12 +1,13 @@
 // The runtime store: rows, events, the inbox lane, pruning and nested
 // transactions over node:sqlite, in memory and on disk.
-import { mkdtempSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { openRuntimeStore, type RuntimeStore } from "./store.ts";
+import { DATA_FORMAT, DATA_FORMAT_FILE } from "../../electron/data-format.mjs";
+import { openRuntimeStore, RUNTIME_FORMAT, type RuntimeStore } from "./store.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { TERMINAL, type Assignment } from "./types.ts";
 
@@ -316,10 +317,87 @@ describe("runtime store", () => {
       }
       const probe = new DatabaseSync(path);
       expect((probe.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toBe("wal");
+      expect(Number((probe.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(RUNTIME_FORMAT);
       probe.close();
       const again = openRuntimeStore(path);
       expect(again.get("root")?.brief).toBe("Ship it");
       again.close();
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  // #5898, upstream #5172: runtime.db answers to its own number
+  // (RUNTIME_FORMAT); the folder's mark (data-format.json) is read and written
+  // where the folder is taken (electron/data-format.mjs), never here.
+  it("neither reads nor writes the folder's mark: runtime.db answers to its own number", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      const store = openRuntimeStore(join(dir, "runtime.db"));
+      store.insert(assignment("kept"), { kind: "enqueued" });
+      store.close();
+      expect(existsSync(join(dir, DATA_FORMAT_FILE))).toBe(false);
+      const newer = `${JSON.stringify({ format: DATA_FORMAT + 1 })}\n`;
+      writeFileSync(join(dir, DATA_FORMAT_FILE), newer);
+      const again = openRuntimeStore(join(dir, "runtime.db"));
+      expect(again.get("kept")?.id).toBe("kept");
+      again.close();
+      expect(readFileSync(join(dir, DATA_FORMAT_FILE), "utf8")).toBe(newer);
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  it("refuses a newer runtime.db before any PRAGMA: its journal mode is left as it is", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      const path = join(dir, "runtime.db");
+      const newer = new DatabaseSync(path);
+      newer.exec(`CREATE TABLE assignments (id TEXT PRIMARY KEY); PRAGMA user_version=${RUNTIME_FORMAT + 1}`);
+      newer.close();
+      expect(() => openRuntimeStore(path)).toThrow(/runtime\.db was written by a newer release \(version 2\)/);
+      const untouched = new DatabaseSync(path, { readOnly: true });
+      expect((untouched.prepare("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode).toBe("delete");
+      untouched.close();
+    } finally {
+      await removeTempDir(dir);
+    }
+  });
+
+  it("reads user_version through the one helper shared with bot-registry.db", () => {
+    const root = join(import.meta.dirname, "..", "..");
+    const readers: string[] = [];
+    for (const top of ["server", "shared", "electron"]) {
+      for (const entry of readdirSync(join(root, top), { recursive: true })) {
+        const file = `${top}/${String(entry).replaceAll("\\", "/")}`;
+        if (!/\.(?:ts|mts|mjs|cjs|js)$/.test(file) || /\.test\.|\.node-test\.|\/vendor\/|\/fixtures\//.test(file)) continue;
+        let text: string;
+        try {
+          text = readFileSync(join(root, file), "utf8");
+        } catch {
+          continue;
+        }
+        if (/prepare\(\s*["'`]PRAGMA user_version["'`]\s*\)/.test(text)) readers.push(file);
+      }
+    }
+    expect(readers).toEqual(["server/bots/bot-registry-fence.ts"]);
+  });
+
+  it("refuses a database a newer release wrote, and leaves its rows as they are", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "runtime-store-"));
+    try {
+      const path = join(dir, "runtime.db");
+      const store = openRuntimeStore(path);
+      store.insert(assignment("kept"), { kind: "enqueued" });
+      store.close();
+      const newer = new DatabaseSync(path);
+      newer.exec(`PRAGMA user_version=${RUNTIME_FORMAT + 1}`);
+      newer.close();
+      expect(() => openRuntimeStore(path)).toThrow(/runtime\.db was written by a newer release \(version 2\)/);
+      const untouched = new DatabaseSync(path, { readOnly: true });
+      expect(untouched.prepare("SELECT count(*) AS n FROM assignments").get()).toEqual({ n: 1 });
+      expect(Number((untouched.prepare("PRAGMA user_version").get() as { user_version: number }).user_version)).toBe(RUNTIME_FORMAT + 1);
+      untouched.close();
     } finally {
       await removeTempDir(dir);
     }

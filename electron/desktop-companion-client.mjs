@@ -15,7 +15,11 @@ import path from "node:path";
 export const DESKTOP_COMPANION_FIELD = "desktopCompanionRemote";
 const DEVICE_TOKEN = /^(?:sgx|omb)_[A-Za-z0-9_-]{43}$/;
 const DEVICE_ID = /^[0-9a-f-]{36}$/i;
-const PAIRING_CODE = /^\d{6}$/;
+const SIX_DIGITS = /^\d{6}$/;
+const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+/** The prefix of a refusal the settings page shows as "try again at <time>"
+ * in the person's language: `pairing_locked:<retryAt>`. */
+export const PAIRING_LOCKED_PREFIX = "pairing_locked:";
 const MAX_ERROR_BYTES = 64 * 1024;
 
 /** Keep Electron's trusted-renderer boundary and companion client marker
@@ -114,10 +118,23 @@ export function withoutDesktopCompanionAccess(credentials) {
   return next;
 }
 
+/** What to send for a typed code: the other computer's 12-character code,
+ * normalized, or the six digits an older computer shows; "" for anything
+ * else. shared/pairing-code.ts readPairingInput's `code` and `six_digits` in
+ * Electron's plain JavaScript, pinned to it by a test (upstream 4760). */
+export function companionPairingCode(raw) {
+  const value = String(raw ?? "").trim();
+  const digits = value.replace(/[\s-]/g, "");
+  if (SIX_DIGITS.test(digits)) return digits;
+  const code = value.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/0/g, "O").replace(/1/g, "I");
+  return code.length === 12 && [...code].every((symbol) => PAIRING_CODE_ALPHABET.includes(symbol)) ? code : "";
+}
+
 async function errorMessage(response) {
   const text = (await response.text()).slice(0, MAX_ERROR_BYTES);
   try {
     const body = JSON.parse(text);
+    if (body?.code === "pairing_locked" && Number.isSafeInteger(body?.retryAt)) return `${PAIRING_LOCKED_PREFIX}${body.retryAt}`;
     if (typeof body?.error === "string" && body.error.trim()) return body.error.trim();
   } catch {}
   return `The remote computer answered HTTP ${response.status}`;
@@ -134,8 +151,8 @@ export async function pairDesktopCompanion({
   if (!endpoint) {
     throw new Error("Enter the full Tailscale name of the companion, ending in .ts.net");
   }
-  const code = String(rawCode ?? "").trim();
-  if (!PAIRING_CODE.test(code)) throw new Error("Enter the six-digit code shown on the other computer");
+  const code = companionPairingCode(rawCode);
+  if (!code) throw new Error("Enter the code shown on the other computer: 12 characters, or six-digit from an older one");
   const response = await fetchImpl(`${endpoint}/api/pair`, {
     method: "POST",
     headers: { "content-type": "application/json" },

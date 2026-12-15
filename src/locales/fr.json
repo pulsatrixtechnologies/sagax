@@ -7270,7 +7270,7 @@
   "people.today": "Aujourd'hui",
   "people.turns": "{turns} tours ce mois-ci",
   "remote.client.companion.address": "Adresse du compagnon",
-  "remote.client.companion.code": "Code compagnon à six chiffres",
+  "remote.client.companion.code": "Code compagnon",
   "remote.client.companion.hint": "Dans l'autre app de bureau, ouvre {settings} et crée un code compagnon à six chiffres. Utilise son adresse HTTPS Sagax gérée ou son nom Tailscale complet qui finit par .ts.net. Pour un serveur auto-hébergé ou un domaine personnalisé, choisis Un serveur Sagax.",
   "remote.client.companion.option": "App de bureau compagnon",
   "remote.client.connectionType": "Type de connexion",
@@ -17510,5 +17510,11 @@
   "botPanel.skills.noPeers": "Aucun",
   "botPanel.skills.myPeers": "Mes bots connectés",
   "botPanel.skills.actions": "Actions par réponse",
-  "botPanel.skills.unlimited": "Illimité"
+  "botPanel.skills.unlimited": "Illimité",
+  "pairing.input.emailCode": "C’est le code d’un courriel de connexion, pas un code de jumelage.",
+  "pairing.input.sixDigits": "Six chiffres, c’est le code qu’un ordinateur plus ancien affiche pour les téléphones. Le code de jumelage d’un serveur a 12 lettres et chiffres.",
+  "pairing.input.scriptKey": "C’est une clé pour les scripts, pas un code de jumelage. Garde-la secrète et saisis plutôt le code de jumelage.",
+  "pairing.input.incomplete": "Un code de jumelage a 12 lettres et chiffres, comme ABCD-EFGH-JKLM, jamais 0, O, 1 ou I.",
+  "pairing.locked": "Trop de codes erronés depuis cet appareil. Réessaie à {time}.",
+  "phone.code.otherComputer": "Depuis un autre ordinateur avec Sagax, saisis plutôt ce code :"
 }

@@ -1675,7 +1675,7 @@
   "remote.client.server.switchNote": "请确认地址，然后在服务器页面上完成配对。日后可使用“服务器”菜单返回这台电脑。",
   "remote.client.companion.option": "桌面伙伴设备",
   "remote.client.companion.address": "伙伴设备地址",
-  "remote.client.companion.code": "六位数伙伴码",
+  "remote.client.companion.code": "伙伴码",
   "vm.confirm.deleteBotVm": "删除 {name} 的本地虚拟机？其持久文件夹中的文件会保留。",
   "vm.isolation.subtitle": "“共享”保持原来的单桌面行为。“按机器人”让每个机器人拥有自己的容器、文件夹、查看端口、租约和空闲计时器。",
   "vm.safety.workspace": "持久文件夹：{path} · Cua Driver：{driver} · 本地镜像：{image}",
@@ -2597,5 +2597,11 @@
   "botPanel.skills.noPeers": "无",
   "botPanel.skills.myPeers": "我已连接的机器人",
   "botPanel.skills.actions": "每次回复的操作次数",
-  "botPanel.skills.unlimited": "无限制"
+  "botPanel.skills.unlimited": "无限制",
+  "pairing.input.emailCode": "这是登录邮件中的验证码，不是配对码。",
+  "pairing.input.sixDigits": "六位数字是旧版电脑为手机显示的代码。服务器的配对码由 12 个字母和数字组成。",
+  "pairing.input.scriptKey": "这是供脚本使用的密钥，不是配对码。请妥善保密，改为输入配对码。",
+  "pairing.input.incomplete": "配对码由 12 个字母和数字组成，例如 ABCD-EFGH-JKLM，不含 0、O、1 或 I。",
+  "pairing.locked": "此设备输入错误代码次数过多。请在 {time} 再试。",
+  "phone.code.otherComputer": "在另一台装有 Sagax 的电脑上，请改为输入此代码："
 }

@@ -797,6 +797,67 @@ describe("connection security and discovery", () => {
     expect(() => validateBaseUrl("http://0.0.0.0:8799")).toThrow("Insecure cleartext HTTP");
   });
 
+  // Upstream 4763: a server the person runs at home or on a tailnet usually has
+  // no certificate, so plain http reaches it with no flag; the open internet
+  // still needs https or ALLOW_INSECURE_HTTP=true.
+  it("accepts plain HTTP on a private network, and on the open internet only with ALLOW_INSECURE_HTTP", () => {
+    for (const origin of ["http://192.168.1.20:8799", "http://10.0.0.5:8799", "http://100.64.5.6:8799", "http://box.tail0abc.ts.net:8799", "http://nas.local:8799", "http://nas:8799", "http://[fd00::12]:8799"]) {
+      expect(validateBaseUrl(origin)).toBe(origin);
+    }
+    expect(() => validateBaseUrl("http://maus.example.com")).toThrow("rejected on the open internet");
+    expect(() => validateBaseUrl("http://203.0.113.9:8799")).toThrow("Insecure cleartext HTTP");
+    process.env.ALLOW_INSECURE_HTTP = "true";
+    expect(validateBaseUrl("http://maus.example.com")).toBe("http://maus.example.com");
+  });
+
+  // A name with no dot goes through the local resolver's search list, but a
+  // trailing dot makes it absolute ("nas."), and public DNS answers that: the
+  // bearer token would travel in clear on the open internet.
+  it("refuses plain HTTP to a one-label name written with a trailing dot", () => {
+    for (const origin of ["http://ai.:8799", "http://nas.:8799", "http://nas."]) {
+      expect(() => validateBaseUrl(origin), origin).toThrow("rejected on the open internet");
+    }
+    expect(validateBaseUrl("http://nas.local.:8799")).toBe("http://nas.local.:8799");
+  });
+
+  // A private-network http server that answers with a redirect must not get the
+  // request sent again elsewhere: a 307 keeps the method and the body, so a
+  // public http target would receive them in clear. The refusal names the
+  // redirect, since "fetch failed" reads word for word like a stopped server.
+  it("never follows a redirect, so the body is not sent again to another host", async () => {
+    const { createServer } = await import("node:http");
+    const listen = (server: import("node:http").Server) =>
+      new Promise<number>((done) => server.listen(0, "127.0.0.1", () => done((server.address() as import("node:net").AddressInfo).port)));
+    const reached: string[] = [];
+    const target = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => { body += chunk; });
+      req.on("end", () => {
+        reached.push(body);
+        res.writeHead(200, { "Content-Type": "application/json" }).end("{}");
+      });
+    });
+    const targetPort = await listen(target);
+    const redirecting = createServer((_req, res) => {
+      res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/api/bots/bot-1/messages` }).end();
+    });
+    const redirectingPort = await listen(redirecting);
+    const origin = `http://127.0.0.1:${redirectingPort}`;
+    const refusal = "The server answered with a redirect, and the MCP process never follows one: set SAGAX_URL to the address it points to.";
+    try {
+      await expect(request("/api/bots/bot-1/messages", {
+        method: "POST",
+        body: JSON.stringify({ text: "private words" }),
+        redirect: "follow",
+      }, origin)).rejects.toHaveProperty("message", refusal);
+      await expect(probeBaseUrls([origin])).rejects.toHaveProperty("message", `Could not find a running Sagax server. ${origin}: ${refusal}`);
+      expect(reached).toEqual([]);
+    } finally {
+      redirecting.close();
+      target.close();
+    }
+  });
+
   it("skips a foreign process and discovers the real fallback port", async () => {
     globalThis.fetch = vi.fn(async (url: any) => {
       if (String(url).includes(":8799")) return jsonResponse({ app: "not-openmausbot" });

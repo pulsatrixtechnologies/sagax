@@ -161,13 +161,15 @@ describe("the tight list: one line per bot (#7338)", () => {
     expect(row("tide").className).toContain("focus-visible:ring-1");
   });
 
-  it("keeps the unread dot where the row's menu always shows (a touch screen, a narrow window's drawer), just before the menu", async () => {
+  it("keeps the unread dot where the row's menu always shows in a narrow window's drawer, just before the menu", async () => {
     await draw("tight");
     // a tight row has no second line left to say "unread": the dot stays
     expect(unreadDot("rune")!.className).not.toContain("max-drawer:opacity-0");
-    expect(unreadDot("rune")!.className).not.toContain("touch:opacity-0");
     expect(unreadDot("rune")!.className).toContain("max-drawer:right-");
-    expect(unreadDot("rune")!.className).toContain("touch:right-");
+    // on a touch screen the dot gives way to the always-shown menu, as on hover:
+    // the touch guard (touch-actions.test.ts) asks a hover-hidden mark to hide
+    // on touch too, and the mockup hides it on hover
+    expect(unreadDot("rune")!.className).toContain("touch:opacity-0");
     // the name keeps clear of it there, and the pointer still trades it for the menu
     expect(row("rune").querySelector<HTMLElement>("[data-sidebar-row-name]")!.className).not.toContain("max-drawer:mr-0");
     expect(unreadDot("rune")!.className).toContain("group-hover:opacity-0");
@@ -292,8 +294,10 @@ describe("the tight list's rules", () => {
   });
 
   it("seats the unread dot before the row's actions where they always show: the menu, or New thread and the menu", () => {
-    expect(tightUnreadDotPlace(false)).toBe("max-drawer:right-9 touch:right-9");
-    expect(tightUnreadDotPlace(true)).toBe("max-drawer:right-[64px] touch:right-[64px]");
+    // Only the narrow window keeps the dot, left of the menu; on touch it gives
+    // way to the menu like on hover (touch-actions.test.ts, the mockup's hover).
+    expect(tightUnreadDotPlace(false)).toBe("max-drawer:right-9");
+    expect(tightUnreadDotPlace(true)).toBe("max-drawer:right-[64px]");
   });
 
   it("places the bubble under the row, inside the window, and above a row at the window's bottom", () => {

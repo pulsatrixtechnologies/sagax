@@ -11,7 +11,7 @@ import { turnFiles } from "../spawn-contract.ts";
 import { UNDELIVERED_VOLATILE } from "./messages.ts";
 import { PERM_PROXY_PATH, removePrivateTempDir } from "./helpers.ts";
 import { resolveClaudeConfigDir } from "./config.ts";
-import { launchFolderRead, readToolPaths } from "../../own-file-reads.ts";
+import { readToolPaths } from "../../own-file-reads.ts";
 import { claudeElicitations } from "./elicitation.ts";
 import { claudeCanUseTool } from "./can-use-tool.ts";
 import { preallowedFromEnv } from "../../../shared/searched-tool-call.ts";
@@ -99,8 +99,6 @@ try {
             ? permissionCommand(ask.input.command, commandCwd) : undefined,
           paths: ask.kind === "permission" ? permissionPaths(ask.tool, ask.input, cwd) : undefined,
           ...(ask.kind === "permission" && readToolPaths(ask.tool, ask.input) ? { reads: readToolPaths(ask.tool, ask.input) } : {}),
-          // a phone call's turn asks for every built-in (turn-prepare-mcp.ts): what it asks only for that is said so
-          ...(ask.kind === "permission" && turn.callLine && launchFolderRead(ask.tool, ask.input, cwd) ? { launchFolderRead: true as const } : {}),
           requiresExplicitApproval: ask.kind === "permission" && ask.tool === "Bash" && ask.input.dangerouslyDisableSandbox === true || undefined,
           // the proxy hands Claude its own suggested rules on `always`,
           // on the person's own computer too: they live in this

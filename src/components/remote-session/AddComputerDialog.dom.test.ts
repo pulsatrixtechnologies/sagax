@@ -16,14 +16,17 @@ const fakeStore = () => ({
   dispatch: (action: unknown) => { calls.dispatched.push(action); },
 });
 vi.mock("@/state/store", () => ({ useStore: fakeStore, useStoreOptional: fakeStore }));
+// [M-20261215-018] The stub is Perspicax's own answer shape: install_commands
+// per system, null where the server holds no build for it.
+const STUB = {
+  code: "K7QM", enrollUrl: "https://px.example/tc/K7QM/enroll", org: "Acme", scope: "view-only", expiresAt: null,
+  installCommands: { macos: "curl -fsSL 'https://px.example/tc/K7QM/sh' | sudo sh", linux: "curl -fsSL 'https://px.example/tc/K7QM/sh' | sudo sh", windows: "irm 'https://px.example/tc/K7QM/win' | iex" },
+} as const;
 vi.mock("./remote-hosts-client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./remote-hosts-client")>()),
   createHostInstallCode: async (options: unknown) => {
     calls.issued.push(options);
-    return {
-      code: "K7QM", enrollUrl: "https://example.org/e/K7QM", org: "Acme", scope: "view-only", expiresAt: null,
-      installCommand: "sudo posix", installCommands: { macos: "sudo mac", linux: "sudo linux", windows: "irm win | iex" },
-    };
+    return STUB;
   },
   setRemoteHostBots: async (hostId: string, botIds: string[] | null) => { calls.bots.push([hostId, botIds]); return { bots: botIds }; },
 }));
@@ -66,10 +69,48 @@ describe("AddComputerDialog", () => {
     expect(calls.issued).toEqual([{ scope: "full-control", consentRef: "CW-12" }]);
     expect(document.querySelector('[data-add-computer="done"]')).not.toBeNull();
     const text = document.body.textContent ?? "";
-    expect(text).toContain("irm win | iex");
+    // [M-20261215-018] The server's line, whole: the PowerShell irm line,
+    // never a bare sagax-remote-access.exe install line rebuilt by the client.
+    expect(text).toContain("irm 'https://px.example/tc/K7QM/win' | iex");
     expect(text).not.toContain("sudo mac");
-    expect(text).toContain("https://example.org/e/K7QM");
+    expect(text).not.toContain("sagax-remote-access.exe install");
     expect(text).toContain("PowerShell");
+  });
+
+  // [M-20261215-018] Each OS shows the server's own line for it, and the
+  // install link opens the branded page, never the machine enroll address.
+  it("shows the server's line for each system and links the branded page", async () => {
+    for (const [os, line] of [["macos", STUB.installCommands.macos], ["linux", STUB.installCommands.linux], ["windows", STUB.installCommands.windows]] as const) {
+      await mount();
+      await click(`[data-add-computer-os="${os}"]`);
+      await click("[data-add-computer-next]");
+      await click("[data-add-computer-generate]");
+      const shown = document.querySelector('code[data-unattended-value="command"]')?.textContent;
+      expect(shown).toBe(line);
+      expect(document.body.textContent).not.toContain("sagax-remote-access.exe install");
+      const href = document.querySelector<HTMLElement>("[data-add-computer-open-link]")?.getAttribute("href");
+      expect(href).toBe("https://px.example/assist/K7QM");
+      expect(href).not.toContain("/tc/");
+      await click("[data-add-computer-back]");
+      await click("[data-add-computer-back]");
+    }
+  });
+
+  // A system the server holds no build for names no command, and the dialog
+  // never falls back to a line of its own.
+  it("says the server has no line for a system it cannot install, and never rebuilds one", async () => {
+    vi.spyOn(await import("./remote-hosts-client"), "createHostInstallCode").mockResolvedValue({
+      ...STUB, installCommands: { macos: STUB.installCommands.macos, linux: STUB.installCommands.linux, windows: null },
+    } as unknown as Awaited<ReturnType<typeof import("./remote-hosts-client").createHostInstallCode>>);
+    await mount();
+    await click('[data-add-computer-os="windows"]');
+    await click("[data-add-computer-next]");
+    await click("[data-add-computer-generate]");
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("no install line for Windows");
+    expect(text).not.toContain("irm ");
+    expect(document.querySelector('code[data-unattended-value="command"]')).toBeNull();
+    expect(text).not.toContain("sagax-remote-access.exe install");
   });
 
   it("hands assisted mode to the main bot", async () => {
@@ -101,7 +142,9 @@ describe("AddComputerDialog", () => {
     expect(steps()).toEqual(["done", "done", "current"]);
 
     const command = document.querySelector<HTMLElement>('code[data-unattended-value="command"]')!;
-    expect(command.textContent).toBe("sudo mac");
+    // [M-20261215-018] The value is the server's own line now, not a stub
+    // line rebuilt by the client; the scroll/Copy assertions stay as written.
+    expect(command.textContent).toBe(STUB.installCommands.macos);
     expect(command.className).toContain("whitespace-nowrap");
     expect(command.className).toContain("overflow-x-auto");
     expect(command.className).not.toContain("break-all");
@@ -111,10 +154,10 @@ describe("AddComputerDialog", () => {
     const copy = block.querySelector<HTMLButtonElement>('[data-unattended-copy="command"]')!;
     expect(copy).not.toBeNull();
     await click('[data-unattended-copy="command"]');
-    expect(written).toEqual(["sudo mac"]);
+    expect(written).toEqual([STUB.installCommands.macos]);
     expect(copy.getAttribute("title")).toBe(t("addComputer.copied"));
     await click('[data-unattended-copy="code"]');
-    expect(written).toEqual(["sudo mac", "K7QM"]);
+    expect(written).toEqual([STUB.installCommands.macos, "K7QM"]);
     expect(document.querySelector('code[data-unattended-value="code"]')?.textContent).toBe("K7QM");
     expect(document.querySelector("[data-add-computer-done]")).not.toBeNull();
   });

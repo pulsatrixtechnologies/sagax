@@ -18,9 +18,9 @@ export interface HostInstallCode {
   org: string;
   scope: UnattendedHostScope;
   expiresAt: string | null;
-  installCommand: string;
-  /** The exact line per OS (sudo on macOS and Linux, PowerShell on Windows). */
-  installCommands?: { macos: string; linux: string; windows: string };
+  /** The organization server's paste line per OS, copied whole; null when
+   * the server holds no build for that system ([M-20261215-018]). */
+  installCommands?: { macos: string | null; linux: string | null; windows: string | null } | null;
 }
 
 export function fetchRemoteHosts(signal?: AbortSignal): Promise<RemoteHostsAnswer> {

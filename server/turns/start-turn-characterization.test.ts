@@ -56,6 +56,17 @@ describe("startTurn characterization (#1388 w4 step 3)", () => {
     expect(stream).toMatch(/drainQueuedSends\(\)/);
     expect(stream).toMatch(/startScreenPoller\(/);
   });
+  // Changed with the third review of this lot: this case read that only a
+  // turn that works for the call is marked. The call's warm is marked too
+  // while its line is held on the conversation, so the process it launches
+  // carries the call's ask rules and the call's turns take it; the driver
+  // never lets a turn take a process launched with another mark.
+  it("marks a turn that works for a phone call whose line is asked before each operation, and that call's warm, for its engine", () => {
+    // the driver then pre-allows nothing that runs an operation (voice/call-line-check.ts)
+    const dispatch = readFileSync(join(here, "start-turn-dispatch.ts"), "utf8");
+    expect(dispatch).toMatch(/import \{ callLineMarksTurn \} from "\.\.\/voice\/call-line-check\.ts"/);
+    expect(dispatch).toMatch(/\.\.\.\(callLineMarksTurn\(host, state\.threadId, Boolean\(state\.warmOnly\)\) \? \{ callLine: true \} : \{\}\)/);
+  });
 
   it("cancellation during setup becomes DirectTurnSetupCancelled and abandons handoffs", () => {
     const body = startTurnBody(startTurnSrc);

@@ -224,6 +224,31 @@ describe("pairing codes", () => {
     expect(registry.exchange({ code: fresh, label: "", source: "attacker" }).ok).toBe(true);
   });
 
+  it("says the clock time a locked device may try again, and locks that device only (upstream 4760)", () => {
+    for (let i = 0; i < LOCKOUT.failures; i++) registry.exchange({ code: "AAAAAAAAAAAA", label: "", source: "guesser" });
+    const { code } = registry.openPairing();
+    const locked = registry.exchange({ code, label: "", source: "guesser" });
+    expect(locked).toMatchObject({ ok: false, status: 429, code: "pairing_locked", retryAt: clock + LOCKOUT.lockMs });
+    // 1_700_000_000_000 is 22:13:20 UTC; the lock ends a minute later.
+    if (!locked.ok) expect(locked.error).toContain("(at 22:14 UTC)");
+    // the person's other devices, and the open code itself, are untouched
+    expect(registry.exchange({ code, label: "", source: "their-phone" }).ok).toBe(true);
+  });
+
+  it("names a sign-in email code, a computer's six digits and a script key instead of saying wrong (upstream 4760)", () => {
+    registry.openPairing();
+    const email = registry.exchange({ code: "1234 5678", label: "", source: "a" });
+    expect(email).toMatchObject({ ok: false, status: 401, code: "pairing_input_email_code" });
+    const six = registry.exchange({ code: "123-456", label: "", source: "b" });
+    expect(six).toMatchObject({ ok: false, status: 401, code: "pairing_input_six_digits" });
+    const key = registry.exchange({ code: `sgx_sess_${"k".repeat(43)}`, label: "", source: "c" });
+    expect(key).toMatchObject({ ok: false, status: 401, code: "pairing_input_script_key" });
+    if (!key.ok) expect(key.error).toMatch(/key for scripts/);
+    // a wrong code of the right shape is still only wrong
+    const wrong = registry.exchange({ code: "AAAA-AAAA-AAAA", label: "", source: "d" });
+    expect(wrong.ok || wrong.code).toBe("server_restarted");
+  });
+
   it("answers a lost-response retry with the same session for a minute, keyed on the client's attempt id", () => {
     const { code } = registry.openPairing();
     const first = registry.exchange({ code, label: "phone", source: "a", attemptId: "attempt-0001-abcd" });

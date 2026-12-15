@@ -12,8 +12,10 @@ import {
   DeviceRegistry,
   MAX_DEVICES,
   MAX_PAIRING_ATTEMPTS,
+  PAIRING_LOCK_MS,
   PAIRING_TTL_MS,
 } from "../src/devices.ts";
+import { formatPairingCode } from "../src/pairing-code.ts";
 
 const pair = (registry: DeviceRegistry, name = "iPhone") => {
   const { code } = registry.openPairing();
@@ -114,22 +116,73 @@ describe("DeviceRegistry", () => {
     expect(registry.authenticate(`${token}x`)).toBeNull();
   });
 
-  it("burns the pairing window after too many wrong codes", () => {
+  // Changed for upstream 4760; the reason stays: a manual code cannot be
+  // ground down by guessing. The six digits still stop working after
+  // MAX_PAIRING_ATTEMPTS wrong guesses, and the guessing device is locked
+  // until a clock time; the window itself now stays for the 12-character
+  // code and the QR, so another device is not locked out with it.
+  it("retires the six digits after too many wrong codes, and locks the guessing device", () => {
     const registry = new DeviceRegistry();
-    const { code } = registry.openPairing();
+    const { code, pairingCode } = registry.openPairing();
     const wrong = code === "000000" ? "111111" : "000000";
 
     for (let i = 1; i < MAX_PAIRING_ATTEMPTS; i++) {
-      expect(registry.redeem(wrong, "iPhone")).toEqual({ error: "that pairing credential is not right" });
+      expect(registry.redeem(wrong, "iPhone", undefined, undefined, "10.0.0.66")).toEqual({ error: "that pairing credential is not right" });
       expect(registry.pairing()).not.toBeNull();
     }
-    // the last one closes the window rather than counting down forever
-    expect(registry.redeem(wrong, "iPhone")).toMatchObject({ error: expect.stringContaining("start pairing again") });
-    expect(registry.pairing()).toBeNull();
+    // the last one locks that device until a clock time rather than counting down forever
+    expect(registry.redeem(wrong, "iPhone", undefined, undefined, "10.0.0.66")).toMatchObject({
+      code: "pairing_locked",
+      error: expect.stringMatching(/try again at \d{1,2}:\d{2}/),
+    });
+    expect(registry.redeem(pairingCode, "iPhone", undefined, undefined, "10.0.0.66")).toMatchObject({ code: "pairing_locked" });
 
-    // and the real code is worthless now
-    expect(registry.redeem(code, "iPhone")).toMatchObject({ error: expect.stringContaining("no pairing") });
+    // and the real six digits are worthless now, from any device
+    expect(registry.redeem(code, "iPhone", undefined, undefined, "10.0.0.7")).toMatchObject({ error: expect.stringContaining("start pairing again") });
     expect(registry.count()).toBe(0);
+  });
+
+  it("pairs with the 12-character code however it is typed, and still with the six digits apps already installed type (upstream 4760)", () => {
+    const registry = new DeviceRegistry();
+    const { pairingCode } = registry.openPairing();
+    expect(pairingCode).toMatch(/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{12}$/);
+    expect(registry.redeem(formatPairingCode(pairingCode).toLowerCase(), "Desktop")).toHaveProperty("token");
+    // an installed phone app types the six digits of the next window
+    const { code } = registry.openPairing();
+    expect(registry.redeem(code, "iPhone")).toHaveProperty("token");
+    expect(registry.count()).toBe(2);
+  });
+
+  it("locks only the device that guessed, until the clock time it says (upstream 4760)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 15, 10, 41) });
+    try {
+      const registry = new DeviceRegistry();
+      const { pairingCode } = registry.openPairing();
+      let last: unknown;
+      for (let i = 0; i < MAX_PAIRING_ATTEMPTS; i++) last = registry.redeem("ZZZZ-ZZZZ-ZZZZ", "Guess", undefined, undefined, "10.0.0.66");
+      expect(last).toEqual({
+        error: "too many wrong codes from this device — try again at 10:42 AM",
+        code: "pairing_locked",
+        retryAt: Date.now() + PAIRING_LOCK_MS,
+      });
+      // the person's phone on another address pairs with the same code
+      expect(registry.redeem(pairingCode, "iPhone", undefined, undefined, "10.0.0.7")).toHaveProperty("token");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets a locked device try again once its lock ends (upstream 4760)", () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 15, 10, 41) });
+    try {
+      const registry = new DeviceRegistry();
+      const { pairingCode } = registry.openPairing();
+      for (let i = 0; i < MAX_PAIRING_ATTEMPTS; i++) registry.redeem("ZZZZ-ZZZZ-ZZZZ", "Guess", undefined, undefined, "10.0.0.66");
+      vi.advanceTimersByTime(PAIRING_LOCK_MS + 1);
+      expect(registry.redeem(pairingCode, "iPhone", undefined, undefined, "10.0.0.66")).toHaveProperty("token");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("spends a code exactly once", () => {

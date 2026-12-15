@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
-import { isServerPairingLink, RemoteComputerSection } from "./RemoteComputerSection";
+import { companionCodeProblem, isServerPairingLink, RemoteComputerSection } from "./RemoteComputerSection";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -69,11 +69,14 @@ describe("remote connection Settings", () => {
     expect(html).not.toContain("<select");
   });
 
-  it("preserves six-digit companion pairing when the server bridge is unavailable", () => {
+  // Changed for upstream 4760; the reason stays: companion pairing is kept
+  // when the server bridge is unavailable. The box now takes the other
+  // computer's 12-character code as well as an older one's six digits.
+  it("preserves companion pairing when the server bridge is unavailable", () => {
     const html = render({ remoteClient: { active: false } });
     expect(html).toContain("Companion address");
-    expect(html).toContain("Six-digit companion code");
-    expect(html).toContain('placeholder="000000"');
+    expect(html).toContain("Companion code");
+    expect(html).toContain('placeholder="XXXX-XXXX-XXXX"');
     expect(html).toContain("managed Sagax HTTPS address");
     expect(html).toContain("Tailscale name ending in .ts.net");
     expect(html).not.toContain("<select");
@@ -92,5 +95,15 @@ describe("remote connection Settings", () => {
     expect(html).toContain("requires the installed app");
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<input");
+  });
+});
+
+describe("the companion code box (upstream 4760)", () => {
+  it("takes the other computer's 12-character code or an older one's six digits, and names anything else", () => {
+    expect(companionCodeProblem("abcd-efgh-jklm")).toBeNull();
+    expect(companionCodeProblem("123456")).toBeNull();
+    expect(companionCodeProblem("12345678")).toBe("email_code");
+    expect(companionCodeProblem(`sgx_sess_${"k".repeat(43)}`)).toBe("script_key");
+    expect(companionCodeProblem("ABCD")).toBe("incomplete");
   });
 });

@@ -430,9 +430,9 @@ const bridge = {
   /** The person's custom app icon (Settings > Appearance): the page sends
    * the PNGs it drew through the system template; main keeps and shows
    * them on the Dock (macOS) or the windows and taskbar (Windows). */
-  /** Apps installed on this computer (#6601, electron/app-launchers.mjs):
-   * macOS only, the local page only (not in BUNDLED_EXTRA). */
-  ...(process.platform === "darwin" ? {
+  /** Apps installed on this computer (#6601 macOS, #6604 Windows,
+   * electron/app-launchers.mjs): the local page only (not in BUNDLED_EXTRA). */
+  ...(process.platform === "darwin" || process.platform === "win32" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),
       install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),

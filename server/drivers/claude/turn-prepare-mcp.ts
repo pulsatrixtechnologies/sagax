@@ -156,8 +156,9 @@ if (turn.integrations?.dweb) {
 // A remote entry ({type, url, headers}) is already in the CLI's own
 // shape and the CLI connects to it itself; header values ride in the
 // 0600 config file like every other credential here.
-// Claude Code is the one engine that keeps its own connection: every
-// other engine reaches URL servers through Sagax's remote proxy
+// Claude Code keeps its own connection to a URL server unless its spec
+// holds a checked `address` (gateServer then mounts it through the same
+// proxy); every other engine reaches URL servers through Sagax's remote proxy
 // (mcp-remote-proxy.ts), whose minimal handshake strict servers
 // accept. Claude Code 2.1.292 sends only fields the MCP spec defines
 // (2025-11-25: roots, elicitation.form/url, clientInfo), none of the

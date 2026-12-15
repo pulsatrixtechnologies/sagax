@@ -9,6 +9,7 @@ import {
   Wifi,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { formatPairingCode } from "../../shared/pairing-code";
 import { t } from "@/lib/i18n";
 import { SettingsText } from "@/components/SettingsLink";
 import { PhonePreview } from "@/components/onboarding/PhonePreview";
@@ -405,6 +406,12 @@ export function PhoneSetupFlowView({
           <div className="mt-3 text-[12px] text-ink-secondary">
             {t("phone.code.manual")}
             <div className="mt-1 font-mono text-[22px] tracking-[0.25em] text-ink">{c.state.pairing.code}</div>
+            {c.state.pairing.pairingCode && (
+              <div className="mt-3">
+                {t("phone.code.otherComputer")}
+                <div className="mt-1 font-mono text-[17px] tracking-[0.12em] text-ink">{formatPairingCode(c.state.pairing.pairingCode)}</div>
+              </div>
+            )}
             {c.address && (
               <div className="mt-3">
                 <ConnectionDetail label={t("phone.code.address")} value={c.addressText ?? `${c.address}:${c.pairingPort}`} />

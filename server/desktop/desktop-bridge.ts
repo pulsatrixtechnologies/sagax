@@ -762,12 +762,12 @@ export class DesktopBridges {
     const next = () => {
       for (const job of entry.jobs.values()) {
         if (!job.active()) { this.finish(entry, job, failure(DESKTOP_BRIDGE_MESSAGES.ended)); continue; }
+        if (!job.sent && this.accessOf(entry.person, entry.registration.name) === "never") { this.finish(entry, job, failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never")); continue; } // set while it waited
         if (!job.sent) { job.sent = true; return { id: job.id, operation: job.operation }; }
       }
       return null;
     };
-    const queued = next();
-    if (queued) return queued;
+    const queued = next(); if (queued) return queued;
     // A parked poll counts while it waits: an unsent call is not "not taken"
     // while one waits for a job of this computer (D-20261207-056).
     entry.polls++;
@@ -908,7 +908,7 @@ export class DesktopBridges {
     return new Promise((resolve, reject) => {
       const id = randomUUID();
       const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {} };
-      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
+      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, this.accessOf(bridge.person, bridge.registration.name) === "never" ? failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never") : failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
   }

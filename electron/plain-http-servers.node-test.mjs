@@ -28,6 +28,8 @@ const saved = [
   // Plain http on the open internet carries the session in clear: never vouched for.
   { id: "clear", kind: "remote", name: "Acme site", origin: "http://bot.acme.test" },
   { id: "vps", kind: "remote", name: "Acme VPS", origin: "http://203.0.113.9:8799" },
+  // A trailing dot makes a one-label name absolute: public DNS answers it.
+  { id: "absolute", kind: "remote", name: "Acme absolute", origin: "http://nas.:8799" },
   { id: "local-dir", kind: "local", name: "Acme folder", dataDir: "/tmp/acme" },
   // The same server saved twice is vouched for once.
   { id: "twice", kind: "remote", name: "Acme LAN again", origin: "http://192.168.1.20:8799" },

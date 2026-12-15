@@ -174,7 +174,9 @@ describe("callBrainSaid (D-20261207-036)", () => {
     expect(callBrainSaid("Oh, nice. It went well.", false)).toEqual({ text: "Oh, nice. It went well.", handOff: false, complete: false });
     expect(callBrainSaid("Oh, nice. [lo", false)).toEqual({ text: "Oh, nice. ", handOff: false, complete: false });
     expect(callBrainSaid("Oh, nice. [sic]", false).text).toBe("Oh, nice. [sic]");
-    expect(callBrainSaid("Oh, nice. [lo", true).text).toBe("Oh, nice. [lo");
+    // once the answer is over, a piece of the mark is never said (#6679)
+    expect(callBrainSaid("Oh, nice. [lo", true).text).toBe("Oh, nice. ");
+    expect(callBrainSaid("Oh, nice. [sic", true).text).toBe("Oh, nice. [sic");
   });
 
   it("hands the line over behind the mark, saying its one sentence and nothing it made up after it", () => {
@@ -189,6 +191,38 @@ describe("callBrainSaid (D-20261207-036)", () => {
   it("reads the mark spaced, cased, closed or after the sentence, and never says it", () => {
     expect(callBrainSaid("[ LOOK ]Let me open your budget file. [/look]", true)).toEqual({ text: "Let me open your budget file.", handOff: true, complete: true });
     expect(callBrainSaid("Je regarde ta boîte de réception. [look] Tu as deux courriels.", false)).toEqual({ text: "Je regarde ta boîte de réception.", handOff: true, complete: true });
+  });
+
+  // #6679: a mark inside a sentence spoke only the words before it ("I'll look")
+  it("reads a mark inside a sentence as one clean sentence", () => {
+    expect(callBrainSaid("I'll look [look] at that.", true)).toEqual({ text: "I'll look at that.", handOff: true, complete: true });
+    expect(callBrainSaid("Sure, I'll look [ LOOK ] at that. You have two meetings.", false)).toEqual({ text: "Sure, I'll look at that.", handOff: true, complete: true });
+    expect(callBrainSaid("Oh, nice. Je regarde [look] ton agenda.", false)).toEqual({ text: "Oh, nice. Je regarde ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check [look].", true)).toEqual({ text: "Let me check.", handOff: true, complete: true });
+    // while it streams, the sentence grows past the mark and waits for its end
+    expect(callBrainSaid("I'll look [look] at th", false)).toEqual({ text: "I'll look at th", handOff: true, complete: false });
+  });
+
+  // #6679: a new sentence after the mark is what the model made up (D-20261207-036)
+  it("says only the words before the mark when a new sentence follows it, and stops the model there", () => {
+    expect(callBrainSaid("Let me check [look] You have two meetings at 3.", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("Je regarde [look] Tu as deux réunions à trois heures.", true)).toEqual({ text: "Je regarde", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check [look] 2 meetings at 3.", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    // while it streams: cut at the first word of the new sentence, nothing of it said
+    expect(callBrainSaid("Let me check [look] Y", false)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check [look] You have two meet", false)).toEqual({ text: "Let me check", handOff: true, complete: true });
+    // nothing after the mark yet: the words before it (as they streamed) wait to see how it goes on
+    expect(callBrainSaid("Let me check [look] ", false)).toEqual({ text: "Let me check ", handOff: true, complete: false });
+    expect(callBrainSaid("Let me check [look]", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
+  });
+
+  // #6679: an unclosed mark at the very end was spoken as it was
+  it("never says a mark left open at the end of the answer, and reads it as the mark", () => {
+    expect(callBrainSaid("Let me check your calendar. [look", true)).toEqual({ text: "Let me check your calendar.", handOff: true, complete: true });
+    expect(callBrainSaid("Let me check your calendar. [ LOOK ", true)).toEqual({ text: "Let me check your calendar.", handOff: true, complete: true });
+    expect(callBrainSaid("[look", true)).toEqual({ text: "", handOff: true, complete: true });
+    // while it streams, it waits for its bracket
+    expect(callBrainSaid("Let me check your calendar. [look", false)).toEqual({ text: "Let me check your calendar. ", handOff: false, complete: false });
   });
 });
 

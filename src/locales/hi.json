@@ -1859,5 +1859,12 @@
   "botPanel.skills.noPeers": "कोई नहीं",
   "botPanel.skills.myPeers": "मेरे जुड़े हुए बॉट",
   "botPanel.skills.actions": "प्रति जवाब कार्रवाइयाँ",
-  "botPanel.skills.unlimited": "असीमित"
+  "botPanel.skills.unlimited": "असीमित",
+  "pairing.input.emailCode": "यह साइन-इन ईमेल का कोड है, पेयरिंग कोड नहीं।",
+  "pairing.input.sixDigits": "छह अंक किसी फ़ोन को कंप्यूटर से पेयर करने के लिए होते हैं। सर्वर के पेयरिंग कोड में 12 अक्षर और अंक होते हैं।",
+  "pairing.input.scriptKey": "यह स्क्रिप्ट के लिए एक कुंजी है, पेयरिंग कोड नहीं। इसे गुप्त रखें और इसकी जगह पेयरिंग कोड लिखें।",
+  "pairing.input.incomplete": "पेयरिंग कोड में 12 अक्षर और अंक होते हैं, जैसे ABCD-EFGH-JKLM, कभी 0, O, 1 या I नहीं।",
+  "pairing.locked": "इस डिवाइस से बहुत सारे गलत कोड। {time} पर फिर से कोशिश करें।",
+  "phone.code.otherComputer": "Sagax वाले किसी दूसरे कंप्यूटर पर, इसकी जगह यह कोड लिखें:",
+  "remote.client.companion.code": "कंपैनियन कोड"
 }

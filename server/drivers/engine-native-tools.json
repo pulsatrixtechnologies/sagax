@@ -51,28 +51,34 @@
       ]
     },
     "codex": {
-      "version": "0.177.4",
-      "captured": "2026-12-15",
+      "version": "0.174.0",
+      "captured": "2026-12-04",
       "how": "first request of `codex exec` to a local fake Responses model with an MCP server; org: + codexHostToolArgs",
       "solo": [
         "apply_patch",
+        "create_goal",
         "exec_command",
-        "list_agent_models",
+        "get_goal",
         "list_mcp_resource_templates",
         "list_mcp_resources",
         "read_mcp_resource",
+        "request_user_input",
         "tool_search",
+        "update_goal",
         "view_image",
         "web_search",
         "write_stdin"
       ],
       "org": [
         "apply_patch",
-        "list_agent_models",
+        "create_goal",
+        "get_goal",
         "list_mcp_resource_templates",
         "list_mcp_resources",
         "read_mcp_resource",
+        "request_user_input",
         "tool_search",
+        "update_goal",
         "web_search"
       ]
     },

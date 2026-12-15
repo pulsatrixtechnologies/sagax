@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, hostInstallCommand, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
+import { createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
 import type { TailcatRun } from "./remote-support-local.ts";
 
 const NOW = new Date("2026-10-26T12:00:00.000Z");
@@ -255,24 +255,51 @@ describe("enrolled hosts at Perspicax", () => {
 });
 
 describe("install code (Computers panel, 2026-11-06)", () => {
-  it("asks Perspicax for a host code and returns the install command", async () => {
-    const { hosts, calls } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://example.com/e/K7QM", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z" }) } });
+  // [M-20261215-018] The paste lines are Perspicax's: installCode copies
+  // them whole into the per-OS shape and never builds a line of its own.
+  it("asks Perspicax for a host code and returns its install lines per OS", async () => {
+    const { hosts, calls } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z", install_commands: { unix: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh", windows: "irm 'https://px.example/tc/K7QM-NP42/win' | iex" } }) } });
     const out = await hosts.installCode(viewer, { scope: "view-only", consentRef: "CW-123" });
     expect(calls.find((c) => c.tool === HOST_CODE_TOOL)?.args).toEqual({ org: "Acme", scope: "view-only", consent_ref: "CW-123" });
-    expect(out).toMatchObject({ ok: true, code: "K7QM-NP42", enrollUrl: "https://example.com/e/K7QM", org: "Acme", scope: "view-only", expiresAt: "2026-10-26T12:15:00.000Z" });
-    expect(out.ok && out.installCommand).toBe(hostInstallCommand({ org: "Acme", code: "K7QM-NP42", scope: "view-only", recordedBy: "Ada" }));
+    expect(out).toMatchObject({ ok: true, code: "K7QM-NP42", enrollUrl: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expiresAt: "2026-10-26T12:15:00.000Z" });
+    expect(out.ok && out.installCommands).toEqual({
+      macos: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
+      linux: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
+      windows: "irm 'https://px.example/tc/K7QM-NP42/win' | iex",
+    });
   });
 
-  it("defaults to full-control and reports a missing code or seat", async () => {
+  // [M-20261215-018] A missing line stays null end to end: the route passes
+  // it on and the dialog reads it as "no command". Expectation now null, not
+  // "": the empty string is what hid the missing line before.
+  it("keeps a null line for a system the server holds no build for", async () => {
+    const { hosts } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z", install_commands: { unix: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh", windows: null } }) } });
+    const out = await hosts.installCode(viewer, { scope: "view-only" });
+    expect(out.ok && out.installCommands).toEqual({
+      macos: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
+      linux: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh",
+      windows: null,
+    });
+  });
+
+  // [M-20261215-018] No install link: the server's install-code answer names
+  // no page route (GET /assist answers session codes only), so installCode
+  // never hands the dialog a link to guess.
+  it("hands the dialog no install link when the server names none", async () => {
+    const { hosts } = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z", install_commands: { unix: "curl -fsSL 'https://px.example/tc/K7QM-NP42/sh' | sudo sh" } }) } });
+    const out = await hosts.installCode(viewer, { scope: "view-only" });
+    expect(out.ok && (out as { installPageUrl?: unknown }).installPageUrl).toBeNull();
+  });
+
+  it("defaults to full-control and reports a missing code, seat or install line", async () => {
     const empty = make({ answers: { [HOST_CODE_TOOL]: () => ok({}) } });
     expect(await empty.hosts.installCode(viewer, { scope: "bogus" })).toMatchObject({ ok: false, error: "refused" });
     expect(empty.calls.find((c) => c.tool === HOST_CODE_TOOL)?.args).toEqual({ org: "Acme", scope: "full-control" });
     expect(await make({ noSeat: true }).hosts.installCode(viewer)).toMatchObject({ ok: false, error: "unavailable" });
-  });
-
-  it("quotes every value of the install command", () => {
-    expect(hostInstallCommand({ org: "Exemple inc.", code: "AB-12", scope: "shell-only", recordedBy: "" }))
-      .toBe('sagax-remote-access install --unattended --org "Exemple inc." --code "AB-12" --scope shell-only --consent-recorded-by "Sagax"');
+    // [M-20261215-018] An answer without install lines names no command:
+    // nothing is invented and shown instead.
+    const noLines = make({ answers: { [HOST_CODE_TOOL]: () => ok({ code: "K7QM-NP42", enroll_url: "https://px.example/tc/K7QM-NP42/enroll", org: "Acme", scope: "view-only", expires_at: "2026-10-26T12:15:00Z" }) } });
+    expect(await noLines.hosts.installCode(viewer, { scope: "view-only" })).toMatchObject({ ok: false, error: "refused" });
   });
 });
 

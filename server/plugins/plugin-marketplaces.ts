@@ -31,9 +31,9 @@
 // token for the marketplace first, then the person's GitHub connection,
 // then the organization's tokens); the token itself stays per bot
 // (server/plugins/marketplace-tokens.ts), never here.
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
-import { copyTreeAsync } from "./plugin-tree-copy.ts";
+import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyPlain, copyPlainSync } from "./plugin-plain-copy.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -59,7 +59,6 @@ import { parseSkillMd } from "../../shared/skill-md.ts";
 import { officialCatalogFor } from "../../shared/skill-catalogs.ts";
 import { catalogNameFor, DEFAULT_SKILL_DIRS, synthesizeSkillsCatalog } from "./skills-catalog.ts";
 import { hasCursorMarketplace, synthesizeCursorCatalog } from "./cursor-catalog.ts";
-import { withoutMacMetadata } from "../mac-metadata.ts";
 import { changelogNotes, pluginListedFields } from "../capabilities/capability-update-providers.ts";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
@@ -194,6 +193,9 @@ export interface MarketplaceView {
     updateKey?: string;
     availableVersion?: string;
     updateNotes?: string;
+    /** #6409 (D-20261206-008): the action the offered version needs from the
+     * person, read at the update for the one card (shared/plugin-action.ts) */
+    requiresAction?: PluginActionDeclaration;
     servers: string[];
     skills: string[];
   }>;
@@ -602,6 +604,7 @@ export class PluginMarketplaces {
             ...(installed?.version && installed.version !== entry.version ? { installedVersion: installed.version } : {}),
             ...(update ? { updateAvailable: true } : {}),
             ...listed,
+            ...(installed && entry.requiresAction ? { requiresAction: entry.requiresAction } : {}),
             servers: installed?.servers ?? [],
             skills: installed?.skills ?? [],
           };
@@ -1123,28 +1126,4 @@ export function startMarketplaceBackgroundRefresh(options: MarketplaceBackground
       resume?.();
     },
   };
-}
-
-/** Copy a plugin folder without links or git metadata, file after file
- * without holding the loop (a plugin of hundreds of files). */
-async function copyPlain(from: string, to: string): Promise<void> {
-  if (!existsSync(from) || !statSync(from).isDirectory()) throw new BotPluginError("The plugin's folder is missing from its repository.", "invalid_plugin", 422);
-  await rm(to, { recursive: true, force: true });
-  notePluginFolderChanged(to);
-  await mkdir(join(to, ".."), { recursive: true });
-  await copyTreeAsync(from, to, (path) => withoutMacMetadata(path));
-}
-
-/** The same copy for the one-time migration (`adopt`), which is synchronous. */
-function copyPlainSync(from: string, to: string): void {
-  if (!existsSync(from) || !statSync(from).isDirectory()) throw new BotPluginError("The plugin's folder is missing from its repository.", "invalid_plugin", 422);
-  rmSync(to, { recursive: true, force: true });
-  notePluginFolderChanged(to);
-  mkdirSync(join(to, ".."), { recursive: true });
-  cpSync(from, to, { recursive: true, dereference: false, filter: (path) => plainCopyPath(path, lstatSync(path).isSymbolicLink()) });
-}
-
-// #3063: macOS metadata (`._*`, `.DS_Store`) never reaches an engine
-function plainCopyPath(path: string, isLink: boolean): boolean {
-  return withoutMacMetadata(path) && !isLink && !path.split(/[\\/]/).includes(".git");
 }

@@ -1210,11 +1210,8 @@
   "botPanel.permissions.outbound": "あなたに代わって送信",
   "botPanel.permissions.askEvery": "毎回確認",
   "botPanel.permissions.askEveryHint": "送信のたびにあなたの操作を待ちます。",
-  "botPanel.permissions.allowDaily": "1日の上限を許可",
-  "botPanel.permissions.allowDailyHint": "下の上限まで、送信は自動で出ます。",
-  "botPanel.permissions.aDay": "1日あたり",
-  "botPanel.permissions.dailyLimit": "1日の送信上限",
-  "botPanel.permissions.usedToday": "今日 {cap} 件中 {today} 件使用",
+  "botPanel.permissions.allowDaily": "確認せずに送信",
+  "botPanel.permissions.allowDailyHint": "送信は確認なしで自動的に出ます。",
   "botPanel.teams.additional": "追加のチーム",
   "botPanel.teams.help": "選んだチームで {name} が bot をまとめ、設定変更を提案できるようにします。自分のチームはすでに含まれます。ほかの bot の権限はそのままで、関係のないチャット履歴は非公開のままです。",
   "botPanel.teams.legend": "{name} が働けるチーム",
@@ -3659,5 +3656,7 @@
   "quickBar.pick.role.table": "表",
   "quickBar.pick.role.list": "リスト",
   "quickBar.pick.role.page": "ページ",
-  "quickBar.pick.role.item": "項目"
+  "quickBar.pick.role.item": "項目",
+  "harnessConnectors.addInAccounts": "接続済みアカウントで{provider}アカウントを追加してください。コネクタはここに表示され、ほかに接続するものはありません。",
+  "harnessConnectors.openAccounts": "接続済みアカウントを開く"
 }

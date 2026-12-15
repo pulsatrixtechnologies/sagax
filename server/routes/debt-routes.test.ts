@@ -31,7 +31,7 @@ function avatarDeps(): BotAvatarGenerateRouteDeps {
 }
 function observabilityDeps(): BotObservabilityRouteDeps {
   return { store: { bot: vi.fn(() => bot), tasks: vi.fn(() => []) }, DATA_DIR: "/fixture", EVENTS_DIR: "/fixture/events",
-    ownerOrAdminOf: () => false, computerOwner: () => false, outboundCounts: { today: vi.fn(() => 2) } };
+    ownerOrAdminOf: () => false, computerOwner: () => false };
 }
 function secretDeps(): BotSecretCardRouteDeps {
   return { getConfig: () => ({} as AppConfig), provideSecretFromPhone: vi.fn(), secretMessage: () => null,
@@ -74,9 +74,19 @@ describe("remaining route modules", () => {
     const route = createBotObservabilityRoutes(deps);
     const denied = context("/api/bots/osprey/outbound"); await route(denied.ctx);
     expect(denied.json).toHaveBeenCalledWith(denied.ctx.res, 403, expect.objectContaining({ code: "bot_outbound_owner_only" }));
-    expect(deps.outboundCounts.today).not.toHaveBeenCalled();
     const invalid = context("/api/bots/osprey/activity?limit=0"); await route(invalid.ctx);
     expect(invalid.json).toHaveBeenCalledWith(invalid.ctx.res, 400, { error: "limit must be a positive whole number" });
+  });
+
+  // upstream #4676: the daily count is gone with the cap it was meant to
+  // spend, so reading a bot's sending policy answers the policy alone.
+  it("reads the sending policy alone, with no count of today", async () => {
+    const deps = observabilityDeps();
+    deps.store.bot = () => ({ ...bot, outbound: { policy: "allow", dailyCap: 25 } }) as BotRecord;
+    deps.ownerOrAdminOf = () => true;
+    const { ctx, json } = context("/api/bots/osprey/outbound");
+    await createBotObservabilityRoutes(deps)(ctx);
+    expect(json).toHaveBeenCalledWith(ctx.res, 200, { policy: { policy: "allow", dailyCap: 25 } });
   });
 
   it("preserves each request's scope across asynchronous route dispatch", async () => {

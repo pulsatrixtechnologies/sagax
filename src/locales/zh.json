@@ -1959,11 +1959,8 @@
   "botPanel.permissions.outbound": "代你发送",
   "botPanel.permissions.askEvery": "每次都问",
   "botPanel.permissions.askEveryHint": "每次发送都等待你的确认。",
-  "botPanel.permissions.allowDaily": "允许每日数量",
-  "botPanel.permissions.allowDailyHint": "发送会自动发出，直到下面的上限。",
-  "botPanel.permissions.aDay": "每天",
-  "botPanel.permissions.dailyLimit": "每日发送上限",
-  "botPanel.permissions.usedToday": "今天已用 {today}/{cap}",
+  "botPanel.permissions.allowDaily": "不询问直接发送",
+  "botPanel.permissions.allowDailyHint": "每次发送都会自动发出。",
   "botPanel.teams.additional": "其他团队",
   "botPanel.teams.help": "让 {name} 在你选择的团队中协调 bot 并提议设置更改。你自己的团队已经包含在内。其他 bot 保持各自的权限，无关的聊天记录仍然私密。",
   "botPanel.teams.legend": "{name} 可以协作的团队",
@@ -2622,5 +2619,7 @@
   "quickBar.pick.role.table": "表格",
   "quickBar.pick.role.list": "列表",
   "quickBar.pick.role.page": "页面",
-  "quickBar.pick.role.item": "项目"
+  "quickBar.pick.role.item": "项目",
+  "harnessConnectors.addInAccounts": "在“已连接的账户”中添加你的 {provider} 账户：它的连接器会显示在这里，无需再连接其他内容。",
+  "harnessConnectors.openAccounts": "打开已连接的账户"
 }

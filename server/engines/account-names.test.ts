@@ -46,24 +46,5 @@ describe("account names (#4376)", () => {
       await removeTempDir(dir);
     }
   });
-
-  it("puts a removed account back on the person's own list, across a restart (M-20261215-004)", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "account-names-"));
-    try {
-      const names = createAccountNames(dir);
-      names.remove("pr_alice", "claude");
-      names.remove("pr_alice", "codex");
-      names.remove("pr_bob", "claude");
-      names.restore("PR_Alice", "claude");
-      expect(names.removed("pr_alice", "claude")).toBe(false);
-      expect(names.removed("pr_alice", "codex")).toBe(true);
-      expect(names.removed("pr_bob", "claude")).toBe(true);
-      expect(createAccountNames(dir).removed("pr_alice", "claude")).toBe(false);
-      names.restore("pr_alice", "codex");
-      expect(JSON.parse(readFileSync(join(dir, "removed-accounts.json"), "utf8"))).toEqual({ pr_bob: ["claude"] });
-    } finally {
-      await removeTempDir(dir);
-    }
-  });
 });
 

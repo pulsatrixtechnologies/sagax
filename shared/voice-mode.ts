@@ -12,7 +12,9 @@
 import {
   cleanBotVoiceChoices,
   cleanProviderVoices,
+  cleanSttBackup,
   cleanSttChoice,
+  cleanTtsBackup,
   cleanTtsChoice,
   effectiveVoiceChoice,
   isProviderVoiceId,
@@ -170,6 +172,10 @@ export interface VoiceModeSettings {
    * Absent is "auto". */
   tts?: VoiceTtsChoice;
   stt?: VoiceSttChoice;
+  /** D-20261215-007: the provider tried right after the primary (this
+   * computer, a server or a vendor). Absent is no backup. */
+  ttsBackup?: VoiceTtsProvider;
+  sttBackup?: VoiceSttProvider;
   /** The voice picked for OpenAI and ElevenLabs (xAI's is `voice`). */
   voices?: ProviderVoices;
   /** A bot's own providers and voices, for this person (Edit bot > Voice). */
@@ -206,11 +212,15 @@ export function cleanVoiceModeSettings(input: unknown): VoiceModeSettings {
   const stt = cleanSttChoice(record.stt);
   const voices = cleanProviderVoices(record.voices);
   const bots = cleanBotVoiceChoices(record.bots);
+  const ttsBackup = cleanTtsBackup(record.ttsBackup);
+  const sttBackup = cleanSttBackup(record.sttBackup);
   // "auto" is the default: kept out, so an untouched preference stays as it was
   return {
     voice, speed, language,
     ...(tts && tts !== "auto" ? { tts } : {}),
     ...(stt && stt !== "auto" ? { stt } : {}),
+    ...(ttsBackup ? { ttsBackup } : {}),
+    ...(sttBackup ? { sttBackup } : {}),
     ...(voices ? { voices } : {}),
     ...(bots ? { bots } : {}),
   };

@@ -447,6 +447,20 @@ describe("createGroupsHttpRoutes", () => {
     expect(updateChannel).toHaveBeenCalledWith("g1", { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" });
   });
 
+  // Refs #5722: a person closes a finished room thread and reopens it.
+  it("closes a finished room thread with the person's name and reopens it, never while it runs", async () => {
+    const patchGroupTask = vi.fn(() => ({ threadId: "t-g1", title: "General" }));
+    const deps = (over: Partial<GroupsHttpDeps> = {}) => baseDeps({ store: storeStub({ patchGroupTask }), messageSender: () => ({ name: "Ann", id: "pr_member" }), ...over });
+    const patch = (body: unknown, over: Partial<GroupsHttpDeps> = {}) => call(deps(over), { method: "PATCH", path: "/api/groups/g1/tasks/t-g1", body });
+    expect((await patch({ closed: true })).sent?.status).toBe(200);
+    expect(patchGroupTask).toHaveBeenLastCalledWith("g1", "t-g1", { closedBy: { botId: "", name: "Ann", at: expect.any(Number) } });
+    expect((await patch({ closed: false })).sent?.status).toBe(200);
+    expect(patchGroupTask).toHaveBeenLastCalledWith("g1", "t-g1", { closedBy: undefined });
+    expect((await patch({ closed: "yes" })).sent?.status).toBe(400);
+    expect((await patch({ closed: true }, { groupThreadIsWorking: () => true })).sent?.status).toBe(409);
+    expect(patchGroupTask).toHaveBeenCalledTimes(2);
+  });
+
   it("creates a task on the happy path", async () => {
     const createGroupTask = vi.fn(() => ({ threadId: "t-new", title: "Books" }));
     const result = await call(baseDeps({

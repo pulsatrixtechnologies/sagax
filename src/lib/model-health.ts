@@ -16,7 +16,7 @@
 // organization server a connected engine), and, for a local model, the
 // engine can run it. A signed-out engine keeps its local models.
 import { codexCatalogModelId } from "../../shared/codex-model-id";
-import { isComputerRowId } from "../../shared/local-model-engines";
+import { desktopRowRunsWithoutAccount, isComputerRowId } from "../../shared/local-model-engines";
 import { isModelServerOption } from "../../shared/model-server-option";
 import { needsSignIn } from "@/lib/engine-sign-in";
 import { orgEngineState } from "@/lib/model-payers";
@@ -33,14 +33,19 @@ export interface HealthContext {
   myEngines?: readonly MyEngine[] | null;
 }
 
-/** The engine runs turns: installed, allowed, and (organization) paid for.
- * Signed in or not is per model (a local model needs no sign-in). */
-export function engineRuns(instance: InstanceInfo, context: HealthContext): boolean {
+/** The engine answers: installed, not blocked by a policy, its model list read. */
+function engineAnswers(instance: InstanceInfo): boolean {
   if (instance.policy || instance.snapshot.state !== "available") return false;
   // #5935: last /models read failed (a local server that stopped answering):
   // the picker marks or leaves out its models until it answers again.
   // #6256: a kept last good read stays selectable; the status names the failure.
-  if (instance.models.issue === "unreachable" && instance.models.kept !== "last") return false;
+  return instance.models.issue !== "unreachable" || instance.models.kept === "last";
+}
+
+/** The engine runs turns: installed, allowed, and (organization) paid for.
+ * Signed in or not is per model (a local model needs no sign-in). */
+export function engineRuns(instance: InstanceInfo, context: HealthContext): boolean {
+  if (!engineAnswers(instance)) return false;
   if (!context.orgMode) return true;
   const engine = context.myEngines?.find((candidate) => candidate.instanceId === instance.instanceId);
   // engines not loaded yet, or an engine the person's list does not carry:
@@ -66,6 +71,22 @@ export function signInRequired(instance: InstanceInfo | undefined, context: Heal
   return engine !== undefined && orgEngineState(engine) === "signInRequired";
 }
 
+/** [M-20261215-007] On an organization server, a model of the person's own
+ * computer that this engine runs whatever their account on it: not
+ * connected, or the organization's key not given to them. The one rule the
+ * model menu keeps such an engine by (shared/local-model-engines.ts). */
+export function runsWithoutAccount(instance: InstanceInfo, option: Pick<Option, "id" | "anthropic">, context: HealthContext): boolean {
+  return context.orgMode && desktopRowRunsWithoutAccount(instance.driverKind, option.id)
+    && localRowUnavailable(instance.driverKind, option.id, option.anthropic) === null;
+}
+
+/** [M-20261215-007] The engine carries at least one model of the person's
+ * own computer it runs on no account of theirs: the menu keeps it for those
+ * models alone, its own cloud models still need the person's account. */
+export function keptForComputerModels(instance: InstanceInfo, context: HealthContext): boolean {
+  return instance.models.options.some((option) => runsWithoutAccount(instance, option, context));
+}
+
 function isLocalOption(option: Option, orgMode: boolean, localIds: ReadonlySet<string>): boolean {
   return localIds.has(option.id) || Boolean(option.custom && isComputerRowId(option.id) && !orgMode);
 }
@@ -79,9 +100,12 @@ export function catalogModelId(instance: InstanceInfo | undefined, modelId: stri
 
 /** Whether this model of this engine can run a turn now. */
 export function modelUsable(instance: InstanceInfo, modelId: string, context: HealthContext): boolean {
-  if (!engineRuns(instance, context)) return false;
   const id = catalogModelId(instance, modelId);
   const option = instance.models.options.find((candidate) => candidate.id === id);
+  // [M-20261215-007] a model of the person's own computer needs no account
+  // of theirs on the engine that runs it
+  if (option && runsWithoutAccount(instance, option, context)) return engineAnswers(instance);
+  if (!engineRuns(instance, context)) return false;
   if (!option) return false;
   const localRows = localModelRows(instance.models.options, context.orgMode);
   const localIds = new Set(localRows.map((row) => row.id));

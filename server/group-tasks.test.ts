@@ -35,6 +35,18 @@ describe("channel tasks", () => {
     expect(store.createGroupTask(dm.id)).toBeNull();
   });
 
+  // Refs #5722: a finished room thread closes in place and its next message reopens it.
+  it("closes a room thread and reopens it on its next message, without a new thread", async () => {
+    const { store } = await freshStore();
+    const channel = store.createGroup("Product", [store.createBot().id]);
+    const closedBy = { botId: "", name: "Ann", at: 1 };
+    expect(store.patchGroupTask(channel.id, channel.threadId, { closedBy })?.closedBy).toEqual(closedBy);
+    store.appendMessage(channel.threadId, { role: "user", kind: "text", text: "one more thing" });
+    expect(store.groupTasks(channel.id)).toEqual([expect.not.objectContaining({ closedBy: expect.anything() })]);
+    store.patchGroupTask(channel.id, channel.threadId, { closedBy });
+    expect(store.patchGroupTask(channel.id, channel.threadId, { closedBy: undefined })?.closedBy).toBeUndefined();
+  });
+
   it("keeps transcripts, pins, and folders isolated while switching", async () => {
     const { store } = await freshStore();
     const bot = store.createBot();

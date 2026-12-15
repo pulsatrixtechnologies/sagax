@@ -42,14 +42,14 @@ function capRefusal(total: number, reaches: number, botId: string | undefined): 
  * bot (its own add), so its own servers plus the shared ones may not go past MAX_BOT_MCP_SERVERS. */
 export function mcpServersRefusal(
   current: Record<string, unknown>,
-  adding: ReadonlyArray<{ server: { bot?: unknown } }>,
+  adding: ReadonlyArray<{ server: object }>,
   botId?: string,
 ): McpServersRefusal {
   const now = mcpServerCountsFor(current, botId);
   let shared = 0;
   let own = 0;
   for (const entry of adding) {
-    if (typeof entry.server.bot === "string") own++;
+    if (typeof (entry.server as { bot?: unknown }).bot === "string") own++;
     else shared++;
   }
   return capRefusal(Object.keys(current).length + adding.length, now.shared + shared + now.own + own, botId);

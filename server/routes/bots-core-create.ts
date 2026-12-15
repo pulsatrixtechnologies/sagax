@@ -145,7 +145,8 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
       if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null)) {
         return json(res, 400, { error: "Invalid MCP server selection" });
       }
-      const selectionRoom = (botId: string) => botMcpSelectionRefusal(cfg.mcpServers ?? {}, settings.mcpServers ?? [], mcpServerOwners(cfg), botId);
+      const selectionRoom = (botId: string) =>
+        botMcpSelectionRefusal(deps.mcpServers?.() ?? {}, settings.mcpServers ?? [], deps.mcpServerOwners?.() ?? new Map<string, { bot?: unknown }>(), botId);
       if (settings.managedSections?.length) {
         if (!settings.chiefOfStaff || settings.managedSections.some(name => name !== "" && !store.sections.includes(name))) {
           return json(res, 400, { error: "Only a Primary Bot may manage existing additional teams" });

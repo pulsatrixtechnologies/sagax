@@ -341,7 +341,7 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
           continue;
         }
         // The one limit check (server/mcp/mcp-server-cap.ts).
-        if (mcpServersRefusal(next, [{ server }])) {
+        if (mcpServersRefusal(next, [{ server: { ...server } }])) {
           skipped.push({ part, reason: "too_many_connections" });
           continue;
         }

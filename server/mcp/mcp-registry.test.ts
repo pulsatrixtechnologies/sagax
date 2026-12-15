@@ -510,10 +510,10 @@ describe("the one limit check on every path (server/mcp/mcp-server-cap.ts)", () 
   const owned = (bot: string, i: number): Record<string, unknown> => ({ [`${bot}${i}`]: { command: "npx", enabled: true, bot } });
 
   it("counts shared servers for a bot on its own add, and refuses past 20", () => {
-    const current: Record<string, unknown> = Object.fromEntries(
-      [...Array(20)].flatMap((_, i) => Object.entries(shared(i))),
-      ...[...Array(30)].flatMap((_, i) => Object.entries(owned("paul", i))),
-    );
+    const current: Record<string, unknown> = {
+      ...Object.fromEntries([...Array(20)].flatMap((_, i) => Object.entries(shared(i)))),
+      ...Object.fromEntries([...Array(30)].flatMap((_, i) => Object.entries(owned("paul", i)))),
+    };
     expect(addDisabledMcpServer(current, { name: "notes", command: "npx" }, "iris")).toMatchObject({
       ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
     });

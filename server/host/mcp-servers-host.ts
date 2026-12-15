@@ -9,7 +9,7 @@ import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
 import { addBotMcpServer, claimBotMcpServers, withoutBotMcpServers, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
 import { AFTER_TIMEOUT_START_MS, createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
-import { isRemoteMcpServer, MCP_RESTART_ENV, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
+import { MCP_RESTART_ENV, parseStoredMcpServer } from "../mcp/mcp-registry.ts";
 import { commandServersFor } from "../mcp/mcp-server-cap.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 

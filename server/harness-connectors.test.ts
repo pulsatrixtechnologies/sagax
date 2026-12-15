@@ -330,6 +330,17 @@ describe("#3358: the pages read the person's Grok and ChatGPT sign-ins from the 
     const solo = await get(harness({ registry, organization: false, localPrincipalId: () => ADA }), ADA);
     expect(solo.providers.map((entry: { provider: string }) => entry.provider)).toEqual(["claude-ai", "chatgpt-apps"]);
   });
+  it("M-20261215-006: a key of the person's own that runs their turns says key, never not signed in; a sign-in still wins", async () => {
+    const keyServes = (person: string, provider: string) => provider === "chatgpt-apps" || (person === ADA && provider === "grok-com");
+    const bob = await get(harness({ registry, keyServes }), BOB);
+    expect(bob.providers.map((entry: { provider: string; available: boolean; reason?: string }) => [entry.provider, entry.available, entry.reason])).toEqual([
+      ["claude-ai", false, "not_signed_in"], ["chatgpt-apps", false, "key"], ["grok-com", false, "unknown"],
+    ]);
+    const ada = await get(harness({ registry, keyServes }), ADA);
+    expect(ada.providers.map((entry: { provider: string; available: boolean }) => [entry.provider, entry.available])).toEqual([
+      ["claude-ai", true], ["chatgpt-apps", true], ["grok-com", true],
+    ]);
+  });
 });
 
 describe("PUT /api/harness-connectors/settings (retired)", () => {

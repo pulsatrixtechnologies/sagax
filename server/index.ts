@@ -1026,7 +1026,7 @@ import { createElevenLabsVoice } from "./tts/elevenlabs-voice.ts";
 import { createFishVoice } from "./tts/fish-voice.ts";
 import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
-import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
+import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts"; import { grokAccountSigner, ORG_GROK_ACCOUNT, orgGrokAccountFor as orgGrokAccountOf } from "./connectors/org-grok-account.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
 import { forgetTurnReach,
   registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
@@ -31895,12 +31895,15 @@ const DEFAULT_ACCOUNT = "default";
 /** The instance id a person's own folder runs on for a driver: the first
  * configured instance of it that is not an added account. */
 function folderInstance(driver: string, accountId: string): string | undefined {
-  if (accountId !== DEFAULT_ACCOUNT) return accountId;
+  if (accountId !== DEFAULT_ACCOUNT && accountId !== ORG_GROK_ACCOUNT) return accountId;
   return Object.entries(instanceConfigs(cfg)).find(([id, entry]) => entry.driver === driver && !separateAccountInstance(id))?.[0];
 }
 function signedInFolders(principalId: string, driver: LoginDriver, slot: LoginSlot): string[] {
   return (engineLogins?.signedInAccounts(principalId, driver, slot) ?? []).map((id) => id ?? DEFAULT_ACCOUNT);
 }
+/** M-20261215-006: the organization's Grok account a person's own turn runs on (its holder), and whose folder a Grok account reads */
+const orgGrokAccountFor = (principalId: string) => orgGrokAccountOf({ organization: IDENTITY.kind === "perspicax", isPrincipalId, holder: orgGrokAccountHolder, grokInstance: () => folderInstance("grokAgent", DEFAULT_ACCOUNT), turnInput: (bot, instance, speaker) => accountConnectorInput(bot, instance, speaker) }, principalId);
+const grokSigner = (principalId: string, accountId: string, slot: LoginSlot) => grokAccountSigner(orgGrokAccountFor, principalId, accountId, slot, DEFAULT_ACCOUNT);
 const testConnectorHost = testConnectorHostFromEnv();
 /** #3353: the Codex instances whose own sign-in a person keeps. An
  * organization server: the person's own signed-in folders. A solo server:
@@ -31960,7 +31963,7 @@ function connectorCallRan(call: CallConnectorRan): void {
       trigger: run
         ? { kind: "routine", routineId: run.routineId, ...(org ? { runAsPrincipalId: principalId } : {}) }
         : org ? { kind: "user", principalId } : { kind: "owner" },
-      ...(org ? { access: "subscription" as const, payerPrincipalId: principalId } : {})
+      ...(org ? account.instanceId === ORG_GROK_ACCOUNT ? { access: "org-account" as const } : { access: "subscription" as const, payerPrincipalId: principalId } : {})
     });
   }
   const task = store.taskByThread(botId, threadId);
@@ -31985,7 +31988,7 @@ const codexConnectorHost = createCodexConnectorHost({
 });
 const connectorRegistry = new ConnectorRegistry({
   dataDir: DATA_DIR,
-  accountInstance: (_provider, instanceId) => (IDENTITY.kind !== "perspicax" || separateAccountInstance(instanceId) ? instanceId : DEFAULT_ACCOUNT),
+  accountInstance: (_provider, instanceId) => (IDENTITY.kind !== "perspicax" || separateAccountInstance(instanceId) || instanceId === ORG_GROK_ACCOUNT ? instanceId : DEFAULT_ACCOUNT),
   providers: [
     claudeAiProvider({
       instances: (principalId) => {
@@ -32005,13 +32008,15 @@ const connectorRegistry = new ConnectorRegistry({
       // Grok sign-ins of a person exist on an organization server only
       signIns: (principalId) => IDENTITY.kind !== "perspicax" || !isPrincipalId(principalId)
         ? []
-        : (["primary", "second"] as const).flatMap((slot) => signedInFolders(principalId, "grokAgent", slot).map((instanceId) => ({ instanceId, slot }))),
-      home: (principalId, accountId, slot) => principalLoginDir(principalId, "grokAgent", slot, accountId === DEFAULT_ACCOUNT ? undefined : accountId),
-      kind: (principalId, accountId, slot) => grokAccountKindFor(principalId, slot, accountId === DEFAULT_ACCOUNT ? undefined : accountId),
+        : [...(["primary", "second"] as const).flatMap((slot) => signedInFolders(principalId, "grokAgent", slot).map((instanceId) => ({ instanceId, slot }))),
+          ...(orgGrokAccountFor(principalId) ? [{ instanceId: ORG_GROK_ACCOUNT, slot: "primary" as const }] : [])],
+      home: (principalId, accountId, slot) => { const signer = grokSigner(principalId, accountId, slot); return signer ? principalLoginDir(signer.principalId, "grokAgent", signer.slot, signer.accountId === DEFAULT_ACCOUNT ? undefined : signer.accountId) : ""; },
+      kind: (principalId, accountId, slot) => { const signer = grokSigner(principalId, accountId, slot); return signer && grokAccountKindFor(signer.principalId, signer.slot, signer.accountId === DEFAULT_ACCOUNT ? undefined : signer.accountId); },
       label: (_accountId, slot, kind) => (slot === "second" ? relayAccountLabel(driverDisplayName("grokAgent"), kind) : driverDisplayName("grokAgent")),
       probe: async (principalId, accountId, slot, force) => {
         const instanceId = folderInstance("grokAgent", accountId);
-        if (instanceId) await engineLogins?.readReach(principalId, instanceId, slot, force);
+        const signer = grokSigner(principalId, accountId, slot);
+        if (instanceId && signer) await engineLogins?.readReach(signer.principalId, instanceId, signer.slot, force);
       },
     }),
     // #3348: the test connector host stands for this provider in tests only
@@ -32033,7 +32038,8 @@ const connectorHub = createConnectorHub([
   createGrokConnectorHost({
     launch: (principalId, account) => {
       const instanceId = folderInstance("grokAgent", account.instanceId);
-      return (instanceId ? engineLogins?.grokConnectorLaunch(principalId, instanceId, account.slot) : null) ?? undefined;
+      const signer = grokSigner(principalId, account.instanceId, account.slot); // M-20261215-006: the holder's folder, as the turn's
+      return (instanceId && signer ? engineLogins?.grokConnectorLaunch(signer.principalId, instanceId, signer.slot) : null) ?? undefined;
     },
     pool: { memoryOk: connectorHostMemoryOk },
   }),
@@ -32289,6 +32295,7 @@ ROUTES.push(createHarnessConnectorRoutes({
   claudeAccountFor: claudeAccountForPrincipal,
   inventory: claudeAiInventory,
   registry: connectorRegistry,
+  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
   onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
 }));
 

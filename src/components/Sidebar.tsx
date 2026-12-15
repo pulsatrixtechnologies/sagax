@@ -1902,7 +1902,7 @@ export function BotListItem({
       </div>
       {tight && !renaming && !deleting && <TightRowBubble name={bot.name} role={title} line={tightLine} unread={unread} />}
       {trailingDot && (
-        <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", tight ? tightUnreadDotPlace(showThreads) : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
+        <span data-sidebar-unread-dot aria-hidden="true" className={cn("absolute right-2 top-1/2 size-2 -translate-y-1/2 rounded-full bg-unread pointer-events-none transition-opacity", tight ? `group-hover:opacity-0 group-focus-within:opacity-0 touch:opacity-0 ${tightUnreadDotPlace(showThreads)}` : "group-hover:opacity-0 group-focus-within:opacity-0 max-drawer:opacity-0 touch:opacity-0")} />
       )}
       {selection?.active && !renaming && (
         <span data-sidebar-select-mark aria-hidden="true" className={cn("pointer-events-none absolute top-1/2 flex size-[18px] -translate-y-1/2 items-center justify-center rounded-full border", iconOnly ? "right-1 top-3" : "right-3", selection.selected ? "border-accent bg-accent text-accent-ink" : "border-sidebar-ink-secondary/60")}>

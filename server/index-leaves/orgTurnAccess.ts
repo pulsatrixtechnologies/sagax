@@ -33,9 +33,10 @@ async function resolveBotEngineAccess(host: Host, bot: BotRecord, instance: { in
   // the turn's own sign-in on this engine (a second Grok account runs in its own folder)
   const deps = engineAccessDeps(host, host.turnSlotFor(bot, instance));
   // [D-20261210-021] a turn on a model of a computer whose payer's sign-in
-  // expired runs from that payer's own folder of the engine, on no account.
+  // expired, or [M-20261215-007] who has no account on the engine, runs from
+  // that payer's own folder of the engine, on no account.
   // A one-shot (no thread) keeps its refusal: Claude's runs its own model.
-  const local = threadId ? localRowAccess(governed.plan, input.instance, model, deps.loginDir) : null;
+  const local = threadId ? localRowAccess(governed.plan, { ...input.instance, orgEngineAllowed: input.orgEngineAllowed }, model, deps.loginDir) : null;
   if (local) return { access: local, ranOn: undefined };
   const outcome = await materializeEngineAccess(governedInput, governed.plan, deps);
   if (!outcome.ok) throw new host.EngineAccessLost(outcome.plan ? host.orgRefusalOf(outcome.plan, speaker) : { reason: outcome.reason }, outcome.detail);

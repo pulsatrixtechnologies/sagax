@@ -1,3 +1,6 @@
+import { existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   GUEST_CONFINED_CODEX_ARGS,
@@ -33,6 +36,21 @@ describe("codexAccessLaunch", () => {
     const own: Record<string, string | undefined> = {};
     codexAccessLaunch(own, { via: "server", identity: "server" });
     expect(own.CODEX_HOME).toBeUndefined();
+  });
+
+  it("makes the person's own folder for a computer's model when they never signed in to Codex [M-20261215-007]", () => {
+    const root = mkdtempSync(join(tmpdir(), "codex-local-row-"));
+    try {
+      const home = join(root, "principals", "synthetic-person", "codex");
+      const env: Record<string, string | undefined> = {};
+      expect(codexAccessLaunch(env, { via: "server", identity: "local:synthetic-person", codexHome: home })).toEqual({ ownerKey: false });
+      expect(env.CODEX_HOME).toBe(home);
+      // Codex refuses a CODEX_HOME that does not exist
+      expect(existsSync(home)).toBe(true);
+      if (process.platform !== "win32") expect(statSync(home).mode & 0o777).toBe(0o700);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("injects the owner key env for owner-key access", () => {

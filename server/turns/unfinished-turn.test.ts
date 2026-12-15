@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 
 import { settledChipLabel } from "../waits/waiting-chip.ts";
 import { settledWaitingChip } from "../waits/waiting-on-person.ts";
-import { DENIED_BY_THE_USER, PEER_REFUSAL, peerRefusalError, sandboxRefusal, type PeerRefusalOutcome } from "../../shared/refused-call-notes.ts";
+import { ASK_BOT_UNREACHED_PREFIX, CONNECTOR_CALL_EXPIRED, DENIED_BY_THE_USER, myChromeNotApproved, PEER_REFUSAL, peerRefusalError, sandboxRefusal, type PeerRefusalOutcome } from "../../shared/refused-call-notes.ts";
+import { gateDeclinedText } from "../approvals/mcp-gate-approval.ts";
 import { createUnfinishedTurnGuard, decideUnfinishedTurn, endsWithAnnouncement, unfinishedTurnKind, unfinishedTurnPrompt, type UnfinishedTurnContext } from "./unfinished-turn.ts";
 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
@@ -262,6 +263,61 @@ describe("decideUnfinishedTurn", () => {
       expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
       expect(decideUnfinishedTurn(rows, automatedOk), output).toBeNull();
     }
+  });
+
+  // #5658, sixth review: the call a person's card held and the person did not
+  // answer yes is read from the turn's rows, the settled card beside the call
+  // (cardRefusedCalls), whatever words the engine got. A typed deny message
+  // has no fixed words: only its card says it was a no.
+  const card = (tool: string, settled: { answered?: string; expired?: boolean; dismissed?: boolean }, mcpTool?: string): Row =>
+    ({ role: "bot", kind: "options", card: { title: "Approval needed", subtitle: "Update the deal", options: [], requestId: "req-1", requestType: "permission", tool, ...(mcpTool ? { mcpTool } : {}), ...settled } } as Row);
+  const heldCall = (name: string, output: string): Row => ({ role: "bot", kind: "activity", tool: { name, ok: false, output } } as Row);
+  const notOk = { ...person, ok: false, failureCause: "tool_error", stopReason: "tool_error" };
+  it("a call whose card the person did not answer yes is read from the card, not from its words", () => {
+    const typed = "Refused: not now please";
+    const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
+    for (const settled of [{ answered: "deny" }, { expired: true }, { answered: "deny", dismissed: true }]) {
+      // the card after the call (a chat engine, the MCP gate) or before it (Claude's ask)
+      for (const rows of [
+        [tool("read_file"), heldCall("mcp__crm__update_deal", typed), card("mcp__crm__update_deal", settled)],
+        [tool("read_file"), card("other", settled, "crm__update_deal"), heldCall("crm__update_deal", typed)],
+      ]) {
+        expect(decideUnfinishedTurn(rows, notOk), JSON.stringify(settled)).toBeNull();
+        expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBeNull();
+        expect(decideUnfinishedTurn(rows, automatedOk)).toBeNull();
+      }
+    }
+    // the same words with no card, or with the card allowed: the call ran and failed
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__crm__update_deal", typed)], notOk)).toBe("tool_failure");
+    expect(decideUnfinishedTurn([tool("read_file"), heldCall("mcp__crm__update_deal", typed), card("mcp__crm__update_deal", { answered: "allow" })], notOk)).toBe("tool_failure");
+    // a card for another tool does not mark this call
+    expect(decideUnfinishedTurn([tool("read_file"), card("mcp__mail__send", { answered: "deny" }), heldCall("mcp__crm__update_deal", typed)], notOk)).toBe("tool_failure");
+    // the same tool run again after the refusal, and failing: that call is the engine's
+    expect(decideUnfinishedTurn([heldCall("mcp__crm__update_deal", typed), card("mcp__crm__update_deal", { answered: "deny" }), tool("read_file"), tool("read_file"),
+      heldCall("mcp__crm__update_deal", "HTTP 422: the deal stage is closed")], notOk)).toBe("tool_failure");
+    // an ok turn's tools ending silent after an allowed card are still continued
+    expect(decideUnfinishedTurn([text("Done."), tool("read_file"), card("mcp__crm__update_deal", { answered: "allow" }), { role: "bot", kind: "activity", tool: { name: "mcp__crm__update_deal", ok: true } } as Row], person)).toBe("after_tools");
+  });
+
+  // #5658, sixth review: producers whose card is not among the turn's rows, or
+  // carries no link, read by their words, each written from the producer's own
+  // constant or function.
+  it.each([
+    // ask_bot (drivers/agents-tools/core.ts): the route's bare outcome wrapped, with the receipt line after it
+    ...(["deny", "expired", "cancelled"] as const).map((outcome) => [`ask_bot ${outcome}`, "agents__ask_bot",
+      `${ASK_BOT_UNREACHED_PREFIX}${PEER_REFUSAL[outcome]}\n\nNova: not delivered (peer review ${PEER_REFUSAL[outcome]}: the message was not sent).`] as const),
+    ["ask_bot deny, no receipt", "agents__ask_bot", `${ASK_BOT_UNREACHED_PREFIX}${PEER_REFUSAL.deny}`] as const,
+    // a held connector call's card left to expire (server/index.ts, passed unchanged by call_connector)
+    ["connector card expired", "call_connector", CONNECTOR_CALL_EXPIRED] as const,
+    // the MCP gate's card denied with no message, or expired on the gate's own timer (mcp-gate.ts)
+    ["MCP gate", "agents__ask_bot", gateDeclinedText("agents", "ask_bot")] as const,
+    // My Chrome's action the person did not approve (browser/my-chrome/pilot.ts)
+    ...["a payment or purchase", "a send or submit", "a delete"].map((kind) => [`My Chrome ${kind}`, "my_chrome", myChromeNotApproved(kind)] as const),
+  ])("%s: the call never ran and is never continued", (_path, name, output) => {
+    const rows = [tool("read_file"), heldCall(name, output)];
+    expect(decideUnfinishedTurn(rows, notOk), output).toBeNull();
+    expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+    expect(decideUnfinishedTurn(rows, { ...person, automated: true }), output).toBeNull();
   });
 
   // #5658, third review: a lost network in the words the engines really write

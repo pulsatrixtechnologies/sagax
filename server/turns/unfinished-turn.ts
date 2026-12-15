@@ -27,6 +27,8 @@
 // - any turn that ended not ok: "tool_failure" only when its last call ran
 //   and failed and nothing else stopped the turn. A call the person refused
 //   (denied, dismissed, expired) never ran: it is a refusal, not a failure.
+//   Read from the turn's rows first (the permission card that held the call,
+//   settled without a yes), else from the note the call returns.
 //   The failure cause (the caller's turnFailureCause, and the words of the
 //   turn's own failed-turn rows) is sorted: a usage limit, a sign-in or
 //   plan-access refusal, a setup failure, a provider overloaded or failing on
@@ -37,7 +39,10 @@
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
 import { failedTurnCause } from "../../shared/failed-turn.ts";
-import { APPROVAL_DECLINED, APPROVAL_EXPIRED, CALL_DECLINED_TAIL, DENIED_BY_THE_USER_WORDS, DENIED_FROM_SAGAX, HELD_REQUEST_EXPIRED, NO_WORK_SENT, PEER_DENIED_NO_WORK, PEER_REFUSAL, PERMISSION_DENIED_NOT_EXECUTED, SANDBOX_REFUSED_PREFIX } from "../../shared/refused-call-notes.ts";
+import {
+  APPROVAL_DECLINED, APPROVAL_EXPIRED, ASK_BOT_UNREACHED_PREFIX, CALL_DECLINED_TAIL, CONNECTOR_CALL_EXPIRED, DENIED_BY_THE_USER_WORDS, DENIED_FROM_SAGAX, GATE_NOT_APPROVED_TAIL,
+  HELD_REQUEST_EXPIRED, MY_CHROME_NOT_APPROVED, NO_WORK_SENT, NOT_APPROVED_PREFIX, PEER_DENIED_NO_WORK, PEER_REFUSAL, PERMISSION_DENIED_NOT_EXECUTED, SANDBOX_REFUSED_PREFIX,
+} from "../../shared/refused-call-notes.ts";
 import { toolFailureText } from "../../shared/tool-failure-text.ts";
 import type { WireMessage as Message } from "../../shared/wire.ts";
 import { classifyError, needsReconnect } from "../drivers/retry.ts";
@@ -79,8 +84,9 @@ export function endsWithAnnouncement(text: string): boolean {
 
 /** How a finished turn left the person, given the turn's own rows in order
  * (digest excluded). null: it answered, asked, or handed over a card. */
-export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool">[]): UnfinishedKind | null {
-  const own = rows.filter((row) => row.role === "bot" && row.kind !== "digest");
+export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool" | "card">[]): UnfinishedKind | null {
+  // a permission card is read only for the call it held (cardRefusedCalls)
+  const own = rows.filter((row) => row.role === "bot" && row.kind !== "digest" && !permissionCard(row));
   if (own.some((row) => ASKS_THE_PERSON.has(row.kind))) return null;
   const lastText = own.findLastIndex((row) => row.kind === "text" && Boolean(row.text?.trim()));
   const toolAfter = own.slice(lastText + 1).some((row) => row.kind === "activity" && Boolean(row.tool?.name));
@@ -98,6 +104,39 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
 type ToolRow = NonNullable<Row["tool"]>;
 
+/** A card a call waited on for the person's yes (an approval, a connector
+ * card, the MCP gate's card, My Chrome's): a permission card with its request. */
+function permissionCard(row: Row): boolean {
+  return row.kind === "options" && row.card?.requestType === "permission" && Boolean(row.card.requestId);
+}
+
+/** A tool name without its server or `mcp__` qualification. */
+const bareTool = (name: string): string => name.trim().toLowerCase().split("__").at(-1) ?? "";
+
+/** The calls the person's card did not answer yes, read from the turn's rows,
+ * not from any words: a permission card settled without an allow (denied, the
+ * person's typed deny message included, expired or dismissed) held the call
+ * row nearest to it that names the same tool (any call row when the card
+ * names only a kind such as "other"). A call that ran later, after a
+ * refusal, is another row: it stays the engine's. */
+function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
+  const refused = new Set<ToolRow>();
+  rows.forEach((row, at) => {
+    const card = row.card;
+    if (!card || !permissionCard(row) || card.answered === "allow" || !(card.answered || card.expired || card.dismissed)) return;
+    const named = [card.mcpTool, card.tool].map((name) => (name ? bareTool(name) : "")).filter((name) => name && name !== "other");
+    let held: ToolRow | undefined;
+    let distance = Infinity;
+    rows.forEach((other, index) => {
+      const tool = other.role === "bot" && other.kind === "activity" ? other.tool : undefined;
+      if (!tool?.name?.trim() || refused.has(tool) || (named.length && !named.includes(bareTool(tool.name)))) return;
+      if (Math.abs(index - at) < distance) [held, distance] = [tool, Math.abs(index - at)];
+    });
+    if (held) refused.add(held);
+  });
+  return refused;
+}
+
 /** A row that carries a setup, update, place, limit or terminal mark: what
  * stopped the turn is the engine's setup, its account or a backup's refusal,
  * never a tool. */
@@ -105,8 +144,10 @@ function marksNoTool(tool: ToolRow): boolean {
   return Boolean(tool.setup || tool.claudeUpdate || tool.place || tool.terminal || tool.limitFailover || tool.limitResetsAt !== undefined);
 }
 
-/** What a call the person refused returns: the note Sagax gives the engine
- * for a card denied, left to expire or cancelled, read from the constants its
+/** The fallback for a call whose card is not among the turn's rows (a
+ * teammate's review card, a card on another conversation, a producer that
+ * links none): what a call the person refused returns, the note Sagax gives
+ * the engine for a card denied, left to expire or cancelled, read from the constants its
  * producers write it with (shared/refused-call-notes.ts). The person's own
  * deny message ("Denied by the user." and its call variants, the default
  * "Denied from Sagax"), the chat engines' "Permission denied or expired; the
@@ -115,14 +156,18 @@ function marksNoTool(tool: ToolRow): boolean {
  * answered this approval …, so it was declined.", a teammate-contact card's
  * "Denied by user; no work sent." and its expired or cancelled lines, one
  * outcome or several joined (ask_bot, delegate_bot), or one bare outcome
- * (message_person, post_to_room), and the sandbox bridge's "Refused: " before
- * any of them or its default "the approval was declined". */
+ * (message_person, post_to_room), ask_bot's "Couldn't reach that bot: " or the
+ * sandbox bridge's "Refused: " before any of them or its default "the approval
+ * was declined", a held connector call's card left to expire, the MCP gate's
+ * and My Chrome's "Not approved: …". A typed deny message has no fixed words:
+ * only its card says it (cardRefusedCalls). */
 const escaped = (words: string): string => words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PEER_OUTCOME = `(?:${Object.values(PEER_REFUSAL).map(escaped).join("|")})`;
-const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)})?(?:${[
+const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)}|${escaped(ASK_BOT_UNREACHED_PREFIX)})?(?:${[
   `${escaped(DENIED_BY_THE_USER_WORDS)}\\b`, `${escaped(DENIED_FROM_SAGAX)}\\b`, `${escaped(APPROVAL_DECLINED)}\\b`,
-  escaped(PERMISSION_DENIED_NOT_EXECUTED), escaped(HELD_REQUEST_EXPIRED), escaped(APPROVAL_EXPIRED),
-  escaped(PEER_DENIED_NO_WORK), `${PEER_OUTCOME}(?:; ${PEER_OUTCOME})*(?:${escaped(NO_WORK_SENT)}|$)`,
+  escaped(PERMISSION_DENIED_NOT_EXECUTED), escaped(HELD_REQUEST_EXPIRED), escaped(APPROVAL_EXPIRED), escaped(CONNECTOR_CALL_EXPIRED),
+  escaped(PEER_DENIED_NO_WORK), `${PEER_OUTCOME}(?:; ${PEER_OUTCOME})*(?:${escaped(NO_WORK_SENT)}|\\s*$|\\n)`,
+  `${escaped(NOT_APPROVED_PREFIX)}(?:\\S+ ${escaped(GATE_NOT_APPROVED_TAIL)}|${escaped(MY_CHROME_NOT_APPROVED)}\\b)`,
   `.*\\b${escaped(CALL_DECLINED_TAIL)}`,
 ].join("|")})`, "i");
 
@@ -131,8 +176,10 @@ const PERSON_REFUSED = new RegExp(`^(?:${escaped(SANDBOX_REFUSED_PREFIX)})?(?:${
  * it ran (a rule, a grant, a role, a confidential thread, the person's own no
  * on its card, or a card nobody answered), a teammate's card settled without
  * a yes (settledWithoutYes, settledChipDeclined), or one whose words are the
- * account's own limit or spend. */
-function notACallItRan(tool: ToolRow): boolean {
+ * account's own limit or spend. `refused`: the calls a card of the turn held
+ * and the person did not answer yes (cardRefusedCalls), read first. */
+function notACallItRan(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
+  if (refused.has(tool)) return true;
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
   if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
@@ -149,13 +196,13 @@ const CUT_OUTPUTS = new Set([CUT_TOOL_OUTPUT, PERSON_STOP_TOOL_OUTPUT, ENDED_TOO
 /** A failed call a retry can answer: one the engine ran and marked failed,
  * not one still running, one the turn ended around, or one refused before it
  * ran (notACallItRan: a rule, or the person's no on its card). */
-function callFailed(tool: ToolRow): boolean {
-  if (tool.ok !== false || notACallItRan(tool)) return false;
+function callFailed(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
+  if (tool.ok !== false || notACallItRan(tool, refused)) return false;
   return !(typeof tool.output === "string" && CUT_OUTPUTS.has(tool.output.trim()));
 }
 
 /** The turn's rows that name a call or report it, oldest first. */
-function callRows(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool">[]): ToolRow[] {
+function callRows(rows: readonly Row[]): ToolRow[] {
   return rows.flatMap((row) => row.role === "bot" && row.kind === "activity" && typeof row.tool?.name === "string" && row.tool.name.trim() ? [row.tool] : []);
 }
 
@@ -218,7 +265,7 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
     calls.pop();
   }
   const last = calls.at(-1);
-  if (!last || !callFailed(last)) return false;
+  if (!last || !callFailed(last, cardRefusedCalls(rows))) return false;
   const own = toolFailureText(last.output)?.trim();
   const causes = [failureCause?.trim(), ...reported].filter((cause): cause is string => Boolean(cause));
   const toolsOwn = (cause: string) => Boolean(own) && (cause === own || (own!.length >= OWN_WORDS_MIN && cause.includes(own!)));
@@ -294,5 +341,5 @@ export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>
   const kind = unfinishedTurnKind(rows);
   if (!context.automated || kind !== "after_tools") return kind;
   const last = callRows(rows).at(-1);
-  return last && !notACallItRan(last) ? kind : null;
+  return last && !notACallItRan(last, cardRefusedCalls(rows)) ? kind : null;
 }

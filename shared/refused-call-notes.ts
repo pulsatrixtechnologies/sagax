@@ -19,6 +19,22 @@ export const PERMISSION_DENIED_NOT_EXECUTED = "Permission denied or expired; the
 export const HELD_REQUEST_EXPIRED = "Nobody answered this approval before the turn ended, so it was declined.";
 /** A card nobody answered in time. */
 export const APPROVAL_EXPIRED = "Nobody answered this approval in time, so it was declined.";
+/** A held connector call's card nobody answered (server/index.ts). */
+export const CONNECTOR_CALL_EXPIRED = "Nobody answered this connector call within nine minutes, so it was declined.";
+
+/** The MCP gate's call the person did not approve (its card denied with no
+ * message, or expired on the gate's own timer), and My Chrome's action the
+ * person did not approve. */
+export const NOT_APPROVED_PREFIX = "Not approved: ";
+export const GATE_NOT_APPROVED_TAIL = "did not run because the person did not approve it.";
+export const MY_CHROME_NOT_APPROVED = "the person did not approve this in My Chrome";
+const NOT_APPROVED_NEXT = "Do not retry it on your own; ask them, or continue without it.";
+export function gateDeclinedText(server: string, tool: string): string {
+  return `${NOT_APPROVED_PREFIX}${server}__${tool} ${GATE_NOT_APPROVED_TAIL} ${NOT_APPROVED_NEXT}`;
+}
+export function myChromeNotApproved(kindWords: string): string {
+  return `${NOT_APPROVED_PREFIX}${MY_CHROME_NOT_APPROVED} (${kindWords}), so it did not happen. ${NOT_APPROVED_NEXT}`;
+}
 
 /** A held connector call the person declined: "The call to <app> (<tool>)
  * was declined, so it was not run." */
@@ -34,6 +50,9 @@ export const APPROVAL_DECLINED = "the approval was declined";
 export function sandboxRefusal(message: string | undefined): string {
   return `${SANDBOX_REFUSED_PREFIX}${message?.trim() || APPROVAL_DECLINED}`;
 }
+
+/** ask_bot's error line before the route's error (server/drivers/agents-tools/core.ts). */
+export const ASK_BOT_UNREACHED_PREFIX = "Couldn't reach that bot: ";
 
 /** A teammate-contact card (ask_bot, delegate_bot): each outcome's words,
  * and the error the call returns, one outcome or several joined. */

@@ -11,7 +11,11 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     if (!bot || !turnId) return;
     const path = host.store.activePath(threadId);
     const person = path.findLast((message) => message.role === "user" && message.kind === "text");
-    const kind: UnfinishedKind | null = host.decideUnfinishedTurn(path.filter((message) => message.turnId === turnId), {
+    // the turn's rows, and the permission cards raised during it (a card row
+    // carries no turnId): a card settled without a yes marks the call it held
+    const start = path.findIndex((message) => message.turnId === turnId);
+    const rows = start < 0 ? [] : path.slice(start).filter((message) => message.turnId === turnId || (message.kind === "options" && message.card?.requestType === "permission" && message.card.requestId));
+    const kind: UnfinishedKind | null = host.decideUnfinishedTurn(rows, {
       ok: outcome.ok,
       stopped: outcome.stopped,
       failureCause: outcome.failureCause,

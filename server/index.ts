@@ -13,6 +13,7 @@ import { PreSendRefusals } from "./engines/presend-refusals.ts";
 import { PerspicaxReachability, gatewayProbe, observedFetch } from "./perspicax/perspicax-reachability.ts";
 import { createConnectorStatusRoutes } from "./routes/connector-status.ts";
 import { preSendRefusalKind, isCodexAmbientMcpRefusal } from "../shared/presend-refusal.ts";
+import { CONNECTOR_CALL_EXPIRED } from "../shared/refused-call-notes.ts";
 import { ambientRefusalFor, clearAmbientRefusal, fixAmbientMcp } from "./drivers/codex/ambient-mcp.ts";
 import { classifyRoutineFailure as readinessFailureClass } from "./routines/routine-recovery.ts";
 import { canUseMcpServer, narrowToolScope, parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts";
@@ -32183,7 +32184,6 @@ function noteConnectorReauth(threadId: string, toolName: string, output: string 
 /** #3348: a call_connector waits for the person at most this long, like a
  * safety hold; then it is declined and its card reads Expired. */
 const CONNECTOR_CALL_WAIT_MS = 9 * 60_000;
-const CONNECTOR_CALL_EXPIRED = "Nobody answered this connector call within nine minutes, so it was declined.";
 
 /** #3348: the held request of one call_connector, on the turn running the
  * thread (a direct turn or a room turn), decided by the same pipeline as an

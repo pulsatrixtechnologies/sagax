@@ -18,6 +18,10 @@ export type ArtifactResult =
   | { ok: true; artifact: Artifact }
   | { ok: false; status: 400 | 404 | 409; error: string };
 
+/** What a delete answers: true when it is gone, false when there was none
+ * for this caller, or why it stays (PageDropped, server/pages). */
+export type ArtifactRemoval = boolean | { ok: false; status: 400 | 404 | 409; error: string };
+
 export type ArtifactRun =
   | { ok: true; value: unknown }
   | {
@@ -38,9 +42,11 @@ export interface ArtifactStore {
   update(botId: string, id: string, input: unknown): ArtifactResult;
   /** The person's change: favorite and popped only. */
   setFlags(id: string, flags: { favorite?: boolean; popped?: boolean }): ArtifactResult;
-  remove(id: string, botId?: string): boolean;
-  /** Forget every artifact of a bot that is gone. */
-  removeBot(botId: string): number;
+  /** Answers once the removal is done, never before: at once, or as a
+   * promise when the page's writing session had to be settled first. */
+  remove(id: string, botId?: string): ArtifactRemoval | Promise<ArtifactRemoval>;
+  /** Forget every artifact of a bot that is gone: how many really went. */
+  removeBot(botId: string): number | Promise<number>;
   /** A conversation is gone (#5396): favorite and popped artifacts stay with
    * the bot, no longer tied to that thread. Others keep their threadId. */
   detachThread(threadId: string): number;

@@ -21,7 +21,7 @@ import { randomBytes } from "node:crypto";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { ContentErased, readAtRestTextSync } from "../encryption/content-at-rest.ts";
-import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactResult, type ArtifactRun, type ArtifactStore } from "../artifacts/artifacts.ts";
+import { artifactAfterRun, artifactResumed, applyArtifactFields, type ArtifactRemoval, type ArtifactResult, type ArtifactRun, type ArtifactStore } from "../artifacts/artifacts.ts";
 import { ARTIFACT_VERSION_CAP, artifactDocument, type ArtifactVersion, type ArtifactVersionMark } from "../artifacts/artifact-versions.ts";
 import { pageSourceDigest } from "./page-source.ts";
 import type { PageRecord, PageVersionRecord } from "./page-record-types.ts";
@@ -36,7 +36,10 @@ export interface PageSourceRegistry {
   get(id: string): PageRecord | null;
   list(ownerId: undefined): PageRecord[];
   content(pageId: string, n: number): string | null;
-  remove(id: string): boolean;
+  /** The registry's one ordered delete: a live document is settled first
+   * (a promise then), and with none the page goes in the same turn. True
+   * when the page is gone, false when there was none, or why it stays. */
+  drop(id: string, by?: string): ArtifactRemoval | Promise<ArtifactRemoval>;
   onRemoved(listener: (pageId: string) => void): void;
   change<T>(work: (pages: PageRecord[], write: (id: string, n: number, content: string | null) => void) => T): T;
   /** The one cap of pages (page-room.ts, D-20261210-034): null when there is room. */
@@ -144,6 +147,18 @@ export function createPageSourceStore(options: {
   pages.onRemoved((id) => {
     if (kept.delete(id)) save();
   });
+  /** Delete a page through the registry's ordered delete. `then` runs once
+   * the page is really gone, and the answer is the delete's own: in the same
+   * turn when no live document had to be settled, a promise otherwise. A
+   * refusal is answered and a failed removal rejects; neither reads as done. */
+  const dropped = (id: string, then: () => void): ArtifactRemoval | Promise<ArtifactRemoval> => {
+    const done = (result: ArtifactRemoval): ArtifactRemoval => {
+      if (result === true) then();
+      return typeof result === "object" ? { ok: false, status: result.status, error: result.error } : result;
+    };
+    const result = pages.drop(id);
+    return result instanceof Promise ? result.then(done) : done(result);
+  };
   const tell = (botId: string, id?: string, deleted = false) => {
     options.onChange?.({ kind: ARTIFACTS_FRAME, botId, ...(id ? { artifactId: id } : {}), ...(deleted ? { deleted: true } : {}) });
   };
@@ -285,23 +300,35 @@ export function createPageSourceStore(options: {
     remove(id, botId) {
       const current = one(id);
       if (!current || (botId !== undefined && current.botId !== botId)) return false;
-      if (!pages.remove(id)) return false;
-      if (kept.delete(id)) save();
-      tell(current.botId, id, true);
-      return true;
+      return dropped(id, () => {
+        if (kept.delete(id)) save();
+        tell(current.botId, id, true);
+      });
     },
     removeBot(botId) {
-      let removed = 0;
-      for (const page of live()) {
-        if (page.botId !== botId || !pages.remove(page.id)) continue;
-        kept.delete(page.id);
-        removed += 1;
-      }
-      if (removed) {
-        save();
-        tell(botId);
-      }
-      return removed;
+      // counted, saved and told once each delete has answered: a page that
+      // stays (its typed text could not be filed, its removal failed) is
+      // said on the server and is not counted
+      const went = (results: Array<ArtifactRemoval | Error>) => results.filter((result) => result === true).length;
+      const finish = (results: Array<ArtifactRemoval | Error>) => {
+        const stayed = results.filter((result) => typeof result === "object").length;
+        if (stayed) console.warn(`[pages] ${stayed} page(s) of a removed bot were not deleted`);
+        if (went(results)) {
+          save();
+          tell(botId);
+        }
+        return went(results);
+      };
+      const results = live().filter((page) => page.botId === botId).map((page) => dropped(page.id, () => kept.delete(page.id)));
+      if (!results.some((result) => result instanceof Promise)) return finish(results as ArtifactRemoval[]);
+      // a session had to be settled: the count comes later, and this promise
+      // never rejects, since nobody awaits the removal of a bot's pages
+      return Promise.all(results.map((result) => Promise.resolve(result).catch(() => new Error("not removed")))).then((answers) => {
+        try { return finish(answers); } catch {
+          console.warn("[pages] the removal of a bot's pages did not finish");
+          return went(answers);
+        }
+      });
     },
     detachThread(threadId) {
       if (!threadId) return 0;
@@ -389,7 +416,10 @@ export function joinArtifactStores(pages: ArtifactStore, earlier: ArtifactStore)
     update: (botId, id, input) => holder(id).update(botId, id, input),
     setFlags: (id, flags) => holder(id).setFlags(id, flags),
     remove: (id, botId) => holder(id).remove(id, botId),
-    removeBot: (botId) => pages.removeBot(botId) + earlier.removeBot(botId),
+    removeBot: (botId) => {
+      const [moved, left] = [pages.removeBot(botId), earlier.removeBot(botId)];
+      return typeof moved === "number" && typeof left === "number" ? moved + left : Promise.all([moved, left]).then(([a, b]) => a + b);
+    },
     detachThread: (threadId) => pages.detachThread(threadId) + earlier.detachThread(threadId),
     recordRun: (id, run) => holder(id).recordRun(id, run),
     resume: (id) => holder(id).resume(id),

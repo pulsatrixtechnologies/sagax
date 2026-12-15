@@ -17,7 +17,6 @@ import { providerGroupKey, providerGroups, type ProviderGroup, type ProviderRow 
 import { PERSONAL_PROVIDER_NAMES, type PersonalProvider } from "../../../shared/provider-accounts";
 import { COMPUTER_PROVIDER_ID, vendorLabel, vendorOfEngineName } from "../../../shared/model-provider";
 import { takeProviderRow, useProviderRowRequest } from "@/lib/provider-row-request";
-import { perspicaxKeysUrl } from "@/lib/perspicax-org";
 import { PersonalProviderKey, PersonalProviderServerForm } from "./PersonalProviderAccount";
 import { ModelsPageRow } from "./ProvidersModelsVoice";
 import { HarnessConnectorsSection } from "../HarnessConnectorsSection";
@@ -27,7 +26,7 @@ import { ImageGenerationSettings, imageProviderLabel } from "./ImageGenerationSe
 import { MemesSettings } from "./MemesSettings";
 import { WebSearchSettings } from "./WebSearchSettings";
 import { SavedKeysResetNotice } from "../SavedKeysReset";
-import { DescribedRow, ExternalLinkPill, HelpTip, InlineFold, PILL, SettingsGroup, peekRequestedSettingsCard } from "../SettingsPrimitives";
+import { DescribedRow, HelpTip, InlineFold, PILL, SettingsGroup, peekRequestedSettingsCard } from "../SettingsPrimitives";
 import { useSettingsCardOpen } from "../settings-card-state";
 import { SettingsEmpty, StatusText } from "./SettingsPatterns";
 import { PLUGINS } from "../plugins/plugins-style";
@@ -337,11 +336,6 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
           groupId="providers"
           accessory={<HelpTip label={t("settings.moreAbout", { title: t("providers.title") })}>{t("providers.listTitle")} {t("providers.help")}</HelpTip>}
         >
-          {list.organization && list.issuer && (
-            <div data-providers-console="" className="px-3.5 pt-2.5">
-              <ExternalLinkPill href={perspicaxKeysUrl(list.issuer)}>{t("organization.manageInPerspicax")}</ExternalLinkPill>
-            </div>
-          )}
           {adding
             ? <AddProvider list={list} onClose={() => setAdding(false)} />
             : (

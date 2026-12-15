@@ -13,7 +13,9 @@ import { isLoopbackHost } from "../auth/request-auth.ts";
 import { PAGE_VIEW_PREFIX } from "../../shared/published-pages.ts";
 import { parsePageSlug, slugFromTitle } from "../../shared/page-slug.ts";
 import type { PageError, PageRecord, PageVersionRecord } from "./page-record-types.ts";
-import type { PageVersionSummary } from "../../shared/published-pages.ts";
+import type { PageVersionSummary, PublishedPageSummary } from "../../shared/published-pages.ts";
+import { pageAudienceOf } from "../../shared/page-audience.ts";
+import { pageDataSchedule } from "./page-data-refresh.ts";
 
 /** The store's view of itself, for openAddress and setPageSlug (#6380). */
 export function addressViewOf(store: { addressStore(): PageAddressStore }): PageAddressStore {
@@ -163,4 +165,41 @@ export function pageSummaryLinks(page: Pick<PageRecord, "slug" | "linkId" | "sta
   const tokenPath = path(page.linkId!);
   const view = pageViewPath(page, path);
   return { ...(page.slug ? { slug: page.slug } : {}), tokenPath, path: view, url: `${origin.replace(/\/+$/, "")}${view}` };
+}
+
+/** A page as its lists and its routes answer it (the store's `summary`):
+ * `path` builds the token address, `now` is the store's clock. Pure. */
+export function pageSummary(page: PageRecord, path: (linkId: string) => string, now: number, origin: string, reachable: boolean): PublishedPageSummary {
+  const versions: PageVersionSummary[] = pageVersions(page);
+  const current = page.versions.find((entry) => entry.n === page.currentVersion) ?? page.versions.at(-1);
+  const live = page.status === "published" && Boolean(page.linkId);
+  const links = pageSummaryLinks(page, path, live, origin);
+  return {
+    id: page.id,
+    title: page.title ?? current?.title ?? "",
+    status: page.status,
+    access: page.access,
+    expiresAt: page.expiresAt,
+    currentVersion: page.currentVersion,
+    botId: page.botId,
+    threadId: page.threadId,
+    createdAt: page.createdAt,
+    updatedAt: page.updatedAt,
+    expired: page.expiresAt !== null && page.expiresAt <= now,
+    audience: pageAudienceOf(page.audience),
+    pinned: page.pinned === true,
+    keepUpdated: page.keepUpdated === true,
+    ...(page.dataRefresh ? { dataRefresh: pageDataSchedule(page.dataRefresh) } : {}),
+    appearance: page.appearance === "own" ? "own" : "application",
+    botShared: page.botShared === true,
+    ...(page.conversationOnly ? { conversationOnly: true } : {}),
+    invites: { people: [...(page.invites?.people ?? [])], teams: [...(page.invites?.teams ?? [])] },
+    editors: [...(page.editors ?? [])],
+    versions,
+    ...(page.comments?.length ? { comments: page.comments.length } : {}),
+    ...(page.readerComments ? { readerComments: true } : {}),
+    ...((page.readerNotes ?? []).some((entry) => entry.status === "pending") ? { pendingReaderComments: page.readerNotes!.filter((entry) => entry.status === "pending").length } : {}),
+    ...links,
+    ...(links.path ? { reachable } : {}),
+  };
 }

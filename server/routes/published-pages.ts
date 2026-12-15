@@ -806,8 +806,11 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     return { ...rest, ownerId: page.ownerId ?? null };
   };
   return async ({ req, res, url, path, method, auth, json, readBody }) => {
-    // Organization admins: every page, and Revoke (audited). Never publish,
-    // change access or read another person's content from here.
+    // Organization admins: every published page, and Revoke (audited). Never
+    // publish, change access or read another person's content from here. A
+    // page its person has not published (a draft, a revoked page) is theirs
+    // alone: not listed, and not revoked by id, so its title and its
+    // versions reach no admin answer and no admin activity row.
     if (path === "/api/admin/pages" || path.startsWith("/api/admin/pages/")) {
       res.setHeader("cache-control", "no-store");
       if (!deps.isAdmin?.(auth)) return json(res, 403, { error: "Only an organization admin manages every page.", code: "admin_only" });
@@ -830,14 +833,14 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
         return json(res, 200, after);
       }
       if (path === "/api/admin/pages" && method === "GET") {
-        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => !page.conversationOnly).map((page) => adminWire(page, req)) });
+        return json(res, 200, { pages: deps.pages.list(undefined).filter((page) => page.status === "published" && !page.conversationOnly).map((page) => adminWire(page, req)) });
       }
       const revoke = /^\/api\/admin\/pages\/([\w-]+)\/revoke$/.exec(path);
       if (revoke && method === "POST") {
         const page = deps.pages.get(revoke[1]!);
-        if (!page || page.conversationOnly) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+        if (!page || page.conversationOnly || page.status !== "published") return json(res, 404, { error: "This page does not exist.", code: "not_found" });
         if (deps.mayActOn && !deps.mayActOn(auth, page.ownerId ?? "")) return json(res, 403, { error: "Only an organization admin can revoke an admin's page.", code: "target_is_admin" });
-        const result = deps.pages.revoke(page.id, deps.owner(auth) ?? "admin");
+        const result = await deps.pages.revokeSettled(page.id, deps.owner(auth) ?? "admin");
         if (failed(result)) return json(res, result.status, pageErrorBody(result));
         const title = result.versions.at(-1)?.title;
         deps.audit?.(auth, req, { action: "page.revoke", target: { kind: "page", id: page.id, ...(title ? { name: title } : {}) } });
@@ -926,8 +929,8 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return json(res, 404, { error: "This page does not exist.", code: "not_found" });
     }
     if (deleting && (owned || deps.mayRemoveShared?.(auth, page))) {
-      deps.pages.remove(page.id);
-      return json(res, 200, { ok: true });
+      const gone = await deps.pages.drop(page.id, deps.owner(auth));
+      return typeof gone === "object" ? json(res, gone.status, pageErrorBody(gone)) : json(res, 200, { ok: true });
     }
     // A library recipient sees only the live version, like the desktop's reading link.
     if (!owned) {
@@ -1023,7 +1026,7 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
       return answer(result);
     }
     if (method !== "POST") return PASS;
-    if (action === "revoke") return answer(deps.pages.revoke(page.id, by));
+    if (action === "revoke") return answer(await deps.pages.revokeSettled(page.id, by));
     const body = await readBody(req) as Record<string, unknown> | null;
     const version = body && typeof body === "object" ? body.version : undefined;
     if (typeof version !== "number" || !Number.isSafeInteger(version)) return json(res, 400, { error: "version: the version number to act on.", code: "bad_version" });

@@ -15,8 +15,15 @@
 // surface is marked in the notes with one hidden line GitHub does not draw:
 // `<!-- internal: #5665 #5686 -->`. Commits whose Conventional Commit type is
 // test, docs, chore, ci, build or style are internal work and are skipped, and
-// so is the version cut commit (`release:`), which its own "Version" bullet
-// describes.
+// so is the version cut commit, which its own "Version" bullet describes. The
+// cut is known by its subject (`release:`) or by what it changes, because the
+// merge queue can land it under its own batch subject (versionCutCommits).
+//
+// The range starts at the previous tag. The app shows only the notes of the
+// version it installs, so when the releases before this one were pre-releases
+// that were never promoted, the notes carry one more hidden line,
+// `<!-- since: X.Y.Z -->`, and the range starts at the tag of that version,
+// the last official release (coverageStart).
 import { existsSync, readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
@@ -30,6 +37,10 @@ const PR_TAIL = /\(#(\d+)\)\s*$/;
 const MERGE_PR = /^Merge pull request #(\d+)\b/;
 const CONVENTIONAL_TYPE = /^([a-z]+)(\([^)]*\))?!?:/;
 const INTERNAL_LINE = /<!--\s*internal:([^>]*?)-->/gi;
+const SINCE_LINE = /<!--\s*since:([^>]*?)-->/gi;
+const NOTES_FILE = /^docs\/releases\/(\d+\.\d+\.\d+)\.md$/;
+/** What a version cut changes: the version fields and the notes with their images. */
+const VERSION_FILES = /^(package\.json|ios\/project\.yml|docs\/releases\/.+)$/;
 
 /** Work that never shows in the app, so it needs no line for a person. */
 export const INTERNAL_TYPES = new Set(["build", "chore", "ci", "docs", "style", "test", "tests"]);
@@ -120,11 +131,41 @@ export function citesPullRequest(text, pr) {
 }
 
 /**
+ * The version the notes ask the coverage range to start from, with the hidden
+ * line `<!-- since: X.Y.Z -->`. No line means the previous tag, as before.
+ * @param {string} notes
+ * @returns {{ ok: true, since: string | null } | { ok: false, message: string }}
+ */
+export function sinceOfNotes(notes) {
+  const lines = [...String(notes || "").matchAll(SINCE_LINE)];
+  if (!lines.length) return { ok: true, since: null };
+  if (lines.length > 1) {
+    return { ok: false, message: `has ${lines.length} "since" lines. Keep one, right after the date line.` };
+  }
+  const since = lines[0][1].trim();
+  if (!VERSION.test(since)) {
+    return { ok: false, message: `has a "since" line that names no version (${JSON.stringify(since)}). Write it as <!-- since: X.Y.Z -->.` };
+  }
+  return { ok: true, since };
+}
+
+/**
  * @param {string} version X.Y.Z
  * @returns {[number, number, number]}
  */
 function versionParts(version) {
   return String(version).split(".").map(Number);
+}
+
+/**
+ * @param {string} a X.Y.Z
+ * @param {string} b X.Y.Z
+ * @returns {number} below zero when a is the older version
+ */
+function compareVersions(a, b) {
+  const left = versionParts(a);
+  const right = versionParts(b);
+  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
 }
 
 /**
@@ -165,10 +206,96 @@ export function previousTag({ version, to = "HEAD", cwd, git = defaultGit }) {
 }
 
 /**
+ * Where the coverage range starts: the previous tag, or the tag of the version
+ * the notes name with `<!-- since: X.Y.Z -->`. That line can only move the
+ * start further back, to a release that exists in this history.
+ * @param {{ version: string, notes: string, to?: string, cwd?: string, git?: (args: string[], options?: { cwd?: string }) => string }} input
+ * @returns {{ ok: true, from: string, since: string | null } | { ok: false, message: string }}
+ */
+export function coverageStart({ version, notes, to = "HEAD", cwd, git = defaultGit }) {
+  const label = `docs/releases/${version}.md`;
+  const parsed = sinceOfNotes(notes);
+  if (!parsed.ok) return { ok: false, message: `Cannot tag pulsa-v${version}: ${label} ${parsed.message}` };
+  const previous = previousTag({ version, to, cwd, git });
+  const since = parsed.since;
+  if (since == null) return previous.ok ? { ok: true, from: previous.tag, since: null } : previous;
+
+  const tag = `pulsa-v${since}`;
+  const refuse = (why) => ({
+    ok: false,
+    message: `Cannot tag pulsa-v${version}: ${label} says <!-- since: ${since} -->, but ${why}`,
+  });
+  if (since === version) {
+    return refuse("that is the version being cut. Name the last official release, the one these notes start from.");
+  }
+  let known;
+  try {
+    known = git(["tag", "--list", tag], { cwd }).split("\n").some((line) => line.trim() === tag);
+  } catch (error) {
+    return { ok: false, message: `Cannot read the release tags (${error.message}).` };
+  }
+  if (!known) return refuse(`there is no ${tag} tag. Name a version that was released.`);
+  if (!previous.ok) return previous;
+  if (compareVersions(since, previous.tag.replace("pulsa-v", "")) > 0) {
+    return refuse(`the previous tag is ${previous.tag}, which is older. "since" can only start the notes further back: name ${previous.tag.replace("pulsa-v", "")} or an older release, or remove the line.`);
+  }
+  try {
+    git(["merge-base", "--is-ancestor", tag, `${to}^{commit}`], { cwd });
+  } catch {
+    return refuse(`${tag} is not in the history of ${to}. Name a release this commit is built on.`);
+  }
+  return { ok: true, from: tag, since };
+}
+
+/**
+ * The version cut commits of a range, known by what they change and not by
+ * their subject: the merge queue landed the 0.8.205 cut alone under
+ * "Integrate approved Sagax changes (#7919) (#7926)", and the check asked for a
+ * line about #7919. A first-parent commit is a cut when it sets package.json's
+ * forkVersion to X.Y.Z, adds docs/releases/X.Y.Z.md, and changes nothing but
+ * the version files. A commit that also changes another file of the app is
+ * not one, so a batch that carries the cut with other work is still read.
+ * @param {string} range `<from>..<to>`
+ * @param {{ cwd?: string, git?: (args: string[], options?: { cwd?: string }) => string }} [options]
+ * @returns {Set<string>} full commit ids
+ */
+export function versionCutCommits(range, { cwd, git = defaultGit } = {}) {
+  const cuts = new Set();
+  const forkVersionAt = (rev) => {
+    try {
+      return String((JSON.parse(git(["show", `${rev}:package.json`], { cwd })) || {}).forkVersion ?? "");
+    } catch {
+      return "";
+    }
+  };
+  // -m with --first-parent: a merge commit is compared with its first parent too.
+  const adding = git(["log", "--first-parent", "-m", "--diff-filter=A", "--format=%H", range, "--", "docs/releases"], { cwd })
+    .split("\n").map((line) => line.trim()).filter(Boolean);
+  for (const sha of adding) {
+    let changed;
+    try {
+      changed = git(["diff", "--no-renames", "--name-status", `${sha}^1`, sha], { cwd })
+        .split("\n").filter(Boolean).map((line) => {
+          const [status, ...path] = line.split("\t");
+          return { status, path: path.join("\t") };
+        });
+    } catch {
+      continue; // no parent: the first commit of a history is not a cut
+    }
+    if (!changed.every((entry) => VERSION_FILES.test(entry.path))) continue;
+    if (!changed.some((entry) => entry.path === "package.json")) continue;
+    const version = forkVersionAt(sha);
+    if (!VERSION.test(version) || forkVersionAt(`${sha}^1`) === version) continue;
+    if (changed.some((entry) => entry.status === "A" && (NOTES_FILE.exec(entry.path) || [])[1] === version)) cuts.add(sha);
+  }
+  return cuts;
+}
+
+/**
  * @param {{
  *   version: string,
  *   notes: string,
- *   commits: { sha?: string, subject: string }[],
+ *   commits: { sha?: string, subject: string, versionCut?: boolean }[],
  *   from?: string,
  *   to?: string,
  * }} input
@@ -212,7 +339,7 @@ export function checkReleaseNotesCoverage({ version, notes, commits, from, to })
         internal.push({ pr, subject, marked: true });
         continue;
       }
-      if (isInternalSubject(subject)) {
+      if (isInternalSubject(subject) || (commit && commit.versionCut === true)) {
         internal.push({ pr, subject, marked: false });
         continue;
       }
@@ -233,7 +360,8 @@ export function checkReleaseNotesCoverage({ version, notes, commits, from, to })
     lines.push(`marked in ${label} with one hidden line GitHub does not draw:`);
     lines.push(`  <!-- internal: ${missing.map((entry) => "#" + entry.pr).join(" ")} -->`);
     lines.push(`A pull request whose commit starts with ${[...INTERNAL_TYPES].sort().join(", ")} or release: is internal work`);
-    lines.push("and is skipped without a mark.");
+    lines.push("and is skipped without a mark, and so is the version cut (the commit that only sets");
+    lines.push("forkVersion and adds its notes file).");
     return { ok: false, message: lines.join("\n"), missing };
   }
   return { ok: true, covered: seen.size, internal };
@@ -254,6 +382,37 @@ export function mergedCommits(range, { cwd, git = defaultGit } = {}) {
       const [sha, ...rest] = record.split("\x1f");
       return { sha, subject: rest.join("\x1f") };
     });
+}
+
+/**
+ * The whole check on a repository: where the range starts, the commits in it,
+ * which of them are version cuts, then the coverage of the notes.
+ * @param {{
+ *   version: string,
+ *   notes: string,
+ *   to?: string,
+ *   from?: string | null,
+ *   cwd?: string,
+ *   git?: (args: string[], options?: { cwd?: string }) => string,
+ * }} input
+ * @returns {ReturnType<typeof checkReleaseNotesCoverage> & { from?: string, to: string }}
+ */
+export function releaseCoverage({ version, notes, to = "HEAD", from = null, cwd, git = defaultGit }) {
+  let start = from;
+  if (!start) {
+    const found = coverageStart({ version, notes, to, cwd, git });
+    if (!found.ok) return { ok: false, message: found.message, missing: [], to };
+    start = found.from;
+  }
+  let commits;
+  try {
+    const cuts = versionCutCommits(`${start}..${to}`, { cwd, git });
+    commits = mergedCommits(`${start}..${to}`, { cwd, git })
+      .map((commit) => (cuts.has(commit.sha) ? { ...commit, versionCut: true } : commit));
+  } catch (error) {
+    return { ok: false, message: `Cannot read the commits ${start}..${to}: ${error.message}`, missing: [], from: start, to };
+  }
+  return { ...checkReleaseNotesCoverage({ version, notes, commits, from: start, to }), from: start, to };
 }
 
 function parseArgs(argv) {
@@ -314,29 +473,12 @@ function main(argv = process.argv.slice(2)) {
     console.error(`Cannot resolve ${flags.to}: ${error.message}`);
     process.exit(1);
   }
-  let from = flags.from;
-  if (!from) {
-    const found = previousTag({ version: String(version), to, cwd: root, git: (args) => run(args) });
-    if (!found.ok) {
-      console.error(found.message);
-      process.exit(1);
-    }
-    from = found.tag;
-  }
-
-  let commits;
-  try {
-    commits = mergedCommits(`${from}..${to}`, { cwd: root, git: (args) => defaultGit(args, { cwd: root }) });
-  } catch (error) {
-    console.error(`Cannot read the commits ${from}..${to}: ${error.message}`);
-    process.exit(1);
-  }
-
-  const result = checkReleaseNotesCoverage({ version: String(version), notes, commits, from, to });
+  const result = releaseCoverage({ version: String(version), notes, from: flags.from, to, cwd: root, git: (args) => run(args) });
   if (!result.ok) {
     console.error(result.message);
     process.exit(1);
   }
+  const from = result.from;
   const marks = result.internal.length;
   console.log(`docs/releases/${version}.md covers ${result.covered - marks} pull request${result.covered - marks === 1 ? "" : "s"} merged between ${from} and ${to}${marks ? ` (${marks} internal)` : ""}.`);
 }
@@ -347,7 +489,8 @@ function usage() {
     "",
     "Refuses a release note that forgets a pull request merged between the previous",
     "pulsa-v tag and the commit about to be tagged. Defaults: --version package.json",
-    "forkVersion, --to HEAD, --from the greatest pulsa-v tag below that version.",
+    "forkVersion, --to HEAD, --from the greatest pulsa-v tag below that version, or",
+    "the tag of the version the notes name with <!-- since: X.Y.Z -->.",
   ].join("\n");
 }
 

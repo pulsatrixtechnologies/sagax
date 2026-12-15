@@ -14,6 +14,7 @@ import { EyeOff, GripVertical } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import {
+  composerBarLayoutOfZone,
   type ComposerBarItem,
   type ComposerBarLayout,
   useComposerBarLayout,
@@ -21,7 +22,7 @@ import {
 import { usagePillPlacement, type UsagePillPlacement } from "@/lib/usage-pill-preferences";
 import { stepMovable, uiMovableTag, useUiCustomize } from "@/components/ui-customize";
 import { isHideable } from "@/lib/ui-layout/registry";
-import { composerVisibleOrder, isComposerBarItem } from "@/lib/ui-layout/draft";
+import { isComposerBarItem } from "@/lib/ui-layout/draft";
 
 export type ComposerCustomizeApi = {
   customizing: boolean;
@@ -58,11 +59,10 @@ export function useComposerCustomizeLayout(): {
   const storedLayout = useComposerBarLayout();
   const storedPlacement = usagePillPlacement.use();
   if (ui.active) {
+    // The draft is read the way the chat reads the saved layout (#7928).
     const zone = ui.draft.zones.composerBar;
-    const slots = composerVisibleOrder(zone);
-    const order = [...slots.left, ...slots.right].filter(isComposerBarItem);
     return {
-      layout: { order, left: slots.left.length },
+      layout: composerBarLayoutOfZone(zone),
       placement: zone.usagePlacement ?? "inBar",
       customizing: true,
     };

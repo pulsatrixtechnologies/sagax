@@ -426,6 +426,7 @@ export function useComposerSend({
         ...(busyMode ? { busyMode } : {}),
         dataContext,
         ...(kept.browserPage ? { browserPage: kept.browserPage } : {}),
+        fromMessageBox: true,
         onSent,
         onError,
       });

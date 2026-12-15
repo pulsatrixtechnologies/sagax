@@ -135,3 +135,27 @@ export interface PageRecord {
 }
 
 export type PageError = { ok: false; status: 400 | 404 | 409; error: string; code: string };
+
+/** What a delete answers (PublishedPages.drop): true when the page is gone,
+ * false when there was none, or why it stays. A delete takes every version
+ * and the live document with it, so text typed since the last version is
+ * filed as a version first; when that version is refused (no room, a failed
+ * write) the page, its versions and its live files all stay for a retry. */
+export type PageDropped = boolean | PageError;
+
+/** What the store asks of the live document several people write
+ * (page-session.ts, bound by page-lifecycle.ts). Declared here so
+ * published-pages.ts does not import page-session.ts, which reads the store
+ * back (scripts/testing/madge-cycles.guard.test.ts). */
+export interface PageLiveSessions {
+  busy(pageId: string): boolean;
+  holds(pageId: string): boolean;
+  snapshotAndClose(pageId: string, by?: string): Promise<{ ok: true } | PageError>;
+  refreshAccess(pageId: string): void;
+}
+/** Leads the error of a delete stopped that way; the reason follows it. */
+export const PAGE_NOT_DELETED = "This page was not deleted: the text typed in it could not be saved as a version first.";
+/** Ends that error: what the Page's person can do alone, and what it costs.
+ * A full share is the usual reason, and "delete some first" is no way out
+ * of a delete that was just stopped. */
+export const PAGE_DELETE_WITHOUT_TEXT = "Its person can clear the live document, which drops that text, then delete the page.";

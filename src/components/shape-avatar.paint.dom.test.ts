@@ -102,6 +102,25 @@ describe("paintShapes", () => {
     expect(eyeNode?.innerHTML).toContain('height="1"');
   });
 
+  // #7154. Replacing the path on each glance restyles the page even when
+  // the wrapper survives. Keep the path and match the full SVG each time.
+  it.each(["path", "arc"] as const)("updates a %s eye in place as its outline changes", (shape) => {
+    const g = host();
+    const reference = host();
+    const frame = (width: number): FrameShape[] => {
+      const d = `M0 0 L${width} 2`;
+      const mark = shape === "arc" ? { shape, d, strokeWidth: width } : { shape, d };
+      return [{ kind: "eye", key: "eye-0", matrix: [1, 0, 0, 1, 4, 5], mark }];
+    };
+    paintShapes(g, frame(1), ink, prefix);
+    const path = g.querySelector("path");
+    expect(path).toBeTruthy();
+    paintShapes(g, frame(2), ink, prefix);
+    reference.innerHTML = shapesMarkup(frame(2), ink, prefix);
+    expect(g.innerHTML).toBe(reference.innerHTML);
+    expect(g.querySelector("path")).toBe(path);
+  });
+
   it("builds new nodes when the set of slices changes", () => {
     const g = host();
     paintShapes(g, [slice("body", "outline", 0)], ink, prefix);

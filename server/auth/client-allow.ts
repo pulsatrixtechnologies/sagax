@@ -215,6 +215,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // 2026-10-26): theirs on an organization server, no admin right; the key is
   // never answered back.
   { methods: ["GET", "PUT", "DELETE", "POST"], path: /^\/api\/me\/web-search(?:\/test)?$/ },
+  // The person's own research runs (server/routes/research.ts, deep research
+  // lot 2): list, read, stop and drop their own, no admin right; another
+  // person's session reads an empty list.
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/me\/research(?:\/[\w-]+(?:\/stop)?)?$/ },
   // Memes (#2121): the person's Tenor/GIPHY key (never answered back) and the
   // search / materialize proxy used by the Memes picker.
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/memes$/ },
@@ -986,4 +990,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/pages\/[\w-]+\/threads\/[\w-]+\/replies\/[\w-]+$/ },
   { methods: ["GET"], path: /^\/api\/pages\/[\w-]+\/versions\/\d+\/(?:source|export)$/ },
   { methods: ["DELETE"], path: /^\/api\/pages\/design-systems\/own-[a-z0-9-]+$/ },
+  // the person's scheduled sends, their own alone (server/index-leaves/scheduledSendRoutes.ts, D-20261213-034 lot 2)
+  { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
+  { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
+  { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
 ];

@@ -1,13 +1,14 @@
 // A turn reads the person's records and says so, including a name too short
 // for the older recall query. A confidential thread gets none of them, and a
 // room gets only what was said in that room.
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { addFact, emptyRecord, serializeRecord } from "../person-memory/record-format.ts";
 import { PersonRecords } from "../person-memory/record-store.ts";
 import { takeTurnLean } from "../person-memory/turn-lean.ts";
+import { registerTurnRecords } from "../person-memory/turn-records.ts";
 import { RECALL_CLOSE, RECALL_OPEN } from "../recall/recall.ts";
 import { handleMemoryRecord } from "../routes/internal-memory-records.ts";
 import { createAutoRecallPrompt } from "./autoRecallPrompt.ts";
@@ -119,10 +120,51 @@ describe("a turn leans on the person's records", () => {
     for (const threadId of ["t-room-1", "t-room-2"]) takeTurnLean(threadId);
   });
 
+  it("the person's own record is placed for the bot and never a chip, except on another member's turn in a room", () => {
+    const records = store();
+    const me = emptyRecord("me", "Ada Example");
+    me.header.links = ["people/ada-example"];
+    records.save("people/me", serializeRecord(me), { actor: "person", via: "ui" });
+    const text = recall(records, "t-own-self");
+    expect(text).toContain("Approves purchases up to 5,000");
+    expect(takeTurnLean("t-own-self")).toBeNull();
+    say(records, "Leads the Monday review", "r-1");
+    try {
+      registerTurnRecords(() => records, (_botId, threadId) => threadId !== "t-room-1");
+      expect(recall(records, "t-room-1", "r-1")).toContain("Leads the Monday review");
+      expect(takeTurnLean("t-room-1")?.map((entry) => entry.id)).toEqual(["people/ada-example"]);
+      registerTurnRecords(() => records, () => true);
+      expect(recall(records, "t-room-1", "r-1")).toContain("Leads the Monday review");
+      expect(takeTurnLean("t-room-1")).toBeNull();
+    } finally {
+      registerTurnRecords(() => null);
+    }
+  });
+
   it("opens the records for this turn's conversation, so the wiring can refuse another person's", () => {
     const opened: Array<[string, string]> = [];
     createAutoRecallPrompt(() => hostFor(store(), false, opened))(bot, "t-theirs", "ada", { conversations: false, userName: "Sam" });
     expect(opened).toEqual([["bot-1", "t-theirs"]]);
     takeTurnLean("t-theirs");
+  });
+});
+
+// The reader above asks the host for personRecordsForBot and takes a host
+// without it as "no records" (the optional call). A lot once deleted that
+// binding from the server root while moving other wiring: every test here
+// still passed on its own fake host, and no turn opened the person's records
+// any more. The server root runs unchecked by the compiler, so its three
+// lines are pinned here, beside the code that reads them.
+describe("the server root gives a turn the person's records", () => {
+  const root = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
+  const reader = readFileSync(new URL("./autoRecallPrompt.ts", import.meta.url), "utf8");
+
+  it("binds on the leaf host, under the name the turn reads, what wirePersonMemoryRecords returns", () => {
+    expect(reader).toContain("host.personRecordsForBot?.(bot, threadId)");
+    expect(root).toMatch(/^let personRecordsForBot: ReturnType<typeof wirePersonMemoryRecords> \| undefined;$/m);
+    expect(root).toMatch(/^  get personRecordsForBot\(\) \{ return personRecordsForBot; \},$/m);
+    expect(root).toMatch(/^personRecordsForBot = wirePersonMemoryRecords\(getLeafHost, libraryThreadFiles, /m);
+    // one wiring: a second call would list the records routes twice
+    expect(root.match(/wirePersonMemoryRecords\(getLeafHost/g)).toHaveLength(1);
   });
 });

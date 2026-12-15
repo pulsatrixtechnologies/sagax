@@ -1,6 +1,6 @@
-import { useContext, useState, type CSSProperties } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { CornerDownRight } from "lucide-react";
-import { FollowUpComposer } from "@/lib/follow-up-composer";
+import { FollowUpComposer, showFollowUps, visibleFollowUp } from "@/lib/follow-up-composer";
 import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { widgetString, type WidgetNode } from "../../../shared/widget";
@@ -13,24 +13,47 @@ export function WidgetSuggestions(props: { root: WidgetNode } | { reply: Message
 function ReplySuggestions({ reply }: { reply: Message }) {
   const composer = useContext(FollowUpComposer);
   if (!composer || composer.replyId !== reply.id || !reply.followUpSuggestions?.length) return null;
-  return <SuggestionChips choices={reply.followUpSuggestions} fill={composer.fill} />;
+  return <SuggestionChips choices={reply.followUpSuggestions} conversation={composer.conversation} send={composer.send} />;
 }
 
-function SuggestionChips({ choices, fill }: { choices: readonly string[]; fill: (text: string) => void }) {
+function SuggestionChips({ choices, conversation, send }: { choices: readonly string[]; conversation: string; send: (text: string) => void }) {
   const [selected, setSelected] = useState<string>();
+  const hint = useId();
+  // A choice is sent once, even on a double click that lands before the next render.
+  const sent = useRef(false);
+  const choose = useCallback((choice: string) => {
+    if (sent.current) return;
+    sent.current = true;
+    setSelected(choice);
+    send(choice);
+  }, [send]);
+  // Tab in the empty message box chooses the first one, as a click on it does (D-20261214-002).
+  const firstChip = useRef<HTMLButtonElement>(null);
+  const first = choices[0];
+  useEffect(() => first === undefined ? undefined : showFollowUps(
+    conversation, () => choose(first), (field) => visibleFollowUp(firstChip.current, field),
+  ), [conversation, first, choose]);
+  // A click sends the whole text, so the whole text is read first: a long
+  // choice wraps on as many lines as it needs, never cut and never scrolled
+  // sideways. One line draws the pill it always was.
   return (
-    <div role="group" aria-label={t("widget.aria.suggestions")} className="follow-up-choices mt-2 flex min-w-0 flex-wrap gap-1.5 max-sm:flex-nowrap max-sm:overflow-x-auto">
+    <div role="group" aria-label={t("widget.aria.suggestions")} aria-describedby={hint} className="follow-up-choices mt-2 flex min-w-0 flex-wrap items-start gap-1.5 max-sm:flex-col">
+      <span id={hint} hidden>{t("widget.aria.suggestionsHint")}</span>
       {choices.slice(0, 3).map((choice, index) => (
         <button
           key={choice}
+          ref={index === 0 ? firstChip : undefined}
           type="button"
           aria-pressed={selected === choice}
-          className="follow-up-choice inline-flex h-8 max-w-full items-center gap-1.5 rounded-full border-[0.5px] border-hairline bg-transparent px-3 text-[13px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:h-9 max-sm:shrink-0 max-sm:text-sm"
+          className="follow-up-choice inline-flex min-h-8 max-w-full items-center rounded-[16px] border-[0.5px] border-hairline bg-transparent px-3 py-1.5 text-start text-[13px] leading-[18px] text-ink hover:bg-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-sm:min-h-9 max-sm:rounded-[18px] max-sm:text-sm max-sm:leading-5"
           style={{ "--follow-up-index": index } as CSSProperties}
-          onClick={() => { setSelected(choice); fill(choice); }}
+          disabled={selected !== undefined && selected !== choice}
+          onClick={() => choose(choice)}
         >
-          <CornerDownRight size={14} className="shrink-0 text-ink-tertiary" aria-hidden="true" />
-          <span dir="auto" className="truncate">{choice}</span>
+          <span className="flex min-w-0 items-start gap-1.5">
+            <CornerDownRight size={14} className="my-0.5 shrink-0 text-ink-tertiary max-sm:my-[3px]" aria-hidden="true" />
+            <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{choice}</span>
+          </span>
         </button>
       ))}
     </div>

@@ -70,6 +70,9 @@ export type InternalCapability = {
   roomCoordination?: boolean;
   /** start_thread (and peers) allowed for this turn. */
   ownThreadCreation?: boolean;
+  /** Deep research (lot 2): this turn's engine searches the web on its own,
+   * so a research it starts never runs the person's provider search too. */
+  nativeWebSearch?: boolean;
 };
 
 export type GroupTurnOperation = {

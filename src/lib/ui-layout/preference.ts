@@ -366,18 +366,6 @@ export function resetUiLayoutStoreForTests(): void {
   emit();
 }
 
-/** Facades: composer order/left from the unified store. */
-export function composerLayoutFromUi(layout: UiLayoutV1): { order: string[]; left: number } {
-  const zone = layout.zones.composerBar;
-  const hidden = new Set(zone.hidden);
-  // Facade order includes hidden items after visibles so legacy move helpers keep working.
-  const order = normalizeComposerOrder([...zone.order, ...zone.hidden.filter((id) => !zone.order.includes(id))]);
-  // Prefer the visible-only left count when nothing is hidden; otherwise clamp.
-  const visibleLeft = zone.left ?? 1;
-  void hidden;
-  return { order, left: Math.max(0, Math.min(order.length, visibleLeft)) };
-}
-
 export function usagePlacementFromUi(layout: UiLayoutV1): UsagePlacement {
   return layout.zones.composerBar.usagePlacement ?? "inBar";
 }

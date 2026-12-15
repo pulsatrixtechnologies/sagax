@@ -17,7 +17,7 @@
 // connectors that can send is beside this file, in
 // shared/scheduled-send-capabilities.ts.
 
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 
 import { type EmailConnector, type EmailDraftAttachment, type EmailDraftToSend, normalizeDraftForSend } from "./email-draft-send.ts";
 import { canonicalJson } from "./canonical-json.ts";
@@ -371,9 +371,11 @@ export function draftRevisionOf(input: DraftRevisionInput): DraftRevision {
     },
     approvedBy: input.approvedBy,
   };
-  // a record rebuilt without an id gets a fresh one; an edited record
-  // always carries the id it is built from
-  const id = input.id ?? randomUUID();
+  // a record rebuilt without an id gets a deterministic one: derived from
+  // the content it is built from, so a repeated submission of the same
+  // approval reads the same revision on every device and at every moment.
+  // An edited record always carries the id it is built from.
+  const id = input.id ?? `ss-${derivedIdentity(content, "").digest.slice(0, 16)}`;
   const derived = derivedIdentity(content, id);
   return {
     ...content,

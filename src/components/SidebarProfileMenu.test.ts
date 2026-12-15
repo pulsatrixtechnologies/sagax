@@ -169,7 +169,7 @@ describe("outward links", () => {
   it("sends Help Center, docs, and the license to this fork", () => {
     expect(HELP_CENTER_URL).toBe(DOCS_URL);
     expect(DOCS_URL).toBe(`${APP_REPOSITORY}/tree/main/docs`);
-    // LICENSING.md maps the core's Apache 2.0 and business/'s own license (#6262)
+    // LICENSING.md maps which part is under which license (#6262, #7955)
     expect(LICENSE_URL).toBe(`${APP_REPOSITORY}/blob/main/LICENSING.md`);
     expect(APP_REPOSITORY).toBe("https://github.com/pulsatrixtechnologies/sagax");
   });

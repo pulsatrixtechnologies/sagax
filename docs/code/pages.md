@@ -546,9 +546,12 @@ Keep these rules, covered by `server/pages/published-pages.test.ts`,
   link. A bad signature, a revoked or expired page and a reader who may not
   see it all get the same 404 page. Nothing of a person disabled or deleted
   in the organization is served (`ownerActive`). Organization admins see
-  every page and can Revoke one (`GET /api/admin/pages`,
+  every published page and can Revoke one (`GET /api/admin/pages`,
   `POST /api/admin/pages/:id/revoke`, admin activity row `page.revoke`,
   category security); they cannot publish, change access or read content.
+  A page its person has not published (a draft, a page they took back) is
+  theirs alone: it is not in that list and its id answers 404 to Revoke, so
+  its title, its versions and its conversation reach no admin.
 - Isolation. The reader never lands on the page itself. `GET
   /pages/view/<id>.<hmac>` (before the auth gate and the cookie re-issue: no
   Set-Cookie) is a Sagax wrapper with a permanent banner, "Page publiée par

@@ -24,8 +24,11 @@ export function SidebarSectionHeader({
   onDragEnd,
   onMove,
   onContextMenu,
+  tight = false,
 }: {
   name: string;
+  /** the tight list's heading (#7338): 24px tall, flush on its rows */
+  tight?: boolean;
   /** how many rows the group holds: shown while it is folded (#4093) */
   count?: number;
   collapsed: boolean;
@@ -89,7 +92,7 @@ export function SidebarSectionHeader({
 
   return (
     <div
-      className={cn("pb-0.5", dragging && "opacity-40")}
+      className={cn(!tight && "pb-0.5", dragging && "opacity-40")}
       data-section={name}
       tabIndex={onContextMenu ? -1 : undefined}
       onContextMenu={onContextMenu}
@@ -126,7 +129,7 @@ export function SidebarSectionHeader({
           // place on hover or keyboard focus (pointing down while open),
           // then this app's attention marks. A touch screen has no hover:
           // there the chevron always shows the fold state (#4131).
-          className="group/section flex h-[30px] w-full min-w-0 items-center gap-1.5 rounded-md px-2 pb-1.5 pt-2 text-left text-sidebar-ink-secondary transition-colors hover:bg-sidebar-hover hover:text-sidebar-ink"
+          className={cn("group/section flex w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-left text-sidebar-ink-secondary transition-colors hover:bg-sidebar-hover hover:text-sidebar-ink", tight ? "h-6 pb-0.5 pt-1" : "h-[30px] pb-1.5 pt-2")}
         >
           <span className="sidebar-section-label min-w-0 flex-1 truncate text-[13px] font-normal leading-[18px]">{name}</span>
           {marks}
@@ -148,7 +151,7 @@ export function SidebarSectionHeader({
           </span>
         </button>
       ) : (
-        <div className="flex h-[30px] min-w-0 items-center gap-2 px-2 pb-1.5 pt-2">
+        <div className={cn("flex min-w-0 items-center gap-2 px-2", tight ? "h-6 pb-0.5 pt-1" : "h-[30px] pb-1.5 pt-2")}>
           <span className="sidebar-section-label min-w-0 flex-1 truncate text-[13px] font-normal leading-[18px] text-sidebar-ink-secondary">{name}</span>
           {marks}
         </div>

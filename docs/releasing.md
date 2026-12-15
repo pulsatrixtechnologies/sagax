@@ -212,6 +212,28 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    a hidden line GitHub does not draw: `<!-- internal: #5665 #5686 -->`. The
    same check runs again in step 5, on the squash commit, where those
    mid-flight merges are finally visible.
+   The version cut itself needs no line. The check knows it by its `release:`
+   subject, or by what it changes when the merge queue lands it under a batch
+   subject (0.8.205 landed as "Integrate approved Sagax changes (#7919)
+   (#7926)" and was refused for #7919): a commit that sets `forkVersion` to
+   X.Y.Z, adds `docs/releases/X.Y.Z.md` and changes nothing but the version
+   files (`package.json`, `ios/project.yml`, `docs/releases/`) is the cut. A
+   batch that carries the cut together with other work is not: every pull
+   request in it is asked for, so mark the version pull request's own number
+   in the internal line when it may land that way.
+   The notes of a version cover everything since the last official release
+   (M-20261214-007).
+   The app shows only the notes of the version it installs, and a pre-release
+   is offered to nobody, so what a pre-release shipped is never read unless
+   the next official version says it again. When the previous release was a
+   pre-release that was not promoted, the cut adds one hidden line right after
+   the date line, `<!-- since: X.Y.Z -->`, with the last official version
+   (at most one such line). The coverage check then starts at the
+   `pulsa-vX.Y.Z` tag of that version instead of the previous tag, and every
+   pull request merged since it needs its line or its place in the internal
+   line. Without the line the check starts at the previous tag, as before. A
+   `since` that names a version with no tag, a version newer than the previous
+   tag, or the version being cut is refused.
    After electron-builder, `package:fork:mac` and `package:fork:win` write
    that file into the feed they produced (`release/latest-mac.yml`,
    `release/latest.yml`) as `releaseNotes`, on one line
@@ -280,7 +302,8 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    sha on `main`, not the release branch tip). Then
    `node scripts/check-release-notes.mjs`,
    `node scripts/check-release-notes-coverage.mjs` (lists the pull requests
-   merged between the previous `pulsa-v` tag and this commit and refuses one
+   merged between the previous `pulsa-v` tag, or the tag the notes name with
+   `<!-- since: X.Y.Z -->`, and this commit and refuses one
    with no line in the notes; it needs the squash commit, where a merge that
    landed after the release branch was cut is inside the range, so run it
    here and not on the release branch),

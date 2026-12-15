@@ -5,10 +5,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { applyUpdate, Doc } from "yjs";
 
+import { insert } from "../testing/page-live-updates.ts";
 import { LIVE_LIMITS, PageLive, presenceOf } from "./page-live.ts";
-import { PAGE_SESSION_TEXT, PageSessions } from "./page-session.ts";
+import { PageSessions } from "./page-session.ts";
 import { PublishedPages } from "./published-pages.ts";
 
 function stream() {
@@ -70,18 +70,11 @@ describe("PageLive", () => {
       const people = live.people(made.page.id);
       const joined = await sessions.join(made.page.id, { name: "Ada", by: "pr_ada" });
       if (!joined.ok) throw new Error(joined.error);
-      const doc = new Doc();
-      const updates: Uint8Array[] = [];
-      doc.on("update", (update: Uint8Array) => updates.push(update));
-      applyUpdate(doc, joined.joined.state);
-      updates.length = 0;
-      doc.getText(PAGE_SESSION_TEXT).insert(0, "quartz-marker");
-      await joined.joined.push(updates[0]!);
+      await joined.joined.push(insert(joined.joined.state, 0, "quartz-marker"));
       expect(sessions.text(made.page.id)).toContain("quartz-marker");
       expect(reader.frames.slice(before).join("")).not.toContain("quartz-marker");
       expect(live.people(made.page.id)).toEqual(people);
       await joined.joined.leave();
-      doc.destroy();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

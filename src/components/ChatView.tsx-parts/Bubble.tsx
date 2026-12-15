@@ -11,7 +11,7 @@ import {
   Webhook,
   X,
 } from "lucide-react";
-import { cancelLocalSend } from "@/lib/send-cancel";
+import { cancelLocalSend, sendLeftMessageBox } from "@/lib/send-cancel";
 import { restoreComposerDraft } from "@/lib/drafts";
 import { MessageBar, MessageMenuItem } from "../MessageBar";
 import { ChatBusyContext, IdleOnly } from "../MessageActions";
@@ -319,7 +319,8 @@ export const Bubble = memo(function Bubble({
                 onSelect={() => {
                   if (cancelLocalSend(message.sendId!) === "cancelled") {
                     dispatch({ type: "optimisticMessageRemoved", threadId, sendId: message.sendId! });
-                    restoreComposerDraft(`bot:${botId}:${threadId}`, { text, attachments: [] });
+                    // a chosen suggestion never left the message box: the draft and its files stay
+                    if (sendLeftMessageBox(message.sendId!)) restoreComposerDraft(`bot:${botId}:${threadId}`, { text, attachments: [] });
                   } else {
                     dispatch({ type: "error", message: `${t("chat.cancelReplyFailed")} ${t("chat.cancelReplyInFlight")}` });
                   }

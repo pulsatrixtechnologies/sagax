@@ -60,6 +60,9 @@ export interface InternalCapabilityView {
   roomPosts?: number;
   /** Whether a room turn may open a self-owned thread (I5 threads). */
   ownThreadCreation?: boolean;
+  /** Deep research (lot 2): this turn's engine searches the web on its own,
+   * so a research it starts never runs the person's provider search too. */
+  nativeWebSearch?: boolean;
 }
 
 export interface InternalRouteContext {

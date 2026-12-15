@@ -6,10 +6,10 @@ export function macCardOptions({ app, systemPreferences, status, open, relaunch,
   const index = runtime.argv.indexOf(flag);
   if (index > 0) runtime.argv.splice(index, 1);
   return {
-    // The entry under the bar shows only once a press can start a pick. The pick
-    // session and the native reader ship before anything starts them, so their
-    // files prove nothing: the step that wires a pick passes its starter here.
+    // The entry under the bar shows only once a press can start a pick: the
+    // starter is called with the bar's page once nothing is left to grant.
     canPick: typeof pick === "function",
+    pick,
     resume: index > 0,
     lists: quickBarPermissions(runtime.platform, runtime.getSystemVersion()),
     bundle: quickBarDragBundle(runtime.platform, app.isPackaged, runtime.execPath),
@@ -73,7 +73,13 @@ export function permissionCard(options, contents, changed, initial = "entry") {
     }),
     act(action) {
       if (disposed) return;
-      if (action === "pick") return show(missing() ? "before" : "granted");
+      // A press on the bar's entry picks once nothing is left to grant. The guide
+      // opened from Settings ("guide") never starts a pick.
+      if (action === "pick" && options.canPick && !missing()) {
+        if (state !== "entry") show("entry");
+        return options.pick(contents);
+      }
+      if (action === "pick" || action === "guide") return show(missing() ? "before" : "granted");
       if (action === "dismiss" && state !== "entry") {
         return show(state === "granted" || state === "closed" ? "entry" : "closed");
       }

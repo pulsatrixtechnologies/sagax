@@ -1,0 +1,98 @@
+// @vitest-environment happy-dom
+// The Customize editor draws the message box where the chat draws it (#7928).
+// Both views are read here through the hook the message box itself uses: the
+// chat while the mode is closed, the editor once the mode is open, on the same
+// saved layout. A person who saved nothing keeps the chat's default; a saved
+// split of 0 (every movable control right of the text) is a real side in both.
+import { createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { composerBarSlots } from "@/lib/composer-bar-layout";
+import {
+  defaultUiLayout,
+  resetUiLayoutStoreForTests,
+  setUiLayout,
+} from "@/lib/ui-layout/preference";
+import type { ZoneLayout } from "@/lib/ui-layout/types";
+import { ConfirmProvider } from "../ConfirmProvider";
+import { UiCustomizeProvider, useUiCustomize, type UiCustomizeApi } from "../ui-customize/UiCustomizeMode";
+import { useComposerCustomizeLayout } from "./ComposerCustomize";
+
+let ui: UiCustomizeApi | null = null;
+let view: ReturnType<typeof useComposerCustomizeLayout> | null = null;
+function Probe() {
+  ui = useUiCustomize();
+  view = useComposerCustomizeLayout();
+  return null;
+}
+
+/** The message box as one line: the controls left of the text, the text, the
+ * controls right of it, then Send. */
+function drawn(): string[] {
+  const slots = composerBarSlots(view!.layout, view!.placement);
+  return [...slots.left, "field", ...slots.right, "send"];
+}
+
+let host: HTMLDivElement;
+let root: Root;
+
+/** Save a layout as the person would, then read the chat and the editor. */
+function bothViews(saved: Partial<ZoneLayout>): { chat: string[]; editor: string[] } {
+  const base = defaultUiLayout();
+  flushSync(() => setUiLayout({ ...base, zones: { ...base.zones, composerBar: { ...base.zones.composerBar, ...saved } } }));
+  expect(view!.customizing).toBe(false);
+  const chat = drawn();
+  flushSync(() => ui!.begin());
+  expect(view!.customizing).toBe(true);
+  const editor = drawn();
+  flushSync(() => ui!.cancel());
+  return { chat, editor };
+}
+
+beforeEach(() => {
+  resetUiLayoutStoreForTests();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(Probe)))));
+});
+
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+  resetUiLayoutStoreForTests();
+});
+
+describe("the Customize editor shows the chat's message box (#7928)", () => {
+  it("a person who saved nothing keeps the chat's default in both views", () => {
+    const { chat, editor } = bothViews({});
+    expect(chat).toEqual(["plus", "field", "model", "usage", "voice", "send"]);
+    expect(editor).toEqual(chat);
+  });
+
+  it("a saved split of 0 puts the model right of the text in the chat, as the editor draws it", () => {
+    const { chat, editor } = bothViews({ order: ["model", "usage", "voice", "plus"], left: 0 });
+    expect(editor).toEqual(["field", "model", "usage", "voice", "plus", "send"]);
+    expect(chat).toEqual(editor);
+  });
+
+  it("a model saved left of the text is left of it in both views", () => {
+    const { chat, editor } = bothViews({ order: ["model", "plus", "usage", "voice"], left: 1 });
+    expect(chat).toEqual(["model", "field", "plus", "usage", "voice", "send"]);
+    expect(editor).toEqual(chat);
+  });
+
+  it("hidden controls and a usage pill out of the bar read the same in both views", () => {
+    const hidden = bothViews({ order: ["model", "voice", "plus"], hidden: ["usage"], left: 0 });
+    expect(hidden.chat).toEqual(["field", "model", "voice", "plus", "send"]);
+    expect(hidden.editor).toEqual(hidden.chat);
+    const above = bothViews({ order: ["usage", "plus", "model", "voice"], left: 2, usagePlacement: "above" });
+    expect(above.chat).toEqual(["plus", "field", "model", "voice", "send"]);
+    expect(above.editor).toEqual(above.chat);
+    const none = bothViews({ order: [], hidden: ["plus", "model", "usage", "voice"], left: 0 });
+    expect(none.editor).toEqual(["field", "send"]);
+    expect(none.chat).toEqual(none.editor);
+  });
+});

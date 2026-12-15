@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { Store } from "../store.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { createResearchStore } from "../research/store.ts";
 import { PageDataApprovals } from "./page-data-approvals.ts";
 import { PageFiles } from "./page-files.ts";
 import { PageLinkApprovals } from "./page-link-approvals.ts";
@@ -21,6 +22,9 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   // #3413 lot 5: the files a page's readers add, counted the same way
   const pageFiles = new PageFiles(join(dataDir, "page-files"));
   const pageSessions = new PageSessions(join(dataDir, "published-pages"), { pages: publishedPages, redact: redactSecretsInText });
+  // a revoke and a delete settle the live document first, a removed editor
+  // leaves it, and "keep updated" waits while people write (published-pages.ts)
+  publishedPages.bindLive(pageSessions);
   publishedPages.countKeptBytes((pageId) => pageStore.bytes(pageId) + pageFiles.bytes(pageId) + pageSessions.bytes(pageId));
   publishedPages.onRevoked((pageId) => {
     pageLinkApprovals.forgetPage(pageId);
@@ -37,7 +41,15 @@ export function attachPageLifecycle(dataDir: string, store: Pick<Store, "onChang
   });
 
   store.onChange((change) => {
-    if (change.type === "threads.deleted") publishedPages.removeConversationDrafts(change.threadIds);
+    if (change.type !== "threads.deleted") return;
+    publishedPages.removeConversationDrafts(change.threadIds);
+    // a research that stayed in a deleted (confidential) conversation goes
+    // with it, as its report page just did: its question and its sources
+    try {
+      createResearchStore(dataDir).removeConversationRuns(change.threadIds);
+    } catch (error) {
+      console.warn(`[research] the runs of a deleted conversation could not be removed: ${error instanceof Error ? error.message : String(error)}`);
+    }
   });
   return { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions };
 }

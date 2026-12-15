@@ -26,7 +26,7 @@ import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import { teamMemoryWording } from "../memory/team-memory-scope.ts";
-import { recordsForTurnBot } from "../person-memory/turn-records.ts";
+import { recordsForTurnBot, turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { handleMemoryRecord } from "./internal-memory-records.ts";
 
 const MAX_MEMORY_REFUSALS_PER_TURN = 3;
@@ -663,6 +663,7 @@ async function answerMemoryRecord(
     ...(room ? { roomId: room.id, narrowerRoom: !deps.roomFeedsBot(room, sender) } : {}),
     threadId,
     botId: sender.id,
+    ownersTurn: turnIsRecordsOwners(sender.id, threadId),
     body,
   });
   json(res, result.status, result.body);

@@ -1082,12 +1082,14 @@ describe("Settings > Providers, in an organization", () => {
     ];
   });
 
-  it("points at the console for organization providers and keeps a personal key (#6411)", async () => {
+  // Changed on the owner's request (M-20261214-019, "hide that in that
+  // section"): the Connected accounts section no longer shows the link to the
+  // console. This test used to expect that link at the top of the section (#6411).
+  it("shows no console link in Connected accounts and keeps a personal key", async () => {
     await render();
-    const link = host.querySelector<HTMLAnchorElement>("[data-providers-console] a");
-    expect(link?.getAttribute("href")).toBe("https://px.example.test/console/credentials?kind=model");
-    expect(link?.textContent).toContain("Manage in Perspicax");
-    expect(host.querySelector('a[href*="/console/settings"]')).toBeNull();
+    expect(host.querySelector("[data-providers-console]")).toBeNull();
+    expect(host.querySelector('[data-settings-card="providers.list"] a[href*="/console/"]')).toBeNull();
+    expect(host.querySelector('[data-settings-card="providers.list"]')?.textContent).not.toContain("Manage in Perspicax");
     await click(host.querySelector("[data-add-provider-open]"));
     await click(host.querySelector('[data-add-provider-choice="mistral"]'));
     expect(host.textContent).not.toContain("For the organization");

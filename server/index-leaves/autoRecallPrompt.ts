@@ -1,7 +1,8 @@
 // @ts-nocheck
 /** autoRecallPrompt (#1388). Pure move from server/index.ts. */
-import { cardsFor, fitRecordLines, stitchRecall } from "../person-memory/record-lean.ts";
+import { cardsFor, fitRecordLines, isViewersOwnRecord, stitchRecall } from "../person-memory/record-lean.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
+import { turnIsRecordsOwners } from "../person-memory/turn-records.ts";
 import { buildRecall, RECALL_MAX_CHARS } from "../recall/recall.ts";
 export type Host = Record<string, any>;
 
@@ -47,7 +48,9 @@ function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opt
           const fitted = fitRecordLines(cards, opts.budget?.chars ?? RECALL_MAX_CHARS);
           recordLines = fitted.lines;
           recordSpent = fitted.spent;
-          leaned = fitted.leanedOn;
+          // placed for the bot; the viewer's own record is never a chip
+          const ownersTurn = turnIsRecordsOwners(bot.id, threadId);
+          leaned = fitted.leanedOn.filter((entry) => !isViewersOwnRecord(records, entry.id, ownersTurn));
         }
       } catch (err) {
         console.warn(`record recall failed for ${bot.id}: ${(err as Error).message}`);

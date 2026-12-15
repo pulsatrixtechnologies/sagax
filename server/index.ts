@@ -345,6 +345,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -520,6 +521,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -570,7 +572,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply, type CommsBus } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -2132,6 +2134,7 @@ import { createDirectSendRefusal } from "./index-leaves/directSendRefusal.ts";
 import { createDecideWorkplace } from "./index-leaves/decideWorkplace.ts";
 import { createCloseCutToolRows } from "./index-leaves/closeCutToolRows.ts";
 import { captureRoomTurnFor, createCaptureTurnFor } from "./index-leaves/captureTurnFor.ts";
+import { createMemoryUpkeepWiring, lotFourDeps, roomCaptureAllowed } from "./index-leaves/memoryUpkeepWiring.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
@@ -5971,7 +5974,7 @@ bindLeafHost({
   get z() { return z; },
   get dataDirLease() { return dataDirLease; },
   get releaseDataDirLeaseAtExit() { return releaseDataDirLeaseAtExit; },
-  get IDENTITY() { return IDENTITY; },
+  get IDENTITY() { return IDENTITY; }, get scheduledSendSealing() { return { seals: contentEncryptionOn(), scopeFor: (person: string) => ({ owner: person }) }; }, // D-20261213-034 lot 2: the sealing question, from the host
   get observePushFrame() { return observePushFrame; },
   get observeLiveActivityFrame() { return observeLiveActivityFrame; },
   get observeAchievementFrame() { return observeAchievementFrame; },
@@ -10110,7 +10113,7 @@ const guardedSendSchema = z.object({
  * this machine. Captured when the message is accepted and carried with it. */
 
 /** The operator's price list, when the `billing` feature is on (always, in
- * the open-source edition). */
+ * the source-available edition). */
 function operatorPrices(): PriceList | null {
   return entitled("billing") && cfg.billing?.prices && Object.keys(cfg.billing.prices).length ? cfg.billing.prices : null;
 }
@@ -18053,43 +18056,12 @@ const sideJobs = createSideJobs({
 });
 
 // Memory upkeep (server/memory/memory-upkeep.ts): background capture, About me
-// suggestions and the nightly tidy-up, for bots with the switch on.
-const memoryUpkeep = createMemoryUpkeep({
-  bots: () => store.bots,
-  bot: (id) => store.bot(id) ?? undefined,
-  engine: (botId) => sideJobs.text("memory", botId),
-  busy: (botId) => botHasActiveTurn(botId),
-  // #3424: what a bot learns lands in its own person's About me, never the
-  // operator's for a member's bot
-  addToAboutMe: (from, texts) => {
-    const bot = store.bot(from.botId);
-    const owner = bot ? personAboutMe.ofBot(effectiveBotOwner(bot)) : null;
-    return owner ? personAboutMe.learn(owner, from, texts, memoryDate()) : 0;
-  },
-  sourceLabel: (botId, threadId) => memorySourceLabel({ room: store.groupByThread(threadId), task: store.taskByThread(botId, threadId), threadId }),
-  // A confidential thread is never captured, even a turn queued before it became one.
-  capturable: (threadId) => !store.isConfidentialThread(threadId),
-  // A room turn is asked again when its batch is captured: the switch, the
-  // room's members or who can see the bot may have changed since.
-  mayCapture: (botId, threadId) => {
-    const room = store.groupByThread(threadId);
-    return !room || roomCaptureAllowed(room, store.bot(botId));
-  },
-  // Turns still waiting at the last shutdown, read back from the transcript.
-  // The checks that need only stored state run again; the in-memory ones
-  // (internal, unattended) already passed before the turn was queued.
-  restoreTurn: (botId, threadId, turnId) => {
-    if (routines?.runForThread(threadId)) return null;
-    if (store.isConfidentialThread(threadId)) return null;
-    const room = store.groupByThread(threadId);
-    if (room) return roomCaptureAllowed(room, store.bot(botId)) ? captureRoomTurnFor(store.activePath(threadId), botId, turnId) : null;
-    if (store.botByThread(threadId)?.id !== botId) return null;
-    return captureTurnFor(threadId, turnId);
-  },
-  quietMs: () => captureQuietMs(cfg),
-  tidyHour: () => tidyHour(cfg),
-  log: (line) => console.log(line)
-});
+// suggestions and the nightly tidy-up, for bots with the switch on. The lot 4
+// deps of the single Memory (the person's records a capture fills, and the
+// finished phone calls' commitments) live in the leaf with it. The records
+// are the same store the bot's own person's turns read (server/person-memory/).
+const lotFour = lotFourDeps(getLeafHost);
+const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost, lotFour);
 
 // A successful procedure becomes a short note in memory/procedures.md.
 // The file is the record. No model is retrained from it.
@@ -18117,16 +18089,6 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-/** Whether a room may feed this bot's memory capture (Learn from group
- * chats): the switch is on, the bot is still a member with upkeep on, and
- * everyone who can see the bot can see the room (roomFeedsBot) — the bot's
- * memory reaches every chat it has, so a room fewer people can see never
- * feeds it. Bot-to-bot channels have no person writing in them. */
-function roomCaptureAllowed(room: GroupRecord, bot: BotRecord | null | undefined): bot is BotRecord {
-  if (!bot || !roomMemoryCaptureEnabled(cfg) || room.dm) return false;
-  return room.memberIds.includes(bot.id) && upkeepEnabled(bot) && roomFeedsBot(room, bot);
-}
-
 // A finished turn of an upkeep bot waits for capture. The person's own 1:1
 // conversation, and — with Learn from group chats on — a room the bot is a
 // member of, under roomCaptureAllowed's rules. Never a turn another bot or
@@ -18143,8 +18105,8 @@ bus.subscribe((event: RuntimeEvent) => {
       const path = store.activePath(event.threadId);
       const reply = path.findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === event.turnId);
       const member = reply?.from ? store.bot(reply.from.botId) : undefined;
-      if (!roomCaptureAllowed(room, member) || isUnattended(member.id, event.threadId)) return;
-      const turn = captureRoomTurnFor(path, member.id, event.turnId);
+      if (!roomCaptureAllowed(getLeafHost, room, member) || isUnattended(member.id, event.threadId)) return;
+      const turn = captureRoomTurnFor(path, member.id, event.turnId, effectiveBotOwner(member));
       if (turn) memoryUpkeep.noteTurn(member.id, event.threadId, turn);
       return;
     }
@@ -24165,6 +24127,7 @@ const personalRoutes = personalIntegrationDeps({
   organization: () => IDENTITY.kind === "perspicax", vaultPrincipalForThread, localPrincipalId,
   openApiToolsEnv, openApiStore, personalSkills, personConnections, stdioRelay,
 });
+const personSearchRoutes = createPersonSearchRoutes(getLeafHost);
 const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createAgentSessionRoutes({
     bridges: desktopBridges, shared: (capability) => lendingEnabled() ? { bridge: sharedComputers, person: sharedComputerPrincipal(capability as InternalCapability) } : null,
@@ -24272,14 +24235,9 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   }),
   // sagax_approvals (server/routes/primary-approvals-internal.ts)
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
-  // sagax_web_search (server/routes/web-search-internal.ts): the person's own key
-  createWebSearchInternalRoutes({
-    config: (capability) => {
-      const scope = webSearchScopeForThread(capability.threadId);
-      return scope ? webSearchStore.config(scope) : null;
-    },
-    refuseAddress: webSearchAddressRefusal
-  }),
+  // sagax_web_search and start_research: one search step, the person's own
+  // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
+  ...personSearchRoutes.internal,
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -25620,7 +25578,13 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   owner: (id) => botMailOwner(id),
   triggers: (botId) => webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
   ingest: (id, event, key) => webhooks.ingest(id, event, key),
-  callResult: (input) => outbound.callResult(input),
+  callResult: (input) => {
+    const outcome = outbound.callResult(input);
+    // a finished call's commitments wait for the next capture (lot 4); a
+    // result delivered again ("already") is not remembered twice
+    if (outcome === "applied") lotFour.remember(input.sub, input.result, input.botId);
+    return outcome;
+  },
   callProgress: (input) => outbound.callProgress({
     sub: input.sub,
     ref: input.progress.ref,
@@ -26488,9 +26452,8 @@ ROUTES.push(createSecurityKeyRoutes({
     actor: orgAuditActor(auth)
   })
 }));
-// 2026-10-16: an email draft's Send: an approval card, then the send on Allow
-// (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus }));
+// 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -30749,6 +30712,8 @@ ROUTES.push(createWebBotAuthRoutes({
   store: webBotAuthStore,
   scope: (auth) => webBotAuthScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
 }));
+// The person's own research runs (server/routes/research.ts): theirs, no admin right.
+ROUTES.push(personSearchRoutes.person);
 // Linked Grok (#2193): the person's own webhook URL and sealed key.
 ROUTES.push(createGrokBridgeRoutes({
   service: grokBridgeService,

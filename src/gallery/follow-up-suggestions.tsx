@@ -17,7 +17,16 @@ if (params.get("motion") === "off") document.documentElement.dataset.reducedMoti
 if (params.get("suggestions") === "off") followUpSuggestions.set("off");
 await loadLocale(lang);
 
-const choices = fr
+// `long`: one short choice and two long ones. A choice is sent whole on a
+// click, so its chip shows every word of it, on several lines when needed.
+const longChoices = fr
+  ? ["Ferme le billet",
+    "Ajoute les 30 min de ce matin au billet, puis écris au client que l'imprimante du 3e étage fonctionne et que le billet sera fermé demain",
+    "Ajoute les 30 min de ce matin au billet, puis écris au client que l'imprimante du 3e étage fonctionne et demande-lui de confirmer avant la fermeture"]
+  : ["Close the ticket",
+    "Log this morning's 30 minutes on the ticket, then tell the client the third-floor printer works and the ticket will be closed tomorrow",
+    "Log this morning's 30 minutes on the ticket, then tell the client the third-floor printer works and ask them to confirm before it is closed"];
+const choices = params.has("long") ? longChoices : fr
   ? ["Ajoute les 30 min au billet", "Ferme le billet", "Écris au client que c'est réglé"]
   : ["Log the 30 minutes on the ticket", "Close the ticket", "Tell the client it's fixed"];
 

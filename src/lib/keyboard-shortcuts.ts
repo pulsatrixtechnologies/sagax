@@ -95,6 +95,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     row("quote-selection", ["⌘", "L"], ["Ctrl", "L"]),
     row("new-line", ["⇧", "Return"], ["Shift", "Enter"]),
     row("edit-last-message", ["↑"], ["↑"], true),
+    // the first follow-up choice under the latest reply, from an empty
+    // message box (D-20261214-002); the desktop's own, the iPad has no such key
+    row("send-suggestion", ["Tab"], ["Tab"]),
   ]),
   group("navigation", [
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),

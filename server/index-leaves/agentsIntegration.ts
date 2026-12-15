@@ -46,6 +46,11 @@ function agentsIntegration(
     roomHandoffId,
     roomCoordination,
     ownThreadCreation,
+    // start_research never also runs the person's provider search on an
+    // engine that searches the web on its own. A field of the capability,
+    // read from the parameter both callers already pass: never one more
+    // positional parameter, which shifted selectComputer once.
+    nativeWebSearch: !noNativeWebSearch,
     ...(hostDelivery ? { deliversSavedFiles: true } : {}),
     // The level the turn really runs at. Ask, Auto and Custom stay on the
     // folders they already had. A VM turn is refused again on the route.

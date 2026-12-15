@@ -118,7 +118,7 @@ describe("spend against a monthly cap", () => {
     expect(() => assertWithinBudget({ budgets: { monthlyUsd: 9 } }, dataDir, now, yes)).toThrow(expect.objectContaining({ code: "spend_cap" }));
   });
 
-  it("enforces the cap on the open-source edition, with no enterprise layer and no key", async () => {
+  it("enforces the cap on the source-available edition, with no enterprise layer and no key", async () => {
     appendUsage(dataDir, row("2026-09-02T00:00:00.000Z", 8));
     await flushUsageLedger(dataDir);
     // the default gate (server/enterprise.ts) has `budgets` on without a layer

@@ -98,7 +98,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           const threadId =
             action.threadId ?? stateRef.current.bots.find((bot) => bot.id === action.botId)?.threadId;
           const sendId = action.sendId ?? crypto.randomUUID();
-          beginLocalSend(sendId);
+          beginLocalSend(sendId, action.fromMessageBox === true);
           // words typed to a bot that is on a voice call are a call turn too:
           // its answer is read aloud like the rest of the call
           const liveCallId = voiceCallId(action.botId, threadId);
@@ -109,7 +109,8 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
             .then(() => {
               if (!claimInFlightSend(sendId)) {
                 if (threadId) rawDispatch({ type: "optimisticMessageRemoved", threadId, sendId });
-                restoreComposerDraft(`bot:${action.botId}:${threadId ?? ""}`, { text: action.text, attachments: [] });
+                // only words that left the message box go back into it
+                if (action.fromMessageBox) restoreComposerDraft(`bot:${action.botId}:${threadId ?? ""}`, { text: action.text, attachments: [] });
                 return null;
               }
               return api(`/api/bots/${action.botId}/messages`, {

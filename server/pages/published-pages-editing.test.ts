@@ -2,15 +2,19 @@
 // own edit as a new version, comments, the annotation mode of the app's
 // preview, the Presentation kind, and the organization's switch for public
 // links. The isolation rules of #646 hold for every new path.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { IncomingMessage, ServerResponse } from "node:http";
 import { Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { json, readBody } from "../harness/http.ts";
+import { createArtifactInternalRoutes } from "../routes/artifacts.ts";
+import type { InternalRouteContext } from "../routes/internal-route.ts";
+import { insert } from "../testing/page-live-updates.ts";
 import { PageSessions } from "./page-session.ts";
+import { createPageSourceStore } from "./page-source-store.ts";
 import { PublishedPages } from "./published-pages.ts";
 import { ANNOTATE_SOURCE, pageDocument, presentationToHtml, splitSlides } from "./published-pages-render.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -544,7 +548,36 @@ describe("a writing session and a solo save", () => {
     dirs.push(dir);
     const pages = new PublishedPages(dir, () => now);
     const sessions = new PageSessions(join(dir, "published-pages"), { pages });
+    // as page-lifecycle.ts binds them
+    pages.bindLive(sessions);
     return { dir, pages, sessions };
+  }
+
+  /** One connection of a person, what its socket was told, and its typing. */
+  async function writer(sessions: PageSessions, pageId: string, by = "pr_alice", order: string[] = []) {
+    const joined = await sessions.join(pageId, { name: by, by });
+    if (!joined.ok) throw new Error(joined.error);
+    const told: string[] = [];
+    joined.joined.listen({ update: () => {}, writers: () => {}, close: () => { told.push("close"); order.push("close"); }, error: (error) => told.push(error.code) });
+    return { told, leave: joined.joined.leave, type: (index: number, text: string) => joined.joined.push(insert(joined.joined.state, index, text)) };
+  }
+
+  /** Each new version with its text as it is filed, then the removal. */
+  function watched(pages: PublishedPages, pageId: string): string[] {
+    const order: string[] = [];
+    pages.onVersion((id, n, published) => { if (id === pageId) order.push(`version ${n}${published ? " published" : ""}: ${pages.content(id, n)}`); });
+    pages.onRemoved((id) => { if (id === pageId) order.push("removed"); });
+    return order;
+  }
+
+  const botVersion = (pages: PublishedPages, pageId: string, content: string) =>
+    pages.propose({ pageId, ownerId: "pr_alice", botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content });
+
+  function keptUpdated(pages: PublishedPages) {
+    const page = proposed(pages);
+    pages.publish(page.id, { version: 1, access: "org", expiresAt: null });
+    expect(pages.setKeepUpdated(page.id, true, "pr_alice")).toMatchObject({ keepUpdated: true });
+    return page;
   }
 
   it("a solo POST /versions still creates a version, and drops a live document nobody is writing", async () => {
@@ -588,5 +621,210 @@ describe("a writing session and a solo save", () => {
     expect(pages.content(page.id, 1)).toBe(HTML);
     await joined.joined.leave();
     expect(pages.get(page.id)!.versions).toHaveLength(1);
+  });
+
+  it("an editor removed while their save's body is still arriving does not save", async () => {
+    const { pages, sessions } = opened();
+    const page = proposed(pages);
+    pages.setEditors(page.id, ["pr_bob"]);
+    const bo = await writer(sessions, page.id, "pr_bob");
+    await bo.type(0, "B");
+    const handler = routes(pages, { sessions });
+    // Bo's full save: the right to edit is read, then the body is awaited
+    const path = `/api/pages/${page.id}/versions`;
+    const { req, res, done } = request(path, "POST", { "content-type": "application/json" });
+    req.push(`{"kind":"html","content":"`);
+    const saving = handler({ req, res, url: new URL(`http://x${path}`), path, method: "POST", auth: bob, json, readBody });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // meanwhile the person takes Bo off the list: Bo's socket closes, and
+    // what was typed is version 2 with nobody left in the room
+    expect((await call(handler, alice, "PATCH", `/api/pages/${page.id}`, { editors: [] })).status).toBe(200);
+    await vi.waitFor(() => expect(pages.get(page.id)!.versions).toHaveLength(2));
+    expect(bo.told).toEqual(["access_lost", "close"]);
+    expect(pages.content(page.id, 2)).toBe(`B${HTML}`);
+    // the rest of the body arrives: the save's own turn reads the right again
+    req.push(`<h1>Bo</h1>"}`);
+    req.push(null);
+    await saving;
+    expect(await done).toMatchObject({ status: 404 });
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+    expect(sessions.stored(page.id)).toBe(true);
+  });
+
+  it("a bot's version on a published page kept updated waits while two people write, and their text waits too", async () => {
+    const { pages, sessions } = opened();
+    const page = keptUpdated(pages);
+    const published: number[] = [];
+    pages.onVersion((_id, n, live) => { if (live) published.push(n); });
+    // two people, not one person twice: the page's person, and Bob, who
+    // writes only because the person listed him as an editor
+    await expect(writer(sessions, page.id, "pr_bob")).rejects.toThrow("This page does not exist.");
+    expect(pages.setEditors(page.id, ["pr_bob"], "pr_alice")).toMatchObject({ editors: ["pr_bob"] });
+    const ada = await writer(sessions, page.id, "pr_alice");
+    const bo = await writer(sessions, page.id, "pr_bob");
+    await ada.type(0, "W");
+    await bo.type(HTML.length, "!");
+    const typed = `W${HTML}!`;
+    expect(sessions.text(page.id)).toBe(typed);
+    expect(botVersion(pages, page.id, "<h1>v2</h1>")).toMatchObject({ ok: true, version: { n: 2, state: "proposed" } });
+    // readers keep version 1; both connections and the text being typed are as they were
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    expect(sessions.text(page.id)).toBe(typed);
+    expect(sessions.openCount(page.id)).toBe(2);
+    expect([...ada.told, ...bo.told]).toEqual([]);
+    expect(pages.get(page.id)!.versions).toHaveLength(2);
+    // the person leaves first: Bob alone still counts as someone writing
+    await ada.leave();
+    expect(botVersion(pages, page.id, "<h1>v3</h1>")).toMatchObject({ ok: true, version: { n: 3, state: "proposed" } });
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    await bo.leave();
+    // what the two typed is one more version, filed under the editor who left last, and it waits for the person as well
+    expect(pages.content(page.id, 4)).toBe(typed);
+    expect(pages.get(page.id)!.history.at(-1)).toMatchObject({ action: "edit", version: 4, by: "pr_bob" });
+    expect(pages.get(page.id)!.versions.map((version) => version.state)).toEqual(["published", "proposed", "proposed", "proposed"]);
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    expect(published).toEqual([]);
+    // with nobody writing, keep updated is what it was: the bot's version is the published one
+    expect(botVersion(pages, page.id, "<h1>v5</h1>")).toMatchObject({ ok: true, version: { n: 5, state: "published" } });
+    expect(published).toEqual([5]);
+  });
+
+  it("a writer whose join is still queued counts as writing", async () => {
+    const { pages, sessions } = opened();
+    const page = keptUpdated(pages);
+    const joining = sessions.join(page.id, { name: "Ada", by: "pr_alice" });
+    expect(botVersion(pages, page.id, "<h1>v2</h1>")).toMatchObject({ ok: true, version: { n: 2, state: "proposed" } });
+    const joined = await joining;
+    if (!joined.ok) throw new Error(joined.error);
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 1 });
+    await joined.joined.leave();
+  });
+
+  it("a live document nobody typed in is never filed again: a reconnect and a revoke after a bot's version add nothing", async () => {
+    const { pages, sessions } = opened();
+    const page = keptUpdated(pages);
+    const ada = await writer(sessions, page.id);
+    await ada.type(0, "W");
+    await ada.leave();
+    expect(pages.content(page.id, 2)).toBe(`W${HTML}`);
+    // nobody writes: the bot's version is the published one, as it always was
+    expect(botVersion(pages, page.id, "<h1>v3</h1>")).toMatchObject({ ok: true, version: { n: 3, state: "published" } });
+    const order = watched(pages, page.id);
+    // a writer who comes back starts from the bot's version, and leaving files nothing
+    const again = await writer(sessions, page.id);
+    expect(sessions.text(page.id)).toBe("<h1>v3</h1>");
+    await again.leave();
+    expect(pages.get(page.id)).toMatchObject({ currentVersion: 3 });
+    expect(pages.get(page.id)!.versions).toHaveLength(3);
+    // the same with a revoke: the copy saved before the bot's next version is dropped, not filed
+    expect(botVersion(pages, page.id, "<h1>v4</h1>")).toMatchObject({ ok: true, version: { n: 4, state: "published" } });
+    expect((await call(routes(pages, { sessions }), alice, "POST", `/api/pages/${page.id}/revoke`)).status).toBe(200);
+    expect(order).toEqual(["version 4 published: <h1>v4</h1>"]);
+    expect(pages.get(page.id)!.versions).toHaveLength(4);
+    expect(sessions.stored(page.id)).toBe(false);
+  });
+
+  it("after a restart, a revoke, a solo save and a delete file the text the log kept first", async () => {
+    const { dir, pages, sessions } = opened();
+    const typedIn = async () => {
+      const page = proposed(pages);
+      await (await writer(sessions, page.id)).type(0, "D");
+      return page;
+    };
+    const revoked = await typedIn();
+    const saved = await typedIn();
+    const deleted = await typedIn();
+    // the process stops here: nobody left, nothing was filed, each log holds its text
+    const restarted = new PageSessions(join(dir, "published-pages"), { pages });
+    pages.bindLive(restarted);
+    const handler = routes(pages, { sessions: restarted });
+    expect((await call(handler, alice, "POST", `/api/pages/${revoked.id}/revoke`)).status).toBe(200);
+    expect(pages.content(revoked.id, 2)).toBe(`D${HTML}`);
+    expect((await call(handler, alice, "POST", `/api/pages/${saved.id}/versions`, { kind: "html", content: "<h1>Seul</h1>" })).body).toMatchObject({ version: 3 });
+    expect(pages.content(saved.id, 2)).toBe(`D${HTML}`);
+    expect(pages.content(saved.id, 3)).toBe("<h1>Seul</h1>");
+    const order = watched(pages, deleted.id);
+    expect((await call(handler, alice, "DELETE", `/api/pages/${deleted.id}`)).status).toBe(200);
+    expect(order).toEqual([`version 2: D${HTML}`, "removed"]);
+    expect(existsSync(join(dir, "published-pages", deleted.id))).toBe(false);
+  });
+
+  /** The bot's delete_page for this conversation's person: what the tool is answered. */
+  async function botDelete(pages: PublishedPages, id: string, dir: string) {
+    const store = createPageSourceStore({ pages, file: join(dir, "page-sources.json") });
+    const route = createArtifactInternalRoutes({ artifacts: () => store, pages, ownsThread: () => true, speaker: () => "pr_alice", person: () => "pr_alice" });
+    const sent: Array<{ status: number; body: unknown }> = [];
+    await route({
+      res: {} as ServerResponse,
+      path: "/api/internal/artifacts",
+      method: "POST",
+      json: ((_res: ServerResponse, status: number, body: unknown) => { sent.push({ status, body }); }) as InternalRouteContext["json"],
+      capability: { botId: "bot1", threadId: "t1", generation: "g" },
+      readBody: async () => ({ tool: "delete_page", args: { page_id: id } }),
+    });
+    return sent;
+  }
+
+  /** A Page of the person with "D" typed in it and nothing saved, and what happens to it in order. */
+  async function typedIn(conversationOnly?: true) {
+    const { dir, pages, sessions } = opened();
+    const made = pages.propose({ botId: "bot1", threadId: "t1", title: "Rapport", kind: "html", content: HTML, ownerId: "pr_alice", ...(conversationOnly ? { conversationOnly } : {}) });
+    if (!made.ok) throw new Error(made.error);
+    const id = made.page.id;
+    const order = watched(pages, id);
+    await (await writer(sessions, id, "pr_alice", order)).type(0, "D");
+    return { dir, pages, sessions, id, order };
+  }
+
+  it("every way a Page is deleted settles it first: the typed text is a version, the socket closes, then the page and its files go", async () => {
+    // `answered`: the caller is told when the delete is done, so the page is gone when the answer arrives
+    const ways: Array<{ name: string; conversationOnly?: true; answered: boolean; remove(pages: PublishedPages, id: string, dir: string): Promise<unknown> | void }> = [
+      { name: "its person's delete", answered: true, remove: async (pages, id) => expect(await call(routes(pages), alice, "DELETE", `/api/pages/${id}`)).toMatchObject({ status: 200 }) },
+      { name: "the bot's delete_page", answered: true, remove: async (pages, id, dir) => expect(await botDelete(pages, id, dir)).toEqual([{ status: 200, body: { ok: true } }]) },
+      { name: "its conversation's deletion", answered: false, conversationOnly: true, remove: (pages) => pages.removeConversationDrafts(["t1"]) },
+    ];
+    for (const way of ways) {
+      const { dir, pages, id, order } = await typedIn(way.conversationOnly);
+      await way.remove(pages, id, dir);
+      if (!way.answered) await vi.waitFor(() => expect(pages.get(id), way.name).toBeNull());
+      expect(pages.get(id), way.name).toBeNull();
+      expect(order, way.name).toEqual([`version 2: D${HTML}`, "close", "removed"]);
+      expect(existsSync(join(dir, "published-pages", id)), way.name).toBe(false);
+    }
+  });
+
+  it("no way of deleting a Page takes typed text that could not be filed: each one is told the page stays, and it stays whole", async () => {
+    const stopped = /^This page was not deleted: the text typed in it could not be saved as a version first\. /;
+    const ways: Array<{ name: string; conversationOnly?: true; remove(pages: PublishedPages, id: string, dir: string, warn: ReturnType<typeof vi.spyOn>): Promise<unknown> }> = [
+      {
+        name: "its person's delete",
+        remove: async (pages, id) => expect(await call(routes(pages), alice, "DELETE", `/api/pages/${id}`)).toMatchObject({ status: 409, body: { code: "owner_full", error: expect.stringMatching(stopped) } }),
+      },
+      { name: "the bot's delete_page", remove: async (pages, id, dir) => expect(await botDelete(pages, id, dir)).toEqual([{ status: 409, body: { error: expect.stringMatching(stopped) } }]) },
+      {
+        name: "its conversation's deletion",
+        conversationOnly: true,
+        remove: async (pages, id, _dir, warn) => {
+          pages.removeConversationDrafts(["t1"]);
+          await vi.waitFor(() => expect(warn).toHaveBeenCalledWith(`[pages] the draft ${id} of a deleted conversation was not removed`));
+        },
+      },
+    ];
+    for (const way of ways) {
+      const { dir, pages, sessions, id, order } = await typedIn(way.conversationOnly);
+      // the person's share is full: "D" cannot become a version
+      pages.countKeptBytes(() => PAGE_LIMITS.bytesPerOwner);
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      try {
+        await way.remove(pages, id, dir, warn);
+      } finally {
+        warn.mockRestore();
+      }
+      expect(order, way.name).toEqual(["close"]);
+      expect(pages.get(id)!.versions, way.name).toHaveLength(1);
+      expect(pages.content(id, 1), way.name).toBe(HTML);
+      expect(sessions.stored(id), way.name).toBe(true);
+      expect(sessions.text(id), way.name).toBe(`D${HTML}`);
+    }
   });
 });

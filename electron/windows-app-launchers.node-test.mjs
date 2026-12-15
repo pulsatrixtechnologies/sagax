@@ -8,6 +8,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 import { registerAppLauncherIpc } from "./app-launchers.mjs";
+import { WINDOWS_APP_USER_MODEL_ID } from "./windows-shortcuts.mjs";
 import { createWindowsAppLaunchers } from "./windows-app-launchers.mjs";
 import { pageLinkFromCommandLine } from "./page-link.mjs";
 import { appShortcutPath } from "./windows-shortcuts.mjs";
@@ -15,6 +16,9 @@ import { appShortcutPath } from "./windows-shortcuts.mjs";
 const EXE = "C:\\Users\\a\\AppData\\Local\\Programs\\sagax\\Sagax.exe";
 const ICO = "C:\\Users\\a\\AppData\\Roaming\\Sagax\\app-icon\\icon-0.ico";
 const APP_ID = "Rk3_x-9QpZ";
+// the AppUserModelId pattern of windows-shortcuts.mjs (electron-builder's
+// appId with a ".installed." part), as the app writes it
+const USER_MODEL_ID = `${WINDOWS_APP_USER_MODEL_ID}.installed`;
 
 /** A fake person's Programs folder and Electron's shell. */
 function fakeComputer({ links = {}, removed = [], failsWrite = false } = {}) {
@@ -80,13 +84,13 @@ function runMainBlock(computer) {
   };
 }
 
-const LINK = (extra = {}) => ({ target: EXE, args: `sagax://page/${APP_ID}`, appUserModelId: `com.openmausbot.app.installed.Rk3-x-9QpZ`, ...extra });
+const LINK = (extra = {}) => ({ target: EXE, args: `sagax://page/${APP_ID}`, appUserModelId: `${USER_MODEL_ID}.Rk3-x-9QpZ`, ...extra });
 
 test("main.mjs's Windows block answers list, install and uninstall through the real IPC registration (#6604)", async () => {
   const own = "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk";
   const other = "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Inventory.lnk";
   const install = "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Reports.lnk";
-  const computer = fakeComputer({ links: { [own]: LINK(), [other]: LINK({ args: "sagax://page/OtherApp42", appUserModelId: "com.openmausbot.app.installed.OtherApp42" }), [install]: LINK({ args: "sagax://page/Rk3_x-9QpZ" }) } });
+  const computer = fakeComputer({ links: { [own]: LINK(), [other]: LINK({ args: "sagax://page/OtherApp42", appUserModelId: `${USER_MODEL_ID}.OtherApp42` }), [install]: LINK({ args: "sagax://page/Rk3_x-9QpZ" }) } });
   const ipc = runMainBlock(computer);
 
   // every handler returns a promise: registerAppLauncherIpc calls .then on it

@@ -1,0 +1,37 @@
+import { describe, expect, it } from "vitest";
+
+import { formatPairingCode, generatePairingCode, PAIRING_CODE_ALPHABET, readPairingInput, serverPairingInputProblem } from "./pairing-code.ts";
+
+describe("the pairing code reader (upstream 4760)", () => {
+  it("reads a 12-character code however it was typed", () => {
+    expect(readPairingInput(" abcd-efgh jklm ")).toEqual({ kind: "code", code: "ABCDEFGHJKLM" });
+    // 0, O, 1 and I are not in the alphabet: such a code was mistyped
+    expect(readPairingInput("ABCD-EFGH-JKL0")).toEqual({ kind: "incomplete" });
+    const code = generatePairingCode();
+    expect(readPairingInput(formatPairingCode(code).toLowerCase())).toEqual({ kind: "code", code });
+    for (const symbol of code) expect(PAIRING_CODE_ALPHABET).toContain(symbol);
+  });
+
+  it("keeps a QR credential verbatim", () => {
+    const credential = `sgx_pair_${"A0-_".repeat(10)}abc`;
+    expect(readPairingInput(credential)).toEqual({ kind: "credential", credential });
+  });
+
+  it("names what else gets pasted in the box", () => {
+    expect(readPairingInput("12345678")).toEqual({ kind: "email_code" });
+    expect(readPairingInput("1234 5678")).toEqual({ kind: "email_code" });
+    expect(readPairingInput("123456")).toEqual({ kind: "six_digits", code: "123456" });
+    expect(readPairingInput("123-456")).toEqual({ kind: "six_digits", code: "123456" });
+    expect(readPairingInput(`sgx_sess_${"k".repeat(43)}`)).toEqual({ kind: "script_key" });
+    expect(readPairingInput(`omb_${"k".repeat(43)}`)).toEqual({ kind: "script_key" });
+    expect(readPairingInput("ABCD-EFGH")).toEqual({ kind: "incomplete" });
+    expect(readPairingInput("")).toEqual({ kind: "incomplete" });
+  });
+
+  it("tells a server's box what it cannot take", () => {
+    expect(serverPairingInputProblem("ABCD-EFGH-JKLM")).toBeNull();
+    expect(serverPairingInputProblem("123456")).toBe("six_digits");
+    expect(serverPairingInputProblem("12345678")).toBe("email_code");
+    expect(serverPairingInputProblem(`sgx_sess_${"k".repeat(43)}`)).toBe("script_key");
+  });
+});

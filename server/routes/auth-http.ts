@@ -184,7 +184,7 @@ export function createAuthPublicRoutes(deps: AuthPublicRouteDeps): PreAuthRouteH
       });
       if (!result.ok) {
         console.warn(`pairing refused from ${requestSource(req)}: ${result.error}`);
-        return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}) });
+        return json(res, result.status, { error: result.error, ...(result.code ? { code: result.code } : {}), ...(result.retryAt ? { retryAt: result.retryAt } : {}) });
       }
       const environment = deps.environmentForPair();
       if (wantsCookie) {

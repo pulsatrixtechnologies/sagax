@@ -46,12 +46,14 @@ export type PickContent =
   | { kind: "selection"; app: string; text: string };
 /** A chip of the bar: the app it came from and what was taken there, quoted when it is the person's highlighted text. */
 export type PickChip = { id: string; app: string; label: string; quoted: boolean };
-export type PickNote = keyof typeof import("./pickTarget").pickMessages;
+export type PickNote = keyof typeof import("./pick-messages").pickMessages;
+/** The conversation a pick would go to (pickTarget.ts): the viewer's own bot, on the thread the bar shows. */
+export type PickTarget = { kind: "privateBot"; account: string; viewer: string; botId: string; threadId: string; revision: number };
 export type PickFrame = { x: number; y: number; width: number; height: number };
 export type QuickView = {
   permission?: PermissionView;
   /** The conversation a pick would go to: read by the main process, which starts and ends every pick. */
-  target?: ReturnType<typeof import("./pickTarget").pickTarget>;
+  target?: PickTarget | null;
   picks?: PickChip[];
   pickNote?: PickNote;
   /** Set on the window that covers the screen while the person picks. */

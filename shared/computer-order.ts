@@ -334,3 +334,18 @@ export function resolveComputerOrder(input: ComputerOrderInput): ComputerOrderRe
   const first = applied ? candidates.find((candidate) => candidate.usable) ?? null : todayFirst(candidates);
   return { applied, tokens, candidates, first };
 }
+
+/** The step a person's saved order gives a turn. Null: no saved order. */
+export function turnOrderChoice(order: readonly string[] | null, devices: readonly ComputerOrderDevice[], kind: ComputerOrderKind, sandboxConfigured: boolean): { first: "this_computer" | "cloud" | null; key: string | null } | null {
+  if (!order) return null;
+  const resolved = resolveComputerOrder({ personOrder: order, devices, kind, sandboxConfigured });
+  // A person's order never names a Local VM. That place belongs to a bot's own order.
+  const place = resolved.first?.place === "this_computer" || resolved.first?.place === "cloud" ? resolved.first.place : null;
+  return { first: place, key: place === "this_computer" ? resolved.first?.key ?? null : null };
+}
+
+/** True when a routine's first usable entry is a computer. Cloud counts as
+ * available here; the turn itself passes the real sandbox flag. */
+export function routineUsesComputer(order: readonly string[], devices: readonly ComputerOrderDevice[]): boolean {
+  return resolveComputerOrder({ personOrder: order, devices, kind: "routine", sandboxConfigured: true }).first?.place === "this_computer";
+}

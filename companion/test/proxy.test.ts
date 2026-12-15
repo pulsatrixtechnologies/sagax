@@ -564,6 +564,49 @@ describe("the sidecar in front of an unmodified harness", () => {
     expect(String(closed.body?.error ?? "")).not.toMatch(/^no route/);
   });
 
+  // #8069: the same broker answers a page's viewer.get() with the reader's
+  // own name (GET /api/pages/:id/viewer). That read was left out of the list
+  // above, so a phone paired with a computer got the sidecar's "no route"
+  // for it while the harness would have answered. Here a page of the person's
+  // own that declares the read crosses to the harness, and one that does not
+  // declare it stays refused by the harness with its own answer.
+  it("carries the page reader's viewer read to the harness, and a page that never declared it stays refused (#8069)", async () => {
+    // A page of the person's own, as the computer's owner makes it directly
+    // on the harness: a copy of a starter app, then the person's own version
+    // of it, declaring the data read and the viewer read.
+    const samples = ((await (await fetch(`${HARNESS}/api/pages/samples`)).json()) as { samples: Array<{ id: string }> }).samples;
+    const declare = async (sampleId: string, capabilities: Record<string, unknown>): Promise<string> => {
+      const copied = await fetch(`${HARNESS}/api/pages/samples/${sampleId}/copy`, { method: "POST" });
+      expect(copied.status).toBe(200);
+      const { page } = (await copied.json()) as { page: { id: string } };
+      const edited = await fetch(`${HARNESS}/api/pages/${page.id}/versions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "html", content: `<!doctype html><html><head><script type="application/sagax-capabilities+json">${JSON.stringify(capabilities)}</script></head><body><p>x</p></body></html>` }),
+      });
+      expect(edited.status).toBe(201);
+      return page.id;
+    };
+    const opened = await declare(samples[0]!.id, { data: ["team-board"], viewer: true });
+    const undeclared = await declare(samples[1]!.id, { data: ["team-board"] });
+
+    // What the broker sends for viewer.get: that one GET, the reader's
+    // language, nothing else.
+    const viewer = await device("GET", `/api/pages/${opened}/viewer?lang=en`);
+    expect(viewer.status).toBe(200);
+    expect(viewer.body).toMatchObject({ name: expect.any(String), handle: expect.any(String), role: "owner", lang: "en" });
+
+    // The page never declared it: the harness's own 403, never "no route".
+    const refused = await device("GET", `/api/pages/${undeclared}/viewer?lang=en`);
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe("not_declared");
+
+    // A page the person cannot open: the harness's 404, as before.
+    const closed = await device("GET", "/api/pages/pg_missing/viewer?lang=en");
+    expect(closed.status).toBe(404);
+    expect(String(closed.body?.error ?? "")).not.toMatch(/^no route/);
+  });
+
   it("switches the voice engine through its own route, one field and nothing else", async () => {
     const switched = await device("PUT", "/api/tts/provider", { body: { provider: "fish" } });
     expect(switched.status).toBe(200);

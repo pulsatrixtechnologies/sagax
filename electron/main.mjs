@@ -6083,9 +6083,8 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (windowlessLaunch.bootOpensWindow()) {
-    if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
-  }
+  if (!windowlessLaunch.bootOpensWindow()) slog("windowless helper launch: no window at boot (#6555)");
+  else if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the

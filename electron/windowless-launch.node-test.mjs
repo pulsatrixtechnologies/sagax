@@ -35,7 +35,7 @@ test("main decides the mode once at boot, and the bridge never reaches it", () =
   // the launch mode, the Dock icon or the boot window.
   assert.doesNotMatch(mainFunction("desktopBridge"), /windowlessLaunch/);
   // Boot opens the window, except for the helper.
-  assert.match(MAIN, /\n  if \(windowlessLaunch\.bootOpensWindow\(\)\) \{\n    if \(!restoredOrganizationEntry && !deliveredOrganizationEntry && \(!mainWindow \|\| mainWindow\.isDestroyed\(\)\)\) createWindow\(\);\n  \}\n/);
+  assert.match(MAIN, /\n  if \(!windowlessLaunch\.bootOpensWindow\(\)\) slog\("windowless helper launch: no window at boot \(#6555\)"\);\n  else if \(!restoredOrganizationEntry && !deliveredOrganizationEntry && \(!mainWindow \|\| mainWindow\.isDestroyed\(\)\)\) createWindow\(\);\n/);
   // Every window main opens goes through createWindow, which asks first.
   assert.match(mainFunction("createWindow"), /const quietLogin = !windowlessLaunch\.windowOpens\(\) && firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow\(app, app\.getPath\("userData"\)\);\n  firstWindowPending = false;/);
   // The activate event and the link opener come from the module.

@@ -640,6 +640,19 @@ describe("a call nobody polled (D-20261207-056)", () => {
     expect(bridges.connected(ADA)).toBe(true);
   });
 
+  it("fails with the Never allow line at 10 seconds when the computer was set to Never allow while the call waited and never polled again (#8046)", async () => {
+    vi.useFakeTimers();
+    const { bridges } = hub();
+    const desktop = registration("Laptop");
+    bridges.register(desktop, "ada-session", secret);
+    const pending = bridges.request(ADA, { action: "run_command", command: "hostname" }, () => true);
+    const rejected = pending.then(() => null, (error: Error) => error);
+    bridges.setAccess(ADA, "Laptop", "never");
+    await vi.advanceTimersByTimeAsync(10_000);
+    const error = await rejected;
+    expect(error).toMatchObject({ code: "access_never", status: 403, message: "This computer is set to Never allow for bots (Remote sessions > Enrolled hosts). Nothing ran." });
+  });
+
   it("keeps today's outcome unknown when a poll already took the call", async () => {
     vi.useFakeTimers();
     const { bridges } = hub();
@@ -656,25 +669,5 @@ describe("a call nobody polled (D-20261207-056)", () => {
     const error = await pending.then(() => null, (caught: Error & { code?: string }) => caught);
     expect(error?.message).toBe(UNKNOWN);
     expect(error?.code).toBeUndefined();
-  });
-
-  it("refused by Never allow while its approval card is open: the line, not not taken when the app polls no more (#8046)", async () => {
-    vi.useFakeTimers();
-    const { bridges } = hub();
-    const desktop = registration("Laptop");
-    bridges.register(desktop, "ada-session", secret);
-    bridges.setAccess(ADA, "Laptop", "ask");
-    let answerCard: (allowed: boolean) => void = () => {};
-    const card = new Promise<boolean>((resolve) => { answerCard = resolve; });
-    bridges.setAskHook(() => card);
-    const pending = bridges.request(ADA, { action: "run_command", command: "hostname" }, () => true, undefined, undefined, { botId: "b1", threadId: "t1" });
-    const rejected = pending.then(() => null, (error: Error) => error);
-    // the person answers the card by setting Never allow: the app polls no more
-    bridges.setAccess(ADA, "Laptop", "never");
-    answerCard(true);
-    await vi.advanceTimersByTimeAsync(0);
-    const error = await rejected;
-    expect(error).toMatchObject({ code: "access_never", status: 403, message: "This computer is set to Never allow for bots (Remote sessions > Enrolled hosts). Nothing ran." });
-    await vi.advanceTimersByTimeAsync(10_000); // nothing else ends the call
   });
 });

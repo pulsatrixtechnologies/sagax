@@ -128,7 +128,6 @@ const LINES: Record<string, number> = {
   "src/components/ModelMenu.tsx": 1032,
   "server/voice/live-call-controller.ts": 1028,
   "server/mcp-gate.ts": 1023,
-  "server/desktop/desktop-bridge.ts": 1003,
   "src/components/AttachmentPreview.tsx": 1013,
   "server/drivers/acp/opencode-go.ts": 1008,
   "electron/desktop-bridge.mjs":     990,

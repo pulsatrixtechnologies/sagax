@@ -8,7 +8,6 @@
 // (D-20261206-086). Every method is asynchronous, like the macOS launchers:
 // registerAppLauncherIpc calls .then on what they return.
 import fs from "node:fs";
-import path from "node:path";
 
 import { launcherName, registerAppLauncherIpc } from "./app-launchers.mjs";
 import { appShortcutOptions, appShortcutPath, appShortcutsOf, isInstalledAppShortcut, winPath, programsFolder } from "./windows-shortcuts.mjs";

@@ -76,6 +76,32 @@ describe("roomRespondersForComposer", () => {
     expect(roomRespondersForComposer("@ALL hello", members, mentionsOnly)).toEqual(members);
     expect(roomRespondersForComposer("write to x@all.com", members, mentionsOnly)).toEqual([]);
   });
+
+  // Refs #5722: the composer routes a department tag the way the server does.
+  // The viewer here owns every bot (none records another owner).
+  it("routes a department tag to every member filed under it", () => {
+    const mentionsOnly = { defaultResponder: { kind: "mentions" } } as const;
+    const filed = [{ ...members[0]!, section: "Sales" }, { ...members[1]!, section: "Support" }, { id: "boreal", name: "Boreal", section: "Sales" }];
+    expect(roomRespondersForComposer("@sales the quarter", filed, mentionsOnly, "me").map((member) => member.id)).toEqual(["atlas", "boreal"]);
+    expect(roomRespondersForComposer("@Milind and @Sales", filed, mentionsOnly, "me").map((member) => member.id)).toEqual(["milind", "atlas", "boreal"]);
+    expect(roomRespondersForComposer("@Salesforce or team@sales.example", filed, mentionsOnly, "me")).toEqual([]);
+  });
+
+  // #2045: two people who each have a team called Sales share this room;
+  // the composer reaches the viewer's own team only, as the server does.
+  it("routes a department tag to the viewer's own team only", () => {
+    const mentionsOnly = { defaultResponder: { kind: "mentions" } } as const;
+    const shared = [
+      { id: "ana-1", name: "Atlas", section: "Sales", sectionId: "sec_ana", ownerUserId: "ana" },
+      { id: "ben-1", name: "Birch", section: "Sales", sectionId: "sec_ben", ownerUserId: "ben" },
+      { id: "ana-2", name: "Aster", section: "Sales", sectionId: "sec_ana", ownerUserId: "ana" },
+    ];
+    const reached = (viewerId?: string) => roomRespondersForComposer("@Sales the quarter", shared, mentionsOnly, viewerId).map((member) => member.id);
+    expect(reached("ana")).toEqual(["ana-1", "ana-2"]);
+    expect(reached("ben")).toEqual(["ben-1"]);
+    expect(reached("cy")).toEqual([]);
+    expect(reached(undefined)).toEqual([]);
+  });
 });
 
 describe("goalCoordinatorForComposer", () => {

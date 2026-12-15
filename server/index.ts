@@ -7673,6 +7673,7 @@ bindLeafHost({
   get drainQueuedSendsNow() { return drainQueuedSendsNow; },
   get noteHeldSkip() { return noteHeldSkip; },
   get roomHeld() { return roomHeld; },
+  get roomWriterOwns() { return roomWriterOwns; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
@@ -8635,7 +8636,12 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
 // (the words and the hold record are server/room-holds.ts). These keep the names
 // the routes, the turn host and the leaf tables bind, with this process's store.
 const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
-const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+/** The writer of a room line owns these members: its sender, else the operator here (department tags, Refs #5722). */
+const roomWriterOwns = (senderId?: string) => (member: { id: string }) => {
+  const bot = store.bot(member.id);
+  return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === (senderId ?? localPrincipalId()).trim().toLowerCase();
+};
+const applyRoomHoldsFromMessage = (groupId: string, text: string, senderId?: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember, roomWriterOwns(senderId));
 const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);

@@ -124,7 +124,9 @@ describe("a command the app manages runs (#4450)", () => {
     mount();
     type("/clear");
     flushSync(() => row("/clear")!.click());
-    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "own-bot" });
+    // objectContaining: the action also carries onCreated, which holds the
+    // words typed meanwhile only once the server made the thread (#7965).
+    expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "newTask", botId: "own-bot" }));
     expect(fixture.startNewTopic).not.toHaveBeenCalled();
   });
 
@@ -168,16 +170,20 @@ describe("a command the app manages runs (#4450)", () => {
       flushSync(() => input().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
       flushSync(() => input().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     };
-    afterEach(() => restoreComposerDraft(newDraftId, { text: "", attachments: [] }));
+    const otherDraftId = `bot:${bot.id}:other-thread`;
+    // The server made the new thread: newTask's onCreated runs.
+    const created = () => fixture.dispatch.mock.calls.find(([action]) => action.type === "newTask")![0].onCreated();
+    afterEach(() => [newDraftId, otherDraftId].forEach((id) => restoreComposerDraft(id, { text: "", attachments: [] })));
 
     it("stays in the composer once the new conversation opens", () => {
       fixture.showThreads = true;
       open(bot.threadId);
       type("/clear");
       sendTyped();
-      expect(fixture.dispatch).toHaveBeenCalledWith({ type: "newTask", botId: "own-bot" });
+      expect(fixture.dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "newTask", botId: "own-bot" }));
       expect(input().value).toBe("");
       type("typed while it opens");
+      created();
       open("new-thread");
       expect(input().value).toBe("typed while it opens");
       expect(currentDraftText(newDraftId)).toBe("typed while it opens");
@@ -196,6 +202,45 @@ describe("a command the app manages runs (#4450)", () => {
       expect(currentDraftText(newDraftId)).toBe("");
       expect(currentDraftText(draftId)).toBe("");
       expect(sent()).toBe(false);
+    });
+
+    it("in the single stream, the new topic /clear makes takes the words typed meanwhile", () => {
+      fixture.startNewTopic.mockReturnValueOnce(true);
+      open(bot.threadId);
+      type("/clear");
+      sendTyped();
+      type("typed while it opens");
+      open("new-thread");
+      expect(input().value).toBe("typed while it opens");
+      expect(currentDraftText(draftId)).toBe("");
+    });
+
+    // A /clear that makes no new conversation holds nothing: a draft written
+    // afterwards stays in its thread when another thread of the bot opens.
+    it("in the single stream, a /clear that reuses the empty topic leaves a later draft where it was typed", () => {
+      fixture.startNewTopic.mockReturnValueOnce(false);
+      open(bot.threadId);
+      type("/clear");
+      sendTyped();
+      expect(fixture.startNewTopic).toHaveBeenCalledTimes(1);
+      type("half a message for this topic");
+      open("other-thread");
+      expect(input().value).toBe("");
+      expect(currentDraftText(otherDraftId)).toBe("");
+      expect(currentDraftText(draftId)).toBe("half a message for this topic");
+    });
+
+    it("with threads shown, a /clear whose new thread fails leaves a later draft where it was typed", () => {
+      fixture.showThreads = true;
+      open(bot.threadId);
+      type("/clear");
+      sendTyped();
+      // newTask failed: its onCreated never runs.
+      type("written after the failure");
+      open("other-thread");
+      expect(input().value).toBe("");
+      expect(currentDraftText(otherDraftId)).toBe("");
+      expect(currentDraftText(draftId)).toBe("written after the failure");
     });
   });
 });

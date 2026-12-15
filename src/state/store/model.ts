@@ -2207,14 +2207,13 @@ export function landOnBot(
   else if (!options.force) dispatch({ type: "freshTopic", botId: bot.id, threadId: null, keepAsked: true });
 }
 
-/** "New topic" (the chat header, the bot row menu): the bot's conversation
- * with a fresh, empty topic drawn over its newest one, created on the
- * server with the first message (src/lib/fresh-topic.ts). A topic nobody
- * wrote in yet already is a new topic: it opens as it is. */
+/** "New topic" (the chat header, the bot row menu): true when a fresh, empty
+ * topic is drawn over the bot's newest one and made on the server
+ * (src/lib/fresh-topic.ts). A topic nobody wrote in yet is reused as it is. */
 export function startNewTopic(
   dispatch: (action: Action) => void,
   bot: Pick<NotificationThreadOwner, "id" | "threadId" | "mainThreadId" | "tasks">,
-) {
+): boolean {
   const opened = botOpensTo(bot, false);
   openBot(dispatch, bot, false, { landing: false });
   const task = bot.tasks?.find((candidate) => candidate.threadId === opened);
@@ -2232,6 +2231,7 @@ export function startNewTopic(
     // own, without the earlier topics drawn above it (src/lib/fresh-topic.ts).
     noteNewChatTopic(opened);
   }
+  return !empty && segment;
 }
 
 /** Open one of a bot's threads, as a notification, a chip, a link or a

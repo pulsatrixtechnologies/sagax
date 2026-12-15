@@ -9058,6 +9058,8 @@
   "harnessConnectors.accountsTitle": "Connectors of your accounts",
   "harnessConnectors.loadingAccounts": "Checking your accounts...",
   "harnessConnectors.show": "Show the connectors",
+  "harnessConnectors.addInAccounts": "Add your {provider} account in Connected accounts: its connectors show here, nothing else to connect.",
+  "harnessConnectors.openAccounts": "Open Connected accounts",
   "botPanel.avatar.bot": "Bot",
   "botPanel.avatar.tooLarge": "Choose an image under 25 MB.",
   "botPanel.avatar.dropOrPaste": "Drag and drop or paste an image",

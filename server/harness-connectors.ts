@@ -45,7 +45,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { CLAUDE_AI_CONNECTORS_URL } from "../shared/connector-setup.ts";
-import { accountConnectorEntry, ACCOUNT_CONNECTOR_PROVIDERS, type AccountConnectorProvider } from "../shared/account-connectors.ts";
+import { accountConnectorEntry, ACCOUNT_CONNECTOR_PROVIDERS, type AccountConnectorProvider, type AccountConnectorProviderId } from "../shared/account-connectors.ts";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
 import { resolveCli } from "./procs.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
@@ -291,10 +291,21 @@ export interface HarnessConnectorRouteDeps {
    * When given, the answer is read from it (the read lands there, so every
    * other reader and the next start know it too). */
   registry?: Pick<ConnectorRegistry, "refresh" | "account" | "accountsOf">;
+  /** M-20261215-006: a key of the person's own runs their turns on this
+   * provider (GET /api/me/engines `myTurns`): with no sign-in, the answer
+   * says `key` (a key carries no connectors), never `not_signed_in`. */
+  keyServes?(principalId: string, provider: "chatgpt-apps" | "grok-com"): boolean;
   /** #1533: the person's own Claude sign-in exists, but Claude says it is
    * signed out (its refresh was refused): their engine card says Reconnect. */
   /** #2384: `instanceId` is the account the inventory was read on. */
   onSignedOut?(principalId: string, instanceId?: string): void;
+}
+
+/** M-20261215-006: a key of the person's own runs their turns on an engine
+ * of this provider (GET /api/me/engines `myTurns`, one entry per engine). */
+export function keyRunsTurns(engines: ReadonlyArray<{ driver: string; myTurns: string }>, provider: AccountConnectorProviderId): boolean {
+  const driver = ACCOUNT_CONNECTOR_PROVIDERS.find((entry) => entry.provider === provider)?.driver;
+  return engines.some((engine) => engine.driver === driver && engine.myTurns === "key");
 }
 
 const REGISTRY_STATUS: Readonly<Record<ConnectorState, ClaudeAiConnectorStatus>> = {
@@ -336,7 +347,7 @@ interface RegistryAnswer {
   entries: AccountConnectorProvider[];
 }
 
-async function registryAccounts(registry: HarnessConnectorRouteDeps["registry"], principalId: string, organization: boolean, refresh: boolean): Promise<RegistryAnswer> {
+async function registryAccounts(registry: HarnessConnectorRouteDeps["registry"], principalId: string, organization: boolean, refresh: boolean, keyServes?: HarnessConnectorRouteDeps["keyServes"]): Promise<RegistryAnswer> {
   const notSupported = { available: false, reason: "not_supported" as const };
   if (!registry) return { codex: notSupported, entries: [] };
   if (refresh) {
@@ -364,8 +375,10 @@ async function registryAccounts(registry: HarnessConnectorRouteDeps["registry"],
     : notSupported;
   // #4408: each provider's sign-ins as one entry of the providers list, the
   // ChatGPT apps of every Codex sign-in and (organization) every Grok sign-in
-  const signIns = (provider: "chatgpt-apps" | "grok-com") => registry.accountsOf(principalId, provider)
-    .map((account) => ({ auth: account.auth, connectors: account.auth === "subscription" ? entries(account.connectors) : [] }));
+  const signIns = (provider: "chatgpt-apps" | "grok-com") => [
+    ...registry.accountsOf(principalId, provider).map((account) => ({ auth: account.auth, connectors: account.auth === "subscription" ? entries(account.connectors) : [] })),
+    ...(keyServes?.(principalId, provider) ? [{ auth: "key" as const, connectors: [] }] : []),
+  ];
   const list = [accountConnectorEntry("chatgpt-apps", signIns("chatgpt-apps"))];
   if (organization) list.push(accountConnectorEntry("grok-com", signIns("grok-com")));
   return { ...(grok ? { grok } : {}), codex, entries: list };
@@ -414,7 +427,7 @@ export function createHarnessConnectorRoutes(deps: HarnessConnectorRouteDeps): R
     const base = { manageUrl: CLAUDE_AI_CONNECTORS_URL, canManage: admin, enabled: true };
     const refresh = url.searchParams.get("refresh") === "1";
     // #3358: the other providers' sign-ins, read beside Claude's
-    const others = registryAccounts(deps.registry, principalId, deps.organization, refresh)
+    const others = registryAccounts(deps.registry, principalId, deps.organization, refresh, deps.keyServes)
       .catch((): RegistryAnswer => ({ codex: { available: false, reason: "not_supported" }, entries: [] }));
     // #4408: `providers`, one entry per provider in the same shape; the
     // older fields (claude, codex, grok) stay beside it for released apps

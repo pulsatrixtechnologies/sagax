@@ -8,7 +8,7 @@ import {
 import type { VaultItemListing } from "../../shared/credential-vault";
 
 const item = (kind: VaultItemListing["kind"], id: string): VaultItemListing => ({
-  id, kind, name: id, domains: [], hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false,
+  id, kind, name: id, domains: [], hasMail: false, hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false,
   source: "local", grants: [], createdAt: 0, updatedAt: 0,
 });
 

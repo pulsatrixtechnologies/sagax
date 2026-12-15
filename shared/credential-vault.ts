@@ -79,6 +79,9 @@ export interface VaultItemListing {
   name: string;
   /** login: the user name is shown to the owner only, never to a bot. */
   username?: string;
+  /** login: the mailbox its emailed one-time codes are read from
+   * (server/vault/mail-codes.ts), owner-only like the user name. */
+  hasMail: boolean;
   domains: string[];
   hasPassword: boolean;
   hasTotp: boolean;

@@ -4,6 +4,7 @@
 import { botVaultPrincipal, isVaultFillField, type VaultFillField } from "../../shared/credential-vault.ts";
 import { LOGIN_MODE, REDACTED_CREDENTIAL, type FillRequest } from "../vault/credential-fill.ts";
 import type { CredentialVault, FillResolution, OnePasswordFieldReader } from "../vault/credential-vault.ts";
+import { mailCodesFor, type MailCodeReader } from "../vault/mail-codes.ts";
 import { noteFilledSecret } from "../vault/filled-secret-guard.ts";
 
 export const COMPUTER_FILL_CREDENTIAL_TOOL = "fill_credential";
@@ -48,18 +49,23 @@ export function computerFillResolverFor(
   vault: CredentialVault,
   context: { principalId: string; botId: string; threadId: string },
   readOnePassword?: OnePasswordFieldReader,
+  /** Reads the codes a mailbox holds (upstream #5291, server/vault/mail-codes.ts):
+   * a site code the login's mailbox carries when the login has none. */
+  readMailCodes?: MailCodeReader,
 ): ComputerFillAccess {
   const teamPrincipal = botVaultPrincipal(context.botId);
   const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
+  // The emailed-code reader only reaches an item that has a mailbox bound.
+  const mail = mailCodesFor(readMailCodes, (id) => vault.item(teamPrincipal, id) ?? vault.item(context.principalId, id));
   return {
     async resolveComputer(request) {
-      const fromTeam = await vault.resolveForComputerFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const fromTeam = await vault.resolveForComputerFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, mail);
       if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
       if (fromTeam.code !== "unknown_item" && fromTeam.code !== "unavailable") {
         return { ok: false as const, message: fromTeam.message, code: fromTeam.code };
       }
-      const resolved = await vault.resolveForComputerFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const resolved = await vault.resolveForComputerFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, mail);
       return resolved.ok
         ? { ok: true as const, value: resolved.value, label: labelOf(resolved) }
         : { ok: false as const, message: resolved.message, code: resolved.code };

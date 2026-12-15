@@ -82,6 +82,7 @@ import {
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
 import { cartKey, paymentFormKey } from "./payment-approval-keys.ts";
+import { mailCodesFor, type MailCodeReader } from "./mail-codes.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
@@ -212,6 +213,9 @@ const itemSchema = z.object({
   domains: z.array(z.string()).max(MAX_VAULT_DOMAINS),
   password: z.string().max(4_096).optional(),
   totpSeed: z.string().max(1_024).optional(),
+  /** login: "Name <address>", the mailbox its emailed one-time codes are
+   * read from (server/vault/mail-codes.ts); never to a bot. */
+  mailFrom: z.string().max(512).optional(),
   apiKey: z.string().max(16_384).optional(),
   notes: z.string().max(16_384).optional(),
   card: cardSchema.optional(),
@@ -316,6 +320,8 @@ export interface VaultItemInput {
   domains?: unknown;
   password?: unknown;
   totpSeed?: unknown;
+  /** login: "Name <address>", the mailbox its emailed one-time codes are read from; null turns it off. */
+  mailFrom?: unknown;
   apiKey?: unknown;
   notes?: unknown;
   /** apiKey: how Sagax sends it (VaultApiInjection); null turns it off. */
@@ -415,6 +421,7 @@ export function listingOf(item: StoredVaultItem, now: number = Date.now()): Vaul
     name: item.name,
     ...(item.username ? { username: item.username } : {}),
     domains: [...item.domains],
+    hasMail: Boolean(item.mailFrom),
     hasPassword: Boolean(item.password) || (item.source === "1password" && item.kind === "login"),
     hasTotp: Boolean(item.totpSeed),
     hasApiKey: Boolean(item.apiKey),
@@ -807,6 +814,10 @@ export class CredentialVault {
     principalId: string,
     request: { handle: unknown; field: VaultFillField; botId: string; threadId: string; pageUrl: string; form?: string },
     readOnePassword?: OnePasswordFieldReader,
+    /** The codes a mailbox holds, newest first (upstream #5291). The vault
+     * calls it only for a login whose item has a mailbox bound and no code
+     * of its own. */
+    readCodes?: MailCodeReader,
   ): Promise<FillResolution> {
     // a Shop Pay or Link one-time card, named by its purchase (2026-10-29)
     const walletPurchase = purchaseIdFromWalletHandle(request.handle);
@@ -844,11 +855,13 @@ export class CredentialVault {
     else if (request.field === "totp") {
       const params = item.totpSeed ? parseTotpSeed(item.totpSeed) : null;
       value = params ? totp(params, this.now()) : null;
-      if (!value && item.source === "1password" && item.onePassword && readOnePassword) {
-        try { value = await readOnePassword(item.onePassword, "totp"); } catch { value = null; }
+      // The site emails its codes (upstream #5291): the login's mailbox
+      // carries them, newest first (server/vault/mail-codes.ts).
+      if (!value && readCodes) {
+        try { value = (await readCodes(request.handle))[0] ?? null; } catch { value = null; }
       }
     }
-    if (!value) return { ok: false, code: "no_value", message: `${botName(item)} has no ${request.field === "totp" ? "one-time code" : request.field} saved. Nothing was filled.` };
+    if (!value) return { ok: false, code: "no_value", message: `${botName(item)} has no ${request.field === "totp" ? "one-time code (no code of its own, and none from its mailbox)" : request.field} saved. Nothing was filled.` };
     const now = this.now();
     try {
       this.mutate(principalId, (items) => {
@@ -880,6 +893,7 @@ export class CredentialVault {
     principalId: string,
     request: { handle: unknown; field: VaultFillField; botId: string; threadId: string },
     readOnePassword?: OnePasswordFieldReader,
+    readCodes?: MailCodeReader,
   ): Promise<FillResolution> {
     // Reuse the browser path with a synthetic https URL that matches the
     // item's first site when one is bound; unbound notes refuse.
@@ -895,7 +909,7 @@ export class CredentialVault {
     if (!item.domains.length && (item.kind === "login" || item.kind === "apiKey")) {
       return { ok: false, code: "wrong_origin", message: `${botName(item)} has no site bound; nothing was filled on the computer.` };
     }
-    return this.resolveForFill(principalId, { ...request, pageUrl }, readOnePassword);
+    return this.resolveForFill(principalId, { ...request, pageUrl }, readOnePassword, readCodes);
   }
 
   /** 2026-10-26: the API key to send on a bot's HTTP request
@@ -1624,7 +1638,7 @@ export class CredentialVault {
     return {
       ok: true,
       value,
-      item: { id: `w${purchaseId.slice(4)}`, kind: "card", name: `${name} one-time card`, domains: [row.domain], hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false, source: "local", grants: [], createdAt: row.createdAt, updatedAt: now },
+      item: { id: `w${purchaseId.slice(4)}`, kind: "card", name: `${name} one-time card`, domains: [row.domain], hasMail: false, hasPassword: false, hasTotp: false, hasApiKey: false, hasNotes: false, source: "local", grants: [], createdAt: row.createdAt, updatedAt: now },
       field: request.field,
     };
   }
@@ -1664,6 +1678,12 @@ function applyInput(item: StoredVaultItem, input: VaultItemInput, creating: bool
     if (seed && !parseTotpSeed(seed)) throw new CredentialVaultError("The one-time code seed must be a base32 secret or an otpauth:// link", "invalid_totp");
     if (seed) item.totpSeed = seed;
     else delete item.totpSeed;
+  }
+  if (item.kind === "login" && input.mailFrom !== undefined) {
+    const mail = input.mailFrom === null || input.mailFrom === "" ? "" : text(input.mailFrom, "mail address", 512).trim();
+    if (mail && !/^([^\s<>]+@|[^<>]*<)?[^\s<>@]+@[^\s<>@.]+(\.[^\s<>@.]+)+>?$/u.test(mail)) throw new CredentialVaultError("The mail address must be an address or a name and an address", "invalid_mail");
+    if (mail) item.mailFrom = mail;
+    else delete item.mailFrom;
   }
   if (loginLike && input.apiKey !== undefined) {
     const apiKey = text(input.apiKey, "API key", 16_384).trim();
@@ -1787,6 +1807,10 @@ export function fillResolverFor(
     /** An order was recorded or its tracking changed: when to check again
      * (hours), or 0 once delivered (server/order-follow-ups.ts). */
     onOrder?: (listing: PurchaseListing, checkAgainHours: number) => void;
+    /** Reads the codes a mailbox holds (upstream #5291,
+     * server/vault/mail-codes.ts); only used for a login whose site
+     * emails its codes and that has a mailbox bound. */
+    readMailCodes?: MailCodeReader;
   } = {},
 ): {
   resolve(request: { handle: string; field: VaultFillField; pageUrl: string; form?: string }): Promise<{ ok: true; value: string; label: string } | { ok: false; message: string; code: string }>;
@@ -1798,15 +1822,19 @@ export function fillResolverFor(
   const teamPrincipal = botVaultPrincipal(context.botId);
   const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
+  // The emailed-code reader (upstream #5291): the vault only calls it for a
+  // login whose item has a mailbox bound and no code of its own, and this
+  // reader only forwards for one that has a mailbox bound.
+  const readMailCodes = mailCodesFor(options.readMailCodes, (id) => vault.item(context.principalId, id) ?? vault.item(teamPrincipal, id));
   return {
     async resolve(request) {
       // Team bot vault first (shared logins), then the person's own vault.
-      const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
       if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
       if (fromTeam.code !== "unknown_item" && fromTeam.code !== "unavailable") {
         return { ok: false as const, message: fromTeam.message, code: fromTeam.code };
       }
-      const resolved = await vault.resolveForFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword);
+      const resolved = await vault.resolveForFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, readMailCodes);
       // a 1Password item's own title never reaches the bot (review of #954)
       return resolved.ok ? { ok: true as const, value: resolved.value, label: labelOf(resolved) } : { ok: false as const, message: resolved.message, code: resolved.code };
     },

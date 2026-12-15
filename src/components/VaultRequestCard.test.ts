@@ -78,7 +78,7 @@ describe("VaultRequestCard", () => {
 describe("vault helpers", () => {
   const item = (over: Partial<VaultItemListing>): VaultItemListing => ({
     id: "x", kind: "login", name: "Item", domains: [], hasPassword: true, hasTotp: false, hasApiKey: false, hasNotes: false,
-    source: "local", grants: [], createdAt: 0, updatedAt: 0, ...over,
+    source: "local", grants: [], createdAt: 0, updatedAt: 0, ...over, hasMail: over.hasMail ?? false,
   });
 
   it("offers items bound to the asked site or named like the request, never notes", () => {

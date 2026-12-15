@@ -16,6 +16,7 @@ const login: VaultItemListing = {
   name: "Example",
   username: "jc",
   domains: ["example.com"],
+  hasMail: false,
   hasPassword: true,
   hasTotp: false,
   hasApiKey: false,

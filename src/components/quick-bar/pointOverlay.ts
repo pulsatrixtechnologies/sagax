@@ -39,10 +39,11 @@ export const SEND_FLIGHT_MS = 220;
 export const SEND_FADE_MS = 120;
 export const SEND_WAIT_MS = 1500;
 
-/** Where a picked outline flies on send: into the bar's line, ending as a 60 x 14 stroke. */
+/** Where a picked outline flies on send: onto the bar's top edge by its line (as mockup A draws it, 11 px above
+ * the edge, at 48 % of the bar), ending as a 60 x 14 stroke that then fades into the bar. */
 export function flightTo(frame: PickFrame, bar: { left: number; top: number; width: number; height: number }) {
-  const x = bar.left + bar.width * 0.4 - (frame.x + frame.width / 2);
-  const y = bar.top + bar.height / 2 - (frame.y + frame.height / 2);
+  const x = bar.left + bar.width * 0.48 - (frame.x + frame.width / 2);
+  const y = bar.top - 11 - (frame.y + frame.height / 2);
   return { x: Math.round(x), y: Math.round(y), sx: 60 / Math.max(frame.width, 1), sy: 14 / Math.max(frame.height, 1) };
 }
 

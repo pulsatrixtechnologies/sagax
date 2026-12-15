@@ -25,11 +25,15 @@ const table: PickFrame = { x: 176, y: 130, width: 352, height: 108 };
 const row: PickFrame = { x: 12, y: 92, width: 152, height: 40 };
 const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
 const call = { phase: "listening", muted: false } as NonNullable<NonNullable<QuickView["voice"]>["call"]>;
+// A plain mail icon drawn for the gallery (48 px PNG), standing in for the app's own icon.
+const icon = "iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAC+ElEQVR4nOyav2/TQBTHn52UJSxISFAKQ7OwNlOHNkFi6ogE/0CFxEgXFtqObVlYwohU9R8AibFTJZJ2yJSsLOkApUVCYmmWoNjc984Xzmn941zb8VX9SKdG9sX3vu/euzv3pUwR1Dd+PieyV9jHRdaqrFUoWwas9VnrEDn77e0Hn8M6W0E3ltfP1ixy35BlPaRp4ro/XLLeH+7cb152+4KApc2Tx7Zrf2S3GlQo3JZjOa+Otua+qVd9AupvT5aoVPpCLt2lImLRbxqNnrXfzR39v+TBPU+lw8IaL2EiHBoty5mw5XUeNkU3HjAbRYgLuAAkbPFiPgyrIWz2BPDVxjCkzZa3zn8iI3FelL1NylDsFSaA77CmsggBVTKXKgTEOtvU5m/RAmt5sXdwHqdbpRyn14eXd3I1HtTmZ+j17p/IfnZUh9Wnt3M3HmDMWoxxY82ApHc8pO7xX8oSeF46DH+7bMwwtAQAIWJIWVDjXp/R+k5kCKnAI02WDwirtMEzmwlyTXsGxGAV3vYOBnFXi0DgdTwraZ5p54A6EAYGSUXA6/IZSdEKISQwvO43okKtrXtaYQWvi+/4jRczOiAdtASIQc6psfnrUiFxRGBPQayrYGbFM/VnMlEOADmY6sWw3AgKlzW2WV1lVUssAMBItEnj1NwIStI0FgBwJQGSsNmYBOEC49PaS7RzIIig3PD3GfDzTZobYSozoAIh8LIaNml7XSV1AQCGdneH41UpjVgPIhMBkiwNl6SWA9PiRsC00coBflbP4Ch9YQwNIgX0+NInNqSFnF/s4xAZQlgSexm9gYUh9o7oVYz9a/HMpRisZhw6KjqvrQgh7P2RbxV5rOkJGCCE+mQufQjokLl0bJQyyVicfV4jq6+ffp96OVUXVn5t78w+4sso6rBkGNLmcZWyvnH61Zw6mdtqb88+wafxRoYiMq/DFh2UWWGrx1gAr7uyInKhRXiFbrVa7ztKoAKOIjKmiAqH24JtapUeXL8fe0xS9J/b/AMAAP//84VM4wAAAAZJREFUAwDJmT1ROWFgQQAAAABJRU5ErkJggg==";
+const mail = { app: "Mail", icon, title: "Q4 budget review" };
+// The pointer's place as the main process sends it, so the arrow shows before any move.
 const picking: Record<string, QuickView["picking"]> = {
-  rest: {},
-  hover: { frame: message, role: "AXTextArea", app: "Mail" },
-  picked: { frame: message, role: "AXTextArea", app: "Mail", picked: [message] },
-  several: { frame: table, role: "AXTable", app: "Mail", picked: [row, message, table] },
+  rest: { pointer: { x: 420, y: 190 } },
+  hover: { frame: message, role: "AXTextArea", ...mail, pointer: { x: 392, y: 96 } },
+  picked: { frame: message, role: "AXTextArea", ...mail, picked: [message], pointer: { x: 392, y: 96 } },
+  several: { frame: table, role: "AXTable", ...mail, title: "Q4 lines", picked: [row, message, table], pointer: { x: 300, y: 196 } },
   listening: { picked: [message, table] },
   sending: { picked: [message, table] },
 };

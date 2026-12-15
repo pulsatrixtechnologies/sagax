@@ -90,7 +90,7 @@ it("sizes the bar at 280 px, then in 24 px steps, up to 440", () => {
   expect(barWidth(Number.NaN)).toBe(280);
 });
 
-it("flies a picked outline into the bar's line, ending as a 60 x 14 stroke", () => {
+it("flies a picked outline onto the bar by its line, ending as a 60 x 14 stroke", () => {
   const bar = { left: 229, top: 284, width: 315, height: 54 };
-  expect(flightTo({ x: 176, y: 62, width: 352, height: 62 }, bar)).toEqual({ x: 3, y: 218, sx: 60 / 352, sy: 14 / 62 });
+  expect(flightTo({ x: 176, y: 62, width: 352, height: 62 }, bar)).toEqual({ x: 28, y: 180, sx: 60 / 352, sy: 14 / 62 });
 });

@@ -1,14 +1,47 @@
 // The remote MCP client against a real HTTP server on loopback.
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { McpHttpError, McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch } from "./mcp-http.ts";
+import { McpHttpError, McpRpcError, RemoteMcpClient, bypassesProxy, plainHttpProxyFetch, remoteMcpSpec } from "./mcp-http.ts";
 import { startFakeHttpMcp, type FakeHttpMcp } from "../testing/fake-http-mcp-server.ts";
+import { rebindingNetwork } from "../testing/rebinding-network.ts";
 
 let fake: FakeHttpMcp | undefined;
 let client: RemoteMcpClient | undefined;
 afterEach(async () => {
   await client?.close(); client = undefined;
   await fake?.close(); fake = undefined;
+});
+
+// A person's own server, let through by the address check at a public address
+// (the spec's `address`), whose name this host's DNS answers with a loopback
+// address by the time of the connection: the client connects to the checked
+// address only, its redirect inside the server's origin included, and never
+// asks the name again. A spec that names any other address is refused whole.
+it("connects a server held to its checked address there, never to a second answer of its name", async () => {
+  const network = rebindingNetwork((url, body) => {
+    if (url.pathname === "/mcp") return { status: 307, headers: { location: "/mcp/" } };
+    const frame = JSON.parse(body) as { id?: number };
+    if (frame.id === undefined) return { status: 202 };
+    const result = { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "pinned", version: "1" } };
+    return { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }) };
+  }, "127.0.0.1");
+  try {
+    const fresh = await import("./mcp-http.ts");
+    const spec = fresh.remoteMcpSpec({ type: "http", url: "https://rebind.example/mcp", headers: {}, address: "140.82.112.21" });
+    expect(spec?.address).toBe("140.82.112.21");
+    const pinned = new fresh.RemoteMcpClient(spec!);
+    await pinned.initialize("Sagax", AbortSignal.timeout(5_000));
+    await pinned.close();
+    expect(network.dialled.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(network.dialled.map(({ address }) => address))).toEqual(new Set(["140.82.112.21"]));
+    expect(network.dialled.map(({ url }) => url)).toContain("https://rebind.example/mcp/");
+    expect(network.asked).toEqual([]);
+  } finally {
+    network.restore();
+  }
+  for (const address of ["10.0.0.5", "127.0.0.1", "169.254.169.254", "rebind.example", 7]) {
+    expect(remoteMcpSpec({ type: "http", url: "https://rebind.example/mcp", headers: {}, address }), String(address)).toBeUndefined();
+  }
 });
 
 it("keeps a literal percent in proxy login fields", async () => {

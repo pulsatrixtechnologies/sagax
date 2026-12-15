@@ -211,6 +211,29 @@ describe("createRoutinesHttpRoutes", () => {
     expect(sent[0]?.body).toMatchObject({ code: "routine_scope_not_allowed" });
   });
 
+  // #7933 review: the place the routine's pages read rides the listing and
+  // the detail read, resolved by the server (no device name).
+  it("GET /api/routines carries the server-resolved place with each routine", async () => {
+    const place = { token: "cloud", place: "cloud" as const, name: null, used: true, reason: null };
+    const route = createRoutinesHttpRoutes(deps({
+      runPlace: () => place,
+      scopeDeps: () => ({
+        mine: () => true,
+        facts: () => ({ ownerId: "pr_owner", ownerName: "Owner", teamIds: [], bot: { id: "b1", name: "Ada" } }),
+        canRun: () => true,
+        canEdit: () => true,
+        wire: (r: unknown) => r as object,
+        teamName: () => undefined,
+      }),
+    }));
+    const listing = call(route, { path: "/api/routines" });
+    await listing.run();
+    expect(listing.sent[0]?.body).toMatchObject({ routines: [{ id: "r1", runPlace: place }] });
+    const detail = call(route, { path: "/api/routines/r1" });
+    await detail.run();
+    expect(detail.sent[0]?.body).toMatchObject({ routine: { id: "r1", runPlace: place } });
+  });
+
   it("GET /api/routines happy path returns listing and folders", async () => {
     const route = createRoutinesHttpRoutes(deps());
     const { sent, run } = call(route, { path: "/api/routines" });

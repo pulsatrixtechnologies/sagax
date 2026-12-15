@@ -143,7 +143,7 @@ function parseMessage(text: string): JsonRpcMessage | JsonRpcMessage[] | null {
 }
 
 /** One SSE event: its type (default "message") and joined data lines. */
-interface SseEvent {
+export interface SseEvent {
   event: string;
   data: string;
 }
@@ -165,8 +165,9 @@ function parseSseBlock(block: string): SseEvent | null {
 }
 
 /** Read an event stream until the handler says stop, the server ends it,
- * or the signal fires. Bounded, so a chatty server cannot fill memory. */
-async function readSse(
+ * or the signal fires. Bounded, so a chatty server cannot fill memory.
+ * Exported for tests. */
+export async function readSse(
   response: Response,
   signal: AbortSignal,
   onEvent: (event: SseEvent) => "stop" | undefined,

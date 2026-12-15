@@ -90,7 +90,8 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   overlay.webContents.emit("did-finish-load");
   // The overlay also gets the page's voice and answer, so its bar can listen and say it is asking.
   assert.deepEqual(overlay.webContents.sent.at(-1), ["quick:view", { bots: snapshot.bots, selected: "wren", locale: "en", app: "Example", theme: undefined,
-    voice: undefined, answer: snapshot.answer, picking: { frame: undefined, picked: [] } }]);
+    voice: undefined, answer: snapshot.answer, picking: { frame: undefined, picked: [], pointer: { x: 50, y: 70 } } }]);
+  // It carries the system's pointer inside the overlay, so the bot's arrow and name show from the first frame (D-20261215-017).
   await tick();
   await settle();
   // The point read is the system's, and the outline is placed inside the overlay.
@@ -98,7 +99,7 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   assert.deepEqual(state.reads, [["hover", 150, 270], ["source", 150, 270]]);
   // That read also gives the element's title (and the app's icon when the system has one) for the tag.
   assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking, { frame: { x: 40, y: 60, width: 300, height: 40 }, role: "AXRow", app: "Sheets",
-    title: "Open tickets", icon: undefined, picked: [] });
+    title: "Open tickets", icon: undefined, picked: [], pointer: { x: 50, y: 70 } });
   // A pointer that rests reads nothing more.
   await tick();
   assert.equal(state.reads.length, 2);

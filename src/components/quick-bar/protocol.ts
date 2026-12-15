@@ -58,7 +58,9 @@ export type QuickView = {
   pickNote?: PickNote;
   /** Set on the window that covers the screen while the person picks: the outline under the pointer, the
    * system's role for it, its app's name and icon (PNG in base64) and its own title, and the outlines already picked. */
-  picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[] };
+  picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[];
+    /** Where the system's pointer was when the main process last drew the layer, so the arrow shows before any move. */
+    pointer?: { x: number; y: number } };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;

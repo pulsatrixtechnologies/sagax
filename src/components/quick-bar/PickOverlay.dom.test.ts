@@ -48,6 +48,21 @@ it("a plain click takes one element, a click with ⌘ held asks for more, and Es
   expect(input).toHaveBeenLastCalledWith({ kind: "close" });
 });
 
+it("draws the bot's arrow and name where the system's pointer is from the first frame, before any move", () => {
+  const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  expect([cursor.style.left, cursor.style.top]).toEqual(["300px", "200px"]);
+  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  // A first pointer that comes only after the name has left never flashes the name.
+  flushSync(() => root.unmount());
+  root = createRoot(host);
+  draw({ picking: {} });
+  flushSync(() => vi.advanceTimersByTime(2600));
+  const late = draw({ picking: { pointer: { x: 10, y: 10 } } });
+  expect(late.querySelector("[data-point-cursor]")).not.toBeNull();
+  expect(late.querySelector(".point-name")).toBeNull();
+});
+
 it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
   const overlay = draw({ picking: { frame } });
   // A move is not a discrete event: act lets React apply it.

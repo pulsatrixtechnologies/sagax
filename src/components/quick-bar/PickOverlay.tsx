@@ -24,6 +24,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [held, setHeld] = useState(false);
   const [named, setNamed] = useState(true);
+  // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
+  const nameSeen = useRef(false);
   const [turn, setTurn] = useState(0);
   const [width, setWidth] = useState<number>();
   const roster = useRef({ ids: [] as string[], selected: "" });
@@ -92,6 +94,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const tag = frame && state !== "listening" && state !== "sending" ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
+  const at = pointer ?? view.picking?.pointer ?? null;
+  if (at && named) nameSeen.current = true;
   // The line that leaves goes up 8 px and blurs while the next one comes in (700 ms each way).
   const lineKey = sent ? "sending" : `${state}-${turn}`;
   const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : guide ?? "";
@@ -130,7 +134,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
           ? t("quickBar.pick.tag", { kind: t(roleKey(view.picking.role)), title: view.picking.title })
           : t(roleKey(view.picking?.role))}</span>
       </div>}
-      {pointer && <div data-point-cursor className="point-cursor" style={{ left: pointer.x, top: pointer.y }}>
+      {at && <div data-point-cursor className="point-cursor" style={{ left: at.x, top: at.y }}>
         <svg className="point-arrow" width="34" height="34" viewBox="-4 -4 30 30" aria-hidden>
           <g strokeLinejoin="round" style={{ filter: "drop-shadow(0 1px 1.5px rgba(0, 0, 0, .35))" }}>
             <path d="M0 0 5 19 8 8 19 5Z" fill="#fff" stroke="#fff" strokeWidth={4.2} />
@@ -141,7 +145,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             </g>}
           </g>
         </svg>
-        <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>
+        {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
       </div>}
       <div ref={barRef} data-point-bar data-state={state} role="status" className="point-bar" style={width ? { width } : undefined}>
         <div className="point-row">

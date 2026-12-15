@@ -69,8 +69,12 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const { bots, selected, locale, app, theme, voice, answer } = live.view;
     const inside = box => ({ ...box, x: box.x - x, y: box.y - y });
     const frame = run.frame && inside(run.frame);
+    // Where the system's pointer is, so the layer draws its arrow and the bot's name from the first frame.
+    const at = screen.getCursorScreenPoint();
+    const pointer = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: at.x - x, y: at.y - y } : undefined;
     const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon } : {};
-    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside) } : { frame, picked: run.picked.map(inside) };
+    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer }
+      : { frame, picked: run.picked.map(inside), pointer };
     run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer

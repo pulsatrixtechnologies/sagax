@@ -124,7 +124,7 @@ import { createComputerSharing, validateSharedFolders } from "./computer-sharing
 import { createDesktopBridge, sweepBotTmpRoot } from "./desktop-bridge.mjs";
 import { MAC_APP_IDS, macAppEnabled, macAppOfTool, macAppsStatus, macAppsStatusLive, requestMacAppAutomation, runMacAppCall, testMacApp, writeMacAppSettings } from "./mac-apps.mjs";
 import { applyAppIcon, createAppIconStore, devBundleHasSystemIcon, parseAppIconRequest, windowIconImage } from "./app-icon.mjs";
-import { WINDOWS_APP_USER_MODEL_ID, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { WINDOWS_APP_USER_MODEL_ID, appShortcutsOf, shortcutFolders, updateShortcutIcons, writeAppShortcut } from "./windows-shortcuts.mjs";
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -4581,8 +4581,34 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
-// Install an app on this computer (#6601): a macOS launcher (electron/app-launchers.mjs).
+// Install an app on this computer (#6601 macOS: a launcher, electron/app-launchers.mjs;
+// #6604 Windows: a Start menu shortcut in the person's Programs folder).
 if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
+if (process.platform === "win32") {
+  const validAppId = (raw) => (typeof raw?.appId === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(raw.appId) ? raw.appId : "");
+  const winAppLaunchers = {
+    // every installed app on this computer: ours, read from the shortcuts
+    // themselves (an app's name may have changed since it was installed)
+    list: () => appShortcutsOf({ shell, appData: app.getPath("appData"), exePath: process.execPath })
+      .map(({ name, appId }) => ({ appId, title: name.slice(0, -".lnk".length) })),
+    install: (raw) => {
+      const appId = validAppId(raw);
+      if (!appId) throw new Error("installed apps: invalid app id");
+      const title = launcherName(raw.title);
+      writeAppShortcut({ shell, appData: app.getPath("appData"), exePath: process.execPath, appId, title, iconPath: savedAppIcon()?.ico ?? null });
+      return { appId, title };
+    },
+    // uninstall removes the app's shortcuts and nothing else
+    uninstall: (raw) => {
+      const appId = validAppId(raw);
+      if (!appId) return false;
+      const mine = appShortcutsOf({ shell, appData: app.getPath("appData"), exePath: process.execPath, appId });
+      for (const { name } of mine) shell.writeShortcutLink(path.win32.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", name), "remove", {});
+      return mine.length > 0;
+    },
+  };
+  registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: winAppLaunchers });
+}
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);

@@ -762,12 +762,12 @@ export class DesktopBridges {
     const next = () => {
       for (const job of entry.jobs.values()) {
         if (!job.active()) { this.finish(entry, job, failure(DESKTOP_BRIDGE_MESSAGES.ended)); continue; }
+        if (!job.sent && this.accessOf(entry.person, entry.registration.name) === "never") { this.finish(entry, job, failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never")); continue; } // set while it waited
         if (!job.sent) { job.sent = true; return { id: job.id, operation: job.operation }; }
       }
       return null;
     };
-    const queued = next();
-    if (queued) return queued;
+    const queued = next(); if (queued) return queued;
     // A parked poll counts while it waits: an unsent call is not "not taken"
     // while one waits for a job of this computer (D-20261207-056).
     entry.polls++;

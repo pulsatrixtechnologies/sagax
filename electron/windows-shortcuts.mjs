@@ -84,10 +84,20 @@ export function isInstalledAppShortcut(link) {
   return id.startsWith(`${WINDOWS_APP_USER_MODEL_ID}.installed.`) && /^[A-Za-z0-9-]{8,40}$/.test(id.slice(`${WINDOWS_APP_USER_MODEL_ID}.installed.`.length));
 }
 
+/** The person's Start menu Programs folder (no administrator rights). Pure. */
+export function programsFolder(appData) {
+  return path.win32.join(appData, "Microsoft", "Windows", "Start Menu", "Programs");
+}
+
+/** A file inside a Windows folder. Pure. */
+export function winPath(folder, name) {
+  return path.win32.join(folder, name);
+}
+
 /** The path of an installed app's Start menu shortcut: the person's own
  * Programs folder (no administrator rights), named after the app. Pure. */
 export function appShortcutPath({ appData, title }) {
-  return path.win32.join(appData, "Microsoft", "Windows", "Start Menu", "Programs", `${title}.lnk`);
+  return path.win32.join(programsFolder(appData), `${title}.lnk`);
 }
 
 /** The shortcut's options: the executable as its target, the app's link as
@@ -103,27 +113,13 @@ export function appShortcutOptions({ exePath, appId, iconPath = null }) {
   };
 }
 
-/** Write (or rewrite) the app's Start menu shortcut, or remove it (`remove`).
- * `shell` is Electron's shell, injected so the node tests run without
- * Windows. The app's icon is the icon lot's .ico when one is stored, else
- * the executable's own icon (#6603 adds the .ico). Returns the shortcut's
- * path, or null when there was nothing to remove. */
-export function writeAppShortcut({ shell, appData, exePath, appId, title, iconPath = null, remove = false }) {
-  const link = appShortcutPath({ appData, title });
-  if (remove) {
-    // Electron spells the removal "replace" with no options.
-    return isInstalledAppShortcut(shell.readShortcutLink(link)) && shell.writeShortcutLink(link, "replace", {}) ? link : null;
-  }
-  return shell.writeShortcutLink(link, "create", appShortcutOptions({ exePath, appId, iconPath })) ? link : null;
-}
-
 /** The installed apps' shortcuts in the person's Programs folder:
  * [{ name, appId }] (`name` with the .lnk), ours (an installed app's
  * AppUserModelId, this executable as its target), filtered to one app when
  * `appId` is given: listing, and removing on uninstall. `shell` is Electron's
  * shell; an unreadable shortcut is not ours to list. */
 export function appShortcutsOf({ shell, fsImpl = fs, appData, exePath, appId = null }) {
-  const folder = path.win32.join(appData, "Microsoft", "Windows", "Start Menu", "Programs");
+  const folder = programsFolder(appData);
   let names;
   try {
     names = fsImpl.readdirSync(folder);
@@ -134,7 +130,7 @@ export function appShortcutsOf({ shell, fsImpl = fs, appData, exePath, appId = n
   for (const name of names) {
     if (!/\.lnk$/i.test(name)) continue;
     try {
-      const link = shell.readShortcutLink(path.win32.join(folder, name));
+      const link = shell.readShortcutLink(winPath(folder, name));
       if (!isInstalledAppShortcut(link) || !sameFile(link.target, exePath)) continue;
       const entry = { name, appId: pageIdOfLink(link.args) };
       if (entry.appId && (!appId || entry.appId === appId)) found.push(entry);

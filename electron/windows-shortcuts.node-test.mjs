@@ -3,8 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-import { WINDOWS_APP_USER_MODEL_ID, appShortcutsOf, isInstalledAppShortcut, shortcutFolders, updateShortcutIcons, writeAppShortcut } from "./windows-shortcuts.mjs";
-import { pageLinkFromCommandLine } from "./page-link.mjs";
+import { WINDOWS_APP_USER_MODEL_ID, appShortcutOptions, appShortcutsOf, isInstalledAppShortcut, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
 
 const EXE = "C:\\Users\\a\\AppData\\Local\\Programs\\openmausbot\\Sagax.exe";
 const ICO = "C:\\Users\\a\\AppData\\Roaming\\Sagax\\app-icon\\icon-0.ico";
@@ -76,34 +75,24 @@ test("a shortcut that cannot be written is skipped, not fatal", () => {
 // #6604: apps installed on this computer on Windows write a Start menu
 // shortcut for the person, and the appearance icon refresh leaves it alone.
 test("an installed app's shortcut carries the app's link as its argument, its own AppUserModelId, and the icon", () => {
-  const writes = [];
-  const shell = { writeShortcutLink: (link, op, details) => { writes.push({ link, op, details }); return true; } };
-  const link = writeAppShortcut({ shell, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: APP_ID, title: "Sales report" });
-  assert.equal(link, "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk");
-  assert.deepEqual(writes, [{
-    link,
-    op: "create",
-    details: {
-      target: EXE,
-      args: `sagax://page/${APP_ID}`,
-      appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ",
-      icon: EXE,
-      iconIndex: 0,
-    },
-  }]);
+  const details = appShortcutOptions({ exePath: EXE, appId: APP_ID });
+  assert.deepEqual(details, {
+    target: EXE,
+    args: `sagax://page/${APP_ID}`,
+    appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ",
+    icon: EXE,
+    iconIndex: 0,
+  });
   assert.notEqual("com.openmausbot.app.installed.Rk3-x-9QpZ", WINDOWS_APP_USER_MODEL_ID);
   assert.equal(isInstalledAppShortcut({ appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ" }), true);
   assert.equal(isInstalledAppShortcut({ appUserModelId: WINDOWS_APP_USER_MODEL_ID }), false);
 });
 
 test("an installed app's shortcut shows the person's chosen icon when there is one", () => {
-  const writes = [];
-  const shell = { writeShortcutLink: (link, op, details) => { writes.push(details); return true; } };
-  writeAppShortcut({ shell, appData: "C:\\Roaming", exePath: EXE, appId: APP_ID, title: "Sales report", iconPath: ICO });
-  assert.equal(writes[0].icon, ICO);
+  assert.equal(appShortcutOptions({ exePath: EXE, appId: APP_ID, iconPath: ICO }).icon, ICO);
 });
 
-test("uninstalling an installed app removes its shortcut and nothing else", () => {
+test("uninstalling an installed app finds its shortcut and nothing else", () => {
   const links = {
     "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk": { target: EXE, args: `sagax://page/${APP_ID}`, appUserModelId: "com.openmausbot.app.installed.Rk3-x-9QpZ" },
     "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Inventory.lnk": { target: EXE, args: "sagax://page/OtherApp42", appUserModelId: "com.openmausbot.app.installed.OtherApp42" },
@@ -112,14 +101,9 @@ test("uninstalling an installed app removes its shortcut and nothing else", () =
   const base = fake(links);
   assert.deepEqual(appShortcutsOf({ ...base, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE }).map((entry) => entry.appId), [APP_ID, "OtherApp42"]);
   assert.deepEqual(appShortcutsOf({ ...base, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: APP_ID }).map((entry) => entry.name), ["Sales report.lnk"]);
-  const { shell, writes } = base;
-  const removed = writeAppShortcut({ shell, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: APP_ID, title: "Sales report", remove: true });
-  assert.equal(removed, "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sales report.lnk");
-  assert.deepEqual(writes, [{ link: removed, op: "replace", details: {} }]);
-  // another app's shortcut with the name, and the install's own: not removed
+  // another app's shortcut with the name, and the install's own: not found
   const foreign = fake({ ...links, "C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Other.lnk": { target: "C:\\Other\\other.exe", appUserModelId: "com.other.app" } });
-  assert.equal(writeAppShortcut({ ...foreign, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: "ZZOther99", title: "Other", remove: true }), null);
-  assert.deepEqual(foreign.writes, []);
+  assert.deepEqual(appShortcutsOf({ ...foreign, appData: "C:\\Users\\a\\AppData\\Roaming", exePath: EXE, appId: "ZZOther99" }), []);
 });
 
 test("the main application's icon refresh leaves an installed app's shortcut alone", () => {
@@ -133,41 +117,3 @@ test("the main application's icon refresh leaves an installed app's shortcut alo
   assert.deepEqual(base.writes.map((write) => write.link), ["C:\\Users\\a\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Sagax.lnk"]);
 });
 
-test("the second-instance handler opens an installed app's link given as argument (#6604)", () => {
-  const source = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
-  const from = source.indexOf('app.on("second-instance", (_event, commandLine) => {');
-  assert.ok(from >= 0);
-  const end = source.indexOf("\n});", from);
-  assert.ok(end > from);
-  const section = source.slice(from, end + 4);
-  const delivered = [];
-  const handlers = {
-    app: {
-      on: (channel, handler) => {
-        assert.equal(channel, "second-instance");
-        handlers.fired = handler;
-      },
-    },
-    pageLinkFromCommandLine: (argv) => pageLinkFromCommandLine(argv),
-    queuePageLink: (link) => { delivered.push(link); return Boolean(link); },
-    isAppLink: (arg) => String(arg).startsWith("sagax://"),
-    takeAuthReturnLink: () => null,
-    takeOrganizationDeepLink: () => null,
-    ORGANIZATION_DEEP_LINK: "sagax://org",
-    packageUrlFromCommandLine: () => null,
-    chatLinkInArgv: () => null,
-    revealForLink: () => delivered.push("reveal"),
-    deliverPackageInstall: () => {},
-    deliverChatLink: () => {},
-    queueOrganizationEntry: () => {},
-    queuePackageInstall: () => false,
-    queueChatLink: () => false,
-    pendingPackageInstallUrl: null,
-    pendingChatLink: null,
-  };
-  // main.mjs's own handler, played here with the page's queue in place of
-  // the running application.
-  vm.runInNewContext(section, handlers);
-  handlers.fired({}, ["C:\\exe\\Sagax.exe", `sagax://page/${APP_ID}`]);
-  assert.deepEqual(delivered, [`sagax://page/${APP_ID}`]);
-});

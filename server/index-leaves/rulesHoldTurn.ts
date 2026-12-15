@@ -1,11 +1,18 @@
 // @ts-nocheck
 /** rulesHoldTurn (#1388). Pure move from server/index.ts. */
+import { callLineAsksTurn } from "../voice/call-line-check.ts";
 export type Host = Record<string, any>;
 
 export function createRulesHoldTurn(getHost: () => Host): any {
 function rulesHoldTurn(bot: BotRecord, threadId: string, mandatoryOnly = false) {
   const host = getHost();
   const { isPrincipalId } = host;
+
+  // A turn that works for a phone call whose line is asked before each
+  // operation: its engine asks this server before each one it runs, as
+  // under a rule, and this server answers at the bot's own level once the
+  // line let it run (server/voice/call-line-check.ts).
+  if (callLineAsksTurn(host, threadId)) return true;
 
   const owner = host.effectiveBotOwner(bot);
   const people = new Set<string>([host.approvalOwnerId(bot, threadId), owner]);

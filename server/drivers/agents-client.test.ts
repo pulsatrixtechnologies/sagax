@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { commsToken } from "./agents-client.ts";
+import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
+import { clientForTool, commsToken, type HarnessClient } from "./agents-client.ts";
 
 describe("the comms token", () => {
   it("is the launch token without a token file", () => {
@@ -21,5 +22,28 @@ describe("the comms token", () => {
     expect(token()).toBe("turn-two");
     writeFileSync(file, "turn-three");
     expect(token()).toBe("turn-three");
+  });
+});
+
+describe("the client for one call of a tool", () => {
+  it("names the tool and one id of the call on every request, and keeps what the request already carried", async () => {
+    const seen: Array<{ path: string; headers: Record<string, string>; method?: string }> = [];
+    const note = (path: string, init?: RequestInit) => { seen.push({ path, headers: Object.fromEntries(new Headers(init?.headers)), ...(init?.method ? { method: init.method } : {}) }); };
+    const base: HarnessClient = {
+      api: async (path, init) => { note(path, init); return {}; },
+      apiResponse: async (path, init) => { note(path, init); return { ok: true, status: 200, body: {} }; },
+    };
+    const first = clientForTool(base, "delegate_bot");
+    await first.api("/api/internal/peers");
+    await first.apiResponse("/api/internal/delegate", { method: "POST", headers: { "content-type": "application/json" } });
+    expect(seen.map((request) => request.headers[AGENT_TOOL_HEADER])).toEqual(["delegate_bot", "delegate_bot"]);
+    // a tool that reaches several routes is one operation: the same id on each
+    const ids = seen.map((request) => request.headers[AGENT_TOOL_CALL_HEADER]);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[1]).toBe(ids[0]);
+    expect(seen[1]).toMatchObject({ method: "POST", headers: { "content-type": "application/json" } });
+    // another call of the same tool is another operation
+    await clientForTool(base, "delegate_bot").api("/api/internal/peers");
+    expect(seen[2]!.headers[AGENT_TOOL_CALL_HEADER]).not.toBe(ids[0]);
   });
 });

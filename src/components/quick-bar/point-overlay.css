@@ -31,6 +31,8 @@
   box-shadow: 0 1px 2px #00000029, 0 4px 14px #0000001f; animation: point-fill 140ms cubic-bezier(.4, 0, .6, 1) both;
   transition: opacity 160ms ease-out; }
 .point-picked[data-sent] { opacity: .25; }
+/* On send: each pick flies into the bar's line (220 ms), then fades (120 ms). */
+.point-flight { transform-origin: 50% 50%; animation: point-flight 220ms cubic-bezier(.22, 1, .36, 1) both, point-flight-fade 120ms 220ms ease-out both; }
 .point-sweep { position: absolute; inset: -1.5px; width: calc(100% + 3px); height: calc(100% + 3px); overflow: visible; }
 .point-sweep rect { x: .75px; y: .75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px); rx: 4px; fill: none; stroke: color-mix(in srgb, var(--bot), #fff 22%); stroke-width: 1.5px; stroke-linecap: round;
   stroke-dasharray: .35 1; animation: point-sweep 1380ms cubic-bezier(.4, 0, .6, 1) both; }
@@ -76,6 +78,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-voice, .point-voice:hover { background: var(--bot); color: #fff; }
 .point-end, .point-end:hover { background: var(--color-danger); color: #fff; }
 .point-bar[data-state="sending"] .point-line { color: var(--color-ink-secondary); }
+.point-bar[data-state="sending"] .point-line > [data-line] { animation: point-fade 160ms ease-out both; }
 .point-bar[data-state="listening"] .point-row { gap: 16px; padding: 0 8px; }
 .point-avatar[data-live] { box-shadow: 0 0 0 2px var(--color-menu), 0 0 0 4px color-mix(in srgb, var(--bot) 60%, transparent); }
 .point-wave { display: flex; align-items: center; gap: 3px; height: 24px; }
@@ -88,6 +91,8 @@ img.point-tag-icon { background: none; object-fit: contain; }
 @keyframes point-sweep { from { stroke-dashoffset: .35; } to { stroke-dashoffset: -1; opacity: 0; } }
 @keyframes point-name-in { from { opacity: 0; transform: scale(.9); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes point-name-out { to { opacity: 0; transform: scale(.97); filter: blur(3px); } }
+@keyframes point-flight { to { transform: translate(var(--fx), var(--fy)) scale(var(--sx), var(--sy)); } }
+@keyframes point-flight-fade { to { opacity: 0; } }
 @keyframes point-line-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: translateY(-8px); filter: blur(3px); } }
 @keyframes point-line-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes point-bloom { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
@@ -99,6 +104,6 @@ img.point-tag-icon { background: none; object-fit: contain; }
   .point-line > [data-line-out] { animation: point-fade 700ms reverse both; }
   .point-bar { transition: none; }
   .point-name[data-out] { animation: none; opacity: 0; transition: opacity 160ms; }
-  .point-sweep { display: none; }
+  .point-sweep, .point-flight { display: none; }
   .point-wave i { animation: none; }
 }

@@ -32,6 +32,19 @@ export function guideLines(state: PointState, switchable = false): LocaleKey[] {
 export const GUIDE_CYCLE_MS = 3500;
 /** How long a guide line takes to come in, and the last one to go out (up 8 px, blurred). */
 export const GUIDE_LINE_MS = 700;
+/** On send the picks fly into the bar (220 ms), then fade (120 ms); "Asking {bot}" fades in (160 ms) and stays
+ * at least 1500 ms. */
+export const SEND_FLIGHT_MS = 220;
+export const SEND_FADE_MS = 120;
+export const SEND_WAIT_MS = 1500;
+
+/** Where a picked outline flies on send: into the bar's line, ending as a 60 x 14 stroke. */
+export function flightTo(frame: PickFrame, bar: { left: number; top: number; width: number; height: number }) {
+  const x = bar.left + bar.width * 0.4 - (frame.x + frame.width / 2);
+  const y = bar.top + bar.height / 2 - (frame.y + frame.height / 2);
+  return { x: Math.round(x), y: Math.round(y), sx: 60 / Math.max(frame.width, 1), sy: 14 / Math.max(frame.height, 1) };
+}
+
 /** How long the bot's name stays by the pointer once the layer opens. */
 export const NAME_HOLD_MS = 2500;
 

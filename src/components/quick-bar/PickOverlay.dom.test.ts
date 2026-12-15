@@ -165,3 +165,22 @@ it("with another bot, the guide says Tab switches and Tab turns to the next bot 
   key("keydown", { key: "Tab" });
   expect(input).not.toHaveBeenCalled();
 });
+
+it("on send the picks fly into the bar and fade, and Asking stays at least 1500 ms", () => {
+  draw({ picking: { frame, picked: [frame] } });
+  // The page sends: it drops its picks at once and its answer turns busy.
+  let overlay = draw({ answer: { lines: [], busy: true, waiting: false, error: false }, picking: { picked: [] } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.querySelector("[data-line]")!.textContent).toBe("Asking Wren…");
+  const flight = overlay.querySelector<HTMLElement>("[data-pick-flight]")!;
+  expect([flight.style.left, flight.style.top]).toEqual(["40px", "120px"]);
+  // 220 ms flight then 120 ms fade, and the flying outline is gone.
+  flushSync(() => vi.advanceTimersByTime(340));
+  expect(overlay.querySelector("[data-pick-flight]")).toBeNull();
+  // The answer comes at once: "Asking" still holds until 1500 ms.
+  overlay = draw({ answer: { lines: [], busy: false, waiting: false, error: false }, picking: {} });
+  expect(bar.dataset.state).toBe("sending");
+  flushSync(() => vi.advanceTimersByTime(1200));
+  expect(bar.dataset.state).toBe("rest");
+});

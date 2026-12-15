@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
+import { barWidth, flightTo, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
 import type { QuickView } from "./protocol";
 
 const frame = { x: 40, y: 120, width: 300, height: 40 };
@@ -81,4 +81,9 @@ it("sizes the bar at 280 px, then in 24 px steps, up to 440", () => {
   expect([281, 304, 305, 330].map(barWidth)).toEqual([304, 304, 328, 352]);
   expect([430, 441, 900].map(barWidth)).toEqual([440, 440, 440]);
   expect(barWidth(Number.NaN)).toBe(280);
+});
+
+it("flies a picked outline into the bar's line, ending as a 60 x 14 stroke", () => {
+  const bar = { left: 229, top: 284, width: 315, height: 54 };
+  expect(flightTo({ x: 176, y: 62, width: 352, height: 62 }, bar)).toEqual({ x: 3, y: 218, sx: 60 / 352, sy: 14 / 62 });
 });

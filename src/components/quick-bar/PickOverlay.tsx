@@ -5,7 +5,8 @@ import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { GUIDE_CYCLE_MS, GUIDE_LINE_MS, NAME_HOLD_MS, barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
+import { GUIDE_CYCLE_MS, GUIDE_LINE_MS, NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo, guideLines,
+  pointState, roleKey, tagPlace } from "./pointOverlay";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -36,7 +37,18 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const bot = bots.find(choice => choice.id === selected) ?? bots[0]!;
   const color = mascotHex(bot.color);
   roster.current = { ids: bots.map(choice => choice.id), selected: bot.id };
-  const state = pointState(view);
+  // A send keeps its look at least 1500 ms, so "Asking {bot}" is read even when the answer starts at once.
+  const now = pointState(view);
+  const [sendHeld, setSendHeld] = useState(false);
+  const sendTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (now !== "sending") return;
+    setSendHeld(true);
+    window.clearTimeout(sendTimer.current);
+    sendTimer.current = window.setTimeout(() => setSendHeld(false), SEND_WAIT_MS);
+  }, [now]);
+  useEffect(() => () => window.clearTimeout(sendTimer.current), []);
+  const state = sendHeld && now !== "listening" ? "sending" : now;
   const lines = guideLines(state, bots.length > 1);
   const frame = view.picking?.frame;
   const picked = view.picking?.picked ?? [];
@@ -94,6 +106,22 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const tag = frame && state !== "listening" && state !== "sending" ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
+  // On send the picks fly into the bar: the outlines picked just before (the page drops them as it sends).
+  const pickedNow = useRef(picked);
+  const lastPicked = useRef<PickFrame[]>([]);
+  pickedNow.current = picked;
+  if (!sent && picked.length) lastPicked.current = picked;
+  const [flights, setFlights] = useState<{ frame: PickFrame; to: ReturnType<typeof flightTo> }[]>([]);
+  useLayoutEffect(() => {
+    if (!sent) return setFlights([]);
+    const from = pickedNow.current.length ? pickedNow.current : lastPicked.current;
+    const bar = barRef.current?.getBoundingClientRect();
+    lastPicked.current = [];
+    if (!from.length || !bar) return;
+    setFlights(from.map(frame => ({ frame, to: flightTo(frame, bar) })));
+    const timer = window.setTimeout(() => setFlights([]), SEND_FLIGHT_MS + SEND_FADE_MS);
+    return () => window.clearTimeout(timer);
+  }, [sent]);
   const at = pointer ?? view.picking?.pointer ?? null;
   if (at && named) nameSeen.current = true;
   // The line that leaves goes up 8 px and blurs while the next one comes in (700 ms each way).
@@ -122,6 +150,9 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         className="point-frame point-picked" style={box(done)}>
         <svg className="point-sweep" aria-hidden><rect pathLength={1} /></svg>
       </div>)}
+      {flights.map(({ frame: from, to }) => <div key={`fly-${from.x},${from.y},${from.width},${from.height}`} data-pick-flight
+        className="point-frame point-picked point-flight"
+        style={{ ...box(from), "--fx": `${to.x}px`, "--fy": `${to.y}px`, "--sx": to.sx, "--sy": to.sy } as React.CSSProperties} />)}
       {hovering && <div data-pick-outline className="point-frame point-hover" style={box(frame)} />}
       {tag && <div data-pick-tag key={`${frame!.x},${frame!.y}`} className="point-tag" style={{ left: tag.left, top: tag.top }}>
         {view.picking?.app && <>

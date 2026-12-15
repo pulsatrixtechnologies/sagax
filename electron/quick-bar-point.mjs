@@ -118,6 +118,10 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     if (!active) return;
     if (active.switching && data?.selected === active.switching) renew(active);
     if (!active) return;
+    // A send (or the last chip taken off) empties the page's picks: their outlines leave the layer too.
+    const chips = Array.isArray(data?.picks) ? data.picks.length : 0;
+    if (active.chips > 0 && chips === 0) active.picked = [];
+    active.chips = chips;
     // A live call keeps the pick open: the person is talking about what is on screen.
     if (data?.voice?.call) active.session.activity();
     draw(active);

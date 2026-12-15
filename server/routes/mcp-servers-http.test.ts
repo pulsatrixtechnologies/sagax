@@ -196,6 +196,23 @@ describe("createMcpServersHttpRoutes", () => {
     })).sent?.status).toBe(409);
   });
 
+  it("POST and import run the one limit check: shared servers count for every bot (server/mcp/mcp-server-cap.ts)", async () => {
+    const h = harness();
+    const stored: Record<string, unknown> = { notes: { url: "https://mcp.example.test/mcp", headers: {}, enabled: true } };
+    for (let i = 0; i < 10; i++) stored[`paul${i}`] = { url: `https://p${i}.example.test/mcp`, headers: {}, enabled: true, bot: "paul" };
+    for (let i = 0; i < 8; i++) stored[`shared${i}`] = { url: `https://s${i}.example.test/mcp`, headers: {}, enabled: true };
+    h.deps.persistMcpServers(stored);
+    // 9 shared (notes too) plus Paul's 10: the 20th server Paul reaches fits, a 21st does not.
+    expect((await h.call("POST", "/api/mcp/servers", { body: { name: "docs", url: "https://docs.example.test/mcp", headers: {} } })).sent?.status).toBe(201);
+    expect((await h.call("POST", "/api/mcp/servers", { body: { name: "more", url: "https://more.example.test/mcp", headers: {} } })).sent)
+      .toEqual({ status: 400, body: { error: expect.stringMatching(/at most 20 MCP servers/) } });
+    const paste = JSON.stringify({ mcpServers: { a: { url: "https://a.example.test/mcp" } } });
+    expect((await h.call("POST", "/api/mcp/servers/import", { body: { json: paste } })).sent)
+      .toEqual({ status: 400, body: { error: expect.stringMatching(/at most 20 MCP servers/) } });
+    expect(Object.keys(h.servers())).not.toContain("more");
+    expect(Object.keys(h.servers())).not.toContain("a");
+  });
+
   it("POST import refuses an empty paste and a dead session", async () => {
     const h = harness();
     expect((await h.call("POST", "/api/mcp/servers/import", { body: { json: "" } })).sent?.status).toBe(400);

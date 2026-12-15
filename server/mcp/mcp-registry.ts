@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MCP_OAUTH_CALLBACK_PATH } from "./mcp-oauth-path.ts";
-import { MAX_MCP_SERVERS, mcpServersRefusal } from "./mcp-server-cap.ts";
+import { MAX_BOT_MCP_SERVERS, mcpServersRefusal } from "./mcp-server-cap.ts";
 import type { McpServerSpec, RemoteMcpSpec, StdioMcpSpec } from "../contracts.ts";
 import { RESERVED_MCP_PREFIX, reservedMcpName } from "../../shared/mcp-reserved-names.ts";
 
@@ -496,12 +496,20 @@ export type DisabledMcpServerAdd =
 
 const BOT_CANNOT_SWITCH = "A bot cannot change the on/off switch. Send the server without it: on Auto or Full access it is saved on, otherwise off until the user turns it on in MCP server settings.";
 
-/** File one new MCP server as a disabled row. Does not probe, does not
- * launch, and does not touch a server that is already stored. The caller
- * still applies organisation policy before writing the returned map.
- * `botId`: the server is that bot's own, so it counts against that bot's
- * room as well as the install's cap (server/mcp/mcp-server-cap.ts). */
-export function addDisabledMcpServer(current: Record<string, unknown>, body: unknown, botId?: string): DisabledMcpServerAdd {
+/** File one new MCP server as a disabled row, shared by every bot. Does not
+ * probe, does not launch, and does not touch a server that is already stored.
+ * The caller still applies organisation policy before writing the returned map. */
+export function addDisabledMcpServer(current: Record<string, unknown>, body: unknown): DisabledMcpServerAdd {
+  const added = parseDisabledMcpServer(current, body);
+  if (!added.ok) return added;
+  // The one limit check (server/mcp/mcp-server-cap.ts).
+  const room = mcpServersRefusal(current, [{ server: added.server }]);
+  return room ? { ok: false, status: room.status, error: room.error } : added;
+}
+
+/** addDisabledMcpServer without the limit check, for a bot's own add (server/mcp/mcp-bot-servers.ts), which runs it
+ * once it knows whether the server is that bot's own or shared. */
+export function parseDisabledMcpServer(current: Record<string, unknown>, body: unknown): DisabledMcpServerAdd {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { ok: false, status: 400, error: "Expected an MCP server object with a name." };
   }
@@ -514,9 +522,6 @@ export function addDisabledMcpServer(current: Record<string, unknown>, body: unk
   const parsed = parseMcpServerMutation(name, pickMcpServerFields(record));
   if (!parsed.ok) return { ok: false, status: 400, error: parsed.error };
   if (parsed.server.enabled !== false) return { ok: false, status: 400, error: BOT_CANNOT_SWITCH };
-  // The one limit check (server/mcp/mcp-server-cap.ts): the install's cap, and the bot's room when it adds for itself.
-  const room = mcpServersRefusal(current, [{ server: parsed.server }], botId);
-  if (room) return { ok: false, status: room.status, error: room.error };
   return { ok: true, name, server: parsed.server, next: { ...current, [name]: parsed.server } };
 }
 
@@ -698,8 +703,9 @@ export function parseMcpServersImport(
   }
   const names = Object.keys(entries);
   if (names.length === 0) return { ok: false, error: "No servers found in that JSON." };
-  if (names.length > MAX_MCP_SERVERS) {
-    return { ok: false, error: `Import at most ${MAX_MCP_SERVERS} servers at once.` };
+  // Main's own bound on one paste: an import adds shared servers, and a bot reaches at most this many.
+  if (names.length > MAX_BOT_MCP_SERVERS) {
+    return { ok: false, error: `Import at most ${MAX_BOT_MCP_SERVERS} servers at once.` };
   }
   const servers: Record<string, StoredMcpServer> = {};
   for (const rawName of names) {

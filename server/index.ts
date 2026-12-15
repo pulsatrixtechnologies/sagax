@@ -23309,17 +23309,6 @@ function sharedMcpPersonalRefusal(name: string, server: StoredMcpServer, persona
 
 /** GET /api/mcp/servers for a person who does not manage the installation's
  * servers: the names a bot's MCP choice offers, and their state. */
-/** Which bot (if any) owns each stored MCP server, for the one limit check on a bot's chosen list
- * (server/mcp/mcp-server-cap.ts). Unreadable entries are absent, so they count as shared. */
-function mcpServerOwners(): Map<string, { bot?: unknown }> {
-  const out = new Map<string, { bot?: unknown }>();
-  for (const [name, raw] of Object.entries(cfg.mcpServers ?? {})) {
-    const parsed = parseStoredMcpServer(name, raw);
-    if (parsed.ok && "bot" in parsed.server) out.set(name, { bot: parsed.server.bot });
-  }
-  return out;
-}
-
 /** Adding or editing a server the organisation has not approved is refused. */
 function mcpPolicyRefusal(name: string, server: object): string | undefined {
   return managedPolicy.mcpRefusal(name, "url" in server && typeof server.url === "string" ? server.url : undefined);
@@ -36533,7 +36522,6 @@ ROUTES.push(createBotsCoreRoutes({
   creatingBotOwnerId,
   storedAvatarExists,
   imageReach: serverImageReach(getLeafHost),
-  mcpServerOwners: () => mcpServerOwners(),
   personalProfileOf,
   memberFolderRefusal,
   memberFolderPrincipal,
@@ -37289,7 +37277,6 @@ ROUTES.push(createBotsMutateRoutes({
   IDENTITY,
   MAX_MCP_SERVERS,
   MAX_WORKSPACE_BOTS,
-  mcpServerOwners: () => mcpServerOwners(),
   MEMBER_AUTO_NOT_ALLOWED,
   MEMBER_BOT_FULL_ACCESS,
   MY_CHROME_PROFILE,

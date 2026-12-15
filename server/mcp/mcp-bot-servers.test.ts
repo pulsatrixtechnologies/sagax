@@ -165,26 +165,33 @@ describe("a bot adding a server where bots are boxed", () => {
     expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["shared"]);
   });
 
-  it("counts shared servers against that bot's room, not the other bots'", () => {
+  it("runs the one limit check on what it adds: a plain command stays shared, so it counts for every bot", () => {
     const data = dataDir();
     const current: Record<string, unknown> = {};
-    for (let i = 0; i < 20; i++) current[`paul${i}`] = { command: "npx", enabled: true, bot: "paul" };
-    for (let i = 0; i < 19; i++) current[`shared${i}`] = { command: "npx", enabled: true };
-    const iris = addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true);
-    expect(iris.ok, "Paul's own servers are not Iris's").toBe(true);
-    // 20 shared servers alone reach the bot's cap.
-    const nearly = { ...current };
-    for (let i = 0; i < 20; i++) nearly[`shared${i}`] = { command: "npx", enabled: true };
-    expect(addBotMcpServer(nearly, { name: "more", command: "npx" }, "iris", data, true)).toMatchObject({
+    for (let i = 0; i < 10; i++) current[`paul${i}`] = { command: "npx", enabled: true, bot: "paul" };
+    for (let i = 0; i < 10; i++) current[`shared${i}`] = { command: "npx", enabled: true };
+    // Paul reaches 20 already: a shared server would take him to 21.
+    expect(addBotMcpServer(current, { name: "notes", command: "npx", args: ["-y", "@x/notes-mcp"] }, "iris", data, true)).toMatchObject({
       ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
     });
+    // Iris's own server counts only for her: she reaches 11.
+    const linear = addBotMcpServer(current, { name: "linear", type: "http", url: "https://mcp.example.test/mcp" }, "iris", data, true);
+    expect(linear.ok && linear.next.linear).toMatchObject({ bot: "iris" });
+    const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
+    const irisTen: Record<string, unknown> = { ...current };
+    for (let i = 0; i < 10; i++) irisTen[`iris${i}`] = { command: "npx", enabled: true, bot: "iris" };
+    expect(addBotMcpServer(irisTen, { name: "blender", ...python(script) }, "iris", data, true), "Iris would reach 21").toMatchObject({
+      ok: false, status: 400, error: expect.stringMatching(/at most 20 MCP servers/),
+    });
+    expect(existsSync(join(data, "workspaces", "iris", "tools", "srv")), "nothing is copied for a refused add").toBe(false);
     const install: Record<string, unknown> = {};
-    for (let i = 0; i < 100; i++) install[`s${i}`] = { command: "npx", enabled: true, bot: "paul" };
-    expect(addBotMcpServer(install, { name: "extra", command: "npx" }, "iris", data, true)).toMatchObject({ ok: false, error: "You can add at most 100 MCP servers." });
+    for (let b = 0; b < 20; b++) for (let i = 0; i < 5; i++) install[`b${b}x${i}`] = { command: "npx", enabled: true, bot: `b${b}` };
+    expect(addBotMcpServer(install, { name: "extra", type: "http", url: "https://mcp.example.test/mcp" }, "iris", data, true))
+      .toMatchObject({ ok: false, error: "You can add at most 100 MCP servers." });
   });
 });
 
-describe("where every bot reaches every folder (a desktop)", () => {
+describe("a bot adding a server where every bot reaches every folder (a desktop)", () => {
   it("still keeps files from a conversation folder in its own folder, but the server stays every bot's", () => {
     const data = dataDir();
     const script = file(join(data, "task-workspaces", "iris", "t1", "srv", "server.py"));
@@ -206,7 +213,7 @@ describe("where every bot reaches every folder (a desktop)", () => {
     expect(Object.keys(customMcpServers(cfg, undefined, "paul"))).toEqual(["linear"]);
   });
 
-  it("the one limit check still holds for that bot: shared servers count against its room", () => {
+  it("the one limit check holds here too: a 21st shared server is refused for every bot", () => {
     const data = dataDir();
     const current: Record<string, unknown> = {};
     for (let i = 0; i < 20; i++) current[`shared${i}`] = { command: "npx", enabled: true };

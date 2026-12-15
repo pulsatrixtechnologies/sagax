@@ -142,11 +142,11 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
         && !personalProfileOf(creatingBotOwnerId(auth), settings.browserProfile)) {
         return json(res, 400, { error: "browserProfile must name an existing browser profile" });
       }
-      if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null)) {
+      // Main's own bound on a chosen list, through the one limit check (server/mcp/mcp-server-cap.ts), before the bot
+      // exists: nothing is created for a list that is refused.
+      if (settings.mcpServers?.some(name => mcpServerNameError(name) !== null) || botMcpSelectionRefusal(settings.mcpServers ?? [])) {
         return json(res, 400, { error: "Invalid MCP server selection" });
       }
-      const selectionRoom = (botId: string) =>
-        botMcpSelectionRefusal(deps.mcpServers?.() ?? {}, settings.mcpServers ?? [], deps.mcpServerOwners?.() ?? new Map<string, { bot?: unknown }>(), botId);
       if (settings.managedSections?.length) {
         if (!settings.chiefOfStaff || settings.managedSections.some(name => name !== "" && !store.sections.includes(name))) {
           return json(res, 400, { error: "Only a Primary Bot may manage existing additional teams" });
@@ -218,13 +218,6 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
         ...(created?.ok ? { visibility: created.visibility } : {}) },
         // The greeting speaks the language the person's app shows (#2803).
         { language: body.language === "fr" || body.language === "en" ? body.language : undefined, approvalMode });
-      // The one limit check (server/mcp/mcp-server-cap.ts): the new bot's chosen list reaches at most
-      // MAX_BOT_MCP_SERVERS servers, the shared ones included.
-      const room = selectionRoom(bot.id);
-      if (room) {
-        store.deleteBot(bot.id);
-        return json(res, room.status, { error: room.error });
-      }
       const createdRoutines: Array<{ id: string; enabled: boolean }> = [];
       try {
         const { chiefOfStaff: _chief, managedSections: _managed, toolScope: _toolScope, approvalMode: _approvalMode, ...ordinary } = settings;

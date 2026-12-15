@@ -32,16 +32,8 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       return true;
     } else {
       requestedMcpServers = [...new Set(body.mcpServers as string[])];
-      // The one limit check (server/mcp/mcp-server-cap.ts): this bot's chosen list reaches at most
-      // MAX_BOT_MCP_SERVERS servers, the shared ones included, and the install's cap holds.
-      const refusal = env.mcpServers && existingBot?.id
-        ? botMcpSelectionRefusal(
-          env.mcpServers() ?? {},
-          requestedMcpServers,
-          env.mcpServerOwners ? env.mcpServerOwners() : new Map<string, { bot?: unknown }>(),
-          existingBot.id,
-        )
-        : null;
+      // Main's own bound on a chosen list, through the one limit check (server/mcp/mcp-server-cap.ts).
+      const refusal = botMcpSelectionRefusal(requestedMcpServers);
       if (refusal) {
         env.json(env.res, refusal.status, { error: refusal.error });
         return true;

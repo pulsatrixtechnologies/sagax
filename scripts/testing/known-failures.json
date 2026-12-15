@@ -59,8 +59,6 @@
       "file": "server/thread-capacity-api.test.ts",
       "test": "per-bot thread capacity through an isolated HTTP fixture > dispatches a hand-off into a free slot without waiting for whole-bot idle, and holds the next at capacity",
       "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",

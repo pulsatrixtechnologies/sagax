@@ -562,7 +562,7 @@ import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextIn
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
 import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServers, mcpServerNameError, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer } from "./mcp/mcp-registry.ts";
-import { botMcpSelectionRefusal, mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
+import { mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";

@@ -377,13 +377,17 @@ if (hooks) settings.hooks = claudeHookSettings(HOOK_HELPER_PATH, connectorFilesM
 if (!turn.guestConfined) settings.hooks = withDesignRedirectHook(settings.hooks, process.execPath);
 if (turn.guestConfined) settings.permissions = GUEST_CLAUDE_PERMISSIONS;
 else {
-  // nor do the instance's standing allow rules answer ahead of a call's line
+  // nor do the instance's standing allow rules answer ahead of a call's line;
+  // and each built-in that runs a command or reads a file here asks, a read
+  // in its own folder and a read-only shell line included (an ask rule wins
+  // over every allow, the bot folder's own too), so the line sees it first
   const allow = turn.callLine ? [] : instanceClaudeAllowRules();
+  const ask = turn.callLine ? [...CLAUDE_HOST_TOOLS] : [];
   // Always deny reads of the remote-support folder: on an organization
   // server the engine runs in the Sagax container, so the technician key
   // and the session addresses would otherwise be on its filesystem.
   const deny = remoteSupportDenyRules();
-  if (allow.length || deny.length) settings.permissions = { ...(allow.length ? { allow } : {}), ...(deny.length ? { deny } : {}) };
+  if (allow.length || ask.length || deny.length) settings.permissions = { ...(allow.length ? { allow } : {}), ...(ask.length ? { ask } : {}), ...(deny.length ? { deny } : {}) };
 }
 // #1990: print/SDK sessions default artifacts off. Opt into the native
 // family and its deferred database/comments tools without changing the

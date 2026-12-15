@@ -105,7 +105,11 @@ describe("what a call reads of the bot it speaks for", () => {
     for (const level of ["ask", "auto", "full"]) expect(operationsShown(() => host(level), "bot_chat", "t")).toBe(true);
     // an engine that asks before each one does so at Ask, where a call's turn runs it from Full access
     expect(operationsShown(() => host("full"), "bot_asks", "t")).toBe(true);
-    expect(operationsShown(() => host("ask"), "bot_asks", "t")).toBe(true);
+    // Changed with the third round of this lot: at the bot's own Ask this was true. That engine reads
+    // its own folder and runs read-only shell lines unasked, so a call's turn now asks for every
+    // built-in (drivers/claude/turn-prepare-mcp.ts); at the bot's own Ask each read would then be a
+    // card said to the caller, so the line checks each request whole there, as before this lot.
+    expect(operationsShown(() => host("ask"), "bot_asks", "t")).toBe(false);
     // at a level where that engine answers some by itself, they are not seen
     expect(operationsShown(() => host("auto"), "bot_asks", "t")).toBe(false);
     // an engine that runs its own file and shell operations with no word here, an engine that is gone, no such bot

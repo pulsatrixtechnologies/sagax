@@ -45,7 +45,7 @@ import {
   ONE_SHOT_SYSTEM_PROMPT,
   oneShotIsolationArgs,
 } from "./claude.ts";
-import { CLAUDE_ORG_TOOLS, CLAUDE_UNUSED_TOOLS } from "./host-tools.ts";
+import { CLAUDE_HOST_TOOLS, CLAUDE_ORG_TOOLS, CLAUDE_UNUSED_TOOLS } from "./host-tools.ts";
 import { CLAUDE_AI_TOOLS_MATCHER, engineConnectorToolsMatcher } from "./claude/connector-files-matcher.ts";
 import { AUTO_ALLOWLIST_COPY, claudeLaunchLevel } from "../testing/claude-level.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -3895,8 +3895,9 @@ describe("ClaudeDriver turns (fake CLI)", () => {
   // A phone call's turn whose line is asked before each operation
   // (voice/call-line-check.ts): the mounts pre-allowed at every level that
   // run operations, and the instance's standing allow rules, ask like any
-  // tool there, so the line is asked first. Any other turn keeps them.
-  it("pre-allows no mount that runs operations, nor the instance's allow rules, on a phone call's turn", async () => {
+  // tool there, and so does each built-in that reads or runs something here,
+  // so the line is asked first. Any other turn keeps them.
+  it("pre-allows no mount that runs operations, nor the instance's allow rules, and asks for every built-in, on a phone call's turn", async () => {
     process.env.SAGAX_CLAUDE_ALLOW = '["Bash(git status)"]';
     try {
       await create();
@@ -3908,16 +3909,20 @@ describe("ClaudeDriver turns (fake CLI)", () => {
         const { turnId } = await instance.adapter.sendTurn({ threadId, text: "hi", approvalMode: "ask", integrations, ...(callLine ? { callLine: true as const } : {}) });
         await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
         const seen = JSON.parse(readFileSync(dump, "utf8"));
-        return { allowed: String(seen.argv[seen.argv.indexOf("--allowedTools") + 1]).split(","), allow: seen.settings.permissions?.allow };
+        return { allowed: String(seen.argv[seen.argv.indexOf("--allowedTools") + 1]).split(","), allow: seen.settings.permissions?.allow, ask: seen.settings.permissions?.ask };
       };
       const mounts = ["mcp__computer", "mcp__phone", "mcp__messages", "mcp__dweb"];
       const plain = await seenFor("t-no-call", false);
       expect(plain.allowed).toEqual(expect.arrayContaining(mounts));
       expect(plain.allow).toEqual(["Bash(git status)"]);
+      expect(plain.ask).toBeUndefined();
       const call = await seenFor("t-call-line", true);
       for (const mount of mounts) expect(call.allowed).not.toContain(mount);
       expect(call.allowed).toContain("mcp__ogb");
       expect(call.allow).toBeUndefined();
+      // a read in its own folder and a read-only shell line run unasked at Ask: on a call's turn each built-in asks
+      expect(call.ask).toEqual([...CLAUDE_HOST_TOOLS]);
+      expect(call.ask).toEqual(expect.arrayContaining(["Read", "Bash", "Glob", "Grep"]));
     } finally {
       delete process.env.SAGAX_CLAUDE_ALLOW;
     }

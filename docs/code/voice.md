@@ -377,8 +377,14 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   (`SendTurnInput.callLine`, set in `server/turns/start-turn-dispatch.ts`):
   the Claude driver then pre-allows no mount that runs operations at every
   level (the isolated computer, the phone, Messages, the dweb daemon) nor
-  the instance's standing allow rules, and the chat family asks for
-  Messages too, so each of those reaches the line first. `engineOperationsShown`
+  the instance's standing allow rules, and asks for each built-in that runs
+  a command or reads a file (`CLAUDE_HOST_TOOLS` as ask rules: a read in its
+  own folder and a read-only shell line, unasked at Ask, ask too); the chat
+  family asks for Messages too, so each of those reaches the line first.
+  Such an engine counts as showing every operation only for a bot at Full
+  access (`operationsShown` in `server/voice/phone-line-voice.ts`): at the
+  bot's own Ask each read would be a card said to the caller, so the line
+  checks each request whole there, as before. `engineOperationsShown`
   (`server/runtime/capabilities.ts`) says which engines show every
   operation; a request that goes to any other engine is shown whole
   (`about: request`) and checked by the line before the bot gets it, as

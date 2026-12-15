@@ -86,9 +86,12 @@ export function callModel(host: () => CallBotHost, botId: string, threadId: stri
 
 /** Whether every operation a turn of that bot runs in this conversation
  * reaches this server before it runs (runtime/capabilities.ts). An engine
- * that asks before each one does so at Ask, which is where a call's turn
- * runs it when the bot is at Full access (index-leaves/rulesHoldTurn.ts);
- * at a level where the engine answers some itself, they are not seen. */
+ * that asks before each one does so only for a call's turn of a bot at
+ * Full access: that turn runs it at Ask (index-leaves/rulesHoldTurn.ts)
+ * with every built-in asked, its own reads included, and this server
+ * answers each at Full once the line let it run. At the bot's own Ask its
+ * reads would become cards said to the caller, and at any other level the
+ * engine answers some itself: the line checks each request whole there. */
 export function operationsShown(host: () => CallBotHost, botId: string, threadId: string): boolean {
   const { store, registry, approvalModeForTurn } = host();
   const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
@@ -96,7 +99,7 @@ export function operationsShown(host: () => CallBotHost, botId: string, threadId
   if (!bot || !shown) return false;
   if (shown === "server") return true;
   const level = approvalModeForTurn(bot, false, threadId);
-  return level === "full" || level === "ask";
+  return level === "full";
 }
 
 /** The answers of the organization link's voice routes

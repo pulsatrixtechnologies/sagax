@@ -86,3 +86,21 @@ describe("one skills discovery contract", () => {
     expect(partial.metrics.bytes).toBe(Buffer.byteLength(partial.text, "utf8"));
   });
 });
+
+describe("finding skills among many", () => {
+  // Upstream #4834: skills_list finds the skills past the prompt index, so a
+  // query matches word by word, names holding every word first.
+  it("matches every word of a query, names first, and never a disabled row's description", () => {
+    const rows = [
+      row(1, { name: "monthly-invoices", description: "Sends the invoices" }),
+      row(2, { name: "expense-reports", description: "Monthly expense summary" }),
+      row(3, { name: "ledger", description: "Keeps the monthly invoices ledger" }),
+      row(4, { name: "payroll", enabled: false, description: "monthly invoices" }),
+      row(5, { name: "invoices-export", description: "Exports invoices" }),
+    ];
+    expect(skillDiscoveryPage(rows, "monthly invoices").skills.map((entry) => entry.name)).toEqual(["monthly-invoices", "ledger"]);
+    expect(skillDiscoveryPage(rows, "Expense  Reports").skills.map((entry) => entry.name)).toEqual(["expense-reports"]);
+    expect(skillDiscoveryPage(rows, "invoices").skills.map((entry) => entry.name)).toEqual(["monthly-invoices", "invoices-export", "ledger"]);
+    expect(skillDiscoveryPage(rows, "monthly invoices").total).toBe(2);
+  });
+});

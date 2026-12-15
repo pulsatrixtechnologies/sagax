@@ -35,10 +35,18 @@ static AXError fakeAttribute(AXUIElementRef ref, CFStringRef key, CFTypeRef *out
 @interface FakeApp : NSObject
 + (instancetype)runningApplicationWithProcessIdentifier:(pid_t)pid;
 @property (readonly) NSString *localizedName;
+@property (readonly) NSImage *icon;
 @end
 @implementation FakeApp
 + (instancetype)runningApplicationWithProcessIdentifier:(pid_t)pid { return [FakeApp new]; }
 - (NSString *)localizedName { return @"Example"; }
+- (NSImage *)icon {
+    return [NSImage imageWithSize:NSMakeSize(16, 16) flipped:NO drawingHandler:^BOOL(NSRect rect) {
+        [NSColor.systemBlueColor setFill];
+        NSRectFill(rect);
+        return YES;
+    }];
+}
 @end
 
 #define NSRunningApplication FakeApp
@@ -116,14 +124,21 @@ int main(void) {
         reach = @[window(own, kCGScreenSaverWindowLevel), window(42, 0)];
         reads = 0;
         for (scenario = 1; scenario <= 4; scenario++) {
-            if (inspect(@"element", 0, 0) || inspect(@"selection", 0, 0) || reads) return 1;
+            if (inspect(@"element", 0, 0) || inspect(@"selection", 0, 0) || inspect(@"source", 0, 0) || reads) return 1;
         }
         scenario = 5;
         if ([inspect(@"element", 0, 0)[@"text"] length]) return 2;
         scenario = 0;
         reads = 0;
         if (![inspect(@"hover", 0, 0)[@"frame"][@"width"] isEqual:@30] || reads) return 3;
-        if (![inspect(@"source", 0, 0)[@"app"] isEqual:@"Example"] || reads) return 4;
+        // The tag's read (D-20261215-017): the app's name and icon, and the element's title only, never its
+        // selected text or value, after the same protected-ancestor check.
+        NSDictionary *about = inspect(@"source", 0, 0);
+        if (![about[@"app"] isEqual:@"Example"] || ![about[@"title"] isEqual:@"AXTitle"] || reads != 1) return 4;
+        NSData *png = [[NSData alloc] initWithBase64EncodedString:about[@"icon"] ?: @"" options:0];
+        NSBitmapImageRep *icon = png ? [NSBitmapImageRep imageRepWithData:png] : nil;
+        if (icon.pixelsWide != 48 || icon.pixelsHigh != 48) return 13;
+        reads = 0;
         if (![inspect(@"selection", 0, 0)[@"text"] isEqual:@"AXSelectedText"]) return 5;
         if (![inspect(@"element", 0, 0)[@"title"] isEqual:@"AXTitle"]) return 6;
     }

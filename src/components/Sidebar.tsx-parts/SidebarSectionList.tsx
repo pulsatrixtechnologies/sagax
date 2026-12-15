@@ -356,7 +356,7 @@ export function SidebarSectionList({
             {!collapsed && (
               <div data-sidebar-nest role="group" aria-label={sectionLabel(BUILT_IN_SECTION_ID)} className={stack}>
                 {builtInBots.map((bot) => (
-                  <div key={bot.id} {...itemDragProps("bot", bot.id)}>
+                  <div key={bot.id} data-sidebar-rail-divider {...itemDragProps("bot", bot.id)}>
                     {renderBot({
                       bot,
                       density,

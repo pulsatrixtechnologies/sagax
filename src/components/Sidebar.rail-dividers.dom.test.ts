@@ -90,7 +90,11 @@ const dragMark = (row: Element | null) => row?.closest("[data-sidebar-item-drag]
 describe("the rail separates people the same way as bots (#7939)", () => {
   it("marks every rail row (people, bots, rooms) with the divider attribute, at every density", async () => {
     // a room beside the people: no dm, no peopleDm, so it stays a room
-    state = { ...state, groups: [...state.groups, person("den", "Den", { peopleDm: false }) as Group] };
+    state = {
+      ...state,
+      bots: [...state.bots, bot("kit", "Kit", { section: undefined, installedPackage: { source: "org" } } as Partial<Bot>)],
+      groups: [...state.groups, person("den", "Den", { peopleDm: false }) as Group],
+    };
     for (const density of ["comfortable", "compact", "icons", "tight"] as const) {
       await draw(density);
       for (const id of ["ada", "milo"]) {
@@ -103,6 +107,11 @@ describe("the rail separates people the same way as bots (#7939)", () => {
         expect(row, `${density}: bot ${id} drawn`).not.toBeNull();
         expect(dividerMark(row), `${density}: bot ${id} has no divider mark`).not.toBeNull();
       }
+      // a bot the organization installed, in the built-in section: it kept
+      // the rail line through the drag mark before #7939 and must keep it
+      const builtIn = host.querySelector('[data-sidebar-bot-row="kit"][role="button"]');
+      expect(builtIn, `${density}: built-in bot kit drawn`).not.toBeNull();
+      expect(dividerMark(builtIn), `${density}: built-in bot kit has no divider mark`).not.toBeNull();
       const room = host.querySelector('[data-sidebar-group-row="den"]');
       expect(room, `${density}: room den drawn`).not.toBeNull();
       expect(dividerMark(room), `${density}: room den has no divider mark`).not.toBeNull();

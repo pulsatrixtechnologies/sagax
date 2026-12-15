@@ -259,7 +259,10 @@ export function useComposerCommands({
     const pool: MentionChoice[] = group
       ? [
           ...(!group.dm ? [{ id: "__everyone__", name: "everyone" }] : []),
-          ...(mentionAll ? [{ id: "__all__", name: MENTION_ALL, all: true as const }] : []),
+          // The completion offers @everyone only (Refs #5722): typing "all"
+          // after the @ finds the same row, and a typed "@all" is read as
+          // @everyone once sent.
+          ...(mentionAll ? [{ id: "__everyone__", name: "everyone" }] : []),
           ...(members ?? []).map((member) => ({ id: member.id, name: member.name, bot: member })),
           ...roomPeople.map((person) => ({ id: `person:${person.id}`, name: person.name, person })),
         ]

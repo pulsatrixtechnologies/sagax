@@ -8,7 +8,7 @@
 // `mentionAll` setting, off by default): a busy room should not ring
 // everyone's phone because one person typed four letters. Off, `@all` tags
 // nobody, and a person whose name is "all" is never told apart from it.
-import { isMentionBoundary, isMentionNameContinuation } from "./mention-boundary.ts";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "./mention-boundary.ts";
 
 /** The tag that reaches every person of a room that allows it. */
 export const MENTION_ALL = "all";
@@ -41,7 +41,8 @@ export function mentionedPeople(text: string, people: readonly MentionablePerson
       add(hit.id);
       continue;
     }
-    if (options.allowAll && rest.slice(0, MENTION_ALL.length).toLowerCase() === MENTION_ALL && !isMentionNameContinuation(rest.slice(MENTION_ALL.length))) {
+    // @all (or its equivalent @everyone, Refs #5722) reaches every person.
+    if (options.allowAll && everyoneTagAt(text, at) !== undefined) {
       for (const person of people) add(person.id);
     }
   }

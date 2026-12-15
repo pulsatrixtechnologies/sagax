@@ -269,7 +269,13 @@ function words(...alternatives: string[]): RegExp {
  * backup of my server", "un script pour mon serveur") is code (#6679). */
 const SCRIPT_TEXT_DETERMINER = "(?:the|this|that|my|your|our|his|her|their|a|an|la|le|les|ma|mon|mes|ta|ton|tes|sa|son|ses|notre|nos|votre|vos|cette|ce|ces|un|une) ";
 const SCRIPT_TEXT_NOUN = "(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?![\\p{L}\\p{N}_])";
+/** Nouns a script is for when a text noun modifies them ("a script for the meeting room booking API" is code). */
+const SCRIPT_MODIFIER_NOUN = "(?:layers?|pipelines?|rooms?|apis?|services?|encoders?|databases?|encodings?|bookings?|systems?|frameworks?|stacks?|files?|folders?|handlers?|modules?|components?|endpoints?|routes?|workers?|tasks?|jobs?|schemas?|tables?|views?|controllers?|clients?|sessions?|users?|accounts?|projects?|repos?|repositories?|processes?|flows?|workflows?|functions?|methods?|classes?|types?|models?)";
 const SCRIPT_AS_TEXT = `(?! (?:(?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?|(?:du|des) |de l['’]|d['’](?:une? )?)${SCRIPT_TEXT_NOUN})`;
+/** "script(s) of|for|de|pour + optional determiner + text noun + a modifier or text noun" is code: the script is
+ * for the modifier ("a script for the presentation layer") (#6679). Anchored on the word script: "a slot for the
+ * meeting room" with no script asked, or a text noun alone ("a script for the meeting"), is not code. */
+const SCRIPT_OF_MODIFIER = `scripts?(?: the| a)? (?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?=[\\s]+(?:(?:${SCRIPT_TEXT_DETERMINER})?(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?|${SCRIPT_MODIFIER_NOUN})(?![\\p{L}\\p{N}_])))`;
 /** Bash as the shell, never a person named Bash (#6679). */
 const BASH_AS_CODE = ["(in|en|with|avec|using|via) bash", "bash (scripts?|commands?|commandes?|one-?liners?|aliases?|loops?|boucles?|functions?|fonctions?|shell|prompt)"];
 
@@ -299,6 +305,8 @@ const KEYWORDS: Readonly<Record<Exclude<TaskClass, "general" | "large-context">,
       `scripts?${SCRIPT_AS_TEXT}`, "scripting", "scripter", ...BASH_AS_CODE, "powershell"),
     // ...and "a script" asked for counts once more, so "my documents" or "my photos" beside it never outweighs it
     words(`(a|an|the|this|my|your|un|une|le|ce|mon|ton)(?: \\p{L}+)? scripts?${SCRIPT_AS_TEXT}`),
+    // ...and "script(s) + of/for/de/pour + text noun + another noun": the script is for the modifier (#6679)
+    words(SCRIPT_OF_MODIFIER),
     /```/,
     /\b[\w./-]+\.(ts|tsx|js|py|go|rs|java|swift|kt|rb|cs|cpp|c|h)\b/,
   ],

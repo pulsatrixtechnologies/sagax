@@ -31,7 +31,7 @@ import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
-import { CALL_TURN_FAILED_LINE } from "../../shared/api-error-speech.ts";
+import { callTurnFailedLine } from "../../shared/api-error-speech.ts";
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
 import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
@@ -272,7 +272,7 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
  * (#6679): rather than nothing after "I'm looking", the line the live call
  * already says for a turn that failed (one constant for both). */
 export function callBrainCannotLine(language: string | undefined): string {
-  return CALL_TURN_FAILED_LINE[language?.split("-")[0] === "fr" ? "fr" : "en"];
+  return callTurnFailedLine(language);
 }
 
 const END_OF_CALL = [

@@ -176,6 +176,10 @@ describe("classifyTask", () => {
     ["the script of a speech", "Can you read the script of my speech before tonight?"],
     ["le script d'une vidéo", "Relis le script d'une vidéo que je tourne demain."],
     ["le script d'une présentation", "Envoie-moi le script pour ma présentation de lundi."],
+    ["no script asked, for + a thing", "Can you book a slot for the meeting room"],
+    ["no script asked, for + files", "Send me the link for the video files"],
+    ["no script asked, agenda for tasks", "the agenda for the meeting tasks"],
+    ["no script asked, in French, pour + a thing", "réserve la salle pour la réunion de demain"],
   ] as const)("reads the script words in their everyday sense as everyday words: %s", (_name, text) => {
     expect(classifyTask({ text }).taskClass).not.toBe("coding");
   });
@@ -189,6 +193,13 @@ describe("classifyTask", () => {
     ["a script for a backup", "Write a script for the backup of my server"],
     ["a script of the deploy", "Write the script of the deploy for staging"],
     ["un script de la sauvegarde", "Écris le script de la sauvegarde de mes fichiers"],
+    // a text noun used as a modifier before another noun is code, and only
+    // when the word script comes right before of/for/de/pour (#6679)
+    ["a script for the presentation layer", "Write a script for the presentation layer"],
+    ["a script for the video encoding pipeline", "a script for the video encoding pipeline"],
+    ["a script for the meeting room booking API", "a script for the meeting room booking API"],
+    ["a script de la file d'attente", "Écris un script de la file d'attente des courriels"],
+    ["un script pour les fichiers vidéo", "Envoie-moi un script pour les fichiers vidéo du dossier partagé"],
   ] as const)("reads a script for anything but a text as code: %s", (_name, text) => {
     expect(classifyTask({ text }).taskClass).toBe("coding");
   });

@@ -18,6 +18,7 @@ const BY_SOURCE: Readonly<Record<string, AutoApprovalReason>> = {
   "owner-bypass": "full",
   "owner-auto": "level",
   "own-environment": "level",
+  "launch-folder-read": "level",
   "web-search": "level",
   "allow-rule": "rule",
   "owner-rule": "rule",

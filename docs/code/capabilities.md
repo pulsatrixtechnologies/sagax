@@ -57,7 +57,43 @@ of them (`server/capabilities/capability-updates.ts`, the three kinds in
   `connections.mcpServer` and `connections.mcpServerRemove`, and target
   `all` on any bot key for every bot of the person speaking (never another
   person's). The same routes as the page; no card of their own.
+- A plugin's version may declare an action it needs from the person (#6409,
+  D-20261206-008): its entry in the marketplace manifest
+  (`.claude-plugin/marketplace.json`) carries
+  `requiresAction: { kind, text, opens, appliesTo }`, read with
+  `shared/plugin-action.ts`. `kind` is `"reconnect"`, `"permission"` or
+  `"setting"`; `text` is one short sentence (at most 200 characters) that
+  says what to do; `opens` is `"page"` (the plugin's page) or an https
+  address (its connection or setting); `appliesTo` names the one version
+  that needs it, or `"*"` (absent: every version). A declaration that is not
+  one (another kind, no text, an address that is not https) raises nothing.
+  The card is plain text, never Markdown: the text loses the characters that
+  make a link, a picture, code, emphasis, math or a table, and the ampersand
+  (a character reference such as `&#58;` would be drawn as the colon it
+  names), and a text that holds an address (`://`, `www.`) is refused. The
+  plugin's name, the card's title, loses the same characters and its address
+  is broken up. `opens` is read with `manifestUrl(value, true)`
+  (`shared/manifest-url.ts`: https, no credentials, normalized, at most 500
+  characters as written and once normalized); one with a space, a
+  newline or more text after it, or one the chat would draw as a picture or
+  a player, is refused. The address sits alone on its line as its own link.
+  An organization plugin never raises the card (its version is the
+  console's), and an installation update raises it for the manager who ran
+  it only.
+  The listing carries an installed plugin's `requiresAction`; the update
+  provider reads it against the version the update lands on
+  (`pluginUpdateAction`), so a declaration for another version raises
+  nothing. After the update, the service raises it once per person and per
+  plugin version (`actionCards`, `capability-updates.ts`) as one keyed
+  ask_choice card in the person's conversation with their bot, through the
+  item card path of the action-required items (`syncItemCardsIn`,
+  `server/turns/person-item-cards.ts`): titled with the plugin's name, it
+  says the version and what to do, with the address as its own link. It holds
+  no turn, so it waits with the other cards (Today, the pinned row). Its
+  dismissal is the card's own, per person: "Done" or "Not for me" clears it,
+  and the same plugin version never raises it again.
 - Tests: `server/capabilities/capability-updates.test.ts`,
+  `shared/plugin-action.test.ts`, `src/components/PluginActionCard.dom.test.ts`,
   `server/routes/capability-updates.test.ts`,
   `server/settings-actions.capabilities.test.ts`,
   `server/skills/skill-update.test.ts`, and the update fields in

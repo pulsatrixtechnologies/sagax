@@ -224,6 +224,32 @@ describe("updating an installed plugin in place", () => {
     await expect(markets.recordUpdate("demo-harbor", "remote-one", { servers: [], serverNames: {}, skills: [] })).rejects.toThrow();
   });
 
+  it("carries the action a version's update needs from the person, for the update card only (#6409)", async () => {
+    const source = join(dir, "repo");
+    marketplaceRepo(source);
+    const markets = store(source);
+    await markets.add({ source: "acme/marketplace" }, undefined);
+    const prepared = await markets.prepare("demo-harbor", "notes", undefined);
+    expect(prepared.revision).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(prepared.version).toBe("1.2.0");
+    await markets.recordInstall("demo-harbor", "notes", { version: prepared.version, revision: prepared.revision, servers: ["notes"], serverNames: { notes: "notes" }, skills: [] });
+    expect((await markets.list())[0]!.plugins[0]).not.toHaveProperty("requiresAction");
+
+    const manifest = JSON.parse(readFileSync(join(source, ".claude-plugin/marketplace.json"), "utf8")) as { plugins: Array<Record<string, unknown>> };
+    manifest.plugins[0]!.version = "1.3.0";
+    manifest.plugins[0]!.requiresAction = { kind: "reconnect", text: "Reconnect the account", opens: "page", appliesTo: "1.3.0" };
+    write(source, { ".claude-plugin/marketplace.json": manifest });
+    write(source, { "plugins/notes/.claude-plugin/plugin.json": { name: "notes", version: "1.3.0", mcpServers: { notes: { command: "node" } } } });
+    await markets.refresh("demo-harbor", undefined);
+    expect((await markets.list())[0]!.plugins[0]).toMatchObject({ version: "1.3.0", installedVersion: "1.2.0", updateAvailable: true, requiresAction: { kind: "reconnect", text: "Reconnect the account", opens: "page", appliesTo: "1.3.0" } });
+
+    // after the update, the installed version is the one it asked about: the declaration no longer offers anything
+    const next = await markets.prepare("demo-harbor", "notes", undefined);
+    await markets.recordUpdate("demo-harbor", "notes", { version: next.version, revision: next.revision, servers: ["notes"], serverNames: { notes: "notes" }, skills: [] });
+    expect((await markets.list())[0]!.plugins[0]).toMatchObject({ version: "1.3.0" });
+    expect((await markets.list())[0]!.plugins[0]).not.toHaveProperty("updateAvailable");
+  });
+
   it("compares only what both sides know", () => {
     expect(pluginUpdateAvailable({ version: "1.0.0" }, { version: "1.1.0" })).toBe(true);
     expect(pluginUpdateAvailable({ version: "1.0.0", revision: "a" }, { version: "1.0.0", revision: "b" })).toBe(true);

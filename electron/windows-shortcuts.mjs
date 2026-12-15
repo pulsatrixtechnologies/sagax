@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
+import { launcherName } from "./app-launchers.mjs";
 import { pageIdOfLink } from "./page-link.mjs";
 
 /** electron-builder.yml appId: pinned by packaging-windows.node-test.mjs. */
@@ -139,4 +140,80 @@ export function appShortcutsOf({ shell, fsImpl = fs, appData, exePath, appId = n
     }
   }
   return found;
+}
+
+const APP_ID = /^[A-Za-z0-9_-]{8,40}$/;
+
+/** An installed app's Start menu name: launcherName (app-launchers.mjs,
+ * shared with macOS and unchanged there, already drops : / \ and control
+ * characters) without the other characters Windows file names refuse
+ * (< > " | ? *), without the trailing dots and spaces Windows drops, and
+ * never a device name (CON, NUL, COM1...). Pure. */
+export function windowsLauncherName(title) {
+  const name = launcherName(String(title ?? "").replace(/[<>"|?*]/g, " ")).replace(/[. ]+$/, "") || "App";
+  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\s*\..*)?$/i.test(name) ? `App ${name}` : name;
+}
+
+/** "Install on this computer" on Windows (#6604): the launchers that
+ * registerAppLauncherIpc (app-launchers.mjs) serves on the installed-apps
+ * channels, like the macOS ones. Every method returns a promise: the
+ * registration calls .then on it. `shell` is Electron's shell, `appData` the
+ * person's roaming AppData, `exePath` the executable, `appIcon()` the
+ * Appearance .ico now (or null), `iconDir` a folder of the application's own
+ * data where an installed app keeps its own copy of that icon: the
+ * Appearance reset deletes the Appearance folder, so a shortcut never points
+ * into it. */
+export function createWindowsAppLaunchers({ shell, appData, exePath, iconDir = null, appIcon = () => null, fsImpl = fs }) {
+  const validId = (raw) => (typeof raw?.appId === "string" && APP_ID.test(raw.appId) ? raw.appId : "");
+  const own = (appId) => appShortcutsOf({ shell, fsImpl, appData, exePath, appId }).map(({ name }) => winPath(programsFolder(appData), name));
+  const iconOf = (appId) => path.win32.join(iconDir, `${appId}.ico`);
+  return {
+    // every installed app on this computer, read from the shortcuts
+    // themselves (an app's name may have changed since it was installed)
+    async list() {
+      return appShortcutsOf({ shell, fsImpl, appData, exePath }).map(({ name, appId }) => ({ appId, title: name.slice(0, -".lnk".length) }));
+    },
+    async install(raw) {
+      const appId = validId(raw);
+      if (!appId) throw new Error("installed apps: invalid app id");
+      const name = windowsLauncherName(raw.title);
+      // a .lnk already there is overwritten only when it is this app's own
+      // shortcut: never the application's own, another installed app's or
+      // another program's. The app then takes its name with a short id of
+      // its own, like the macOS launchers.
+      const mine = own(appId);
+      const free = (file) => mine.some((link) => sameFile(link, file)) || !fsImpl.existsSync(file);
+      let file = appShortcutPath({ appData, title: name });
+      if (!free(file)) file = appShortcutPath({ appData, title: `${name} (${appId.slice(0, 6)})` });
+      if (!free(file)) throw new Error("installed apps: that name is taken in this folder");
+      let icon = null;
+      const ico = iconDir ? appIcon() : null;
+      if (ico) {
+        try {
+          fsImpl.mkdirSync(iconDir, { recursive: true });
+          fsImpl.copyFileSync(ico, iconOf(appId));
+          icon = iconOf(appId);
+        } catch {
+          /* the executable's own icon */
+        }
+      }
+      // a write Windows refused (locked file, no rights) is not a success
+      if (!shell.writeShortcutLink(file, "create", appShortcutOptions({ exePath, appId, iconPath: icon }))) throw new Error("installed apps: the shortcut was not written");
+      // one shortcut per app: the one under an earlier name goes
+      for (const link of mine) if (!sameFile(link, file)) fsImpl.rmSync(link, { force: true });
+      if (!icon && iconDir) fsImpl.rmSync(iconOf(appId), { force: true });
+      return { appId, title: path.win32.basename(file, ".lnk") };
+    },
+    // the app's shortcuts and its icon, nothing else. Electron has no
+    // removal ("replace" only overwrites a shortcut), so the file itself
+    // goes, once appShortcutsOf has read it as this app's own.
+    async uninstall(raw) {
+      const appId = validId(raw);
+      if (!appId) return false;
+      const mine = own(appId);
+      for (const link of mine) fsImpl.rmSync(link, { force: true });
+      if (iconDir) fsImpl.rmSync(iconOf(appId), { force: true });
+      return mine.length > 0;
+    },
+  };
 }

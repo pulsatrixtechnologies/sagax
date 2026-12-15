@@ -8,6 +8,11 @@ import { windowsLeaseReadMessage, withWindowsLeaseAclRepair } from "./windows-le
 
 const LEASE_NAME = "openmausbot-server.lease";
 const DELEGATED_CHILD_DIR = ".openmausbot-server-child";
+/** The data folder's format number (#5898, upstream #5172): the file the
+ * server writes into the folder (server/runtime/data-format.ts) and its
+ * number. Held here too: the folder is claimed once, here. */
+const FORMAT_FILE = "data-format.json";
+const DATA_FORMAT = 1;
 // This is an internal, parent-to-utility-process capability. Callers must get
 // it from utilityServerLeaseEnvironment(); neither its name nor its token is part
 // of the public configuration surface.
@@ -720,7 +725,36 @@ function prepareDataDir(dataDir, legacyDataDir) {
   } catch (error) {
     throw leaseError("Sagax cannot create its data directory.", error);
   }
+  stampDataFormat(dataDir);
   return join(dataDir, LEASE_NAME);
+}
+
+/** The data folder's format (#5898, upstream #5172): a folder this release
+ * does not know is refused before it is read or written, as its database
+ * files refuse one above their own. A folder no release has stamped (no
+ * file, a file that is not a stamp) is stamped as it is taken. */
+function stampDataFormat(dataDir) {
+  const path = join(dataDir, FORMAT_FILE);
+  const text = `${JSON.stringify({
+    format: DATA_FORMAT,
+    note: "The data format this release writes. One release back still reads it. Do not edit it.",
+  }, null, 2)}\n`;
+  let stamp;
+  try {
+    stamp = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    stamp = undefined;
+  }
+  const found = typeof stamp === "object" && stamp !== null ? stamp.format : undefined;
+  if (Number.isSafeInteger(found)) {
+    if (found > DATA_FORMAT) {
+      throw leaseError(
+        `The data folder was written by a newer release (data format ${found}); update Sagax to open it. It is left as it is: ${JSON.stringify(path)}.`,
+      );
+    }
+    if (found === DATA_FORMAT) return;
+  }
+  writeFileSync(path, text, { mode: 0o600 });
 }
 
 function assertNoLiveDelegatedChild(dataDir) {

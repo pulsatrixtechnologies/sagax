@@ -169,7 +169,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Compact threads when context reaches this share of the window (0 to 1, e.g. 0.75) or this many tokens; null follows the server | Bot editor > Model > Compact at | `sagax_settings` get, set `bot.compactAt` | simple |
 | Teams the Primary Bot manages (e.g. Built-in) | Bot editor > Permissions > Managed teams | `sagax_settings` get, set `bot.managedSections` | simple |
 | Ask before talking to other bots | Bot editor > Permissions | `sagax_settings` get, set `bot.approvePeerComms` | simple |
-| Send on your behalf ({policy: ask/allow, dailyCap}) | Bot editor > Permissions | `sagax_settings` get, set `bot.outbound` | simple (élargit les droits si allow) |
+| Send on your behalf ({policy: ask/allow}) | Bot editor > Permissions | `sagax_settings` get, set `bot.outbound` | simple (élargit les droits si allow) |
 | Teammates it may reach | Bot editor > Team | `sagax_settings` get, set `bot.peers` | simple (élargit les droits pour le bot qui parle lui-même) |
 | Who sees the bot (everyone, admins, {people}) | Bot editor > Visibility | `sagax_settings` get, set `bot.visibility` | simple; organisation : autrui |
 | Team (sidebar section) | Sidebar, drag the bot; New bot > Team | `sagax_settings` get, set `bot.section` | simple |

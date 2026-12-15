@@ -895,7 +895,6 @@ import { readToolRuns } from "./activity/activity.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder, parseLocalPromptMode, usesCompactPrompt, usesStablePrompt } from "./context/compact-prompt.ts";
 import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
-import { OutboundCounts } from "./outbound-counts.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
@@ -3361,7 +3360,6 @@ bindLeafHost({
   get OrgLibrary() { return OrgLibrary; },
   get OrgSettingOwnedElsewhere() { return OrgSettingOwnedElsewhere; },
   get OrgTeams() { return OrgTeams; },
-  get OutboundCounts() { return OutboundCounts; },
   get OutboundRequestService() { return OutboundRequestService; },
   get OwnerApprovalStore() { return OwnerApprovalStore; },
   get OwnerIdentityStore() { return OwnerIdentityStore; },
@@ -7104,7 +7102,6 @@ bindLeafHost({
   get validateModelProposal() { return validateModelProposal; },
   get teamMemory() { return teamMemory; },
   get outboundRequests() { return outboundRequests; },
-  get outboundCounts() { return outboundCounts; },
   get settleTeamMemoryCards() { return settleTeamMemoryCards; },
   get resolveAndSendTrust() { return resolveAndSendTrust; },
   get profileRequests() { return profileRequests; },
@@ -22305,7 +22302,6 @@ const validateModelProposal = (selection: ModelSelection, current?: BotRecord): 
 };
 const teamMemory = new TeamMemory(join(DATA_DIR, "team-memory.json"));
 const outboundRequests = new OutboundRequestService();
-const outboundCounts = new OutboundCounts(join(DATA_DIR, "outbound-counts.json"));
 
 /** The team-memory page settled an entry (Accept, an edit, Delete): every
  * open card that proposed it closes with that outcome and its answerer, in
@@ -37285,7 +37281,7 @@ ROUTES.push(createBotAvatarGenerateRoutes({
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));
-ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner, outboundCounts }));
+ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner }));
 ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
 ROUTES.push(createBotSecretCardRoutes({
   getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,

@@ -18,8 +18,9 @@
 // (voice-mode.ts): the person's own account first; the person's own paid
 // key only when they already permitted the paid fallback; the
 // organization's means only when the administrator allowed them for
-// members' voice and this person holds the grant; never another person's
-// account. A model on the person's own computer needs no account.
+// members' voice and this person holds the grant, its model server and the
+// server's own local models included; never another person's account. A
+// model on the person's own computer or own model server needs no account.
 //
 // When the call's model cannot write under that rule (no call kept, its
 // engine is gone or has no one-off text call, the account that would serve
@@ -27,6 +28,7 @@
 // nothing), the answer is a refusal and the line writes its plain line.
 // This server asks no other model.
 import { createBotOneShotAccess } from "../index-leaves/orgTurnAccess.ts";
+import { isPiOrgServedModel } from "../models/pi-local-model.ts";
 import type { VoiceModeDeps, VoiceSpeaker } from "./voice-mode-types.ts";
 import { orgMeansServe } from "./voice-mode.ts";
 
@@ -85,12 +87,16 @@ type VoiceRule = Pick<VoiceModeDeps, "organization" | "credentialPolicy" | "orgM
 const same = (a: string | undefined, b: string | undefined): boolean => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
 
 /** Whether the voice rule lets this account write the summary of that
- * person's call. `ranOn` absent: no account at all (a model on the
- * person's own computer). `ownServer`: the engine is the person's own
- * model server, which bills no key. */
-export async function voiceRuleServes(voice: VoiceRule, call: Pick<SummaryCall, "speaker" | "threadId">, ranOn: RanOn | undefined, ownServer = false): Promise<boolean> {
+ * person's call. `ranOn` absent: no account at all, a model the server
+ * serves itself: the organization's own means when `orgServed` (its model
+ * server, or the server's own local host: models/pi-local-model.ts
+ * isPiOrgServedModel), else the person's own (their computer, their own
+ * model server). `ownServer`: the engine is the person's own model server,
+ * which bills no key. */
+export async function voiceRuleServes(voice: VoiceRule, call: Pick<SummaryCall, "speaker" | "threadId">, ranOn: RanOn | undefined, ownServer = false, orgServed = false): Promise<boolean> {
   // a solo server is the person's own computer and means
-  if (!voice.organization || !ranOn) return true;
+  if (!voice.organization) return true;
+  if (!ranOn) return !orgServed || orgMeansServe(voice, call.speaker);
   if (ranOn.payer === "organization" || ranOn.via === "org-account" || ranOn.via === "org-key" || ranOn.via === "server") return orgMeansServe(voice, call.speaker);
   // another person's account (the bot's owner, for someone the bot is shared with) is never the caller's
   if (!same(ranOn.payerPrincipalId, call.speaker.principalId)) return false;
@@ -129,7 +135,8 @@ export function botOwnText(host: () => BotTextHost, voice: VoiceRule): NonNullab
     const resolve = server.speakerAccess ?? ((...given: Parameters<NonNullable<BotTextHost["speakerAccess"]>>) => createBotOneShotAccess(() => server as never)(given[0], given[1], { speaker: given[2], model: given[3], threadId: given[4] }) as Promise<{ access?: unknown; ranOn?: RanOn }>);
     const resolved = await resolve(bot, instance, speaker, model, call.threadId);
     const own = (resolved.access as { localKeyPrincipal?: string } | undefined)?.localKeyPrincipal;
-    if (!(await voiceRuleServes(voice, call, resolved.ranOn, Boolean(instance.personalOwner) || same(own, call.speaker.principalId)))) return null;
+    const ownServer = same(typeof instance.personalOwner === "string" ? instance.personalOwner : undefined, call.speaker.principalId) || same(own, call.speaker.principalId);
+    if (!(await voiceRuleServes(voice, call, resolved.ranOn, ownServer, isPiOrgServedModel(instance.driverKind, model)))) return null;
     return instance.generateText(prompt, {
       signal, noThinking: true, maxTokens: 400, ...(model ? { model } : {}),
       ...(resolved.access ? { access: resolved.access } : {}),

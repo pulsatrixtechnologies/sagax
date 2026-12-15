@@ -12,11 +12,11 @@ const CALL: SummaryCall = { botId: "bot_shared", threadId: "thread_call", speake
 /** An organization server where nothing is allowed beyond a person's own account. */
 const STRICT: Rule = { organization: true, credentialPolicy: () => ({}), orgMeansForMembers: () => false };
 
-function host(overrides: { generateText?: unknown; refusal?: string; account?: { access?: unknown; ranOn?: RanOn }; personalOwner?: string } = {}) {
+function host(overrides: { generateText?: unknown; refusal?: string; account?: { access?: unknown; ranOn?: RanOn }; personalOwner?: string; driverKind?: string } = {}) {
   const texts: Array<{ engine: string; prompt: string; options: Record<string, unknown> }> = [];
   const resolved: unknown[] = [];
   const engine = (instanceId: string) => ({
-    instanceId, driverKind: "demo-engine", ...(overrides.personalOwner ? { personalOwner: overrides.personalOwner } : {}),
+    instanceId, driverKind: overrides.driverKind ?? "demo-engine", ...(overrides.personalOwner ? { personalOwner: overrides.personalOwner } : {}),
     generateText: "generateText" in overrides ? overrides.generateText as never : async (prompt: string, options?: Record<string, unknown>) => { texts.push({ engine: instanceId, prompt, options: { ...options } }); return "The summary."; },
   });
   const engines: Record<string, ReturnType<typeof engine>> = { "engine-call": engine("engine-call"), "engine-now": engine("engine-now") };
@@ -97,11 +97,43 @@ describe("the model a call ran on, for one text", () => {
     expect(await botOwnText(() => theirs.made, STRICT)(CALL, "Summarize.", signal)).toBeNull();
   });
 
+  it("writes on the organization's model server or the server's own local model only when the administrator allows the organization's means and the caller holds the grant", async () => {
+    const signal = new AbortController().signal;
+    // neither records an account, as the caller's own computer does not
+    const unrecorded = { access: { home: "own" } };
+    const on = (model: string): SummaryCall => ({ ...CALL, model: { instanceId: "engine-call", model } });
+    for (const model of ["px-org-lab/chat-model", "ollama/llama3"]) {
+      const strict = host({ account: unrecorded, driverKind: "piAgent" });
+      expect(await botOwnText(() => strict.made, STRICT)(on(model), "Summarize.", signal), model).toBeNull();
+      expect(strict.texts).toEqual([]);
+      const notGranted = host({ account: unrecorded, driverKind: "piAgent" });
+      expect(await botOwnText(() => notGranted.made, { ...STRICT, orgMeansForMembers: () => true, serverKeyAllowed: () => false })(on(model), "Summarize.", signal), model).toBeNull();
+      const allowed = host({ account: unrecorded, driverKind: "piAgent" });
+      expect(await botOwnText(() => allowed.made, { ...STRICT, orgMeansForMembers: () => true, serverKeyAllowed: (speaker) => speaker.principalId === "pr_caller" })(on(model), "Summarize.", signal), model).toBe("The summary.");
+    }
+    // the caller's own model server is the caller's own means
+    const own = host({ account: unrecorded, driverKind: "piAgent" });
+    expect(await botOwnText(() => own.made, STRICT)(on("px-own-lab/chat-model"), "Summarize.", signal)).toBe("The summary.");
+  });
+
+  it("waives the paid fallback only on an engine of the caller's own, never on another person's", async () => {
+    const signal = new AbortController().signal;
+    const byok = { access: {}, ranOn: { via: "byok", payer: "member", payerPrincipalId: "pr_caller" } };
+    const theirs = host({ account: byok, personalOwner: "pr_owner" });
+    expect(await botOwnText(() => theirs.made, STRICT)(CALL, "Summarize.", signal)).toBeNull();
+    const mine = host({ account: byok, personalOwner: "pr_caller" });
+    expect(await botOwnText(() => mine.made, STRICT)(CALL, "Summarize.", signal)).toBe("The summary.");
+  });
+
   it("reads the voice rule as the call's voice does", async () => {
     const call = { speaker: { principalId: "pr_caller" }, threadId: "thread_call" };
     // a solo server is the person's own computer and means
     expect(await voiceRuleServes({ organization: false }, call, { via: "byok", payer: "owner", payerPrincipalId: "pr_owner" })).toBe(true);
     expect(await voiceRuleServes(STRICT, call, undefined)).toBe(true);
+    // no account recorded, on the organization's own means: only as the administrator allows
+    expect(await voiceRuleServes(STRICT, call, undefined, false, true)).toBe(false);
+    expect(await voiceRuleServes({ ...STRICT, orgMeansForMembers: () => true }, call, undefined, false, true)).toBe(true);
+    expect(await voiceRuleServes({ organization: false }, call, undefined, false, true)).toBe(true);
     expect(await voiceRuleServes(STRICT, call, { via: "subscription", payer: "member", payerPrincipalId: "PR_Caller " })).toBe(true);
     expect(await voiceRuleServes(STRICT, call, { via: "subscription", payer: "member" })).toBe(false);
     // no policy to read: the paid key is not permitted

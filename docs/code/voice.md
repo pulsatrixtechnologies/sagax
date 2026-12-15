@@ -414,7 +414,12 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   (`server/voice/phone-call-summary.ts`). It is written only from what the
   call kept when it started (its caller, its conversation, its engine and
   model), signed in as a turn of the caller is, on an account the voice
-  rule allows (`voiceRuleServes`), usage booked as `call-summary`. No call
+  rule allows (`voiceRuleServes`), usage booked as `call-summary`. A model
+  the server serves with no account recorded is the organization's means
+  when it is the organization's model server or the server's own local host
+  (`isPiOrgServedModel` in `server/models/pi-local-model.ts`), used only as
+  the administrator allows them; the caller's own computer or own model
+  server is the caller's own. No call
   kept, an engine with no one-off text call, an account the rule does not
   allow, a model that gives nothing or does not answer within `SUMMARY_MS`
   is a refusal (`no_summary`); no other model is asked.

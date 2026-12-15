@@ -1061,8 +1061,7 @@ const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
 const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let desktopLog = null;
 let desktopShutdownStarted = false;
-// The windowless launch of this Mac (#6555, windowless-launch.mjs).
-const windowlessLaunch = createWindowlessLaunch();
+const windowlessLaunch = createWindowlessLaunch(); // #6555
 import {
   companionAdvertisedHostedUrl,
   companionEnabledAtRest,
@@ -3871,9 +3870,7 @@ let firstWindowPending = true;
  */
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
-  // The helper's first window is the person's to open, not a quiet login: the
-  // helper consumes firstWindowPending so the window shows (Refs #6555).
-  const quietLogin = firstWindowPending && !deferNavigation && !windowlessLaunch.consumeFirstWindow() && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  const quietLogin = firstWindowPending && !deferNavigation && !windowlessLaunch.consumeFirstWindow() && quietLoginHidesFirstWindow(app, app.getPath("userData")); // #6555
   if (firstWindowPending) firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;

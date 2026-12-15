@@ -7,6 +7,7 @@ import {
   connectorPrincipalFor,
   createHarnessConnectorRoutes,
   accountConnectorsForTurn,
+  keyRunsTurns,
   parseClaudeAuthStatus,
   parseClaudeMcpList,
   type ClaudeAiTurnInput,
@@ -340,6 +341,12 @@ describe("#3358: the pages read the person's Grok and ChatGPT sign-ins from the 
     expect(ada.providers.map((entry: { provider: string; available: boolean }) => [entry.provider, entry.available])).toEqual([
       ["claude-ai", true], ["chatgpt-apps", true], ["grok-com", true],
     ]);
+  });
+  it("M-20261215-006: only a key of the person's own counts (GET /api/me/engines myTurns key), never the organization's", () => {
+    expect(keyRunsTurns([{ driver: "codex", myTurns: "key" }], "chatgpt-apps")).toBe(true);
+    expect(keyRunsTurns([{ driver: "codex", myTurns: "subscription" }, { driver: "grokAgent", myTurns: "key" }], "chatgpt-apps")).toBe(false);
+    expect(keyRunsTurns([{ driver: "grokAgent", myTurns: "key" }], "grok-com")).toBe(true);
+    expect(keyRunsTurns([{ driver: "codex", myTurns: "org-key" }, { driver: "grokAgent", myTurns: "org-key" }], "chatgpt-apps")).toBe(false);
   });
 });
 

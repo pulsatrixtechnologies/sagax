@@ -31,16 +31,6 @@ function busyLease(message) {
   return Object.assign(leaseError(message), { code: "SAGAX_LEASE_BUSY" });
 }
 
-/**
- * A refusal a person can act on: the files it is about, the reason, and what
- * to do (#5961 point 5). `code` separates it from a plain busy: a live owner
- * is refused by the holder's own lock and recovers with it, while this
- * filesystem can never release a lock, so the record decides.
- */
-function filesystemLease(message) {
-  return Object.assign(leaseError(message), { code: "SAGAX_LEASE_FILESYSTEM" });
-}
-
 function isPid(value) {
   return Number.isInteger(value) && value > 0 && value <= MAX_PID;
 }
@@ -288,24 +278,6 @@ function lockIsBusy(error) {
   return code === SQLITE_BUSY || code === SQLITE_LOCKED;
 }
 
-/**
- * The filesystem lock probe (2026-12-14, #5961 point 5). On some network
- * shares no lock works: a live owner's lock cannot be seen and a dead one
- * never lifts, so the record alone decides and a dead lease blocks every
- * start with a message that names no file. The probe answers for the
- * filesystem under a lock file: `false` when its locks do not work, `true`
- * when they do, and `undefined` while the filesystem cannot be told (no
- * answer, or an answer that names nothing). Tests stand in for a share whose
- * lock answers ENOTSUP.
- */
-let filesystemLockProbe = () => undefined;
-
-/** Tests only: stand in for the filesystem's lock answer. Pass null to restore. */
-export function setFilesystemLockProbesForTesting(probes) {
-  filesystemLockProbe = probes?.canLock ?? (() => undefined);
-  filesystemAnswers.clear();
-}
-
 function closeQuietly(db) {
   try {
     db?.close();
@@ -336,9 +308,6 @@ function noteDirectoryLockFailure(path, reason) {
   console.warn(line);
 }
 
-/** What this process learned of whether locks work, per lock file: true or false. */
-const filesystemAnswers = new Map();
-
 /**
  * The open lock connection, "busy" when a live process holds the lock, or
  * null when no lock can be taken here (no SQLite, a file that cannot be
@@ -363,18 +332,6 @@ function takeDirectoryLock(leasePath) {
     noteDirectoryLockFailure(leasePath, reason);
     return null;
   }
-  // A lock taken without a complaint is the filesystem's answer: locks work
-  // on it, and it is then never asked again. When they do not (a share that
-  // drops every lock, or one the probe says so about) the holder is not
-  // protected and the record alone decides, said once. A filesystem that
-  // cannot be told keeps the lock as it is.
-  const lockPath = lockPathFor(leasePath);
-  if (filesystemCanLock(lockPath) === false) {
-    releaseDirectoryLock(db);
-    noteDirectoryLockFailure(leasePath, "the filesystem does not hold locks");
-    return null;
-  }
-  filesystemAnswers.set(lockPath, true);
   heldLocks.add(db);
   return db;
 }
@@ -425,32 +382,6 @@ function lockVerdict(owner, lock) {
     return false;
   }
   return undefined;
-}
-
-/**
- * Whether locks work on the filesystem under this lock file (#5961 point 5).
- * The claimant's own attempt to take the lock answers it first: the error a
- * filesystem without working locks answers with (ENOTSUP on some network
- * shares) says locks do not work there, and an answer that names nothing is
- * not one. A lock taken and kept answers the same way from the side that
- * took it: locks work, and it is then never asked again. The filesystem is
- * asked once per lock file, then remembered: true, false, or undefined while
- * it cannot be told.
- */
-function filesystemCanLock(lockPath) {
-  const seen = filesystemAnswers.get(lockPath);
-  if (seen !== undefined) return seen;
-  let answer;
-  try {
-    const value = filesystemLockProbe(lockPath);
-    answer = value === true || value === false ? value : undefined;
-  } catch (error) {
-    // An error naming its kind (a code) is the filesystem's answer: locks do
-    // not work on it. An error that says nothing (an absent probe) is not.
-    answer = error instanceof Error && typeof error.code === "string" && error.code.length > 0 ? false : undefined;
-  }
-  if (answer !== undefined) filesystemAnswers.set(lockPath, answer);
-  return answer;
 }
 
 /** A local pid cannot settle ownership if either Linux namespace is unknown. */
@@ -506,30 +437,10 @@ function ownerProvablyDeadWithoutLock(owner) {
  * (it cannot be told). The lock settles first; a record it cannot settle
  * (written before the lock existed, from another kernel, or with no lock
  * here) falls back to the record-only checks, which still fail closed.
- *
- * A record whose owner held a directory lock on a filesystem that does not
- * work its locks (#5961 point 5) counts as alive: a free lock there is no
- * proof the owner is gone, so it is refused under the owner's name and left.
  */
-function ownerIsAlive(owner, lock, lockPath) {
+function ownerIsAlive(owner, lock) {
   const settled = lockVerdict(owner, lock);
-  if (settled !== undefined) return settled;
-  if (owner.lock === DIRECTORY_LOCK && filesystemCanLock(lockPath) === false) return true;
-  return !ownerProvablyDeadWithoutLock(owner);
-}
-
-/**
- * Refuse a start on a filesystem whose locks do not work (#5961 point 5):
- * the record alone decides, and a record from another container or a
- * rebooted computer can never be retired there. Names both files, says why,
- * and says what to do.
- */
-function filesystemRefusal(leasePath, owner) {
-  return filesystemLease(
-    `Sagax cannot confirm who holds this data directory because the filesystem does not work its locks (${ownerLabel(owner)}), and refuses to start to protect its state. ` +
-    `Lease record: ${JSON.stringify(leasePath)}. Directory lock file: ${JSON.stringify(lockPathFor(leasePath))}. ` +
-    "If another computer or container is using it, close that instance. If no Sagax is running anywhere on this folder, delete this lease record and start again.",
-  );
+  return settled ?? !ownerProvablyDeadWithoutLock(owner);
 }
 
 // Different known IDs veto a shared host name or boot ID (#7390).
@@ -762,7 +673,7 @@ function claimReaperAuthority(leasePath, expected, lock) {
         `A stale Sagax data-directory lease is being recovered on another machine. Recovery record: ${JSON.stringify(reaperPath)}.`,
       );
     }
-    if (ownerIsAlive(current, lock, lockPathFor(leasePath))) return false;
+    if (ownerIsAlive(current, lock)) return false;
     reaperPath = successorReaperPath(leasePath, expected.token, current.token);
   }
   throw leaseError("Sagax could not recover the stale data-directory lease after repeated interrupted attempts.");
@@ -777,7 +688,7 @@ function retireDeadOwner(leasePath, expected, lock) {
       `The stale Sagax data-directory lease changed ownership to another machine. Lease record: ${JSON.stringify(leasePath)}.`,
     );
   }
-  if (ownerIsAlive(current, lock, lockPathFor(leasePath))) return false;
+  if (ownerIsAlive(current, lock)) return false;
   unlinkExact(leasePath, "Sagax could not retire the stale data-directory lease.");
   return true;
 }
@@ -822,13 +733,7 @@ function assertNoLiveDelegatedChild(dataDir) {
       `This Sagax data directory still has a delegated server on another machine. Delegated server lease: ${JSON.stringify(childLeasePath)}.${otherMachineAdvice(childLeasePath)}`,
     );
   }
-  const childLockPath = lockPathFor(childLeasePath);
-  if (child.lock === DIRECTORY_LOCK && filesystemCanLock(childLockPath) === false) {
-    // No lock works here: a live child cannot be told from a dead one, so
-    // the start fails closed on the record's name (#5961 point 5).
-    throw filesystemRefusal(childLeasePath, child);
-  }
-  if (ownerIsAlive(child, probeDirectoryLock(childLeasePath), childLockPath)) {
+  if (ownerIsAlive(child, probeDirectoryLock(childLeasePath))) {
     throw busyLease(
       `Sagax's previous server process ${child.pid} is still shutting down. Try again shortly.`,
     );
@@ -867,17 +772,12 @@ function validateChildDelegation(dataDir, encoded) {
   const invalid = () => leaseError("The Sagax desktop lease delegation is invalid; refusing to start to protect its state.");
   if (!capability) throw invalid();
   const parentLeasePath = join(dataDir, LEASE_NAME);
-  const parentLockPath = lockPathFor(parentLeasePath);
-  const parent = readOwner(parentLeasePath);
-  if (parent?.lock === DIRECTORY_LOCK && filesystemCanLock(parentLockPath) === false) {
-    throw filesystemRefusal(parentLeasePath, parent);
-  }
   const matchesLiveParent = (owner) => Boolean(owner
     && owner.pid === capability.pid
     && owner.token === capability.token
     && sameMachine(owner)
-    && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath), parentLockPath));
-  if (!matchesLiveParent(parent)) {
+    && ownerIsAlive(owner, probeDirectoryLock(parentLeasePath)));
+  if (!matchesLiveParent(readOwner(parentLeasePath))) {
     throw invalid();
   }
 
@@ -980,13 +880,7 @@ function acquireDataDirLeaseInternal(dataDir, options = {}) {
             `This Sagax data directory is already owned by a process on another machine. Lease record: ${JSON.stringify(leasePath)}.${otherMachineAdvice(leasePath)}`,
           );
         }
-        // No lock works on this filesystem and the record names a holder
-        // that held a lock: the record alone decides, and a record whose
-        // owner may still be alive can never be retired here (#5961 point 5).
-        if (current.lock === DIRECTORY_LOCK && filesystemCanLock(lockPathFor(leasePath)) === false) {
-          throw filesystemRefusal(leasePath, current);
-        }
-        if (ownerIsAlive(current, lock, lockPathFor(leasePath))) throw unsettledLeaseError(leasePath, current);
+        if (ownerIsAlive(current, lock)) throw unsettledLeaseError(leasePath, current);
         if (!retireDeadOwner(leasePath, current, lock)) {
           throw leaseError("A stale Sagax data-directory lease is already being recovered; try again shortly.");
         }
@@ -1066,12 +960,7 @@ export function dataDirLeaseIsActive(dataDir) {
     }
     if (!owner) continue;
     try {
-      if (!sameMachine(owner)) return true;
-      // A record on a filesystem where no lock works counts as active here
-      // too (#5961 point 5), so the folder migration never moves a directory
-      // a server that may still be writing. The start's own refusal, which
-      // names the files and the reason, is the one that reaches the person.
-      if (ownerIsAlive(owner, lock, lockPathFor(leasePath))) return true;
+      if (!sameMachine(owner) || ownerIsAlive(owner, lock)) return true;
     } catch {
       return true;
     }

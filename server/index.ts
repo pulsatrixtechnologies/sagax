@@ -1210,6 +1210,7 @@ import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
+import { createPluginActionRaiser } from "./plugins/plugin-action-wiring.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
 import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
@@ -27327,6 +27328,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: the action the offered version needs, read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   };
@@ -27345,6 +27348,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   }
@@ -27478,6 +27483,9 @@ const capabilityUpdates = new CapabilityUpdates({
   // the bots' owners, as their own GET sees them (an admin manages this
   // installation's items); the people who read their list are known too
   people: () => updatePeople().map((person) => ({ id: person, manager: IDENTITY.kind !== "perspicax" || principalIsOrgAdmin(person) })),
+  // #6409 (D-20261206-008): a plugin update that needs a gesture raises the
+  // one action card in the person's conversation (#4233 keyed item card path)
+  actionCards: createPluginActionRaiser({ records: pluginUpdateRecords, ownBots: updateOwnBots, threadFor: conversationOrStart, syncCards: syncItemCardsIn }),
   // a plugin the catalog moved on is updated by itself (#475 side of the host); no banner, the item page keeps the history
   autoUpdate: { kinds: ["plugin"] },
   history: new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json")),

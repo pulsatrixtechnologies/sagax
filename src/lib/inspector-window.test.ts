@@ -80,11 +80,11 @@ describe("appendInspectorRuntime", () => {
     const b = appendInspectorRuntime(full, tail)!;
     expect(b).toEqual(a);
     expect(b.entries).toHaveLength(400);
-    expect(b.entries.at(-1)?.data.eventId).toBe("e459");
+    expect(b.entries.findLast((e) => e.kind === "runtime")?.data.eventId).toBe("e459");
     expect(b.total).toEqual({ runtime: 460, native: 0 });
     // Nothing a page holds changes behind its back.
     expect(full?.entries).toHaveLength(400);
-    expect(full?.entries.at(-1)?.data.eventId).toBe("e449");
+    expect(full?.entries.findLast((e) => e.kind === "runtime")?.data.eventId).toBe("e449");
   });
 
   it("keeps native records and the window's order when live events push older ones out", () => {

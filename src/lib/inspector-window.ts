@@ -8,11 +8,6 @@ import type { InspectorEntry, InspectorPage } from "../../shared/inspector";
 
 export const INSPECTOR_WINDOW_LIMIT = 400;
 
-/** Event ids of the live events a page holds that a disk read may not have
- * written: the page remembers them, so a read that lags the stream does not
- * drop them, and a live event seen twice is counted once. */
-const liveIds = new WeakMap<InspectorPage, Set<string>>();
-
 /** The last `INSPECTOR_WINDOW_LIMIT` entries of each log kind, in order. */
 export function boundInspectorEntries(entries: InspectorEntry[]): InspectorEntry[] {
   const counts = { runtime: 0, native: 0 };
@@ -26,15 +21,19 @@ export function boundInspectorEntries(entries: InspectorEntry[]): InspectorEntry
 
 /** A batch of live events added to a page without changing it: repeats of
  * events the page already holds (a replay, or twice in one batch) are dropped,
- * the window is bounded, and the runtime total counts every new event. */
+ * the window is bounded, and the runtime total counts every new event. The
+ * previous page is only read, never changed, so the app can run this as a
+ * page updater twice (React StrictMode, src/main.tsx) and get the same page. */
 export function appendInspectorRuntime(page: InspectorPage | null, events: readonly RuntimeEvent[]): InspectorPage | null {
   if (events.length === 0) return page;
   const previous = page ?? { entries: [], total: { runtime: 0, native: 0 } };
   // What a page holds is known to it: a replay, or a read that repeats live
   // events the panel already has, adds nothing and counts nothing again.
   // A page a disk read left is not a live page: what it holds is what the
-  // disk holds, and a live event it does not hold is new.
-  const known = liveIds.get(previous) ?? new Set<string>(previous.entries.flatMap((entry) => (entry.kind === "runtime" ? [entry.data.eventId] : [])));
+  // disk holds, and a live event it does not hold is new. The ids come from
+  // the page itself, never from state kept apart from it, and an event the
+  // window no longer holds is new again, so the set stops with the window.
+  const known = new Set(previous.entries.flatMap((entry) => (entry.kind === "runtime" ? [entry.data.eventId] : [])));
   const added: Extract<InspectorEntry, { kind: "runtime" }>[] = [];
   for (const event of events) {
     if (known.has(event.eventId)) continue;
@@ -43,9 +42,7 @@ export function appendInspectorRuntime(page: InspectorPage | null, events: reado
   }
   if (added.length === 0) return page;
   const entries = boundInspectorEntries([...previous.entries, ...added]);
-  const next: InspectorPage = { entries, total: { ...previous.total, runtime: previous.total.runtime + added.length } };
-  liveIds.set(next, known);
-  return next;
+  return { entries, total: { ...previous.total, runtime: previous.total.runtime + added.length } };
 }
 
 /** A fresh disk read over what the panel already holds. The read wins, except

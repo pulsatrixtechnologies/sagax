@@ -2,6 +2,8 @@
 // after it, or on tool calls with nothing said, is continued once.
 import { describe, expect, it } from "vitest";
 
+import { settledChipLabel } from "../waits/waiting-chip.ts";
+import { settledWaitingChip } from "../waits/waiting-on-person.ts";
 import { createUnfinishedTurnGuard, decideUnfinishedTurn, endsWithAnnouncement, unfinishedTurnKind, unfinishedTurnPrompt, type UnfinishedTurnContext } from "./unfinished-turn.ts";
 
 type Row = Parameters<typeof unfinishedTurnKind>[0][number];
@@ -186,6 +188,90 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file"), tool("use_tool", false)], automatedOk)).toBe("after_tools");
     // a person's turn reads as before
     expect(decideUnfinishedTurn([tool("read_file"), refusedCall("send_message")], person)).toBe("after_tools");
+  });
+
+  // #5658, third review: the person denied the send card (the connector
+  // matrix's chat rows, connector-matrix.e2e.test.ts): the chat engine ends
+  // the turn not ok ("tool_error") on the refused call, whose output is the
+  // note Sagax gave it. A refusal never ran: it is never continued as a tool
+  // failure, which raised the same card again.
+  it("a call the person denied, dismissed or left to expire is a refusal, never a tool failure", () => {
+    const refused = (output: string): Row => ({ role: "bot", kind: "activity", tool: { name: "call_tool", ok: false, output } } as Row);
+    const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
+    for (const output of ["Permission denied or expired; the tool was not executed.", "Denied by the user.", "Denied by the user, on a call.", "Denied from Sagax"]) {
+      const rows = [tool("read_file"), refused(output)];
+      expect(decideUnfinishedTurn(rows, { ...person, ok: false, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+      expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+      expect(decideUnfinishedTurn(rows, automatedOk), output).toBeNull();
+      // the turn's own failed-turn row after the refused call reports the end
+      expect(decideUnfinishedTurn([...rows, { role: "bot", kind: "activity", tool: { name: "error: tool_error", ok: false } } as Row], { ...routine, failureCause: "tool_error", stopReason: "tool_error" }), output).toBeNull();
+    }
+    // a teammate's card settled without a yes: the "request was denied" row
+    // (waits/waiting-on-person.ts) and every other line that says the asked-about step did not run
+    const settled = (["approval", "answer"] as const).flatMap((kind) => (["allow", "deny", "answer"] as const).flatMap((behavior) =>
+      (["user", "auto", "timeout", "system", "unavailable", "peer"] as const).map((source) => settledWaitingChip("Mira", kind, behavior, source))));
+    const withoutYes = settled.filter((chip) => !chip.ok);
+    expect(withoutYes.map((chip) => chip.name)).toContain("@Mira's request was denied");
+    for (const chip of withoutYes) {
+      const rows = [tool("read_file"), { role: "bot", kind: "activity", tool: chip } as Row];
+      expect(decideUnfinishedTurn(rows, { ...routine, failureCause: "exit_before_result", stopReason: "exit_before_result" }), chip.name).toBeNull();
+      expect(decideUnfinishedTurn(rows, { ...person, ok: false }), chip.name).toBeNull();
+      expect(decideUnfinishedTurn(rows, automatedOk), chip.name).toBeNull();
+    }
+    // the live chip's declined and expired lines (waits/waiting-chip.ts) end an automated turn the same way
+    for (const label of [settledChipLabel("Mira", "approval", { behavior: "deny", source: "user" }), settledChipLabel("Mira", "approval", { behavior: "deny", source: "auto" }), settledChipLabel("Mira", "approval", { source: "timeout" })]) {
+      expect(decideUnfinishedTurn([tool("read_file"), { role: "bot", kind: "activity", tool: { name: label, ok: true } } as Row], automatedOk), label).toBeNull();
+    }
+    // a teammate that got the person's yes, and a call that ran and failed
+    // in a tool's own "permission denied", still read as before
+    expect(decideUnfinishedTurn([tool("read_file"), { role: "bot", kind: "activity", tool: { name: settledChipLabel("Mira", "approval", { behavior: "allow", source: "user" }), ok: true } } as Row], automatedOk)).toBe("after_tools");
+    expect(decideUnfinishedTurn([tool("read_file"), refused("EACCES: permission denied, open '/srv/report.csv'")], { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
+    // a call that ran and failed after the refused one is the tool's failure
+    expect(decideUnfinishedTurn([refused("Denied by the user."), tool("use_tool", false)], { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
+  });
+
+  // #5658, third review: a lost network in the words the engines really write
+  it("a lost network in the provider SDK's, the resolver's or Codex's words is not a tool's failure", () => {
+    for (const failureCause of [
+      "API Error: Connection error.",
+      "API Error: Request timed out.",
+      "getaddrinfo ENOTFOUND api.example.test",
+      "connect EHOSTUNREACH 192.0.2.10:443",
+      "connect ENETUNREACH 192.0.2.10:443 - Local (0.0.0.0:0)",
+      "stream disconnected before completion: error sending request for url (https://api.example.test/v1/responses)",
+    ]) {
+      expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause, stopReason: "error" }), failureCause).toBeNull();
+      expect(decideUnfinishedTurn(failedCall, { ...person, ok: false, failureCause, stopReason: "error" }), failureCause).toBeNull();
+      // in the turn's own failed-turn row, with a plain token as the cause
+      expect(decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: `error: ${failureCause}`, ok: false } } as Row],
+        { ...routine, failureCause: "exit_before_result", stopReason: "exit_before_result" }), failureCause).toBeNull();
+    }
+    // the tool's own words stay the tool's error
+    const unresolved = { role: "bot", kind: "activity", tool: { name: "fetch_url", ok: false, output: "getaddrinfo ENOTFOUND intranet.example.test" } } as Row;
+    expect(decideUnfinishedTurn([tool("read_file"), unresolved], { ...routine, failureCause: "Tool fetch_url: getaddrinfo ENOTFOUND intranet.example.test", stopReason: "error" })).toBe("tool_failure");
+  });
+
+  // #5658, third review: a provider overloaded or failing on its side
+  // stopped the turn, not the tool before it. A cause none of the sorted
+  // words name still lets the rows decide.
+  it("a provider overload or a provider server error is not a tool's failure; an unnamed cause lets the rows decide", () => {
+    for (const failureCause of [
+      "API Error: 529 {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}",
+      "Overloaded",
+      "API Error: 500 {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"Internal server error\"}}",
+      "HTTP 500 Internal Server Error",
+      "503 Service Unavailable",
+      "502 Bad Gateway",
+    ]) {
+      expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause, stopReason: "error" }), failureCause).toBeNull();
+      expect(decideUnfinishedTurn(failedCall, { ...person, ok: false, failureCause, stopReason: "error" }), failureCause).toBeNull();
+    }
+    // the tool's own server error stays the tool's
+    const ticketApi = { role: "bot", kind: "activity", tool: { name: "update_ticket", ok: false, output: "HTTP 500 Internal Server Error from the ticket API" } } as Row;
+    expect(decideUnfinishedTurn([tool("read_file"), ticketApi], { ...routine, failureCause: "HTTP 500 Internal Server Error from the ticket API", stopReason: "error" })).toBe("tool_failure");
+    // a cause none of the sorted words name: the rows decide
+    expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause: "The model returned an invalid tool call", stopReason: "error" })).toBe("tool_failure");
+    expect(decideUnfinishedTurn(failedCall, { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBe("tool_failure");
   });
 
   it("once per person's message: the continued turn is never continued again", () => {

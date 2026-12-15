@@ -22,13 +22,17 @@
 // - an automated turn (a routine run, a bot-to-bot turn, a webhook) that ended
 //   ok: "announced", or "after_tools" only when the last call row is a call
 //   the engine ran, never a call refused before it ran (a rule, a grant, a
-//   role), a usage limit, a setup failure or a failed-turn row;
+//   role, the person's no on its card or a card nobody answered), a usage
+//   limit, a setup failure or a failed-turn row;
 // - any turn that ended not ok: "tool_failure" only when its last call ran
-//   and failed and nothing else stopped the turn. Its failure cause (the
-//   caller's turnFailureCause, and the words of the turn's own failed-turn
-//   rows) is sorted: a usage limit, a sign-in or plan-access refusal, a setup
-//   failure or a lost network is not a tool's failure; a plain stop token
-//   (exit_before_result, failed, error) or the tool's own error lets the rows
+//   and failed and nothing else stopped the turn. A call the person refused
+//   (denied, dismissed, expired) never ran: it is a refusal, not a failure.
+//   The failure cause (the caller's turnFailureCause, and the words of the
+//   turn's own failed-turn rows) is sorted: a usage limit, a sign-in or
+//   plan-access refusal, a setup failure, a provider overloaded or failing on
+//   its side (HTTP 529, a 5xx) or a lost network is not a tool's failure. A
+//   plain stop token (exit_before_result, failed, error, tool_error), the
+//   tool's own error, or a cause none of these words name lets the rows
 //   decide. Never "announced" or "after_tools".
 // Recorded in the step journal (tool `sagax.unfinished_turn`, class `guard`).
 import { isEngineLimitWords } from "../../shared/engine-limit-words.ts";
@@ -39,6 +43,8 @@ import { classifyError, needsReconnect } from "../drivers/retry.ts";
 import { classifyRoutineFailure as readinessFailureClass } from "../routines/routine-recovery.ts";
 import { CUT_TOOL_OUTPUT, ENDED_TOOL_OUTPUT, PERSON_STOP_TOOL_OUTPUT, RESTART_TOOL_OUTPUT, endedToolOutput } from "../threads/subagent-cleanup.ts";
 import { limitKindOf } from "../usage/limit-reset-time.ts";
+import { settledChipDeclined } from "../waits/waiting-chip.ts";
+import { settledWithoutYes } from "../waits/waiting-on-person.ts";
 
 export type UnfinishedKind = "announced" | "after_tools" | "tool_failure";
 
@@ -98,16 +104,25 @@ function marksNoTool(tool: ToolRow): boolean {
   return Boolean(tool.setup || tool.claudeUpdate || tool.place || tool.terminal || tool.limitFailover || tool.limitResetsAt !== undefined);
 }
 
+/** What a call the person refused returns: the note Sagax gives the engine
+ * for a card denied or left to expire (the chat engines' "Permission denied
+ * or expired; the tool was not executed.", a client's "Denied by the user."
+ * and its call and live-call variants, the default "Denied from Sagax"). */
+const PERSON_REFUSED = /^(?:permission denied or expired; the tool was not executed\b|denied by the user\b|denied from sagax\b)/i;
+
 /** A row that is not a call the engine ran: a failed-turn row ("error: …"),
  * a notice, a setup, update, place or usage-limit line, a call refused before
- * it ran (a rule, a grant, a role, a confidential thread), or one whose words
- * are the account's own limit or spend. */
+ * it ran (a rule, a grant, a role, a confidential thread, the person's own no
+ * on its card, or a card nobody answered), a teammate's card settled without
+ * a yes (settledWithoutYes, settledChipDeclined), or one whose words are the
+ * account's own limit or spend. */
 function notACallItRan(tool: ToolRow): boolean {
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
   if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
-  const words = toolFailureText(tool.output);
-  return Boolean(words && isEngineLimitWords(words));
+  if (settledWithoutYes(name) || settledChipDeclined(name)) return true;
+  const words = toolFailureText(tool.output)?.trim();
+  return Boolean(words && (isEngineLimitWords(words) || PERSON_REFUSED.test(words)));
 }
 
 /** What a call the turn's end closed says (closeCutToolRows): the turn ended
@@ -116,7 +131,8 @@ const CUT_OUTPUTS = new Set([CUT_TOOL_OUTPUT, PERSON_STOP_TOOL_OUTPUT, ENDED_TOO
   ...["interrupted", "cancelled", "superseded", "exit_before_result"].map((stopReason) => endedToolOutput({ stopped: false, clientStopped: false, stopReason }))]);
 
 /** A failed call a retry can answer: one the engine ran and marked failed,
- * not one still running or one the turn ended around. */
+ * not one still running, one the turn ended around, or one refused before it
+ * ran (notACallItRan: a rule, or the person's no on its card). */
 function callFailed(tool: ToolRow): boolean {
   if (tool.ok !== false || notACallItRan(tool)) return false;
   return !(typeof tool.output === "string" && CUT_OUTPUTS.has(tool.output.trim()));
@@ -128,23 +144,41 @@ function callRows(rows: readonly Pick<Message, "role" | "kind" | "text" | "tool"
 }
 
 /** Words of a lost network or a signed-out account the shared classifier
- * (classifyError) leaves to "unknown". */
-const NETWORK_LOST = /\b(?:network|connection|internet)\b[^.\n]{0,24}\b(?:lost|dropped|down|unreachable)\b|\blost (?:the |its |your |a )?(?:network|connection|internet)\b|\boffline\b/i;
+ * (classifyError) leaves to "unknown" or reads as a plain timeout: the
+ * provider SDKs' "Connection error." and "Request timed out." (Claude's "API
+ * Error: …", claudeResultError), a host that does not resolve or cannot be
+ * reached (getaddrinfo ENOTFOUND, EHOSTUNREACH, ENETUNREACH, EHOSTDOWN,
+ * ECONNABORTED), and Codex's "stream disconnected before completion: error
+ * sending request for url". */
+const NETWORK_LOST = new RegExp([
+  /\b(?:network|connection|internet)\b[^.\n]{0,24}\b(?:lost|dropped|down|unreachable)\b|\blost (?:the |its |your |a )?(?:network|connection|internet)\b|\boffline\b/.source,
+  /\bconnection error\b|\brequest timed out\b/.source,
+  /\b(?:ENOTFOUND|EHOSTUNREACH|ENETUNREACH|EHOSTDOWN|ECONNABORTED)\b/.source,
+  /\bstream disconnected before completion\b|\berror sending request for url\b/.source,
+].join("|"), "i");
 const SIGNED_OUT = /\bnot signed in\b|\bsigned out\b|\bsign-?in (?:has )?expired\b|\bsign in again\b/i;
+
+/** classifyError's reasons for a provider that is down or overloaded
+ * (HTTP 529, "overloaded", a 5xx, "Internal server error", "Service
+ * unavailable") or a connection that broke: the provider's side, never the
+ * tool's. */
+const PROVIDER_SIDE = new Set(["overloaded", "server_error", "connection_reset"]);
 
 /** Whether what stopped a not ok turn is something other than a tool: a
  * usage limit or a spent balance (limitKindOf), a sign-in or plan-access
- * refusal, a setup failure (readinessFailureClass's owner verdicts), or a lost
+ * refusal, a setup failure (readinessFailureClass's owner verdicts), a
+ * provider overloaded or failing on its side (an HTTP 529 or 5xx), or a lost
  * network. A plain stop token (exit_before_result, failed, error,
- * interrupted) is none of these. `stopReason` is the engine's stop token; a
- * cause that is itself a token is read as one. */
+ * interrupted, tool_error) is none of these, and neither is a cause none of
+ * these words name. `stopReason` is the engine's stop token; a cause that is
+ * itself a token is read as one. */
 export function stoppedByOtherThanTool(cause: string, stopReason?: string | null): boolean {
   const words = cause.trim();
   const stop = stopReason?.trim() || (/^[a-z][a-z_]*$/.test(words) ? words : undefined);
   if (limitKindOf(words, stop)) return true;
   if (readinessFailureClass(words, { stopReason: stop }).kind === "owner") return true;
   const { reason } = classifyError({ text: words });
-  return needsReconnect(reason) || reason === "connection_reset" || NETWORK_LOST.test(words) || SIGNED_OUT.test(words);
+  return needsReconnect(reason) || PROVIDER_SIDE.has(reason) || NETWORK_LOST.test(words) || SIGNED_OUT.test(words);
 }
 
 /** Shortest of a failed call's own words a cause is matched on: a short
@@ -215,8 +249,10 @@ export interface UnfinishedTurnContext {
   /** What stopped a not ok turn, as the caller read it (turnFailureCause):
    * the runtime's own error, else the engine's stop token. Sorted
    * (stoppedByOtherThanTool): a usage limit, a sign-in or plan-access
-   * refusal, a setup failure or a lost network is never a tool's failure; a
-   * plain stop token or the failed tool's own words let the rows decide. */
+   * refusal, a setup failure, a provider overloaded or failing on its side
+   * or a lost network is never a tool's failure; a plain stop token, the
+   * failed tool's own words or a cause none of these words name let the rows
+   * decide. */
   failureCause?: string;
   /** The engine's stop token for a not ok turn, read with the cause. */
   stopReason?: string | null;

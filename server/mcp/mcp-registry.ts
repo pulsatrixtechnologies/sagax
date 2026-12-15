@@ -85,7 +85,23 @@ export function mcpServerServes(server: McpServerSpec & { bot?: string }, botId:
   return !server.bot || server.bot === botId;
 }
 
-export const MAX_MCP_SERVERS = 20;
+/** The installation holds at most this many MCP servers. */
+export const MAX_MCP_SERVERS = 100;
+/** A bot may reach at most this many (its own servers plus shared ones); the install-wide cap still holds. */
+export const MAX_BOT_MCP_SERVERS = 20;
+/** How many of `current` may start for this bot: its own servers and the shared ones. A bot never sees another bot's
+ * own, so it counts only these; `undefined` is a turn of no bot, which reaches every shared server. */
+export function mcpServerRoomFor(current: Record<string, unknown>, botId: string | undefined): number {
+  let own = 0;
+  let shared = 0;
+  for (const [name, value] of Object.entries(current)) {
+    const parsed = parseStoredMcpServer(name, value);
+    if (!parsed.ok || !parsed.server.enabled) continue;
+    if (parsed.server.bot) { if (parsed.server.bot === botId) own++; }
+    else if (botId === undefined) shared++;
+  }
+  return Math.max(0, MAX_BOT_MCP_SERVERS - own - shared);
+}
 const MAX_ARGS = 64;
 const MAX_ENV = 64;
 const MAX_HEADERS = 32;

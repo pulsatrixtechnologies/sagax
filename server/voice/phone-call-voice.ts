@@ -405,13 +405,15 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         wait,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), Math.max(0, Math.min(most, deadline - Date.now()))).unref()),
       ]);
-      let made = await within(engineFor(speaker, target, language), Infinity) ?? slowVoice(speaker, target);
+      const found = await within(engineFor(speaker, target, language), Infinity) ?? slowVoice(speaker, target);
       if (gone) return;
-      if ("refused" in made) {
-        if (made.refused === "voice_unreachable" && made.label) tellOnce(`${principalId}:${target.botId}:${made.provider}`, target.threadId, made.label, made.words);
-        refuse(made.refused);
+      if ("refused" in found) {
+        if (found.refused === "voice_unreachable" && found.label) tellOnce(`${principalId}:${target.botId}:${found.provider}`, target.threadId, found.label, found.words);
+        refuse(found.refused);
         return;
       }
+      // the voice that takes the call: the backup's once the realtime vendor gave way (D-20261215-007)
+      let made: Exclude<CallVoice, { refused: unknown }> = found;
       let state = `${principalId}:${target.botId}:${made.provider}`;
       let label = "label" in made ? made.label : "";
       const words = greeting(target.botName, made.language);
@@ -476,8 +478,9 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         if (beforeOperation && result.request && !gone) line.sendText(JSON.stringify({ type: "request_done", request: result.request.slice(0, 80) }));
         return result;
       };
-      let taken: ReturnType<typeof attempt> | null = null;
-      let greeted: { reader: ReadableStreamDefaultReader<Uint8Array>; head: { done: boolean; value?: Uint8Array }; resample: (input: Int16Array) => Int16Array } | null = null;
+      // set by onEngine as well: declared wide so the flow below reads what it set
+      let taken = null as ReturnType<typeof attempt> | null;
+      let greeted = null as { reader: ReadableStreamDefaultReader<Uint8Array>; head: { done: boolean; value?: Uint8Array }; resample: (input: Int16Array) => Int16Array } | null;
       /** A provider this server reaches itself takes the call: true when it
        * did, false once the line was answered otherwise. */
       const onEngine = async (voice: Extract<CallVoice, { engine: LocalVoiceEngine }>): Promise<boolean> => {
@@ -543,9 +546,9 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
         } else if (next && "refused" in next && next.refused === "voice_unreachable" && next.label) {
           tellOnce(`${principalId}:${target.botId}:${next.provider}`, target.threadId, next.label, next.words);
         }
-        // none took the call: the line's own realtime voice answers as today, on its own order
-        if (!taken) { refuse("voice_unreachable"); return; }
       }
+      // none took the call: the line's own realtime voice answers as today, on its own order
+      if (!taken) { refuse("voice_unreachable"); return; }
       const voiced = taken.bridge;
       live = true;
       const early = taken.take();

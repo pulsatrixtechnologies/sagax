@@ -38720,8 +38720,9 @@ const onListening = async () => {
     }
   }
   importLegacyDelegations();
-  // #3517: the waiting rows' age expiry at the start, after the server // listens, never holding the start.
-  store.conversationRows.startStore();
+  void store.conversationRows.startStore();
+  // #3517: the waiting rows' age expiry at the start, after the server
+  // listens, never holding the start.
   setImmediate(() => {
     const aged = runPendingApprovalExpirySweep.waitingRows();
     if (aged > 0) console.log(`[approval] expired ${aged} waiting card(s) older than the configured age`);

@@ -147,6 +147,10 @@ export function stoppedByOtherThanTool(cause: string, stopReason?: string | null
   return needsReconnect(reason) || reason === "connection_reset" || NETWORK_LOST.test(words) || SIGNED_OUT.test(words);
 }
 
+/** Shortest of a failed call's own words a cause is matched on: a short
+ * word ("failed", "error") could sit in any cause by chance. */
+const OWN_WORDS_MIN = 24;
+
 /** Whether a not ok turn ended because its last call failed: that call ran
  * and failed, and no cause says something else stopped the turn. The turn's
  * own failed-turn rows after the call ("error: <cause>", written for the
@@ -167,7 +171,8 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
   if (!last || !callFailed(last)) return false;
   const own = toolFailureText(last.output)?.trim();
   const causes = [failureCause?.trim(), ...reported].filter((cause): cause is string => Boolean(cause));
-  return !causes.some((cause) => !(own && cause.includes(own)) && stoppedByOtherThanTool(cause, stopReason));
+  const toolsOwn = (cause: string) => Boolean(own) && (cause === own || (own!.length >= OWN_WORDS_MIN && cause.includes(own!)));
+  return !causes.some((cause) => !toolsOwn(cause) && stoppedByOtherThanTool(cause, stopReason));
 }
 
 /** The internal note the continued turn gets. Never shown as the person's

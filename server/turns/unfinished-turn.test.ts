@@ -136,6 +136,9 @@ describe("decideUnfinishedTurn", () => {
     // the tool's own error, even in a lost network's words, is the tool's
     const fetchFailed = { role: "bot", kind: "activity", tool: { name: "fetch_url", ok: false, output: "fetch failed: ECONNREFUSED" } } as Row;
     expect(decideUnfinishedTurn([tool("read_file"), fetchFailed], { ...routine, failureCause: "Tool fetch_url: fetch failed: ECONNREFUSED", stopReason: "error" })).toBe("tool_failure");
+    // a short word of the tool's is not its error: the limit stopped the turn
+    const shortWords = { role: "bot", kind: "activity", tool: { name: "use_tool", ok: false, output: "failed" } } as Row;
+    expect(decideUnfinishedTurn([tool("read_file"), shortWords], { ...routine, failureCause: "Usage limit reached; the request failed", stopReason: "error" })).toBeNull();
     // the turn's own failed-turn row ("error: …", written for the runtime's
     // error or a silent end) reports the end; the call before it failed
     expect(decideUnfinishedTurn([...failedCall, { role: "bot", kind: "activity", tool: { name: "error: claude process exited before replying", ok: false } } as Row],

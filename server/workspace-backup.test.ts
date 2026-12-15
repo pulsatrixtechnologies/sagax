@@ -74,6 +74,11 @@ function fixture(root: string): DatabaseSync {
   writeFileSync(join(root, "agent-browser-profiles", "Cookies"), "a kept Chrome profile stays on this machine");
   mkdirSync(join(root, "decider-log"));
   writeFileSync(join(root, "decider-log", "2026-09.ndjson"), '{"seam":"roomRouting"}\n');
+  // The conversation rows beside the JSON (server/conversation-registry.ts):
+  // a copy of the lists the backup already holds inline, never copied raw.
+  writeFileSync(join(root, "registry.db"), "SQLite format 3\0 conversation rows");
+  writeFileSync(join(root, "registry.db-wal"), "rows WAL");
+  writeFileSync(join(root, "registry.db-shm"), "rows shared memory");
   const db = new DatabaseSync(join(root, "messages.db"));
   db.exec("PRAGMA journal_mode=WAL; CREATE TABLE messages(thread_id TEXT, id TEXT, text TEXT, json TEXT, PRIMARY KEY(thread_id,id)); CREATE TABLE thread_state(thread_id TEXT PRIMARY KEY, active_leaf_id TEXT);");
   const message = {
@@ -201,6 +206,11 @@ describe("encrypted full workspace backups", () => {
       expect(existsSync(join(target, "agent-browser-profiles"))).toBe(false);
       // this machine's decision-model log stays on this machine
       expect(existsSync(join(target, "decider-log"))).toBe(false);
+      // The rows file and its side files stay out: a restore rebuilds the
+      // rows from the inline JSON (lot 3 carries a matched snapshot).
+      expect(existsSync(join(target, "registry.db"))).toBe(false);
+      expect(existsSync(join(target, "registry.db-wal"))).toBe(false);
+      expect(existsSync(join(target, "registry.db-shm"))).toBe(false);
       expect(readJson(join(result.safetyCopyPath!, "data", "bots.json"))).toEqual([{ id: "old" }]);
       const restoredDb = new DatabaseSync(join(target, "messages.db"), { readOnly: true });
       try {

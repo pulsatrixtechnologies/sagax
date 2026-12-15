@@ -42,6 +42,7 @@ import {
 } from "../shared/capability-stores.ts";
 import { WORKSPACE_BACKUP_RECONNECT, type WorkspaceBackupClientState, type WorkspaceBackupPrivateMetadata, type WorkspaceBackupReconnectCategory, type WorkspaceBackupSummary } from "../shared/workspace-backup.ts";
 import { engineMacMetadataPath } from "./mac-metadata.ts";
+import { REGISTRY_FILE } from "./conversation-registry.ts";
 import { LINE_COUNTS_FILE } from "./threads/log-line-count.ts";
 
 export type { WorkspaceBackupSummary, WorkspaceBackupPrivateMetadata } from "../shared/workspace-backup.ts";
@@ -80,6 +81,11 @@ const EXCLUDED = new Set([
   // A Cloud home's record of who its owner was (server/cloud-owner.ts): this
   // machine's own, kept in place by a restore, which settles what it brought.
   "cloud-owner.json",
+  // The conversation rows beside the JSON (server/conversation-registry.ts):
+  // a copy of what the JSON holds inline, copied raw it would carry the full
+  // records of confidential conversations the backup strips from the roster.
+  // The matched snapshot of this file is a later lot.
+  REGISTRY_FILE, "registry.db-wal", "registry.db-shm",
 ]);
 // 2026-10-18 15:55 « Exclure tout » (workspace-backup-policy.ts savedSignInPath)
 const NO_SECRET_NOTE = "No secret is included: engine sign-ins and API keys, provider keys, personal connections, the credential vault, MCP sign-ins, headers and environment values, GitHub tokens, cloud agent keys, trigger secrets, phone push registrations and signing keys. Settings are included. After a restore, reconnect what the reconnect list names; this device keeps its own.";

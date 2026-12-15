@@ -93,7 +93,12 @@ const enabled = process.env.SAGAX_UI_E2E === "1" || Boolean(resolveAgentBrowserB
     await expect.poll(async () => (await saved()).managedSections, { timeout: 10_000 }).toEqual(["Research"]);
     await toggleTeams();
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('checkbox "Empty launch" [checked=false');
-    expect(await snapshot()).not.toContain('checkbox "Empty delivery"');
+    // Was a single snapshot. The rename's bot frame can come while the save
+    // above still waits for its answer: the lane shows the save until that
+    // answer, then the newer frame (src/state/bot-patch-queue.ts, newerFrame, #7967).
+    // Before that fix the late answer kept the revoked box for good. A box the
+    // renamed team keeps more than 5 s still fails here.
+    await expect.poll(snapshot, { timeout: 5_000 }).not.toContain('checkbox "Empty delivery"');
     // A new empty team appears in an already-open selector through SSE.
     await api("/api/sidebar-sections", { name: "Empty delivery" }, "POST");
     await expect.poll(snapshot, { timeout: 10_000 }).toContain('checkbox "Empty delivery" [checked=false');

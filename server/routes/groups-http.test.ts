@@ -425,6 +425,28 @@ describe("createGroupsHttpRoutes", () => {
     expect(updateChannel).toHaveBeenCalledTimes(1);
   });
 
+  it("lets only the room's owner set its recorded lead (#5898)", async () => {
+    const owned = { ...room, createdBy: "pr_owner" } as GroupRecord;
+    const updateChannel = vi.fn((_id: string, body: unknown) => ({ ...owned, ...(body as object) } as GroupRecord));
+    const org = (actor: string) => baseDeps({
+      updateChannel,
+      groupOwnerRuleApplies: () => true,
+      groupActor: () => ({ id: actor, email: `${actor}@example.test`, orgAdmin: false }),
+      store: storeStub({ group: (id) => (id === "g1" ? owned : undefined) }),
+    });
+    const lead = { method: "PATCH", path: "/api/groups/g1", body: { leadBotId: "b1" } };
+    // A member listed in someone else's room: refused, alone or with the routing.
+    expect((await call(org("pr_member"), lead)).sent?.status).toBe(403);
+    expect((await call(org("pr_member"), { ...lead, body: { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" } })).sent?.status).toBe(403);
+    // A member session where the owner rule does not apply has no owner extra.
+    expect((await call(baseDeps({ updateChannel }), lead)).sent?.status).toBe(403);
+    expect(updateChannel).not.toHaveBeenCalled();
+    // The owner sends it with the routing ("Make lead").
+    const made = await call(org("pr_owner"), { ...lead, body: { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" } });
+    expect(made.sent?.status).toBe(200);
+    expect(updateChannel).toHaveBeenCalledWith("g1", { defaultResponder: { kind: "member", botId: "b1" }, leadBotId: "b1" });
+  });
+
   it("creates a task on the happy path", async () => {
     const createGroupTask = vi.fn(() => ({ threadId: "t-new", title: "Books" }));
     const result = await call(baseDeps({

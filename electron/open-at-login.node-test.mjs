@@ -5,6 +5,7 @@ import test from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyLoginItem, choiceDocument, loginLaunchHidesWindow, parseChoice, quietLoginHidesFirstWindow, wasOpenedAtLogin, windowShownOnLaunch } from "./open-at-login.mjs";
+import { createWindowlessLaunch } from "./windowless-launch.mjs";
 
 test("an unset choice does not touch login items", () => {
   let calls = 0;
@@ -88,6 +89,9 @@ test("a second window is shown after a quiet login even before link handling is 
     app: { getPath: () => "userData" },
     mainHiddenForPageLink: false,
     openWindowForLink: null,
+    // createWindow asks the windowless launch first (#6555); never armed, it
+    // is a normal launch, so the quiet login below decides as before.
+    windowlessLaunch: createWindowlessLaunch(),
     quietLoginHidesFirstWindow() { reads += 1; return true; },
   });
   assert.equal(createWindow(), false);

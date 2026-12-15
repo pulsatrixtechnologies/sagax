@@ -102,7 +102,7 @@ function baseDeps(overrides: Partial<BotsMutateRouteDeps> = {}): BotsMutateRoute
 
 describe("bots-mutate routes", () => {
   it("bounds a bot's chosen MCP list at 20 names, shared or own, as main did (server/mcp/mcp-server-cap.ts)", async () => {
-    // As production builds it: the route gets the owners of bot-carrying servers only, and no stored map.
+    // As the previous wiring left it (owners of bot-carrying servers only, no stored map): main's bound needs neither.
     const run = async (mcpServers: string[]) => {
       const json = vi.fn();
       const env = new Proxy({ json, res: {}, auth: { kind: "loopback" }, MAX_MCP_SERVERS: 100, mcpServerNameError: () => null, mcpServerOwners: () => new Map() } as Record<string, unknown>,

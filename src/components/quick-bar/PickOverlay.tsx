@@ -79,7 +79,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         if (event.button !== 0 || (event.target as Element).closest("[data-point-bar]")) return;
         input(event.metaKey ? { kind: "pickAt", more: true } : { kind: "pickAt" });
       }}>
-      {picked.map((done, index) => <div key={index} data-pick-picked data-sent={sent || undefined}
+      {picked.map(done => <div key={`${done.x},${done.y},${done.width},${done.height}`} data-pick-picked data-sent={sent || undefined}
         className="point-frame point-picked" style={box(done)}>
         <svg className="point-sweep" aria-hidden><rect pathLength={1} /></svg>
       </div>)}

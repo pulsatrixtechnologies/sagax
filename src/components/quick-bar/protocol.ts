@@ -75,7 +75,9 @@ export type QuickView = {
 export type QuickAction =
   | VoiceAction
   | { kind: "start"; botId?: string }
-  | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent }
+  /** pass: the point layer the pick was taken in; replace: a plain click there, which takes this pick in place of
+   * the ones taken earlier in the same layer (the add key keeps them). */
+  | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent; pass?: number; replace?: boolean }
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
   | { kind: "pickAt"; more?: boolean }

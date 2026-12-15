@@ -14,6 +14,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
   let live;
   let bar;
   let active;
+  // Each layer counts its own picks, so a plain click replaces only the ones taken in the same layer.
+  let passes = 0;
   const from = (event, contents) => Boolean(contents) && event.sender === contents && event.senderFrame === contents.mainFrame;
   const tell = (source, action) => { if (!source.isDestroyed()) source.send("quick:action", action); };
   const picker = sessions({
@@ -22,10 +24,13 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     onPick(target, pick) {
       const run = active;
       if (!run) return;
-      tell(run.source, { kind: "picked", target, pick });
-      // A pick taken with the add key held leaves its outline on screen while the person goes on.
-      if (run.pressed) run.picked.push(run.pressed);
-      run.pressed = null;
+      const press = run.press;
+      run.press = null;
+      // A plain click takes this element in place of the ones picked earlier in this layer; the add key adds it.
+      tell(run.source, { kind: "picked", target, pick, pass: run.pass, ...(press?.more ? {} : { replace: true }) });
+      // Either way the layer stays: the outline fills and the person goes on (speak, pick more, Escape).
+      const frame = press?.frame;
+      run.picked = press?.more ? [...run.picked, ...frame ? [frame] : []] : frame ? [frame] : [];
       draw(run);
     },
     onClose(reason) {
@@ -98,9 +103,11 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
   ipcMain.on("quick:input", (event, action) => {
     if (active && from(event, active.overlay.webContents)) {
       if (action?.kind === "pickAt") {
-        // What a click takes is outlined now; the outline stays once the pick is in.
-        active.pressed = active.frame;
-        void active.session.element(screen.getCursorScreenPoint(), action.more === true);
+        // What a click takes is outlined now and stays once the pick is in. A second click while the
+        // first is read is not taken (the session reads one pick at a time), so it leaves that outline alone.
+        active.press ??= { frame: active.frame, more: action.more === true };
+        // The layer stays after every pick, as it does in the reference design: never closed by the click.
+        void active.session.element(screen.getCursorScreenPoint(), true);
       }
       if (action?.kind === "close") active.session.cancel();
       // The bar's voice controls go to the page that owns the bar, as they do from the bar itself.
@@ -134,7 +141,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       acceptFirstMouse: true, roundedCorners: false,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
-    const run = { session: picking, overlay, panel, source, display: display.id, picked: [] };
+    const run = { session: picking, overlay, panel, source, display: display.id, picked: [], pass: ++passes };
     active = run;
     // The native reader looks under this app's windows at this level only.
     overlay.setAlwaysOnTop(true, "screen-saver");

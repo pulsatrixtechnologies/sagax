@@ -109,10 +109,17 @@ test("a press hides the bar, outlines what is under the pointer, and a click bri
   await settle();
   assert.deepEqual(state.reads.at(-1), ["element", 160, 280]);
   const { revision, account, viewer, botId, threadId } = target;
+  // A plain click takes the element in place of this layer's earlier picks (D-20261215-017, mockup A state 3):
+  // the layer stays with the outline filled, for the next step, instead of closing in the same tick.
   assert.deepEqual(source.sent, [
-    ["quick:action", { kind: "picked", target: { account, viewer, botId, threadId, revision }, pick: { kind: "element", app: "Sheets", title: "Open tickets", text: "" } }],
-    ["quick:action", { kind: "pickEnd", reason: "picked" }],
+    ["quick:action", { kind: "picked", target: { account, viewer, botId, threadId, revision }, pick: { kind: "element", app: "Sheets", title: "Open tickets", text: "" }, pass: 1, replace: true }],
   ]);
+  assert.ok(!overlay.isDestroyed());
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, [{ x: 40, y: 60, width: 300, height: 40 }]);
+  assert.deepEqual(panel.calls, ["hide"]);
+  // Escape brings the bar back, the pick already with the page.
+  emit("quick:input", overlay.webContents, { kind: "close" });
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "cancelled" }]);
   assert.ok(overlay.isDestroyed());
   assert.deepEqual(panel.calls, ["hide", "show", "focus"]);
   // Removing a chip comes from the bar only and goes to the page that owns it.
@@ -147,12 +154,31 @@ test("with the add key held each click adds a pick, the overlay stays and shows 
   assert.equal(picked(), 2);
   assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked,
     [{ x: 40, y: 60, width: 300, height: 40 }, { x: 200, y: 200, width: 120, height: 30 }]);
-  // A plain click takes the last one and brings the bar back.
+  assert.equal(source.sent.at(-1)[1].replace, undefined);
+  // A plain click takes this one alone: the page drops the layer's other picks, the outlines follow, the layer stays.
   emit("quick:input", overlay.webContents, { kind: "pickAt" });
   await settle();
   assert.equal(picked(), 3);
-  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "picked" }]);
-  assert.ok(overlay.isDestroyed());
+  assert.equal(source.sent.at(-1)[1].replace, true);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, [{ x: 200, y: 200, width: 120, height: 30 }]);
+  assert.ok(!overlay.isDestroyed());
+});
+
+test("a second click while a pick is read keeps the first click's outline", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  emit("quick:snapshot", source, snapshot);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  await tick();
+  await settle();
+  emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+  // The pointer reaches another element before the first read ends, and the add key clicks again.
+  state.answer = JSON.stringify({ ...found, frame: { x: 300, y: 400, width: 120, height: 30 } });
+  emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+  await settle();
+  assert.equal(source.sent.filter(([, action]) => action.kind === "picked").length, 1);
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, [{ x: 40, y: 60, width: 300, height: 40 }]);
 });
 
 test("the overlay follows the page's voice and answer, and only its voice controls reach that page", async t => {

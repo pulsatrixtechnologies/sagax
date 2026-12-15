@@ -323,12 +323,17 @@ const ALLOWED: ReadonlyArray<{ method: string; path: RegExp }> = [
   // check (its "Always allow" write). The same patterns as the page routes
   // above, and the same checks: the paired device's token here, the harness's
   // owner check on every page call there. Nothing wider (no data-refresh,
-  // no viewer, no forgetting a link).
+  // no forgetting a link).
   { method: "GET", path: /^\/api\/pages\/[\w-]+\/capabilities$/ },
   { method: "GET", path: /^\/api\/pages\/[\w-]+\/data\/[\w-]+$/ },
   { method: "POST", path: /^\/api\/pages\/[\w-]+\/data-approvals\/[\w-]+$/ },
   { method: "GET", path: /^\/api\/pages\/[\w-]+\/link-approvals$/ },
   { method: "POST", path: /^\/api\/pages\/[\w-]+\/link-approvals$/ },
+  // #8069: the reader's own name, which a page's viewer.get() asks for. The
+  // broker sends that one GET with the reader's language and a version the
+  // page's own person may preview; the harness answers it only for a page
+  // that declares the read, and refuses any other with its own 403.
+  { method: "GET", path: /^\/api\/pages\/[\w-]+\/viewer$/ },
   { method: "GET", path: /^\/api\/bots\/[\w-]+\/soul$/ },
   { method: "DELETE", path: /^\/api\/bots\/[\w-]+$/ },
   { method: "GET", path: /^\/api\/mcp\/servers$/ },

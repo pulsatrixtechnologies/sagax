@@ -1,5 +1,6 @@
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord, Store } from "../store.ts";
+import type { OutboundCounts } from "../outbound-counts.ts";
 import { readBotActivity } from "../activity/activity.ts";
 import { DEFAULT_OUTBOUND_POLICY } from "../../shared/outbound.ts";
 import { PASS, type RouteHandler } from "./table.ts";
@@ -10,11 +11,12 @@ export interface BotObservabilityRouteDeps {
   EVENTS_DIR: string;
   ownerOrAdminOf: (auth: RequestAuth, bot: BotRecord) => boolean;
   computerOwner: (auth: RequestAuth) => boolean;
+  outboundCounts: Pick<OutboundCounts, "today">;
 }
 
 export function createBotObservabilityRoutes(deps: BotObservabilityRouteDeps): RouteHandler {
   return async ({ res, url, path, method, auth, json }) => {
-    const { store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner } = deps;
+    const { store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner, outboundCounts } = deps;
     // ── a bot's activity: what it did, with the outcome ──
     // Read-only over the same two logs as the inspector and the decision
     // route above. The bot's own threads (its DM and every task) carry the
@@ -40,8 +42,7 @@ export function createBotObservabilityRoutes(deps: BotObservabilityRouteDeps): R
       return;
     }
 
-    // ── a bot's sending policy (upstream #4676: the daily count is gone,
-    // nothing ever spent it, so this route reads nothing but the policy) ──
+    // ── a bot's outbound allowance: the policy, and how much of it is spent ──
     const outbound = path.match(/^\/api\/bots\/([\w-]+)\/outbound$/);
     if (outbound && method === "GET") {
       const bot = store.bot(outbound[1]);
@@ -55,7 +56,7 @@ export function createBotObservabilityRoutes(deps: BotObservabilityRouteDeps): R
         json(res, 403, { error: "forbidden: only the bot owner or an admin can read its outbound allowance", code: "bot_outbound_owner_only" });
         return;
       }
-      json(res, 200, { policy: bot.outbound ?? DEFAULT_OUTBOUND_POLICY });
+      json(res, 200, { policy: bot.outbound ?? DEFAULT_OUTBOUND_POLICY, today: outboundCounts.today(bot.id) });
       return;
     }
 

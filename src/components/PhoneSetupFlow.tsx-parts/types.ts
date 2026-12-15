@@ -26,7 +26,9 @@ export interface CompanionState {
   port: number;
   devices: PhoneDevice[];
   connectedDeviceIds?: string[];
-  pairing: { code: string; token: string; expiresAt: number } | null;
+  /** `code`: the six digits phone apps already installed type. `pairingCode`:
+   * the 12-character code (upstream 4760), absent from an older sidecar. */
+  pairing: { code: string; pairingCode?: string; token: string; expiresAt: number } | null;
   addresses?: string[];
   tailscale?: string;
   tailnetName?: string;

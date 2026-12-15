@@ -439,16 +439,18 @@ describe("iOS parity routes", () => {
   // The phone's page reader (src/page-reader/capabilities.ts, the broker
   // both wrappers run) reads a page's data with the reader's own session:
   // the capabilities declaration, one declared data source, the Ask first
-  // card's answer, and the link-opening check. The proxy strips the query
-  // string before the allowlist sees a request, so these are the bare
-  // paths; the query only names a version, a language or an origin.
-  it("lets the page reader's data reads through, and nothing wider (#8060)", () => {
+  // card's answer, the link-opening check, and the reader's own name
+  // (viewer.get, #8069). The proxy strips the query string before the
+  // allowlist sees a request, so these are the bare paths; the query only
+  // names a version, a language or an origin.
+  it("lets the page reader's data reads through, and nothing wider (#8060, #8069)", () => {
     for (const [method, path] of [
       ["GET", "/api/pages/pg_1/capabilities"],
       ["GET", "/api/pages/pg_1/data/team-board"],
       ["POST", "/api/pages/pg_1/data-approvals/ap_1"],
       ["GET", "/api/pages/pg_1/link-approvals"],
       ["POST", "/api/pages/pg_1/link-approvals"],
+      ["GET", "/api/pages/pg_1/viewer"],
     ] as const) expect(allowed(method, path), `${method} ${path}`).toBe(true);
     // Still refused, as before: another method, or a wider path. The page
     // itself stays under the harness's own owner check, exactly as the
@@ -464,6 +466,11 @@ describe("iOS parity routes", () => {
       ["GET", "/api/pages/pg_1/capabilities/extra"],
       ["DELETE", "/api/pages/pg_1/link-approvals"],
       ["GET", "/api/pages/pg_1/data/%2e%2e"],
+      // #8069: the reader's own name is one GET on one path, nothing wider
+      ["POST", "/api/pages/pg_1/viewer"],
+      ["GET", "/api/pages/pg_1/viewers"],
+      ["GET", "/api/pages/pg_1/viewer/extra"],
+      ["GET", "/api/pages/pg_1/viewer/%2e%2e"],
     ] as const) expect(allowed(method, path), `${method} ${path}`).toBe(false);
     // The paired device's session is still required for all of them.
     for (const [method, path] of [
@@ -471,6 +478,7 @@ describe("iOS parity routes", () => {
       ["GET", "/api/pages/pg_1/data/team-board"],
       ["POST", "/api/pages/pg_1/data-approvals/ap_1"],
       ["GET", "/api/pages/pg_1/link-approvals"],
+      ["GET", "/api/pages/pg_1/viewer"],
     ] as const) expect(ask(method, path, false)?.status, `${method} ${path}`).toBe(401);
   });
 

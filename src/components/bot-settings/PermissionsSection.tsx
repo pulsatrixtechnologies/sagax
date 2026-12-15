@@ -14,7 +14,7 @@
 // newly selected bot. Full access has no warning: it applies at once
 // (omb #2701 / PRO-RÈGLE).
 import { RoleRulesCard } from "./RoleRulesCard";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { canEditBotField, canStepPrimary, viewerOwnsBot } from "@/lib/bot-capabilities";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -41,7 +41,7 @@ import { AllowedRecipientsRow } from "./AllowedRecipientsRow";
 import { LifecycleHooksRow } from "./LifecycleHooksRow";
 import { CommandAllowlistDialog } from "../CommandAllowlistDialog";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
-import { DescribedRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, SwitchRow, useSettingsSurface } from "../SettingsPrimitives";
+import { DescribedRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, SwitchRow, UnitField, useSettingsSurface } from "../SettingsPrimitives";
 import { ManagedTeamsSettings } from "./ManagedTeamsSettings";
 import { OwnerPermissionsCard } from "./OwnerPermissionsCard";
 import { CustomRulesCard } from "./CustomRulesCard";
@@ -482,13 +482,42 @@ export function PermissionsSection({
 }
 
 /** Sending on the person's behalf. Below Full access this policy still
- * decides (ask every send, or send without asking). Full access sends without
- * asking (upstream #2894 / PRO-RÈGLE). The daily cap is gone (upstream #4676):
- * the server never enforced it, the count only counts, so the setting that
- * limited nothing is gone with its field and its "used today" line. */
+ * decides (ask every send, or a daily allowance). Full access sends without
+ * asking (omb #2894 / PRO-RÈGLE). Today's count comes from the harness. */
 function OutboundControl({ bot, onChange }: { bot: Bot; onChange: (policy: OutboundPolicy) => void }) {
   const policy = bot.outbound ?? DEFAULT_OUTBOUND_POLICY;
+  const [today, setToday] = useState<number | null>(null);
+  const [capDraft, setCapDraft] = useState(String(policy.dailyCap));
+
+  useEffect(() => {
+    setCapDraft(String(policy.dailyCap));
+  }, [policy.dailyCap]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetch(`/api/bots/${bot.id}/outbound`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body: { today?: number } | null) => {
+        if (alive && body && typeof body.today === "number") setToday(body.today);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [bot.id, bot.outbound]);
+
+  const commitCap = () => {
+    const parsed = Number(capDraft);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 1000) {
+      setCapDraft(String(policy.dailyCap));
+      return;
+    }
+    if (parsed !== policy.dailyCap) onChange({ policy: policy.policy, dailyCap: parsed });
+  };
+
   const title = t("botPanel.permissions.outbound");
+  // 2026-10-16 : drawn like Settings: the policy in a pill menu, the
+  // daily cap as a small number field with its unit.
   return (
     <SettingsGroup title={title} groupId="outbound"
       accessory={<HelpTip label={t("settings.moreAbout", { title })}>{t("botPanel.permissions.outboundHelp")}</HelpTip>}>
@@ -506,6 +535,22 @@ function OutboundControl({ bot, onChange }: { bot: Bot; onChange: (policy: Outbo
           ]}
         />
       </DescribedRow>
+      {policy.policy === "allow" && (
+        <DescribedRow
+          label={t("botPanel.permissions.dailyLimit")}
+          description={today === null ? undefined : t("botPanel.permissions.usedToday", { today: String(today), cap: String(policy.dailyCap) })}
+        >
+          <UnitField
+            value={capDraft}
+            unit={t("botPanel.permissions.aDay")}
+            label={t("botPanel.permissions.dailyLimit")}
+            min={1}
+            max={1000}
+            onChange={setCapDraft}
+            onCommit={commitCap}
+          />
+        </DescribedRow>
+      )}
     </SettingsGroup>
   );
 }

@@ -6,6 +6,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import {
   createCompanionPairRoutes,
   createPairingAdminRoutes,
+  linkFallbackOrigin,
   type CompanionPairRouteDeps,
   type PairingAdminRouteDeps,
 } from "./pairing.ts";
@@ -252,5 +253,34 @@ describe("createPairingAdminRoutes", () => {
     const call = authedCtx("/api/auth/pairing/missing", "DELETE");
     await route(call.context);
     expect(call.sent[0]?.status).toBe(404);
+  });
+});
+
+describe("pairing links without a public URL (upstream 4760)", () => {
+  async function opened(headers: Record<string, string>) {
+    const route = createPairingAdminRoutes(adminDeps({ publicUrl: () => null }));
+    const call = authedCtx("/api/auth/pairing", "POST");
+    call.context.req = { headers } as IncomingMessage;
+    await route(call.context);
+    return call.sent[0]?.body as { url: string | null; inviteUrl: string | null; hint: string | null };
+  }
+
+  it("fall back to the session's address on https or a private network only", async () => {
+    expect((await opened({ host: "bots.example.test", "x-forwarded-proto": "https" })).url).toBe("https://bots.example.test/pair#code=ABCD-1234-EFGH");
+    expect((await opened({ host: "192.168.1.20:8811" })).url).toBe("http://192.168.1.20:8811/pair#code=ABCD-1234-EFGH");
+    expect((await opened({ host: "mac.tail0000.ts.net:8811" })).url).toBe("http://mac.tail0000.ts.net:8811/pair#code=ABCD-1234-EFGH");
+    // plain http to the open internet would carry the code in clear text
+    const open = await opened({ host: "203.0.113.7:8811" });
+    expect(open).toMatchObject({ url: null, inviteUrl: null });
+    expect(open.hint).toMatch(/SAGAX_PUBLIC_URL/);
+  });
+
+  it("reads the address with the one private-network rule", () => {
+    expect(linkFallbackOrigin("http://10.0.0.5:8811")).toBe("http://10.0.0.5:8811");
+    expect(linkFallbackOrigin("http://nas:8811")).toBe("http://nas:8811");
+    expect(linkFallbackOrigin("http://bots.example.test")).toBeNull();
+    expect(linkFallbackOrigin("https://bots.example.test")).toBe("https://bots.example.test");
+    expect(linkFallbackOrigin("ftp://10.0.0.5")).toBeNull();
+    expect(linkFallbackOrigin(null)).toBeNull();
   });
 });

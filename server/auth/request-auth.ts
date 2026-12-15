@@ -575,9 +575,7 @@ export function sessionPrincipal(auth: RequestAuth): string | null {
 
 /** Same for a room: name and picture, reading state, and the roster. humanIds and
  * memberIds are not refused here. canEditHumans and canPlaceBot decide them. */
-// leadBotId rides with defaultResponder (the roster's "Make lead" sends both
-// in one patch; updateChannel validates it against the members).
-const CLIENT_GROUP_PATCH_FIELDS = new Set(["name", "avatarUrl", "bulletin", "unread", "pinned", "pinnedMessageId", "section", "humanIds", "memberIds", "turnTimeoutMinutes", "leadBotId"]);
+const CLIENT_GROUP_PATCH_FIELDS = new Set(["name", "avatarUrl", "bulletin", "unread", "pinned", "pinnedMessageId", "section", "humanIds", "memberIds", "turnTimeoutMinutes"]);
 export function clientGroupPatchViolation(body: unknown, extra: readonly string[] = []): string | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return "body";
   for (const key of Object.keys(body)) if (!CLIENT_GROUP_PATCH_FIELDS.has(key) && !extra.includes(key)) return key;

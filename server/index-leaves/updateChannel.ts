@@ -114,11 +114,14 @@ function updateChannel(groupId: string, value: unknown) {
     if (!applied.ok) throw Object.assign(new Error(applied.error), { status: 400 });
     patch.humanIds = applied.humanIds;
   }
-  // The recorded lead of the room. Absent: left alone, and patchGroup prunes
-  // a stale one once the new member list lands. Explicit null clears it; an
-  // explicit member or Auto responder also names the lead (the roster's
-  // "Make lead" sends both in one patch), so the record follows the routing.
-  if (body.leadBotId !== undefined && body.leadBotId !== null) {
+  // The recorded lead of the room (#5898, server/rooms/room-lead.ts).
+  // Absent: left alone, and patchGroup keeps it right as members come and go.
+  // Explicit null clears it; a bot id must be a member. A member or Auto
+  // responder also names the lead (the roster's "Make lead" sends both in one
+  // patch), so the record follows the routing; everyone or mentions keeps a
+  // lead still in the room and drops one who left.
+  if (body.leadBotId === null) patch.leadBotId = undefined;
+  else if (body.leadBotId !== undefined) {
     if (typeof body.leadBotId !== "string" || !body.leadBotId.trim()) {
       throw Object.assign(new Error("leadBotId must be a bot id or null"), { status: 400 });
     }
@@ -132,8 +135,8 @@ function updateChannel(groupId: string, value: unknown) {
     if (!responder) throw Object.assign(new Error("invalid default responder"), { status: 400 });
     patch.defaultResponder = responder;
     if (responder.kind === "member") patch.leadBotId = responder.botId;
-    else if (responder.kind === "auto" && responder.fallbackBotId) patch.leadBotId = responder.fallbackBotId;
-    else if (responder.kind === "auto") patch.leadBotId = undefined;
+    else if (responder.kind === "auto") patch.leadBotId = responder.fallbackBotId;
+    else if (!("leadBotId" in patch) && existing.leadBotId !== undefined && !memberIds.includes(existing.leadBotId)) patch.leadBotId = undefined;
   }
   if (Object.prototype.hasOwnProperty.call(body, "turnTimeoutMinutes")) {
     if (!existing.dm) {

@@ -6,7 +6,7 @@ import { GroupBotPicker } from "../GroupBotPicker";
 import { PanelSection } from "../GroupPanel";
 import { botPublicProfile } from "../../../shared/bot-public-profile";
 import { botLabel } from "@/lib/human-label";
-import { leadResponder, roomLeadBotId } from "@/lib/group-panel";
+import { leadResponder, roomLeadBotId, roomLeadLeft } from "@/lib/group-panel";
 import type { useGroupRoomModel } from "./useGroupRoomModel";
 
 type Model = ReturnType<typeof useGroupRoomModel>;
@@ -71,11 +71,11 @@ export function GroupRoomRoster({
           {...roster}
           addBotLabel={ownsRoom ? undefined : t("channelMembers.addMyBot")}
           leadBotId={roomLeadBotId(group, members)}
-          leadMissing={roomLeadBotId(group, members) === undefined}
+          leadMissing={roomLeadLeft(group)}
           {...(ownsRoom && !remoteClient ? { onSetLead: (id: string) => dispatch({
-            // The recorded lead travels with the routing: an older server
-            // ignores the field, and a stale record on this device is
-            // replaced with the new lead.
+            // The recorded lead travels with the routing, so this device
+            // shows the new lead at once (the server also names it from the
+            // routing; only the room's owner may send either).
             type: "patchGroup", groupId: group.id, patch: { defaultResponder: leadResponder(group, members, id), leadBotId: id },
           }) } : {})}
           onRemoveBot={(id) => {

@@ -7,7 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
-import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
+import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
 import { threadConversation } from "../../../shared/picture-read";
@@ -225,7 +225,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
 export type GroupDefaultResponder = import("../../../shared/wire").GroupDefaultResponder;
 
 /** A room: several bots + you in one shared thread. */
-export interface Group extends GroupPicture {
+export interface Group extends GroupPicture, RoomLeadRecord {
   usage?: GroupThreadUsage | null;
   id: string;
   threadId: string;
@@ -234,11 +234,6 @@ export interface Group extends GroupPicture {
   /** People in this channel, beside the bots. Absent on a bot-to-bot dm. */
   humanIds?: string[];
   defaultResponder: GroupDefaultResponder;
-  /** The bot the person made this room's lead; a room whose lead left keeps
-   * its name here until the retarget or a new lead (server/store.ts), which
-   * is what the roster reads to flag a room with no lead. Absent on rooms
-   * created before the field existed. */
-  leadBotId?: string;
   bulletin: string;
   unread: boolean;
   /** Kept in the home's pinned row, like a bot. Only true is a pin. */

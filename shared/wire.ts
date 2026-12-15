@@ -10,6 +10,8 @@
  * as server-private. */
 import type { BotWorkRules } from "./bot-work-rules.ts";
 import type { WireTurnTiming } from "./wire-turn-timing.ts";
+import type { RoomLeadRecord } from "./room-lead.ts";
+export type { RoomLeadRecord } from "./room-lead.ts";
 export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
@@ -1771,7 +1773,7 @@ export interface GroupTask {
 
 /** A room as a client may see it: the record plus the computed working
  * flag (publicGroupState). */
-export interface WireGroup extends GroupPicture {
+export interface WireGroup extends GroupPicture, RoomLeadRecord {
   /** Computed from the usage ledger, not stored in groups.json. */
   usage?: GroupThreadUsage | null;
   /** transient: each member's context in the active thread, from its last
@@ -1792,12 +1794,6 @@ export interface WireGroup extends GroupPicture {
   /** People in this channel, beside the bots. Absent on a bot-to-bot dm. */
   humanIds?: string[];
   defaultResponder: GroupDefaultResponder;
-  /** The bot the person made this room's lead (its Primary Bot lead when a
-   * room was opened by a bot, or "Make lead" on its row): a room the lead
-   * stopped leading still names them until the retarget or a new lead, which
-   * is what the client reads to flag a room with no lead. Absent on rooms
-   * created before the field existed; the responder then speaks for the lead. */
-  leadBotId?: string;
   /** The room's shared instructions. */
   bulletin: string;
   unread: boolean;

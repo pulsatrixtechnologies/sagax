@@ -56,14 +56,21 @@ export function groupLeadBotId(group: Pick<Group, "defaultResponder">, members: 
   return undefined;
 }
 
-/** The room's lead for display: the recorded lead (set when the role is made
- * or handed over), while it is still a member, so a room its lead stepped
- * away from still names them and reads as having no lead until the next one;
- * a room with no record (older rooms) falls back to the responder's lead. */
+/** The room's lead for display (#5898): the recorded lead (set when the role
+ * is made or handed over) while it is still a member; otherwise the bot the
+ * routing answers through, as on a room from before the record. */
 export function roomLeadBotId(group: Pick<Group, "defaultResponder" | "leadBotId">, members: ReadonlyArray<{ id: string }>): string | undefined {
   const recorded = group.leadBotId;
-  if (recorded !== undefined) return members.some((member) => member.id === recorded) ? recorded : undefined;
+  if (recorded !== undefined && members.some((member) => member.id === recorded)) return recorded;
   return groupLeadBotId(group, members);
+}
+
+/** #5898: the room's lead left it (the roster's banner). The server keeps the
+ * record of a recorded or routed lead who leaves, so this reads the record
+ * against the room's own members: a room that never had one (everyone or
+ * mentions) is not flagged, nor is a lead the viewer cannot see. */
+export function roomLeadLeft(group: Pick<Group, "leadBotId" | "memberIds">): boolean {
+  return group.leadBotId !== undefined && !group.memberIds.includes(group.leadBotId);
 }
 
 /** Making a bot the lead from its row: an Auto room keeps Auto with that

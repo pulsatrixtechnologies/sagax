@@ -3054,8 +3054,9 @@ describe("soul", () => {
     expect(store.group(room.id)?.defaultResponder).toEqual({ kind: "member", botId: successor.id });
     expect(store.group(room.id)?.memberIds).toEqual([chief.id, successor.id]);
     expect(store.group(autoRoom.id)?.leadBotId).toBe(successor.id);
-    // An Auto room routed to its lead answers through the new one.
-    expect(store.group(autoRoom.id)?.defaultResponder).toEqual({ kind: "member", botId: successor.id });
+    // An Auto room keeps Auto, with the new one as its fallback, as "Make
+    // lead" does on an Auto room (leadResponder, src/lib/group-panel.ts).
+    expect(store.group(autoRoom.id)?.defaultResponder).toEqual({ kind: "auto", fallbackBotId: successor.id });
     expect(store.group(autoRoom.id)?.memberIds).toEqual([chief.id, successor.id]);
 
     // The record survives a restart.
@@ -3082,5 +3083,127 @@ describe("soul", () => {
     expect(store.group(room.id)?.leadBotId).toBe(second.id);
     expect(store.group(room.id)?.defaultResponder).toEqual({ kind: "everyone" });
     expect(store.group(room.id)?.memberIds).toEqual([chief.id, second.id]);
+  });
+
+  it("a change of Primary Bot never touches another person's rooms (#5898)", () => {
+    const store = new Store(selection);
+    const adaChief = store.createBot({ name: "Ada chief", ownerUserId: "ada" });
+    const adaNext = store.createBot({ name: "Ada next", ownerUserId: "ada" });
+    const benChief = store.createBot({ name: "Ben chief", ownerUserId: "ben" });
+    store.setPrimaryBot(adaChief.id);
+    store.setPrimaryBot(benChief.id);
+    const ben = { createdBy: "ben" };
+    // Ben's rooms from before the record: everyone, mentions, Auto with no
+    // fallback, and one Ben routed to Ada's bot (it is in his room).
+    const benEveryone = store.createGroup("Ben everyone", [benChief.id, adaChief.id], false, undefined, { defaultResponder: { kind: "everyone" } }, undefined, ben);
+    const benMentions = store.createGroup("Ben mentions", [benChief.id], false, undefined, { defaultResponder: { kind: "mentions" } }, undefined, ben);
+    const benAuto = store.createGroup("Ben auto", [benChief.id], false, undefined, { defaultResponder: { kind: "auto" } }, undefined, ben);
+    const benRoutedToAda = store.createGroup("Ben routed", [benChief.id, adaChief.id], false, undefined, { defaultResponder: { kind: "member", botId: adaChief.id } }, undefined, ben);
+    const benRooms = [benEveryone, benMentions, benAuto, benRoutedToAda].map((room) => structuredClone(store.group(room.id)));
+    // Ada's own room, led by her Primary Bot.
+    const adaRoom = store.createGroup("Ada room", [adaChief.id], false, undefined,
+      { defaultResponder: { kind: "member", botId: adaChief.id }, leadBotId: adaChief.id }, undefined, { createdBy: "ada" });
+
+    store.setPrimaryBot(adaNext.id);
+
+    // Ben's rooms are exactly as they were: no member added, no routing or
+    // lead changed.
+    for (const before of benRooms) {
+      const after = store.group(before!.id)!;
+      expect({ memberIds: after.memberIds, defaultResponder: after.defaultResponder, leadBotId: after.leadBotId })
+        .toEqual({ memberIds: before!.memberIds, defaultResponder: before!.defaultResponder, leadBotId: before!.leadBotId });
+    }
+    expect(store.bot(benChief.id)?.chiefOfStaff).toBe(true);
+    // Ada's room follows her new Primary Bot.
+    expect(store.group(adaRoom.id)?.memberIds).toEqual([adaChief.id, adaNext.id]);
+    expect(store.group(adaRoom.id)?.defaultResponder).toEqual({ kind: "member", botId: adaNext.id });
+    expect(store.group(adaRoom.id)?.leadBotId).toBe(adaNext.id);
+  });
+
+  it("a room follows a change of Primary Bot only while the retired one is its lead and still in it (#5898)", () => {
+    const store = new Store(selection);
+    const chief = store.createBot({ name: "Chief" });
+    const other = store.createBot({ name: "Other" });
+    const bens = store.createBot({ name: "Ben's", ownerUserId: "ben" });
+    store.setPrimaryBot(chief.id);
+    // Routed to the chief, no record (a room from before the field).
+    const routed = store.createGroup("Routed", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id } });
+    // The chief led it and left: the record stays, the room is not handed on.
+    const left = store.createGroup("Left", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "everyone" }, leadBotId: chief.id });
+    store.patchGroup(left.id, { memberIds: [other.id] });
+    // Led by another bot, the chief only a member.
+    const otherLed = store.createGroup("Other led", [other.id, chief.id], false, undefined, { defaultResponder: { kind: "member", botId: other.id }, leadBotId: other.id });
+    // An everyone room that never named a lead.
+    const unled = store.createGroup("Unled", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "everyone" } });
+    // No person behind it, and a bot of someone else in it: not only theirs.
+    const mixed = store.createGroup("Mixed", [chief.id, bens.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id } });
+
+    const successor = store.createBot({ name: "Successor" });
+    store.setPrimaryBot(successor.id);
+
+    expect(store.group(routed.id)?.memberIds).toEqual([chief.id, other.id, successor.id]);
+    expect(store.group(routed.id)?.defaultResponder).toEqual({ kind: "member", botId: successor.id });
+    expect(store.group(routed.id)?.leadBotId).toBe(successor.id);
+    expect(store.group(left.id)?.memberIds).toEqual([other.id]);
+    expect(store.group(left.id)?.leadBotId).toBe(chief.id);
+    expect(store.group(otherLed.id)?.memberIds).toEqual([other.id, chief.id]);
+    expect(store.group(otherLed.id)?.leadBotId).toBe(other.id);
+    expect(store.group(unled.id)?.memberIds).toEqual([chief.id, other.id]);
+    expect(store.group(unled.id)?.leadBotId).toBeUndefined();
+    expect(store.group(mixed.id)?.memberIds).toEqual([chief.id, bens.id]);
+    expect(store.group(mixed.id)?.defaultResponder).toEqual({ kind: "member", botId: chief.id });
+  });
+
+  it("a change of Primary Bot sends a bot event for the bot that gave the role up too (#5898)", () => {
+    const store = new Store(selection);
+    const chief = store.createBot({ name: "Chief" });
+    store.setPrimaryBot(chief.id);
+    store.createGroup("Ops", [chief.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id }, leadBotId: chief.id });
+    const successor = store.createBot({ name: "Successor" });
+    const seen: string[] = [];
+    store.onChange((change) => { if (change.type === "bot") seen.push(change.botId); });
+
+    store.setPrimaryBot(successor.id);
+
+    expect(seen.sort()).toEqual([chief.id, successor.id].sort());
+  });
+
+  it("a room's record keeps a lead who left, names a routed lead who left, and drops one who comes back (#5898)", () => {
+    const store = new Store(selection);
+    const chief = store.createBot({ name: "Chief" });
+    const other = store.createBot({ name: "Other" });
+    const recorded = store.createGroup("Recorded", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id }, leadBotId: chief.id });
+    const routed = store.createGroup("Routed", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id } });
+    const wide = store.createGroup("Wide", [chief.id, other.id], false, undefined, { defaultResponder: { kind: "everyone" } });
+
+    store.patchGroup(recorded.id, { memberIds: [other.id] });
+    store.patchGroup(routed.id, { memberIds: [other.id] });
+    store.patchGroup(wide.id, { memberIds: [other.id] });
+    // The lead who left stays named (the roster's banner reads it), recorded
+    // or routed; an everyone room had no lead to lose.
+    expect(store.group(recorded.id)?.leadBotId).toBe(chief.id);
+    expect(store.group(routed.id)?.leadBotId).toBe(chief.id);
+    expect(store.group(wide.id)?.leadBotId).toBeUndefined();
+    expect(new Store(selection).group(recorded.id)?.leadBotId).toBe(chief.id);
+
+    // Back in the room: the routing speaks for the lead again.
+    store.patchGroup(recorded.id, { memberIds: [other.id, chief.id] });
+    expect(store.group(recorded.id)?.leadBotId).toBeUndefined();
+    // A patch that names the record as undefined clears it.
+    store.patchGroup(routed.id, { leadBotId: undefined });
+    expect(store.group(routed.id) && "leadBotId" in store.group(routed.id)!).toBe(false);
+  });
+
+  it("a Primary Bot that steps down stays the lead of the rooms it is in (#5898)", () => {
+    const store = new Store(selection);
+    const chief = store.createBot({ name: "Chief" });
+    store.setPrimaryBot(chief.id);
+    const room = store.createGroup("Ops", [chief.id], false, undefined, { defaultResponder: { kind: "member", botId: chief.id }, leadBotId: chief.id });
+
+    store.clearPrimaryBot(chief.id);
+
+    // It still answers there, so the room still has its lead (no banner).
+    expect(store.group(room.id)?.leadBotId).toBe(chief.id);
+    expect(store.group(room.id)?.defaultResponder).toEqual({ kind: "member", botId: chief.id });
   });
 });

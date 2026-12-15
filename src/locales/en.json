@@ -4195,7 +4195,7 @@
   "groupPanel.lead.badgeTitle": "{name} answers plain messages in this group",
   "groupPanel.lead.make": "Make lead",
   "groupPanel.lead.makeAria": "Make {name} the lead",
-  "groupPanel.lead.missing": "This group has no lead: none of its bots answers plain messages.",
+  "groupPanel.lead.missing": "The lead of this group left it.",
   "groupPanel.lead.missingHint": "Make one of its bots the lead from its row.",
   "groupPanel.suggestions.instructions.title": "Write the group instructions",
   "groupPanel.suggestions.instructions.subtitle": "A shared brief every bot here reads on each turn.",

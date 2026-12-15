@@ -213,6 +213,26 @@ describe("createMcpServersHttpRoutes", () => {
     expect(Object.keys(h.servers())).not.toContain("a");
   });
 
+  it("PUT that moves a server to another bot runs the one limit check; one that keeps the owner passes", async () => {
+    const h = harness();
+    const stored: Record<string, unknown> = {};
+    for (let i = 0; i < 10; i++) stored[`s${i}`] = { url: `https://s${i}.example.test/mcp`, headers: {}, enabled: true };
+    for (let i = 0; i < 10; i++) stored[`p${i}`] = { url: `https://p${i}.example.test/mcp`, headers: {}, enabled: true, bot: "paul" };
+    for (let i = 0; i < 10; i++) stored[`i${i}`] = { url: `https://i${i}.example.test/mcp`, headers: {}, enabled: true, bot: "iris" };
+    h.deps.persistMcpServers(stored);
+    // 10 shared plus Paul's 10: moving one of Iris's servers to Paul would make him reach 21.
+    expect((await h.call("PUT", "/api/mcp/servers/i0", { body: { url: "https://i0.example.test/mcp", headers: {}, bot: "paul" } })).sent)
+      .toEqual({ status: 400, body: { error: expect.stringMatching(/at most 20 MCP servers/) } });
+    expect((h.servers().i0 as { bot?: string }).bot).toBe("iris");
+    // An edit that keeps the owner (bot sent again, or left out) changes no count.
+    expect((await h.call("PUT", "/api/mcp/servers/i0", { body: { url: "https://i0b.example.test/mcp", headers: {}, bot: "iris" } })).sent?.status).toBe(200);
+    expect((await h.call("PUT", "/api/mcp/servers/p0", { body: { url: "https://p0b.example.test/mcp", headers: {} } })).sent?.status).toBe(200);
+    expect(h.servers().p0).toMatchObject({ url: "https://p0b.example.test/mcp", bot: "paul" });
+    // A move that fits passes: one of Iris's to Ana, who then reaches 10 shared plus 1.
+    expect((await h.call("PUT", "/api/mcp/servers/i1", { body: { url: "https://i1.example.test/mcp", headers: {}, bot: "ana" } })).sent?.status).toBe(200);
+    expect((h.servers().i1 as { bot?: string }).bot).toBe("ana");
+  });
+
   it("POST import refuses an empty paste and a dead session", async () => {
     const h = harness();
     expect((await h.call("POST", "/api/mcp/servers/import", { body: { json: "" } })).sent?.status).toBe(400);

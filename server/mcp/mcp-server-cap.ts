@@ -1,7 +1,8 @@
 // The one limit check on MCP servers. A bot's turns reach the shared servers (no bot owns them) plus its own, so
 // mcpServersRefusal, which every path that adds a server to the install calls (a person's add and import in
 // server/routes/mcp-servers-http.ts, package import, marketplace, the plugin add in server/index.ts, and a bot's own
-// add in server/mcp/mcp-bot-servers.ts), refuses an add after which the shared servers plus the largest count any one
+// add in server/mcp/mcp-bot-servers.ts), and a person's edit that moves a server to another bot (mcpServerEditRefusal),
+// refuses an add after which the shared servers plus the largest count any one
 // bot owns go past MAX_BOT_MCP_SERVERS, or the install holds more than MAX_MCP_SERVERS. A bot's chosen list on create
 // and patch only narrows what it reaches, and goes through botMcpSelectionRefusal: at most MAX_BOT_MCP_SERVERS names.
 // The numbers: main held at most 20 servers in all and let a chosen list name at most 20; 20 stays every bot's limit
@@ -62,6 +63,16 @@ export function mcpServersRefusal(current: Record<string, unknown>, adding: Read
     };
   }
   return null;
+}
+
+/** Refuses an edit of the stored server `name` that changes the bot it is for (to another bot, to shared, or from
+ * shared to a bot), or null: the same check as an add, on the stored servers without that name plus the edited server.
+ * An edit that keeps the owner changes no count, so it always passes. */
+export function mcpServerEditRefusal(current: Record<string, unknown>, name: string, server: object): McpServersRefusal {
+  if (ownerOf(current[name]) === ownerOf(server)) return null;
+  const others = { ...current };
+  delete others[name];
+  return mcpServersRefusal(others, [{ server }]);
 }
 
 /** Refuses a bot's chosen server list on create and patch, or null when it fits: main's own bound, at most

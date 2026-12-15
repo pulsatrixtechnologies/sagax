@@ -29,7 +29,7 @@ import {
   type StoredMcpServer,
   type StoredRemoteMcpServer,
 } from "../mcp/mcp-registry.ts";
-import { mcpServersRefusal } from "../mcp/mcp-server-cap.ts";
+import { mcpServerEditRefusal, mcpServersRefusal } from "../mcp/mcp-server-cap.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -345,6 +345,9 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
 
         const parsed = parseMcpServerMutation(name, body, existing.server);
         if (!parsed.ok) return json(res, 400, { error: parsed.error });
+        // An edit that moves the server to another bot runs the one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServerEditRefusal(current, name, parsed.server);
+        if (room) return json(res, room.status, { error: room.error });
         if (deps.identityKind() === "perspicax" && !isRemoteMcpServer(parsed.server)) {
           return json(res, 403, { error: deps.ORG_HOST_COMMAND_REFUSAL, code: "org_host_command" });
         }

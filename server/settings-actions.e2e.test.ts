@@ -84,6 +84,26 @@ it("applies the owner's own settings at once, holds the sensitive ones on a card
       .toEqual(["bot.approvalMode", "bot.title", "routine.schedule", "routine.name", "group.name", "server.showToolCalls"]);
     expect((await journal())[0]).toMatchObject({ what: "setting", after: { "bot.approvalMode": "auto", how: "run", bot: scout.id } });
 
+    // ── thread family (#7963): a bot restores an archived conversation of
+    // a teammate bot of the same person, as the app's restore does ────────
+    const at = 1700000000000;
+    const other = (await api("POST", `/api/bots/${helper.id}/tasks`, { title: "Restored ticket" }, 201)).task.threadId;
+    const listed = async () => (await botOf(helper.id)).tasks.find((entry: any) => entry.threadId === other);
+    const archive = async () => expect((await api("PATCH", `/api/bots/${helper.id}/tasks/${other}`, { archivedAt: at })).task.archivedAt).toBe(at);
+    await archive();
+    for (const value of [null, "null", "", 0, false]) {
+      const said = JSON.stringify(value);
+      expect((await settings(comms, { action: "set", key: "thread.archived", target: other, value })).text, said).toMatch(/^Done/);
+      // the field is gone, so the person's thread list shows it again (the
+      // app reads any archivedAt, 0 included, as archived)
+      expect(await listed(), said).not.toHaveProperty("archivedAt");
+      expect((await settings(comms, { action: "get", key: "thread.archived", target: other })).text, said).toBe(JSON.stringify({ key: "thread.archived", value: null }));
+      await archive();
+    }
+    // a time still archives
+    expect((await settings(comms, { action: "set", key: "thread.archived", target: other, value: at + 1 })).text).toMatch(/^Done/);
+    expect((await listed()).archivedAt).toBe(at + 1);
+
     // ── the person's own routine: deleted at once (2026-10-26) ──────────
     expect((await settings(comms, { action: "set", key: "routine.delete", target: routine.id, value: true })).text).toMatch(/^Done/);
     expect((await api("GET", "/api/routines")).routines.some((row: any) => row.id === routine.id)).toBe(false);

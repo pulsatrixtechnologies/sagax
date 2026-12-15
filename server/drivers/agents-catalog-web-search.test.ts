@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { callTool, type ToolCallContext } from "./agents-call.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import type { HarnessClient } from "./agents-client.ts";
+import { toolRequestHeaders } from "../testing/agent-tool-request.ts";
 import { WEB_SEARCH_TOOL_DEFINITION } from "./agents-web-search-tools.ts";
 
 const names = (env: NodeJS.ProcessEnv) => availableTools(catalogProfileFromEnv({ SAGAX_BOT_ID: "bot-a", ...env })).map((tool) => tool.name);
@@ -37,7 +38,11 @@ describe("sagax_web_search call", () => {
   it("posts the query to the internal route and returns its text", async () => {
     const { apiResponse, context } = harness({ ok: true, status: 200, body: { text: "<<<UNTRUSTED source=\"web search\">>>\n1 result\n<<<END UNTRUSTED>>>" } });
     const result = await callTool("sagax_web_search", { query: "météo Montréal", count: 3 }, context);
-    expect(apiResponse).toHaveBeenCalledWith("/api/internal/web-search", { method: "POST", body: JSON.stringify({ query: "météo Montréal", count: 3 }) });
+    // Changed with the reland of the phone call lot (#7932, #8013): each
+    // request a tool sends the harness now names the tool and one id of its
+    // call (toolRequestHeaders), on purpose, so a phone line is shown what is
+    // about to run before the route runs. Path, method and body unchanged.
+    expect(apiResponse).toHaveBeenCalledWith("/api/internal/web-search", { method: "POST", body: JSON.stringify({ query: "météo Montréal", count: 3 }), headers: toolRequestHeaders("sagax_web_search") });
     expect(result).toEqual({ text: "<<<UNTRUSTED source=\"web search\">>>\n1 result\n<<<END UNTRUSTED>>>" });
   });
 

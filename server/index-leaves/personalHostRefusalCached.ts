@@ -16,6 +16,10 @@ export interface PersonalHostAnswer {
   route: PersonalMcpRoute;
   refused: boolean;
   reason: PersonalMcpRefusalReason | null;
+  /** the public address the check let through, kept with its answer: the mount
+   * connects there for as long as the answer is kept, never to a second answer
+   * of the name (`PersonalMcpAddressAnswer.address`) */
+  address?: string;
 }
 
 /** One entry of the host's cache of those answers: when it was asked, and
@@ -72,7 +76,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
   const onComputer = personalMcpOwnComputer(url);
   const seen = host.personalHostChecks.get(key);
   const staleWithoutPath = seen !== undefined && seen.dialable !== dialable && personalMcpOnTailnet(url);
-  if (!onComputer && seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null };
+  if (!onComputer && seen && !staleWithoutPath && Date.now() - seen.at < 5 * 60_000) return { route: seen.route ?? "host", refused: seen.refused, reason: seen.reason ?? null, ...(seen.address ? { address: seen.address } : {}) };
   // their node is asked only for an address written as one of their network's
   const tailnet = personalMcpOnTailnet(url) && personalTailnetConnected({
     dataDir: host.DATA_DIR,
@@ -91,7 +95,7 @@ async function personalHostAnswerCached(url: string, principalId?: string | null
     ownComputer: onComputer && personalOwnComputerState(host, principalId),
     personal: Boolean(principalId),
   });
-  const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null };
+  const result: PersonalHostAnswer = { route: answer.route, refused: Boolean(answer.refusal), reason: answer.refusal?.reason ?? null, ...(answer.address ? { address: answer.address } : {}) };
   if (host.personalHostChecks.size > 500) host.personalHostChecks.clear();
   host.personalHostChecks.set(key, { at: Date.now(), dialable, ...result });
   return result;

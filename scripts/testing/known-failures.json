@@ -219,8 +219,6 @@
       "file": "server/external-runtime.e2e.test.ts",
       "test": "a bot's external runtime > uses the documented MCP bridge to delegate and poll in the same long-running process",
       "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
         "windows-latest"
       ],
       "owner": "unassigned",

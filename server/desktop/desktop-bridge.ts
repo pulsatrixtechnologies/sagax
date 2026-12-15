@@ -896,6 +896,9 @@ export class DesktopBridges {
         if (!this.online(chosen) || this.bridges.get(DesktopBridges.key(chosen.session, chosen.registration.id)) !== chosen) throw failure(DESKTOP_BRIDGE_MESSAGES.chosenOffline, 409, "not_connected");
         if (this.accessOf(key, chosen.registration.name) === "never") throw failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never");
         if (!active()) throw failure(DESKTOP_BRIDGE_MESSAGES.ended, 401);
+        // #8046: the person may have set Never allow while the card was open;
+        // then no poll ever comes, so the call ends with that line, not not-taken.
+        if (this.accessOf(key, chosen.registration.name) === "never") return Promise.reject(failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never"));
         return this.enqueue(chosen, operation, active, onProgress);
       });
     }

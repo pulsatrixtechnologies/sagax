@@ -2606,5 +2606,7 @@
   "pairing.input.scriptKey": "这是供脚本使用的密钥，不是配对码。请妥善保密，改为输入配对码。",
   "pairing.input.incomplete": "配对码由 12 个字母和数字组成，例如 ABCD-EFGH-JKLM，不含 0、O、1 或 I。",
   "pairing.locked": "此设备输入错误代码次数过多。请在 {time} 再试。",
-  "phone.code.otherComputer": "在另一台装有 Sagax 的电脑上，请改为输入此代码："
+  "phone.code.otherComputer": "在另一台装有 Sagax 的电脑上，请改为输入此代码：",
+  "harnessConnectors.addInAccounts": "在“已连接的账户”中添加你的 {provider} 账户：它的连接器会显示在这里，无需再连接其他内容。",
+  "harnessConnectors.openAccounts": "打开已连接的账户"
 }

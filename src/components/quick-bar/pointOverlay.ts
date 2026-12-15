@@ -12,7 +12,8 @@ export type PointState = "rest" | "hover" | "picked" | "several" | "listening" |
 export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">): PointState {
   const call = view.voice?.call;
   if (call?.phase === "thinking" || (!call && view.answer?.busy)) return "sending";
-  if (call) return "listening";
+  // A live call, or the mic dictating: the bar listens and the picked outlines stay.
+  if (call || (view.voice?.dictation && view.voice.dictation.phase !== "idle")) return "listening";
   const picked = view.picking?.picked?.length ?? 0;
   if (picked > 1) return "several";
   if (picked === 1) return "picked";

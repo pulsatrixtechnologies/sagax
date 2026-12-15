@@ -22,6 +22,13 @@ describe("the point layer's six states", () => {
     expect(pointState({ picking: {}, answer: { lines: [], busy: true, waiting: false, error: false } })).toBe("sending");
     expect(pointState({ picking: {}, answer: { lines: [], busy: false, waiting: false, error: false } })).toBe("rest");
   });
+
+  it("the mic dictating listens over the picks too, and the layer stays", () => {
+    const dictation = (phase: string) => ({ voice: { engine: null, offer: false, dictation: { phase, seconds: 0, levels: [] } } as unknown as QuickView["voice"] });
+    expect(pointState({ picking: { picked: [frame] }, ...dictation("recording") })).toBe("listening");
+    expect(pointState({ picking: { picked: [frame] }, ...dictation("processing") })).toBe("listening");
+    expect(pointState({ picking: { picked: [frame] }, ...dictation("idle") })).toBe("picked");
+  });
 });
 
 describe("the guide line", () => {

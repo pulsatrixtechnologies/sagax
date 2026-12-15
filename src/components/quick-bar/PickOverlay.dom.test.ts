@@ -136,9 +136,19 @@ it("the voice button calls, the call listens over the picks, and a send says who
   let overlay = draw({ voice, picking: { picked: [frame] } });
   flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label^="Talk with Wren"]')!.click());
   expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "start" });
-  // The mic dictates into the bar's field: the bar comes back for it.
+  // The mic dictates with the layer and its outlines kept (D-20261215-017); the bar listens and stops it.
   flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Start dictation"]')!.click());
-  expect(input.mock.calls.slice(-2)).toEqual([[{ kind: "dictate", botId: "a", action: "start" }], [{ kind: "close" }]]);
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "start" });
+  const recording = { ...voice, dictation: { phase: "recording", seconds: 1, levels: [], text: "check the cloud line" } } as NonNullable<QuickView["voice"]>;
+  overlay = draw({ voice: recording, picking: { picked: [frame] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
+  expect(overlay.querySelector("[data-point-bar]")!.textContent).toContain("Listening");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Stop dictation"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "stop" });
+  // Once the words are in, the bar comes back with them.
+  overlay = draw({ voice: { ...recording, dictation: { ...recording.dictation, phase: "idle" } }, picking: { picked: [frame] } });
+  expect(input).toHaveBeenLastCalledWith({ kind: "close" });
   const call = { phase: "listening", muted: false } as NonNullable<NonNullable<QuickView["voice"]>["call"]>;
   overlay = draw({ voice: { ...voice, call }, picking: { picked: [frame] } });
   const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;

@@ -53,6 +53,18 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const frame = view.picking?.frame;
   const picked = view.picking?.picked ?? [];
   const call = voice?.call;
+  const dictation = voice?.dictation;
+  const dictating = Boolean(dictation && dictation.phase !== "idle");
+  // Once the mic's words are in, the bar comes back with them in its field and the picks as chips.
+  const phase = dictation?.phase ?? "idle";
+  const lastPhase = useRef(phase);
+  const words = useRef("");
+  words.current = dictation?.text ?? "";
+  useEffect(() => {
+    const before = lastPhase.current;
+    lastPhase.current = phase;
+    if (before !== "idle" && phase === "idle" && words.current.trim()) input({ kind: "close" });
+  }, [phase, input]);
   useLayoutEffect(() => {
     applyFloatingTheme(theme);
     if (activeLocale() !== locale) void loadLocale(locale).then(() => refresh(n => n + 1));
@@ -108,6 +120,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const tag = frame && state !== "listening" && state !== "sending" && !(onPicked && picked.length > 1) ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
+  const listening = call ? phaseLabel(call.phase, call.muted)
+    : t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
   // On send the picks fly into the bar: the outlines picked just before (the page drops them as it sends).
   const pickedNow = useRef(picked);
   const lastPicked = useRef<PickFrame[]>([]);
@@ -185,17 +199,20 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
           <span className="point-avatar" data-live={call && !sent ? "" : undefined}>
             <BotAvatar bot={bot} size={30} state="idle" animated={false} />
           </span>
-          {state === "listening" && call ? <>
+          {state === "listening" && (call || dictating) ? <>
             <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
               <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
-            <span ref={fitRef} className="point-call-label">{phaseLabel(call.phase, call.muted)}
-              <span ref={measureRef} className="point-measure" aria-hidden>{phaseLabel(call.phase, call.muted)}</span></span>
-            <button type="button" className="point-btn" aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
-              onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
-              {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
-            </button>
-            <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
-              onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
+            <span ref={fitRef} className="point-call-label">{listening}
+              <span ref={measureRef} className="point-measure" aria-hidden>{listening}</span></span>
+            {call ? <>
+              <button type="button" className="point-btn" aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
+                onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
+                {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
+              </button>
+              <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
+                onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
+            </> : <button type="button" className="point-btn point-voice" aria-label={t("composer.dictation.stop")}
+              onClick={() => input({ kind: "dictate", botId: bot.id, action: "stop" })}><Mic size={19} /></button>}
           </> : <>
             <span ref={fitRef} className="point-line">
               {leaving && leaving.key !== lineKey && <span data-line-out key={`out-${leaving.key}`} aria-hidden>{leaving.text}</span>}
@@ -203,11 +220,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
               <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
             </span>
             {voice?.engine && !call && <button type="button" className="point-btn" aria-label={t("composer.dictation.start")}
-              onClick={() => {
-                // Dictation needs the bar's field: the bar comes back with the picks and the words go there.
-                input({ kind: "dictate", botId: bot.id, action: "start" });
-                input({ kind: "close" });
-              }}><Mic size={19} /></button>}
+              // The mic dictates with the layer and its outlines kept; the words go to the bar's field.
+              onClick={() => input({ kind: "dictate", botId: bot.id, action: "start" })}><Mic size={19} /></button>}
             {voice?.offer && !call && <button type="button" className="point-btn point-voice" aria-label={t("voiceMode.start", { name: bot.name })}
               onClick={() => input({ kind: "call", botId: bot.id, action: "start" })}><AudioLines size={19} /></button>}
             {call && <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}

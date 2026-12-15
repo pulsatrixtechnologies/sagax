@@ -5,6 +5,7 @@ import test from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyLoginItem, choiceDocument, loginLaunchHidesWindow, parseChoice, quietLoginHidesFirstWindow, wasOpenedAtLogin, windowShownOnLaunch } from "./open-at-login.mjs";
+import { launchMode, launchModeAtLogin } from "./local-helper.mjs";
 
 test("an unset choice does not touch login items", () => {
   let calls = 0;
@@ -73,6 +74,24 @@ test("a hand launch, an unset or off choice, and other platforms still open the 
   assert.equal(wasOpenedAtLogin(hand), false);
   assert.equal(wasOpenedAtLogin(broken), false);
   assert.equal(wasOpenedAtLogin({}), false);
+});
+
+test("a Mac sign-in launch with the choice on gives the windowless helper (#6555); a normal launch gives the window", () => {
+  const login = { platform: "darwin", choice: "on", wasOpenedAtLogin: true };
+  assert.equal(launchMode(login), "helper");
+  assert.equal(loginLaunchHidesWindow(login), true, "the window decision of the same launch");
+  assert.equal(launchMode({ ...login, wasOpenedAtLogin: false }), "window", "a hand launch");
+  assert.equal(launchMode({ ...login, choice: "unset" }), "window", "the choice never made");
+  assert.equal(launchMode({ ...login, choice: "off" }), "window", "the person turned it off");
+  assert.equal(launchMode({ ...login, platform: "win32" }), "window");
+  assert.equal(launchMode({ ...login, platform: "linux" }), "window");
+  const dir = mkdtempSync(join(tmpdir(), "helper-mode-"));
+  writeFileSync(join(dir, "open-at-login.json"), JSON.stringify({ choice: "on" }));
+  const opened = { getLoginItemSettings: () => ({ wasOpenedAtLogin: true }) };
+  const hand = { getLoginItemSettings: () => ({ wasOpenedAtLogin: false }) };
+  assert.equal(launchModeAtLogin(opened, dir, { platform: "darwin" }), "helper");
+  assert.equal(launchModeAtLogin(hand, dir, { platform: "darwin" }), "window");
+  assert.equal(launchModeAtLogin(opened, dir, { platform: "win32" }), "window", "no helper off macOS");
 });
 
 // Electron keeps wasOpenedAtLogin true even after the first window closes.

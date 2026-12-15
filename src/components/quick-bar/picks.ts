@@ -1,8 +1,7 @@
-import { pickMessages } from "./pickTarget";
+import { pickMessages } from "./pick-messages";
 import type { PickChip, PickContent, QuickAction } from "./protocol";
-import type { Session } from "./session";
+import type { HeldPick, Session } from "./session-state";
 
-export type HeldPick = PickContent & { id: string };
 type PickAction = Extract<QuickAction, { kind: "picked" | "pickEnd" | "unpick" }>;
 
 const words = (value: unknown) => typeof value === "string" ? value.trim() : "";

@@ -1,18 +1,8 @@
 import { botOpensTo, openBotThread, visibleMessages, type Action, type Bot } from "@/state/store";
 import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
-import { holdPicks, withPicks, type HeldPick } from "./picks";
-import type { PickNote, QuickAction, QuickView } from "./protocol";
-
-export interface Session {
-  viewer: string;
-  botId: string;
-  threadId: string;
-  first?: string;
-  error?: string;
-  /** What the person picked in other apps for the next message, and why the last pick gave nothing. */
-  picks?: HeldPick[];
-  note?: PickNote;
-}
+import { holdPicks, withPicks } from "./picks";
+import type { QuickAction, QuickView } from "./protocol";
+import type { Session } from "./session-state";
 
 export function ownBots(bots: Bot[], viewer: string) {
   return bots.filter(bot => !bot.hidden && viewerOwnsBot(bot, viewer));

@@ -25,6 +25,8 @@ export const WORDS_LEAVE_TOOLS: ReadonlySet<string> = new Set([
   "ask_choice", "act", "join_meeting",
   // an engine or a vendor outside the app
   "run_with_engine", "launch_cloud_agent", "cloud_agent_follow_up", "make_image", "make_video", "sagax_web_search",
+  // a research report (#7900): its question goes to web search vendors, as sagax_web_search does
+  "start_research",
   // a coding session of a person's own computer (#6347): its words go to the
   // coding client that runs it, under that client's own permissions
   "send_to_coding_session",

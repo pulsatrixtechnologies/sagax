@@ -19,15 +19,19 @@ export function pointState(view: Pick<QuickView, "picking" | "voice" | "answer">
   return view.picking?.frame ? "hover" : "rest";
 }
 
-/** The lines the bar turns through, one at a time: what a click does first, then how to pick more and how to leave. */
-export function guideLines(state: PointState): LocaleKey[] {
+/** The lines the bar turns through, one at a time: what a click does first, then how to pick more, how to turn
+ * to another bot (only when there is one) and how to leave. */
+export function guideLines(state: PointState, switchable = false): LocaleKey[] {
   if (state === "listening" || state === "sending") return [];
-  if (state === "picked" || state === "several") return ["quickBar.pick.more", "quickBar.pick.close"];
-  return ["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.close"];
+  const after: LocaleKey[] = switchable ? ["quickBar.pick.switch", "quickBar.pick.close"] : ["quickBar.pick.close"];
+  if (state === "picked" || state === "several") return ["quickBar.pick.more", ...after];
+  return ["quickBar.pick.hover", "quickBar.pick.more", ...after];
 }
 
-/** How long each guide line stays, and how long it takes to come in. */
+/** How long each guide line stays. */
 export const GUIDE_CYCLE_MS = 3500;
+/** How long a guide line takes to come in, and the last one to go out (up 8 px, blurred). */
+export const GUIDE_LINE_MS = 700;
 /** How long the bot's name stays by the pointer once the layer opens. */
 export const NAME_HOLD_MS = 2500;
 

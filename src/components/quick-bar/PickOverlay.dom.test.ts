@@ -76,9 +76,12 @@ it("rests, then outlines with the app and what the element is above it", () => {
   // The bar has a set width (280 px at least, 24 px steps), so a longer line slides it wider instead of jumping.
   expect(bar().style.width).toBe("280px");
   expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
-  // The guide line turns: how to pick more, then how to leave.
+  // The guide line turns: how to pick more, then how to leave. The last line goes out (up and blurred) for 700 ms.
   flushSync(() => vi.advanceTimersByTime(3500));
   expect(bar().textContent).toContain("Hold ⌘ to pick more");
+  expect(bar().querySelector("[data-line-out]")!.textContent).toBe("Hover anything, click to select");
+  flushSync(() => vi.advanceTimersByTime(700));
+  expect(bar().querySelector("[data-line-out]")).toBeNull();
   flushSync(() => vi.advanceTimersByTime(3500));
   expect(bar().textContent).toContain("Esc to close");
   overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail" } });
@@ -129,4 +132,21 @@ it("the voice button calls, the call listens over the picks, and a send says who
   // The call can still be ended while it thinks.
   expect(bar.querySelector('button[aria-label="Hang up"]')).not.toBeNull();
   expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(true);
+});
+
+it("with another bot, the guide says Tab switches and Tab turns to the next bot through the bar's switch", () => {
+  const bots = [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }] as QuickView["bots"];
+  const overlay = draw({ bots, picking: {} });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  flushSync(() => vi.advanceTimersByTime(7000));
+  expect(bar.querySelector("[data-line]")!.textContent).toBe("Tab to switch bots");
+  key("keydown", { key: "Tab" });
+  expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+  key("keydown", { key: "Tab", shiftKey: true });
+  expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+  input.mockClear();
+  // One bot: no Tab line and nothing to turn to.
+  draw({ picking: {} });
+  key("keydown", { key: "Tab" });
+  expect(input).not.toHaveBeenCalled();
 });

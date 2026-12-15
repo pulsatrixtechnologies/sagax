@@ -5,7 +5,7 @@ import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { GUIDE_CYCLE_MS, NAME_HOLD_MS, barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
+import { GUIDE_CYCLE_MS, GUIDE_LINE_MS, NAME_HOLD_MS, barWidth, guideLines, pointState, roleKey, tagPlace } from "./pointOverlay";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -26,14 +26,16 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const [named, setNamed] = useState(true);
   const [turn, setTurn] = useState(0);
   const [width, setWidth] = useState<number>();
+  const roster = useRef({ ids: [] as string[], selected: "" });
   const barRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const { bots, selected, locale, theme, voice } = view;
   const bot = bots.find(choice => choice.id === selected) ?? bots[0]!;
   const color = mascotHex(bot.color);
+  roster.current = { ids: bots.map(choice => choice.id), selected: bot.id };
   const state = pointState(view);
-  const lines = guideLines(state);
+  const lines = guideLines(state, bots.length > 1);
   const frame = view.picking?.frame;
   const picked = view.picking?.picked ?? [];
   const call = voice?.call;
@@ -44,6 +46,13 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   useEffect(() => {
     const down = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !event.isComposing) input({ kind: "close" });
+      // Tab turns to the next bot (Shift+Tab the one before) through the bar's own switch, and the layer stays.
+      if (event.key === "Tab" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        const ring = roster.current;
+        const at = ring.ids.indexOf(ring.selected);
+        if (ring.ids.length > 1) input({ kind: "choose", botId: ring.ids[(at + (event.shiftKey ? ring.ids.length - 1 : 1)) % ring.ids.length]! });
+      }
       setHeld(event.metaKey);
     };
     const up = (event: KeyboardEvent) => setHeld(event.metaKey);
@@ -78,10 +87,24 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     setWidth(barWidth(bar.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
   });
   const key = lines.length ? lines[turn % lines.length]! : undefined;
-  const guide = key && t(key, { key: key === "quickBar.pick.more" ? "⌘" : t("desktopViewer.keyEscape") });
+  const keyName = key === "quickBar.pick.more" ? "⌘" : key === "quickBar.pick.switch" ? t("desktopViewer.keyTab") : t("desktopViewer.keyEscape");
+  const guide = key && t(key, { key: keyName });
   const tag = frame && state !== "listening" && state !== "sending" ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
+  // The line that leaves goes up 8 px and blurs while the next one comes in (700 ms each way).
+  const lineKey = sent ? "sending" : `${state}-${turn}`;
+  const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : guide ?? "";
+  const lastLine = useRef<{ key: string; text: string } | null>(null);
+  const [leaving, setLeaving] = useState<{ key: string; text: string } | null>(null);
+  useLayoutEffect(() => {
+    const previous = lastLine.current;
+    lastLine.current = { key: lineKey, text: lineText };
+    if (!previous || previous.key === lineKey || !previous.text) return;
+    setLeaving(previous);
+    const timer = window.setTimeout(() => setLeaving(null), GUIDE_LINE_MS);
+    return () => window.clearTimeout(timer);
+  }, [lineKey, lineText]);
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
       style={{ "--bot": color } as React.CSSProperties}
@@ -138,8 +161,9 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
               onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
           </> : <>
             <span ref={fitRef} className="point-line">
-              {sent ? <span data-line>{t("quickBar.pick.asking", { name: bot.name })}</span> : <span data-line key={`${state}-${turn}`}>{guide}</span>}
-              <span ref={measureRef} className="point-measure" aria-hidden>{sent ? t("quickBar.pick.asking", { name: bot.name }) : guide}</span>
+              {leaving && leaving.key !== lineKey && <span data-line-out key={`out-${leaving.key}`} aria-hidden>{leaving.text}</span>}
+              <span data-line key={lineKey}>{lineText}</span>
+              <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
             </span>
             {voice?.engine && !call && <button type="button" className="point-btn" aria-label={t("composer.dictation.start")}
               onClick={() => {

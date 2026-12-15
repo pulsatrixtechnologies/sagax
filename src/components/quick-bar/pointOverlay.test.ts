@@ -35,6 +35,11 @@ describe("the guide line", () => {
     expect(guideLines("several")).toEqual(["quickBar.pick.more", "quickBar.pick.close"]);
   });
 
+  it("says Tab turns to another bot when there is another one", () => {
+    expect(guideLines("rest", true)).toEqual(["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.switch", "quickBar.pick.close"]);
+    expect(guideLines("several", true)).toEqual(["quickBar.pick.more", "quickBar.pick.switch", "quickBar.pick.close"]);
+  });
+
   it("has nothing to turn through while listening or sending", () => {
     expect(guideLines("listening")).toEqual([]);
     expect(guideLines("sending")).toEqual([]);

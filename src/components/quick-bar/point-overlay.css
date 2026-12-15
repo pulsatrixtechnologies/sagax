@@ -66,6 +66,8 @@ img.point-tag-icon { background: none; object-fit: contain; }
 .point-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; }
 .point-line { position: relative; flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; color: var(--composer-placeholder); white-space: nowrap; }
 .point-line > [data-line] { display: block; overflow: hidden; text-overflow: ellipsis; animation: point-line-in 700ms cubic-bezier(.22, 1, .36, 1) both; }
+.point-line > [data-line-out] { position: absolute; left: 4px; right: 0; top: 0; overflow: hidden; text-overflow: ellipsis;
+  animation: point-line-out 700ms cubic-bezier(.22, 1, .36, 1) both; }
 /* The line's own width, unclipped, for the bar's fitWidth: never seen. */
 .point-measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; }
 .point-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 0;
@@ -86,6 +88,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 @keyframes point-sweep { from { stroke-dashoffset: .35; } to { stroke-dashoffset: -1; opacity: 0; } }
 @keyframes point-name-in { from { opacity: 0; transform: scale(.9); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes point-name-out { to { opacity: 0; transform: scale(.97); filter: blur(3px); } }
+@keyframes point-line-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: translateY(-8px); filter: blur(3px); } }
 @keyframes point-line-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes point-bloom { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
 @keyframes point-wave { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
@@ -93,6 +96,7 @@ img.point-tag-icon { background: none; object-fit: contain; }
 /* Reduced motion: plain fades, no sweep, a still wave. */
 @media (prefers-reduced-motion: reduce) {
   .point-tag, .point-name, .point-line > [data-line], .point-bar, .point-picked { animation-name: point-fade; }
+  .point-line > [data-line-out] { animation: point-fade 700ms reverse both; }
   .point-bar { transition: none; }
   .point-name[data-out] { animation: none; opacity: 0; transition: opacity 160ms; }
   .point-sweep { display: none; }

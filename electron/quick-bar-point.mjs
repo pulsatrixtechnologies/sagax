@@ -34,19 +34,34 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       draw(run);
     },
     onClose(reason) {
-      const run = active;
-      if (!run) return;
-      active = null;
-      clearInterval(run.timer);
-      if (!run.overlay.isDestroyed()) run.overlay.destroy();
-      tell(run.source, { kind: "pickEnd", reason });
-      if (!run.panel.isDestroyed()) {
-        run.panel.show();
-        run.panel.focus();
-      }
+      // A session ended to turn to another bot is not the layer's end: renew() gives it the next session.
+      if (active && !active.renewing) end(active, reason);
     },
   });
   if (!picker) return;
+
+  function end(run, reason) {
+    if (active !== run) return;
+    active = null;
+    clearInterval(run.timer);
+    if (!run.overlay.isDestroyed()) run.overlay.destroy();
+    tell(run.source, { kind: "pickEnd", reason });
+    if (!run.panel.isDestroyed()) {
+      run.panel.show();
+      run.panel.focus();
+    }
+  }
+  // Tab turned the page to another of the person's bots: the layer stays and picks for that bot's own
+  // conversation, read from the page as a new pick is. The page leaves the other bot's picks behind, so
+  // their outlines go too.
+  function renew(run) {
+    run.switching = null;
+    run.renewing = true;
+    const next = picker.userAction({ isTrusted: true }, "chat");
+    run.renewing = false;
+    if (!next) return end(run, "cancelled");
+    Object.assign(run, { session: next, picked: [], press: null, pass: ++passes });
+  }
 
   function draw(run) {
     if (active !== run || !live?.view || run.overlay.isDestroyed()) return;
@@ -97,6 +112,8 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     if (!from(event, source)) return;
     live = data ? { source, target: data.target ?? null, view: data } : null;
     if (!active) return;
+    if (active.switching && data?.selected === active.switching) renew(active);
+    if (!active) return;
     // A live call keeps the pick open: the person is talking about what is on screen.
     if (data?.voice?.call) active.session.activity();
     draw(active);
@@ -111,8 +128,11 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
         void active.session.element(screen.getCursorScreenPoint(), true);
       }
       if (action?.kind === "close") active.session.cancel();
-      // The bar's voice controls go to the page that owns the bar, as they do from the bar itself.
-      if (["call", "dictate"].includes(action?.kind) && typeof action.botId === "string") tell(active.source, action);
+      // The bar's voice controls and Tab's turn to another bot go to the page that owns the bar, as they do from the bar itself.
+      if (["call", "dictate", "choose"].includes(action?.kind) && typeof action.botId === "string") {
+        if (action.kind === "choose") active.switching = action.botId;
+        tell(active.source, action);
+      }
       return;
     }
     if (bar && from(event, bar.contents) && bar.source === page() && action?.kind === "unpick" && typeof action.id === "string") {

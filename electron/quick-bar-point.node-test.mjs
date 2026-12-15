@@ -212,6 +212,40 @@ test("the overlay follows the page's voice and answer, and only its voice contro
   assert.ok(!overlay.isDestroyed());
 });
 
+test("Tab turns to another bot: the layer stays and picks for that bot's conversation", async t => {
+  const { start, state, source, panel, emit, tick, settle } = fixture(t);
+  const two = { ...snapshot, bots: [...snapshot.bots, { id: "finch", name: "Finch" }] };
+  emit("quick:snapshot", source, two);
+  start(panel.webContents);
+  const [overlay] = state.windows;
+  overlay.webContents.emit("did-finish-load");
+  await tick();
+  emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
+  await settle();
+  // Tab goes through the bar's own switch on the page.
+  emit("quick:input", overlay.webContents, { kind: "choose", botId: "finch" });
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "choose", botId: "finch" }]);
+  // The page turns to that bot's conversation: the layer stays, without the other bot's outlines.
+  emit("quick:snapshot", source, { ...two, selected: "finch", target: { ...target, botId: "finch" } });
+  assert.ok(!overlay.isDestroyed());
+  assert.ok(!source.sent.some(([, action]) => action.kind === "pickEnd"));
+  assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, []);
+  await tick();
+  await settle();
+  // The next pick goes to that bot's conversation, from a new layer pass.
+  emit("quick:input", overlay.webContents, { kind: "pickAt" });
+  await settle();
+  const last = source.sent.at(-1)[1];
+  assert.equal(last.kind, "picked");
+  assert.equal(last.target.botId, "finch");
+  assert.equal(last.pass, 2);
+  // A bot the page cannot pick for ends the layer as a moved conversation does.
+  emit("quick:input", overlay.webContents, { kind: "choose", botId: "wren" });
+  emit("quick:snapshot", source, { ...two, selected: "wren", target: null });
+  assert.ok(overlay.isDestroyed());
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "pickEnd", reason: "cancelled" }]);
+});
+
 test("Escape, a moved conversation and a closed bar each end the pick, and the pointer follows to another screen", async t => {
   const { start, state, source, panel, emit, tick } = fixture(t);
   emit("quick:snapshot", source, snapshot);

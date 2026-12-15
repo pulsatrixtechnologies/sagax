@@ -272,6 +272,14 @@ export function subscriptionDriver(driver: string): driver is SubscriptionDriver
 
 const NAMED_ENGINE_HOME_DRIVERS = new Set(["vibeAgent", "kiroAgent", "commandCodeAgent"]);
 
+/** The home a Codex subscription turn reads on the person's own sign-in: a
+ * folder of the app beside the person's own login folder, so the bot's chats
+ * stay out of the person's Codex and ChatGPT history. The driver links the
+ * sign-in from the login folder into it. */
+export function codexBotHome(loginFolder: string): string {
+  return `${loginFolder}-bot`;
+}
+
 /** Drivers whose engine home is set per turn (engineHome), not a
  * Claude config dir or a CODEX_HOME. */
 export function homeDriver(driver: string): boolean {
@@ -852,7 +860,8 @@ export async function materializeEngineAccess(input: EngineCredentialInput, plan
     };
   }
   if (plan.via === "subscription" && subscriptionDriver(driver) && payer) {
-    const where = engineFolderOf(driver, deps.loginDir(payer, driver, input.instance.instanceId));
+    const loginFolder = deps.loginDir(payer, driver, input.instance.instanceId);
+    const where = engineFolderOf(driver, driver === "codex" ? codexBotHome(loginFolder) : loginFolder);
     return { ok: true, plan, access: { via: "subscription", identity: subscriptionIdentity(payer, input.instance.instanceId), ...where } };
   }
   if (keyVia(plan.via) && plan.localKey && payer) {

@@ -188,7 +188,7 @@ describe("a 1Password login's one-time code", () => {
   it("still gets its code from 1Password, in the browser and on the computer, before any mail", async () => {
     const { vault, clock, person, shared } = onePasswordVault();
     const asked: string[] = [];
-    const readOnePassword = async (ref: { itemId: string }, field: string) => { asked.push(`1password:${field}`); return field === "totp" ? OP_CODE : "fake-op-Pa55"; };
+    const readOnePassword = async (_ref: unknown, field: string) => { asked.push(`1password:${field}`); return field === "totp" ? OP_CODE : "fake-op-Pa55"; };
     const mail = mailbox([{ code: "999999", from: ADDRESS, receivedAt: T0 + 5_000 }]);
 
     // Browser fill, the person's own vault: 1Password's code, mail untouched.

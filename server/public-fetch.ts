@@ -10,6 +10,11 @@
 // a local route (a person's tailnet server, mounted as a loopback path) redirect
 // inside its own address. The first hop that leaves that origin is checked and
 // pinned, and so is every hop after it, back to that origin included.
+//
+// That hop is asked with the first request's own fetch: for a server whose
+// first request was itself checked and pinned (`checkedFetch`, `pinnedFetch`),
+// it goes to the same checked address, and a name that answers a private
+// address by then is never asked again.
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { request as httpRequest, type IncomingMessage } from "node:http";
@@ -91,13 +96,36 @@ export async function checkedRequest(url: URL, init: RequestInit): Promise<Respo
  * (D-20261210-018): `redirect: "error"` throws on a redirect answer, as the
  * platform's fetch does; `manual` returns it; a followed redirect goes through
  * `guardedFetch`, so every hop is checked and pinned too. */
-export async function checkedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}): Promise<Response> {
-  const once = (target: Parameters<typeof fetch>[0], options: RequestInit = {}) => checkedRequest(new URL(requestUrl(target)), options);
-  if (init.redirect !== "error" && init.redirect !== "manual") return guardedFetch(input, init, once);
-  const response = await once(input, init);
-  if (init.redirect === "manual" || !REDIRECT.has(response.status)) return response;
-  await response.body?.cancel().catch(() => undefined);
-  throw new TypeError("fetch failed: redirect mode is set to error");
+export function checkedFetch(input: Parameters<typeof fetch>[0], init: RequestInit = {}): Promise<Response> {
+  return redirecting((target, options) => checkedRequest(target, options))(input, init);
+}
+
+/** The fetch of one server whose name the address check already let through at
+ * `address` (a person's own server, mounted on a shared server): a request on
+ * that server's origin connects to that address and never resolves the name
+ * again, so a name that answers a private address after the check reaches
+ * nothing private. A request or a redirect that leaves that origin is checked
+ * and pinned (`checkedRequest`); a redirect that stays on it goes to the same
+ * address. Redirect modes are those of `checkedFetch`. */
+export function pinnedFetch(url: string, address: string): typeof fetch {
+  const origin = new URL(url).origin;
+  if (!isIP(address)) throw new AddressRefusedError("That address is not valid.");
+  return redirecting((target, options) => target.origin === origin ? pinnedRequest(target, options, address) : checkedRequest(target, options));
+}
+
+/** A fetch made of one request that never follows a redirect: a followed
+ * redirect goes through `guardedFetch` with that request as its fetch, so every
+ * hop is asked the same way; `manual` returns a redirect answer; `error` throws
+ * on one, as the platform's fetch does. */
+function redirecting(request: (target: URL, init: RequestInit) => Promise<Response>): typeof fetch {
+  const once = (target: Parameters<typeof fetch>[0], options: RequestInit = {}) => request(new URL(requestUrl(target)), options);
+  return async (input, init = {}) => {
+    if (init.redirect !== "error" && init.redirect !== "manual") return guardedFetch(input, init, once);
+    const response = await once(input, init);
+    if (init.redirect === "manual" || !REDIRECT.has(response.status)) return response;
+    await response.body?.cancel().catch(() => undefined);
+    throw new TypeError("fetch failed: redirect mode is set to error");
+  };
 }
 
 async function pinPublicAddress(hostname: string): Promise<string> {

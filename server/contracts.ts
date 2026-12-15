@@ -489,6 +489,11 @@ export interface RemoteMcpSpec {
   type: "http" | "sse";
   url: string;
   headers: Record<string, string>;
+  /** The public address the address check let through for this URL's name (a
+   * person's own server on a shared server): Sagax's own client connects there
+   * and never resolves the name again, and an engine never dials it itself
+   * (`gateServer` always mounts it through the remote proxy). */
+  address?: string;
 }
 
 export type McpServerSpec = StdioMcpSpec | RemoteMcpSpec;

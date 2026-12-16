@@ -55,6 +55,28 @@ describe("remote session card", () => {
     expect(html).not.toContain(view.id);
   });
 
+  it("keeps a connection row among the facts: the measurement, or a measure button", () => {
+    const card = (overrides: Partial<RemoteSessionView>) => renderToStaticMarkup(createElement(
+      StoreProvider,
+      null,
+      createElement(RemoteSessionCard, { botId: "wren", threadId: "thread-1", view: { ...view, ...overrides } }),
+    ));
+    const unmeasured = card({});
+    expect(unmeasured).toContain('data-remote-field="connection"');
+    expect(unmeasured).toContain(t("remoteSession.field.connection"));
+    expect(unmeasured).toContain(t("remoteSession.connection.unmeasured"));
+    expect(unmeasured).toContain('data-remote-measure=""');
+    const direct = card({ latency: { path: "direct", ms: 12 } });
+    expect(direct).toContain('data-remote-latency="direct"');
+    expect(direct).toContain(t("remoteSession.connection.direct", { ms: "12" }));
+    expect(direct).not.toContain('data-remote-measure=""');
+    const relayed = card({ latency: { path: "relay", ms: 40 } });
+    expect(relayed).toContain('data-remote-latency="relay"');
+    expect(relayed).toContain(t("remoteSession.connection.relay", { ms: "40" }));
+    // a session that ended has nothing to measure
+    expect(card({ state: "ended", suggestions: [] })).not.toContain('data-remote-field="connection"');
+  });
+
   it("folds the machine details until the person opens them", () => {
     const html = renderToStaticMarkup(createElement(
       StoreProvider,

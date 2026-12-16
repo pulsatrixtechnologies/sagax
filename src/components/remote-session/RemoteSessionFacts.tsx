@@ -1,6 +1,6 @@
 import { formatEndLabel, publicText, type RemoteSessionOs, type RemoteSessionStats, type RemoteSessionView } from "../../../shared/remote-session";
-import { useId, useState, type ReactNode } from "react";
-import { ChevronDown, Info, Loader2, Terminal } from "lucide-react";
+import { Fragment, useId, useState, type ReactNode } from "react";
+import { ChevronDown, Info, Loader2, RefreshCw, Terminal, Wifi } from "lucide-react";
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -165,6 +165,49 @@ function Fold({ open, setOpen, bodyId, label, summary, toggleAttr, summaryAttr, 
   );
 }
 
+/** The "Connection" row: the last bounded measurement (direct, green, or
+ * relayed, amber, with the round trip in ms), or "not measured" with a
+ * measure button. The measure is never continuous: one tailcat ping per
+ * press, and one when control opens (server/remote-support/remote-sessions.ts). */
+function ConnectionRow({ view, botId }: { view: RemoteSessionView; botId?: string }) {
+  const [busy, setBusy] = useState(false);
+  const latency = view.latency;
+  const measure = () => {
+    if (!botId || busy) return;
+    setBusy(true);
+    void api(`/api/bots/${encodeURIComponent(botId)}/remote-sessions/${encodeURIComponent(view.id)}/latency`, { method: "POST" })
+      .catch(() => undefined)
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div data-remote-field="connection" data-remote-latency={latency?.path ?? "none"} className="flex min-w-0 flex-col gap-0.5 border-b border-hairline/40 px-3 py-2 last:border-b-0 @min-[420px]/remote:flex-row @min-[420px]/remote:items-baseline @min-[420px]/remote:justify-between @min-[420px]/remote:gap-4">
+      <span className="shrink-0 text-[13px] text-ink-secondary">{t("remoteSession.field.connection")}</span>
+      <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink @min-[420px]/remote:text-right">
+        {latency ? (
+          <>
+            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${latency.path === "direct" ? "bg-success" : "bg-warning"}`} />
+            <Wifi size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
+            {latency.path === "direct"
+              ? t("remoteSession.connection.direct", { ms: String(latency.ms) })
+              : t("remoteSession.connection.relay", { ms: String(latency.ms) })}
+          </>
+        ) : (
+          <>
+            <span className="text-ink-secondary">{t("remoteSession.connection.unmeasured")}</span>
+            {botId && (
+              <button type="button" data-remote-measure="" disabled={busy} onClick={measure}
+                className="ui-button ml-1 h-[24px] rounded-full px-2.5 text-[12px] disabled:opacity-50">
+                {busy ? <Loader2 size={12} aria-hidden="true" className="animate-spin" /> : <RefreshCw size={12} aria-hidden="true" />}
+                {t("remoteSession.connection.measure")}
+              </button>
+            )}
+          </>
+        )}
+      </span>
+    </div>
+  );
+}
+
 export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view: RemoteSessionView; detailsOpen?: boolean; botId?: string }) {
   const [open, setOpen] = useState(detailsOpen);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -195,7 +238,12 @@ export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view:
           <span>{t("remoteSession.headless")}</span>
         </p>
       )}
-      {main.map((row) => <FactRow key={row.id} {...row} />)}
+      {main.map((row) => (
+        <Fragment key={row.id}>
+          <FactRow {...row} />
+          {row.id === "session" && view.state === "connected" && <ConnectionRow view={view} botId={botId} />}
+        </Fragment>
+      ))}
       {/* The two folds share one shape (2026-12-16, maquette A): the screen
           statistics fold like "Détails du poste", folded it says the fps and
           the throughput, open it lists the six numbers. Only once the screen

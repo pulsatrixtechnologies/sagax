@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 
 import { AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
-import { callTool, type ToolCallContext } from "./agents-call.ts";
+import { callTool } from "./agents-call.ts";
 
 describe("post_to_chat through the dispatcher", () => {
   it("posts through the call's route, its client naming the tool", async () => {

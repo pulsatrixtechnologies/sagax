@@ -42,7 +42,5 @@ export function gateArgsSummary(args: unknown, max = 160): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-/** What the model is told when a call was not approved. */
-export function gateDeclinedText(server: string, tool: string): string {
-  return `Not approved: ${server}__${tool} did not run because the person did not approve it. Do not retry it on your own; ask them, or continue without it.`;
-}
+/** What the model is told when a call was not approved (shared/refused-call-notes.ts). */
+export { gateDeclinedText } from "../../shared/refused-call-notes.ts";

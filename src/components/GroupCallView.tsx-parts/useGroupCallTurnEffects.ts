@@ -3,6 +3,7 @@ import { currentCall, endCall } from "@/lib/call";
 import { routeSpokenGroupMessage } from "@/lib/group-call";
 import { speaker } from "@/lib/tts";
 import type { Action, Bot, Group, Message } from "@/state/store";
+import { DENIED_BY_THE_USER_WORDS } from "../../../shared/refused-call-notes";
 import { isRoutineApproval, isSkillApproval, spokenApprovalPrompt, type Pending } from "../PendingApproval";
 import { spokenDecision } from "@/lib/voice-mode/answers";
 import { spokenAnswer, spokenReply } from "@/lib/voice-mode/answer-budget";
@@ -122,7 +123,7 @@ export function useGroupCallTurnEffects(args: {
             threadId: group.threadId,
             requestId: openApproval.requestId,
             behavior: allow ? "allow" : "deny",
-            message: allow ? undefined : "Denied by the user, on a group call.",
+            message: allow ? undefined : `${DENIED_BY_THE_USER_WORDS}, on a group call.`,
             onError: (error: string) => {
               const pending = askedApproval.current;
               if (

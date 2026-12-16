@@ -292,14 +292,20 @@ posixOnly("usage attribution e2e", () => {
     expect(refused.status).toBe(400);
     expect(refused.body.error).toBe("onBehalfOf must name the person with an email address, a name, or both");
 
+    // #8010: the unfinished-turn guard now continues an automated turn that
+    // ended silent after its tools, so one guarded send can book its
+    // continuation too. The invariant is the attribution: each send books to
+    // the person it names (or to this machine), whichever rows its turn adds.
+    const bookedFor = (row: any) => row.trigger?.kind === "user"
+      ? row.trigger.email === "ada@example.test" : row.trigger?.kind === "owner";
     expect((await send("guarded-send-relayed-0001", { onBehalfOf: { email: " Ada@Example.test ", name: "Ada Lovelace" } })).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 1, "the relayed turn to be booked");
+    await waitFor(() => ledger(bot.id).some(bookedFor), "the relayed turn to be booked");
     expect(ledger(bot.id)[0].trigger).toEqual({ kind: "user", email: "ada@example.test", label: "Ada Lovelace" });
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the relayed turn to settle");
 
     expect((await send("guarded-send-owner-00001")).status).toBe(202);
-    await waitFor(() => ledger(bot.id).length === 2, "the plain guarded turn to be booked");
-    expect(ledger(bot.id)[1].trigger).toEqual(owner);
+    await waitFor(() => ledger(bot.id).some((row) => row.trigger?.kind === "owner"), "the plain guarded turn to be booked");
+    expect(ledger(bot.id).find((row) => row.trigger?.kind === "owner")?.trigger).toEqual(owner);
     await waitFor(async () => (await getBot(bot.id)).busy === false, "the plain guarded turn to settle");
 
     // The route stays admin-only: a member's session cannot name someone else.
@@ -310,6 +316,8 @@ posixOnly("usage attribution e2e", () => {
       onBehalfOf: { email: "boss@example.test" },
     });
     expect(memberTry.status).toBe(403);
-    expect(ledger(bot.id)).toHaveLength(2);
+    // no booking names the member's target: only the two sends' rows (and,
+    // per #8010, their guard continuations) are in the ledger
+    expect(ledger(bot.id).every((row) => row.trigger?.kind === "owner" || row.trigger?.email === "ada@example.test")).toBe(true);
   }, 40_000);
 });

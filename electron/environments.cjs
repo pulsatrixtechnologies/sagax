@@ -145,7 +145,7 @@ function parseHostedWorkspaceLink(input) {
  * "found" ({ name, version }) or "notFound" (nobody answers Sagax there). */
 
 const LOOKUP_PROBLEM_KEYS = Object.freeze({
-  "The address has a space or a backslash in it: paste only the server's address or its pairing link.": "hasSpace",
+  "The address has a space or a backslash in it: paste only the server's address or its pairing link.": "whitespace",
   "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address.": "codeOnly",
   "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link.": "notAnAddress",
   "The address must start with https:// (or http:// on your own network).": "scheme",

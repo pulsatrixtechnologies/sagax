@@ -544,12 +544,23 @@ test("a typed address that is not a server yet reads as one lookup state", async
   assert.equal(refused.key, "httpPublic");
   assert.match(refused.problem, /^http:\/\/ works only on your own network/);
   assert.equal((await env.lookupServerAtAddress("ABCD-EFGH-IJKL", { fetch })).key, "codeOnly");
-  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "hasSpace");
+  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "whitespace");
   assert.equal((await env.lookupServerAtAddress("https://bots.example.com", { fetch })).state, "found");
   // a refused address is never asked of a server; the https one was, once
   await env.lookupServerAtAddress("http://bots.example.com", { fetch });
   assert.equal(asked.urls.length, 1);
   assert.equal(asked.urls[0], "https://bots.example.com/.well-known/sagax/environment");
+});
+
+test("each typed-address refusal the lookup line localizes carries one stable code", async () => {
+  // the component reads these codes through a map of literal locale keys, so
+  // a renamed code would silently fall back to the English sentence
+  const { fetch } = descriptorFetch({});
+  assert.equal((await env.lookupServerAtAddress("  ", { fetch })).state, "empty"); // nothing typed: no line, no code shown
+  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "whitespace");
+  assert.equal((await env.lookupServerAtAddress("ABCD-EFGH-IJKL", { fetch })).key, "codeOnly");
+  assert.equal((await env.lookupServerAtAddress("http://[", { fetch })).key, "notAnAddress");
+  assert.equal((await env.lookupServerAtAddress("my server", { fetch })).key, "whitespace");
 });
 
 test("a found server reads as its name and release from the well-known descriptor", async () => {

@@ -1621,6 +1621,9 @@ export function PersonThreadList({ group, name, selected, density = "comfortable
       onArchive: (task: Row, archivedAt: number | null) => patch(task, { archivedAt }),
       onPin: (task: Row, pinned: boolean) => patch(task, { pinned }),
       onSnooze: (task: Row, snoozedUntil: number | null) => patch(task, { snoozedUntil }),
+      // Close and reopen go through the thread's own patch (the server's
+      // `closed` field, #8082); onSettled keeps the menu row turning.
+      onClosed: (task: Row, closed: boolean, onSettled: (ok: boolean) => void) => dispatch({ type: "updateGroupTask", groupId, threadId: task.threadId, patch: { closed }, onSettled }),
     };
   }, [groupId, dispatch]);
   return (

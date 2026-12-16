@@ -7,7 +7,7 @@
 // and Move to folder open a page, one level down.
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { Archive, ArchiveRestore, BellOff, Check, ChevronLeft, ChevronRight, Clock, FolderInput, Link2, Link2Off, Loader2, Lock, PanelRight, Pencil, Pin, PinOff, RefreshCw, Trash2, UsersRound } from "lucide-react";
+import { Archive, ArchiveRestore, BellOff, Check, ChevronLeft, ChevronRight, CircleCheck, Clock, FolderInput, Link2, Link2Off, Loader2, Lock, PanelRight, Pencil, Pin, PinOff, RefreshCw, RotateCcw, Trash2, UsersRound } from "lucide-react";
 import type { BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -17,7 +17,7 @@ import { FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow, useMenuInWindow } from "./menu-look";
 
-export type ThreadMenuTask = Pick<Task, "threadId" | "title"> & Partial<Pick<Task, "projectId" | "busy" | "activity" | "archivedAt" | "snoozedUntil" | "link" | "confidential">> & { pinned?: boolean };
+export type ThreadMenuTask = Pick<Task, "threadId" | "title"> & Partial<Pick<Task, "projectId" | "busy" | "activity" | "archivedAt" | "snoozedUntil" | "link" | "confidential" | "closedBy">> & { pinned?: boolean };
 
 export type ThreadMenuPage = "main" | "snooze" | "move";
 
@@ -29,6 +29,10 @@ export type ThreadMenuActions = {
   onPin?: (pinned: boolean) => void;
   onArchive?: (archivedAt: number | null) => void;
   onSnooze?: (snoozedUntil: number | null) => void;
+  /** Closes (true) or reopens (false) a finished room thread through the
+   * thread's own patch (the server's `closed` field, #8082). Calls back
+   * once settled so the row can turn while it saves. */
+  onClosed?: (closed: boolean, onSettled: (ok: boolean) => void) => void;
   /** Move into one of `folders`; null takes it out of any folder. */
   onMove?: (folderId: string | null) => void;
   onCopyLink?: () => void;
@@ -89,7 +93,7 @@ function Item({ icon, label, onClick, id, danger, disabled, title, busy, trailin
 
 /** The items of one page of the menu. Pure: the page, the busy title
  * request and the close live in ThreadMenu (and tests pass them in). */
-export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onClose, regenerating, onRegenerate }: {
+export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onClose, regenerating, onRegenerate, closing, onCloseThread }: {
   task: ThreadMenuTask;
   actions: ThreadMenuActions;
   folders?: readonly BotProject[];
@@ -98,6 +102,10 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
   onClose: () => void;
   regenerating: boolean;
   onRegenerate: () => void;
+  /** The close/reopen patch is in flight: the row turns. */
+  closing: boolean;
+  /** Closes or reopens the thread; the menu stays open until it settles. */
+  onCloseThread: (closed: boolean) => void;
   /** Advanced mode: the technical actions (Refresh permissions). */
   /** kept for callers; no item depends on it since #4200 */
   advanced?: boolean;
@@ -159,6 +167,17 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
       canMove && <Item key="move" id="move" icon={<FolderInput />} label={t("folder.move")} trailing={sub} onClick={() => onPage("move")} />,
     ],
     [
+      // Close sits with Archive and Snooze (mockup A, [D-20261215-024]): a
+      // finished room thread closes here, and a closed one reopens from here.
+      // A thread still running is not finished: wait for it or stop it first.
+      actions.onClosed && (task.closedBy
+        ? <Item key="reopen-thread" id="reopen-thread" icon={closing ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+          label={closing ? t("task.reopening") : t("task.reopenThread")} disabled={closing} busy={closing}
+          onClick={() => { if (!closing) onCloseThread(false); }} />
+        : <Item key="close-thread" id="close-thread" icon={closing ? <Loader2 className="animate-spin" /> : <CircleCheck />}
+          label={closing ? t("task.closing") : t("task.closeThread")} disabled={busy || closing} busy={closing}
+          trailing={busy && !closing ? <span className="shrink-0 text-ink-tertiary">{t("task.stopItFirst")}</span> : null}
+          onClick={() => { if (!busy && !closing) onCloseThread(true); }} />),
       actions.onArchive && <Item key="archive" id="archive" icon={archived ? <ArchiveRestore /> : <Archive />} label={archived ? t("task.unarchive") : t("task.archive")} disabled={busy}
         onClick={run(() => actions.onArchive!(archived ? null : Date.now()))} />,
       actions.onSnooze && <Item key="snooze" id="snooze" icon={<Clock />} label={snoozed ? t("task.snoozed") : t("task.snooze")} trailing={sub} onClick={() => onPage("snooze")} />,
@@ -207,13 +226,15 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
   const advanced = useAdvancedMode();
   const [page, setPage] = useState<ThreadMenuPage>(initialPage);
   const [regenerating, setRegenerating] = useState(false);
+  // The close/reopen patch is in flight: the row turns, the menu waits.
+  const [closing, setClosing] = useState(false);
   // Make confidential is permanent: the menu closes and this asks first.
   const [askConfidential, setAskConfidential] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const latestClose = useRef(onClose);
   latestClose.current = onClose;
   // A new opening starts on the first page.
-  useEffect(() => { if (position) setPage(initialPage); }, [position === null]);
+  useEffect(() => { if (position) { setPage(initialPage); setClosing(false); } }, [position === null]);
   useEffect(() => {
     if (!position) return;
     menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
@@ -237,7 +258,14 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
     onCancel={() => setAskConfidential(false)} onConfirm={() => { setAskConfidential(false); makeConfidential(); }} /> : null;
   if (!motion.shown || !motion.value) return confirmConfidential;
   const menuActions = makeConfidential ? { ...actions, onMakeConfidential: () => setAskConfidential(true) } : actions;
-  const close = () => { setRegenerating(false); onClose(); };
+  const close = () => { setRegenerating(false); setClosing(false); onClose(); };
+  const closeThread = (closed: boolean) => {
+    if (!actions.onClosed || closing) return;
+    setClosing(true);
+    // The menu stays on "Closing…" / "Reopening…" until the answer lands;
+    // a failure keeps it open so the person can see the row is unchanged.
+    actions.onClosed(closed, (ok) => { setClosing(false); if (ok) onClose(); });
+  };
   const regenerate = () => {
     if (!actions.onRegenerateTitle || regenerating) return;
     setRegenerating(true);
@@ -259,7 +287,7 @@ export function ThreadMenu({ task, actions, folders, position, onClose, anchorRe
         } else navigateThreadMenu(event);
       }}>
       <ThreadMenuItems task={task} actions={menuActions} folders={folders} page={page} onPage={setPage} onClose={close}
-        regenerating={regenerating} onRegenerate={regenerate} advanced={advanced} />
+        regenerating={regenerating} onRegenerate={regenerate} closing={closing} onCloseThread={closeThread} advanced={advanced} />
     </div>,
     document.body,
   )}</>;

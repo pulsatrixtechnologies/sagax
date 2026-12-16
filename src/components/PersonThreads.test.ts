@@ -222,6 +222,26 @@ describe("the sidebar tree on a person", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateGroupTask", groupId: "dm", threadId: "budget", patch: { projectId: null } });
   });
 
+  it("closes and reopens a room thread from the row's menu through its own patch", async () => {
+    fixture.location = "sidebar";
+    await render(createElement(PersonThreadList, { group: { ...person, tasks: [person.tasks![1]!] }, name: "Bob", selected: true }));
+    await click(button("Actions for Budget"));
+    let html = document.querySelector("[data-thread-overlay]")!;
+    expect(html.querySelector('[data-thread-menu-item="close-thread"]')?.textContent).toContain("Close thread");
+    await click(html.querySelector('[data-thread-menu-item="close-thread"]') as HTMLElement);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateGroupTask", groupId: "dm", threadId: "budget", patch: { closed: true }, onSettled: expect.any(Function) });
+    // a click away from the menu closes it (the row keeps turning until settled)
+    await act(async () => { host.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
+    fixture.dispatch.mockClear();
+    // the closed row (the row's own byline comes from threadByline) offers Reopen instead
+    await render(createElement(PersonThreadList, { group: { ...person, tasks: [{ ...person.tasks![1]!, closedBy: { botId: "", name: "Bob", at: 3 } }] }, name: "Bob", selected: true }));
+    await click(button("Actions for Budget"));
+    html = document.querySelector("[data-thread-overlay]")!;
+    expect(html.querySelector('[data-thread-menu-item="reopen-thread"]')?.textContent).toContain("Reopen thread");
+    await click(html.querySelector('[data-thread-menu-item="reopen-thread"]') as HTMLElement);
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateGroupTask", groupId: "dm", threadId: "budget", patch: { closed: false }, onSettled: expect.any(Function) });
+  });
+
   it("creates a thread and a folder from the list and folder context menus", async () => {
     fixture.location = "sidebar";
     await render(createElement(PersonThreadList, { group: person, name: "Bob", selected: true }));

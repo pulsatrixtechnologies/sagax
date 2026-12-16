@@ -7,6 +7,12 @@ import { noteGroupTurn } from "../room-round-turns.ts";
 import { machineTurnActivity } from "../workers.ts";
 import type { GroupMemberTurnCtx, GroupPrepareResult } from "./group-member-turn-ctx.ts";
 
+/** The words Auto reads for a room turn: a goal run's goal and the work
+ * handed to this member. An ordinary round has none. */
+export function roomAutoText(ctx: Pick<GroupMemberTurnCtx, "operation" | "orchestration">): string {
+  return [ctx.operation?.goalRun?.goal, ctx.orchestration?.turnInstructions].filter(Boolean).join("\n");
+}
+
 export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   const {
     BOTMAIL_ENGINE_REFUSAL,
@@ -153,7 +159,9 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     bot, threadId,
     speaker: roomAutoSpeakerId ? { origin: "person", principalId: roomAutoSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" },
     role: orchestration ? "worker" : "orchestration",
-    text: [operation?.goalRun?.goal, orchestration?.turnInstructions].filter(Boolean).join("\n")
+    text: roomAutoText(ctx),
+    // #8129: read by the decision model before this phase (group-member-turn.ts)
+    ...(ctx.autoTaskClass ? { taskClass: ctx.autoTaskClass } : {})
   }) : null;
   // #1137, #1154: the bot's model cannot run for the person who wrote (no
   // credentials of theirs for its engine, or their session does not offer

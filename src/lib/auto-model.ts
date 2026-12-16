@@ -35,14 +35,30 @@ export function autoWorkerLine(record: AutoModelRecord): string {
   return t("model.auto.worker", { engine: record.engineLabel, model: record.modelLabel, class: autoTaskClassLabel(record.taskClass) });
 }
 
+/** #8129: a sentence about a pick, with one more when the decision model
+ * read what kind of request it was, in place of the keywords. */
+export function withDecisionModelNote(record: Pick<AutoModelRecord, "classifiedBy">, sentence: string): string {
+  return record.classifiedBy === "decider" ? `${sentence} ${t("model.auto.byDecisionModel")}` : sentence;
+}
+
+/** The worker's activity row: its line, and who read the class. */
+export function autoWorkerNotice(record: AutoModelRecord): string {
+  return withDecisionModelNote(record, autoWorkerLine(record));
+}
+
 /** "Photos: Acme Vision on This computer answered this message." */
 export function photoModelLine(record: AutoModelRecord): string {
   const params = { model: record.modelLabel, engine: record.engineLabel, from: record.fromEngineLabel ?? "" };
   return record.fromEngineLabel ? t("botModel.photos.line", params) : t("botModel.photos.lineOwn", params);
 }
 
-/** The one sentence saying why Auto picked this model. */
+/** The one sentence saying why Auto picked this model, and who read the
+ * kind of request when the decision model did. */
 export function autoReasonSentence(record: AutoModelRecord): string {
+  return withDecisionModelNote(record, reasonSentence(record));
+}
+
+function reasonSentence(record: AutoModelRecord): string {
   if (record.reason === "photos") return photoModelLine(record);
   if (record.role === "worker") return autoWorkerLine(record);
   const params = { model: record.modelLabel, engine: record.engineLabel, payer: payerPhrase(record.via), from: record.fromEngineLabel ?? "" };

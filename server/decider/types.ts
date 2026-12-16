@@ -6,8 +6,8 @@
 export type DeciderProvider = "jev";
 
 /** Jobs a person can switch on or off one by one in Settings. */
-export type DeciderJob = "roomRouting";
-export const DECIDER_JOBS: readonly DeciderJob[] = ["roomRouting"];
+export type DeciderJob = "roomRouting" | "taskClass";
+export const DECIDER_JOBS: readonly DeciderJob[] = ["roomRouting", "taskClass"];
 
 /** Where a decision is asked from: a job, or the Settings key check (which
  * runs whatever the switches say, because it tests the key itself). */

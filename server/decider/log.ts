@@ -5,7 +5,8 @@
 // decisions/), which records approvals. This one records what a fast
 // classifier picked and how sure it was, so its accuracy and cost can be
 // measured later. A row never holds the message text, the options' text or
-// the key: only the seam, the chosen option key (a bot id for room routing),
+// the key: only the seam, the chosen option key (a bot id for room routing,
+// a class of work for Auto mode's requests),
 // the probabilities and a short hash of the state.
 //
 // Same discipline as the other logs: 0600, fire-and-forget, serialized per

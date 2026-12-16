@@ -23,7 +23,7 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     expect(form.className).toContain("rounded-full");
     expect(host.querySelector("[data-pick-chip]")).toBeNull();
     expect(host.querySelector("[data-pick-note]")).toBeNull();
-    flushSync(() => [...host.querySelectorAll("button")].find(button => button.textContent === "Pick from another app")!.click());
+    // 2026-12-16 (M-20261216-001): the entry button is gone; the opening sends the pick itself.
     expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "pick" });
     view.picks = [{ id: "p1", app: "Sheets", label: "Open tickets", quoted: false }, { id: "p2", app: "Notes", label: "first line", quoted: true }];
     view.pickNote = "unavailable";
@@ -42,10 +42,11 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     view.picking = {};
     draw(PickOverlay as typeof QuickBar);
     const overlay = host.querySelector<HTMLElement>("[data-pick-overlay]")!;
-    expect(host.querySelector("form")).toBeNull();
+    // 2026-12-16 (M-20261216-001): the layer's bar is a form itself now; the bar's own field is what leaves.
+    expect(host.querySelector("[data-quick-field]")).toBeNull();
     expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
-    // The bar in the corner guides with one line at a time (PickOverlay.dom.test.ts walks the rest).
-    expect(overlay.textContent).toContain("Hover anything, click to select");
+    // 2026-12-16 (M-20261216-001): the corner bar is the person's field now, not a guide line.
+    expect(overlay.querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
     view.picking = { frame: { x: 40, y: 60, width: 300, height: 40 } };
     draw(PickOverlay as typeof QuickBar);
     const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;

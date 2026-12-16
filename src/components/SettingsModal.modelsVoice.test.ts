@@ -11,12 +11,6 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const visibility = vi.hoisted(() => ({ fastDecisions: false }));
-vi.mock("./settings/provider-settings-visibility", async (original) => ({
-  ...await original<typeof import("./settings/provider-settings-visibility")>(),
-  get SHOW_FAST_DECISIONS() { return visibility.fastDecisions; },
-}));
-
 vi.mock("@/lib/interface-mode", () => ({ useAdvancedMode: () => true, setAdvancedMode: () => {} }));
 import { setLocale } from "@/lib/i18n";
 import type { ConfigStatus } from "@/state/store";
@@ -91,7 +85,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-  visibility.fastDecisions = false;
   vi.unstubAllGlobals();
   setLocale("en");
 });
@@ -192,7 +185,8 @@ describe("Settings > Models and voice", () => {
     expect(models).toContain("data-bot-models-page");
     expect(models).not.toContain('data-settings-card="models.advanced"');
     expect(models).not.toContain('data-settings-card="providers.newBotDefaults"');
-    expect(models).not.toContain('data-settings-card="engines.decisionModel"');
+    // D-20261216-004: Fast decisions is a card of this page again
+    expect(models).toContain('data-settings-card="engines.decisionModel"');
     expect(models).not.toContain("data-auto-model-explainer");
     expect(models).not.toContain('data-settings-row="voiceNoDashes"');
     expect(models).not.toContain("data-open-providers");
@@ -225,7 +219,6 @@ describe("Settings > Models and voice", () => {
   // of its own. #2202: the experiment flag no longer gates it, the card is
   // always there for someone who can edit the configuration.
   it("holds Decision model as a card of Models, flag or not", async () => {
-    visibility.fastDecisions = true;
     let html = await page();
     expect(html).toContain('data-settings-card="engines.decisionModel"');
     fixture.config = baseConfig({ features: { decisionModel: true } });
@@ -237,7 +230,6 @@ describe("Settings > Models and voice", () => {
   });
 
   it("opens the card from an old Decision model link", async () => {
-    visibility.fastDecisions = true;
     fixture.config = baseConfig({ features: { decisionModel: true } });
     fixture.section = "decisionModel";
     const html = await page();

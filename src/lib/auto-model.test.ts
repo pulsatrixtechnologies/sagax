@@ -35,6 +35,20 @@ describe("Auto words", () => {
     expect(autoReasonSentence(worker)).toBe(autoWorkerLine(worker));
   });
 
+  it("#8129: says when the decision model read the kind of request, in the person's language", () => {
+    const decided = { ...worker, classifiedBy: "decider" as const };
+    const row = (autoModel: AutoModelRecord) => ({ id: "m", at: 1, role: "bot", kind: "activity", autoModel, tool: { name: "notice: Auto: worker", ok: true } } as unknown as Message);
+    const note = "The decision model read what kind of request this is.";
+    expect(statusActivity(row(decided))).toEqual({ kind: "notice", text: `Auto: worker Codex · GPT-5.5 Codex (coding) ${note}` });
+    expect(autoReasonSentence(decided)).toBe(`${autoWorkerLine(worker)} ${note}`);
+    expect(autoReasonSentence({ ...orchestration, classifiedBy: "decider" })).toBe(`${autoReasonSentence(orchestration)} ${note}`);
+    // the keywords read it: the line is as before, and the peer chip stays short
+    expect(statusActivity(row(worker))).toEqual({ kind: "notice", text: autoWorkerLine(worker) });
+    expect(autoWorkerLine(decided)).toBe(autoWorkerLine(worker));
+    setLocale("fr");
+    expect(statusActivity(row(decided))?.text).toBe("Auto : exécutant Codex · GPT-5.5 Codex (code) Le modèle de décision a dit de quel genre est cette demande.");
+  });
+
   it("has a label for every class, in French too", () => {
     for (const cls of AUTO_TASK_CLASSES) expect(autoTaskClassLabel(cls)).not.toMatch(/^model\.auto/);
     setLocale("fr");

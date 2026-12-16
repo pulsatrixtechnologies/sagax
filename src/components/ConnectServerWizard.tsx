@@ -5,11 +5,12 @@
 // then gets that form; each form is the one that was there before, so
 // joining, pairing and switching work exactly as they did.
 import { useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { CircleCheck, Loader2 } from "lucide-react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
+import { serverLookupLabel, useServerAddressLookup } from "@/lib/server-address-lookup";
 import { Card } from "./SettingsPrimitives";
 import { JoinPerspicaxCard } from "./JoinPerspicaxCard";
 import { RemoteComputerSection } from "./RemoteComputerSection";
@@ -46,11 +47,13 @@ const inputClass = "w-full rounded-lg border border-hairline/40 bg-inset px-3 py
  * window on that server. */
 function ServerLinkForm() {
   const bridge = window.ogb?.environments;
+  const lookupBridge = bridge?.lookupAddress;
   const [address, setAddress] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef(false);
+  const lookup = useServerAddressLookup(address, lookupBridge);
   if (!bridge) return null;
   const connect = async () => {
     if (pending.current || !address.trim()) return;
@@ -72,6 +75,14 @@ function ServerLinkForm() {
         <input required value={address} disabled={busy} onChange={(event) => setAddress(event.target.value)}
           placeholder="https://bots.yourcompany.com" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false}
           className={inputClass} />
+        {lookup.state !== "empty" && (
+          <p aria-live="polite" className={cn("flex items-center gap-1.5 text-[12px]",
+            lookup.state === "invalid" || lookup.state === "notFound" ? "text-danger" : "text-ink-secondary")}>
+            {lookup.state === "searching" && <Loader2 size={12} className="animate-spin" />}
+            {lookup.state === "found" && <CircleCheck size={12} className="text-success" />}
+            {serverLookupLabel(lookup)}
+          </p>
+        )}
       </label>
       <label className="flex flex-col gap-1.5 text-[12px] text-ink-secondary">{t("settings.servers.name")}
         <input value={name} disabled={busy} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder={t("settings.servers.namePlaceholder")}

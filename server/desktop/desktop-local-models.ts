@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import { COMPUTER_REFUSED_KEY, isDesktopHostId, isOllamaEndpoint, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus, type OllamaProbe } from "../../shared/desktop-local-models.ts";
 import { localModelLabels, localModelModalities, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { desktopModelGrant, deviceAskContext } from "./desktop-model-grant.ts";
@@ -374,6 +374,43 @@ export class DesktopLocalModels {
       }
     }
     return out;
+  }
+
+  /** D-20261215-026, LOT A: Ollama as its own entry in the provider list
+   * (shared/provider-catalog.ts). What the same existing computer model
+   * probes say, of the Ollama usual port: the computers the person reaches,
+   * their published catalogs, a solo server's own probes. No second probe,
+   * ever. Null when no address of theirs is on that port. */
+  ollama(person: string | null): OllamaProbe | null {
+    this.load();
+    const who = person?.trim().toLowerCase();
+    if (!who) return null;
+    let hostIds: string[] | null = null;
+    let responded = false;
+    const uses: AnnouncedModels = {};
+    for (const owner of new Set([who, ...this.people.keys()])) {
+      const settings = this.people.get(owner);
+      if (!settings?.expose || !this.reaches(owner, settings, who)) continue;
+      const ollama = settings.endpoints.filter((row) => isOllamaEndpoint(row.baseUrl));
+      if (!ollama.length) continue;
+      hostIds ??= [];
+      const own = owner === who ? this.solo?.catalogs.get(owner) : undefined;
+      const sources = [...(own ? [own] : []), ...this.mediaPublications(owner)];
+      for (const endpoint of ollama) {
+        hostIds.push(endpoint.id);
+        for (const publication of sources) {
+          const row = publication.endpoints.find((entry) => entry.id === endpoint.id);
+          if (!row) continue;
+          responded = true;
+          const ready = readyMedia(row);
+          for (const use of Object.keys(ready) as (keyof AnnouncedModels)[]) {
+            uses[use] = [...new Set([...(uses[use] ?? []), ...ready[use]!])];
+          }
+        }
+      }
+    }
+    if (!hostIds?.length) return null;
+    return { hostIds: [...new Set(hostIds)], responded, ...(Object.keys(uses).length ? { uses } : {}) };
   }
 
   /** The catalog advertises the same media this person can actually reach. */

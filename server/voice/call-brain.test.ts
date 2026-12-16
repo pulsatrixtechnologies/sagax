@@ -109,6 +109,9 @@ describe("the call instruction", () => {
     // D-20261207-036: never an answer it would have to read; the mark, then one sentence
     expect(text).toContain("Never answer from yourself what you would have to read or do: their calendar, email");
     expect(text).toContain(`write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking`);
+    // M-20261215-044: a request to put content in the chat is a look line too:
+    // the hand-off brings it to the usual turn, which has post_to_chat
+    expect(text).toContain("or a request to put content in the chat");
     expect(text).toContain("never claim a result you did not get");
     expect(text).toContain("(their call is set to French)");
     expect(text).not.toContain("x".repeat(CALL_BRAIN_DESCRIPTION_CHARS));

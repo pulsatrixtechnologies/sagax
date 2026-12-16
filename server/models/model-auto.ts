@@ -17,8 +17,10 @@ import type { AutoModelRecord, AutoPayerVia, AutoReason, AutoTaskClass, AutoTier
 import { autoOptimizeOf } from "../../shared/model-auto-optimize.ts";
 import { providerOfModel } from "../../shared/model-provider.ts";
 import type { ForcedModelMode, ModeModel } from "../../shared/model-mode.ts";
+import { applyDecidedClass, classifiedBy, explainPickNote, measuredClass, measuredTask, wordsToMeasure, type Classified, type MeasureDeps } from "./model-auto-measure.ts";
 
 export type { AutoPayerVia, AutoReason } from "../../shared/auto-model.ts";
+export { DECISION_MODEL_NOTE, DECISION_MODEL_SIGNAL } from "./model-auto-measure.ts";
 export type TaskClass = AutoTaskClass;
 export type Tier = AutoTier;
 
@@ -206,8 +208,6 @@ export interface AutoPick {
   /** The message carries pictures and no model this turn may run on reads
    * them: the pick is the bot's own model, and its sentence says so. */
   noPictureReader?: true;
-  /** The class came from the decision model (server/decider/task-class.ts),
-   * not from the keywords: the pick's sentence says so. */
   classifiedBy?: "decider";
 }
 
@@ -246,10 +246,6 @@ export interface TaskInput {
   attachments?: ReadonlyArray<{ kind: "image" | "file"; name?: string; bytes?: number }>;
   /** The target bot's title and standing instructions. */
   role?: string;
-  /** What the decision model read this request as (server/decider/task-class.ts),
-   * asked by an asynchronous caller before the pick. It stands in for the
-   * keyword scores only: an attached image and a very large request stay
-   * rules. Absent: the keywords decide. */
   decidedClass?: TaskClass;
 }
 
@@ -379,56 +375,15 @@ export function attachmentsInText(text: string): { text: string; attachments: Ar
   return { text: stripped, attachments };
 }
 
-type Classified = { taskClass: TaskClass; signals: string[]; pictures?: true; decided?: true };
+const MEASURE: MeasureDeps = { attachmentsOf: attachmentsInText, imageFile: IMAGE_FILE, largeTextChars: LARGE_TEXT_CHARS, largeAttachmentBytes: LARGE_ATTACHMENT_BYTES, manyFiles: MANY_FILES };
 
-/** What a request carries, as Auto measures it: its words without the
- * attachment tags, and its attachments. */
-function measuredTask(input: TaskInput) {
-  const parsed = attachmentsInText(input.text ?? "");
-  const attachments: Array<{ kind: "image" | "file"; name?: string; bytes?: number }> = [...(input.attachments ?? []), ...parsed.attachments.filter((tag) =>
-    !(input.attachments ?? []).some((given) => given.name !== undefined && given.name === tag.name))];
-  const text = parsed.text.trim();
-  const images = attachments.filter((item) => item.kind === "image" || IMAGE_FILE.test(item.name ?? "")).length;
-  const files = attachments.filter((item) => item.kind === "file" && !IMAGE_FILE.test(item.name ?? ""));
-  const bytes = attachments.reduce((total, item) => total + (item.bytes ?? 0), 0);
-  return { text, images, files, bytes };
-}
-
-/** The two classes that are facts, not a reading of the words: an attached
- * image, and a very long text or large files. Null when neither holds. */
-function measuredClass(task: ReturnType<typeof measuredTask>): Classified | null {
-  const { text, images, files, bytes } = task;
-  if (images > 0) {
-    // `pictures`: the message carries some, so its model must read them (pickTier)
-    return { taskClass: "vision", signals: [`image attachment (${images})`], pictures: true };
-  }
-  if (text.length > LARGE_TEXT_CHARS || bytes > LARGE_ATTACHMENT_BYTES || files.length >= MANY_FILES) {
-    const signal = text.length > LARGE_TEXT_CHARS ? `long text (${text.length} chars)` : bytes > LARGE_ATTACHMENT_BYTES ? `large attachments (${bytes} bytes)` : `${files.length} files`;
-    return { taskClass: "large-context", signals: [signal] };
-  }
-  return null;
-}
-
-/** The words of a request the decision model may be asked about, or null
- * when a fact already decides its class (or it has no words): the question
- * replaces the keyword scores only. */
-export function wordsToClassify(input: TaskInput): string | null {
-  const task = measuredTask(input);
-  return measuredClass(task) || !task.text ? null : task.text;
-}
-
-/** The signal a class the decision model read carries. */
-export const DECISION_MODEL_SIGNAL = "decision model";
+export const wordsToClassify = (input: TaskInput): string | null => wordsToMeasure(input, MEASURE);
 
 /** The class of one piece of work, and the signals that decided it. */
 export function classifyTask(input: TaskInput): Classified {
-  const task = measuredTask(input);
-  const measured = measuredClass(task);
+  const task = measuredTask(input, MEASURE);
+  const measured = measuredClass(task, MEASURE) ?? applyDecidedClass(input, CLASS_PRIORITY);
   if (measured) return measured;
-  // The decision model's reading stands in for the keyword scores below.
-  if (input.decidedClass && input.decidedClass !== "large-context" && CLASS_PRIORITY.includes(input.decidedClass)) {
-    return { taskClass: input.decidedClass, signals: [DECISION_MODEL_SIGNAL], decided: true };
-  }
   const { text, files } = task;
   const signals: string[] = [];
 
@@ -972,20 +927,11 @@ export const CLASS_LABEL: Readonly<Record<TaskClass, string>> = {
   general: "general",
 };
 
-/** Marks a pick whose class the decision model read. */
-function classifiedBy(pick: AutoPick, decided: true | undefined): AutoPick {
-  return decided ? { ...pick, classifiedBy: "decider" } : pick;
-}
-
-/** What the pick's sentence adds when the decision model read the class. */
-export const DECISION_MODEL_NOTE = "The decision model read what kind of request this is.";
-
 /** The one sentence the person and the bot read (English; the renderer
  * builds its own from the same fields in the person's language), and one
  * more when the class came from the decision model instead of the keywords. */
 export function explainPick(pick: AutoPick): string {
-  const sentence = pickSentence(pick);
-  return pick.classifiedBy === "decider" ? `${sentence} ${DECISION_MODEL_NOTE}` : sentence;
+  return explainPickNote(pickSentence(pick), pick.classifiedBy);
 }
 
 function pickSentence(pick: AutoPick): string {

@@ -969,7 +969,6 @@ export interface ConfigStatus {
     configured: boolean;
     included?: boolean;
     enabled: boolean;
-    /** `taskClass` is absent from an older server: read it as on. */
     jobs: { roomRouting: boolean; taskClass?: boolean };
   };
   /** Live calls (OpenAI GPT-Live): configured-or-not, never the key. */

@@ -260,13 +260,18 @@ describe("the tools the turn's own prompt names", () => {
     expect(pins(voiceCallTurn("written")).pinned).toEqual(WRITTEN);
     const call = pins(voiceCallTurn("call"));
     expect(call.core).toBe("used");
-    expect(call.pinned).toEqual([...WRITTEN, "end_call"].sort());
-    // What Sagax's own tool server then lists for a call turn: end_call, as the wide list of main does.
+    // Changed with its reason (D-20261206-089): a compact call turn pins post_to_chat as it pins end_call,
+    // because #8127 added it to the call tool names and the phone-call prompt names it (the bot posts
+    // content into the chat during a call), so the list gains it with the instruction.
+    expect(call.pinned).toEqual([...WRITTEN, "end_call", "post_to_chat"].sort());
+    // What Sagax's own tool server then lists for a call turn: end_call and post_to_chat, as the wide list of main does.
     const profile = catalogProfileFromEnv({ SAGAX_VOICE_CALL: "1" });
     const lists = (agents: CompactPromptInput["agents"]) => availableTools(profile).map((entry) => entry.name)
       .filter((name) => compactListed(name, { core: agents.core, pinned: new Set(agents.pinned), coordinating: profile.coordinating }));
     expect(lists(wide.agents)).toContain("end_call");
+    expect(lists(wide.agents)).toContain("post_to_chat");
     expect(lists(call)).toContain("end_call");
+    expect(lists(call)).toContain("post_to_chat");
     expect(lists(shortToolList(wide).agents)).not.toContain("end_call");
   });
 
@@ -295,12 +300,14 @@ describe("the tools the turn's own prompt names", () => {
     const list = createChatToolList({ localModel: true });
     const say = (threadId: string, input: Partial<SendTurnInput>) => list.forTurn({ ...turn(threadId, wide), ...input }).compactPrompt!;
     expect(say("c", voiceCallTurn("written")).agents.pinned).toEqual(WRITTEN);
-    // A call starts in a written conversation: end_call joins its list.
+    // A call starts in a written conversation: end_call and post_to_chat join its list. Changed with its reason
+    // (D-20261206-089): #8127 added post_to_chat to the call tool names and the phone-call prompt names it, so a
+    // compact call turn pins it the way it pins end_call.
     const call = say("c", voiceCallTurn("call"));
-    expect(call.agents.pinned).toEqual([...WRITTEN, "end_call"].sort());
+    expect(call.agents.pinned).toEqual([...WRITTEN, "end_call", "post_to_chat"].sort());
     // The call is over and the instruction left the prompt: the list does not change again.
     expect(say("c", voiceCallTurn("after"))).toEqual(call);
-    expect(say("c", { system: "Before a long step, call send_status." }).agents.pinned).toEqual([...WRITTEN, "end_call", "send_status"].sort());
+    expect(say("c", { system: "Before a long step, call send_status." }).agents.pinned).toEqual([...WRITTEN, "end_call", "post_to_chat", "send_status"].sort());
     // Another conversation has its own.
     expect(say("d", voiceCallTurn("written")).agents.pinned).toEqual(WRITTEN);
   });

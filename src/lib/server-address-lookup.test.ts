@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
-import { LOOKUP_DEBOUNCE_MS, serverLookupLabel, useServerAddressLookup, type ServerAddressLookup } from "./server-address-lookup";
+import { LOOKUP_DEBOUNCE_MS, useServerAddressLookup, type ServerAddressLookup } from "./server-address-lookup";
 
 /** The hook's state as the form sees it: the rendered line's text. */
 function renderLookup(address: string, lookup?: (a: string) => Promise<ServerAddressLookup>) {
@@ -51,12 +51,6 @@ it("asks nothing while the field is blank", async () => {
   vi.useRealTimers();
 });
 
-it("labels each lookup state, including the read's refusal and the unnamed server", () => {
-  expect(serverLookupLabel({ state: "empty" })).toBe("Sagax checks the server while you type.");
-  expect(serverLookupLabel({ state: "searching" })).toBe("Looking for the server…");
-  expect(serverLookupLabel({ state: "found", name: "Nimbus", version: "0.4.3" })).toBe("Nimbus · Sagax 0.4.3");
-  expect(serverLookupLabel({ state: "found", name: "", version: "0.4.3" })).toBe("Sagax 0.4.3");
-  expect(serverLookupLabel({ state: "notFound" })).toBe("No Sagax server answered at this address.");
-  expect(serverLookupLabel({ state: "invalid", key: "httpPublic", problem: "…" })).toMatch(/^http:\/\/ works only on your own network/);
-  expect(serverLookupLabel({ state: "invalid", key: "unknown-key", problem: "…" })).toMatch(/^This is not a server address/);
-});
+// 2026-12-16 (review): the per-state labels and their locale keys left with
+// the visible line: this lot carries the logic only, so no test here reads
+// a label. The debounce above and the states below are what stays.

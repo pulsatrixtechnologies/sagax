@@ -1,29 +1,11 @@
 // The typed-in server address, looked up while the person types
-// (mockup A, D-20261215-025): one state the connect form shows under the
-// address field. The lookup itself runs in the desktop (environments.cjs
-// lookupServerAtAddress, one public question to the server); this is the
-// debounce in front of it, and only while nothing was typed, refused, found
-// or already asked of.
+// (mockup A, D-20261215-025): the state of that lookup. The lookup itself
+// runs in the desktop (environments.cjs lookupServerAtAddress, one public
+// question to the server); this is the debounce in front of it, and only
+// while nothing was typed, refused, found or already asked of. No label of
+// the state lives here: this lot carries the logic only, the connect form
+// shows nothing yet (review 2026-12-16).
 import { useEffect, useRef, useState } from "react";
-
-import { t } from "@/lib/i18n";
-import type { LocaleKey } from "@/locales";
-
-/** The lookup's key-to-label map: the read's refusal key, one label each. */
-export const PROBLEM_KEY_LABEL: Record<string, LocaleKey> = {
-  hasSpace: "settings.servers.problem.hasSpace",
-  codeOnly: "settings.servers.problem.codeOnly",
-  notAnAddress: "settings.servers.problem.notAnAddress",
-  scheme: "settings.servers.problem.scheme",
-  hasCredentials: "settings.servers.problem.hasCredentials",
-  codeInQuery: "settings.servers.problem.codeInQuery",
-  hasQuery: "settings.servers.problem.hasQuery",
-  hasPath: "settings.servers.problem.hasPath",
-  oneLabelNoPort: "settings.servers.problem.oneLabelNoPort",
-  httpPublic: "settings.servers.problem.httpPublic",
-  strayHash: "settings.servers.problem.strayHash",
-  badCode: "settings.servers.problem.badCode",
-};
 
 export type ServerAddressLookup =
   | { state: "empty" }
@@ -31,20 +13,6 @@ export type ServerAddressLookup =
   | { state: "invalid"; key: string; problem: string }
   | { state: "found"; name: string; version: string }
   | { state: "notFound" };
-
-/** The label under the address field for one state. */
-export function serverLookupLabel(lookup: ServerAddressLookup): string {
-  switch (lookup.state) {
-    case "empty": return t("settings.servers.addressHint");
-    case "searching": return t("settings.servers.checking");
-    case "found": {
-      const named = t("settings.servers.foundVersion", { name: lookup.name, version: lookup.version });
-      return lookup.name ? named : t("settings.servers.unnamed", { version: lookup.version });
-    }
-    case "notFound": return t("settings.servers.notFound");
-    case "invalid": return t(PROBLEM_KEY_LABEL[lookup.key] ?? "settings.servers.problem.notAnAddress");
-  }
-}
 
 /** Debounce of the address lookup, in milliseconds (the form's pause before
  * the desktop asks the server). */

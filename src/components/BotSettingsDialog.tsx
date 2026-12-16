@@ -65,6 +65,7 @@ import { mascotDominantColor } from "@/lib/mascot-dominant";
 import { profileBannerColors } from "@/lib/profile-banner";
 import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
+import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
@@ -104,7 +105,16 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   // Every deep link that reaches the panel (the old Details, Routines)
   // lands on Activity: the store resets the tab then (#2149: kept in the
   // store so the header pill can reopen the panel on the tab it closed).
-  const pickedTab: PanelTab = state.botPanelTab?.botId === bot.id ? state.botPanelTab.tab : "activity";
+  // M-20261216-012, lot L1a: with the Library-first switch on, a plain
+  // opening lands on Library; a named deep link and the computer pin
+  // Activity in the store, so only a reset falls back here. The effect
+  // below records the fallback so the pill carries it like any pick.
+  const libraryFirst = SIDE_PANEL_LIBRARY.choice.use() === "on";
+  const rememberedTab = state.botPanelTab?.botId === bot.id ? state.botPanelTab.tab : undefined;
+  const pickedTab: PanelTab = rememberedTab ?? (libraryFirst ? "library" : "activity");
+  useEffect(() => {
+    if (rememberedTab === undefined && libraryFirst) dispatch({ type: "pickBotPanelTab", botId: bot.id, tab: "library" });
+  }, [rememberedTab, libraryFirst, bot.id, dispatch]);
   // Every "open the computer" link is the store's computerOpen: the panel
   // shows Activity (the store picks it) and its Computer section opens the
   // screen window (#4208). Off is gone: a saved Off reads as Auto and keeps

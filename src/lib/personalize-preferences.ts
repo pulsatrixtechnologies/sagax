@@ -69,9 +69,15 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     choice: localChoice("sagax.sidePanelLibrary.v1", ["on", "off"] as const, "off"),
     group: "sidebar",
     available: () => true,
-    wired: false,
+    // Lot L1a delivers the Library-first opening (BotSettingsDialog); pages in
+    // the panel (lot L1b) keep this entry wired for their own rows.
+    wired: true,
   },
 ];
+
+/** The side-panel option's entry, for the one screen that reads its switch
+ * outside the Appearance rows (the bot panel's opening tab, M-20261216-012). */
+export const SIDE_PANEL_LIBRARY = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "sidePanelLibrary")!;
 
 /** A row shows only once its entry is wired and the option can apply. */
 export function personalizeVisible(entry: PersonalizeEntry, ctx: PersonalizeContext): boolean {

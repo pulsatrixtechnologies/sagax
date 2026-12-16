@@ -13,6 +13,7 @@ import { PreSendRefusals } from "./engines/presend-refusals.ts";
 import { PerspicaxReachability, gatewayProbe, observedFetch } from "./perspicax/perspicax-reachability.ts";
 import { createConnectorStatusRoutes } from "./routes/connector-status.ts";
 import { preSendRefusalKind, isCodexAmbientMcpRefusal } from "../shared/presend-refusal.ts";
+import { CONNECTOR_CALL_EXPIRED } from "../shared/refused-call-notes.ts";
 import { ambientRefusalFor, clearAmbientRefusal, fixAmbientMcp } from "./drivers/codex/ambient-mcp.ts";
 import { classifyRoutineFailure as readinessFailureClass } from "./routines/routine-recovery.ts";
 import { canUseMcpServer, narrowToolScope, parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts";
@@ -666,7 +667,7 @@ import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitche
 import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
-import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
+import { dismissStalePeerCards, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
 import { peerDeliveryReceipt, receiptName } from "./peers/peer-delivery.ts";
 import { botParticipant, newestOf, personParticipant } from "./messages/read-receipts.ts";
 import { CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peers/peer-provenance.ts";
@@ -683,7 +684,7 @@ import { toolWorkingStep } from "./working-step.ts";
 import { autoRecallLogLine, turnStartLogLine } from "./turns/turn-log.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT, CONFIDENTIAL_PEER_REFUSED, ConfidentialMemoryPasses, confidentialBrowserSession } from "./threads/confidential-threads.ts";
 import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
-import { TurnStops, outwardActions, stoppedTurnOutcome } from "./turns/turn-outcome.ts";
+import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
 import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnseen, sessionStart, unseenMessages, withUnseenMessages } from "./context/delta-context.ts";
@@ -2532,7 +2533,6 @@ bindLeafHost({
   get scrubSurfaceThreadDecisions() { return scrubSurfaceThreadDecisions; },
   get forgetNewThreadReceipts() { return forgetNewThreadReceipts; },
   get appendProblem() { return appendProblem; },
-  get peerApprovalFailure() { return peerApprovalFailure; },
   get CONFIDENTIAL_INCIDENT_TEXT() { return CONFIDENTIAL_INCIDENT_TEXT; },
   get ORG_ALWAYS_ALLOW_OFF() { return ORG_ALWAYS_ALLOW_OFF; },
   get signInAllowList() { return signInAllowList; },
@@ -16318,15 +16318,10 @@ const lastReply = new Map<string, string>();
 const turnReplyRepeats = new TurnReplyRepeats();
 /** Dated reads from a connected app during the current turn. */
 const appPiecesByThread = new Map<string, AppPiece[]>();
-/** Why a settled turn failed, for the person's incident and the bot's work
- * log: the turn's own last error as TurnStops holds it ("This Claude account
- * has reached its weekly limit, which resets …"), else the provider's stop
- * token, which alone says little ("stop_sequence", "quota"). Undefined for a
- * turn that did not fail. Requesters read the whole account
- * (stoppedTurnText). */
+/** Why a settled turn failed (server/turns/turn-outcome.ts). Requesters
+ * read the whole account (stoppedTurnText). */
 function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolean; stopReason?: string | null }): string | undefined {
-  if (event.ok) return undefined;
-  return turnStops.read(event.threadId, event.turnId)?.error ?? (event.stopReason?.trim() || undefined);
+  return turnFailureCauseOf(turnStops, event);
 }
 
 // Usage limits
@@ -32204,7 +32199,6 @@ function noteConnectorReauth(threadId: string, toolName: string, output: string 
 /** #3348: a call_connector waits for the person at most this long, like a
  * safety hold; then it is declined and its card reads Expired. */
 const CONNECTOR_CALL_WAIT_MS = 9 * 60_000;
-const CONNECTOR_CALL_EXPIRED = "Nobody answered this connector call within nine minutes, so it was declined.";
 
 /** #3348: the held request of one call_connector, on the turn running the
  * thread (a direct turn or a room turn), decided by the same pipeline as an

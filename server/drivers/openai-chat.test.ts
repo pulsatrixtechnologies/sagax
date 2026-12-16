@@ -294,6 +294,38 @@ describe("createOpenAIChatRuntime tool approvals", () => {
     expect(await cardRaisedFor("ask")).toBe(true);
   }, 20_000);
 
+  // D-20261215-013: the permission card carries the tool call's id (call.id)
+  // as heldItemId, so the card pairs with its call row by id, never by position.
+  it("carries the tool call's id on its permission card as heldItemId", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(
+      'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c9","type":"function","function":{"name":"fx_write","arguments":"{}"}}]}}]}\n\n'
+        + 'data: {"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}\n\n',
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    )));
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "compat", displayName: "Compat", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://api.example.com/v1", apiKeyEnv: "K", model: "m" }),
+      environment: { K: "secret" },
+    });
+    const events: RuntimeEvent[] = [];
+    instance.adapter.onEvent((event) => events.push(event));
+    try {
+      await instance.adapter.sendTurn({
+        threadId: "held", text: "hi", approvalMode: "ask",
+        integrations: { custom: { fx: toolServer() } },
+      });
+      const opened = await vi.waitFor(() => {
+        const found = events.find((event) => event.type === "request.opened" && event.requestType === "permission");
+        if (!found) throw new Error("waiting for the permission card");
+        return found;
+      }, { timeout: 10_000 });
+      expect(opened).toMatchObject({ heldItemId: "c9" });
+    } finally {
+      await instance.adapter.interruptTurn("held").catch(() => {});
+      await instance.dispose();
+    }
+  }, 20_000);
+
   // #1982: Full no longer short-circuits MCP asks in the driver. The ask
   // reaches Sagax's gate (request.opened); index.ts Full-approves unless a
   // hold applies. Driver unit tests have no harness, so the card stays open.

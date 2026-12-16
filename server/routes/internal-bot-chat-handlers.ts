@@ -36,6 +36,7 @@ import type { InternalCapabilityView, InternalRouteContext } from "./internal-ro
 import { PASS } from "./table.ts";
 import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
 import { isSettledSend } from "../../shared/send-receipt.ts";
+import { peerRefusalError } from "../../shared/refused-call-notes.ts";
 import { sendStatusView, type SendNode } from "../team/send-receipts.ts";
 
 const MAX_COMMS_DEPTH = 1;
@@ -722,9 +723,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
       const blocked = verdicts.flatMap((verdict, index) => verdict === "allow" ? []
         : [{ botId: targets[index]!.botId, ...peerApprovalFailure(verdict) }]);
       if (blocked.length) return json(res, 403, {
-        error: blocked.every(failure => failure.approvalOutcome === "deny")
-          ? "Denied by user; no work sent."
-          : `${blocked.map(failure => failure.error).join("; ")}; no work sent.`,
+        error: peerRefusalError(blocked.map(failure => failure.approvalOutcome)),
         approvals: blocked,
       });
       approvalGranted = true;

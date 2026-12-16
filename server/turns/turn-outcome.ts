@@ -91,6 +91,17 @@ export class TurnStops {
   }
 }
 
+/** Why a settled turn failed, for the person's incident, the bot's work log
+ * and the unfinished-turn check: the turn's own last error as TurnStops holds
+ * it ("This Claude account has reached its weekly limit, which resets …"),
+ * else the provider's stop token, which alone says little ("stop_sequence",
+ * "quota"). Undefined for a turn that did not fail. Moved from
+ * server/index.ts unchanged (#5658), so a test reads the real one. */
+export function turnFailureCause(stops: Pick<TurnStops, "read">, event: { threadId: string; turnId?: string; ok: boolean; stopReason?: string | null }): string | undefined {
+  if (event.ok) return undefined;
+  return stops.read(event.threadId, event.turnId)?.error ?? (event.stopReason?.trim() || undefined);
+}
+
 /** The requester's account of a turn that ended without completing. The
  * cause comes first, since a result chip shows only the start; then what the
  * turn did before it stopped, and its last message, unabridged:

@@ -318,10 +318,6 @@ export interface GroupTask {
   archivedAt?: number;
   snoozedUntil?: number;
   projectId?: string;
-  /** Who closed this finished thread (a person: empty botId); the row reads
-   * it like a bot thread's, and the server clears it when the thread gets a
-   * new message (#8082). */
-  closedBy?: ThreadCloser;
   /** A person conversation: this thread is unread for the viewer. */
   unread?: boolean;
   /** A person conversation: the thread it was before threads ("General"). */
@@ -742,8 +738,7 @@ export interface BotProject {
 export type ProjectUpdatePatch = { name?: string; emoji?: string | null };
 /** Who owns a set of thread folders: a bot (the default) or a group. */
 export type FolderOwnerKind = "bot" | "group";
-/** The organization fields of a person conversation's thread; null clears.
- * `closed` closes a finished thread (the server records who) or reopens it. */
+/** The organization fields of a person conversation's thread; null clears. */
 export type GroupTaskUpdatePatch = { archivedAt?: number | null; snoozedUntil?: number | null; projectId?: string | null; pinned?: boolean; closed?: boolean };
 /** Sent on every API request: this client knows a conversation with a
  * person has threads, so the server answers with the thread this person has

@@ -23067,19 +23067,19 @@ const customSecretVault = createCustomSecretVault({
   threadExists: (threadId) => Boolean(store.botByThread(threadId) || store.groupByThread(threadId)),
   onChange: (listener) => { store.onChange((change) => listener(change)); },
 });
-// Whose vault a card save writes into: the speaker of the turn (or a routine's
-// payer) on an organization server; the install's own vault on a desktop or a
-// solo server. saveCustomSecret keeps the value there for the asking bot.
-function cardVaultPrincipal(threadId: string): string {
-  return vaultPrincipalForThread(threadId) ?? LOCAL_VAULT_PRINCIPAL;
-}
+// Whose vault a card save writes into: the person answering the card
+// (credentialVaultPrincipal, the way the login card does), and only when it
+// is also the turn's vault (the speaker, or a routine's payer): saveCustomSecret
+// keeps the value there for the asking bot, else keeps only the card's delivery.
 const saveCustomSecret = createSaveCustomSecret({
   secretMessage,
   phoneSubmissionInFlight: (threadId, messageId, requestKey) => phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, messageId, requestKey)),
-  savedValue: ({ itemId, botId, threadId }) => credentialVault.cardValue(cardVaultPrincipal(threadId), itemId, botId, threadId),
+  turnPrincipal: (threadId) => vaultPrincipalForThread(threadId),
+  answeringPrincipal: (auth) => credentialVaultPrincipal(auth),
+  savedValue: ({ principal, itemId, botId, threadId }) => credentialVault.cardValue(principal, itemId, botId, threadId),
   // 2026-12-16 (D-20261216-006): a card save is granted to the bot for good.
-  keepInVault: ({ botId, threadId, label, value }) => {
-    credentialVault.saveFromCard(cardVaultPrincipal(threadId), { botId, threadId, label, value, grant: { mode: "always" } });
+  keepInVault: ({ principal, botId, threadId, label, value }) => {
+    credentialVault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
   },
   keepCardSecret: ({ botId, threadId, messageId, secret, value }) => {
     const home = { host: workspaceDir(botId), shown: workspaceDir(botId) };

@@ -15,6 +15,9 @@ const KEY: VaultKeySource = { kind: "key", key: Buffer.alloc(32, 7) };
 const NOW = 1_000_000;
 const BOT = "bot-a";
 const THREAD = "t1";
+// The save only passes the caller's auth to answeringPrincipal, which these
+// tests inject: any stand-in object will do.
+const AUTH = { kind: "session", session: {}, via: "bearer", scopes: [] } as never;
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -30,9 +33,11 @@ function setup(card: Partial<SecretRequestCardData> = {}) {
   const save = createSaveCustomSecret({
     secretMessage: (_botId, _threadId, messageId) => (messageId === "card-1" ? { id: "card-1", secret } as Message : null),
     phoneSubmissionInFlight: () => false,
-    savedValue: ({ itemId, botId, threadId }) => vault.cardValue(LOCAL_VAULT_PRINCIPAL, itemId, botId, threadId),
-    keepInVault: ({ botId, threadId, label, value }) => {
-      vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId, threadId, label, value, grant: { mode: "always" } });
+    turnPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+    answeringPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+    savedValue: ({ principal, itemId, botId, threadId }) => vault.cardValue(principal, itemId, botId, threadId),
+    keepInVault: ({ principal, botId, threadId, label, value }) => {
+      vault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
     },
     keepCardSecret: ({ botId, value }) => { secret.savedAt = NOW; kept.push({ botId, value }); },
     resumeSecretCard: () => true,
@@ -48,7 +53,7 @@ const SAVED = "fake-saved-item-secret";
 describe("saveCustomSecret (a card answer kept for the bot that asked)", () => {
   it("keeps the typed value in the person's vault, granted to the bot for good", () => {
     const { dir, vault, kept, save } = setup();
-    const result = save(BOT, THREAD, "card-1", { value: `  ${TYPED}  ` });
+    const result = save(AUTH, BOT, THREAD, "card-1", { value: `  ${TYPED}  ` });
     expect(result.status).toBe(200);
     const listing = vault.list(LOCAL_VAULT_PRINCIPAL);
     expect(listing).toHaveLength(1);
@@ -63,7 +68,7 @@ describe("saveCustomSecret (a card answer kept for the bot that asked)", () => {
   it("copies a saved item this bot may use, never showing the value", () => {
     const { vault, kept, save } = setup();
     const saved = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: BOT, threadId: THREAD, label: "Deploy key", value: SAVED, grant: { mode: "always" } });
-    const result = save(BOT, THREAD, "card-1", { itemId: saved.id });
+    const result = save(AUTH, BOT, THREAD, "card-1", { itemId: saved.id });
     expect(result.status).toBe(200);
     expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
     expect(kept).toEqual([{ botId: BOT, value: SAVED }]);
@@ -72,7 +77,7 @@ describe("saveCustomSecret (a card answer kept for the bot that asked)", () => {
   it("refuses an item this bot has no grant on and writes nothing", () => {
     const { vault, kept, save } = setup();
     const other = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-b", threadId: THREAD, label: "Deploy key", value: SAVED, grant: { mode: "always" } });
-    const result = save(BOT, THREAD, "card-1", { itemId: other.id });
+    const result = save(AUTH, BOT, THREAD, "card-1", { itemId: other.id });
     expect(result.status).toBe(404);
     expect(vault.cardValue(LOCAL_VAULT_PRINCIPAL, other.id, BOT, THREAD)).toBeNull();
     expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
@@ -82,25 +87,116 @@ describe("saveCustomSecret (a card answer kept for the bot that asked)", () => {
   it("refuses a once grant held in another conversation and writes nothing", () => {
     const { vault, kept, save } = setup();
     const once = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: BOT, threadId: "t9", label: "Deploy key", value: SAVED, grant: { mode: "once" } });
-    expect(save(BOT, THREAD, "card-1", { itemId: once.id }).status).toBe(404);
+    expect(save(AUTH, BOT, THREAD, "card-1", { itemId: once.id }).status).toBe(404);
     expect(kept).toEqual([]);
   });
 
   it("refuses a typed value and a picked item together, writing nothing", () => {
     const { vault, kept, save } = setup();
     const saved = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: BOT, threadId: THREAD, label: "Deploy key", value: SAVED, grant: { mode: "always" } });
-    expect(save(BOT, THREAD, "card-1", { value: TYPED, itemId: saved.id }).status).toBe(400);
+    expect(save(AUTH, BOT, THREAD, "card-1", { value: TYPED, itemId: saved.id }).status).toBe(400);
     expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
     expect(kept).toEqual([]);
   });
 
   it("still asks for one of them and keeps the card's own refusals", () => {
     const { save } = setup();
-    expect(save(BOT, THREAD, "card-1", {}).status).toBe(400);
-    expect(save(BOT, THREAD, "card-1", { value: "x" }).status).toBe(200);
-    expect(save(BOT, THREAD, "card-1", { value: "y" }).status).toBe(409);
-    expect(setup({ dismissed: true }).save(BOT, THREAD, "card-1", { value: "x" }).status).toBe(409);
-    expect(setup({ target: PRODUCT_KEY_TARGET }).save(BOT, THREAD, "card-1", { value: "x" }).status).toBe(400);
-    expect(setup().save(BOT, THREAD, "missing", { value: "x" }).status).toBe(404);
+    expect(save(AUTH, BOT, THREAD, "card-1", {}).status).toBe(400);
+    expect(save(AUTH, BOT, THREAD, "card-1", { value: "x" }).status).toBe(200);
+    expect(save(AUTH, BOT, THREAD, "card-1", { value: "y" }).status).toBe(409);
+    expect(setup({ dismissed: true }).save(AUTH, BOT, THREAD, "card-1", { value: "x" }).status).toBe(409);
+    expect(setup({ target: PRODUCT_KEY_TARGET }).save(AUTH, BOT, THREAD, "card-1", { value: "x" }).status).toBe(400);
+    expect(setup().save(AUTH, BOT, THREAD, "missing", { value: "x" }).status).toBe(404);
+  });
+
+  it("says the secret was kept when the card's delivery fails after the vault write", () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-save-secret-"));
+    dirs.push(dir);
+    const vault = new CredentialVault(dir, () => KEY, () => NOW);
+    const secret: SecretRequestCardData = {
+      target: CUSTOM_SECRET_TARGET, label: "Deploy key", description: "", placeholder: "", helpUrl: "", requestKey: "rk-1",
+    };
+    const save = createSaveCustomSecret({
+      secretMessage: (_botId, _threadId, messageId) => (messageId === "card-1" ? { id: "card-1", secret } as Message : null),
+      phoneSubmissionInFlight: () => false,
+      turnPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      answeringPrincipal: () => LOCAL_VAULT_PRINCIPAL,
+      savedValue: ({ principal, itemId, botId, threadId }) => vault.cardValue(principal, itemId, botId, threadId),
+      keepInVault: ({ principal, botId, threadId, label, value }) => {
+        vault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
+      },
+      keepCardSecret: () => { throw new Error("store down"); },
+      resumeSecretCard: () => true,
+      currentSecretState: () => ({ provided: true, resumed: true }),
+      warn: () => {},
+    });
+    const result = save(AUTH, BOT, THREAD, "card-1", { value: TYPED });
+    expect(result.status).toBe(500);
+    expect(String(result.body.error)).toContain("kept in the vault");
+    expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
+  });
+});
+
+// Section 6 point 6 of the plan: two people with items of the same name. The
+// wiring (which vault a card save writes into, which vault a picked item is
+// read from) lives here, not in the deps below.
+const PERSON_A = "person-a";
+const PERSON_B = "person-b";
+
+describe("the card's save writes only to the answering person's own vault", () => {
+  function twoPeople(turn: string | null, answering: string | null) {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-save-secret-"));
+    dirs.push(dir);
+    const vault = new CredentialVault(dir, () => KEY, () => NOW);
+    const secret: SecretRequestCardData = {
+      target: CUSTOM_SECRET_TARGET, label: "Deploy key", description: "", placeholder: "", helpUrl: "", requestKey: "rk-1",
+    };
+    const writes: string[] = [];
+    const kept: string[] = [];
+    const save = createSaveCustomSecret({
+      secretMessage: (_botId, _threadId, messageId) => (messageId === "card-1" ? { id: "card-1", secret } as Message : null),
+      phoneSubmissionInFlight: () => false,
+      turnPrincipal: () => turn,
+      answeringPrincipal: () => answering,
+      savedValue: ({ principal, itemId, botId, threadId }) => vault.cardValue(principal, itemId, botId, threadId),
+      keepInVault: ({ principal, botId, threadId, label, value }) => {
+        writes.push(principal);
+        vault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
+      },
+      keepCardSecret: ({ value }) => { secret.savedAt = NOW; kept.push(value); },
+      resumeSecretCard: () => true,
+      currentSecretState: () => ({ provided: true, resumed: true }),
+      warn: () => {},
+    });
+    return { vault, writes, kept, save };
+  }
+
+  it("keeps B's answer to A's card in the card's delivery only, writing into nobody's vault", () => {
+    const { vault, writes, kept, save } = twoPeople(PERSON_A, PERSON_B);
+    const result = save(AUTH, BOT, THREAD, "card-1", { value: TYPED });
+    expect(result.status).toBe(200);
+    expect(writes).toEqual([]);
+    expect(vault.list(PERSON_A)).toEqual([]);
+    expect(vault.list(PERSON_B)).toEqual([]);
+    expect(kept).toEqual([TYPED]);
+  });
+
+  it("refuses B picking A's saved item by id, writing nothing", () => {
+    const { vault, writes, kept, save } = twoPeople(PERSON_A, PERSON_B);
+    const itemA = vault.saveFromCard(PERSON_A, { botId: BOT, threadId: THREAD, label: "Deploy key", value: SAVED, grant: { mode: "always" } });
+    const result = save(AUTH, BOT, THREAD, "card-1", { itemId: itemA.id });
+    expect(result.status).toBe(404);
+    expect(writes).toEqual([]);
+    expect(kept).toEqual([]);
+    expect(vault.list(PERSON_A)).toHaveLength(1);
+  });
+
+  it("writes nothing anywhere on an organization server with no known turn person, not even the local vault", () => {
+    const { vault, writes, save } = twoPeople(null, PERSON_B);
+    const result = save(AUTH, BOT, THREAD, "card-1", { value: TYPED });
+    expect(result.status).toBe(200);
+    expect(writes).toEqual([]);
+    expect(vault.list(LOCAL_VAULT_PRINCIPAL)).toEqual([]);
+    expect(vault.list(PERSON_B)).toEqual([]);
   });
 });

@@ -7,16 +7,25 @@ import type { Message } from "../store.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import { isCustomSecret } from "./custom-secrets.ts";
 import { SECRET_VALUE_MAX_BYTES } from "../secret-vault.ts";
+import type { RequestAuth } from "../auth/request-auth.ts";
 
 export interface SaveCustomSecretDeps {
   secretMessage: (botId: string, threadId: string, messageId: string) => Message | null;
   phoneSubmissionInFlight: (threadId: string, messageId: string, requestKey: string) => boolean;
+  /** Whose vault the turn's principal is (the turn's speaker, a routine's
+   * payer): the install's own vault on a desktop or a solo server, null on an
+   * organization server with no known person. */
+  turnPrincipal: (threadId: string) => string | null;
+  /** Whose vault the person answering this card has: null when the answerer
+   * is not a known person (a bot session, a loopback caller, a chat-only
+   * device). */
+  answeringPrincipal: (auth: RequestAuth) => string | null;
   /** The value of a saved item this bot may use in this conversation, null
    * when it is not that bot's (or this conversation's) to use. */
-  savedValue: (input: { itemId: string; botId: string; threadId: string }) => string | null;
+  savedValue: (input: { principal: string; itemId: string; botId: string; threadId: string }) => string | null;
   /** Keeps the value in the person's vault under the card's label. Throws
    * when it could not be kept. */
-  keepInVault: (input: { botId: string; threadId: string; label: string; value: string }) => void;
+  keepInVault: (input: { principal: string; botId: string; threadId: string; label: string; value: string }) => void;
   /** Keeps the card's own delivery (ref or private file) and marks the card
    * saved. Throws when it could not. */
   keepCardSecret: (input: { botId: string; threadId: string; messageId: string; secret: SecretRequestCardData; value: string }) => void;
@@ -33,7 +42,7 @@ export interface SaveCustomSecretInput {
 export type SaveCustomSecretResult = { status: number; body: Record<string, unknown> };
 
 export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
-  return function saveCustomSecret(botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): SaveCustomSecretResult {
+  return function saveCustomSecret(auth: RequestAuth, botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): SaveCustomSecretResult {
     const message = deps.secretMessage(botId, threadId, messageId);
     if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
     const secret = message.secret;
@@ -44,12 +53,22 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
     if (secret.dismissed) return { status: 409, body: { error: "this request was declined" } };
     if (secret.superseded) return { status: 409, body: { error: "this request was replaced by a newer one" } };
     if (secret.provided || secret.savedAt !== undefined) return { status: 409, body: { error: "this secret was already saved" } };
+    // 2026-12-16 (D-20261215-014, D-20261216-006): the vault a card save
+    // writes into and reads a picked item from is the ANSWERING person's, and
+    // only when it is also the turn's vault: a member answering a card raised
+    // in another member's turn (a room), or an organization server with no
+    // known turn person, keeps only the card's own delivery and reads no item
+    // from another person's vault.
+    const answering = deps.answeringPrincipal(auth);
+    const turn = deps.turnPrincipal(threadId);
+    const vault = answering !== null && answering === turn ? answering : null;
     const typed = typeof input.value === "string" ? input.value.trim() : "";
     const picked = typeof input.itemId === "string" ? input.itemId.trim() : "";
     if (typed && picked) return { status: 400, body: { error: "Enter the secret or pick a saved one, not both." } };
     let value = typed;
     if (picked) {
-      value = deps.savedValue({ itemId: picked, botId, threadId })?.trim() ?? "";
+      if (!vault) return { status: 404, body: { error: "no such saved credential" } };
+      value = deps.savedValue({ principal: vault, itemId: picked, botId, threadId })?.trim() ?? "";
       if (!value) return { status: 404, body: { error: "no such saved credential" } };
     } else if (!value) {
       return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };
@@ -57,12 +76,18 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
     if (Buffer.byteLength(value) > SECRET_VALUE_MAX_BYTES) {
       return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };
     }
+    let keptInVault = false;
     try {
-      deps.keepInVault({ botId, threadId, label: secret.label, value });
+      if (vault) {
+        deps.keepInVault({ principal: vault, botId, threadId, label: secret.label, value });
+        keptInVault = true;
+      }
       deps.keepCardSecret({ botId, threadId, messageId: message.id, secret, value });
     } catch (error) {
       deps.warn(`secret card: could not keep a secret: ${error instanceof Error ? error.message : String(error)}`);
-      return { status: 500, body: { error: "The secret could not be kept safely. Nothing was saved." } };
+      return { status: 500, body: { error: keptInVault
+        ? "The secret was kept in the vault, but the request card could not be updated. Manage it in the Vault."
+        : "The secret could not be kept safely. Nothing was saved." } };
     }
     if (!deps.resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: { error: "this credential request is no longer available" } };
     return { status: 200, body: deps.currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false } };

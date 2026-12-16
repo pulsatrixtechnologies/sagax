@@ -45,11 +45,12 @@ it("passes a picked saved item through to the custom secret save", async () => {
     currentSecretState: () => ({ provided: true, resumed: true }),
     saveCustomSecret,
   });
+  const auth = { kind: "session", session: { principalId: "indigo" } };
   await route({
     path: "/api/bots/wren/secret-cards/tile/save", method: "POST", json: vi.fn(),
     req: { headers: { "content-type": "application/json" } },
-    auth: { kind: "session", session: { principalId: "indigo" } },
+    auth,
     readBody: async () => ({ threadId: "atelier", itemId: "itm-1" }),
   } as never);
-  expect(saveCustomSecret).toHaveBeenCalledWith("wren", "atelier", "tile", { value: undefined, itemId: "itm-1" });
+  expect(saveCustomSecret).toHaveBeenCalledWith(auth, "wren", "atelier", "tile", { value: undefined, itemId: "itm-1" });
 });

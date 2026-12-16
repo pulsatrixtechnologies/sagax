@@ -65,6 +65,14 @@ describe("decideUnfinishedTurn", () => {
   const limitRow = (name: string): Row => ({ role: "bot", kind: "activity", tool: {
     name, ok: false, limitResetsAt: Date.now() + 3_600_000,
   } } as Row);
+  it("a computer call the control client did not perform is never a tool failure", () => {
+    // a hold, a handback or a waited-out window (server/control-client.ts):
+    // the call never ran, so a turn that ended around it is not continued
+    const handedBack = { role: "bot", kind: "activity", tool: { name: "computer_screenshot", ok: false,
+      output: "The person has handed this computer back. This call was NOT performed — the screen may have changed while they had it. Take a fresh screenshot, then continue the task." } } as Row;
+    expect(decideUnfinishedTurn([tool("read_file"), handedBack], { ...routine, failureCause: "tool_error", stopReason: "tool_error" })).toBeNull();
+    expect(decideUnfinishedTurn([handedBack], { ...routine, automated: false, failureCause: "tool_error", stopReason: "tool_error" })).toBeNull();
+  });
   it("a routine turn whose last tool failed is continued once", () => {
     expect(decideUnfinishedTurn(failedCall, routine)).toBe("tool_failure");
     expect(decideUnfinishedTurn(failedCall, { ...routine, automated: false })).toBe("tool_failure");

@@ -4,6 +4,7 @@ import { redactSecretsInText } from "../redact.ts";
 import type { FlowPluginsDeclaration } from "../perspicax/perspicax-link.ts";
 import type { OrgFlowPluginsStatus } from "../org/org-flow-plugins.ts";
 import { isRelaySource, isTriggerSourceType, TRIGGER_SOURCES } from "../../shared/trigger-sources.ts";
+import { desktopRowRunsWithoutAccount } from "../../shared/local-model-engines.ts";
 
 export const ROUTINE_READINESS_TIMEOUT_MS = 4_900;
 export const ROUTINE_READINESS_PROBE_TIMEOUT_MS = ROUTINE_READINESS_TIMEOUT_MS - 400;
@@ -14,6 +15,10 @@ export interface ReadinessRun { id?: string; botId: string; prompt?: string; run
 export interface ReadinessEngine { engine: string; name: string; account?: string; signedIn?: boolean; signedInAt?: number; detail?: string;
   /** Resolved routing facts, not credentials. Absent means unknown. */
   driver?: string; accessVia?: string; keyBacked?: boolean;
+  /** The model the run selects. A model of the person's own computer needs no
+   * account of the engine, so the engine's sign-in never holds it
+   * [M-20261216-009, #8088's rule desktopRowRunsWithoutAccount]. */
+  model?: string;
   /** D-20261207-043: the organization account the bot's routines wait for (its label). */
   orgAccount?: string;
   /** #3125: the sign-in facts are not loaded yet (the server just started and
@@ -29,8 +34,13 @@ export function routineEngineRefusal(engine: ReadinessEngine, now: number): Engi
   // verified sign-in (no read time: the person's own login) ends it at once.
   const stale = engine.signedInAt === undefined || recorded?.cause !== "signed_out" || now - recorded.at >= SIGNED_OUT_RECHECK_MS;
   if (engine.signedIn === true && stale && (engine.signedInAt === undefined || engine.signedInAt > (recorded?.at ?? -Infinity))) clearEngineRefusal(engine.engine, engine.account, now, true);
-  return engine.signedIn === false ? { engine: engine.engine, account: engine.account, cause: "signed_out", at: now }
+  const refusal = engine.signedIn === false ? { engine: engine.engine, account: engine.account, cause: "signed_out" as const, at: now }
     : activeEngineRefusal(engine.engine, engine.account, now);
+  // [M-20261216-009] a routine on a model of the person's own computer runs on
+  // no account of the engine (#8088's one rule, desktopRowRunsWithoutAccount):
+  // the engine's sign-in never holds it; the computer's own readiness stays
+  // its own check below.
+  return refusal?.cause === "signed_out" && desktopRowRunsWithoutAccount(engine.driver, engine.model) ? undefined : refusal;
 }
 export interface ReadinessMcp { known: string[]; enabled: string[]; toolPrefixes?: Record<string, string> }
 export interface ReadinessComputer { name: string; online?: boolean; needed?: boolean; detail?: string }

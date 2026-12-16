@@ -1,4 +1,5 @@
 import type { LocaleKey } from "@/locales";
+import { MOTION_MS } from "@/lib/motion";
 import type { PickFrame, QuickView } from "./protocol";
 
 // The layer shown while the person points at another app (PickOverlay.tsx):
@@ -49,12 +50,12 @@ export function guideLines(state: PointState, switchable = false): LocaleKey[] {
 
 /** How long each guide line stays. */
 export const GUIDE_CYCLE_MS = 3500;
-/** How long a guide line takes to come in, and the last one to go out (up 8 px, blurred). */
-export const GUIDE_LINE_MS = 700;
-/** On send the picks fly into the bar (220 ms), then fade (120 ms); "Asking {bot}" fades in (160 ms) and stays
- * at least 1500 ms. */
-export const SEND_FLIGHT_MS = 220;
-export const SEND_FADE_MS = 120;
+/** How long a guide line takes to come in, and the last one to go out (up 8 px, blurred): the CSS `enter` step. */
+export const GUIDE_LINE_MS = MOTION_MS.enter;
+/** On send the picks fly into the bar (the CSS `ui` step), then fade (the CSS `micro` step); "Asking {bot}"
+ * fades in and stays at least 1500 ms. */
+export const SEND_FLIGHT_MS = MOTION_MS.ui;
+export const SEND_FADE_MS = MOTION_MS.micro;
 export const SEND_WAIT_MS = 1500;
 
 /** Where a picked outline flies on send: onto the bar's top edge by its line (as mockup A draws it, 11 px above

@@ -73,7 +73,7 @@ it("opens picking at once when the permission allows it, once per opening, and n
     expect(host.textContent).not.toContain("Pick from another app");
     // Without the permission nothing is sent: the permission card is the only path.
     input.mockClear();
-    view.permission = { ...view.permission, canPick: false };
+    view.permission = { ...view.permission!, canPick: false };
     flushSync(() => root.render(createElement(QuickBar, { input, view })));
     expect(input).not.toHaveBeenCalled();
   } finally {

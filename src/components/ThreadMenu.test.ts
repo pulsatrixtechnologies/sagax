@@ -171,6 +171,17 @@ describe("Close and Reopen thread (room threads, mockup A)", () => {
     expect(given.onCloseThread).toHaveBeenCalledWith(false);
   });
 
+  it("keeps Reopen turning and reads Reopening… while its patch runs", () => {
+    const closed = { ...task, closedBy: { botId: "", name: "Bob", at: 5 } };
+    const turning = props({ actions: withClose(), task: closed, closing: true });
+    const html = renderToStaticMarkup(createElement(ThreadMenuItems, turning));
+    expect(html).toContain("Reopening…");
+    expect(html).not.toContain("Reopen thread");
+    expect(html).toContain("animate-spin");
+    items(turning).get("reopen-thread")!.onClick();
+    expect(turning.onCloseThread).not.toHaveBeenCalled();
+  });
+
   it("greys Close while the thread works and says stop it first", () => {
     const html = markup({ actions: withClose(), task: { ...task, activity: "working" } });
     expect(html).toContain("Stop it first");

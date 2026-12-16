@@ -171,7 +171,8 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
       // finished room thread closes here, and a closed one reopens from here.
       // A thread still running is not finished: wait for it or stop it first.
       actions.onClosed && (task.closedBy
-        ? <Item key="reopen-thread" id="reopen-thread" icon={<RotateCcw />} label={t("task.reopenThread")} disabled={closing} busy={closing}
+        ? <Item key="reopen-thread" id="reopen-thread" icon={closing ? <Loader2 className="animate-spin" /> : <RotateCcw />}
+          label={closing ? t("task.reopening") : t("task.reopenThread")} disabled={closing} busy={closing}
           onClick={() => { if (!closing) onCloseThread(false); }} />
         : <Item key="close-thread" id="close-thread" icon={closing ? <Loader2 className="animate-spin" /> : <CircleCheck />}
           label={closing ? t("task.closing") : t("task.closeThread")} disabled={busy || closing} busy={closing}

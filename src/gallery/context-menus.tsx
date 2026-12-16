@@ -24,15 +24,16 @@ const messages = [{ id: "m1", role: "user", text: "Hello", at: 1 }] as unknown a
 // ?thread=<state>: the room thread's close/reopen row in one state (mockup
 // A, [D-20261215-024]): none (the owner does not offer it), success (an open
 // thread), loading (the patch in flight, the row turns), error (the thread
-// works: Close is greyed, "Stop it first") and closed (Reopen instead).
+// works: Close is greyed, "Stop it first") and closed (Reopen instead);
+// reopening is closed with the Reopen patch in flight (the row turns).
 const threadState = params.get("thread");
-const THREAD_STATES = ["none", "success", "loading", "error", "closed"] as const;
+const THREAD_STATES = ["none", "success", "loading", "error", "closed", "reopening"] as const;
 const threadFixture = () => {
   const state = THREAD_STATES.includes(threadState as typeof THREAD_STATES[number]) ? threadState : "success";
   const task = {
     threadId: "t1", title: "Quote",
     ...(state === "error" ? { activity: "working" as const } : {}),
-    ...(state === "closed" ? { closedBy: { botId: "", name: "Bob", at: 3 } } : {}),
+    ...(state === "closed" || state === "reopening" ? { closedBy: { botId: "", name: "Bob", at: 3 } } : {}),
   };
   const actions = state === "none"
     ? { onRename: noop, onDelete: noop, onArchive: noop, onSnooze: noop, onCopyLink: noop }

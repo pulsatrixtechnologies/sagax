@@ -22,7 +22,7 @@ const arg = (name, fallback) => {
 const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "room-thread-menu")));
 const port = Number(arg("--port", "5391"));
 const skins = [{ id: "pulsatrix-light", label: "light" }, { id: "pulsatrix", label: "dark" }];
-const states = ["none", "success", "loading", "error", "closed"];
+const states = ["none", "success", "loading", "error", "closed", "reopening"];
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();
@@ -55,9 +55,10 @@ try {
       page.on("pageerror", (error) => console.error("page error:", error.stack));
       await page.goto(`${base}?thread=${state}&skin=${skin.id}&lang=fr`, { waitUntil: "networkidle", timeout: 180_000 });
       await page.waitForSelector('[role="menu"]', { timeout: 30_000 });
-      if (state === "loading") {
+      if (state === "loading" || state === "reopening") {
         // the patch never settles in the gallery: the row keeps turning
-        await page.click('[data-thread-menu-item="close-thread"]');
+        const item = state === "loading" ? "close-thread" : "reopen-thread";
+        await page.click(`[data-thread-menu-item="${item}"]`);
         await page.waitForTimeout(300);
       }
       await page.waitForTimeout(600);

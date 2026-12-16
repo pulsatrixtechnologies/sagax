@@ -4,10 +4,13 @@ import {
   coalesceEvents,
   createHelperFrameDecoder,
   encodeControlEvent,
+  HELPER_FRAME_AUDIO,
+  HELPER_FRAME_CLIP,
   HELPER_FRAME_JPEG,
   HELPER_FRAME_META,
   NORM_MAX,
   parseControlEvent,
+  parseViewerBinary,
   type ControlEvent,
 } from "./remote-control.ts";
 
@@ -116,5 +119,46 @@ describe("createHelperFrameDecoder", () => {
   it("rejects a meta frame whose JSON is not a positive size", () => {
     const bad = frame(HELPER_FRAME_META, new TextEncoder().encode(JSON.stringify({ w: 0, h: 10 })));
     expect(createHelperFrameDecoder()(bad)).toEqual({ error: "protocol" });
+  });
+});
+
+describe("createHelperFrameDecoder handshake", () => {
+  it("refuses clip and audio frames before the hello and takes them after", () => {
+    const text = new TextEncoder().encode("hi");
+    // an error tears the session down, so the "after" half uses a fresh one
+    expect(createHelperFrameDecoder()(frame(HELPER_FRAME_CLIP, text))).toEqual({ error: "protocol" });
+    const decode = createHelperFrameDecoder();
+    decode.hello();
+    expect(decode(frame(HELPER_FRAME_CLIP, text))).toEqual([{ kind: "clip", bytes: text.slice() }]);
+    expect(decode(frame(HELPER_FRAME_AUDIO, text))).toEqual([{ kind: "audio", bytes: text.slice() }]);
+  });
+
+  it("closes on a frame too big for its own type, even under the global cap", () => {
+    const decode = createHelperFrameDecoder();
+    decode.hello();
+    // 70 KiB: under the 8 MiB global cap, over the 64 KiB cap of the clip type
+    expect(decode(frame(HELPER_FRAME_CLIP, new Uint8Array(70 * 1024)))).toEqual({ error: "oversize" });
+  });
+
+  it("still refuses a byte no version knows", () => {
+    const decode = createHelperFrameDecoder();
+    decode.hello();
+    expect(decode(new Uint8Array([0x5a, 0, 0, 0, 1, 0]))).toEqual({ error: "protocol" });
+  });
+});
+
+describe("parseViewerBinary", () => {
+  it("reads raw JPEG until the handshake, whatever the first byte", () => {
+    const jpeg = new Uint8Array([0x43, 0xd8, 0xff]);
+    expect(parseViewerBinary(jpeg, false)).toEqual({ kind: "frame", bytes: jpeg });
+  });
+
+  it("dispatches on the type byte once the socket is typed", () => {
+    const payload = new Uint8Array([1, 2, 3]);
+    expect(parseViewerBinary(new Uint8Array([0x46, ...payload]), true)).toEqual({ kind: "frame", bytes: payload });
+    expect(parseViewerBinary(new Uint8Array([0x43, ...payload]), true)).toEqual({ kind: "clip", bytes: payload });
+    expect(parseViewerBinary(new Uint8Array([0x41, ...payload]), true)).toEqual({ kind: "audio", bytes: payload });
+    expect(parseViewerBinary(new Uint8Array([0x5a, ...payload]), true)).toBeNull();
+    expect(parseViewerBinary(new Uint8Array(0), true)).toBeNull();
   });
 });

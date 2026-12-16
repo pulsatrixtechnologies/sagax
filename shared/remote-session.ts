@@ -41,6 +41,20 @@ export interface RemoteSessionFacts {
  * - no-client: this Sagax server has no ssh client (tailcat execs it). */
 export type RemoteInventoryState = "pending" | "ready" | "no-tunnel" | "no-answer" | "os-unknown" | "no-client";
 
+/** What the screen streamed for one session, counted on the server while the
+ * control ran (plan 4b): frames and bytes out to the viewer, the frames a
+ * backed-up viewer made us drop, how many times control was granted, the real
+ * frames per second and how long the screen streamed. Numbers only. */
+export interface RemoteSessionStats {
+  frames: number;
+  bytes: number;
+  /** Frames per second over the streamed time, one decimal. */
+  fps: number;
+  drops: number;
+  consents: number;
+  durationMs: number;
+}
+
 export interface RemoteSessionView {
   id: string;
   code: string;
@@ -67,6 +81,8 @@ export interface RemoteSessionView {
   /** macOS refused the screenshot: Screen Recording is not allowed for the
    * program that runs the session on that Mac. */
   screenDenied?: boolean;
+  /** Absent until the screen streamed once (live control ran). */
+  stats?: RemoteSessionStats;
   suggestions: RemoteSessionSuggestion[];
 }
 

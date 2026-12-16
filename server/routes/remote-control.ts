@@ -44,6 +44,8 @@ export interface OpenControlRequest {
   onMeta: OpenControl["onMeta"];
   onFrame: OpenControl["onFrame"];
   onClosed: OpenControl["onClosed"];
+  /** The service sets this: called for each frame the send backlog drops. */
+  onDrop?: () => void;
 }
 
 export interface RemoteControlRouteDeps {
@@ -112,20 +114,22 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
       },
     }, WS_MAX_BYTES);
 
-    const opened = deps.openControl({
+    const request: OpenControlRequest = {
       principalId,
       botId,
       id,
       onMeta: (meta) => ws.sendText(JSON.stringify({ t: "meta", w: meta.w, h: meta.h })),
       // Drop a frame when the socket is already backed up: a slow viewer must
-      // not make the server buffer screenshots without bound.
-      onFrame: (bytes) => { if (!socket.destroyed && socket.writableLength < FRAME_BACKPRESSURE_BYTES) ws.sendBinary(bytes); },
+      // not make the server buffer screenshots without bound. The service
+      // counts each dropped frame through onDrop (the session's statistics).
+      onFrame: (bytes) => { if (!socket.destroyed && socket.writableLength < FRAME_BACKPRESSURE_BYTES) ws.sendBinary(bytes); else request.onDrop?.(); },
       onClosed: (reason) => {
         if (liveness) clearInterval(liveness);
         ws.sendText(JSON.stringify({ t: "closed", reason }));
         ws.close();
       },
-    });
+    };
+    const opened = deps.openControl(request);
     if ("error" in opened) {
       ws.sendText(JSON.stringify({ t: "error", message: opened.error }));
       ws.close();

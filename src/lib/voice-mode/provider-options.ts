@@ -14,7 +14,9 @@ import {
   VOICE_TTS_CALL_ANNOUNCEMENTS,
   VOICE_TTS_ANNOUNCED_SPEEDS,
   VOICE_TTS_ANNOUNCED_LANGUAGE_CODES,
+  isCatalogVoiceProvider,
   isLocalSpeechVoiceProvider,
+  voiceProviderLabel,
   type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
@@ -58,4 +60,14 @@ export function shownVoiceName(label: string, options?: { provider?: VoiceTtsCho
 export function voiceOptionLabel(voice: VoiceOption, provider?: VoiceTtsChoice | null): string {
   const name = shownVoiceName(voice.label, { provider, own: voice.own });
   return voice.isDefault ? t("voiceProviders.namedDefault", { voice: name }) : name;
+}
+
+/** A provider's name on the voice screens: the status' label when it carries
+ * one, else the shared name (one name per provider, wherever it is shown). */
+export function providerLabel(provider: VoiceTtsProvider, labels?: { labels?: Partial<Record<string, string>> } | null): string {
+  if (provider === "computer") return t("providers.payer.computer");
+  if (isCatalogVoiceProvider(provider)) return labels?.labels?.[provider] ?? t("providers.page.server");
+  if (provider === "system") return t("voice.engine.system");
+  if (provider === "chatterbox") return t("voice.engine.chatterbox");
+  return voiceProviderLabel(provider);
 }

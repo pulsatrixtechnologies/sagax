@@ -2621,5 +2621,13 @@
   "quickBar.pick.role.page": "页面",
   "quickBar.pick.role.item": "项目",
   "harnessConnectors.addInAccounts": "在“已连接的账户”中添加你的 {provider} 账户：它的连接器会显示在这里，无需再连接其他内容。",
-  "harnessConnectors.openAccounts": "打开已连接的账户"
+  "harnessConnectors.openAccounts": "打开已连接的账户",
+  "voiceProviders.backup": "备用",
+  "voiceProviders.backupNone": "无",
+  "voiceProviders.backupInheritNone": "与我的设置相同 (无)",
+  "voiceProviders.backupHelp": "如果上面的供应商没有响应，则立即尝试：这台计算机、服务器或其他供应商。同时用于语音和转录。",
+  "voiceProviders.backupTakes": "如果 {provider} 没有响应，立即接管。",
+  "voiceProviders.backupNothing": "没有备用：如果 {provider} 没有响应，没有内容接管。",
+  "voiceProviders.backupUnreachable": "{provider} 没有响应。请在设置 > 供应商中查看。",
+  "voiceProviders.backupLoading": "正在查找供应商…"
 }

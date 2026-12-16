@@ -3542,5 +3542,13 @@
   "quickBar.pick.role.page": "頁面",
   "quickBar.pick.role.item": "項目",
   "harnessConnectors.addInAccounts": "在「已連結的帳號」中新增你的 {provider} 帳號：它的連接器會顯示在這裡，不需要再連結其他項目。",
-  "harnessConnectors.openAccounts": "開啟已連結的帳號"
+  "harnessConnectors.openAccounts": "開啟已連結的帳號",
+  "voiceProviders.backup": "備用",
+  "voiceProviders.backupNone": "無",
+  "voiceProviders.backupInheritNone": "與我的設定相同 (無)",
+  "voiceProviders.backupHelp": "如果上面的供應商沒有回應，則立即嘗試：這台電腦、伺服器或其他供應商。同時用於語音和轉錄。",
+  "voiceProviders.backupTakes": "如果 {provider} 沒有回應，立即接管。",
+  "voiceProviders.backupNothing": "沒有備用：如果 {provider} 沒有回應，沒有內容接管。",
+  "voiceProviders.backupUnreachable": "{provider} 沒有回應。請在設定 > 供應商中查看。",
+  "voiceProviders.backupLoading": "正在尋找供應商…"
 }

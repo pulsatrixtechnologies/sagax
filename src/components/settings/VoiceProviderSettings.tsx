@@ -13,7 +13,7 @@ import { Volume2 } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
+import { providerLabel, shownVoiceName, voiceOptionLabel } from "@/lib/voice-mode/provider-options";
 import { fetchProviderVoices, fetchVoiceProviders, testVoice, type VoiceOption } from "@/lib/voice-mode/api";
 import {
   useVoiceModeSettings,
@@ -26,33 +26,25 @@ import type { VoiceModeStatus } from "../../../shared/voice-mode";
 import {
   isCatalogVoiceProvider,
   isLocalSpeechVoiceProvider,
-  voiceProviderLabel,
   type VoiceSttChoice,
   type VoiceSttProvider,
   type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
 import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, useSettingsSurface, type PillOption } from "../SettingsPrimitives";
+import { VoiceBackupLoadingRow, VoiceBackupRow, backupChoice, type BackupValue } from "./VoiceBackupRow";
 import { readableError } from "@/lib/plain-error";
 
 type Pick<P extends string> = "inherit" | "auto" | P;
-
-function label(provider: VoiceTtsProvider, labels?: VoiceModeStatus["providers"]): string {
-  if (provider === "computer") return t("providers.payer.computer");
-  if (isCatalogVoiceProvider(provider)) return labels?.labels?.[provider] ?? t("providers.page.server");
-  if (provider === "system") return t("voice.engine.system");
-  if (provider === "chatterbox") return t("voice.engine.chatterbox");
-  return voiceProviderLabel(provider);
-}
 
 /** The options of one role: the providers offered, the one picked kept
  * even when its key went away (named so). */
 export function providerOptions<P extends VoiceTtsProvider>(offered: readonly P[], picked: Pick<P>, inherit: string | null, providers?: VoiceModeStatus["providers"]): Array<PillOption<Pick<P>>> {
   const options: Array<PillOption<Pick<P>>> = [inherit !== null
     ? { value: "inherit", label: inherit } : { value: "auto", label: t("voiceProviders.auto") }];
-  for (const provider of offered) options.push({ value: provider, label: label(provider, providers) });
+  for (const provider of offered) options.push({ value: provider, label: providerLabel(provider, providers) });
   if (picked !== "inherit" && picked !== "auto" && !offered.includes(picked)) {
-    const name = label(picked, providers);
+    const name = providerLabel(picked, providers);
     options.push({ value: picked, label: isCatalogVoiceProvider(picked)
       ? `${name} (${t("orgComputer.state.unavailable")})` : t("voiceProviders.noKey", { provider: name }) });
   }
@@ -137,7 +129,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
   const own = botId ? settings.bots?.[botId] : undefined;
   const personTts = settings.tts ?? "auto";
   const personStt = settings.stt ?? "auto";
-  const inheritLabel = (picked: VoiceTtsChoice) => t("voiceProviders.inherit", { provider: picked === "auto" ? t("voiceProviders.auto") : label(picked, status?.providers) });
+  const inheritLabel = (picked: VoiceTtsChoice) => t("voiceProviders.inherit", { provider: picked === "auto" ? t("voiceProviders.auto") : providerLabel(picked, status?.providers) });
   const ttsValue: Pick<VoiceTtsProvider> = botId ? (own?.tts ?? "inherit") : personTts;
   const sttValue: Pick<VoiceSttProvider> = botId ? (own?.stt ?? "inherit") : personStt;
 
@@ -149,6 +141,13 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
   const chooseStt = (next: Pick<VoiceSttProvider>) => {
     if (!botId) writeVoiceProviders({ stt: next === "inherit" ? "auto" : next });
     else writeBotVoiceChoice(botId, { ...own, stt: next === "inherit" ? undefined : next });
+  };
+  // The backup (D-20261215-007): one choice for the voice and the
+  // transcription, in the same synced preference (#8130).
+  const chooseBackup = (next: BackupValue) => {
+    const backup = backupChoice(next);
+    if (!botId) writeVoiceProviders(backup);
+    else writeBotVoiceChoice(botId, { ...own, ...backup });
   };
 
   const test = async () => {
@@ -173,7 +172,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
   const autoTts = ttsValue === "auto" || (ttsValue === "inherit" && personTts === "auto");
   const autoStt = sttValue === "auto" || (sttValue === "inherit" && personStt === "auto");
   const effective = (on: boolean, provider: VoiceTtsProvider | undefined) => on && currentResolution && provider
-    ? <span data-voice-effective={provider}>{t("voice.auto.effective", { provider: label(provider, status?.providers) })}</span>
+    ? <span data-voice-effective={provider}>{t("voice.auto.effective", { provider: providerLabel(provider, status?.providers) })}</span>
     : undefined;
 
   const none = status !== null && !offeredTts.length && !offeredStt.length && view.tts === "auto" && view.stt === "auto";
@@ -196,7 +195,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
               <PillSelect
                 value={selectedVoice}
                 placeholder={voiceOptions[0]?.label}
-                ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? label(speaking, status.providers) : "" })}
+                ariaLabel={t("voiceProviders.voiceOf", { provider: speaking ? providerLabel(speaking, status.providers) : "" })}
                 disabled={!speaking}
                 options={voiceOptions}
                 onChange={(voice) => { setNote(null); writeVoiceForBot(botId, voice, undefined, speaking); }}
@@ -221,8 +220,19 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
               onChange={chooseStt}
             />
           </DescribedRow>
+          <VoiceBackupRow
+            botId={botId}
+            own={own}
+            person={settings.ttsBackup ?? settings.sttBackup}
+            view={view}
+            primary={(() => { const p = view.tts !== "auto" ? view.tts : status.tts; return p ? providerLabel(p, status.providers) : t("voiceProviders.auto"); })()}
+            offeredTts={offeredTts}
+            offeredStt={offeredStt}
+            onChange={chooseBackup}
+          />
         </>
       )}
+      {!status && !failed && <VoiceBackupLoadingRow />}
       {note && <p role="alert" className={cn(plain ? "px-4" : "px-3.5", "pb-2 text-[12px] text-danger")}>{note}</p>}
     </>
   );

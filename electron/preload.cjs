@@ -705,6 +705,8 @@ const bridge = {
     switch: (id) => ipcRenderer.invoke("environments:switch", id),
     setName: (id, input) => ipcRenderer.invoke("environments:set-name", id, input),
     addFromLink: (link, name) => ipcRenderer.invoke("environments:add-from-link", link, name),
+    /** One lookup state of a typed address (empty, invalid, searching, found, notFound). */
+    lookupAddress: (address) => ipcRenderer.invoke("environments:lookup-address", String(address ?? "")),
     create: (name, dataDir) => ipcRenderer.invoke("environments:create", name, dataDir),
     pickDir: () => ipcRenderer.invoke("environments:pick-dir"),
     forget: (id, purge) => ipcRenderer.invoke("environments:forget", id, purge === true),

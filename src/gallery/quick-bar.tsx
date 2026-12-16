@@ -21,6 +21,7 @@ const view: QuickView = {
   bots: [{ id: "wren", name: "Wren", title: "Research", color: "purple" }],
   selected: "wren", locale: lang, app: "Sagax",
   permission: { state: "entry", canPick: true, needs: false, relaunch: false, drag: false, failed: false },
+  voice: { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as QuickView["voice"],
   picks: mode === "picks" ? [{ id: "1", app: "Mail", label: "Q4 budget review", quoted: false }] : undefined,
 };
 

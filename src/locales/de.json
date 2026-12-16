@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "Fügt diese App deinem Anwendungsmenü hinzu. Sie öffnet sich in einem eigenen Fenster, mit denselben Daten.",
+  "pages.installedHintLinux": "Im Anwendungsmenü. Deinstallation entfernt nur diesen Eintrag: die App bleibt.",
   "routineWatch.mailbox": "Postfach",
   "scheduleEditor.endDate": "Enddatum",
   "routines.resumeShown": "Angezeigte Routinen fortsetzen",

@@ -28,7 +28,6 @@ import { SPAWNED_PROXIES } from "../proxy-paths.ts";
 import { closeNamesSentence, closeServedNames, isUnknownToolText, resolveServedTool, unknownToolResultText } from "../mcp/mcp-tool-resolve.ts";
 import { openApiWriteToolNames } from "../mcp/openapi-tools.ts";
 import { mcpCallToolId } from "../../shared/searched-tool-call.ts";
-import { PERMISSION_DENIED_NOT_EXECUTED } from "../../shared/refused-call-notes.ts";
 
 export interface ChatToolDefinition {
   type: "function";
@@ -896,7 +895,7 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
           if (!approve) return { ok: false, text: `The server now serves this tool as ${oneLine(resolved, 100)}; it was not run.` };
           const allowed = !view.ask || await approve(view);
           if (callSignal.aborted) throw aborted();
-          if (!allowed) return { ok: false, text: PERMISSION_DENIED_NOT_EXECUTED };
+          if (!allowed) return { ok: false, text: "Permission denied or expired; the tool was not executed." };
           process.stderr.write(resolvedServerLog(next.server, resolved));
           // exactly one more try, with any further recovery switched off
           const again = await send(next, { name: tool.searched ? tool.name : resolved, arguments: tool.searched ? nextArgs : args }, false);

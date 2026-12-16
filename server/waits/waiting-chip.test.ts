@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { settledChipDeclined, settledChipLabel, stageLabel, stageOf } from "./waiting-chip.ts";
+import { settledChipLabel, stageLabel, stageOf } from "./waiting-chip.ts";
 
 describe("settledChipLabel", () => {
   it("says approval only when a person allowed it", () => {
@@ -19,20 +19,6 @@ describe("settledChipLabel", () => {
   it("keeps answers as answers and never claims an outcome it was not told", () => {
     expect(settledChipLabel("Sales", "answer", { behavior: "answer", source: "user" })).toBe("@Sales got your answer");
     expect(settledChipLabel("Sales", "approval")).toBe("@Sales's approval request was answered");
-  });
-});
-
-// #5658: a chip whose card was declined or expired is a refusal, never a
-// tool's failure (server/turns/unfinished-turn.ts reads it).
-describe("settledChipDeclined", () => {
-  it("reads the declined and expired lines, and no other", () => {
-    expect(settledChipDeclined(settledChipLabel("Dispatch", "approval", { behavior: "deny", source: "user" }))).toBe(true);
-    expect(settledChipDeclined(settledChipLabel("Dispatch", "approval", { behavior: "deny", source: "auto" }))).toBe(true);
-    expect(settledChipDeclined(settledChipLabel("Dispatch", "approval", { behavior: "deny", source: "timeout" }))).toBe(true);
-    expect(settledChipDeclined(settledChipLabel("Sales", "answer", { source: "timeout" }))).toBe(true);
-    for (const resolution of [{ behavior: "allow", source: "user" }, { behavior: "allow", source: "auto" }, { behavior: "allow", source: "peer" }, { behavior: "answer", source: "user" }, { behavior: "deny", source: "system" }, {}] as const) {
-      expect(settledChipDeclined(settledChipLabel("Dispatch", "approval", resolution)), JSON.stringify(resolution)).toBe(false);
-    }
   });
 });
 

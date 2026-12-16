@@ -98,8 +98,7 @@ export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscri
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 
-/** A role fact as a banner row (visible roles, 2026-11-05). */
-/** #4451: "organization": an organization approval in an admin's chat. */
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
 export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
@@ -1262,6 +1261,7 @@ export interface WireMessage extends WaitLineField {
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  chatPost?: boolean; // The call's post_to_chat: a bot's posted text, its own bubble, never a spoken line of the call card.
   followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Records this reply leaned on. Absent when it leaned on none. */
   memoryLean?: MemoryLeanEntry[];
@@ -1475,7 +1475,6 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   requestId?: string;
   /** permission cards: the tool being requested. */
   tool?: string;
-  heldItemId?: string; // permission cards: the tool.itemId of the call row this card holds (one turn).
   /** why this card is waiting: guard, mode, sandbox or delivery error. */
   held?: string;
   /** Terminal: this proposal went stale while open (revision mismatch or

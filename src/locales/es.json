@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "Agrega esta app al menú de aplicaciones de la persona. Se abre en su propia ventana, con los mismos datos.",
+  "pages.installedHintLinux": "En el menú de aplicaciones de la persona. Desinstalar solo elimina esa entrada: la app queda.",
   "routineWatch.mailbox": "Buzón de correo",
   "scheduleEditor.endDate": "Fecha de fin",
   "routines.resumeShown": "Reanudar rutinas visibles",

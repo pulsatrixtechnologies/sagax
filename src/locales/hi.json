@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "यह ऐप व्यक्ति के एप्लिकेशन मेनू में जुड़ता है। यह अपनी विंडो में खुलता है, वही डेटा के साथ।",
+  "pages.installedHintLinux": "व्यक्ति के एप्लिकेशन मेनू में। अनइंस्टॉल केवल यह एंट्री हटाता है: ऐप रहता है।",
   "routineWatch.mailbox": "मेलबॉक्स",
   "scheduleEditor.endDate": "समाप्ति तिथि",
   "routines.resumeShown": "दिख रही रूटीन फिर शुरू करें",

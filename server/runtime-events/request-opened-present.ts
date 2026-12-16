@@ -197,7 +197,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           // full-access: question
           const settled = pushMessage({
             role: "bot", kind: "options",
-            card: { title: questionTitle(), subtitle: choice.question, options: choice.options, requestType: "question", ...(event.heldItemId ? { heldItemId: event.heldItemId } : {}), answered: "answer", answeredText: answered.choice, autoApplied: true },
+            card: { title: questionTitle(), subtitle: choice.question, options: choice.options, requestType: "question", answered: "answer", answeredText: answered.choice, autoApplied: true },
           });
           void (async () => {
             const outcome = instance ? await instance.adapter.respondToRequest(event.threadId, requestId, { behavior: "answer", message: answered.choice }).catch(() => "unavailable" as const) : "unavailable";
@@ -261,8 +261,6 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           // #4205, #4219: a keyed ask_choice card's key, hold and addressee
           ...(!permission && event.harnessAsk && event.askCard ? askCardFields(event.askCard) : {}),
           tool: permission ? event.tool : undefined,
-          // D-20261215-013: the call row this ask holds, so the card is paired with it by id
-          ...(permission && event.heldItemId ? { heldItemId: event.heldItemId } : {}),
           toolInput: permission ? event.input : undefined,
           // M-20261210-001: an argument that is the id of a record the turn's person read here
           ...(permission ? approvalRecordTexts(event, host, asker ?? bot) : {}),

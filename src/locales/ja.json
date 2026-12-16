@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "このアプリを本人のアプリケーションメニューに追加します。同じデータのまま、独自のウィンドウで開きます。",
+  "pages.installedHintLinux": "アプリケーションメニューにあります。アンインストールはその項目だけを外します: アプリは残ります。",
   "routineWatch.mailbox": "メールボックス",
   "scheduleEditor.endDate": "終了日",
   "routines.resumeShown": "表示中のルーチンを再開",

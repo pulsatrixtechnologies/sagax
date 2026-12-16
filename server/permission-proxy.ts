@@ -28,7 +28,6 @@ import { randomUUID } from "node:crypto";
 import { parseAskQuestions, QUESTION_UNANSWERED_NOTE, questionAnswersByQuestion, type AskQuestion } from "../shared/ask-question.ts";
 import { allowsTool, parseToolScope } from "../shared/tool-scope.ts";
 import { preallowedFromEnv, searchedServersFromEnv } from "../shared/searched-tool-call.ts";
-import { DENIED_FROM_SAGAX } from "../shared/refused-call-notes.ts";
 import { reportBackgroundError } from "./background-error.ts";
 import { attachStdioFrameReader } from "./mcp/stdio-frame-reader.ts";
 import {
@@ -225,7 +224,7 @@ async function handle(msg: any) {
     if (answer.behavior === "allow") {
       return reply(JSON.stringify(allowPermissionResult(classified.updatedInput, classified.suggestions, Boolean(answer.always), classified.searched, false) satisfies AllowPermissionResult));
     }
-    return reply(JSON.stringify({ behavior: "deny", message: answer.message || DENIED_FROM_SAGAX }));
+    return reply(JSON.stringify({ behavior: "deny", message: answer.message || "Denied from Sagax" }));
   }
   if (String(msg.method ?? "").startsWith("notifications/")) return;
   if (msg.id != null) {

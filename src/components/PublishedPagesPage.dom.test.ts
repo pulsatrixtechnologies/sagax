@@ -580,10 +580,12 @@ describe("the published pages page", () => {
   });
 
   // Windows puts the launcher in the Start menu, macOS in Applications and
-  // Launchpad: the Manage window names the right place on each (#6604).
+  // Launchpad, Linux in the person's applications menu: the Manage window
+  // names the right place on each (#6604, #6605).
   it.each([
     ["win32", /Adds this app to the Start menu/, /In the Start menu/, /Applications|Launchpad/],
     ["darwin", /Adds this app to Applications and Launchpad/, /In Applications and Launchpad/, /Start menu/],
+    ["linux", /Adds this app to your applications menu/, /In your applications menu/, /Start menu|Launchpad/],
   ] as const)("names where the app goes on %s in its Manage window", async (platform, installHint, installedHint, elsewhere) => {
     const installed: Array<{ appId: string; title: string }> = [];
     window.ogb = { platform, installedApps: {

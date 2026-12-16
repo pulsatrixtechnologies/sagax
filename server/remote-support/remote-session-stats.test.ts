@@ -11,6 +11,7 @@ import type { Message, Store } from "../store.ts";
 import { TerminalResourceRegistry } from "../terminal-resources/registry.ts";
 import { createRemoteSessionService, type PublishRemoteSession } from "./remote-sessions.ts";
 import type { ControlAuditEvent, ControlProcess, SpawnControl } from "./remote-control-session.ts";
+import type { OpenSessionControlInput } from "./remote-control-stats.ts";
 
 const ADDRESS = "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd";
 const ID = "8f2a0c1d2e3f";
@@ -104,7 +105,7 @@ describe("session screen statistics", () => {
     await service.publish(open);
     const delivered: Uint8Array[] = [];
     const closed: string[] = [];
-    const input = {
+    const input: OpenSessionControlInput = {
       principalId: PERSON,
       botId: BOT,
       id: ID,

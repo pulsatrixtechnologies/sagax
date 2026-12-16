@@ -148,12 +148,16 @@ export function isSagaxPeerSend(name: string | undefined): boolean {
  * without asking" (bot.outbound, shared/outbound.ts). Ask every time, or no
  * choice saved, never does. Isolation between people stands: never in a
  * turn another person drives (a guest, a botmail), never for a call bound
- * for another person's place, never on an admin's card. */
+ * for another person's place, never on an admin's card. #8087
+ * [D-20261215-019]: it also answers only a turn of the bot's person in
+ * their own environment (origin "owner"): a turn another member opened the
+ * bot to (grants, Direct) or a hop from another member's bot (origin
+ * "other") keeps its card, the outbound-guard or the draft card. */
 export function botSendsWithoutAsking(
   outbound: Pick<OutboundPolicy, "policy"> | undefined,
-  turn: { strictCard: boolean; guestDriven: boolean; foreignDestination: boolean },
+  turn: { strictCard: boolean; guestDriven: boolean; foreignDestination: boolean; origin: "owner" | "other" },
 ): boolean {
-  return outbound?.policy === "allow" && !turn.strictCard && !turn.guestDriven && !turn.foreignDestination;
+  return outbound?.policy === "allow" && turn.origin === "owner" && !turn.strictCard && !turn.guestDriven && !turn.foreignDestination;
 }
 
 function bareToolName(tool: string): string {

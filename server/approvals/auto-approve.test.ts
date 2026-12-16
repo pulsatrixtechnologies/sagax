@@ -275,9 +275,9 @@ describe("Send without asking (#8065, D-20261215-006)", () => {
     expect(autoVerdict("ask", mail, { sendWithoutAsking: true }).approve).not.toBeNull();
     expect(autoVerdict("ask", mail, { sendWithoutAsking: false })).toEqual({ approve: null, source: "email-draft-required" });
     expect(autoVerdict("ask", "mcp__slack__post_message", { sendWithoutAsking: false })).toEqual({ approve: null, source: "outbound-guard" });
-    expect(botSendsWithoutAsking({ policy: "ask" }, { strictCard: false, guestDriven: false, foreignDestination: false })).toBe(false);
-    expect(botSendsWithoutAsking(undefined, { strictCard: false, guestDriven: false, foreignDestination: false })).toBe(false);
-    expect(botSendsWithoutAsking({ policy: "allow" }, { strictCard: false, guestDriven: false, foreignDestination: false })).toBe(true);
+    expect(botSendsWithoutAsking({ policy: "ask" }, { strictCard: false, guestDriven: false, foreignDestination: false, origin: "owner" })).toBe(false);
+    expect(botSendsWithoutAsking(undefined, { strictCard: false, guestDriven: false, foreignDestination: false, origin: "owner" })).toBe(false);
+    expect(botSendsWithoutAsking({ policy: "allow" }, { strictCard: false, guestDriven: false, foreignDestination: false, origin: "owner" })).toBe(true);
   });
 
   it("the organization's Refuse and Ask first rules come first and win, and so do the person's own", () => {
@@ -305,10 +305,38 @@ describe("Send without asking (#8065, D-20261215-006)", () => {
 
   it("never reaches another person: a guest's turn, another person's place or an admin's card keeps its card", () => {
     const allow = { policy: "allow" } as const;
-    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: false, foreignDestination: false })).toBe(true);
-    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: true, foreignDestination: false })).toBe(false);
-    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: false, foreignDestination: true })).toBe(false);
-    expect(botSendsWithoutAsking(allow, { strictCard: true, guestDriven: false, foreignDestination: false })).toBe(false);
+    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: false, foreignDestination: false, origin: "owner" })).toBe(true);
+    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: true, foreignDestination: false, origin: "owner" })).toBe(false);
+    expect(botSendsWithoutAsking(allow, { strictCard: false, guestDriven: false, foreignDestination: true, origin: "owner" })).toBe(false);
+    expect(botSendsWithoutAsking(allow, { strictCard: true, guestDriven: false, foreignDestination: false, origin: "owner" })).toBe(false);
+  });
+});
+
+// [D-20261215-019]: "Send without asking" answers only the turns the bot's
+// person started themselves. A turn another member opened the bot to, or a
+// hop from another member's bot (origin "other"), keeps today's card: the
+// outbound-guard, or the draft card for unrequested mail.
+describe("Send without asking only on the person's own turn (#8087, D-20261215-019)", () => {
+  const mail = "mcp__composio__GMAIL_SEND_EMAIL";
+  const turn = (origin: "owner" | "other") => ({ strictCard: false, guestDriven: false, foreignDestination: false, origin });
+  const allow = { policy: "allow" } as const;
+  it("a member the owner opened the bot to (a turn of origin 'other') keeps its card", () => {
+    expect(botSendsWithoutAsking(allow, turn("other"))).toBe(false);
+    expect(autoVerdict("ask", mail, { sendWithoutAsking: botSendsWithoutAsking(allow, turn("other")) })).toEqual({ approve: null, source: "email-draft-required" });
+    expect(autoVerdict("ask", "mcp__slack__post_message", { sendWithoutAsking: botSendsWithoutAsking(allow, turn("other")) })).toEqual({ approve: null, source: "outbound-guard" });
+  });
+  it("a hop from another member's bot (a turn of origin 'other') keeps its card", () => {
+    expect(botSendsWithoutAsking(allow, turn("other"))).toBe(false);
+    expect(autoVerdict("ask", "mcp__slack__post_message", { sendWithoutAsking: botSendsWithoutAsking(allow, turn("other")) })).toEqual({ approve: null, source: "outbound-guard" });
+  });
+  it("the person's own turn (origin 'owner') still sends without a card", () => {
+    expect(botSendsWithoutAsking(allow, turn("owner"))).toBe(true);
+    expect(autoVerdict("ask", mail, { sendWithoutAsking: botSendsWithoutAsking(allow, turn("owner")), personAskedMail: true, ownerTurn: true }))
+      .toEqual({ approve: `approved ${mail} (send without asking)`, source: "send-without-asking" });
+  });
+  it("the organization's Refuse and Ask first still win on the person's own turn", () => {
+    expect(autoVerdict("ask", mail, { sendWithoutAsking: true, customRule: { behavior: "deny", id: "orule_no_mail" } })).toEqual({ approve: null, source: "custom-rule-deny" });
+    expect(autoVerdict("ask", mail, { sendWithoutAsking: true, customRule: { behavior: "ask", id: "orule_ask_mail" } })).toEqual({ approve: null, source: "custom-rule-ask" });
   });
 });
 

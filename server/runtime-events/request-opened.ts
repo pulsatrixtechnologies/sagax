@@ -544,9 +544,11 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // level; a write keeps its card (outbound)
       const connectorRead = Boolean(permission && event.accountConnector === true && event.engineConnector === true && event.outbound !== true
         && !strictCard && !guestDriven && !foreignDestination);
-      // #8065 [D-20261215-006]: the bot's own "Send without asking"
+      // #8065 [D-20261215-006]: the bot's own "Send without asking", only on
+      // the person's own turn (#8087 [D-20261215-019]: a turn of origin
+      // "other", another member or another member's bot, keeps its card)
       const sendWithoutAsking = Boolean(permission && asker && event.requestId)
-        && botSendsWithoutAsking((host.botForThread(asker.id, event.threadId) ?? asker).outbound, { strictCard, guestDriven, foreignDestination });
+        && botSendsWithoutAsking((host.botForThread(asker.id, event.threadId) ?? asker).outbound, { strictCard, guestDriven, foreignDestination, origin: asker ? host.ownEnvironmentOrigin(asker, event.threadId) : "other" });
       const baseVerdict = permission && asker && event.requestId
         ? autoVerdict(strictCard || foreignDestination ? "ask" : effectiveApprovalMode, event.tool, {
           recipientsAllowed: recipientsListed,

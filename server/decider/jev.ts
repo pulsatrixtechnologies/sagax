@@ -54,7 +54,7 @@ type WireQuestion =
   | { type: "score"; instructions: string; criteria: string[] }
   | { type: "noul"; instructions: string; criteria?: { true?: string; false?: string } };
 
-export function jevRequestBody(state: unknown, questions: Record<string, DeciderQuestion>) {
+export function jevRequestBody(state: unknown, questions: Record<string, DeciderQuestion>, model: string = JEV_MODEL) {
   const wire: Record<string, WireQuestion> = {};
   for (const [id, question] of Object.entries(questions)) {
     if (question.type === "choice") {
@@ -68,7 +68,7 @@ export function jevRequestBody(state: unknown, questions: Record<string, Decider
       wire[id] = { type: "noul", instructions: question.instructions, ...(criteria ? { criteria } : {}) };
     }
   }
-  return { state, model: JEV_MODEL, questions: wire };
+  return { state, model, questions: wire };
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -155,15 +155,18 @@ function refusal(status: number): BackendResult {
   return { ok: false, reason: "http_error", status };
 }
 
-async function decide(request: BackendRequest): Promise<BackendResult> {
-  const endpoint = jevEndpoint(request.baseUrl);
-  if (!endpoint || !questionsFit(request.questions)) return { ok: false, reason: "misconfigured" };
+/** One systemone call to an endpoint already checked by its backend: the
+ * request Jev takes, the strict reading of its answer. Shared by every
+ * backend that speaks this API (Jev, a local decision model), so there is
+ * one request builder and one validator. No key: no Authorization header. */
+export async function askSystemOne(endpoint: URL, request: BackendRequest, model: string = JEV_MODEL): Promise<BackendResult> {
+  if (!questionsFit(request.questions)) return { ok: false, reason: "misconfigured" };
   let response: Response;
   try {
     response = await request.fetch(endpoint, {
       method: "POST",
-      headers: { authorization: `Bearer ${request.key}`, "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(jevRequestBody(request.state, request.questions)),
+      headers: { ...(request.key ? { authorization: `Bearer ${request.key}` } : {}), "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify(jevRequestBody(request.state, request.questions, model)),
       signal: request.signal,
       // Never replay the key to wherever a redirect points.
       redirect: "error",
@@ -184,6 +187,11 @@ async function decide(request: BackendRequest): Promise<BackendResult> {
   }
   const parsed = parseJevResponse(body, request.questions);
   return parsed.ok ? parsed : { ok: false, reason: "malformed" };
+}
+
+async function decide(request: BackendRequest): Promise<BackendResult> {
+  const endpoint = jevEndpoint(request.baseUrl);
+  return endpoint ? askSystemOne(endpoint, request) : { ok: false, reason: "misconfigured" };
 }
 
 export const jevBackend: DeciderBackend = { id: "jev", decide };

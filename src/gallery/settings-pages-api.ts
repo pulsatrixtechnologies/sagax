@@ -45,7 +45,23 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       imageGen: { configured: false },
       anthropic: { configured: !params.get("empty") },
       // &decider=1 (#8129): Fast decisions with a saved key, both jobs reported, Auto's sorting off as it starts
-      ...(params.get("decider") ? { decider: { configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } } } : {}),
+      // &decider=announced|local: a local model server announces a decision model, Jev or that model the source
+      // &decider=twins: two computers' servers announce the same model name, the second one the source
+      ...(params.get("decider") === "twins" ? { decider: {
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [["deskab12cdoffice", "Office server", "Serveur du bureau"], ["deskab12cdden", "Den server", "Serveur du salon"]]
+          .map(([endpoint, en, fr]) => ({ id: "computer", model: "clef-flash", server: params.get("lang") === "fr" ? fr : en, endpoint })),
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdden" },
+      } } : params.get("decider") === "unnamed" ? { decider: {
+        // &decider=unnamed (#8188): this computer's server was saved with no name, its model the source
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [{ id: "computer", model: "clef-flash", server: "", endpoint: "deskab12cdoffice" }],
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdoffice" },
+      } } : params.get("decider") ? { decider: {
+        provider: params.get("decider") === "local" ? "local" : "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        ...(["announced", "local"].includes(params.get("decider")!) ? { sources: [{ id: "server:office", model: "clef-flash", server: params.get("lang") === "fr" ? "Serveur du bureau" : "Office server" }] } : {}),
+        ...(params.get("decider") === "local" ? { source: { id: "server:office", model: "clef-flash" } } : {}),
+      } } : {}),
       ...(params.get("org") ? { personalSettings: true, viewer: { role: "admin", operator: false, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true }, allowedEngines: ["claude", "codex", "grok", "compat-azure", ...(params.get("expired") ? ["grok-team"] : [])], disabledModels: ["compat-azure/gpt-4o"] } : {}),
       ...(params.get("people") && !params.get("org") ? { viewer: { role: "owner", operator: true, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true } } : {}),
       ...(params.get("providers") ? { myDisabledModels: ["compat-azure/o4-mini"] } : {}),

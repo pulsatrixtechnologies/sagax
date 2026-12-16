@@ -120,6 +120,26 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertNil(config.decider?.jobs?.taskClass)
         let reported = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"jobs":{"roomRouting":true,"taskClass":false}}}"#.utf8))
         XCTAssertEqual(reported.decider?.jobs?.taskClass, false)
+        // no local decision model announced: no Source row
+        XCTAssertNil(reported.decider?.sources)
+        XCTAssertEqual(reported.decider?.listedSources, [])
+        XCTAssertNil(reported.decider?.chosenSourceIndex)
+        let announced = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"jev","sources":[{"id":"server:office","model":"clef-flash","server":"Office server"}]}}"#.utf8))
+        XCTAssertEqual(announced.decider?.listedSources.map(\.model), ["clef-flash"])
+        XCTAssertNil(announced.decider?.chosenSourceIndex)
+        // a chosen model that is no longer announced stays in the menu by its name
+        let gone = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":false,"sources":[],"source":{"id":"server:office","model":"clef-flash"}}}"#.utf8))
+        XCTAssertEqual(gone.decider?.listedSources.map(\.model), ["clef-flash"])
+        XCTAssertEqual(gone.decider?.chosenSourceIndex, 0)
+        // two servers that announce the same model name are two rows; the chosen one is its own
+        let twins = #"[{"id":"computer","model":"clef-flash","server":"Office server","endpoint":"deskab12cdoffice"},{"id":"computer","model":"clef-flash","server":"Den server","endpoint":"deskab12cdden"}]"#
+        let second = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":true,"sources":\#(twins),"source":{"id":"computer","model":"clef-flash","endpoint":"deskab12cdden"}}}"#.utf8))
+        XCTAssertEqual(second.decider?.chosenSourceIndex, 1)
+        XCTAssertEqual(second.decider?.listedSources.map(\.server), ["Office server", "Den server"])
+        // the chosen server gone while the other still announces the name: never the other one
+        let other = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":false,"sources":[{"id":"computer","model":"clef-flash","server":"Office server","endpoint":"deskab12cdoffice"}],"source":{"id":"computer","model":"clef-flash","endpoint":"deskab12cdden"}}}"#.utf8))
+        XCTAssertEqual(other.decider?.chosenSourceIndex, 1)
+        XCTAssertEqual(other.decider?.listedSources.map(\.endpoint), ["deskab12cdoffice", "deskab12cdden"])
         XCTAssertTrue(config.keyConfigured(.openai))
         XCTAssertFalse(config.keyConfigured(.mistral))
         XCTAssertFalse(config.keyConfigured(.decider))
@@ -139,6 +159,12 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertEqual((routing?["jobs"] as? [String: Bool])?["roomRouting"], false)
         let sorting = try json(.deciderTaskClass(false))["decider"] as? [String: Any]
         XCTAssertEqual(sorting?["jobs"] as? [String: Bool], ["taskClass": false])
+        let picked = try json(.deciderSource(id: "server:office", model: "clef-flash"))["decider"] as? [String: Any]
+        XCTAssertEqual(picked?["provider"] as? String, "local")
+        XCTAssertEqual(picked?["source"] as? [String: String], ["id": "server:office", "model": "clef-flash"])
+        let computer = try json(.deciderSource(id: "computer", model: "clef-flash", endpoint: "deskab12cdden"))["decider"] as? [String: Any]
+        XCTAssertEqual(computer?["source"] as? [String: String], ["id": "computer", "model": "clef-flash", "endpoint": "deskab12cdden"])
+        XCTAssertEqual(try json(.deciderJev)["decider"] as? [String: String], ["provider": "jev"])
         XCTAssertEqual((try json(.apiKey(.mistral, " key "))["mistral"] as? [String: String])?["key"], "key")
         XCTAssertEqual(try client.desktopSettingsRequest(.monthlyBudget(50)).httpMethod, "PUT")
         // the desktop's one PATCH, and null for the provider default
@@ -414,4 +440,63 @@ final class DeciderTestTests: XCTestCase {
         let pasted = try client.testDeciderRequest(key: " k ")
         XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(pasted.httpBody)) as? [String: String], ["key": "k"])
     }
+}
+
+/// The refusal of a decision model nobody announces now (#8188): the iPad
+/// knows it by the code the server sends, as the web does.
+final class DeciderSourceGoneTests: XCTestCase {
+    private func client() -> CompanionClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DeciderSaveStub.self]
+        return CompanionClient(connection: Connection(name: "Mac", host: "127.0.0.1", port: 8810), token: "t",
+                               session: URLSession(configuration: configuration))
+    }
+
+    /// The code this app reads is the one the server's save sends.
+    func testTheCodeIsTheOneTheServerSends() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let server = try String(contentsOf: root.appendingPathComponent("server/decider/index.ts"), encoding: .utf8)
+        XCTAssertTrue(server.contains(#"export const DECIDER_SOURCE_GONE = "\#(DeciderSourceGone.code)";"#))
+        XCTAssertTrue(server.contains("code: DECIDER_SOURCE_GONE"), "the refused save carries the code")
+    }
+
+    func testARefusedSaveIsKnownByItsCodeNotItsWords() async throws {
+        let change = DesktopConfigChange.deciderSource(id: "server:office", model: "clef-flash")
+        DeciderSaveStub.body = #"{"error":"server words","code":"decider_source_gone"}"#
+        do {
+            _ = try await client().updateDesktopSettings(change)
+            XCTFail("the save is refused")
+        } catch {
+            XCTAssertTrue(error is DeciderSourceGone, "got \(error)")
+        }
+        // the same words with no code are any other refusal, said as the server said it
+        DeciderSaveStub.body = #"{"error":"This decision model is not announced right now. Pick another source."}"#
+        do {
+            _ = try await client().updateDesktopSettings(change)
+            XCTFail("the save is refused")
+        } catch {
+            XCTAssertFalse(error is DeciderSourceGone)
+            XCTAssertEqual(error.localizedDescription, "This decision model is not announced right now. Pick another source.")
+        }
+    }
+}
+
+/// Uses only the URLSession injected by the test. Requests never reach a server.
+private final class DeciderSaveStub: URLProtocol {
+    nonisolated(unsafe) static var body = ""
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 400, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }

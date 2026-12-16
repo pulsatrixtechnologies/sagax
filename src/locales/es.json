@@ -1891,10 +1891,6 @@
   "pairing.locked": "Demasiados códigos incorrectos desde este dispositivo. Vuelve a intentarlo a las {time}.",
   "phone.code.otherComputer": "Desde otro ordenador con Sagax, escribe este código:",
   "remote.client.companion.code": "Código del compañero",
-  "quickBar.pick.hover": "Pasa el cursor por cualquier cosa y haz clic para elegir",
-  "quickBar.pick.more": "Mantén {key} para elegir más",
-  "quickBar.pick.close": "{key} para cerrar",
-  "quickBar.pick.switch": "{key} para cambiar de bot",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Preguntando a {name}…",
   "quickBar.pick.role.button": "Botón",
@@ -1908,5 +1904,13 @@
   "quickBar.pick.role.page": "Página",
   "quickBar.pick.role.item": "Elemento",
   "harnessConnectors.addInAccounts": "Añade tu cuenta de {provider} en Cuentas conectadas: sus conectores aparecen aquí, sin nada más que conectar.",
-  "harnessConnectors.openAccounts": "Abrir Cuentas conectadas"
+  "harnessConnectors.openAccounts": "Abrir Cuentas conectadas",
+  "voiceProviders.backup": "Respaldo",
+  "voiceProviders.backupNone": "Ninguno",
+  "voiceProviders.backupInheritNone": "Igual que mi configuración (ninguno)",
+  "voiceProviders.backupHelp": "Se prueba justo después del proveedor de arriba si no responde: este ordenador, un servidor u otro proveedor. Sirve para la voz y la transcripción.",
+  "voiceProviders.backupTakes": "Toma el relevo de inmediato si {provider} no responde.",
+  "voiceProviders.backupNothing": "Sin respaldo: si {provider} no responde, nada toma el relevo.",
+  "voiceProviders.backupUnreachable": "{provider} no responde. Compruébalo en Configuración > Proveedores.",
+  "voiceProviders.backupLoading": "Buscando proveedores…"
 }

@@ -2364,10 +2364,6 @@
   "pairing.input.incomplete": "Код сполучення має 12 літер і цифр, наприклад ABCD-EFGH-JKLM, ніколи 0, O, 1 чи I.",
   "pairing.locked": "Забагато неправильних кодів із цього пристрою. Спробуйте знову о {time}.",
   "phone.code.otherComputer": "На іншому комп’ютері із Sagax введіть цей код:",
-  "quickBar.pick.hover": "Наведіть на будь-що й клацніть, щоб вибрати",
-  "quickBar.pick.more": "Утримуйте {key}, щоб вибрати ще",
-  "quickBar.pick.close": "{key}, щоб закрити",
-  "quickBar.pick.switch": "{key}, щоб змінити бота",
   "quickBar.pick.tag": "{kind}, {title}",
   "quickBar.pick.asking": "Запитуємо {name}…",
   "quickBar.pick.role.button": "Кнопка",
@@ -2381,5 +2377,13 @@
   "quickBar.pick.role.page": "Сторінка",
   "quickBar.pick.role.item": "Елемент",
   "harnessConnectors.addInAccounts": "Додай свій обліковий запис {provider} у розділі «Під'єднані облікові записи»: його конектори з'являться тут, більше нічого під'єднувати не треба.",
-  "harnessConnectors.openAccounts": "Відкрити під'єднані облікові записи"
+  "harnessConnectors.openAccounts": "Відкрити під'єднані облікові записи",
+  "voiceProviders.backup": "Резерв",
+  "voiceProviders.backupNone": "Немає",
+  "voiceProviders.backupInheritNone": "Як у моїх налаштуваннях (немає)",
+  "voiceProviders.backupHelp": "Спробу одразу після провайдера вище, якщо він не відповідає: цей комп'ютер, сервер чи інший провайдер. Служить і для голосу, і для транскрипції.",
+  "voiceProviders.backupTakes": "Підхоплює одразу, якщо {provider} не відповідає.",
+  "voiceProviders.backupNothing": "Немає резерву: якщо {provider} не відповідає, ніщо не підхопить.",
+  "voiceProviders.backupUnreachable": "{provider} не відповідає. Перевірте в Налаштування > Провайдери.",
+  "voiceProviders.backupLoading": "Шукаємо провайдерів…"
 }

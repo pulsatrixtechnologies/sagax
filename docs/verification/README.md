@@ -134,6 +134,10 @@ renderer components and isolated HTTP routes.
 The [desktop server connection smoke](desktop-server-connection.md) mounts the
 real Settings connection component in disposable Electron windows.
 
+The [server lookup line captures](server-lookup-line.md) shoot the connect
+form's line under the address field in each of its states, both skins, beside
+the mockups it was chosen from.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.
@@ -335,6 +339,10 @@ The [voice acceptance recipe](voice-acceptance.md) runs the 32-turn full-duplex
 call on an isolated server. Pull-request CI gates the synthetic profile.
 Release acceptance enforces the same gates against real providers.
 
+The [backup voice row captures](backup-voice-row.md) shoot the voice settings'
+backup row in each of its states, both skins, for the person and the bot
+panels, beside the mockup it was built from.
+
 Keep the JSON from `wait` and `messages`, the exact command sequence, and the
 fixture's printed log path. Evidence must show both the action and the resulting
 state. A green unit test alone does not prove a user workflow.
@@ -355,6 +363,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [HTTP MCP prewarm](http-mcp-prewarm.md)
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
+- [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
 

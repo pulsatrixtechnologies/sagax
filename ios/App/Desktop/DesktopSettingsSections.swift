@@ -704,11 +704,20 @@ struct DesktopDecisionModelSettings: View {
         // Off until switched on. Not reported (an older server, or Cloud Pro's
         // included decisions alone, whose relay does not take this job): no row.
         let sorting = config.decider?.jobs?.taskClass
+        // #8129: a Source row only while a local model server announces a decision model (or one is
+        // chosen): Jev, or each announced model by its announced name. A local source needs no key.
+        let sources = config.decider?.listedSources ?? []
+        let chosenIndex = config.decider?.chosenSourceIndex
+        let local = config.decider?.provider == "local"
+        let chosen = chosenIndex.flatMap { sources.indices.contains($0) ? sources[$0] : nil }
+        let gone = local && !configured
         DesktopText("A fast decision model that picks things for your bots in a few hundred milliseconds, for a fraction of a cent. Your bots still do the work.",
                     line: 21.125, color: \.inkSecondary)
         DesktopSettingRow(
             title: Text("Use Jev for fast decisions"),
-            subtitle: configured ? Text("Rooms set to Auto ask Jev who answers.") : Text("Save a key below to turn this on.")
+            subtitle: gone ? Text(verbatim: pluginsFormat("%@ is no longer announced. The usual rules decide until it is back.", chosen?.model ?? ""))
+                : local ? Text("Connected")
+                : configured ? Text("Rooms set to Auto ask Jev who answers.") : Text("Save a key below to turn this on.")
         ) {
             DesktopSwitch(isOn: enabled, label: Text("Use Jev for fast decisions"), identifier: "desktop-settings.jev",
                           disabled: !configured || !model.saving.isEmpty) {
@@ -717,6 +726,36 @@ struct DesktopDecisionModelSettings: View {
             .opacity(configured ? 1 : 0.8)
         }
         .padding(.horizontal, -0.5)
+        if local || !sources.isEmpty {
+            let server = chosen?.server.flatMap { $0.isEmpty ? nil : $0 } ?? AppStrings.localized("This computer")
+            DesktopSettingRow(
+                title: Text("Source"),
+                subtitle: local && !gone ? Text(verbatim: pluginsFormat("Announced by %@. No key needed.", server)) : nil
+            ) {
+                HStack(spacing: 8) {
+                    DesktopSelect(
+                        options: [(-1, "Jev")] + sources.indices.map { ($0, sources[$0].model) },
+                        selection: chosenIndex ?? -1,
+                        // The announcing server under each model, as on the web (D-20261215-050);
+                        // none under a chosen model that is gone.
+                        details: Dictionary(uniqueKeysWithValues: sources.indices.filter { !(gone && $0 == chosenIndex) }.map {
+                            ($0, sources[$0].server.flatMap { $0.isEmpty ? nil : $0 } ?? AppStrings.localized("This computer"))
+                        }),
+                        label: Text("Source"),
+                        identifier: "desktop-settings.jev-source",
+                        disabled: !model.saving.isEmpty
+                    ) { index in
+                        let change: DesktopConfigChange = sources.indices.contains(index)
+                            ? .deciderSource(id: sources[index].id, model: sources[index].model, endpoint: sources[index].endpoint) : .deciderJev
+                        // A refused source is said in the person's language by the model (DeciderSourceGone).
+                        Task { await model.apply(change, key: "jevSource") }
+                    }
+                    if local { DesktopDeciderSourceTest(model: chosen?.model ?? "", disabled: gone) }
+                }
+            }
+            .padding(.horizontal, -0.5)
+        }
+        if !local {
         VStack(alignment: .leading, spacing: 0) {
             DesktopText("Jev API key")
                 .padding(.bottom, 10)
@@ -743,6 +782,7 @@ struct DesktopDecisionModelSettings: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(1)
         .desktopHairlineBox()
+        }
         VStack(alignment: .leading, spacing: 0) {
             DesktopText("What it decides")
                 .padding(.bottom, 18)
@@ -791,6 +831,49 @@ struct DesktopDecisionModelSettings: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(1)
         .desktopHairlineBox()
+    }
+}
+
+/// The Test beside the Source menu while a local decision model is the source: the same small
+/// call as the key's Test, against that model, its verdict under the button.
+struct DesktopDeciderSourceTest: View {
+    @Environment(\.desktopTheme) private var theme
+    @EnvironmentObject private var settings: DesktopSettingsModel
+    let model: String
+    let disabled: Bool
+    @State private var testing = false
+    @State private var verdict: (ok: Bool, text: String)?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Button(action: test) {
+                Text(testing ? "Testing…" : "Test")
+                    .foregroundStyle(theme.inkSecondary)
+            }
+            .buttonStyle(DesktopButtonStyle(kind: .outline, height: 37.5))
+            .disabled(testing || disabled)
+            .accessibilityIdentifier("desktop-settings.jev-source-test")
+            if let verdict {
+                DesktopText(verbatim: verdict.text, size: 12, line: 17, color: verdict.ok ? \.success : \.danger)
+            }
+        }
+    }
+
+    private func test() {
+        guard let client = settings.client, !testing else { return }
+        testing = true
+        verdict = nil
+        Task {
+            defer { testing = false }
+            do {
+                let result = try await client.testDecider(key: nil)
+                verdict = result.ok
+                    ? (true, pluginsFormat("%@ answered in %@ ms.", model, "\(result.latencyMs ?? 0)"))
+                    : (false, pluginsFormat("%@ did not give an answer Sagax could use. Check that its server is running.", model))
+            } catch {
+                verdict = (false, error.localizedDescription)
+            }
+        }
     }
 }
 

@@ -82,6 +82,7 @@ const GATEWAY_MODELS = { object: "list", data: [
   { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages", "future.thing"], ready: true },
   { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"], ready: false },
   { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions", 7] },
+  { id: "clef-flash", capabilities: ["systemone"] },
   { id: "plain" },
 ] };
 
@@ -90,6 +91,8 @@ test("a gateway's capabilities and ready flag are kept, unknown strings dropped"
     { id: "demo-flash", name: "Demo Flash", capabilities: ["chat.completions", "messages"], ready: true },
     { id: "demo-image", name: "Demo Image", capabilities: ["images.generations"], ready: false },
     { id: "demo-voice", name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
+    // #8129: a decision model's capability is one the desktop knows
+    { id: "clef-flash", capabilities: ["systemone"] },
     { id: "plain" },
   ]);
   const many = { data: [{ id: "m", capabilities: Array.from({ length: 20 }, () => "messages") }] };
@@ -297,6 +300,7 @@ test("each media path goes only to a published loopback base, with its one metho
     media("/audio/speech", { json: '{"input":"Bonjour","voice":"default","response_format":"wav"}' }),
     media("/audio/transcriptions", { body_base64: multipart("b0und", everyByte).toString("base64"), content_type: "multipart/form-data; boundary=b0und" }),
     media("/voices"),
+    media("/systemone", { json: '{"model":"clef-flash","state":{},"questions":{}}' }),
   ];
   for (const op of ops) {
     // Not published, not loopback, not under /v1: refused before any fetch.
@@ -315,6 +319,7 @@ test("each media path goes only to a published loopback base, with its one metho
     "POST http://127.0.0.1:8002/v1/audio/speech",
     "POST http://127.0.0.1:8002/v1/audio/transcriptions",
     "GET http://127.0.0.1:8002/v1/voices",
+    "POST http://127.0.0.1:8002/v1/systemone",
   ]);
   assert.ok(seen.every((row) => row.redirect === "error" && row.headers.Authorization === "Bearer sk-gateway" && !("x-api-key" in row.headers)));
   assert.equal(seen[0].headers["content-type"], "application/json");

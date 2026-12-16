@@ -251,9 +251,42 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
             /// Pro's included decisions alone): the job cannot run here and its row is not drawn.
             public var taskClass: Bool?
         }
+        /// A local decision model a local model server announces, by its announced name and the
+        /// server that announces it (an empty name: this computer's own server).
+        public struct Source: Decodable, Equatable, Sendable {
+            public var id: String
+            public var model: String
+            public var server: String?
+            /// A computer's server: its stable id, which tells apart two servers that announce
+            /// the same model name. Never an address.
+            public var endpoint: String?
+
+            /// The same model of the same server.
+            public func names(_ other: Source) -> Bool {
+                id == other.id && model == other.model && (endpoint ?? "") == (other.endpoint ?? "")
+            }
+        }
         public var configured: Bool?
         public var enabled: Bool?
         public var jobs: Jobs?
+        /// `local` while an announced local decision model is the source; Jev otherwise.
+        public var provider: String?
+        /// The models announced now. Absent: none is announced and Jev is the source, so no Source row.
+        public var sources: [Source]?
+        /// The chosen local model, kept by name while it is no longer announced.
+        public var source: Source?
+
+        /// The Source menu: the announced models, then the chosen one when it is gone.
+        public var listedSources: [Source] {
+            let announced = sources ?? []
+            guard provider == "local", let source, !announced.contains(where: { $0.names(source) }) else { return announced }
+            return announced + [Source(id: source.id, model: source.model, server: nil, endpoint: source.endpoint)]
+        }
+        /// The chosen local model's place in `listedSources`, nil while Jev is the source.
+        public var chosenSourceIndex: Int? {
+            guard provider == "local", let source else { return nil }
+            return listedSources.firstIndex { $0.names(source) }
+        }
     }
     public struct BrowserEngine: Decodable, Equatable, Sendable {
         public var kind: String?
@@ -436,6 +469,10 @@ public enum DesktopConfigChange: Equatable, Sendable {
     case deciderEnabled(Bool)
     case deciderRoomRouting(Bool)
     case deciderTaskClass(Bool)
+    /// The source of the decisions: an announced local decision model, or Jev when nil.
+    /// `endpoint`: the announcing server's stable id, for a computer's server.
+    case deciderSource(id: String, model: String, endpoint: String? = nil)
+    case deciderJev
     /// A write-only key; an empty string clears it.
     case apiKey(DesktopAPIKeyProvider, String)
     /// Settings > Voice > Advanced: the Chatterbox server (`tts.baseUrl`, `tts.model`).
@@ -525,6 +562,12 @@ public enum DesktopConfigChange: Equatable, Sendable {
             return ["decider": ["jobs": ["roomRouting": on]]]
         case let .deciderTaskClass(on):
             return ["decider": ["jobs": ["taskClass": on]]]
+        case let .deciderSource(id, model, endpoint):
+            var source = ["id": id, "model": model]
+            if let endpoint, !endpoint.isEmpty { source["endpoint"] = endpoint }
+            return ["decider": ["provider": "local", "source": source]]
+        case .deciderJev:
+            return ["decider": ["provider": "jev"]]
         case let .apiKey(provider, key):
             let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count <= 4_096 else { return nil }
@@ -574,6 +617,20 @@ public enum DesktopSettingsSummary {
     }
 }
 
+/// A save refused because the chosen decision model is not announced now.
+/// It is known by the `code` the server sends (`DECIDER_SOURCE_GONE` in
+/// `server/decider/index.ts`), never by the words of its message, so the
+/// screen says it in the person's language, as the web does.
+public struct DeciderSourceGone: Error, Equatable, Sendable {
+    public static let code = "decider_source_gone"
+
+    public init() {}
+
+    static func refuses(_ body: Data) -> Bool {
+        (try? JSONDecoder().decode(APIErrorCodeBody.self, from: body))?.code == code
+    }
+}
+
 public extension CompanionClient {
     /// `GET /api/config`, the Settings sections' slice.
     func desktopSettingsConfig() async throws -> DesktopSettingsConfig {
@@ -588,7 +645,16 @@ public extension CompanionClient {
             try await send(desktopSettingsRequest(change))
             return try await desktopSettingsConfig()
         }
-        return try await send(desktopSettingsRequest(change), as: DesktopSettingsConfig.self)
+        let (data, response) = try await perform(desktopSettingsRequest(change))
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode), DeciderSourceGone.refuses(data) {
+            throw DeciderSourceGone()
+        }
+        try Self.check(response, data)
+        do {
+            return try JSONDecoder().decode(DesktopSettingsConfig.self, from: data)
+        } catch {
+            throw APIError.transport("The computer sent something this app couldn't read.")
+        }
     }
 
     func desktopSettingsRequest(_ change: DesktopConfigChange) throws -> URLRequest {

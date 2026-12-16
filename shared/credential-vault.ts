@@ -105,6 +105,9 @@ export interface VaultItemListing {
   lastUsedBy?: string;
   /** 2026-10-29: lent for one turn from a card, kept in memory only. */
   lent?: true;
+  /** 2026-12-15 (D-20261215-014): the secret was typed on a card of this bot:
+   * the card's label and when it was saved. Metadata only, never the value. */
+  fromCard?: { label: string; savedAt: number };
 }
 
 /** What a vault request card carries (message.secret.vault). */

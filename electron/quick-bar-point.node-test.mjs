@@ -235,10 +235,13 @@ test("the overlay follows the page's voice and answer, and only its voice contro
     assert.deepEqual(source.sent.at(-1), ["quick:action", action]);
   }
   const before = source.sent.length;
+  // 2026-12-16 (M-20261216-001): what the person types in the layer's field reaches the page, as the
+  // voice controls do; a call without a bot id and a call from the bar itself still reach nobody.
   emit("quick:input", overlay.webContents, { kind: "send", botId: "wren", text: "hi" });
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "send", botId: "wren", text: "hi" }]);
   emit("quick:input", overlay.webContents, { kind: "call", botId: 7, action: "start" });
   emit("quick:input", panel.webContents, { kind: "call", botId: "wren", action: "start" });
-  assert.equal(source.sent.length, before);
+  assert.equal(source.sent.length, before + 1);
   // A live call keeps the pick open past the idle limit.
   t.mock.timers.tick(14_000);
   emit("quick:snapshot", source, { ...snapshot, voice });

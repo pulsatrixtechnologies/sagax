@@ -530,10 +530,64 @@ describe("desktop local models", () => {
     expect((await speak()).status).toBe(502);
   });
 
+  it("gives a server saved with no name no name of its own, never its port (#8188)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const saved = service.update(owner, { expose: true, endpoints: [{ id: "", baseUrl: "http://127.0.0.1:8100/v1" }] });
+    expect(saved.ok).toBe(true);
+    const id = service.read(owner).endpoints[0]!.id;
+    service.publish(owner, { endpoints: [{ id, models: ["clef-flash"], details: [{ id: "clef-flash", capabilities: ["systemone"] }] }] });
+    const [endpoint] = service.mediaEndpoints(owner);
+    expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"] } });
+    // the menu then names the computer, as for a server that was given no name
+    expect(endpoint!.label).toBe("");
+  });
+
+  it("carries a decision model's questions only to a model that announces it (#8129)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const id = service.read(owner).endpoints[0]!.id;
+    service.publish(owner, { endpoints: [{ id, label: "Office server", models: ["clef-flash", "demo-voice"], details: [
+      { id: "clef-flash", capabilities: ["systemone"] }, { id: "demo-voice", capabilities: ["audio.speech"] },
+    ] }] });
+    const [endpoint] = service.mediaEndpoints(owner);
+    expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"], speech: ["demo-voice"] }, label: "Office server" });
+    // the server's stable identity, the same on every route to it (#8182's review)
+    expect(endpoint).toMatchObject({ hostId: injectHostId(owner, id) });
+    const headers = { authorization: `Bearer ${grant(owner)}` };
+    const answer = '{"answers":{"answer":{"type":"noul","noul":0.9}}}';
+    Object.assign(bridge, { request: async (person: string, operation: DesktopBridgeOperation) => {
+      bridge.calls.push({ person, operation });
+      return { localModel: { status: 200, contentType: "application/json", body: answer } };
+    } });
+    const ask = (model: string, method = "POST") => fetch(`${endpoint!.baseUrl}/systemone`, { method, headers, ...(method === "POST" ? { body: JSON.stringify({ model, state: {}, questions: {} }) } : {}) });
+    const decided = await ask("clef-flash");
+    expect(decided.status).toBe(200);
+    expect(await decided.text()).toBe(answer);
+    expect(bridge.calls.at(-1)).toMatchObject({ person: owner, operation: { action: "local_model", http_method: "POST", http_path: "/systemone" } });
+    const carried = bridge.calls.length;
+    // a model that speaks but does not decide, a model nobody published, the other method
+    expect((await ask("demo-voice")).status).toBe(503);
+    expect((await ask("ghost")).status).toBe(503);
+    expect((await ask("clef-flash", "GET")).status).toBe(405);
+    expect(bridge.calls.length).toBe(carried);
+  });
+
+  it("reads the use a carried media path serves from the path, speech for the voice paths", async () => {
+    const { mediaUseOfPath } = await import("./local-model-catalog.ts");
+    expect(["/images/generations", "/audio/transcriptions", "/systemone", "/audio/speech", "/voices", "/audio/voices"].map(mediaUseOfPath))
+      .toEqual(["images", "transcription", "decision", "speech", "speech", "speech"]);
+  });
+
   it("holds the desktop's capability list equal to the shared one", async () => {
     const { LOCAL_MODEL_CAPABILITIES: desktop } = await import("../../electron/local-models.mjs");
     const { LOCAL_MODEL_CAPABILITIES: shared } = await import("../../shared/local-model-engines.ts");
     expect([...desktop].sort()).toEqual(Object.values(shared).flat().sort());
+    // #8129: a decision model is announced by `systemone`, on both sides
+    expect(shared.decision).toEqual(["systemone"]);
+    expect(desktop).toContain("systemone");
   });
 
   it("labels the Splash catalog by name and keeps its context window", async () => {

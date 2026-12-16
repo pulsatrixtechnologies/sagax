@@ -4,7 +4,7 @@ import { transcriptWords } from "../../../shared/voice-note-words";
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";
@@ -12,12 +12,15 @@ import { activeLocale, t } from "../i18n";
 
 /** What a voice request says about who speaks (2026-10-29): the providers
  * this bot speaks and hears with for this person, and a voice for each.
- * The server falls back on the other providers by itself. */
+ * The backup (D-20261215-007) rides along, else the server keeps the
+ * synced one. The server falls back on the other providers by itself. */
 function voiceBody(botId: string, settings: VoiceModeSettings): Record<string, unknown> {
   const view = voiceSettingsForBot(settings, botId);
   return {
     voice: view.voice, speed: view.speed, language: view.language,
     tts: view.tts,
+    ...(view.ttsBackup ? { ttsBackup: view.ttsBackup } : {}),
+    ...(view.sttBackup ? { sttBackup: view.sttBackup } : {}),
     ...(Object.keys(view.voices).length ? { voices: view.voices } : {}),
   };
 }
@@ -29,6 +32,8 @@ function voiceQuery(botId: string, settings: VoiceModeSettings): Record<string, 
   return {
     tts: view.tts,
     stt: view.stt,
+    ...(view.ttsBackup ? { ttsBackup: view.ttsBackup } : {}),
+    ...(view.sttBackup ? { sttBackup: view.sttBackup } : {}),
     ...(voices ? { voices } : {}),
   };
 }
@@ -225,8 +230,8 @@ export type VoiceModeCheck =
  * the client never guesses availability on its own. */
 export async function checkVoiceMode(botId: string, signal?: AbortSignal): Promise<VoiceModeCheck> {
   try {
-    const { tts, stt } = voiceSettingsForBot(readVoiceModeSettings(), botId);
-    const res = await fetch(`${base(botId)}/status?${new URLSearchParams({ tts, stt })}`, { signal, cache: "no-store" });
+    const { tts, stt, ttsBackup, sttBackup } = voiceSettingsForBot(readVoiceModeSettings(), botId);
+    const res = await fetch(`${base(botId)}/status?${new URLSearchParams({ tts, stt, ...(ttsBackup ? { ttsBackup } : {}), ...(sttBackup ? { sttBackup } : {}) })}`, { signal, cache: "no-store" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       return { state: "error", error: readableError(body.error ?? `HTTP ${res.status}`), missing: res.status === 404 && !body.error };
@@ -466,8 +471,8 @@ export function voiceTextLocale(): string | undefined {
 }
 
 function sttQuery(language: string, threadId: string | undefined, locale: string | undefined, botId?: string): URLSearchParams {
-  const stt = voiceSettingsForBot(readVoiceModeSettings(), botId).stt;
-  return new URLSearchParams({ language, ...(language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), stt });
+  const { stt, sttBackup } = voiceSettingsForBot(readVoiceModeSettings(), botId);
+  return new URLSearchParams({ language, ...(language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), stt, ...(sttBackup ? { sttBackup } : {}) });
 }
 
 /** `provider`: the transcription provider a call resolved. A computer or a
@@ -682,10 +687,12 @@ export function callVoiceRoute(
 
 /** The person's providers for this bot, or for no bot (Settings > Voice):
  * GET /api/bots/<id>/voice/status or GET /api/voice/status. */
-export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, choice?: { tts: VoiceTtsChoice; stt: VoiceSttChoice }): Promise<VoiceModeStatus> {
+export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, choice?: { tts: VoiceTtsChoice; stt: VoiceSttChoice; ttsBackup?: VoiceTtsProvider; sttBackup?: VoiceSttProvider }): Promise<VoiceModeStatus> {
   // Include Auto explicitly: the synced server preference may still hold
-  // the provider the person just replaced in this window.
-  const query = choice ? `?${new URLSearchParams(choice)}` : "";
+  // the provider the person just replaced in this window. The backup
+  // (D-20261215-007) rides along, so the status knows which provider is
+  // tried right after.
+  const query = choice ? `?${new URLSearchParams(Object.fromEntries(Object.entries(choice).filter(([, value]) => value !== undefined)))}` : "";
   const res = await fetch(`${botId ? `${base(botId)}/status` : "/api/voice/status"}${query}`, { signal, cache: "no-store" });
   if (!res.ok) throw await failure(res);
   return (await res.json()) as VoiceModeStatus;

@@ -9,6 +9,10 @@ export interface Ask {
   at: number;
   /** Consent text the card subtitle shows in place of the arguments (#4525). */
   disclosure?: string;
+  /** The itemId of the call row this ask holds (Claude's tool_use_id, same
+   * scope: one turn). Emitted on request.opened as heldItemId, so the card
+   * pairs with its row by id, never by position (D-20261215-013). */
+  heldItemId?: string;
 }
 export type AskBehavior = "allow" | "deny" | "answer";
 export type AskResolutionSource = "user" | "auto" | "timeout" | "system";

@@ -49,6 +49,7 @@ import { AGENT_SESSION_TOOLS } from "./agents-tools/agent-sessions.ts";
 import * as coreTools from "./agents-tools/core.ts";
 import * as extrasTools from "./agents-tools/extras.ts";
 import * as phoneFamilyTools from "./agents-tools/phone.ts";
+import { DEF_POST_TO_CHAT } from "./agents-tools/chat-post.ts";
 import * as roomsTools from "./agents-tools/rooms.ts";
 import * as routinesTools from "./agents-tools/routines.ts";
 import { DEF_CALL_CONNECTOR, DEF_CONNECTORS } from "./agents-tools/connectors.ts";
@@ -256,6 +257,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   DEF_CALL_CONNECTOR,
   extrasTools.DEF_SEND_VOICE_NOTE,
   phoneFamilyTools.DEF_END_CALL,
+  DEF_POST_TO_CHAT,
   settingsFamilyTools.DEF_LIST_TERMINAL_RESOURCES,
   settingsFamilyTools.DEF_OFFER_SHELL_TERMINAL,
   settingsFamilyTools.DEF_RESOURCE_USAGE,
@@ -317,7 +319,7 @@ export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "sha
 // tool whose every call would end in a setup error. The route behind it
 // refuses regardless; this keeps the catalog honest about what can work.
 const VOICE_TOOL_NAMES = new Set(["send_voice_note"]);
-const CALL_TOOL_NAMES = new Set(["end_call"]);
+const CALL_TOOL_NAMES = new Set(["end_call", "post_to_chat"]);
 // On a live call the bot answers by voice: a reaction would land silently in
 // the transcript while the person is listening (2026-10-18).
 const NOT_ON_CALL_TOOL_NAMES = new Set(["react_to_message", "remove_reaction", "send_meme"]);

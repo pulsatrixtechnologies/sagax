@@ -120,6 +120,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   hang_up: "conversation",
   send_voice_note: "conversation",
   end_call: "conversation",
+  // a call tool: its post lands only on the conversation the call belongs to
+  post_to_chat: "conversation",
   request_credential: "conversation",
   request_login: "conversation",
   request_sign_in: "conversation",

@@ -19,6 +19,7 @@ import {
   type BotVoiceChoice,
   type ProviderVoices,
   type VoiceSttChoice,
+  type VoiceSttProvider,
   type VoiceTtsChoice,
   type VoiceTtsProvider,
 } from "../../../shared/voice-providers";
@@ -152,8 +153,9 @@ export function writeVoiceForBot(botId: string | undefined, voice: string, store
   return writeVoiceModeSettings({ voices: { ...settings.voices, [provider]: savedVoice } }, store);
 }
 
-/** Change the person's own providers (Settings > Voice). */
-export function writeVoiceProviders(patch: { tts?: VoiceTtsChoice; stt?: VoiceSttChoice }, store: Storage | null = storage()): VoiceModeSettings {
+/** Change the person's own providers (Settings > Voice), the backup each
+ * role tries right after (D-20261215-007) included. */
+export function writeVoiceProviders(patch: { tts?: VoiceTtsChoice; stt?: VoiceSttChoice; ttsBackup?: VoiceTtsProvider; sttBackup?: VoiceSttProvider }, store: Storage | null = storage()): VoiceModeSettings {
   return writeVoiceModeSettings(patch, store);
 }
 

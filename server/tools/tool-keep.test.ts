@@ -107,6 +107,9 @@ describe("the rule (10 prompts over 2 sessions, or 5 sessions)", () => {
     // a live call's tools, on a call only
     expect(neverPruned("agents/send_dtmf", EMPTY, EMPTY)).toBe(false);
     expect(neverPruned("agents/send_dtmf", EMPTY, EMPTY, { voiceCall: true })).toBe(true);
+    // M-20261215-044: the call's post_to_chat likewise
+    expect(neverPruned("agents/post_to_chat", EMPTY, EMPTY)).toBe(false);
+    expect(neverPruned("agents/post_to_chat", EMPTY, EMPTY, { voiceCall: true })).toBe(true);
   });
 
   it("never leaves out a tool a routine run called, until the bot has no routine left", () => {

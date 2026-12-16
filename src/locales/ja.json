@@ -3672,5 +3672,13 @@
   "harnessConnectors.addInAccounts": "接続済みアカウントで{provider}アカウントを追加してください。コネクタはここに表示され、ほかに接続するものはありません。",
   "harnessConnectors.openAccounts": "接続済みアカウントを開く",
   "inbox.routines.problemsOne": "失敗した実行があるルーティン 1 件",
-  "inbox.routines.problems": "失敗した実行があるルーティン {count} 件"
+  "inbox.routines.problems": "失敗した実行があるルーティン {count} 件",
+  "voiceProviders.backup": "バックアップ",
+  "voiceProviders.backupNone": "なし",
+  "voiceProviders.backupInheritNone": "マイ設定と同じ (なし)",
+  "voiceProviders.backupHelp": "上のプロバイダーが応答しない場合にすぐ試みます: このコンピュータ、サーバー、または他のプロバイダー。音声と文字起こしの両方に使用します。",
+  "voiceProviders.backupTakes": "{provider}が応答しない場合、すぐに引き継ぎます。",
+  "voiceProviders.backupNothing": "バックアップなし: {provider}が応答しない場合、引き継ぐものはありません。",
+  "voiceProviders.backupUnreachable": "{provider}が応答しません。設定 > プロバイダーで確認してください。",
+  "voiceProviders.backupLoading": "プロバイダーを検索中…"
 }

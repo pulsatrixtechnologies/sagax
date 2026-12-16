@@ -1923,5 +1923,13 @@
   "harnessConnectors.addInAccounts": "Füge dein {provider}-Konto unter Verbundene Konten hinzu: Seine Konnektoren erscheinen hier, ohne weitere Verbindung.",
   "harnessConnectors.openAccounts": "Verbundene Konten öffnen",
   "inbox.routines.problemsOne": "1 Routine mit fehlgeschlagenen Läufen zum Ansehen",
-  "inbox.routines.problems": "{count} Routinen mit fehlgeschlagenen Läufen zum Ansehen"
+  "inbox.routines.problems": "{count} Routinen mit fehlgeschlagenen Läufen zum Ansehen",
+  "voiceProviders.backup": "Ersatz",
+  "voiceProviders.backupNone": "Kein Ersatz",
+  "voiceProviders.backupInheritNone": "Wie meine Einstellungen (kein Ersatz)",
+  "voiceProviders.backupHelp": "Wird sofort nach dem Anbieter oben versucht, wenn er nicht antwortet: dieser Computer, ein Server oder ein anderer Anbieter. Gilt für Stimme und Transkription.",
+  "voiceProviders.backupTakes": "Übernimmt sofort, wenn {provider} nicht antwortet.",
+  "voiceProviders.backupNothing": "Kein Ersatz: wenn {provider} nicht antwortet, übernimmt nichts.",
+  "voiceProviders.backupUnreachable": "{provider} antwortet nicht. Prüfe es unter Einstellungen > Anbieter.",
+  "voiceProviders.backupLoading": "Anbieter werden gesucht…"
 }

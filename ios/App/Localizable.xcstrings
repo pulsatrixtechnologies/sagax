@@ -101272,6 +101272,86 @@
         }
       }
     },
+    "Announced by %@. No key needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announced by %@. No key needed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annoncé par %@. Aucune clé nécessaire."
+          }
+        }
+      }
+    },
+    "This decision model is not announced right now. Pick another source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This decision model is not announced right now. Pick another source."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce modèle de décision n'est pas annoncé en ce moment. Choisis une autre source."
+          }
+        }
+      }
+    },
+    "%@ answered in %@ ms.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answered in %@ ms."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a répondu en %@ ms."
+          }
+        }
+      }
+    },
+    "%@ did not give an answer Sagax could use. Check that its server is running.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not give an answer Sagax could use. Check that its server is running."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a pas donné de réponse utilisable. Vérifie que son serveur est en marche."
+          }
+        }
+      }
+    },
+    "%@ is no longer announced. The usual rules decide until it is back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is no longer announced. The usual rules decide until it is back."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'est plus annoncé. Les règles habituelles décident jusqu'à son retour."
+          }
+        }
+      }
+    },
     "Sort Auto mode's requests": {
       "localizations": {
         "en": {

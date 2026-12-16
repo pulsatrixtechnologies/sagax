@@ -83,6 +83,50 @@ model).
 Browser clicks, tool selection and where work runs are listed as "Coming
 soon" and have no switch yet.
 
+## A local decision model as the source
+
+Jev is the source of the decisions unless you pick another one. When a local
+model server announces a decision model, **Details** gains a **Source** row:
+its menu offers **Jev** and each announced model by its announced name (for
+example `clef-flash`), with the name of the server that announces it. With
+none announced the row is not there and the card is as before.
+
+- **What counts as announced.** A local model server lists the model in
+  `/v1/models` with `systemone` in its `capabilities`, and answers
+  `POST <api>/systemone` with the request and the answer of Jev's API
+  (`docs/local-models.md`). Sagax sends the same request it sends Jev, naming
+  the announced model, and checks the answer with the same validator.
+- **Which servers count.** The decision model is a setting of the whole
+  installation, so the sources are the installation's own: the model servers
+  declared on it, and on a solo installation the local model servers of this
+  computer and of any computer another person shares with the owner. On an
+  organization server only the organization's own model
+  servers count, and only once the administrator gives the organization's
+  means to its members, as for its images and voice. A member's computer or a
+  member's own model server is never a source for the whole organization.
+- **One row per server.** A server that Sagax reaches by two ways (its own
+  probe and a paired computer's link) is one row. Two servers that announce
+  the same model name are two rows, each under its server's name, and the one
+  you pick is the only one asked.
+- **Not a chat model.** A model that announces only `systemone` is a decision
+  model: it is not in the list of chat models.
+- **No key.** A local source needs no key of yours: the key field, **Clear**
+  and the typesafe.ai link give way to a **Test** beside the menu, which makes
+  the same tiny call against that model. A server that takes a key gets the
+  one saved with that server.
+- **Nothing switches by itself.** A local model that appears is offered, never
+  chosen for you. Picking a source changes no switch: the master switch and
+  each job stay as they are, and **Sort Auto mode's requests** stays off until
+  you switch it on, whatever the source.
+- **When the chosen model is gone.** If its server no longer announces it
+  (even when another server announces a model of the same name), does not
+  answer within the budget or sends an answer that does not check out, nothing
+  else is asked: the usual rule decides, and Jev is never asked in its place.
+  The card's state line says the model is no longer announced, and the menu
+  keeps it by name so you can wait for it or go back to **Jev**.
+
+The budget is the same 1.5 seconds, and the log names `local` as the provider.
+
 ## It fails open
 
 The decision model never blocks or delays a turn beyond its short budget.
@@ -148,11 +192,20 @@ stop one bot asking, pick a model for it instead of Auto.
 "decider": {
   "enabled": true,
   "provider": "jev",
+  "source": { "id": "server:office", "model": "clef-flash" },
   "key": "",
   "baseUrl": "https://api.typesafe.ai",
   "jobs": { "roomRouting": true, "taskClass": false }
 }
 ```
+
+`provider` is `jev` (the default), `local` or `off`. `source` is read only
+with `provider: "local"`: the provider of the provider list that announces
+the model, and the model's announced name. For a computer's server it also
+holds `endpoint`, that server's stable id in Sagax (not an address), because
+every computer's server has the same provider, `computer`. It never holds an
+address: the address and the key come from the announced server each time a
+decision is made.
 
 `roomRouting` left out of `jobs` is on. `taskClass` left out is off: it is on
 only when stored as `true`. `baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no

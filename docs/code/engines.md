@@ -978,6 +978,75 @@ Tests: `server/decider/task-class.test.ts`, `server/models/model-auto.test.ts`
 `server/turns/group-member-turn.task-class.test.ts`,
 `src/components/DecisionModelSettings.test.ts`, `src/lib/auto-model.test.ts`.
 
+## A local decision model is a source of the decision model (#8129, D-20261215-039, D-20261215-050)
+
+A fifth announced use, `decision`, joins chat, images, speech and
+transcription: its capability on `/v1/models` is `systemone`
+(`LOCAL_MODEL_CAPABILITIES` in `shared/local-model-engines.ts`, mirrored in
+`electron/local-models.mjs`; `server/desktop/desktop-local-models.test.ts`
+holds the two equal). It is the last entry of `USES` in
+`shared/provider-catalog.ts` and no vendor's: only a declared server or this
+computer announces it, through the one provider list (M-20261130-015).
+
+- Transport: `/systemone` is a carried media path like the image and voice
+  paths (`LOCAL_MEDIA_PATHS` on the desktop, `LOCAL_MEDIA_HTTP_PATHS` in
+  `server/desktop/desktop-bridge.ts`, `CARRY` in
+  `server/desktop/desktop-local-models.ts`). The proxy reads the use a path
+  serves from `mediaUseOfPath` (`server/desktop/local-model-catalog.ts`) and
+  forwards a request only to a model published for that use.
+  `ProviderInstance.mediaEndpoint` takes any announced use.
+- Sources: `createMediaSourcesFor` (`server/media/provider-sources.ts`)
+  resolves them as it does images and voice. Two options are new:
+  `everyModel` (one source per announced model, not the first only) and
+  `installation` (asked for nobody in particular). Its `announced` is the
+  synchronous core; the returned function adds the speech servers that need a
+  network read. `server/index-leaves/imageProviders.ts` registers the
+  decision model's resolver (`setDeciderLocalSources`,
+  `server/decider/sources.ts`): on a solo installation the declared servers,
+  this computer's and those of a computer another person shares with the
+  owner; on an organization server its own servers only, under
+  the same grant as its images and voice (`forPerson`), never a member's
+  computer or own server.
+- Backend: `server/decider/local.ts` posts to `<api>/systemone` through
+  `askSystemOne` of `server/decider/jev.ts`, so the request builder and the
+  strict validator are Jev's own; the request names the announced model.
+  `DeciderProvider` is `"jev" | "local"`. `decider.provider: "local"` with
+  `decider.source` (`id`, `model`, and `endpoint` for a computer's server)
+  picks it; the address and the key are resolved on every call and never
+  stored. Every computer's source has the provider id `computer`, so
+  `endpoint` names the announcing server: the proxy's host id
+  (`injectHostId`, carried by `mediaEndpoints` as `hostId`), never an address.
+  `deciderSourcesFrom` (`server/decider/announced-sources.ts`) keeps one row
+  per server when two proxy routes reach it, the server's own route first;
+  `chosenLocalSource` compares the three fields, so a server that is gone is
+  never replaced by another that announces the same model name. The grant
+  kept is the chosen source's only (`keepDeciderSourceKey`). This computer's key is a grant of
+  the local model proxy, read when a decision is made and kept between
+  decisions (`deciderSourceKey`), issued again once refused.
+- Fail open: a chosen source that is no longer announced makes
+  `deciderAccount` null, so `deciderReady` is false and no call goes out; a
+  Jev key or Cloud Pro's included token never stands in for it. The budget
+  stays `DEFAULT_DECIDER_TIMEOUT_MS` (1.5 s, D-20261215-041) and the log row
+  carries `provider: "local"`.
+- Settings: `describeDecider` reports `provider`, `sources` (model and
+  announcing server, never an address or a key; absent while none is
+  announced and Jev is the source) and the chosen `source`. The card
+  (`src/components/DecisionModelSettings.tsx`) draws the Source row with the
+  voice settings' `PillSelect` only then; on a local source the key, Clear
+  and the typesafe.ai link give way to a Test beside the menu. The iPad's
+  card follows (`ios/App/Desktop/DesktopSettingsSections.swift`,
+  `DesktopSettingsConfig.Decider.listedSources`). `deciderSavePatch` refuses
+  a source that is not announced now and flips no switch; the Auto sorting
+  job stays off until switched on whatever the source (D-20261216-002).
+
+Tests: `server/decider/local-source.test.ts`,
+`server/media/provider-sources.test.ts` ("a source for the whole
+installation"), `shared/provider-catalog.test.ts` ("a decision model is a
+use"), `server/desktop/desktop-local-models.test.ts` ("carries a decision
+model's questions"), `electron/local-models.node-test.mjs`,
+`src/components/DecisionModelSettings.test.ts` ("the source of the
+decisions").
+
 ## A bot's photo model (D-20261212-017)
 
 A bot's owner may choose the model that reads the photos a message carries

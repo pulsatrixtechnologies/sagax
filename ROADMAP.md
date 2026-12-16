@@ -101,8 +101,6 @@ State: Shipping now.
 | A model server you add accepts request headers, stored write-only ([#7710](https://github.com/pulsatrixtechnologies/sagax/pull/7710)). | Shipping now |
 | Settings > Account shows an account's plan beside its connection ([#7483](https://github.com/pulsatrixtechnologies/sagax/pull/7483)). | Shipping now |
 | An engine's command line tool that you installed yourself offers its update, applied on a click ([#7654](https://github.com/pulsatrixtechnologies/sagax/pull/7654)). | Shipping now |
-| The decision model can sort the requests of a bot on Auto, a job that stays off until you switch it on ([#8139](https://github.com/pulsatrixtechnologies/sagax/pull/8139)). | Shipping now |
-| A local model server can announce a decision model, offered beside Jev as the source of fast decisions ([#8182](https://github.com/pulsatrixtechnologies/sagax/pull/8182)). | Shipping now |
 
 ### 4. Chat and pages
 

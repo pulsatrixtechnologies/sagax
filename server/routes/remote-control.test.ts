@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HELPER_FRAME_JPEG } from "../../shared/remote-control.ts";
+import { HELPER_FRAME_JPEG, HELPER_FRAME_VIDEO } from "../../shared/remote-control.ts";
 import type { ControlHandle } from "../remote-support/remote-control-session.ts";
 import { createRemoteControlRoutes, type OpenControlRequest } from "./remote-control.ts";
 import type { RouteContext } from "./table.ts";
@@ -50,11 +50,14 @@ const PATH = `/api/bots/bot-1/remote-sessions/${SESSION}/control`;
 function serve() {
   const socket = fakeSocket();
   let opened: OpenControlRequest | null = null;
+  const helloCalls: string[][] = [];
+  const codecCalls: string[] = [];
   const handle: ControlHandle = {
     setControl() {},
-    hello() {},
+    hello(caps) { helloCalls.push([...caps]); },
     input() {},
     releaseAll() {},
+    codecOk(codec) { codecCalls.push(codec); },
     close() {},
     granted: false,
   };
@@ -82,7 +85,7 @@ function serve() {
     json: () => undefined,
   } as unknown as RouteContext;
   void handler(ctx);
-  return { socket, frame: () => opened! };
+  return { socket, frame: () => opened!, helloCalls, codecCalls };
 }
 
 describe("remote control route frames", () => {
@@ -103,5 +106,33 @@ describe("remote control route frames", () => {
     const binary = socket.frames().filter((f) => f.opcode === 0x2);
     expect(binary).toHaveLength(1);
     expect(Buffer.from(binary[0]!.payload)).toEqual(jpeg);
+  });
+
+  it("asks upstream for the codec cap only when the viewer names it", () => {
+    const { socket, helloCalls } = serve();
+    socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify({ t: "hello", caps: ["typed"] }))));
+    expect(helloCalls).toEqual([["typed"]]);
+    socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify({ t: "hello", caps: ["typed", "codec"] }))));
+    expect(helloCalls).toEqual([["typed"], ["typed", "codec"]]);
+  });
+
+  it("tags a video frame with V and forwards the offers as text", () => {
+    const { socket, frame } = serve();
+    socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify({ t: "hello", caps: ["typed", "codec"] }))));
+    // a recorded access unit: flags byte then a start code and an IDR NAL
+    const au = Buffer.from([0x01, 0x00, 0x00, 0x00, 0x01, 0x65]);
+    frame().onVideo(new Uint8Array(au));
+    frame().onCodecOffer("h264");
+    const binary = socket.frames().filter((f) => f.opcode === 0x2);
+    expect(binary).toHaveLength(1);
+    expect(Buffer.from(binary[0]!.payload)).toEqual(Buffer.concat([Buffer.from([HELPER_FRAME_VIDEO]), au]));
+    const texts = socket.frames().filter((f) => f.opcode === 0x1).map((f) => JSON.parse(f.payload.toString()));
+    expect(texts).toContainEqual({ t: "codec", c: "h264" });
+  });
+
+  it("forwards the viewer's codec_ok answer to the session", () => {
+    const { socket, codecCalls } = serve();
+    socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify({ t: "codec_ok", c: "h264" }))));
+    expect(codecCalls).toEqual(["h264"]);
   });
 });

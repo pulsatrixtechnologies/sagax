@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { VOICE_MODE_STORAGE_KEY, cleanVoiceModeSettings } from "../../../shared/voice-mode";
 import { providerOrder } from "../../../shared/voice-providers";
-import { fetchVoiceProviders, speakVoiceMode, transcribeVoiceMode, voiceModeListenUrl, voiceModeRealtimeUrl, voiceModeSpeechUrl } from "./api";
+import { checkVoiceMode, fetchVoiceProviders, speakVoiceMode, transcribeVoiceMode, voiceModeListenUrl, voiceModeRealtimeUrl, voiceModeSpeechUrl } from "./api";
 import { migrateInstalledVoiceSettings, readVoiceModeSettings, voiceSettingsForBot, writeBotVoiceChoice, writeVoiceForBot, writeVoiceProviders } from "./settings";
 
 function memory(initial?: unknown) {
@@ -122,6 +122,39 @@ describe("what a request says about the voice", () => {
     expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toEqual({ text: "Bonjour", voice: "myClone", speed: 1, language: "fr", tts: "elevenlabs", voices: { xai: "eve", elevenlabs: "myClone" } });
     expect(voiceModeSpeechUrl("b-1", readVoiceModeSettings(), "t-1", "http://x")).toBe("ws://x/api/bots/b-1/voice/speech?language=fr&speed=1&voice=myClone&threadId=t-1&tts=elevenlabs&stt=openai&voices=xai%3Aeve%2Celevenlabs%3AmyClone");
     expect(voiceModeListenUrl("b-1", "fr", "t-1", "http://x")).toBe("ws://x/api/bots/b-1/voice/listen?language=fr&threadId=t-1&stt=openai");
+  });
+
+  it("names the backup voice the requests say and the writer saves (D-20261215-007)", async () => {
+    page({ voice: "eve", speed: 1, language: "auto" });
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(new Uint8Array([1])));
+    vi.stubGlobal("fetch", fetch);
+    writeVoiceProviders({ tts: "openai", ttsBackup: "computer", stt: "xai", sttBackup: "openai" });
+    expect(readVoiceModeSettings()).toMatchObject({ tts: "openai", ttsBackup: "computer", stt: "xai", sttBackup: "openai" });
+    await speakVoiceMode("b-1", "Bonjour", readVoiceModeSettings());
+    expect(JSON.parse(String(fetch.mock.calls.at(-1)![1]!.body))).toMatchObject({ tts: "openai", ttsBackup: "computer", sttBackup: "openai" });
+    const speech = new URL(voiceModeSpeechUrl("b-1", readVoiceModeSettings(), "t-1", "http://x"));
+    expect(speech.searchParams.get("ttsBackup")).toBe("computer");
+    expect(speech.searchParams.get("sttBackup")).toBe("openai");
+  });
+
+  it("names the backup voice on the listen socket and a transcription", async () => {
+    page({ voice: "eve", speed: 1, language: "auto", stt: "xai", sttBackup: "openai" });
+    expect(new URL(voiceModeListenUrl("b-1", "auto", "t-1", "http://x")).searchParams.get("sttBackup")).toBe("openai");
+    const fetch = vi.fn(async () => Response.json({ text: "Bonjour" }));
+    vi.stubGlobal("fetch", fetch);
+    await transcribeVoiceMode("b-1", new Blob(["audio"], { type: "audio/wav" }), "auto");
+    expect(new URL(fetch.mock.calls.at(-1)![0], "http://x").searchParams.get("sttBackup")).toBe("openai");
+  });
+
+  it("names the backup voice on the status ask", async () => {
+    page({ voice: "eve", speed: 1, language: "auto", tts: "openai", ttsBackup: "computer", stt: "xai", sttBackup: "openai" });
+    const fetch = vi.fn(async () => Response.json({ provider: "xai", tts: "openai", stt: "xai" }));
+    vi.stubGlobal("fetch", fetch);
+    await checkVoiceMode("b-bkp");
+    expect(fetch.mock.calls.at(-1)![0]).toContain("ttsBackup=computer");
+    expect(fetch.mock.calls.at(-1)![0]).toContain("sttBackup=openai");
+    await fetchVoiceProviders("b-bkp", undefined, { tts: "openai", stt: "xai", ttsBackup: "computer", sttBackup: "openai" });
+    expect(fetch.mock.calls.at(-1)![0]).toBe("/api/bots/b-bkp/voice/status?tts=openai&stt=xai&ttsBackup=computer&sttBackup=openai");
   });
 
   it("keeps a preview's voice for this bot", async () => {

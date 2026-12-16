@@ -72,7 +72,7 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "select_computer", "set_reply_notify", "shared_computer", "task_list", "update_agent_model",
   // a live call: the call's own conversation gets the written content, like
   // save_artifact does; no one else is reached (M-20261215-044)
-  "post_to_chat", "propose_proactive", "end_call", "hang_up", "send_dtmf",
+  "post_to_chat", "choose_page_target", "propose_proactive", "end_call", "hang_up", "send_dtmf",
   "update_agent_settings", "update_routine",
 ]);
 

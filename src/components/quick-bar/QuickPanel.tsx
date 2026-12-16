@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Expand, Scan, X } from "lucide-react";
+import { ArrowUp, Check, Expand, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
-import { KeyCap } from "../KeyCap";
 import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
@@ -74,13 +73,19 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const grab = useGrab(input);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
-  const picker = useRef<HTMLButtonElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  // Opening the bar starts picking at once when picking is allowed (M-20261216-001): the same press the
+  // entry used to send, once per opening (the bar is a new page each opening); without the permission the
+  // card below shows as before, and the keys keep working.
+  const autoPick = useRef(false);
   const { bots, answer, selected, app, locale, theme, voice, permission } = view;
   // A call takes the whole panel: the guide waits behind it and returns when the call ends.
   const card = Boolean(permission?.list) && !voice?.call;
   const act = (action: PermissionAction) => input({ kind: "permission", action });
   const active = Boolean(voice && voice.dictation.phase !== "idle");
+  useEffect(() => {
+    if (!autoPick.current && permission?.canPick) { autoPick.current = true; act("pick"); }
+  }, [permission?.canPick]);
   useLayoutEffect(() => {
     if (voice?.dictation.text !== undefined) setDraft(voice.dictation.text);
   }, [voice?.dictation.text]);
@@ -132,11 +137,8 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
         else input({ kind: "close" });
       }
-      const onField = event.target === field.current;
-      if (!active && event.key === "Tab" && !event.shiftKey && (onField || event.target === picker.current)) {
+      if (!active && event.key === "Tab" && !event.shiftKey && event.target === field.current) {
         event.preventDefault();
-        if (onField && picker.current && index === bots.length - 1) return picker.current.focus();
-        // From the pick entry, Tab goes on to the next bot, so the ring never ends on the last one.
         choose(bots[(index + 1) % bots.length]!.id);
         field.current?.focus();
       }
@@ -201,19 +203,6 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
           </div>
         </section>
       )}
-      <div className="menu-edge mx-auto mt-2 flex min-h-9 w-fit flex-wrap items-center justify-center gap-2 rounded-full bg-composer px-1.5 text-[12.5px] whitespace-nowrap text-ink-secondary shadow-xl">
-        {permission?.canPick && <button ref={picker} type="button" className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 hover:bg-ink/5 hover:text-ink"
-          onClick={() => act("pick")}>
-          <Scan size={14} />{t("quickBar.pick")}{permission.needs && <span>{t("quickBar.needs")}</span>}
-        </button>}
-        {!active && <span className="inline-flex items-center gap-1.5 px-2">
-          <KeyCap>{t("desktopViewer.keyTab")}</KeyCap>{t("floatingBots.menu.switch")}
-        </span>}
-        <button type="button" className="inline-flex h-6.5 items-center gap-1.5 rounded-full px-2 hover:bg-ink/5 hover:text-ink"
-          onClick={() => input({ kind: "close" })}>
-          <KeyCap>{t("desktopViewer.keyEscape")}</KeyCap>{t("common.close")}
-        </button>
-      </div>
       </div>
     </div>
   );

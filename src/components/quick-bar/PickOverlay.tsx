@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AudioLines, Mic, MicOff, Phone } from "lucide-react";
+import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
+import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { GUIDE_CYCLE_MS, GUIDE_LINE_MS, NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo, guideLines,
+import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo,
   pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
+import { QuickMic } from "./QuickMic";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -27,10 +29,11 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const [named, setNamed] = useState(true);
   // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
   const nameSeen = useRef(false);
-  const [turn, setTurn] = useState(0);
+  const [draft, setDraft] = useState("");
   const [width, setWidth] = useState<number>();
   const roster = useRef({ ids: [] as string[], selected: "" });
   const barRef = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
   const fitRef = useRef<HTMLSpanElement>(null);
   const measureRef = useRef<HTMLSpanElement>(null);
   const { bots, selected, locale, theme, voice } = view;
@@ -53,7 +56,6 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   }, [now]);
   useEffect(() => () => window.clearTimeout(sendTimer.current), []);
   const state = sendHeld && now !== "listening" ? "sending" : now;
-  const lines = guideLines(state, bots.length > 1);
   const frame = view.picking?.frame;
   const picked = view.picking?.picked ?? [];
   const call = voice?.call;
@@ -101,13 +103,6 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     const timer = window.setTimeout(() => setNamed(false), NAME_HOLD_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  // One guide line at a time, turning every 3.5 s, from the first again when the state changes.
-  useEffect(() => {
-    setTurn(0);
-    if (lines.length < 2) return;
-    const timer = window.setInterval(() => setTurn(n => n + 1), GUIDE_CYCLE_MS);
-    return () => window.clearInterval(timer);
-  }, [state, lines.length]);
   // The bar fits what it says: its fixed parts plus the line's own width, in the reference's 24 px steps,
   // set as a width so the change slides (fitWidth 220 ms) instead of jumping.
   useLayoutEffect(() => {
@@ -116,9 +111,15 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     const pad = Number.parseFloat(getComputedStyle(fit).paddingLeft) || 0;
     setWidth(barWidth(bar.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
   });
-  const key = lines.length ? lines[turn % lines.length]! : undefined;
-  const keyName = key === "quickBar.pick.more" ? "⌘" : key === "quickBar.pick.switch" ? t("desktopViewer.keyTab") : t("desktopViewer.keyEscape");
-  const guide = key && t(key, { key: keyName });
+  // The bar is the pill of the bar itself (M-20261216-001): the person types here while picking and the
+  // picks go with the message, as the chips do; no key hint is drawn, the keys keep working.
+  const placeholder = t("composer.placeholder.group", { name: bot.name, hint: bot.title ?? "" });
+  const send = (value: string) => {
+    const text = value.trim();
+    if (!text) return;
+    input({ kind: "send", botId: bot.id, text });
+    setDraft("");
+  };
   // With several picks, an outline already picked carries no tag: it would cover the other frames (mockup A state 4).
   const onPicked = Boolean(frame && picked.some(done => same(done, frame)));
   const tag = frame && state !== "listening" && state !== "sending" && !(onPicked && picked.length > 1) ? tagPlace(frame) : null;
@@ -146,19 +147,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   }, [sent]);
   const at = pointer ?? view.picking?.pointer ?? null;
   if (at && named) nameSeen.current = true;
-  // The line that leaves goes up 8 px and blurs while the next one comes in (700 ms each way).
-  const lineKey = sent ? "sending" : `${state}-${turn}`;
-  const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : guide ?? "";
-  const lastLine = useRef<{ key: string; text: string } | null>(null);
-  const [leaving, setLeaving] = useState<{ key: string; text: string } | null>(null);
-  useLayoutEffect(() => {
-    const previous = lastLine.current;
-    lastLine.current = { key: lineKey, text: lineText };
-    if (!previous || previous.key === lineKey || !previous.text) return;
-    setLeaving(previous);
-    const timer = window.setTimeout(() => setLeaving(null), GUIDE_LINE_MS);
-    return () => window.clearTimeout(timer);
-  }, [lineKey, lineText]);
+  // On send the bar says who is asked; otherwise it is the person's field.
+  const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
       style={{ "--bot": color } as React.CSSProperties}
@@ -201,7 +191,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
       </div>}
       <div ref={barRef} data-point-bar data-state={state} role="status" className="point-bar" style={width ? { width } : undefined}>
-        <div className="point-row">
+        <form className="point-row" onSubmit={event => { event.preventDefault(); send(draft); }}>
           <span className="point-avatar" data-live={call && !sent ? "" : undefined}>
             <BotAvatar bot={bot} size={30} state="idle" animated={false} />
           </span>
@@ -220,20 +210,21 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
             </> : <button type="button" className="point-btn point-voice" aria-label={t("composer.dictation.stop")}
               onClick={() => input({ kind: "dictate", botId: bot.id, action: "stop" })}><Mic size={19} /></button>}
           </> : <>
-            <span ref={fitRef} className="point-line">
-              {leaving && leaving.key !== lineKey && <span data-line-out key={`out-${leaving.key}`} aria-hidden>{leaving.text}</span>}
-              <span data-line key={lineKey}>{lineText}</span>
+            {sent ? <span ref={fitRef} className="point-line">
+              <span data-line>{lineText}</span>
               <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
             </span>
-            {voice?.engine && !call && <button type="button" className="point-btn" aria-label={t("composer.dictation.start")}
-              // The mic dictates with the layer and its outlines kept; the words go to the bar's field.
-              onClick={() => input({ kind: "dictate", botId: bot.id, action: "start" })}><Mic size={19} /></button>}
-            {voice?.offer && !call && <button type="button" className="point-btn point-voice" aria-label={t("voiceMode.start", { name: bot.name })}
-              onClick={() => input({ kind: "call", botId: bot.id, action: "start" })}><AudioLines size={19} /></button>}
-            {call && <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
-              onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>}
+              : <input ref={field} className="point-field" value={draft} placeholder={placeholder} aria-label={placeholder}
+                autoComplete="off" onChange={e => setDraft(e.target.value)} />}
+            {call
+              // A call still running (thinking after a send) can still be ended, as before.
+              ? <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
+                onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
+              : voice && <QuickMic key={bot.id} voice={voice} bot={bot} draft={draft} input={input} send={send} />}
+            {!sent && draft.trim() && <button type="submit" className="point-btn" aria-label={t("floatingBots.send")}
+              style={{ backgroundColor: color, color: accentInk(color) }}><ArrowUp size={19} /></button>}
           </>}
-        </div>
+        </form>
       </div>
     </div>
   );

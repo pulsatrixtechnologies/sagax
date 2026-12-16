@@ -16,11 +16,9 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     selected: "a", locale: "en", app: "Sagax",
   };
   const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
-  const hints = () => {
-    expect([...host.querySelectorAll("kbd")].map(key => key.textContent)).toEqual(["Tab", "Esc"]);
-    expect(host.textContent).toContain("Switch bot");
-    expect(host.textContent).toContain("Close");
-  };
+  // 2026-12-16 (M-20261216-001): the key hints are gone with the pill under the bar, so the check turns
+  // into the one that matters: no key hint is drawn anywhere in the bar.
+  const hints = () => expect(host.querySelector("kbd")).toBeNull();
   try {
     draw();
     hints();
@@ -55,7 +53,7 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
   }
 });
 
-it("keeps Tab going round every bot when the pick entry is one of its stops", () => {
+it("opens picking at once when the permission allows it, once per opening, and never without it", () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -65,17 +63,19 @@ it("keeps Tab going round every bot when the pick entry is one of its stops", ()
     selected: "b", locale: "en", app: "Sagax",
     permission: { state: "entry", canPick: true, needs: false, relaunch: false, drag: false, failed: false },
   };
-  const tab = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   try {
+    // The bar is a new page at every opening, so the first draw of an opening sends the pick once.
     flushSync(() => root.render(createElement(QuickBar, { input, view })));
-    const field = host.querySelector("input")!;
-    tab(field);
-    const picker = document.activeElement!;
-    expect(picker.textContent).toContain("Pick from another app");
+    expect(input.mock.calls).toEqual([[{ kind: "permission", action: "pick" }]]);
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    expect(input.mock.calls).toHaveLength(1);
+    expect(host.querySelector("kbd")).toBeNull();
+    expect(host.textContent).not.toContain("Pick from another app");
+    // Without the permission nothing is sent: the permission card is the only path.
+    input.mockClear();
+    view.permission = { ...view.permission!, canPick: false };
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
     expect(input).not.toHaveBeenCalled();
-    tab(picker);
-    expect(input.mock.calls).toEqual([[{ kind: "choose", botId: "a" }]]);
-    expect(document.activeElement).toBe(field);
   } finally {
     root.unmount();
     host.remove();
@@ -115,10 +115,10 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
       draw({ ...base, state: "entry", canPick: false, needs });
       expect(host.textContent).not.toContain("Pick from another app");
     }
+    // 2026-12-16 (M-20261216-001): the entry button is gone; the first draw that allows picking sends
+    // the pick itself, so the scenario's press is the opening.
     draw({ ...base, state: "entry" });
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    expect(document.activeElement?.textContent).toContain("Pick from another app");
-    click("Pick from another app", "pick");
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "pick" });
     draw({ ...base, state: "before" });
     // The guide now explains when a bot can control the Mac, even if picking is available.
     expect(host.textContent).toContain("see your screen and control this Mac when you ask");

@@ -139,8 +139,9 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
         void active.session.element(screen.getCursorScreenPoint(), true);
       }
       if (action?.kind === "close") active.session.cancel();
-      // The bar's voice controls and Tab's turn to another bot go to the page that owns the bar, as they do from the bar itself.
-      if (["call", "dictate", "choose"].includes(action?.kind) && typeof action.botId === "string") {
+      // The bar's voice controls, Tab's turn to another bot and what the person types in the layer's field
+      // go to the page that owns the bar, as they do from the bar itself (M-20261216-001).
+      if (["call", "dictate", "choose", "send"].includes(action?.kind) && typeof action.botId === "string") {
         if (action.kind === "choose") active.switching = action.botId;
         tell(active.source, action);
       }

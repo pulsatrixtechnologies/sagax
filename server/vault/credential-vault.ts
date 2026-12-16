@@ -70,7 +70,7 @@ import {
 } from "../../shared/payment-vault.ts";
 import { isSingleUseWallet, redactCardNumbers, requestSingleUseToken, walletLinkView, walletName, type SingleUseWallet, type WalletLinkView } from "../../shared/single-use-card.ts";
 import { mergePatch, planVaultImport, type VaultDuplicateMode, type VaultExportFormat, type VaultTransferItem } from "../../shared/credential-vault-transfer.ts";
-import { ORDER_CHECK_HOURS, ORDER_STEPS, trackingLine, type OrderTracking, type TrackingInput } from "../../shared/order-tracking.ts";
+import { ORDER_STEPS, type OrderTracking, type TrackingInput } from "../../shared/order-tracking.ts";
 import {
   allowanceRefusal,
   mergePaymentsSettings,
@@ -233,6 +233,8 @@ const itemSchema = z.object({
   updatedAt: z.number(),
   lastUsedAt: z.number().optional(),
   lastUsedBy: z.string().regex(BOT_ID).optional(),
+  /** 2026-12-15 (D-20261215-014): the secret was typed on a card of this bot; the card's label and when it was saved. Metadata only, never the value. */
+  fromCard: z.object({ label: z.string().min(1).max(120), savedAt: z.number() }).strict().optional(),
 }).strict();
 
 const paymentMethodSchema = z.union([
@@ -400,6 +402,13 @@ function activeGrants(item: StoredVaultItem, now: number): StoredVaultItem["gran
   return item.grants.filter((grant) => grant.mode === "always" || (grant.expiresAt ?? 0) > now);
 }
 
+/** The grants left once a new grant for this bot is added, per grant(): an
+ * always grant replaces every grant of the bot, a once grant replaces only
+ * the grants of the same conversation and keeps the bot's always grant. */
+function keptAfterGrant(grants: StoredVaultItem["grants"], grant: { botId: string; mode: VaultGrantMode; threadId?: string }): StoredVaultItem["grants"] {
+  return grants.filter((row) => !(row.botId === grant.botId && (grant.mode === "always" || row.threadId === grant.threadId)));
+}
+
 /** How the bot is told about an item: a 1Password item's own title never
  * reaches it (review of #954), in a refusal or a result. */
 function botName(item: StoredVaultItem): string {
@@ -428,6 +437,7 @@ export function listingOf(item: StoredVaultItem, now: number = Date.now()): Vaul
     updatedAt: item.updatedAt,
     ...(item.lastUsedAt ? { lastUsedAt: item.lastUsedAt } : {}),
     ...(item.lastUsedBy ? { lastUsedBy: item.lastUsedBy } : {}),
+    ...(item.fromCard ? { fromCard: { ...item.fromCard } } : {}),
   };
 }
 
@@ -747,11 +757,45 @@ export class CredentialVault {
     return this.mutate(principalId, (items) => {
       const item = items[itemId];
       if (!item) throw new CredentialVaultError("No such item", "unknown_item", 404);
-      const kept = activeGrants(item, now).filter((row) => !(row.botId === grant.botId && (grant.mode === "always" || row.threadId === grant.threadId)));
+      const kept = keptAfterGrant(activeGrants(item, now), grant);
       kept.push(grant.mode === "always"
         ? { botId: grant.botId, mode: "always", grantedAt: now }
         : { botId: grant.botId, mode: "once", threadId: grant.threadId!, grantedAt: now, expiresAt: now + VAULT_ONCE_GRANT_MS, ...(grant.singleUse ? { singleUse: true } : {}) });
       item.grants = kept;
+      return listingOf(item, now);
+    });
+  }
+
+  /** 2026-12-15 (D-20261215-014): the secret a person typed on this bot's
+   * card, kept encrypted for that bot under the card's label and given back
+   * when the bot asks again by the same name. A second save from the same bot
+   * under the same name replaces that item, never a duplicate. */
+  saveFromCard(principalId: string, input: { botId: string; threadId: string; label: string; value: string; grant: { mode: VaultGrantMode; expiresAt?: number } }): VaultItemListing {
+    if (!BOT_ID.test(input.botId)) throw new CredentialVaultError("invalid bot", "invalid_bot");
+    if (input.grant.mode === "once" && !THREAD_ID.test(input.threadId)) throw new CredentialVaultError("A one-time grant needs its conversation", "invalid_thread");
+    const label = text(input.label, "label", 120).trim();
+    const value = text(input.value, "value", 16_384).trim();
+    if (!label || !value) throw new CredentialVaultError("A label and a value are required", "invalid_field");
+    const now = this.now();
+    const { mode } = input.grant;
+    return this.mutate(principalId, (items) => {
+      // Only a local apiKey item this bot has a grant on is the card's own
+      // item: a login, a card, a note or a 1Password item of the same name
+      // is left untouched and a new apiKey item is made instead.
+      let item = Object.values(items).find((row) => row.kind === "apiKey" && row.source === "local" && row.name.toLowerCase() === label.toLowerCase() && row.grants.some((grant) => grant.botId === input.botId));
+      if (!item) {
+        if (Object.keys(items).length >= MAX_VAULT_ITEMS) throw new CredentialVaultError(`At most ${MAX_VAULT_ITEMS} items`, "vault_full", 409);
+        item = { id: newItemId(), kind: "apiKey", name: "", domains: [], source: "local", grants: [], createdAt: now, updatedAt: now };
+        items[item.id] = item;
+      }
+      item.name = label;
+      item.apiKey = value;
+      item.fromCard = { label, savedAt: now };
+      item.updatedAt = now;
+      const newGrant = mode === "always"
+        ? { botId: input.botId, mode: "always" as const, grantedAt: now }
+        : { botId: input.botId, mode: "once" as const, threadId: input.threadId, grantedAt: now, expiresAt: input.grant.expiresAt ?? now + VAULT_ONCE_GRANT_MS };
+      item.grants = [...keptAfterGrant(activeGrants(item, now), newGrant), newGrant];
       return listingOf(item, now);
     });
   }
@@ -1766,130 +1810,4 @@ function paymentField(item: StoredVaultItem, field: PaymentFillField): string | 
   if (field === "contactEmail") return contact?.email ?? null;
   if (field === "contactPhone") return contact?.phone ?? null;
   return contact?.company ?? null;
-}
-
-/** The browser runtime's view of the vault for one turn
- * (server/browser/browser-runtime.ts CredentialFillAccess): this person's vault, this
- * bot, this conversation. */
-export function fillResolverFor(
-  vault: CredentialVault,
-  context: { principalId: string; botId: string; threadId: string },
-  readOnePassword?: OnePasswordFieldReader,
-  /** A purchase was asked or recorded: the conversation shows its card. */
-  onPurchase?: (listing: PurchaseListing) => void,
-  options: {
-    /** 2026-10-29 (the maintainer: the bot's approval level is the only barrier): the
-     * name the purchase is approved under when this turn runs in Full
-     * ("Full access"), or null to show the card. */
-    autoApprove?: () => string | null;
-    /** An order was recorded or its tracking changed: when to check again
-     * (hours), or 0 once delivered (server/order-follow-ups.ts). */
-    onOrder?: (listing: PurchaseListing, checkAgainHours: number) => void;
-    /** The codes a login's sender emails (server/vault/mail-codes.ts). */
-    readMailCodes?: MailCodeReader;
-  } = {},
-): {
-  resolve(request: { handle: string; field: VaultFillField; pageUrl: string; form?: string }): Promise<{ ok: true; value: string; label: string } | { ok: false; message: string; code: string }>;
-  armed(): boolean;
-  requestPurchase(input: PurchaseRequestInput): { ok: true; message: string } | { ok: false; message: string };
-  recordPurchase(input: { pageUrl: string; orderRef?: string; total?: string; items?: PurchaseItem[]; flights?: PurchaseFlightLeg[]; tracking?: TrackingInput }): { ok: true; message: string } | { ok: false; message: string };
-  updateTracking(input: { orderRef?: string; tracking: TrackingInput; checkAgainHours: number }): { ok: true; message: string } | { ok: false; message: string };
-} {
-  const teamPrincipal = botVaultPrincipal(context.botId);
-  const labelOf = (resolved: Extract<FillResolution, { ok: true }>) =>
-    resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
-  return {
-    async resolve(request) {
-      // Team bot vault first (shared logins), then the person's own vault.
-      const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, options.readMailCodes);
-      if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
-      if (fromTeam.code !== "unknown_item" && fromTeam.code !== "unavailable") {
-        return { ok: false as const, message: fromTeam.message, code: fromTeam.code };
-      }
-      const resolved = await vault.resolveForFill(context.principalId, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, options.readMailCodes);
-      // a 1Password item's own title never reaches the bot (review of #954)
-      return resolved.ok ? { ok: true as const, value: resolved.value, label: labelOf(resolved) } : { ok: false as const, message: resolved.message, code: resolved.code };
-    },
-    armed: () => vault.armed(context.principalId, context.botId, context.threadId) || vault.armed(teamPrincipal, context.botId, context.threadId),
-    requestPurchase(input) {
-      try {
-        const opened = vault.openPurchase(context.principalId, {
-          botId: context.botId,
-          threadId: context.threadId,
-          pageUrl: input.pageUrl,
-          amount: input.amount,
-          currency: input.currency,
-          ...(input.cardId ? { cardId: input.cardId } : {}),
-          ...(input.wallet ? { wallet: input.wallet } : {}),
-          ...(input.merchant ? { merchant: input.merchant } : {}),
-          ...(input.addressId ? { addressId: input.addressId } : {}),
-          ...(input.contactId ? { contactId: input.contactId } : {}),
-          ...(input.items ? { items: input.items } : {}),
-          ...(input.flights ? { flights: input.flights } : {}),
-          ...(input.category ? { category: input.category } : {}),
-        });
-        if (!opened.already && opened.listing.status === "pending") {
-          // Full, or the person's Always allow for this site (#2091):
-          // approved at once, the card says by what; nothing else changes
-          const level = options.autoApprove?.() ?? vault.standingPurchaseGrant(context.principalId, context.botId, input.pageUrl);
-          if (level) {
-            const answered = vault.answerPurchase(context.principalId, opened.listing.id, "once", level);
-            notify(answered.listing);
-            return { ok: true as const, message: answered.note };
-          }
-        }
-        if (!opened.already) notify(opened.listing);
-        return { ok: true as const, message: opened.note };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : "The purchase could not be asked.";
-        return { ok: false as const, message };
-      }
-    },
-    recordPurchase(input) {
-      try {
-        const listing = vault.recordPurchase(context.principalId, { ...input, botId: context.botId, threadId: context.threadId });
-        if (!listing) return { ok: false as const, message: "No approved purchase covers this page: nothing was recorded. A payment needs request_purchase first." };
-        notify(listing);
-        if (listing.tracking) order(listing, listing.tracking.step === "delivered" ? 0 : ORDER_CHECK_HOURS.default);
-        const mismatch = listing.mismatch ? ` The confirmed total ${listing.receipt?.total} ${listing.currency} does not match the approved ${listing.amount}: tell the person plainly.` : "";
-        return { ok: true as const, message: `Recorded: ${listing.merchant}, ${listing.amount} ${listing.currency}${listing.orderRef ? `, order ${listing.orderRef}` : ""}. The person sees the receipt in this conversation. Tell them it is done.${mismatch}` };
-      } catch (error) {
-        return { ok: false as const, message: error instanceof Error ? error.message : "The purchase could not be recorded." };
-      }
-    },
-    updateTracking(input) {
-      try {
-        const listing = vault.updateTracking(context.principalId, { botId: context.botId, threadId: context.threadId, ...(input.orderRef ? { orderRef: input.orderRef } : {}), tracking: input.tracking });
-        if (!listing?.tracking) {
-          return { ok: false as const, message: input.orderRef ? `No order ${input.orderRef} recorded by you: nothing was updated. Pass the order number you gave record_purchase.` : "No order recorded in this conversation: nothing was updated. Pass order_ref, the order number you gave record_purchase." };
-        }
-        notify(listing);
-        const delivered = listing.tracking.step === "delivered";
-        order(listing, delivered ? 0 : input.checkAgainHours);
-        return { ok: true as const, message: `Updated: ${listing.merchant}${listing.orderRef ? `, order ${listing.orderRef}` : ""}: ${trackingLine(listing.tracking)}. The card shows it.${delivered ? " Delivered: Sagax stops checking." : ` Sagax asks you to check again in ${input.checkAgainHours} h.`}` };
-      } catch (error) {
-        return { ok: false as const, message: error instanceof Error ? error.message : "The tracking could not be updated." };
-      }
-    },
-  };
-  function order(listing: PurchaseListing, hours: number): void {
-    try {
-      options.onOrder?.(listing, hours);
-    } catch {
-      // the follow-up is a convenience: the order itself stands
-    }
-  }
-  function notify(listing: PurchaseListing): void {
-    try {
-      onPurchase?.(listing);
-    } catch {
-      // the card is a convenience: the purchase itself stands
-    }
-  }
-}
-
-export interface PurchaseRequestInput {
-  pageUrl: string; amount: string; currency: string; cardId?: string; wallet?: SingleUseWallet;
-  merchant?: string; addressId?: string; contactId?: string;
-  items?: PurchaseItem[]; flights?: PurchaseFlightLeg[]; category?: PurchaseCategory;
 }

@@ -240,7 +240,11 @@ it("survives a real server crash: queued sends keep receipts, cancellation and u
     // behind it: the restart policy ends that cut turn with the interrupted
     // line instead of rerunning it (#2735: the pending words carry the
     // conversation on), and the held line runs once.
-    expect(prompts(bot.threadId)).toHaveLength(2);
+    // The restart's restore dispatches the held line after the health check
+    // answers, so its prompt lands a beat after the settle wait above: wait
+    // for it instead of reading the file the instant it may not exist yet
+    // (#8131, red on the first Windows and one macOS run).
+    await expect.poll(() => prompts(bot.threadId).length, { timeout: 15_000 }).toBe(2);
     expect(prompts(bot.threadId)[1].message.content).toEqual(expect.arrayContaining([expect.objectContaining({ type: "image" })]));
 
     await expect.poll(async () => (await messages(channel.threadId)).filter((message) => message.sendId === channelBody.sendId).length, { timeout: 15_000 }).toBe(1);

@@ -19,6 +19,7 @@ import { MAIN_KEY_ROWS, MORE_KEY_ROWS, keyRowForEngine, keyRowName, keyRowSaved 
 import { usePiServers, type PiServerRow } from "./PiModelServers";
 import { COMPUTER_PROVIDER_ID } from "../../../shared/model-provider";
 import type { ProviderCatalog } from "../../../shared/provider-catalog";
+import { computerModelCount, ollamaGroup } from "./ollama-row";
 import { PI_SERVER_PREFIX, rememberProviderNames } from "./provider-page-id";
 
 export { PI_SERVER_PREFIX, focusProviderLine, providerIdOfPage, providerPageId, useProviderFocus, useProviderName, PROVIDER_PAGE_PREFIX } from "./provider-page-id";
@@ -44,7 +45,9 @@ export function useLocalModels(): { value: LocalModelSettings | null; set: (patc
  * says it does besides chat (#5742), or off. */
 export function computerRow(local: LocalModelSettings | null, catalog: ProviderCatalog | null = null): ProviderRow | null {
   if (!local) return null;
-  const models = local.published.reduce((sum, entry) => sum + entry.models.length, 0);
+  // D-20261215-026 (mockup A): the models the served list gives to its Ollama
+  // entry are counted on that line, not on this computer's.
+  const models = computerModelCount(local, catalog);
   const row: ProviderRow = {
     id: COMPUTER_PROVIDER_ID, kind: "local", name: "", payer: "computer", keyWhere: "none",
     state: local.expose ? "connected" : "available", instanceIds: [], brings: [{ models }], manage: true,
@@ -211,13 +214,18 @@ export function useProviderList(): ProviderList {
   }), [organization, offered, member, mine, state.instances, state.config, keys, accounts.view, savedKeys, catalog]);
 
   const computer = computerRow(local, catalog);
+  // D-20261215-026 (mockup A): Ollama as its own line, after the servers and
+  // before this computer, from the served catalog alone (no line when the
+  // probes know no Ollama address).
+  const ollama = useMemo(() => ollamaGroup(catalog), [catalog]);
   const groups = useMemo(() => {
     const list = providerGroups(visibleProviderRows(rows), state.instances);
     const servers = (piServers.servers ?? []).map(piServerGroup);
     const at = list.findIndex((group) => group.kind === "computer" || group.kind === "other");
     const withServers = at < 0 ? [...list, ...servers] : [...list.slice(0, at), ...servers, ...list.slice(at)];
-    return computer?.state === "connected" ? [...withServers, ...providerGroups([computer], state.instances)] : withServers;
-  }, [rows, state.instances, piServers.servers, computer?.state]); // eslint-disable-line react-hooks/exhaustive-deps
+    const withOllama = ollama ? [...withServers, ollama] : withServers;
+    return computer?.state === "connected" ? [...withOllama, ...providerGroups([computer], state.instances)] : withOllama;
+  }, [rows, state.instances, piServers.servers, computer?.state, ollama]); // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => [
     ...providerGroups(pageProviderRows(rows), state.instances),
     ...(piServers.servers ?? []).map(piServerGroup),

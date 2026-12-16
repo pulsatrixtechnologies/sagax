@@ -813,6 +813,9 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // #4376, #4415: the person names one of their accounts, or takes one off their own list.
   { methods: ["PUT"], path: /^\/api\/me\/engines\/[\w.-]+\/name$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/engines\/[\w.-]+$/, feature: "orgDirectory" },
+  // M-20261215-004: the person puts an account they took off their own list
+  // back on it (Add a provider), their own write like the DELETE above.
+  { methods: ["POST"], path: /^\/api\/me\/engines\/[\w.-]+\/restore$/, feature: "orgDirectory" },
   // #4918: where each of the person's own bots on that account goes if they
   // remove it or sign out of it
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/moves$/, feature: "orgDirectory" },

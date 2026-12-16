@@ -6189,6 +6189,7 @@
   "voiceMode.call.push": "Appuyer pour parler",
   "voiceMode.call.thinkingCue": "Tonalité douce quand une réponse tarde",
   "voiceMode.call.voiceIsolation": "Sur un Mac, Centre de contrôle > Mode micro > Isolation de la voix filtre encore mieux la pièce.",
+  "voiceMode.call.localModelHandoff": "Mon modèle local ne répond pas, j'utilise mon modèle habituel.",
   "voiceMode.callWith": "Appel vocal avec {name}",
   "voiceMode.checkFailed": "Le serveur n'a pas pu dire si le mode vocal est disponible : {error}",
   "voiceMode.checking": "Vérification du mode vocal auprès du serveur...",

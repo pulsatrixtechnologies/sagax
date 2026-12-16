@@ -239,3 +239,55 @@ describe("credential vault import and export", () => {
     expect(store.importItems(LOCAL_VAULT_PRINCIPAL, many, "skip")).toMatchObject({ created: 499, overLimit: 2 });
   });
 });
+
+describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
+  const CARD_SECRET = "fake-card-secret-value";
+  const cardSave = { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" as const } };
+
+  it("keeps the value out of every listing and answers granted() for its bot and thread", () => {
+    const { dir, vault: store } = vault();
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(saved).toMatchObject({ kind: "apiKey", name: "Deploy key", hasApiKey: true, fromCard: { label: "Deploy key", savedAt: 1_000_000 } });
+    expect(saved.grants).toEqual([{ botId: "bot-a", mode: "once", threadId: "t1", grantedAt: 1_000_000, expiresAt: 1_000_000 + VAULT_ONCE_GRANT_MS }]);
+    expect(JSON.stringify(saved)).not.toContain(CARD_SECRET);
+    expect(JSON.stringify(store.list(LOCAL_VAULT_PRINCIPAL))).not.toContain(CARD_SECRET);
+    expect(readFileSync(join(dir, "credential-vault.enc"), "utf8")).not.toContain(CARD_SECRET);
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, saved.id, "apiKey")).toBe(CARD_SECRET);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(true);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t9")).toBe(false);
+  });
+
+  it("replaces the item on a second save from the same bot under the same name, never a duplicate", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const first = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    now += 1000;
+    const second = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, value: "fake-card-secret-replaced", grant: { mode: "always" } });
+    expect(second.id).toBe(first.id);
+    expect(store.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
+    expect(second).toMatchObject({ name: "Deploy key", fromCard: { label: "Deploy key", savedAt: 1_001_000 }, grants: [{ botId: "bot-a", mode: "always", grantedAt: 1_001_000 }] });
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, first.id, "apiKey")).toBe("fake-card-secret-replaced");
+  });
+
+  it("stops granting once the one-time grant's window is over", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(true);
+    now += VAULT_ONCE_GRANT_MS + 1;
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(false);
+  });
+
+  it("keeps each person's card secret in that person's own vault, by that person's name", () => {
+    const { dir, vault: store } = vault();
+    const alice = store.saveFromCard("pr_alice", { ...cardSave, label: "Deploy key", value: "fake-alice-key" });
+    const bob = store.saveFromCard("pr_bob", { ...cardSave, label: "Deploy key", value: "fake-bob-key" });
+    expect(bob.id).not.toBe(alice.id);
+    expect(store.list("pr_alice").map((item) => item.name)).toEqual(["Deploy key"]);
+    expect(store.list("pr_bob")).toHaveLength(1);
+    expect(store.reveal("pr_bob", bob.id, "apiKey")).toBe("fake-bob-key");
+    expect(store.find("pr_bob", { name: "alice" })).toEqual([]);
+    expect(store.granted("pr_bob", alice.id, "bot-b", "t1")).toBe(false);
+    expect(readFileSync(join(dir, "principals", "pr_alice", "credential-vault.enc"), "utf8")).not.toContain("fake-bob-key");
+  });
+});

@@ -8,7 +8,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { botVaultPrincipal, vaultHandle } from "../../shared/credential-vault.ts";
-import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL } from "./credential-vault.ts";
+import { fillResolverFor } from "./fill-resolver.ts";
+import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./credential-vault.ts";
 import { computerFillResolverFor, fillComputerField } from "../computer/computer-credential-fill.ts";
 import { redactFilledSecrets, resetFilledSecrets } from "./filled-secret-guard.ts";
 import { MAIL_CODE_WINDOW_MS, pickMailCode, type MailCode, type MailCodeReader, type MailCodeRequest } from "./mail-codes.ts";

@@ -196,4 +196,35 @@ describe("createRemoteControlSessions", () => {
     procs[0]!.emit(new Uint8Array([0x5a, 0, 0, 0, 1, 0])); // bad type byte
     expect(sink.closed).toEqual(["protocol"]);
   });
+
+  it("writes the v4 hello upstream only once and only on request", () => {
+    const { sessions, procs, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    handle.setControl(true);
+    handle.input([{ t: "d", b: 0 }]);
+    expect(procs[0]!.lines).toHaveLength(2); // preamble and the click, no hello
+    handle.hello(["typed"]);
+    handle.hello(["typed"]);
+    expect(procs[0]!.lines.at(-1)).toBe(JSON.stringify({ t: "hello", v: 4, caps: ["typed"] }));
+    expect(procs[0]!.lines).toHaveLength(3);
+  });
+
+  it("keeps refusing a clip frame until the hello was written", () => {
+    const { sessions, procs, sink, base } = harness();
+    sessions.open(base);
+    procs[0]!.emit(frame(0x43, new Uint8Array([1, 2, 3])));
+    expect(sink.closed).toEqual(["protocol"]);
+  });
+
+  it("drops clip and audio frames after the hello without tearing down", () => {
+    const { sessions, procs, sink, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    handle.hello(["typed"]);
+    procs[0]!.emit(frame(0x43, new Uint8Array([1, 2, 3])));
+    procs[0]!.emit(frame(0x41, new Uint8Array([4, 5, 6])));
+    expect(sink.closed).toEqual([]);
+    expect(sink.frames).toEqual([]);
+  });
 });

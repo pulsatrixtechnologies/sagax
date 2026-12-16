@@ -3672,6 +3672,8 @@
   "quickBar.pick.role.item": "項目",
   "harnessConnectors.addInAccounts": "接続済みアカウントで{provider}アカウントを追加してください。コネクタはここに表示され、ほかに接続するものはありません。",
   "harnessConnectors.openAccounts": "接続済みアカウントを開く",
+  "inbox.routines.problemsOne": "失敗した実行があるルーティン 1 件",
+  "inbox.routines.problems": "失敗した実行があるルーティン {count} 件",
   "voiceProviders.backup": "バックアップ",
   "voiceProviders.backupNone": "なし",
   "voiceProviders.backupInheritNone": "マイ設定と同じ (なし)",

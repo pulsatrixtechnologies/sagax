@@ -26,7 +26,10 @@ export interface ControlAuditEvent {
   sessionId: string;
   principalId: string;
   botId: string;
-  kind: "control.start" | "control.notice" | "control.grant" | "control.release" | "control.stop" | "control.input_blocked";
+  kind: "control.start" | "control.notice" | "control.grant" | "control.release" | "control.stop" | "control.input_blocked"
+    // Declared once here for the lots that emit them (clip, audio, screens,
+    // rights); nothing else re-declares these names.
+    | "control.rights" | "control.clipboard" | "control.audio" | "control.screen";
   reason?: ControlStopReason;
   os?: RemoteSessionOs;
   /** Counts since the last grant, logged on release (never the keys themselves). */
@@ -66,6 +69,9 @@ export interface OpenControl {
 
 export interface ControlHandle {
   setControl(granted: boolean): void;
+  /** The viewer spoke the v4 handshake: write the hello upstream (older
+   * helpers ignore it) and let the decoder take clip and audio frames. */
+  hello(caps: readonly string[]): void;
   input(events: readonly ControlEvent[]): void;
   /** Lift every key and button held right now (client blur or tab hidden). */
   releaseAll(): void;
@@ -128,6 +134,7 @@ export function createRemoteControlSessions(deps: {
     const decode = createHelperFrameDecoder();
     let granted = false;
     let closed = false;
+    let helloSent = false;
     let blockedLogged = false;
     let moves = 0;
     let clicks = 0;
@@ -177,7 +184,9 @@ export function createRemoteControlSessions(deps: {
       if (!Array.isArray(result)) { close("protocol"); return; }
       for (const message of result) {
         if (message.kind === "meta") input.onMeta(message.meta);
-        else input.onFrame(message.bytes);
+        else if (message.kind === "frame") input.onFrame(message.bytes);
+        // Clip and audio frames are dropped until their relay lands; the
+        // session never forwards a kind it has nowhere to send.
       }
     });
     proc.onExit(() => close("helper_exit"));
@@ -193,6 +202,12 @@ export function createRemoteControlSessions(deps: {
     const handle: InternalHandle = {
       id: input.session.id,
       get granted() { return granted; },
+      hello(caps: readonly string[]) {
+        if (closed || helloSent) return;
+        helloSent = true;
+        decode.hello();
+        proc.writeLine(JSON.stringify({ t: "hello", v: 4, caps }));
+      },
       setControl(on: boolean) {
         if (closed || on === granted) return;
         granted = on;

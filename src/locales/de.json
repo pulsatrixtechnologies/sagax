@@ -1923,6 +1923,8 @@
   "quickBar.pick.role.item": "Element",
   "harnessConnectors.addInAccounts": "Füge dein {provider}-Konto unter Verbundene Konten hinzu: Seine Konnektoren erscheinen hier, ohne weitere Verbindung.",
   "harnessConnectors.openAccounts": "Verbundene Konten öffnen",
+  "inbox.routines.problemsOne": "1 Routine mit fehlgeschlagenen Läufen zum Ansehen",
+  "inbox.routines.problems": "{count} Routinen mit fehlgeschlagenen Läufen zum Ansehen",
   "voiceProviders.backup": "Ersatz",
   "voiceProviders.backupNone": "Kein Ersatz",
   "voiceProviders.backupInheritNone": "Wie meine Einstellungen (kein Ersatz)",

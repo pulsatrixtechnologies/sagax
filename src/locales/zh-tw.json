@@ -3554,5 +3554,7 @@
   "quickBar.pick.role.page": "頁面",
   "quickBar.pick.role.item": "項目",
   "harnessConnectors.addInAccounts": "在「已連結的帳號」中新增你的 {provider} 帳號：它的連接器會顯示在這裡，不需要再連結其他項目。",
-  "harnessConnectors.openAccounts": "開啟已連結的帳號"
+  "harnessConnectors.openAccounts": "開啟已連結的帳號",
+  "inbox.routines.problemsOne": "有失敗執行的例程 1 個",
+  "inbox.routines.problems": "有失敗執行的例程 {count} 個"
 }

@@ -2719,5 +2719,7 @@
   "phone.code.otherComputer": "Em outro computador com o Sagax, digite este código:",
   "remote.client.companion.code": "Código do companion",
   "harnessConnectors.addInAccounts": "Adicione sua conta {provider} em Contas conectadas: os conectores dela aparecem aqui, sem mais nada para conectar.",
-  "harnessConnectors.openAccounts": "Abrir Contas conectadas"
+  "harnessConnectors.openAccounts": "Abrir Contas conectadas",
+  "inbox.routines.problemsOne": "1 rotina com execuções com falha para ver",
+  "inbox.routines.problems": "{count} rotinas com execuções com falha para ver"
 }

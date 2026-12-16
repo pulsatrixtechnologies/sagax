@@ -143,6 +143,38 @@ export function isRoutineProblemRun(run: { status: RoutineRunStatus; problems?: 
   return ROUTINE_PROBLEM_STATUSES.includes(run.status) || (run.status === "completed" && Boolean(run.problems));
 }
 
+/** A run the news helper reads: which routine it belongs to, how it ended and
+ * when it happened, and whether the person acknowledged it. */
+export type RoutineRunNewsInput = Pick<RoutineRun, "id" | "routineId" | "status" | "problems" | "seenAt" | "createdAt" | "startedAt" | "scheduledFor">;
+
+/** [M-20261216-008] The unseen problem runs that are news: a routine's first
+ * unacknowledged failure is news until the person acknowledges it (a run's
+ * `seenAt`, from the Inbox notice's close or the logs' own marking), and a
+ * failure after an acknowledged one with no completed run between is the same
+ * problem, not news. Returns the unseen problem runs of every routine with
+ * news, in run order; the routines behind them are what the notice counts. */
+export function routineNewsRuns<T extends RoutineRunNewsInput>(runs: readonly T[]): T[] {
+  const byRoutine = new Map<string, T[]>();
+  for (const run of runs) {
+    const group = byRoutine.get(run.routineId);
+    if (group) group.push(run); else byRoutine.set(run.routineId, [run]);
+  }
+  const news: T[] = [];
+  for (const group of byRoutine.values()) {
+    group.sort((left, right) => routineRunTime(left) - routineRunTime(right));
+    let acknowledged = false;
+    let isNew = false;
+    for (const run of group) {
+      if (isRoutineProblemRun(run)) {
+        if (run.seenAt) acknowledged = true;
+        else if (!acknowledged) isNew = true;
+      } else if (run.status === "completed") acknowledged = false;
+    }
+    if (isNew) for (const run of group) if (isRoutineProblemRun(run) && !run.seenAt) news.push(run);
+  }
+  return news;
+}
+
 /** The logs view's status filter: every run, the composite problem set the
  * indicators count, or one exact status. */
 export type RoutineRunStatusFilter = "all" | "problems" | RoutineRunStatus;

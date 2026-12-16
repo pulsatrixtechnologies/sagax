@@ -10255,6 +10255,8 @@
   "inbox.lostAccess.signedOut": "La connexion a été refusée.",
   "inbox.lostAccess.planAccess": "L'organisation ou le forfait du compte ne permet plus l'accès par abonnement. Connecte une clé, ou choisis un autre modèle pour ce bot.",
   "inbox.lostAccess.keyRefused": "Le fournisseur a refusé la clé.",
+  "inbox.routines.problemsOne": "1 routine avec des exécutions échouées à regarder",
+  "inbox.routines.problems": "{count} routines avec des exécutions échouées à regarder",
   "sidebar.notices.remaining": "{count} de plus",
   "sidebar.profile.openApprovals": "Ouvrir les approbations, {count} en attente",
   "approvals.yes": "Oui",

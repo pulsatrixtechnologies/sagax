@@ -2633,5 +2633,7 @@
   "quickBar.pick.role.page": "页面",
   "quickBar.pick.role.item": "项目",
   "harnessConnectors.addInAccounts": "在“已连接的账户”中添加你的 {provider} 账户：它的连接器会显示在这里，无需再连接其他内容。",
-  "harnessConnectors.openAccounts": "打开已连接的账户"
+  "harnessConnectors.openAccounts": "打开已连接的账户",
+  "inbox.routines.problemsOne": "有失败执行的例行工作 1 个",
+  "inbox.routines.problems": "有失败执行的例行工作 {count} 个"
 }

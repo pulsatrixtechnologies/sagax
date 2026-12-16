@@ -4,7 +4,7 @@ import { ProviderAccountsError, type ProviderAccountOwner, type ProviderAccounts
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { providerCatalog, vendorsForKeyUse, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
 import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
-import type { OllamaProbe } from "../../shared/desktop-local-models.ts";
+import type { OllamaProbe } from "../../shared/ollama-probe.ts";
 import { azureOpenAIEndpoint } from "../../shared/azure-openai.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 

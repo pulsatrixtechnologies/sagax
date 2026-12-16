@@ -33,7 +33,7 @@ import {
   type ProviderRef,
 } from "./model-provider.ts";
 import type { AnnouncedModels, LocalModelUse } from "./local-model-engines.ts";
-import type { OllamaProbe } from "./desktop-local-models.ts";
+import type { OllamaProbe } from "./ollama-probe.ts";
 import { onlyAccountOffering } from "./model-accounts.ts";
 import { turnsPayer } from "./org-engine-readiness.ts";
 import { connectionServesBots } from "./org-bot-account.ts";

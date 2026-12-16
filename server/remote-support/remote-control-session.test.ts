@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { HELPER_FRAME_JPEG, HELPER_FRAME_META, type ControlEvent } from "../../shared/remote-control.ts";
+import { HELPER_FRAME_JPEG, HELPER_FRAME_META, HELPER_FRAME_VIDEO, type ControlEvent } from "../../shared/remote-control.ts";
 import { createRemoteControlSessions, type ControlAuditEvent, type ControlProcess, type OpenControl } from "./remote-control-session.ts";
 
 function frame(type: number, payload: Uint8Array): Uint8Array {
@@ -41,7 +41,8 @@ function harness(os: "windows" | "macos" | "linux" = "windows") {
     now: () => 1_000_000,
     spawn: (argv) => { const p = new FakeProc(argv); procs.push(p); return p; },
   });
-  const sink: { meta: unknown[]; frames: Uint8Array[]; closed: string[] } = { meta: [], frames: [], closed: [] };
+  const sink: { meta: unknown[]; frames: Uint8Array[]; videos: Uint8Array[]; codecs: string[]; closed: string[] } =
+    { meta: [], frames: [], videos: [], codecs: [], closed: [] };
   const base: OpenControl = {
     session: { id: "0123456789ab", os, endAt: new Date(1_000_000 + 3_600_000).toISOString() },
     tunnel: { keyPath: "/k", address: "tcADDRESS" },
@@ -50,10 +51,18 @@ function harness(os: "windows" | "macos" | "linux" = "windows") {
     botId: "bot-1",
     onMeta: (meta) => sink.meta.push(meta),
     onFrame: (bytes) => sink.frames.push(bytes),
+    onVideo: (bytes) => sink.videos.push(bytes),
+    onCodecOffer: (offer) => sink.codecs.push(offer),
     onClosed: (reason) => sink.closed.push(reason),
   };
   return { sessions, audit, procs, sink, base };
 }
+
+// Recorded from the assistant's encoder contract: its golden access unit and
+// the offers' real byte order.
+const IDR = [0x00, 0x00, 0x00, 0x01, 0x65, 0x88, 0x84, 0x00];
+const videoFrame = (flags: number) => frame(HELPER_FRAME_VIDEO, new Uint8Array([flags, ...IDR]));
+const offerLine = (codec: string) => new TextEncoder().encode(`{"c":"${codec}","t":"codec"}\n`);
 
 describe("createRemoteControlSessions", () => {
   it("refuses control on a non-Windows session and spawns nothing", () => {
@@ -226,5 +235,41 @@ describe("createRemoteControlSessions", () => {
     procs[0]!.emit(frame(0x41, new Uint8Array([4, 5, 6])));
     expect(sink.closed).toEqual([]);
     expect(sink.frames).toEqual([]);
+  });
+
+  it("relays the offers and the V frames to the viewer beside the JPEG path", () => {
+    const { sessions, procs, sink, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    handle.hello(["typed", "codec"]);
+    procs[0]!.emit(offerLine("h264"));
+    procs[0]!.emit(offerLine("hevc"));
+    procs[0]!.emit(videoFrame(0x03));
+    procs[0]!.emit(frame(HELPER_FRAME_JPEG, new Uint8Array([0xff, 0xd8, 0xff, 0xd9])));
+    expect(sink.codecs).toEqual(["h264", "hevc"]);
+    expect(sink.videos).toEqual([new Uint8Array([0x03, ...IDR])]);
+    // JPEG keeps flowing beside the video frames, untouched
+    expect(sink.frames).toEqual([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])]);
+    expect(sink.closed).toEqual([]);
+  });
+
+  it("answers codec_ok once, and only for a codec the assistant offered", () => {
+    const { sessions, procs, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    handle.hello(["typed", "codec"]);
+    procs[0]!.emit(offerLine("h264"));
+    handle.codecOk("hevc"); // not offered: the assistant stays on JPEG
+    handle.codecOk("h264");
+    handle.codecOk("h264"); // a second answer is ignored
+    const answers = procs[0]!.events.filter((line) => line.startsWith("{\"t\":\"codec_ok\""));
+    expect(answers).toEqual([JSON.stringify({ t: "codec_ok", c: "h264" })]);
+  });
+
+  it("tears the session down on a V frame before the codec hello", () => {
+    const { sessions, procs, sink, base } = harness();
+    sessions.open(base);
+    procs[0]!.emit(videoFrame(0x01));
+    expect(sink.closed).toEqual(["protocol"]);
   });
 });

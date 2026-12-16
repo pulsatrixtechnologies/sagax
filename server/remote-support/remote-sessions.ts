@@ -780,10 +780,7 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
       botId: string;
       id: string;
       technician?: string;
-      onMeta: OpenControl["onMeta"];
-      onFrame: OpenControl["onFrame"];
-      onClosed: OpenControl["onClosed"];
-    }): ControlHandle | { error: string } {
+    } & Pick<OpenControl, "onMeta" | "onFrame" | "onVideo" | "onCodecOffer" | "onClosed">): ControlHandle | { error: string } {
       const session = owned(input.principalId, input.botId, input.id);
       if (!session || session.state !== "connected") return { error: "That remote session is not open." };
       const tunnel = tunnelOf(session);
@@ -797,6 +794,8 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
         ...(input.technician ? { technician: input.technician } : {}),
         onMeta: input.onMeta,
         onFrame: input.onFrame,
+        onVideo: input.onVideo,
+        onCodecOffer: input.onCodecOffer,
         onClosed: input.onClosed,
       });
       if ("error" in handle) return handle;

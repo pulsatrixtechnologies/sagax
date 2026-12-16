@@ -10,7 +10,6 @@ import {
   formatGigabytes,
   parseInventory,
   publicText,
-  remoteSessionSuggestions,
   safeRemotePath,
   safeUploadName,
   type RemoteInventoryState,
@@ -18,6 +17,8 @@ import {
   type RemoteSessionOs,
   type RemoteSessionView,
 } from "../../shared/remote-session.ts";
+import { createTunnelPings } from "./remote-session-latency.ts";
+import { viewOf, type StoredSession } from "./remote-session-view.ts";
 import { TERMINAL_DEFAULT_COLS, TERMINAL_DEFAULT_ROWS, terminalResourceKey } from "../../shared/terminal-resources.ts";
 import type { Store } from "../store.ts";
 import type { TerminalAccess } from "../terminal-resources/types.ts";
@@ -43,13 +44,11 @@ import {
   runCommand,
   screenshotPlan,
   SCREEN_PERMISSION,
-  screenFlags,
   sessionDir,
   snapshotCommand,
   stopCommand,
   supportOwnersOfId,
   tailcatCopyArgv,
-  tailcatPingArgv,
   tailcatSshArgv,
   TRANSPORT_FAILED,
   transferDirCommand,
@@ -62,7 +61,7 @@ import type { AdminSessionInput } from "../../shared/remote-session-admin.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
 import { remoteCommandReadOnly } from "./remote-session-exec.ts";
 import { HOST_SESSION_LIFE_MS, HOST_GATEWAY_CLOSE_MS, HOST_OS_READ_WAIT_MAX_MS, withinLimit } from "./host-gateway-bound.ts";
-import { createTunnelQueue, isTunnelRefusal, SESSION_STOP_TIME_MS, TUNNEL_PROBE_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, type TunnelRefusal } from "./tunnel-queue.ts";
+import { createTunnelQueue, isTunnelRefusal, SESSION_STOP_TIME_MS, TUNNEL_PROBE_WAIT_MAX_MS, type TunnelRefusal } from "./tunnel-queue.ts";
 
 /** A call the tunnel queue never sent. `closed` starts with the words the
  * host router reads as "not sent" (host-computer-router.ts NOT_SENT), so it
@@ -76,45 +75,6 @@ export function refusalText(refusal: TunnelRefusal): string {
 const FILE = "remote-sessions.json";
 const UPLOAD_MAX = 8 * 1024 * 1024;
 const DOWNLOAD_MAX = 32 * 1024 * 1024;
-
-interface StoredSession {
-  id: string;
-  botId: string;
-  threadId: string;
-  principalId: string;
-  code: string;
-  os: RemoteSessionOs;
-  elevated: boolean;
-  endAt: string;
-  state: "connected" | "ended";
-  hostname?: string;
-  osName?: string;
-  user?: string;
-  model?: string;
-  serial?: string;
-  cpu?: string;
-  ram?: string;
-  disk?: string;
-  diskFreePercent?: number;
-  ramGb?: number;
-  messageId?: string;
-  focused?: boolean;
-  /** The OS was not given: ask the computer once the tunnel is here. */
-  osGuessed?: boolean;
-  /** Where reading the computer stands (shared/remote-session.ts). */
-  inventory?: RemoteInventoryState;
-  /** No desktop on that computer: shell only, no screen. */
-  headless?: boolean;
-  /** The screen is refused: Screen Recording off on that Mac, or a Wayland-only computer (applyDesktop). */
-  screenDenied?: boolean;
-  screenReadOnly?: boolean;
-  /** When Sagax last tried to read the computer. */
-  checkedAt?: number;
-  /** A bot computer (an enrolled host the person marked "Use as a bot
-   * computer"): no chat card, no panel row; reached by its id only. */
-  quiet?: boolean;
-  createdAt: number;
-}
 
 export interface PublishedRemoteSession {
   view: RemoteSessionView;
@@ -157,44 +117,6 @@ export interface RemoteExecResult {
   stdout: string;
   stderr: string;
   timedOut: boolean;
-}
-
-function viewOf(session: StoredSession): RemoteSessionView {
-  const text = (value: string | undefined) => publicText(value);
-  const facts: RemoteSessionFacts = {
-    hostname: text(session.hostname),
-    osName: text(session.osName),
-    user: text(session.user),
-    model: text(session.model),
-    serial: text(session.serial),
-    cpu: text(session.cpu),
-    ram: text(session.ram),
-    disk: text(session.disk),
-    diskFreePercent: session.diskFreePercent,
-    ramGb: session.ramGb,
-  };
-  return {
-    id: session.id,
-    code: session.code,
-    state: session.state,
-    os: session.os,
-    elevated: session.elevated,
-    endAt: session.endAt,
-    ...(facts.hostname ? { hostname: facts.hostname } : {}),
-    ...(facts.osName ? { osName: facts.osName } : {}),
-    ...(facts.user ? { user: facts.user } : {}),
-    ...(facts.model ? { model: facts.model } : {}),
-    ...(facts.serial ? { serial: facts.serial } : {}),
-    ...(facts.cpu ? { cpu: facts.cpu } : {}),
-    ...(facts.ram ? { ram: facts.ram } : {}),
-    ...(facts.disk ? { disk: facts.disk } : {}),
-    ...(session.focused ? { focused: true } : {}),
-    inventory: session.inventory ?? (session.osGuessed ? "pending" : "ready"),
-    ...(session.osGuessed ? { osKnown: false } : {}),
-    ...(session.headless ? { headless: true } : {}),
-    ...screenFlags(session),
-    suggestions: session.state === "connected" ? remoteSessionSuggestions(facts, session.elevated) : [],
-  };
 }
 
 function applyFacts(session: StoredSession, facts: RemoteSessionFacts | undefined) {
@@ -841,21 +763,26 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
     hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home, controls,
   } = env;
 
+  // One bounded tailcat ping per ask, in the tunnel's queue like every call
+  // on that key (#3430): see remote-session-latency.ts.
+  const pings = createTunnelPings({
+    owned, tunnelRun, bin: tailcatBin,
+    probeWaitMaxMs: deps.tunnelProbeWaitMaxMs ?? TUNNEL_PROBE_WAIT_MAX_MS,
+    keep: (session, latency) => { session.latency = latency; persist(); writeCard(session); },
+  });
+
   const ops = {
     openControl(input: {
       principalId: string;
       botId: string;
       id: string;
       technician?: string;
-      onMeta: OpenControl["onMeta"];
-      onFrame: OpenControl["onFrame"];
-      onClosed: OpenControl["onClosed"];
-    }): ControlHandle | { error: string } {
+    } & Pick<OpenControl, "onMeta" | "onFrame" | "onVideo" | "onCodecOffer" | "onClosed">): ControlHandle | { error: string } {
       const session = owned(input.principalId, input.botId, input.id);
       if (!session || session.state !== "connected") return { error: "That remote session is not open." };
       const tunnel = tunnelOf(session);
       if (!tunnel) return { error: "The tunnel for this remote computer is not on this server yet." };
-      return controls.open({
+      const handle = controls.open({
         session: { id: session.id, os: session.os, endAt: session.endAt },
         tunnel,
         bin: tailcatBin(),
@@ -864,8 +791,15 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
         ...(input.technician ? { technician: input.technician } : {}),
         onMeta: input.onMeta,
         onFrame: input.onFrame,
+        onVideo: input.onVideo,
+        onCodecOffer: input.onCodecOffer,
         onClosed: input.onClosed,
       });
+      if ("error" in handle) return handle;
+      // One bounded measurement when control opens; its result lands on the
+      // card, and it never holds the control stream.
+      void ops.measureLatency(input.principalId, input.botId, input.id).catch(() => {});
+      return handle;
     },
     async openShell(args: { principalId: string; botId: string; threadId: string; id?: string }): Promise<{ hostLabel: string; messageId: string } | { error: string } | null> {
       const session = args.id
@@ -1049,17 +983,12 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
         timedOut: Boolean(result.timedOut),
       };
     },
-    /** Whether the session's tunnel still answers (#3492): one tailcat ping,
-     * in the tunnel's queue like every call on that key (#3430). Null when
-     * it could not be asked: not a connected session of this person and bot,
-     * no tunnel here, or refused by the queue. The ping waits only a few
-     * seconds for its turn (#3505): a tunnel busy longer is in use. */
-    async reachable(input: { principalId: string; botId: string; id: string }): Promise<boolean | null> {
-      const session = owned(normPrincipal(input.principalId), input.botId, input.id);
-      if (!session || session.state !== "connected") return null;
-      const out = await tunnelRun(session, (tunnel) => tailcatPingArgv(tailcatBin(), tunnel.keyPath, tunnel.address), TUNNEL_PROBE_TIME_MS, false, deps.tunnelProbeWaitMaxMs ?? TUNNEL_PROBE_WAIT_MAX_MS);
-      if (!out || isTunnelRefusal(out)) return null;
-      return out.code === 0;
+    /** Whether the tunnel still answers (#3492) and the card's bounded
+     * measurement (remote-session-latency.ts): one tailcat ping per ask. */
+    reachable: (input: { principalId: string; botId: string; id: string }) => pings.reachable(input),
+    async measureLatency(principalId: string, botId: string, id: string): Promise<RemoteSessionView | null> {
+      const measured = await pings.latency({ principalId, botId, id });
+      return measured ? viewOf(measured.session) : null;
     },
     /** OS, uptime, CPU, memory, disk and the busiest processes in one call. */
     async snapshot(input: { principalId: string; botId: string; threadId: string; id?: string }): Promise<RemoteExecResult | { error: string }> {

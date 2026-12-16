@@ -452,6 +452,41 @@ describe("commands for the bot", () => {
     expect(pings).toHaveLength(2);
   });
 
+  // The card's "Connexion" row: one bounded ping per ask, the path (direct or
+  // relay) and the round trip in ms stay on the row, the relay's name never.
+  it("measures the tunnel path per ask: direct or relay, kept on the card", async () => {
+    let pong = "pong in 1.2ms via 203.0.113.7:41641\n";
+    const { service } = harness(async (command, argv) => {
+      if (command === OS_PROBE_UNIX) return ok("Darwin");
+      if (command === inventoryCommand("macos")) return ok(MAC_INVENTORY);
+      if (argv.includes("ping")) return ok(pong);
+      return ok("fine\n");
+    });
+    await service.publish(open);
+    await settle();
+    expect((await service.measureLatency(PERSON, BOT, ID))?.latency).toEqual({ path: "direct", ms: 1.2 });
+    pong = "pong in 42.1ms via DERP(sfo)\n";
+    const relayed = await service.measureLatency(PERSON, BOT, ID);
+    expect(relayed?.latency).toEqual({ path: "relay", ms: 42.1 });
+    expect(JSON.stringify(relayed)).not.toContain("sfo");
+    expect(service.list(PERSON, BOT).find((row) => row.id === ID)?.latency).toEqual({ path: "relay", ms: 42.1 });
+    // another person is never asked
+    expect(await service.measureLatency("person-2", BOT, ID)).toBeNull();
+  });
+
+  it("no measurement without a pong, and none for a closed session", async () => {
+    const { service } = harness(async (command, argv) => {
+      if (command === OS_PROBE_UNIX) return ok("Darwin");
+      if (command === inventoryCommand("macos")) return ok(MAC_INVENTORY);
+      if (argv.includes("ping")) return ok("ping: no answer before the timeout\n");
+      return ok("fine\n");
+    });
+    await service.publish(open);
+    expect(await service.measureLatency(PERSON, BOT, ID)).toBeNull();
+    await service.close(PERSON, BOT, ID);
+    expect(await service.measureLatency(PERSON, BOT, ID)).toBeNull();
+  });
+
   // #3505: the ping waited up to 90 s for its turn like a command. A busy
   // tunnel already says the session is in use: the ping gives up after a
   // few seconds, is never sent, and the answer is "could not ask".

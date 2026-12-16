@@ -26,7 +26,10 @@ export interface ControlAuditEvent {
   sessionId: string;
   principalId: string;
   botId: string;
-  kind: "control.start" | "control.notice" | "control.grant" | "control.release" | "control.stop" | "control.input_blocked";
+  kind: "control.start" | "control.notice" | "control.grant" | "control.release" | "control.stop" | "control.input_blocked"
+    // Declared once here for the lots that emit them (clip, audio, screens,
+    // rights); nothing else re-declares these names.
+    | "control.rights" | "control.clipboard" | "control.audio" | "control.screen";
   reason?: ControlStopReason;
   os?: RemoteSessionOs;
   /** Counts since the last grant, logged on release (never the keys themselves). */
@@ -60,12 +63,25 @@ export interface OpenControl {
   onMeta(meta: HelperMeta): void;
   /** Deliver one JPEG frame to the viewer. */
   onFrame(bytes: Uint8Array): void;
+  /** Deliver one video frame (V) to the viewer unchanged: the flags byte
+   * plus one Annex-B access unit. Only flows once a codec was agreed. */
+  onVideo(bytes: Uint8Array): void;
+  /** One codec offer from the assistant, best first: the viewer decides
+   * which one it can decode, if any. */
+  onCodecOffer(offer: string): void;
   /** The session ended on the server side; the viewer should stop. */
   onClosed(reason: ControlStopReason): void;
 }
 
 export interface ControlHandle {
   setControl(granted: boolean): void;
+  /** The viewer spoke the v4 handshake: write the hello upstream (older
+   * helpers ignore it) and let the decoder take clip and audio frames. */
+  hello(caps: readonly string[]): void;
+  /** The viewer said it can decode one of the offered codecs: answer it
+   * upstream, once, and only if the assistant did offer it. The helper then
+   * switches the stream to V frames. */
+  codecOk(codec: string): void;
   input(events: readonly ControlEvent[]): void;
   /** Lift every key and button held right now (client blur or tab hidden). */
   releaseAll(): void;
@@ -128,6 +144,11 @@ export function createRemoteControlSessions(deps: {
     const decode = createHelperFrameDecoder();
     let granted = false;
     let closed = false;
+    let helloSent = false;
+    // The codec offers the assistant wrote, and whether the server already
+    // answered one: only an offered codec may switch the stream to V frames.
+    const offers = new Set<string>();
+    let codecAnswered = false;
     let blockedLogged = false;
     let moves = 0;
     let clicks = 0;
@@ -177,7 +198,14 @@ export function createRemoteControlSessions(deps: {
       if (!Array.isArray(result)) { close("protocol"); return; }
       for (const message of result) {
         if (message.kind === "meta") input.onMeta(message.meta);
-        else input.onFrame(message.bytes);
+        else if (message.kind === "frame") input.onFrame(message.bytes);
+        else if (message.kind === "video") input.onVideo(message.bytes);
+        else if (message.kind === "codec") {
+          offers.add(message.codec);
+          input.onCodecOffer(message.codec);
+        }
+        // Clip and audio frames are dropped until their relay lands; the
+        // session never forwards a kind it has nowhere to send.
       }
     });
     proc.onExit(() => close("helper_exit"));
@@ -193,6 +221,17 @@ export function createRemoteControlSessions(deps: {
     const handle: InternalHandle = {
       id: input.session.id,
       get granted() { return granted; },
+      hello(caps: readonly string[]) {
+        if (closed || helloSent) return;
+        helloSent = true;
+        decode.hello(caps);
+        proc.writeLine(JSON.stringify({ t: "hello", v: 4, caps }));
+      },
+      codecOk(codec: string) {
+        if (closed || codecAnswered || !offers.has(codec)) return;
+        codecAnswered = true;
+        proc.writeLine(JSON.stringify({ t: "codec_ok", c: codec }));
+      },
       setControl(on: boolean) {
         if (closed || on === granted) return;
         granted = on;

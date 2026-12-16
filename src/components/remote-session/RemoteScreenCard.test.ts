@@ -248,7 +248,8 @@ describe("Take control: the bot computer's window over the live control socket",
     const socket = FakeSocket.last!;
     expect(socket.url).toBe(`ws://${window.location.host}/api/bots/wren/remote-sessions/${view.id}/control`);
     await act(async () => { socket.open(); });
-    expect(socket.sent).toEqual([JSON.stringify({ t: "grant", on: true })]);
+    // the v4 handshake goes out first, then the grant
+    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
 
     await click("[data-takeover-control='release']");

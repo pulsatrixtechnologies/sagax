@@ -9,6 +9,8 @@ import {
   CallBrainTurns,
   callBrainEffort,
   callBrainInstruction,
+  callBrainLocalModelLine,
+  callBrainRefusedConnection,
   callBrainRequest,
   callBrainSaid,
   endsTheCall,
@@ -59,6 +61,38 @@ describe("pickCallBrain", () => {
   it("never takes another computer's model (the desktop bridge is the next lot)", () => {
     const desk = engine({ instanceId: "pi", unranked: [{ id: "deskabc123::acme-3b", label: "Acme 3B", local: true, loaded: true }] });
     expect(pickCallBrain([desk])).toBeUndefined();
+  });
+
+  // [M-20261216-004]: the local model's server refused the connection when
+  // the call started; the call does not ask it again on every line
+  it("keeps a model out of the call once its server refused, until the probe lists it loaded", () => {
+    const one = engine({ instanceId: "pi-one", unranked: [{ id: "ollama::x", label: "X", local: true }] });
+    const held = { instanceId: "pi-one", model: "ollama::x", label: "X" };
+    // refused and not loaded again: out, held or not
+    expect(pickCallBrain([one], held, held)).toBeUndefined();
+    expect(pickCallBrain([one], undefined, held)).toBeUndefined();
+    // the probe lists it loaded again: offered and held alike
+    const loaded = engine({ instanceId: "pi-one", unranked: [{ id: "ollama::x", label: "X", local: true, loaded: true }] });
+    expect(pickCallBrain([loaded], undefined, held)?.model).toBe("ollama::x");
+    expect(pickCallBrain([loaded], held, held)).toBe(held);
+    // a refusal is one row, not the whole engine
+    expect(pickCallBrain([server], { instanceId: "compat-nimbus", model: "nimbus-large", label: "Nimbus Large" },
+      { instanceId: "compat-nimbus", model: "nimbus-large", label: "Nimbus Large" })?.model).toBe("nimbus-small");
+  });
+
+  it("sorts a refused connection from an ordinary error ([M-20261216-004])", () => {
+    const cause = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:11434"), { code: "ECONNREFUSED" });
+    expect(callBrainRefusedConnection(new TypeError("fetch failed", { cause }))).toBe(true);
+    expect(callBrainRefusedConnection(new Error("socket hang up"))).toBe(true);
+    expect(callBrainRefusedConnection(new Error("HTTP 500 from the model server"))).toBe(false);
+    expect(callBrainRefusedConnection(undefined)).toBe(false);
+  });
+
+  it("says the one hand-off line in the call's language, once, never the engine's words ([M-20261216-004])", () => {
+    expect(callBrainLocalModelLine("en")).toBe("My local model is not answering, so I am using my usual model.");
+    expect(callBrainLocalModelLine("fr-CA")).toBe("Mon modèle local ne répond pas, j'utilise mon modèle habituel.");
+    expect(callBrainLocalModelLine("pt-BR")).toBe("Meu modelo local não está respondendo, então vou usar meu modelo habitual.");
+    expect(callBrainLocalModelLine(undefined)).toBe("My local model is not answering, so I am using my usual model.");
   });
 });
 

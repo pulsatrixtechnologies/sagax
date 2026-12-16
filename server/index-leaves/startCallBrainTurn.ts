@@ -18,6 +18,8 @@ import {
   CallBrainTurns,
   callBrainEffort,
   callBrainCannotLine,
+  callBrainLocalModelLine,
+  callBrainRefusedConnection,
   callBrainRequest,
   callBrainSaid,
   endsTheCall,
@@ -106,7 +108,9 @@ function brainFor(host: Host, input: CallBrainSend): Chosen | ChosenFast | { why
   // Leave a disabled Full access request to the send route's refusal.
   if (host.IDENTITY.kind === "perspicax" && host.approvalModeFor(bot) === "full" && !host.orgFullAccessPolicy()) return no("full access disabled");
   const engines = host.autoEnginesFor(bot, input.speaker, false, undefined, true);
-  const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId));
+  // [M-20261216-004]: a model whose server refused this call's connection is
+  // out of the call, and comes back only once the probe lists it loaded.
+  const hold = pickCallBrain(engines, host.voiceCalls.heldBrain(threadId), host.voiceCalls.brainRefused(threadId));
   const endpoint = hold && resolveCallBrainEndpoint(hold, host.registry.get(hold.instanceId));
   if (!hold || !endpoint || endpoint.via !== "direct") {
     if (!bot.modelSelection?.instanceId || !bot.modelSelection.model) return no("no local model");
@@ -377,7 +381,23 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
     finish(result.text || flight.written);
   } catch (error) {
     clearTimeout(timer);
-    if (flight.state === "waiting") return void giveBack(`no answer (${error instanceof Error ? error.name : "error"})`);
+    if (flight.state === "waiting") {
+      // [M-20261216-004]: the model server refused the connection (the call
+      // started before the local model was up). The engine's words are never
+      // the bot's: this call does not ask that model again on every line, it
+      // says its one short line in the person's language, once, and the
+      // usual model takes the line (D-20261215-007).
+      if (callBrainRefusedConnection(error)) {
+        host.voiceCalls.refuseBrain(threadId, hold);
+        if (host.voiceCalls.claimLocalHandoffLine(threadId)) {
+          const line = callBrainLocalModelLine(language ?? detectCallLanguage(`${sent} ${text}`));
+          speak(line);
+          sent = sent ? `${sent} ${line}` : line;
+          host.store.appendMessage(threadId, { role: "bot", kind: "text", text: line, requestMessageId: userMessage.id });
+        }
+      }
+      return void giveBack(`no answer (${error instanceof Error ? error.name : "error"})`);
+    }
     // the stream broke halfway: what was said stays the answer (a hand-off's sentence goes on to the usual model)
     if (flight.state === "speaking" && callBrainSaid(flight.written, true).handOff) return void handOff().catch(host.reportBackgroundError);
     if (flight.state === "speaking") finish(flight.written);

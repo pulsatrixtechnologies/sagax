@@ -1,5 +1,4 @@
-// The settings a bot can read and change for the person speaking to it
-// (sagax_settings, 2026-10-19: "Tout doit être modifiable via les bots").
+// The settings a bot can read and change for the person speaking to it (sagax_settings, 2026-10-19: "Tout doit être modifiable via les bots").
 //
 // One entry per setting of the app: where it is on screen, the route the
 // screen calls and how its value is read back. A change is the same route
@@ -9,8 +8,8 @@
 // runs now or waits on a card; server/settings-actions.ts ties both.
 //
 // docs/settings-actions.md is the human inventory of this table (with the
-// Perspicax console part, which lives in Perspicax): keep them together.
-// shared/settings-actions.test.ts fails when an entry has no doc row.
+// Perspicax console part, which lives in Perspicax); keep them together, and
+// note shared/settings-actions.test.ts fails when an entry has no doc row.
 
 import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 import { parseBotWorkplace } from "./bot-workplace.ts";
@@ -19,6 +18,7 @@ import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
+import { addPersonalizeSettings } from "./personalize-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -1276,7 +1276,7 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
   read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
 });
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
-addRemoteAccessSettings(add); addComputerOrderSettings(add);
+addRemoteAccessSettings(add); addComputerOrderSettings(add); addPersonalizeSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
   device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");

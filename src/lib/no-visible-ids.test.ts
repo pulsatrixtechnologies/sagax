@@ -152,6 +152,26 @@ describe("no UUID on screen", () => {
     expect(markup).toContain(`title="${TASK_FOLDER}"`);
   });
 
+  it("a project place names the computer or says nowhere, never the device id", async () => {
+    const { projectPlace } = await import("./project-place");
+    const context = { userId: PERSON_ID, placeLabels: {}, desktops: [], currentDesktopId: null };
+    const elsewhere = projectPlace(
+      { projectId: "nimbus" },
+      { computer: "local", host: { kind: "machine" as const, userId: "else", deviceId: THREAD_ID } },
+      context,
+    );
+    expect(elsewhere.kind).toBe("elsewhere");
+    expect(elsewhere.name).toBe(null);
+    expect(elsewhere.folder).toBe(null);
+    const unknown = projectPlace(
+      { projectId: "nimbus", cwd: TASK_FOLDER },
+      { computer: "local" },
+      { ...context, currentDesktopId: THREAD_ID },
+    );
+    expect(unknown.name).toBe(null);
+    expect(unknown.known).toBe(false);
+  });
+
   it("the This run card shows commands and labels, not step ids", () => {
     const text = visibleText(createElement(VerifyCard, {
       steps: [

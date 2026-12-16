@@ -72,10 +72,10 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       // the Claude group), a personal openai-compat server (Skye), Azure Foundry.
       ...(params.get("providers") ? [
         { instanceId: "claude-work", displayName: "alex_bots@example.com", driverKind: "claudeAgent", cliDefault: "claude", access: "subscription", snapshot: { state: "available", authenticated: true }, models: { default: "sonnet", options: [{ id: "opus", label: "Claude Opus 4.1" }, { id: "sonnet", label: "Claude Sonnet 4.5" }, { id: "haiku", label: "Claude Haiku 4.5" }] }, capabilities: { effortLevels: ["low", "medium", "high"] } },
-        { instanceId: "codex", displayName: "Codex", driverKind: "codex", cliDefault: "codex", access: "subscription", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [
-          // &ollama (D-20261215-026): the Ollama endpoint's rows, as the computer lists them
-          ...(params.get("ollama") ? ["llama3", "qwen3", "mistral"].map((model) => ({ id: `deskollama::${model}`, label: model, local: true })) : []),
-        ] } },
+        // &ollama (D-20261215-026): the Ollama endpoint's rows, as the computer lists them
+        { instanceId: "codex", displayName: "Codex", driverKind: "codex", cliDefault: "codex", access: "subscription", snapshot: { state: "available", authenticated: false }, models: { default: "", options: params.get("ollama")
+          ? ["llama3", "qwen3", "mistral"].map((model) => ({ id: `deskollama::${model}`, label: model, local: true }))
+          : [] } },
         { instanceId: "openai-api", displayName: "OpenAI (API key)", driverKind: "codex", access: "api", snapshot: { state: "available", authenticated: true }, models: { default: "", options: [] } },
         { instanceId: "mistral", displayName: "Mistral", driverKind: "mistral", access: "api", snapshot: { state: "available", authenticated: false }, models: { default: "", options: [] } },
         { instanceId: "compat-azure", displayName: "Azure Foundry", driverKind: "openai-compat", access: "api", capabilities: { withholdsHostTools: true }, snapshot: { state: "available", authenticated: true }, models: { default: "gpt-4.1", options: [{ id: "gpt-4.1", label: "gpt-4.1", custom: true }, { id: "gpt-4.1-mini", label: "gpt-4.1-mini", custom: true }, { id: "o4-mini", label: "o4-mini", custom: true }, { id: "gpt-4o", label: "gpt-4o", custom: true }] } },

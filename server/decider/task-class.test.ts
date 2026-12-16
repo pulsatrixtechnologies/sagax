@@ -89,15 +89,19 @@ describe("decideTaskClass", () => {
 
 describe("the taskClass job through the decider", () => {
   const KEY = "tsk_task_class_test_key";
-  const ON: AppConfig = { decider: { enabled: true, key: KEY } };
+  const ON: AppConfig = { decider: { enabled: true, key: KEY, jobs: { taskClass: true } } };
   const jevAnswer = (choice: string) => new Response(JSON.stringify({
     answers: { answer: { type: "choice", choice, probabilities: { [choice]: 0.88, general: 0.12 } } },
     usage: { input_tokens: 90 },
   }), { status: 200, headers: { "content-type": "application/json" } });
 
-  it("is on by default like the room job, and has its own switch", () => {
+  it("is off until switched on, and has its own switch", () => {
     expect(deciderReady(ON, "taskClass")).toBe(true);
     expect(deciderReady(ON, "roomRouting")).toBe(true);
+    // a job left out of `jobs` (an install from before this job): nothing is asked
+    const absent: AppConfig = { decider: { enabled: true, key: KEY } };
+    expect(deciderReady(absent, "taskClass")).toBe(false);
+    expect(deciderReady(absent, "roomRouting")).toBe(true);
     const off: AppConfig = { decider: { ...ON.decider, jobs: { taskClass: false } } };
     expect(deciderReady(off, "taskClass")).toBe(false);
     expect(deciderReady(off, "roomRouting")).toBe(true);

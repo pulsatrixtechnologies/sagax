@@ -62,8 +62,11 @@ export function DecisionModelSettings() {
   const ownKey = configured && !included;
   const enabled = decider?.enabled ?? false;
   const roomRouting = decider?.jobs.roomRouting ?? true;
-  // #8129: on by default like the room job; an older server does not report it.
-  const taskClass = decider?.jobs.taskClass ?? true;
+  // #8129: off until switched on [D-20261216-002]. Not reported (an older
+  // server, or Cloud Pro's included decisions alone, whose relay does not
+  // take this job [D-20261216-003]): no row, a switch that does nothing
+  // would be a lie.
+  const taskClass = decider?.jobs.taskClass;
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -201,16 +204,18 @@ export function DecisionModelSettings() {
                   className="cursor-pointer"
                 />
               </DescribedRow>
-              <DescribedRow label={t("decider.jobs.taskClass")} help={t("decider.jobs.taskClassDetail")} rowId="taskClass">
-                <Switch
-                  data-testid="decider-job-taskClass"
-                  aria-label={t("decider.jobs.taskClass")}
-                  checked={enabled && taskClass}
-                  disabled={!enabled || switching}
-                  onClick={() => void patch({ jobs: { taskClass: !taskClass } })}
-                  className="cursor-pointer"
-                />
-              </DescribedRow>
+              {taskClass !== undefined && (
+                <DescribedRow label={t("decider.jobs.taskClass")} help={t("decider.jobs.taskClassDetail")} rowId="taskClass">
+                  <Switch
+                    data-testid="decider-job-taskClass"
+                    aria-label={t("decider.jobs.taskClass")}
+                    checked={enabled && taskClass}
+                    disabled={!enabled || switching}
+                    onClick={() => void patch({ jobs: { taskClass: !taskClass } })}
+                    className="cursor-pointer"
+                  />
+                </DescribedRow>
+              )}
               {COMING_SOON.map((label) => (
                 <div key={label} data-testid="decider-coming-soon" aria-disabled="true">
                   <CompactRow label={t(label)} className="opacity-60">

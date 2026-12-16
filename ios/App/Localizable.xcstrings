@@ -101288,18 +101288,18 @@
         }
       }
     },
-    "The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today.": {
+    "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today."
+            "value": "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le modèle de décision dit de quel genre est chaque demande, à la place d'une liste de mots-clés. S'il hésite ou ne répond pas, les mots-clés décident comme aujourd'hui."
+            "value": "Le modèle de décision dit de quel genre est chaque demande, à la place d'une liste de mots-clés. S'il ne répond pas à temps, les mots-clés décident comme aujourd'hui."
           }
         }
       }

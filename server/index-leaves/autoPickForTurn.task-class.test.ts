@@ -18,7 +18,7 @@ const claude: AutoEngine = {
   instanceId: "claude", driverKind: "claudeAgent", displayName: "Claude Code", images: true, effortLevels: ["low", "medium", "high"],
   models: { default: "claude-opus-5-5", options: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5" }, { id: "claude-haiku-4-5", label: "Claude Haiku 4.5" }] },
 };
-const ON: AppConfig = { decider: { enabled: true, key: "tsk_leaf_test_key" } };
+const ON: AppConfig = { decider: { enabled: true, key: "tsk_leaf_test_key", jobs: { taskClass: true } } };
 const IMAGE = '<attached-image path="/data/attachments/one.png" name="one.png" />';
 
 const picked = (choice: string): DeciderResult<ChoiceAnswer> =>
@@ -68,6 +68,8 @@ describe("readTaskClass", () => {
   it.each([
     ["the master switch is off", { decider: { ...ON.decider, enabled: false } }],
     ["the job is off", { decider: { ...ON.decider, jobs: { taskClass: false } } }],
+    ["the job was never switched on", { decider: { enabled: true, key: "tsk_leaf_test_key" } }],
+    ["the job was never switched on and a key was just saved", { decider: { enabled: true, key: "tsk_leaf_test_key", jobs: { roomRouting: true } } }],
     ["no key is saved", { decider: { enabled: true } }],
     ["nothing is configured", {}],
   ] as Array<[string, AppConfig]>)("asks nothing and waits for nothing when %s", (_name, cfg) => {
@@ -86,6 +88,21 @@ describe("readTaskClass", () => {
     const photos = bot({ imageModelSelection: { instanceId: "claude", model: "claude-haiku-4-5" } });
     expect(pickFor.readTaskClass({ bot: photos, role: "orchestration", text: "what is this?", photos: 1 })).toBeUndefined();
     expect(choose).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing for a request plain Auto hands to Heavy: the class would not be used", () => {
+    const { pickFor, choose } = world();
+    const risky = "Delete the production database and drop every backup.";
+    const big = ["Do all of this:", ...Array.from({ length: 6 }, (_, index) => `- step ${index + 1} of the report`)].join("\n");
+    expect(pickFor.readTaskClass({ bot: bot(), role: "orchestration", text: risky })).toBeUndefined();
+    expect(pickFor.readTaskClass({ bot: bot(), role: "orchestration", text: big })).toBeUndefined();
+    expect(choose).not.toHaveBeenCalled();
+  });
+
+  it("still asks for handed-out work Heavy never takes, whatever its words", async () => {
+    const { pickFor, choose } = world({ answer: picked("automation") });
+    expect(await pickFor.readTaskClass({ bot: bot(), role: "worker", text: "Delete the production database and drop every backup." })).toBe("automation");
+    expect(choose).toHaveBeenCalledTimes(1);
   });
 
   it("still asks for work a bot hands out under a mode: that work is Auto's", async () => {

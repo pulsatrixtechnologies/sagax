@@ -223,7 +223,9 @@ function autoPickForTurn(input: {
  * callers to pass back as `taskClass` before the pick. Only for a choice
  * Auto makes from the words: never for a pinned model, a mode the person
  * chose for their own turn, a message the bot's photo model answers, or a
- * request whose class is a fact (an attached image, a very large request).
+ * request whose class is a fact (an attached image, a very large request),
+ * or a request plain Auto hands to Heavy (heavyWorthy, as the pick reads it):
+ * the class would not be used.
  * Returns nothing, synchronously, when no question goes out (the job or the
  * decider is off, no key): the turn then gains no wait at all. A question
  * that fails or runs out of time resolves to nothing: the keywords decide. */
@@ -241,6 +243,7 @@ autoPickForTurn.readTaskClass = function readTaskClass(input: {
     const worker = input.role === "worker";
     if (!worker && isForcedModelMode(bot.modelSelection.mode)) return undefined;
     if (input.photos && bot.imageModelSelection) return undefined;
+    if (input.role === "orchestration" && heavyWorthy(input.text)) return undefined;
     if (!host.decider || !deciderReady(host.cfg ?? {}, "taskClass")) return undefined;
     const words = wordsToClassify(turnTask(host, bot, input.text, worker));
     if (!words) return undefined;

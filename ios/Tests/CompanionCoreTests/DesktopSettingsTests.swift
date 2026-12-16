@@ -116,6 +116,10 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertEqual(config.threads?.maxConcurrentPerBot, 3)
         XCTAssertEqual(config.budgets?.monthlyUsd, 100)
         XCTAssertEqual(config.decider?.jobs?.roomRouting, true)
+        // not reported (an older server, Cloud Pro's included decisions alone): the iPad draws no row
+        XCTAssertNil(config.decider?.jobs?.taskClass)
+        let reported = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"jobs":{"roomRouting":true,"taskClass":false}}}"#.utf8))
+        XCTAssertEqual(reported.decider?.jobs?.taskClass, false)
         XCTAssertTrue(config.keyConfigured(.openai))
         XCTAssertFalse(config.keyConfigured(.mistral))
         XCTAssertFalse(config.keyConfigured(.decider))

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
-import { createDecider, deciderReady, deciderSavePatch, describeDecider } from "./index.ts";
+import { createDecider, deciderJobOn, deciderReady, deciderSavePatch, describeDecider } from "./index.ts";
 import { DECIDER_LOG_DIR, flushDeciderLog } from "./log.ts";
 import { jevEndpoint, parseJevResponse } from "./jev.ts";
 import { KEY_CHECK_QUESTION, KEY_CHECK_STATE, RELAY_MAX_STATE_BYTES, relayAccepts } from "./relay.ts";
@@ -291,8 +291,24 @@ describe("settings rules", () => {
       .toEqual({ ok: true, patch: { jobs: { roomRouting: false } } });
   });
 
+  it("#8129: sorting Auto mode's requests is off until switched on, the room job on until switched off", () => {
+    const untouched: AppConfig = { decider: { enabled: true, key: KEY } };
+    expect(deciderJobOn(untouched, "roomRouting")).toBe(true);
+    expect(deciderJobOn(untouched, "taskClass")).toBe(false);
+    expect(deciderReady(untouched, "roomRouting")).toBe(true);
+    expect(deciderReady(untouched, "taskClass")).toBe(false);
+    expect(describeDecider(untouched).jobs).toEqual({ roomRouting: true, taskClass: false });
+    const switchedOn: AppConfig = { decider: { enabled: true, key: KEY, jobs: { taskClass: true } } };
+    expect(deciderReady(switchedOn, "taskClass")).toBe(true);
+    expect(describeDecider(switchedOn).jobs).toEqual({ roomRouting: true, taskClass: true });
+    // saving a key turns the room job on and leaves this one as it was
+    expect(deciderSavePatch({ key: "tsk_new" }, undefined)).toEqual({ ok: true, patch: { key: "tsk_new", enabled: true, jobs: { roomRouting: true } } });
+    expect(deciderSavePatch({ key: "tsk_new" }, { jobs: { taskClass: false } }))
+      .toEqual({ ok: true, patch: { key: "tsk_new", enabled: true, jobs: { taskClass: false, roomRouting: true } } });
+  });
+
   it("status is booleans only and the switch reads off while no key is saved", () => {
-    expect(describeDecider(ON)).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: true } });
+    expect(describeDecider(ON)).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } });
     expect(JSON.stringify(describeDecider({ decider: { ...ON.decider, baseUrl: "https://internal.example" } }))).not.toMatch(/tsk_|internal/);
     expect(describeDecider({ decider: { enabled: true } })).toMatchObject({ configured: false, enabled: false });
     expect(deciderReady(ON, "roomRouting")).toBe(true);
@@ -346,7 +362,7 @@ describe("Cloud Pro's included decisions", () => {
     await route(decider({ decider: { ...ON.decider, baseUrl: "http://127.0.0.1:9" } }, fetchImpl));
     expect(sent(fetchImpl, 1)).toEqual({ url: "http://127.0.0.1:9/v1/systemone", auth: `Bearer ${KEY}` });
     expect(JSON.stringify(fetchImpl.mock.calls)).not.toContain(INCLUDED);
-    expect(describeDecider(ON)).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: true } });
+    expect(describeDecider(ON)).toEqual({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } });
   });
 
   it("an own key is on only once switched on, as without Cloud Pro", async () => {
@@ -362,7 +378,7 @@ describe("Cloud Pro's included decisions", () => {
     cloudPro();
     const fetchImpl = theo();
     const off: AppConfig = { decider: { enabled: false } };
-    expect(describeDecider(off)).toEqual({ provider: "jev", configured: true, included: true, enabled: false, jobs: { roomRouting: true, taskClass: true } });
+    expect(describeDecider(off)).toEqual({ provider: "jev", configured: true, included: true, enabled: false, jobs: { roomRouting: true } });
     expect(deciderReady(off, "roomRouting")).toBe(false);
     await expect(route(decider(off, fetchImpl))).resolves.toEqual({ ok: false, reason: "disabled" });
     const jobOff: AppConfig = { decider: { jobs: { roomRouting: false } } };
@@ -377,7 +393,7 @@ describe("Cloud Pro's included decisions", () => {
     for (const env of [{}, { SAGAX_CLOUD_DECIDER_TOKEN: INCLUDED }, { SAGAX_CLOUD_DECIDER_URL: RELAY }]) {
       vi.unstubAllEnvs();
       for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
-      expect(describeDecider({})).toEqual({ provider: "jev", configured: false, enabled: false, jobs: { roomRouting: true, taskClass: true } });
+      expect(describeDecider({})).toEqual({ provider: "jev", configured: false, enabled: false, jobs: { roomRouting: true, taskClass: false } });
       expect(deciderReady({}, "roomRouting")).toBe(false);
       await expect(route(decider({}, fetchImpl))).resolves.toEqual({ ok: false, reason: "disabled" });
       await expect(decider({}, fetchImpl).testKey()).resolves.toEqual({ ok: false, reason: "no_key" });
@@ -385,10 +401,20 @@ describe("Cloud Pro's included decisions", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("#8129: with included decisions only, the job the relay does not take is not reported at all", () => {
+    cloudPro();
+    // switched on earlier with a key of the person's own, then the key cleared
+    const kept: AppConfig = { decider: { jobs: { taskClass: true } } };
+    expect(describeDecider(kept).jobs).toEqual({ roomRouting: true });
+    expect(deciderReady(kept, "taskClass")).toBe(false);
+    // the person's own key is back: the row and its stored choice are back
+    expect(describeDecider({ decider: { ...kept.decider, enabled: true, key: KEY } }).jobs).toEqual({ roomRouting: true, taskClass: true });
+  });
+
   it("Settings sees it as included and never sees the token", () => {
     cloudPro();
     const status = describeDecider({});
-    expect(status).toEqual({ provider: "jev", configured: true, included: true, enabled: true, jobs: { roomRouting: true, taskClass: true } });
+    expect(status).toEqual({ provider: "jev", configured: true, included: true, enabled: true, jobs: { roomRouting: true } });
     expect(JSON.stringify(status)).not.toContain(INCLUDED);
   });
 

@@ -940,7 +940,8 @@ the fallback for every failure (master switch off, job off, no key, the
 - `readTaskClass` returns nothing synchronously when no question goes out,
   so such a turn gains no wait: the decider or the job off, a pinned model,
   a mode the person chose for their own turn, a message the bot's photo
-  model answers, a class that is a fact, no words. The callers ask nothing
+  model answers, a class that is a fact, no words, a request plain Auto
+  hands to Heavy (`heavyWorthy`). The callers ask nothing
   for a continuation (it keeps `task.autoModel`) nor on a live call (the
   call keeps one model and a spoken line never waits).
 - The synchronous callers keep the keywords: the preview of the next turn
@@ -959,9 +960,15 @@ the fallback for every failure (master switch off, job off, no key, the
   `classifyTask` names the signal `decision model`. No new surface.
 - Settings: the job's own switch under the room job
   (`src/components/DecisionModelSettings.tsx`, `decider.jobs.taskClass`; the
-  iPad's card in `ios/App/Desktop/DesktopSettingsSections.swift`), on by
-  default like the room job. Cloud Pro's relay does not take this seam
-  (`server/decider/relay.ts`): it runs with the person's own key.
+  iPad's card in `ios/App/Desktop/DesktopSettingsSections.swift`). Off by
+  default (D-20261216-002): `deciderJobOn` reads this job as on only once
+  `decider.jobs.taskClass` is stored as `true`, while the room job absent
+  still reads as on; saving a key switches only the room job on. Cloud Pro's
+  relay does not take this seam (`server/decider/relay.ts`): it runs with
+  the person's own key, and with the included decisions only
+  `describeDecider` leaves `jobs.taskClass` out, so neither screen draws the
+  row (D-20261216-003). The desktop card is hidden for now
+  (`SHOW_FAST_DECISIONS`), so the switch is reachable on the iPad only.
 
 Tests: `server/decider/task-class.test.ts`, `server/models/model-auto.test.ts`
 ("a class the decision model read"),

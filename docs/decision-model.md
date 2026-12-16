@@ -35,10 +35,14 @@ New rooms start on Auto while the decider and its room job are on. Existing
 rooms keep their mode. With Jev off, an Auto room shows a one-line hint and
 answers like lead mode.
 
-**What kind of request a bot on Auto received.** A bot whose model is
-**Auto** reads each request to choose the model that fits it. With **Sort
-Auto mode's requests** on, the decision model says what kind of request it
-is, in place of Auto's keyword list. The question offers seven kinds: vision,
+**What kind of request a bot on Auto received.** This job is **off by
+default**. It stays off after an update, even when the decision model was
+already on, and saving a key does not switch it on: nothing new is sent
+until you switch on **Sort Auto mode's requests** yourself.
+
+A bot whose model is **Auto** reads each request to choose the model that
+fits it. With **Sort Auto mode's requests** on, the decision model says what
+kind of request it is, in place of Auto's keyword list. The question offers seven kinds: vision,
 long reading, coding, reasoning, automation, quick, general. The state it
 reads is the request's words (attachment tags taken out, at most 8,000
 characters) and the bot's title. Nothing else: no history, no file, no
@@ -54,7 +58,8 @@ attached image is vision, and a very long text or large files are large
 context. A model you picked yourself, a mode you chose (Fast, Expert, Heavy),
 a message the bot's photo model answers, a continuation that keeps its model,
 a spoken line on a live call and the preview of the next turn ask nothing
-either.
+either. A big or risky request that Auto hands to Heavy asks nothing: its
+kind would not be used.
 
 The answer is awaited before the turn's model is picked, within 1.5 seconds,
 for a person's own message, for work a bot hands to another bot, for a
@@ -62,8 +67,17 @@ routine run, and for a room member's goal or handed-out work. When the
 decision model read the kind, the activity line that explains Auto's choice
 ends with: *The decision model read what kind of request this is.*
 
+Once it is on, each request to a bot on Auto sends its words (at most 8,000
+characters) and the bot's title to the decision model, and the turn's start
+can wait up to 1.5 seconds for the answer.
+
 Cloud Pro's included decisions cover room routing only for now: this job runs
-with a Jev key of your own.
+with a Jev key of your own. With the included decisions only, its switch is
+not shown; it comes back, with the choice you made, as soon as a key of your
+own is saved.
+
+For now the switch is on the iPad only (Settings → Decision model): the
+desktop's Decision model card is hidden.
 
 Browser clicks, tool selection and where work runs are listed as "Coming
 soon" and have no switch yet.
@@ -135,11 +149,12 @@ stop one bot asking, pick a model for it instead of Auto.
   "provider": "jev",
   "key": "",
   "baseUrl": "https://api.typesafe.ai",
-  "jobs": { "roomRouting": true, "taskClass": true }
+  "jobs": { "roomRouting": true, "taskClass": false }
 }
 ```
 
-A job left out of `jobs` is on. `baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no
+`roomRouting` left out of `jobs` is on. `taskClass` left out is off: it is on
+only when stored as `true`. `baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no
 Settings UI. It must be https, or http to this machine only. Requests go to
 `{baseUrl}/v1/systemone` with model `jev-latest`.
 

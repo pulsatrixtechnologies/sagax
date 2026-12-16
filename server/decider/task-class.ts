@@ -13,6 +13,7 @@
 // keywords, which is exactly what Auto does today. Nothing here throws.
 import type { AutoTaskClass } from "../../shared/auto-model.ts";
 import type { Decider } from "./decider-contract.ts";
+import { MESSAGE_MAX, TITLE_MAX, clip } from "./room-routing.ts";
 import type { DeciderFailure } from "./types.ts";
 
 /** The same budget as room routing (room-routing.ts): a turn start takes
@@ -34,10 +35,6 @@ export const TASK_CLASS_OPTIONS: Readonly<Record<DecidedTaskClass, string>> = {
   general: "General: anything else, including a request for writing such as a letter or an email.",
 };
 
-const TITLE_MAX = 120;
-/** The bound room routing puts on a new message (room-routing.ts). */
-const REQUEST_MAX = 8_000;
-
 export interface TaskClassInput {
   /** The request's words, attachment tags already taken out. */
   text: string;
@@ -53,10 +50,11 @@ export function isDecidedTaskClass(value: unknown): value is DecidedTaskClass {
 }
 
 export function taskClassRequest(input: TaskClassInput) {
-  const title = (input.botTitle ?? "").replace(/\s+/g, " ").trim();
+  // room routing's own bounds and cut (room-routing.ts), not a copy of them
+  const title = clip(input.botTitle ?? "", TITLE_MAX);
   const state = {
-    request: input.text.trim().slice(0, REQUEST_MAX),
-    ...(title ? { bot_title: title.length > TITLE_MAX ? `${title.slice(0, TITLE_MAX - 1)}…` : title } : {}),
+    request: input.text.trim().slice(0, MESSAGE_MAX),
+    ...(title ? { bot_title: title } : {}),
   };
   return { state, question: { instructions: TASK_CLASS_INSTRUCTIONS, options: { ...TASK_CLASS_OPTIONS } } };
 }

@@ -46,6 +46,7 @@ function render() {
     master: byTestId("decider-master")[0]!,
     job: byTestId("decider-job-roomRouting")[0]!,
     taskClassJob: byTestId("decider-job-taskClass")[0]!,
+    taskClassJobs: byTestId("decider-job-taskClass"),
     save: byTestId("decider-save")[0]!,
     test: byTestId("decider-test")[0]!,
     input: all.find((node) => node.type === "input")!,
@@ -85,8 +86,8 @@ describe("DecisionModelSettings", () => {
     const view = render();
     for (const label of ["Browser clicks", "Tool selection", "Where work runs"]) expect(view.html).toContain(label);
     expect(view.html.match(/Coming soon/g)).toHaveLength(3);
-    // only the master switch and the two jobs it does have switches (#8129)
-    expect(view.switches).toHaveLength(3);
+    // only the master switch and the jobs it does have switches (#8129)
+    expect(view.switches).toHaveLength(view.taskClassJobs.length + 2);
   });
 
   it("every button shows a pointer cursor", () => {
@@ -125,7 +126,7 @@ describe("DecisionModelSettings", () => {
     const order = ["Who answers in rooms", "Sort Auto mode&#x27;s requests", "Browser clicks"].map((text) => view.html.indexOf(text));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(view.html).toContain("The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today.");
+    expect(view.html).toContain("The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.");
     expect(view.taskClassJob.props.checked).toBe(true);
     expect(view.taskClassJob.props["aria-label"]).toBe("Sort Auto mode's requests");
     expect(String(view.taskClassJob.props.className)).toContain("cursor-pointer");
@@ -138,13 +139,32 @@ describe("DecisionModelSettings", () => {
     expect(render().job.props.checked).toBe(true);
   });
 
-  it("#8129: the new job is on by default, also on a server that does not report it, and off with the master switch", () => {
-    fixture.config = status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true } });
-    expect(render().taskClassJob.props.checked).toBe(true);
+  it("#8129: the new job reads off until switched on, and off with the master switch", () => {
+    fixture.config = status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } });
+    const untouched = render();
+    expect(untouched.taskClassJob.props.checked).toBe(false);
+    expect(untouched.taskClassJob.props.disabled).toBe(false);
+    fixture.api.mockResolvedValue(status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: true } }));
+    click(untouched.taskClassJob);
+    expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { jobs: { taskClass: true } } }) });
     fixture.config = status({ provider: "jev", configured: true, enabled: false, jobs: { roomRouting: true, taskClass: true } });
     const off = render();
     expect(off.taskClassJob.props.checked).toBe(false);
     expect(off.taskClassJob.props.disabled).toBe(true);
+  });
+
+  it("#8129: no row for the new job when the server does not report it: Cloud Pro's included decisions alone, or an older server", () => {
+    fixture.config = status({ provider: "jev", configured: true, included: true, enabled: true, jobs: { roomRouting: true } });
+    const included = render();
+    expect(included.taskClassJobs).toHaveLength(0);
+    expect(included.html).not.toContain("Sort Auto mode");
+    expect(included.html).toContain("Who answers in rooms");
+    expect(included.switches).toHaveLength(2);
+    // a key of the person's own is there: the row is back, with the stored choice
+    fixture.config = status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: true } });
+    const own = render();
+    expect(own.taskClassJobs).toHaveLength(1);
+    expect(own.taskClassJob.props.checked).toBe(true);
   });
 
   it("Test shows the result: how fast on success, a fixed sentence on failure", async () => {

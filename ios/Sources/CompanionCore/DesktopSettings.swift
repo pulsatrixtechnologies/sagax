@@ -247,7 +247,8 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
     public struct Decider: Decodable, Equatable, Sendable {
         public struct Jobs: Decodable, Equatable, Sendable {
             public var roomRouting: Bool?
-            /// Sorting Auto mode's requests; absent (an older server) reads as on.
+            /// Sorting Auto mode's requests, off until switched on. Absent (an older server, or Cloud
+            /// Pro's included decisions alone): the job cannot run here and its row is not drawn.
             public var taskClass: Bool?
         }
         public var configured: Bool?

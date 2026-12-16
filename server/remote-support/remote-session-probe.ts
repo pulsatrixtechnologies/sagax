@@ -328,6 +328,11 @@ export function osFromProbe(unix: CommandResult | null, windows: CommandResult |
   return null;
 }
 
+/** A bare uname answer, on its own. */
+export function osFromUname(stdout: string | undefined): RemoteSessionOs | null {
+  return osFromProbe({ code: 0, stdout: stdout ?? "", stderr: "" }, null);
+}
+
 /** `ssh` exits 255 when the tunnel itself failed: the computer never answered. */
 export const TRANSPORT_FAILED = 255;
 
@@ -380,10 +385,12 @@ export function inventoryCommand(os: RemoteSessionOs): string {
     "cpu=$(awk -F: '/model name/{gsub(/^[ \\t]+/, \"\", $2); print $2; exit}' /proc/cpuinfo)",
     "os=$( (. /etc/os-release 2>/dev/null && printf '%s' \"$PRETTY_NAME\") || uname -sr)",
     "admin=$(id -Gn | grep -Eqw 'sudo|wheel|admin' && printf true || printf false)",
-    // a graphical session leaves an X11 or Wayland socket; a server has none
+    // a graphical session leaves an X11 or Wayland socket; a server has none;
+    // x11 alone tells a Wayland-only session (read-only) from X11
     "gui=$(ls /tmp/.X11-unix/X* /run/user/*/wayland-* >/dev/null 2>&1 && printf true || printf false)",
+    "x11=$(ls /tmp/.X11-unix/X* >/dev/null 2>&1 && printf true || printf false)",
     "ramBytes=$(awk '/MemTotal/{print $2 * 1024; exit}' /proc/meminfo)",
-    "printf 'hostname=%s\\nuser=%s\\nmodel=%s\\nserial=%s\\ncpu=%s\\nos=%s\\nadmin=%s\\ngui=%s\\nramBytes=%s\\n' \"$hostname\" \"$user\" \"$model\" \"$serial\" \"$cpu\" \"$os\" \"$admin\" \"$gui\" \"$ramBytes\"",
+    "printf 'hostname=%s\\nuser=%s\\nmodel=%s\\nserial=%s\\ncpu=%s\\nos=%s\\nadmin=%s\\ngui=%s\\nx11=%s\\nramBytes=%s\\n' \"$hostname\" \"$user\" \"$model\" \"$serial\" \"$cpu\" \"$os\" \"$admin\" \"$gui\" \"$x11\" \"$ramBytes\"",
     "df -k / | awk 'NR==2{printf \"diskFreeKb=%s\\ndiskTotalKb=%s\\n\", $4, $2}'",
   ].join("; ");
 }
@@ -391,6 +398,24 @@ export function inventoryCommand(os: RemoteSessionOs): string {
 /** The line a macOS screenshot prints when Screen Recording is not allowed
  * for the program that runs the session (the Terminal the person used). */
 export const SCREEN_PERMISSION = "sagax-screen-permission";
+
+/** The desktop kinds an inventory probe reports: headless when there is no
+ * desktop at all, screenReadOnly when a Wayland-only session refuses capture
+ * and input (the same state the assistant's own Wayland notice reports). */
+export function applyDesktop(session: { os: RemoteSessionOs; headless?: boolean; screenReadOnly?: boolean }, parsed: { gui?: boolean; x11?: boolean }): void {
+  if (parsed.gui !== undefined) session.headless = !parsed.gui;
+  if (parsed.x11 === undefined) return;
+  if (session.os === "linux" && parsed.gui !== false && !parsed.x11) session.screenReadOnly = true;
+  else delete session.screenReadOnly;
+}
+
+/** The screen refusals of a stored session, for its public view. */
+export function screenFlags(session: { screenDenied?: boolean; screenReadOnly?: boolean }): { screenDenied?: true; screenReadOnly?: true } {
+  return {
+    ...(session.screenDenied ? { screenDenied: true as const } : {}),
+    ...(session.screenReadOnly ? { screenReadOnly: true as const } : {}),
+  };
+}
 
 export function screenshotPlan(os: RemoteSessionOs): { command: string; remotePathHint: string } {
   if (os === "windows") {

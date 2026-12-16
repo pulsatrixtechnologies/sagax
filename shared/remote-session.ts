@@ -67,6 +67,10 @@ export interface RemoteSessionView {
   /** macOS refused the screenshot: Screen Recording is not allowed for the
    * program that runs the session on that Mac. */
   screenDenied?: boolean;
+  /** The computer runs Wayland only (a desktop, no X11): the system refuses
+   * injected input by design, so the session stays read-only (the same state
+   * the assistant reports for a Wayland-only session). */
+  screenReadOnly?: boolean;
   suggestions: RemoteSessionSuggestion[];
 }
 
@@ -149,7 +153,7 @@ export function formatDisk(freeGb: number, totalGb: number): { text: string; fre
 }
 
 const INVENTORY_KEYS = new Set([
-  "hostname", "user", "model", "serial", "cpu", "os", "admin", "gui",
+  "hostname", "user", "model", "serial", "cpu", "os", "admin", "gui", "x11",
   "ramBytes", "diskFreeKb", "diskTotalKb",
 ]);
 
@@ -164,6 +168,8 @@ export function parseInventory(stdout: string): {
   elevated?: boolean;
   /** false: no desktop on that computer (shell only). */
   gui?: boolean;
+  /** false with gui true: a Wayland-only session, no X11 socket. */
+  x11?: boolean;
   ramGb?: number;
   diskFreeGb?: number;
   diskTotalGb?: number;
@@ -182,6 +188,7 @@ export function parseInventory(stdout: string): {
   const totalKb = Number(out.diskTotalKb);
   const admin = out.admin?.toLowerCase();
   const gui = out.gui?.toLowerCase();
+  const x11 = out.x11?.toLowerCase();
   return {
     ...(out.hostname ? { hostname: out.hostname } : {}),
     ...(out.user ? { user: out.user } : {}),
@@ -191,6 +198,7 @@ export function parseInventory(stdout: string): {
     ...(out.os ? { osName: out.os } : {}),
     ...(admin === "true" || admin === "false" ? { elevated: admin === "true" } : {}),
     ...(gui === "true" || gui === "false" ? { gui: gui === "true" } : {}),
+    ...(x11 === "true" || x11 === "false" ? { x11: x11 === "true" } : {}),
     ...(Number.isFinite(ramBytes) && ramBytes > 0 ? { ramGb: ramBytes / (1024 ** 3) } : {}),
     ...(Number.isFinite(freeKb) && freeKb >= 0 ? { diskFreeGb: freeKb / (1024 ** 2) } : {}),
     ...(Number.isFinite(totalKb) && totalKb > 0 ? { diskTotalGb: totalKb / (1024 ** 2) } : {}),

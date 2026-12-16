@@ -45,6 +45,7 @@ function render() {
     switches: all.filter((node) => node.type === Switch),
     master: byTestId("decider-master")[0]!,
     job: byTestId("decider-job-roomRouting")[0]!,
+    taskClassJob: byTestId("decider-job-taskClass")[0]!,
     save: byTestId("decider-save")[0]!,
     test: byTestId("decider-test")[0]!,
     input: all.find((node) => node.type === "input")!,
@@ -84,8 +85,8 @@ describe("DecisionModelSettings", () => {
     const view = render();
     for (const label of ["Browser clicks", "Tool selection", "Where work runs"]) expect(view.html).toContain(label);
     expect(view.html.match(/Coming soon/g)).toHaveLength(3);
-    // only the master switch and the room job have switches
-    expect(view.switches).toHaveLength(2);
+    // only the master switch and the two jobs it does have switches (#8129)
+    expect(view.switches).toHaveLength(3);
   });
 
   it("every button shows a pointer cursor", () => {
@@ -116,6 +117,34 @@ describe("DecisionModelSettings", () => {
     click(render().job);
     await flush();
     expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { jobs: { roomRouting: false } } }) });
+  });
+
+  it("#8129: Auto mode's requests are a second job, under the room job, with its own switch and its help", async () => {
+    fixture.config = status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: true } });
+    const view = render();
+    const order = ["Who answers in rooms", "Sort Auto mode&#x27;s requests", "Browser clicks"].map((text) => view.html.indexOf(text));
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(view.html).toContain("The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today.");
+    expect(view.taskClassJob.props.checked).toBe(true);
+    expect(view.taskClassJob.props["aria-label"]).toBe("Sort Auto mode's requests");
+    expect(String(view.taskClassJob.props.className)).toContain("cursor-pointer");
+    fixture.api.mockResolvedValue(status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } }));
+    click(view.taskClassJob);
+    await flush();
+    // its own switch: the room job is not in the patch
+    expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { jobs: { taskClass: false } } }) });
+    expect(render().taskClassJob.props.checked).toBe(false);
+    expect(render().job.props.checked).toBe(true);
+  });
+
+  it("#8129: the new job is on by default, also on a server that does not report it, and off with the master switch", () => {
+    fixture.config = status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true } });
+    expect(render().taskClassJob.props.checked).toBe(true);
+    fixture.config = status({ provider: "jev", configured: true, enabled: false, jobs: { roomRouting: true, taskClass: true } });
+    const off = render();
+    expect(off.taskClassJob.props.checked).toBe(false);
+    expect(off.taskClassJob.props.disabled).toBe(true);
   });
 
   it("Test shows the result: how fast on success, a fixed sentence on failure", async () => {

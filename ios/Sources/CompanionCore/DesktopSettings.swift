@@ -245,7 +245,11 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
     public struct Budgets: Decodable, Equatable, Sendable { public var monthlyUsd: Double? }
     public struct NewBots: Decodable, Equatable, Sendable { public var effort: String? }
     public struct Decider: Decodable, Equatable, Sendable {
-        public struct Jobs: Decodable, Equatable, Sendable { public var roomRouting: Bool? }
+        public struct Jobs: Decodable, Equatable, Sendable {
+            public var roomRouting: Bool?
+            /// Sorting Auto mode's requests; absent (an older server) reads as on.
+            public var taskClass: Bool?
+        }
         public var configured: Bool?
         public var enabled: Bool?
         public var jobs: Jobs?
@@ -430,6 +434,7 @@ public enum DesktopConfigChange: Equatable, Sendable {
     case automaticRecoveryOff
     case deciderEnabled(Bool)
     case deciderRoomRouting(Bool)
+    case deciderTaskClass(Bool)
     /// A write-only key; an empty string clears it.
     case apiKey(DesktopAPIKeyProvider, String)
     /// Settings > Voice > Advanced: the Chatterbox server (`tts.baseUrl`, `tts.model`).
@@ -517,6 +522,8 @@ public enum DesktopConfigChange: Equatable, Sendable {
             return ["decider": ["enabled": on]]
         case let .deciderRoomRouting(on):
             return ["decider": ["jobs": ["roomRouting": on]]]
+        case let .deciderTaskClass(on):
+            return ["decider": ["jobs": ["taskClass": on]]]
         case let .apiKey(provider, key):
             let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count <= 4_096 else { return nil }

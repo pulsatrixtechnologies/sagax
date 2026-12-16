@@ -101272,6 +101272,38 @@
         }
       }
     },
+    "Sort Auto mode's requests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Auto mode's requests"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classer les demandes du mode Auto"
+          }
+        }
+      }
+    },
+    "The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le modèle de décision dit de quel genre est chaque demande, à la place d'une liste de mots-clés. S'il hésite ou ne répond pas, les mots-clés décident comme aujourd'hui."
+          }
+        }
+      }
+    },
     "Who can see": {
       "localizations": {
         "en": {

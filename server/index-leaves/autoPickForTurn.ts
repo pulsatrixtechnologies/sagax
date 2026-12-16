@@ -1,7 +1,9 @@
 // @ts-nocheck
 /** autoPickForTurn (#1388). Pure move from server/index.ts. */
 import { modeEnginesNow } from "./modeEnginesNow.ts";
-import { type AutoRequest, type AutoChainEntry, autoReadsPictures, pickOrchestrationModel, pickPhotoModel, pickWorkerModel } from "../models/model-auto.ts";
+import { deciderReady } from "../decider/index.ts";
+import { decideTaskClass } from "../decider/task-class.ts";
+import { type AutoRequest, type AutoChainEntry, type TaskClass, type TaskInput, autoReadsPictures, pickOrchestrationModel, pickPhotoModel, pickWorkerModel, wordsToClassify } from "../models/model-auto.ts";
 import { botPictureAnswers, ownerPictureEngine, roomMemberReadsPictures, type PictureSource } from "../models/picture-engines.ts";
 import { modelOn } from "../../shared/offered-models.ts";
 import { engineModelReadsPictures } from "../../shared/picture-read.ts";
@@ -22,6 +24,22 @@ function turnRequests(host: Host, bot: Host, engines: Host[], modeEngines: Host[
   const request = { base: bot.modelSelection, engines, catalog: host.autoCatalogLookup, skip, ...(host.autoHarnessesFor ? { harness: host.autoHarnessesFor(bot) } : {}), ...(host.autoModeModelsFor ? { modeModels: host.autoModeModelsFor(bot) } : {}) };
   const modeRequest = { ...request, engines: modeEngines };
   return { request, modeRequest };
+}
+
+/** The work a turn's words describe, as Auto reads it: work a bot handed out
+ * with the target bot's title and soul and its attachments' sizes, the
+ * person's own turn as the quick reading takes it (parsedQuickTask). One
+ * reading for the pick and for the question to the decision model. */
+function turnTask(host: Host, bot: Host, text: string, worker: boolean): TaskInput {
+  if (!worker) return host.parsedQuickTask(text);
+  const role = [bot.title, bot.soul?.slice(0, 2_000)].filter(Boolean).join("\n");
+  const parsed = host.attachmentsInText(text);
+  const attachments = parsed.attachments.map((item) => {
+    let bytes: number | undefined;
+    try { bytes = item.path ? statSync(item.path).size : undefined; } catch { bytes = undefined; }
+    return { kind: item.kind, ...(item.name ? { name: item.name } : {}), ...(bytes !== undefined ? { bytes } : {}) };
+  });
+  return { text: parsed.text, attachments, ...(role ? { role } : {}) };
 }
 
 function forcedPick(request: AutoRequest) {
@@ -106,10 +124,13 @@ function autoPickForTurn(input: {
   held?: AutoModelRecord;
   /** How many pictures the message this turn answers carries. */
   photos?: number;
+  /** #8129: what the decision model read this request as (readTaskClass,
+   * below). It stands in for the keyword scores; absent, they decide. */
+  taskClass?: TaskClass;
 }): { pick: AutoPick; payer: string; modes?: Record<ModelMode, ModeResolution> } | null {
   const host = getHost();
-  const { attachmentsInText } = host;
   const { bot } = input;
+  const decided = input.taskClass ? { decidedClass: input.taskClass } : {};
   if (bot.modelSelection.auto !== true) return null;
   // An engine at its usage limit for this payer waits for the reset, a hidden provider is never a
   // mode's new choice, plain Auto may still continue on the hidden base: see modeEnginesNow
@@ -159,6 +180,7 @@ function autoPickForTurn(input: {
           role: record.role, selection, engineLabel: record.engineLabel, modelLabel: record.modelLabel, tier: record.tier,
           ...(record.taskClass ? { taskClass: record.taskClass } : {}), reason: record.reason,
           ...(record.via ? { via: record.via } : {}), ...(record.fromEngineLabel ? { fromEngineLabel: record.fromEngineLabel } : {}),
+          ...(record.classifiedBy ? { classifiedBy: record.classifiedBy } : {}),
           chain: [{ instanceId: record.instanceId, model: record.model }, { instanceId: bot.modelSelection.instanceId, model: bot.modelSelection.model }]
         })
       };
@@ -173,14 +195,7 @@ function autoPickForTurn(input: {
     if (photo) return { payer, pick: held(photo) };
   }
   if (worker) {
-    const role = [bot.title, bot.soul?.slice(0, 2_000)].filter(Boolean).join("\n");
-    const parsed = attachmentsInText(input.text);
-    const attachments = parsed.attachments.map((item) => {
-      let bytes: number | undefined;
-      try { bytes = item.path ? statSync(item.path).size : undefined; } catch { bytes = undefined; }
-      return { kind: item.kind, ...(item.name ? { name: item.name } : {}), ...(bytes !== undefined ? { bytes } : {}) };
-    });
-    return { payer, pick: onAccount(pickWorkerModel({ ...request, task: { text: parsed.text, attachments, ...(role ? { role } : {}) } })) };
+    return { payer, pick: onAccount(pickWorkerModel({ ...request, task: { ...turnTask(host, bot, input.text, true), ...decided } })) };
   }
   // #4900, #5088: the person chose Fast, Expert or Heavy in the composer: the
   // mode's rule picks among the engines they can use (never a pinned model's
@@ -199,10 +214,42 @@ function autoPickForTurn(input: {
     const heavy = pickModeModel(modeRequest, "heavy");
     if (heavy?.team?.length) return { payer, pick: held(onAccount({ ...heavy, autoHeavy: why }, modeEngines)), ...modes };
   }
-  const quick = host.parsedQuickTask(input.text);
-  return { payer, pick: held(onAccount(pickOrchestrationModel(request, quick))), ...modes };
+  const quick = turnTask(host, bot, input.text, false);
+  return { payer, pick: held(onAccount(pickOrchestrationModel(request, { ...quick, ...decided }))), ...modes };
 
 }
+/** #8129 [D-20261215-035]: asks the decision model what kind of request this
+ * turn's words are (server/decider/task-class.ts), for the asynchronous
+ * callers to pass back as `taskClass` before the pick. Only for a choice
+ * Auto makes from the words: never for a pinned model, a mode the person
+ * chose for their own turn, a message the bot's photo model answers, or a
+ * request whose class is a fact (an attached image, a very large request).
+ * Returns nothing, synchronously, when no question goes out (the job or the
+ * decider is off, no key): the turn then gains no wait at all. A question
+ * that fails or runs out of time resolves to nothing: the keywords decide. */
+autoPickForTurn.readTaskClass = function readTaskClass(input: {
+  bot: BotRecord;
+  role: "orchestration" | "worker";
+  text: string;
+  photos?: number;
+  signal?: AbortSignal;
+}): Promise<TaskClass | undefined> | undefined {
+  try {
+    const host = getHost();
+    const { bot } = input;
+    if (bot.modelSelection.auto !== true) return undefined;
+    const worker = input.role === "worker";
+    if (!worker && isForcedModelMode(bot.modelSelection.mode)) return undefined;
+    if (input.photos && bot.imageModelSelection) return undefined;
+    if (!host.decider || !deciderReady(host.cfg ?? {}, "taskClass")) return undefined;
+    const words = wordsToClassify(turnTask(host, bot, input.text, worker));
+    if (!words) return undefined;
+    return decideTaskClass(host.decider, { text: words, ...(bot.title ? { botTitle: bot.title } : {}) }, input.signal ? { signal: input.signal } : {})
+      .then((reading) => reading.kind === "class" ? reading.taskClass : undefined, () => undefined);
+  } catch {
+    return undefined;
+  }
+};
 /** A bot on a model its owner picked (no Auto): the photo model for a turn
  * whose message carries pictures, as a detour of that turn only (the
  * conversation keeps its model, like a wake's fast model, voicePickForTurn).

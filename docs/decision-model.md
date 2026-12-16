@@ -35,6 +35,36 @@ New rooms start on Auto while the decider and its room job are on. Existing
 rooms keep their mode. With Jev off, an Auto room shows a one-line hint and
 answers like lead mode.
 
+**What kind of request a bot on Auto received.** A bot whose model is
+**Auto** reads each request to choose the model that fits it. With **Sort
+Auto mode's requests** on, the decision model says what kind of request it
+is, in place of Auto's keyword list. The question offers seven kinds: vision,
+long reading, coding, reasoning, automation, quick, general. The state it
+reads is the request's words (attachment tags taken out, at most 8,000
+characters) and the bot's title. Nothing else: no history, no file, no
+instructions.
+
+- An answer that comes back in time is followed as it is. There is no
+  probability threshold.
+- Anything else (see "It fails open") leaves the keywords in charge, exactly
+  as before this job existed. The keyword list is still there.
+
+Two kinds are facts, not a reading of the words, and are never asked: an
+attached image is vision, and a very long text or large files are large
+context. A model you picked yourself, a mode you chose (Fast, Expert, Heavy),
+a message the bot's photo model answers, a continuation that keeps its model,
+a spoken line on a live call and the preview of the next turn ask nothing
+either.
+
+The answer is awaited before the turn's model is picked, within 1.5 seconds,
+for a person's own message, for work a bot hands to another bot, for a
+routine run, and for a room member's goal or handed-out work. When the
+decision model read the kind, the activity line that explains Auto's choice
+ends with: *The decision model read what kind of request this is.*
+
+Cloud Pro's included decisions cover room routing only for now: this job runs
+with a Jev key of your own.
+
 Browser clicks, tool selection and where work runs are listed as "Coming
 soon" and have no switch yet.
 
@@ -47,6 +77,9 @@ that was not offered, a probability that is not a number), the room does
 exactly what it would have done without it. Every answer is validated before
 it is used.
 
+The same holds for Auto mode's requests: on any of these, the keywords decide
+what kind of request it is, exactly as they did before.
+
 ## What is logged
 
 Each call that reaches the model adds one row to
@@ -57,7 +90,15 @@ from the approvals log in `decisions/`.
 {"at":"…","seam":"roomRouting","provider":"jev","ok":true,"choice":"<bot id>","pTop":0.94,"margin":0.9,"latencyMs":341,"inputTokens":712,"stateHash":"3f1c…"}
 ```
 
-A row never holds the message text, the bots' descriptions or the key; a
+A request sorted for Auto logs the same row with its own seam, and the kind
+as its choice:
+
+```json
+{"at":"…","seam":"taskClass","provider":"jev","ok":true,"choice":"coding","pTop":0.88,"margin":0.7,"latencyMs":296,"inputTokens":143,"stateHash":"9a02…"}
+```
+
+A row never holds the message text, the request's words, the bot's title, the
+bots' descriptions or the key; a
 16-character hash of the state is enough to spot repeats. Failed calls record
 the reason (`timeout`, `overloaded`, …) and the HTTP status. Month files are
 kept for the approvals log's retention window (180 days by default).
@@ -82,7 +123,9 @@ costs about $0.00003; the test call costs less.
 
 Switch off **Use Jev for fast decisions**, or clear the key. To keep Jev on but stop room routing, switch off **Who answers in
 rooms**. To stop one room asking, set its responder to a lead, **Everyone
-responds** or **Only when mentioned**.
+responds** or **Only when mentioned**. To keep Jev on but let the keywords
+sort Auto mode's requests again, switch off **Sort Auto mode's requests**. To
+stop one bot asking, pick a model for it instead of Auto.
 
 ## Configuration reference
 
@@ -92,11 +135,11 @@ responds** or **Only when mentioned**.
   "provider": "jev",
   "key": "",
   "baseUrl": "https://api.typesafe.ai",
-  "jobs": { "roomRouting": true }
+  "jobs": { "roomRouting": true, "taskClass": true }
 }
 ```
 
-`baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no
+A job left out of `jobs` is on. `baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no
 Settings UI. It must be https, or http to this machine only. Requests go to
 `{baseUrl}/v1/systemone` with model `jev-latest`.
 

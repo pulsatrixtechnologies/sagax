@@ -62,6 +62,8 @@ export function DecisionModelSettings() {
   const ownKey = configured && !included;
   const enabled = decider?.enabled ?? false;
   const roomRouting = decider?.jobs.roomRouting ?? true;
+  // #8129: on by default like the room job; an older server does not report it.
+  const taskClass = decider?.jobs.taskClass ?? true;
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -196,6 +198,16 @@ export function DecisionModelSettings() {
                   checked={enabled && roomRouting}
                   disabled={!enabled || switching}
                   onClick={() => void patch({ jobs: { roomRouting: !roomRouting } })}
+                  className="cursor-pointer"
+                />
+              </DescribedRow>
+              <DescribedRow label={t("decider.jobs.taskClass")} help={t("decider.jobs.taskClassDetail")} rowId="taskClass">
+                <Switch
+                  data-testid="decider-job-taskClass"
+                  aria-label={t("decider.jobs.taskClass")}
+                  checked={enabled && taskClass}
+                  disabled={!enabled || switching}
+                  onClick={() => void patch({ jobs: { taskClass: !taskClass } })}
                   className="cursor-pointer"
                 />
               </DescribedRow>

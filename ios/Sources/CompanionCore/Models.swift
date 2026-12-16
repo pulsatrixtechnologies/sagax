@@ -2207,6 +2207,8 @@ public struct ConfigViewer: Codable, Hashable, Sendable {
 public struct ConfigDecider: Codable, Hashable, Sendable {
     public struct Jobs: Codable, Hashable, Sendable {
         public var roomRouting: Bool?
+        /// Sorting Auto mode's requests; absent (an older server) reads as on.
+        public var taskClass: Bool?
     }
     public var enabled: Bool?
     public var jobs: Jobs?

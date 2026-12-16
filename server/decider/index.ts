@@ -1,8 +1,9 @@
 import type { Decider } from "./decider-contract.ts";
 export type { Decider } from "./decider-contract.ts";
 // The decision model: a fast classifier that picks among options Sagax
-// already knows (which bot answers a room message, and later which element
-// to click or which tools to mount) in a few hundred milliseconds, before
+// already knows (which bot answers a room message, what kind of request a
+// bot on Auto received, and later which element to click or which tools to
+// mount) in a few hundred milliseconds, before
 // any engine turn starts. It never does the work itself.
 //
 // Modelled on server/tts/index.ts: a key-free status for Settings, a key
@@ -105,7 +106,7 @@ export function describeDecider(cfg: AppConfig) {
     configured: Boolean(account),
     ...(account?.included ? { included: true as const } : {}),
     enabled: deciderEnabled(cfg),
-    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting") },
+    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting"), taskClass: deciderJobOn(cfg, "taskClass") },
   };
 }
 

@@ -917,6 +917,59 @@ question, ..."); the chip and the picker's Auto row say it on the first turn
 `server/models/model-auto.test.ts` ("the person's own turn runs on the tier its
 words ask for").
 
+## The decision model reads the kind of request for Auto (#8129, D-20261215-035)
+
+The decision model's second job, `taskClass` (`server/decider/task-class.ts`,
+`docs/decision-model.md`), says which class a request to a bot on Auto is,
+in place of the keyword scores of `classifyTask`. The keywords stay: they are
+the fallback for every failure (master switch off, job off, no key, the
+1.5 s budget spent, an error, a class that was never offered).
+
+- `classifyTask` stays synchronous. It takes the reading as
+  `TaskInput.decidedClass` and uses it after its two measured classes and
+  before the keyword scores: an attached image is still `vision` (with
+  `pictures`) and a very large request still `large-context`, whatever was
+  read. A reading with no threshold: an answer in time is followed
+  (D-20261215-052).
+- The question is asked by the asynchronous callers, before the pick, through
+  `autoPickForTurn.readTaskClass` (`server/index-leaves/autoPickForTurn.ts`):
+  `server/turns/start-turn-prepare-validate.ts` (a person's turn, a peer hop, a
+  routine run) and `server/turns/group-member-turn.ts` (a room member's goal
+  or handed-out work, before the prepare phase, which keeps no wait of its
+  own). They pass the class back as `autoPickForTurn({ taskClass })`.
+- `readTaskClass` returns nothing synchronously when no question goes out,
+  so such a turn gains no wait: the decider or the job off, a pinned model,
+  a mode the person chose for their own turn, a message the bot's photo
+  model answers, a class that is a fact, no words. The callers ask nothing
+  for a continuation (it keeps `task.autoModel`) nor on a live call (the
+  call keeps one model and a spoken line never waits).
+- The synchronous callers keep the keywords: the preview of the next turn
+  (`server/routes/bots-mutate-small.ts`), a routine's readiness check
+  (`routineReadinessBot` in `server/index.ts`) and a call's line reading
+  (`callLineReading`, `server/voice/voice-call-auto-model.ts`).
+- The state sent is the request's words (attachment tags out, 8,000
+  characters at most) and the bot's title. The decider log gets one row per
+  call under the seam `taskClass`, without the words.
+- A pick whose class was read carries `AutoPick.classifiedBy: "decider"`,
+  kept on the task's record (`AutoModelRecord.classifiedBy`). `explainPick`
+  adds one sentence to the existing activity line, and the renderer says it
+  in the person's language where it draws the line itself
+  (`withDecisionModelNote` in `src/lib/auto-model.ts`: the worker's activity
+  row and the sentence of the Auto row, `model.auto.byDecisionModel`);
+  `classifyTask` names the signal `decision model`. No new surface.
+- Settings: the job's own switch under the room job
+  (`src/components/DecisionModelSettings.tsx`, `decider.jobs.taskClass`; the
+  iPad's card in `ios/App/Desktop/DesktopSettingsSections.swift`), on by
+  default like the room job. Cloud Pro's relay does not take this seam
+  (`server/decider/relay.ts`): it runs with the person's own key.
+
+Tests: `server/decider/task-class.test.ts`, `server/models/model-auto.test.ts`
+("a class the decision model read"),
+`server/index-leaves/autoPickForTurn.task-class.test.ts`,
+`server/turns/start-turn-prepare-validate.task-class.test.ts`,
+`server/turns/group-member-turn.task-class.test.ts`,
+`src/components/DecisionModelSettings.test.ts`, `src/lib/auto-model.test.ts`.
+
 ## A bot's photo model (D-20261212-017)
 
 A bot's owner may choose the model that reads the photos a message carries

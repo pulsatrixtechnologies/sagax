@@ -701,6 +701,8 @@ struct DesktopDecisionModelSettings: View {
         let configured = config.decider?.configured == true
         let enabled = config.decider?.enabled == true
         let routing = config.decider?.jobs?.roomRouting == true
+        // On by default like the room job; an older server does not report it.
+        let sorting = config.decider?.jobs?.taskClass != false
         DesktopText("A fast decision model that picks things for your bots in a few hundred milliseconds, for a fraction of a cent. Your bots still do the work.",
                     line: 21.125, color: \.inkSecondary)
         DesktopSettingRow(
@@ -753,6 +755,19 @@ struct DesktopDecisionModelSettings: View {
                 DesktopSwitch(isOn: enabled && routing, label: Text("Who answers in rooms"), identifier: "desktop-settings.jev-rooms",
                               disabled: !enabled || !model.saving.isEmpty) {
                     Task { _ = await model.apply(.deciderRoomRouting(!routing), key: "jevRooms") }
+                }
+            }
+            .padding(.bottom, 8)
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    DesktopText("Sort Auto mode's requests", weight: .medium, line: 19.5)
+                    DesktopText("The decision model says what kind of request each one is, instead of a keyword list. When it is unsure or unreachable, the keywords decide as today.",
+                                size: 12, line: 19.5, color: \.inkSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                DesktopSwitch(isOn: enabled && sorting, label: Text("Sort Auto mode's requests"), identifier: "desktop-settings.jev-auto-requests",
+                              disabled: !enabled || !model.saving.isEmpty) {
+                    Task { _ = await model.apply(.deciderTaskClass(!sorting), key: "jevAutoRequests") }
                 }
             }
             .padding(.bottom, 8)

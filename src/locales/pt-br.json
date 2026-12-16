@@ -853,6 +853,8 @@
   "composer.mention.allOne": "Notifica a 1 pessoa deste grupo",
   "composer.mention.aria": "Marcar um bot",
   "composer.mention.person": "Pessoa",
+  "composer.mention.teamOne": "1 bot da sua equipe nesta sala",
+  "composer.mention.teamMany": "{count} bots da sua equipe nesta sala",
   "composer.mention.personDetail": "Recebe uma notificação",
   "composer.mention.app": "Aplicativo",
   "composer.mention.appDetail": "Usa as ferramentas que este bot já tem",

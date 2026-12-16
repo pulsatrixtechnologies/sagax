@@ -39,14 +39,14 @@ const config = { features: {}, browserEngine: { kind: "engine" }, viewer: { prin
 
 /** The names the composer's "@" list offers for `text`, in a room with the
  * given `mentionAll` setting. */
-function offeredNames(text: string, mentionAll: boolean): string[] {
+function offeredNames(text: string, mentionAll: boolean, roomMembers: Bot[] = [bot]): string[] {
   const names: string[] = [];
   function Shell() {
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const commands = useComposerCommands({
       text, caret: text.length, setCaret: noop, editText: noop, setChannelMode: noop,
-      bot, group: { ...room, mentionAll } as Group, members: [bot], storeBots: [bot], config,
+      bot, group: { ...room, mentionAll } as Group, members: roomMembers, storeBots: roomMembers, config,
       instances: [], routines: [], ownerOrAdmin: true, remoteClient: false,
       threadId: bot.threadId, draftId: `bot:${bot.id}:${bot.threadId}`, api: (() => Promise.resolve({})) as never,
       dispatch: noop as (action: Action) => void,
@@ -90,5 +90,18 @@ describe("the room composer's @ list (Refs #5722)", () => {
     expect(names).toContain("everyone");
     expect(names).toContain("Bob Tremblay");
     expect(names).not.toContain("Alice Viewer");
+  });
+
+  // Refs #5722 (mockup A): the viewer's own team joins the list as one row
+  // after the bots, and another person's team of the same name never shows.
+  it("offers the viewer's team after the bots, and not another person's", () => {
+    const shared = [
+      { ...bot, id: "ana-1", name: "Vesta", section: "Ventes", ownerUserId: "pr_alice" },
+      { ...bot, id: "ana-2", name: "Nova", section: "Ventes", ownerUserId: "pr_alice" },
+      { ...bot, id: "ben-1", name: "Birch", section: "Ventes", ownerUserId: "pr_bob" },
+      { ...bot, id: "solo", name: "Solo" },
+    ] as Bot[];
+    expect([...new Set(offeredNames("@", true, shared))]).toEqual(["everyone", "all", "Vesta", "Nova", "Birch", "Solo", "Ventes", "Bob Tremblay"]);
+    expect([...new Set(offeredNames("@Ve", true, shared))]).toEqual(["everyone", "Vesta", "Ventes"]);
   });
 });

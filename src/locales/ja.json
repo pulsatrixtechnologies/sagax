@@ -1912,6 +1912,8 @@
   "composer.command.skillTag": "スキル",
   "composer.dictation.disabled": "「システム設定 → キーボード」で音声入力をオンにしてから、もう一度お試しください。",
   "composer.dictation.failed": "音声入力を開始できませんでした。もう一度お試しください。",
+  "composer.mention.teamOne": "この部屋にはあなたのチームのボットが 1 体います",
+  "composer.mention.teamMany": "この部屋にはあなたのチームのボットが {count} 体います",
   "composer.mention.channel": "グループチャット",
   "composer.mention.everyoneOne": "このチャットにボット 1 体",
   "composer.mention.everyoneMany": "このチャットにボット {count} 体",

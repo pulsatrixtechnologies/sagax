@@ -27,7 +27,7 @@ import {
 } from "../drivers/local-inject.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
-import { chatModels, cleanLabel, mediaUseOfPath, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
+import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
@@ -372,7 +372,7 @@ export class DesktopLocalModels {
           const hostId = injectHostId(owner, endpoint.id);
           if (!hostId || !this.hostMeta.has(hostId) || publication.probes?.some((probe) => probe.id === endpoint.id && probe.status === "offline")) continue;
           const uses = readyMedia(endpoint);
-          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId, label: endpoint.label, hostId });
+          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId, label: ownLabel(endpoint.label), hostId });
         }
       }
     }

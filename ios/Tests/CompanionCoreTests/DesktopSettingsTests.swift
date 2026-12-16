@@ -441,3 +441,62 @@ final class DeciderTestTests: XCTestCase {
         XCTAssertEqual(try JSONSerialization.jsonObject(with: XCTUnwrap(pasted.httpBody)) as? [String: String], ["key": "k"])
     }
 }
+
+/// The refusal of a decision model nobody announces now (#8188): the iPad
+/// knows it by the code the server sends, as the web does.
+final class DeciderSourceGoneTests: XCTestCase {
+    private func client() -> CompanionClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [DeciderSaveStub.self]
+        return CompanionClient(connection: Connection(name: "Mac", host: "127.0.0.1", port: 8810), token: "t",
+                               session: URLSession(configuration: configuration))
+    }
+
+    /// The code this app reads is the one the server's save sends.
+    func testTheCodeIsTheOneTheServerSends() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let server = try String(contentsOf: root.appendingPathComponent("server/decider/index.ts"), encoding: .utf8)
+        XCTAssertTrue(server.contains(#"export const DECIDER_SOURCE_GONE = "\#(DeciderSourceGone.code)";"#))
+        XCTAssertTrue(server.contains("code: DECIDER_SOURCE_GONE"), "the refused save carries the code")
+    }
+
+    func testARefusedSaveIsKnownByItsCodeNotItsWords() async throws {
+        let change = DesktopConfigChange.deciderSource(id: "server:office", model: "clef-flash")
+        DeciderSaveStub.body = #"{"error":"server words","code":"decider_source_gone"}"#
+        do {
+            _ = try await client().updateDesktopSettings(change)
+            XCTFail("the save is refused")
+        } catch {
+            XCTAssertTrue(error is DeciderSourceGone, "got \(error)")
+        }
+        // the same words with no code are any other refusal, said as the server said it
+        DeciderSaveStub.body = #"{"error":"This decision model is not announced right now. Pick another source."}"#
+        do {
+            _ = try await client().updateDesktopSettings(change)
+            XCTFail("the save is refused")
+        } catch {
+            XCTAssertFalse(error is DeciderSourceGone)
+            XCTAssertEqual(error.localizedDescription, "This decision model is not announced right now. Pick another source.")
+        }
+    }
+}
+
+/// Uses only the URLSession injected by the test. Requests never reach a server.
+private final class DeciderSaveStub: URLProtocol {
+    nonisolated(unsafe) static var body = ""
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let response = HTTPURLResponse(url: url, statusCode: 400, httpVersion: "HTTP/1.1",
+                                       headerFields: ["Content-Type": "application/json"])!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(Self.body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
+}

@@ -108,6 +108,12 @@ none announced the row is not there and the card is as before.
   probe and a paired computer's link) is one row. Two servers that announce
   the same model name are two rows, each under its server's name, and the one
   you pick is the only one asked.
+- **Two computers of yours.** Two computers of one person that publish the
+  same server share one identity. That is the usual case with two computers:
+  they are one row, and one answers for the other without a gesture. A
+  computer of someone else never does. The identity is derived from the
+  person and the server's id in their settings; for a server offered by
+  default that id carries its default port number.
 - **Not a chat model.** A model that announces only `systemone` is a decision
   model: it is not in the list of chat models.
 - **No key.** A local source needs no key of yours: the key field, **Clear**
@@ -202,10 +208,13 @@ stop one bot asking, pick a model for it instead of Auto.
 `provider` is `jev` (the default), `local` or `off`. `source` is read only
 with `provider: "local"`: the provider of the provider list that announces
 the model, and the model's announced name. For a computer's server it also
-holds `endpoint`, that server's stable id in Sagax (not an address), because
-every computer's server has the same provider, `computer`. It never holds an
-address: the address and the key come from the announced server each time a
-decision is made.
+holds `endpoint`, that server's identity in Sagax, because every computer's
+server has the same provider, `computer`. That identity is derived from the
+person and the server's id in their settings, so two computers of one person
+that publish the same server share it. `source` holds no address to call:
+the address and the key come from the announced server each time a decision
+is made. For a server offered by default, the id the identity is derived
+from carries that server's default port number.
 
 `roomRouting` left out of `jobs` is on. `taskClass` left out is off: it is on
 only when stored as `true`. `baseUrl` points at a Jev-compatible server instead of TypeSafe's. It has no

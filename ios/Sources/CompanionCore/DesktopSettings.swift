@@ -617,6 +617,20 @@ public enum DesktopSettingsSummary {
     }
 }
 
+/// A save refused because the chosen decision model is not announced now.
+/// It is known by the `code` the server sends (`DECIDER_SOURCE_GONE` in
+/// `server/decider/index.ts`), never by the words of its message, so the
+/// screen says it in the person's language, as the web does.
+public struct DeciderSourceGone: Error, Equatable, Sendable {
+    public static let code = "decider_source_gone"
+
+    public init() {}
+
+    static func refuses(_ body: Data) -> Bool {
+        (try? JSONDecoder().decode(APIErrorCodeBody.self, from: body))?.code == code
+    }
+}
+
 public extension CompanionClient {
     /// `GET /api/config`, the Settings sections' slice.
     func desktopSettingsConfig() async throws -> DesktopSettingsConfig {
@@ -631,7 +645,16 @@ public extension CompanionClient {
             try await send(desktopSettingsRequest(change))
             return try await desktopSettingsConfig()
         }
-        return try await send(desktopSettingsRequest(change), as: DesktopSettingsConfig.self)
+        let (data, response) = try await perform(desktopSettingsRequest(change))
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode), DeciderSourceGone.refuses(data) {
+            throw DeciderSourceGone()
+        }
+        try Self.check(response, data)
+        do {
+            return try JSONDecoder().decode(DesktopSettingsConfig.self, from: data)
+        } catch {
+            throw APIError.transport("The computer sent something this app couldn't read.")
+        }
     }
 
     func desktopSettingsRequest(_ change: DesktopConfigChange) throws -> URLRequest {

@@ -81,6 +81,11 @@ the model.
   (`docs/decision-model.md`). A model that announces only `systemone` is not
   listed as a chat model. The same link
   carries `/systemone`.
+- Two computers of yours that publish the same server share one identity,
+  which is the usual case with two computers: one answers for the other
+  without a gesture, never a computer of someone else. The identity is
+  derived from the person and the server's id in their settings; for a
+  server offered by default that id carries its default port number.
 
 ## When it does not answer
 

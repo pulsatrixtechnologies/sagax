@@ -17,7 +17,7 @@ function routineEngineForBot(bot: BotRecord, speaker: TurnSpeaker, instanceId = 
   const signedIn = host.IDENTITY.kind === "perspicax" ? (!plan.ok ? false : plan.via === "subscription" || plan.orgBotAccount ? true : undefined)
     : host.engineProbes.get(instance.instanceId)?.ready;
   return { engine: instance.instanceId, name: host.engineDisplayName(instance), account, signedIn,
-    driver: instance.driverKind, ...(plan.ok ? { accessVia: plan.via } : {}),
+    driver: instance.driverKind, model: bot.modelSelection.model, ...(plan.ok ? { accessVia: plan.via } : {}),
     keyBacked: driverKeyBacked(host.cfg, instance.driverKind, instance.instanceId) || host.keyOnlyInstance(instance.instanceId),
     ...(host.IDENTITY.kind !== "perspicax" ? { signedInAt: host.engineProbes.get(instance.instanceId)?.at } : {}),
     ...(!plan.ok ? { detail: plan.cause ?? plan.reason } : {}),

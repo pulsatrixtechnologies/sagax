@@ -1451,7 +1451,7 @@ import { OidcRelyingParty } from "./auth/oidc-rp.ts";
 import { createOrgMemberRoutes, livePaths, MEMBER_NEW_THREAD_SEND_TTL_MS, ORG_MEMBER_ASSERTION_ACTORS, ownChatStatus, queuedSendWillStart, type MemberPerson, type ThreadStatus } from "./org/org-member-routes.ts";
 import { createOrgLinkRoutes, DirectoryRefreshScheduler } from "./org/org-link-routes.ts";
 import { internalAgentApiTool } from "./routes/agent-api-internal.ts";
-import { isInternalVoiceCallEnd } from "./routes/voice-call-internal.ts";
+import { isInternalVoiceCallChatPost, isInternalVoiceCallEnd } from "./routes/voice-call-internal.ts";
 import { activeCount as temporaryActiveCount, archiveMark, capInstructions, defaultIdleHours, isSurfaceBot, mayDelete as mayDeleteTemporary, profileSections, quotaKey as temporaryQuotaKey, TEMP_AGENT_QUOTA, TEMP_AGENT_SWEEP_MS, temporaryOwner, type TemporaryAgent, type TemporaryCreator } from "./temporary-agents.ts";
 import { createTemporaryAgentRoutes } from "./routes/temporary-agents.ts";
 import { botCreationOffered } from "./bots/bot-creation.ts";
@@ -5152,6 +5152,7 @@ bindLeafHost({
   get isInterBotThread() { return isInterBotThread; },
   get isInterimSignInRoute() { return isInterimSignInRoute; },
   get isInternalVoiceCallEnd() { return isInternalVoiceCallEnd; },
+  get isInternalVoiceCallChatPost() { return isInternalVoiceCallChatPost; },
   get isLocalModelId() { return isLocalModelId; },
   get isLoginDriver() { return isLoginDriver; },
   get isLoopbackHost() { return isLoopbackHost; },

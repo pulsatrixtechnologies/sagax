@@ -47,6 +47,8 @@ export interface AutoModelRecord {
   fromEngineLabel?: string;
   /** #4900: the composer mode that made this pick (reason "mode"). */
   mode?: ForcedModelMode;
+  /** #8129: the decision model read the class, not the keywords. */
+  classifiedBy?: "decider";
   at: number;
 }
 

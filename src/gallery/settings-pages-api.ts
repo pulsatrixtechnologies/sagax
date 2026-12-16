@@ -44,6 +44,8 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       live: { enabled: true, configured: false, voice: "", readTypedReplies: true, idleMinutes: 5 },
       imageGen: { configured: false },
       anthropic: { configured: !params.get("empty") },
+      // &decider=1 (#8129): Fast decisions with a saved key, both jobs reported, Auto's sorting off as it starts
+      ...(params.get("decider") ? { decider: { configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false } } } : {}),
       ...(params.get("org") ? { personalSettings: true, viewer: { role: "admin", operator: false, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true }, allowedEngines: ["claude", "codex", "grok", "compat-azure", ...(params.get("expired") ? ["grok-team"] : [])], disabledModels: ["compat-azure/gpt-4o"] } : {}),
       ...(params.get("people") && !params.get("org") ? { viewer: { role: "owner", operator: true, principalId: "p-1", email: "alex@example.com", name: "Alex Example", canCreateBots: true } } : {}),
       ...(params.get("providers") ? { myDisabledModels: ["compat-azure/o4-mini"] } : {}),

@@ -116,6 +116,10 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertEqual(config.threads?.maxConcurrentPerBot, 3)
         XCTAssertEqual(config.budgets?.monthlyUsd, 100)
         XCTAssertEqual(config.decider?.jobs?.roomRouting, true)
+        // not reported (an older server, Cloud Pro's included decisions alone): the iPad draws no row
+        XCTAssertNil(config.decider?.jobs?.taskClass)
+        let reported = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"jobs":{"roomRouting":true,"taskClass":false}}}"#.utf8))
+        XCTAssertEqual(reported.decider?.jobs?.taskClass, false)
         XCTAssertTrue(config.keyConfigured(.openai))
         XCTAssertFalse(config.keyConfigured(.mistral))
         XCTAssertFalse(config.keyConfigured(.decider))
@@ -133,6 +137,8 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertEqual((try json(.profileName("  Ada  "))["profile"] as? [String: String])?["name"], "Ada")
         let routing = try json(.deciderRoomRouting(false))["decider"] as? [String: Any]
         XCTAssertEqual((routing?["jobs"] as? [String: Bool])?["roomRouting"], false)
+        let sorting = try json(.deciderTaskClass(false))["decider"] as? [String: Any]
+        XCTAssertEqual(sorting?["jobs"] as? [String: Bool], ["taskClass": false])
         XCTAssertEqual((try json(.apiKey(.mistral, " key "))["mistral"] as? [String: String])?["key"], "key")
         XCTAssertEqual(try client.desktopSettingsRequest(.monthlyBudget(50)).httpMethod, "PUT")
         // the desktop's one PATCH, and null for the provider default

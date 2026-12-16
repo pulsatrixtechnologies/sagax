@@ -39,7 +39,8 @@ import { isUltracodeEffort } from "../../shared/ultracode-effort";
 import { AUTO_OPTIMIZE_VALUES, type AutoOptimize } from "../../shared/model-auto-optimize";
 import type { EffortLevel } from "../../shared/wire";
 import { filterModelSections, modelCascade, type ModelMenuRow, type ModelMenuSection } from "@/lib/model-menu";
-import { currentInCascade, openProvider, panelBack, providerOpens, reasoningRow, settlePanel, type MenuPanel, type ReasoningRow } from "../../shared/mode-menu";
+import { currentInCascade, openProvider, panelBack, providerOpens, settlePanel, type MenuPanel, type ReasoningRow } from "../../shared/mode-menu";
+import { effortRow, effortSend } from "@/lib/effort-pick";
 import { MENU_SEPARATOR, MODE_MENU_WIDTH, ModeMenu, type ModeMenuProps } from "./ModeMenu";
 import { ModeMenuLevel } from "./ModeMenuLevel";
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS } from "./SidebarPopoverMenu";
@@ -376,15 +377,11 @@ export function ModelPanel(props: ModelPanelProps) {
   if (refusedEffort && !effortChoices.includes(refusedEffort)) effortChoices.push(refusedEffort);
   // M-20261123-040: in the mode menu the reasoning is a row that opens the
   // levels of the model in use; Fast, Expert and Heavy set their own each
-  // turn, so the row is greyed and shows the level they impose
+  // turn, so the row is greyed and shows the level they impose. D-20261126-017:
+  // under Auto the person's choice always holds; the row rule is one (effort-pick)
   const imposed = modes && modes.current ? modes.resolutions?.[modes.current]?.effort : undefined;
-  // D-20261126-017: under Auto the person's choice always holds. Any level she clicks, the "Recommended" one
-  // included, is sent and used every turn. Until she clicks one the row shows no value and no level is
-  // checked: Auto decides turn by turn. Clicking the checked level again hands it back to Auto. The shared
-  // rule's "no level" choice (the console's "Auto" row) is not drawn: the levels alone.
   const autoDecides = modes?.current === "auto";
-  const sharedRow = reasoningRow({ mode: modes?.current ?? null, levels: effortLevels, value: effort?.value, modelDefault: effort?.modelDefault, imposed });
-  const levelsRow: ReasoningRow = autoDecides ? { ...sharedRow, choices: sharedRow.choices.filter((choice) => choice !== null) } : sharedRow;
+  const levelsRow: ReasoningRow = effortRow({ mode: modes?.current ?? null, levels: effortLevels, value: effort?.value, modelDefault: effort?.modelDefault, imposed });
   // an engine with model variants draws its own control in the panel
   const reasoningState: ReasoningRow = variantRow && !levelsRow.disabled ? { shown: true, disabled: false, choices: [] } : levelsRow;
   const reasoningLabel = (level: string | undefined) => (level ? effortLabel(level as EffortLevel) : variantRow || autoDecides ? "" : t("model.defaultTag"));
@@ -498,11 +495,12 @@ export function ModelPanel(props: ModelPanelProps) {
               title={choice !== null && choice === reasoningState.unavailable ? t("acceptedChoices.unavailable") : level === undefined ? t("model.effort.defaultTitle") : info ?? t("model.effort.levelTitle", { level: effortLabel(level) })}
               tabIndex={on || (reasoningState.value === undefined && choice === reasoningState.choices[0]) ? 0 : -1}
               onMouseDown={(event) => event.preventDefault()}
-              // under Auto (D-20261126-017) the level clicked is the level sent, the recommended one included, and a
-              // click on the checked one sends none again; off the modes the model's own level is "no level sent"
+              // what a click sends is one rule (effortSend): under Auto (D-20261126-017) the
+              // level clicked is the level sent, the recommended one included, and a click on
+              // the checked one sends none again; off the modes the model's own level is "no level sent"
               onClick={() => {
                 if (choice !== null && choice === reasoningState.unavailable) return;
-                effort.onPick(autoDecides ? (on ? undefined : level) : level === undefined || level === effort.modelDefault ? undefined : level);
+                effort.onPick(effortSend({ mode: modes?.current ?? null, modelDefault: effort.modelDefault }, level ?? null, on));
                 go({ panel: "root" }, false);
               }}
               className={PANEL_ROW_BUTTON}>
@@ -827,8 +825,8 @@ export function ModelPanel(props: ModelPanelProps) {
           {variantRow ?? (effort && (
             <SegmentedChoice<EffortLevel | "default"> data-model-effort-menu="" label={effort.title} disabled={disabled} fill
               value={refusedEffort ? undefined : effortValue ?? "default"}
-              // the model's own default level is picked as "no level sent"
-              onPick={(key) => { if (refusedEffort && key === refusedEffort) return; effort.onPick(key === "default" || key === effort.modelDefault ? undefined : key); }}
+              // the model's own default level is picked as "no level sent" (effortSend)
+              onPick={(key) => { if (refusedEffort && key === refusedEffort) return; effort.onPick(effortSend({ mode: null, modelDefault: effort.modelDefault }, key === "default" ? null : key, false)); }}
               options={effortChoices.map((level) => ({
                 value: level ?? "default",
                 disabled: level !== undefined && level === refusedEffort,

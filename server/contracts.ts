@@ -924,7 +924,7 @@ export interface ProviderInstance {
    * limit, so a refusal there is a busy queue, never a limit (#5933). */
   readonly localModel?: boolean;
   /** Internal transport of an address that announced this media model. */
-  mediaEndpoint?(use: "images" | "speech" | "transcription"): { baseUrl: string; model: string; key?: string; streams?: readonly LocalModelStream[] } | undefined;
+  mediaEndpoint?(use: keyof AnnouncedModels): { baseUrl: string; model: string; key?: string; streams?: readonly LocalModelStream[] } | undefined;
   /** A model server on this network: its chat address and key, for a call's brain (server/voice/call-brain.ts). */
   localChatEndpoint?(): { baseUrl: string; key?: string } | undefined;
   /** Refresh a live catalog without recreating the provider instance. */

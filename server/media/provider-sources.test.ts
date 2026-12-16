@@ -96,4 +96,52 @@ describe("catalog media transports", () => {
     expect(issuedKey(candidates[1]!)).toBe(key);
     expect(issued).toHaveBeenCalledTimes(1);
   });
+
+  // #8129: the decision model is a setting of the whole installation
+  describe("a source for the whole installation", () => {
+    const decision = (id: string, models: string[], extra: Partial<CatalogInstance> = {}) =>
+      address(id, { models: { options: [], uses: { decision: models } }, ...extra });
+    const server = (id: string) => ({
+      models: { uses: { decision: ["clef-flash", "clef-mini"] } },
+      mediaEndpoint: () => ({ baseUrl: `https://${id}.example.test/v1`, model: "clef-flash", key: `key-${id}` }),
+    });
+
+    it("in an organization is only its own servers, once it gives its means: never a member's computer", () => {
+      let allowed = false;
+      const seen: Array<string | null> = [];
+      const resolve = createMediaSourcesFor({
+        organization: true, server, orgMeansForMembers: () => allowed,
+        instances: (person) => { seen.push(person); return [decision("shared", ["clef-flash", "clef-mini"])]; },
+        computer: () => [{ baseUrl: "http://computer.example.test/v1", uses: { decision: ["desk-judge"] }, desktopId: "member-computer" }],
+      });
+      // nobody in particular is refused unless the installation asks
+      expect(resolve.announced(null, "decision")).toEqual([]);
+      expect(seen).toEqual([]);
+      expect(resolve.announced(null, "decision", undefined, { installation: true, everyModel: true })).toEqual([]);
+      allowed = true;
+      const sources = resolve.announced(null, "decision", undefined, { installation: true, everyModel: true });
+      expect(sources.map(({ id, model, payer, label }) => [id, model, payer, label])).toEqual([
+        ["server:shared", "clef-flash", "org", "shared"], ["server:shared", "clef-mini", "org", "shared"],
+      ]);
+      expect(seen.every((person) => person === null)).toBe(true);
+      expect(sources.some((source) => source.payer === "computer")).toBe(false);
+    });
+
+    it("on a solo installation is its declared servers and this computer's, each model by its name", () => {
+      const resolve = createMediaSourcesFor({
+        organization: false, server, orgMeansForMembers: () => false,
+        instances: () => [decision("office", ["clef-flash", "clef-mini"])],
+        computer: () => [{ baseUrl: "http://computer.example.test/v1", uses: { decision: ["desk-judge"], speech: ["reader"] }, label: "Office server" }],
+      });
+      const listed = resolve.announced("solo", "decision", undefined, { installation: true, everyModel: true, list: true });
+      expect(listed.map(({ id, model, server: name }) => [id, model, name])).toEqual([
+        ["server:office", "clef-flash", undefined], ["server:office", "clef-mini", undefined], ["computer", "desk-judge", "Office server"],
+      ]);
+      expect(listed.at(-1)!.key).toBeUndefined();
+      // without everyModel a server is its first model, as for images and voice
+      expect(resolve.announced("solo", "decision").map(({ model }) => model)).toEqual(["clef-flash", "desk-judge"]);
+      // a model that only decides is in no other use's sources
+      expect(resolve.announced("solo", "images")).toEqual([]);
+    });
+  });
 });

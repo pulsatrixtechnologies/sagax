@@ -612,7 +612,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
       runtime.mediaEndpoint = (use) => {
         const model = announced[use]?.[0];
         if (!model || issue) return undefined;
-        const words = use === "images" ? undefined : streams[use];
+        const words = use === "speech" || use === "transcription" ? streams[use] : undefined;
         return { baseUrl: apiUrl, model, ...(apiKey ? { key: apiKey } : {}), ...(words?.length ? { streams: words } : {}) };
       };
       // D-20261207-027: a call's brain asks a server on this network directly

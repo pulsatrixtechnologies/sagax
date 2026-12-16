@@ -121,8 +121,11 @@ export type CatalogConnectionState = "connected" | "signedOut" | "unavailable" |
  * model (shared/local-model-engines.ts), and calls. */
 export type ProviderUse = LocalModelUse | "call";
 
-/** Every use, in the order the list says them. */
-const USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription", "call"];
+/** Every use, in the order the list says them. `decision` (#8129) is a
+ * decision model a server or this computer announces (server/decider). */
+const USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription", "call", "decision"];
+/** All a vendor can do: no vendor announces a decision model here. */
+const VENDOR_USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription", "call"];
 
 /** What a vendor does by its sign-in or its key, since a vendor announces
  * nothing; a vendor or a way left out only chats (a ChatGPT plan, Claude).
@@ -132,7 +135,7 @@ const USES: readonly ProviderUse[] = ["chat", "images", "speech", "transcription
  * computer. A test holds the vendor table to the server's voice and image
  * adapters, way by way. */
 const vendorUses = {
-  xai: { account: USES, key: USES },
+  xai: { account: VENDOR_USES, key: VENDOR_USES },
   openai: { key: ["chat", "images", "speech", "transcription"] },
   elevenlabs: { key: ["speech"] },
   fish: { key: ["speech"] },

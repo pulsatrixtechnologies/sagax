@@ -126,6 +126,7 @@ export const LOCAL_MODEL_CAPABILITIES = [
   "images.generations",
   "audio.speech",
   "audio.transcriptions",
+  "systemone",
 ];
 
 /**
@@ -325,6 +326,8 @@ export const LOCAL_MEDIA_PATHS = Object.freeze({
   "/audio/transcriptions": Object.freeze({ method: "POST", body: "multipart", responseCap: 1_000_000 }),
   "/voices": Object.freeze({ method: "GET", body: null, responseCap: 1_000_000 }),
   "/audio/voices": Object.freeze({ method: "GET", body: null, responseCap: 1_000_000 }),
+  // #8129: a decision model's questions and its answer, both small JSON
+  "/systemone": Object.freeze({ method: "POST", body: "json", responseCap: 1_000_000 }),
 });
 /** Every path the bridge carries: the chat paths, then the media paths. */
 export const LOCAL_MODEL_PATHS = Object.freeze([...PATHS, ...Object.keys(LOCAL_MEDIA_PATHS)]);

@@ -1,9 +1,10 @@
 // The decision model's vocabulary, shared by every backend and caller. A
 // question is one of three typed shapes; an answer comes back typed to match.
-// Nothing here names a vendor: `jev` is one backend, and another (a local
-// Jev-compatible server, an LLM) plugs in behind the same types.
+// Nothing here names a vendor: `jev` is one backend, `local` (#8129) is a
+// decision model a local model server announces, and another (an LLM) plugs
+// in behind the same types.
 
-export type DeciderProvider = "jev";
+export type DeciderProvider = "jev" | "local";
 
 /** Jobs a person can switch on or off one by one in Settings. */
 export type DeciderJob = "roomRouting" | "taskClass";
@@ -112,6 +113,9 @@ export interface AskOptions {
 export interface BackendRequest {
   key: string;
   baseUrl?: string;
+  /** The model to ask for, when the backend serves more than one (the
+   * announced name of a local decision model). */
+  model?: string;
   state: unknown;
   questions: Record<string, DeciderQuestion>;
   signal: AbortSignal;

@@ -49,6 +49,15 @@ export function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {
   return announcedModels(ready.map((id) => ({ id, ...endpoint.details?.[id] })));
 }
 
+/** The use a carried media path serves: what its model must announce. The
+ * voice lists ask a server that speaks. */
+const PATH_USES: Readonly<Record<string, keyof AnnouncedModels>> = {
+  "/images/generations": "images", "/audio/transcriptions": "transcription", "/systemone": "decision",
+};
+export function mediaUseOfPath(path: string): keyof AnnouncedModels {
+  return PATH_USES[path] ?? "speech";
+}
+
 export function usableModel(id: string, details?: unknown): boolean {
   if (!MODEL_ID.test(id)) return false;
   const low = id.toLowerCase();

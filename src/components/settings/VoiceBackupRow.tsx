@@ -6,7 +6,6 @@
 // roles are served, this computer and a server included.
 import { LoaderCircle } from "lucide-react";
 
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
   isCatalogVoiceProvider,
@@ -75,7 +74,7 @@ export function VoiceBackupRow({ botId, own, person, view, primary, offeredTts, 
   const note = backupNote(view.ttsBackup ?? view.sttBackup, offered, primary);
   return (
     <DescribedRow label={t("voiceProviders.backup")} help={t("voiceProviders.backupHelp")} rowId="voiceProviders.backup"
-      description={cn(note.error && "text-danger", note.text)}>
+      description={note.error ? <span className="text-danger">{note.text}</span> : note.text}>
       <PillSelect<BackupValue>
         value={value}
         ariaLabel={t("voiceProviders.backup")}
@@ -90,7 +89,7 @@ export function VoiceBackupRow({ botId, own, person, view, primary, offeredTts, 
  * the grey line says so (mockup A, loading). */
 export function VoiceBackupLoadingRow() {
   return (
-    <DescribedRow label={t("voiceProviders.backup")}
+    <DescribedRow label={t("voiceProviders.backup")} rowId="voiceProviders.backup"
       description={<span className="inline-flex items-center gap-1.5"><LoaderCircle size={12} className="animate-spin" aria-hidden="true" />{t("voiceProviders.backupLoading")}</span>}>
       <PillSelect<BackupValue>
         value={undefined}

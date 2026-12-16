@@ -76,8 +76,9 @@ with a Jev key of your own. With the included decisions only, its switch is
 not shown; it comes back, with the choice you made, as soon as a key of your
 own is saved.
 
-For now the switch is on the iPad only (Settings → Decision model): the
-desktop's Decision model card is hidden.
+The switch is under Details in the Fast decisions card, on the desktop and
+the web (Settings → Account → Advanced) and on the iPad (Settings → Decision
+model).
 
 Browser clicks, tool selection and where work runs are listed as "Coming
 soon" and have no switch yet.

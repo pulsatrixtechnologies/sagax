@@ -967,8 +967,9 @@ the fallback for every failure (master switch off, job off, no key, the
   relay does not take this seam (`server/decider/relay.ts`): it runs with
   the person's own key, and with the included decisions only
   `describeDecider` leaves `jobs.taskClass` out, so neither screen draws the
-  row (D-20261216-003). The desktop card is hidden for now
-  (`SHOW_FAST_DECISIONS`), so the switch is reachable on the iPad only.
+  row (D-20261216-003). The desktop and web card is shown again on the
+  models sub-page (`src/components/settings/settings-sub-pages.tsx`,
+  D-20261216-004), so the switch is reachable there and on the iPad.
 
 Tests: `server/decider/task-class.test.ts`, `server/models/model-auto.test.ts`
 ("a class the decision model read"),

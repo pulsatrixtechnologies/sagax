@@ -3,6 +3,7 @@
 // dispatched by agents-call.ts. Never import server/index.ts.
 
 import { BOT_REACTIONS } from "../../../shared/reactions.ts";
+import { ASK_BOT_UNREACHED_PREFIX } from "../../../shared/refused-call-notes.ts";
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../../shared/turn-limits.ts";
 import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
@@ -721,7 +722,7 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
       }
       return { text: `That bot is busy right now; try again after it finishes.${note ? `\n\n${note}` : ""}` };
     }
-    if (r.error) return { text: `Couldn't reach that bot: ${r.error}${note ? `\n\n${note}` : ""}`, isError: true };
+    if (r.error) return { text: `${ASK_BOT_UNREACHED_PREFIX}${r.error}${note ? `\n\n${note}` : ""}`, isError: true };
     return { text: `${r.botName ?? "Bot"} replied:\n${r.text ?? "(no reply)"}${note ? `\n\n${note}` : ""}` };
   }
   if (name === "delegate_bot") {

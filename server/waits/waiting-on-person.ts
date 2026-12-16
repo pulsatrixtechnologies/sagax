@@ -29,6 +29,17 @@ export function settledWaitingChip(name: string, kind: string, behavior: Resolve
     : { name: question ? `${who}'s question was answered` : `${who}'s request was approved`, ok: true };
 }
 
+/** settledWaitingChip's lines for a card that settled without a yes: denied,
+ * dismissed, nobody answered in time, closed unanswered. */
+const SETTLED_WITHOUT_YES = /^@.+?'s (?:request was denied|question was dismissed|approval closed before anyone answered\b.*|turn ended before anyone answered its question)$|^Nobody answered @.+?'s (?:approval|question) in time\b/;
+
+/** Whether a row is settledWaitingChip's line for a card that settled without
+ * a yes. The asked-about action never ran: a refusal, never a tool's failure
+ * (server/turns/unfinished-turn.ts). */
+export function settledWithoutYes(name: string): boolean {
+  return SETTLED_WITHOUT_YES.test(name.trim());
+}
+
 /** A running turn waited on the person; once they answer it works again. A
  * conversation resting on a card (busy false: its turn ended, the card stays
  * open) runs no turn and keeps waiting: flipping it to working would show it

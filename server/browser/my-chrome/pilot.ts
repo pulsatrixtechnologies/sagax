@@ -23,6 +23,7 @@
 //   record names what was paid, sent or deleted. Below Full the card comes.
 
 import type { ApprovalMode } from "../../../shared/approval-mode.ts";
+import { myChromeNotApproved } from "../../../shared/refused-call-notes.ts";
 import { fullAccessDecision, type FullAccessFacts } from "../../approvals/full-access-gate.ts";
 
 export const MY_CHROME_PROFILE = "my-chrome";
@@ -339,7 +340,7 @@ export async function runMyChromeTool(deps: MyChromeToolDeps): Promise<unknown> 
       // full-access: browser-held
       const answer = await deps.confirm(summary, myChromeAllowKey(sensitive.kind, page));
       if (answer !== "allow") {
-        return toolText(`Not approved: the person did not approve this in My Chrome (${KIND_WORDS[sensitive.kind]}), so it did not happen. Do not retry it on your own; ask them, or continue without it.`, true);
+        return toolText(myChromeNotApproved(KIND_WORDS[sensitive.kind]), true);
       }
     }
   }

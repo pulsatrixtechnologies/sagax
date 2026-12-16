@@ -261,6 +261,10 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
             type: "request.opened",
             requestId,
             requestType: isQuestion ? "question" : "permission",
+            // the call row's toolCallId, so a permission card pairs with its
+            // row by id, never by position (D-20261215-013); a question card
+            // holds no call row, so it carries no id
+            ...(isQuestion || typeof toolCall.toolCallId !== "string" ? {} : { heldItemId: toolCall.toolCallId }),
             tool,
             summary,
             ...(mcpTool ? { mcpTool } : {}),

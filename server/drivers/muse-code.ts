@@ -518,6 +518,11 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
           // full-access: engine-bridge (answered in index.ts request.opened)
           emit({
             type: "request.opened", threadId, turnId: active.turnId, requestId: approval.approvalId, requestType: "permission",
+            // the item this approval asks about (the one its arguments are
+            // read from above), so the card pairs with its call row by id,
+            // never by position (D-20261215-013); an ask without one keeps
+            // the reader's position fallback
+            ...(typeof approval.itemId === "string" && approval.itemId ? { heldItemId: approval.itemId } : {}),
             // a call_tool reads as Muse's name for the tool it runs
             tool: searched ? searched.replace("__", "_") : approval.toolName || subject.toolName || subject.kind || "tool",
             summary: redactSecretsInText(searched ?? command ?? subject.path ?? subject.host ?? subject.target ?? approval.toolName ?? "Muse Code asks to continue"),

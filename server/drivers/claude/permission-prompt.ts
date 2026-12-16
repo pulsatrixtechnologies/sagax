@@ -5,6 +5,7 @@
 import { parseAskQuestions, QUESTION_UNANSWERED_NOTE, questionAnswersByQuestion, type AskQuestion } from "../../../shared/ask-question.ts";
 import { permissionRoute } from "../../../shared/searched-tool-call.ts";
 import { harnessToolArguments } from "../../../shared/record-link-tools.ts";
+import { DENIED_FROM_SAGAX } from "../../../shared/refused-call-notes.ts";
 
 export const ASK_USER_QUESTION = "AskUserQuestion";
 
@@ -105,7 +106,7 @@ export function nativeQuestionDecision(
   answer: { behavior?: string; message?: string; source?: string },
 ): { behavior: "allow"; updatedInput: Record<string, unknown> } | { behavior: "deny"; message: string } {
   if (answer.source === "timeout") return { behavior: "deny", message: QUESTION_UNANSWERED_NOTE };
-  if (answer.behavior === "deny") return { behavior: "deny", message: answer.message || "Denied from Sagax" };
+  if (answer.behavior === "deny") return { behavior: "deny", message: answer.message || DENIED_FROM_SAGAX };
   const answers = answer.source === "user" && typeof answer.message === "string"
     ? questionAnswersByQuestion(answer.message, questions)
     : {};

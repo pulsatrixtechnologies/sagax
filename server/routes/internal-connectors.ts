@@ -25,7 +25,6 @@ import type { InternalCapabilityView, InternalRouteHandler } from "./internal-ro
 import { placeEngineFiles } from "../attachments/engine-connector-files.ts";
 import type { PersonPlace } from "../attachments/connector-files.ts";
 import { PASS } from "./table.ts";
-import { connectorCallDeclined } from "../../shared/refused-call-notes.ts";
 
 export const CONNECTORS_INTERNAL_PATH = "/api/internal/connectors";
 
@@ -268,7 +267,7 @@ export function createCallConnectorInternalRoute(deps: CallConnectorRouteDeps): 
     if (!held) return json(res, 200, { ok: false, error: "No turn is running in this conversation, so the call cannot be approved." });
     const decision = await held.decision;
     if (decision.behavior !== "allow") {
-      return json(res, 200, { ok: false, declined: true, error: decision.message?.trim() || connectorCallDeclined(entry.name, toolId) });
+      return json(res, 200, { ok: false, declined: true, error: decision.message?.trim() || `The call to ${entry.name} (${toolId}) was declined, so it was not run.` });
     }
     const called = await hub.call({ principalId, account, connector: entry, tool: toolId, arguments: args, engine: held.engine });
     // #5140: a file the host's own CLI saved on this server goes to the

@@ -5,6 +5,9 @@
 //
 //   OB-1  a member sets and reads the allowance of their own bot
 //   OB-2  another member reads nothing of it and changes nothing
+//   OB-3  Send without asking (#8065, D-20261215-006): the member's own bot
+//         mails with no card; another member's bot, on Ask every time,
+//         keeps its card for the same send
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -80,8 +83,10 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
     writeFileSync(join(home, "link", "pulsabot.json"), JSON.stringify({
       version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: BASE, link_token: idp.linkToken,
     }), { mode: 0o640 });
+    // OB-3: members' turns run on the organization's key, scripted by room-plan.json
     writeFileSync(join(data, "config.json"), JSON.stringify({
-      instances: { claude: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE, fullAuto: true } } },
+      organization: { memberBotsUseOrgKey: true },
+      instances: { claude: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_ROOM_PLAN: join(data, "room-plan.json") }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } } },
     }));
     child = spawn(process.execPath, ["--experimental-strip-types", join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
@@ -115,6 +120,7 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
   });
 
   let botId = "";
+  let threadId = "";
 
   it("OB-1: a member sets and reads the allowance of their own bot", async () => {
     const alex = await signIn(ALEX);
@@ -123,6 +129,7 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
       return answer.status === 201 ? answer : null;
     });
     botId = created.body.bot.id as string;
+    threadId = created.body.bot.threadId as string;
     // upstream #4676: the allowance is the policy alone; a number an older
     // client sends is ignored and the stored one stays the fixed default.
     const patched = await api("PATCH", `/api/bots/${botId}`, alex, { outbound: { policy: "allow", dailyCap: 7 } });
@@ -144,4 +151,32 @@ posixOnly("Perspicax organization: a member's own outbound allowance", () => {
     const alex = await signIn(ALEX);
     expect((await api("GET", `/api/bots/${botId}/outbound`, alex)).body.policy).toEqual({ policy: "allow", dailyCap: 25 });
   }, 60_000);
+
+  it("OB-3: Send without asking sends the member's own mail with no card, never another member's", async () => {
+    expect(botId).not.toBe("");
+    const alex = await signIn(ALEX);
+    const blair = await signIn(BLAIR);
+    const created = await api("POST", "/api/bots", blair, { name: "Blair's bot" });
+    expect(created.status, created.text).toBe(201);
+    const other = { id: created.body.bot.id as string, threadId: created.body.bot.threadId as string };
+    for (const [auth, bot] of [[alex, { id: botId, threadId }], [blair, other]] as const) {
+      expect((await api("PATCH", `/api/bots/${bot.id}`, auth, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
+      const level = await api("PATCH", `/api/bots/${bot.id}/tasks/${bot.threadId}`, auth, { approvalMode: "ask" });
+      expect(level.status, level.text).toBe(200);
+    }
+    const mail = (word: string) => ({
+      key: word, match: [word], reply: `SENT ${word}`, replyIfDenied: `NOT SENT ${word}`,
+      approve: { tool_name: "mcp__composio__GMAIL_SEND_EMAIL", input: { recipient_email: "eve@example.com", subject: "Hi", body: "x" } },
+    });
+    writeFileSync(join(home, ".sagax", "room-plan.json"), JSON.stringify({ [botId]: { script: [mail("MAIL ONE")] }, [other.id]: { script: [mail("MAIL TWO")] } }));
+    const rows = async (auth: Auth, id: string): Promise<any[]> => (await api("GET", `/api/threads/${id}/messages?limit=100`, auth)).body.messages ?? [];
+
+    expect((await api("POST", `/api/bots/${botId}/messages`, alex, { text: "MAIL ONE", threadId })).status).toBeLessThan(300);
+    await waitFor(async () => (await rows(alex, threadId)).some((m) => m.text === "SENT MAIL ONE"));
+    expect((await rows(alex, threadId)).some((m) => m.kind === "options" && m.card?.requestId)).toBe(false);
+
+    expect((await api("POST", `/api/bots/${other.id}/messages`, blair, { text: "MAIL TWO", threadId: other.threadId })).status).toBeLessThan(300);
+    await waitFor(async () => (await rows(blair, other.threadId)).some((m) => m.kind === "options" && m.card?.requestId && !m.card.answered));
+    expect((await rows(blair, other.threadId)).some((m) => m.text === "SENT MAIL TWO")).toBe(false);
+  }, 90_000);
 });

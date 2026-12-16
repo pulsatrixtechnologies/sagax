@@ -126,6 +126,7 @@ import { createDesktopBridge, sweepBotTmpRoot } from "./desktop-bridge.mjs";
 import { MAC_APP_IDS, macAppEnabled, macAppOfTool, macAppsStatus, macAppsStatusLive, requestMacAppAutomation, runMacAppCall, testMacApp, writeMacAppSettings } from "./mac-apps.mjs";
 import { applyAppIcon, createAppIconStore, devBundleHasSystemIcon, parseAppIconRequest, windowIconImage } from "./app-icon.mjs";
 import { WINDOWS_APP_USER_MODEL_ID, createWindowsAppLaunchers, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { applicationsDirectory as linuxApplicationsDirectory, createLinuxAppLaunchers } from "./linux-app-launchers.mjs";
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -4582,9 +4583,10 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
-// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs).
+// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs), a Linux .desktop entry (#6605, electron/linux-app-launchers.mjs).
 if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
 if (process.platform === "win32") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createWindowsAppLaunchers({ shell, appData: app.getPath("appData"), exePath: process.execPath, iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => savedAppIcon()?.ico ?? null }) });
+if (process.platform === "linux") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createLinuxAppLaunchers({ dir: linuxApplicationsDirectory(), iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON).resize({ width: 512, height: 512 }).toPNG(), wmClass: app.getName() }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);

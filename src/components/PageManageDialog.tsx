@@ -15,6 +15,7 @@ import { ChevronRight, Maximize2, MonitorDown, MonitorX, Pin, Share, Trash2 } fr
 import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 import { setAppInstalled, useInstalledApps } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
 import { api } from "@/state/store";
@@ -158,11 +159,11 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const installedApps = useInstalledApps();
   const installedHere = installedApps?.has(page.id) === true;
   // The launcher sits where this computer keeps its apps: the Start menu on
-  // Windows (#6604), Applications and Launchpad on macOS (#6601).
-  const onWindows = typeof window !== "undefined" && window.ogb?.platform === "win32";
-  const installHint = onWindows
-    ? (installedHere ? "pages.installedHintWindows" : "pages.installHintWindows")
-    : (installedHere ? "pages.installedHintMac" : "pages.installHintMac");
+  // Windows (#6604), Applications and Launchpad on macOS (#6601), the
+  // person's applications folder on Linux (#6605).
+  const platform = typeof window !== "undefined" ? window.ogb?.platform : undefined;
+  const place = platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : "Mac";
+  const installHint: LocaleKey = `${installedHere ? "pages.installedHint" : "pages.installHint"}${place}` as LocaleKey;
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);

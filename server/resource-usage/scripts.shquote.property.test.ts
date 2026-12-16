@@ -118,7 +118,7 @@ describe("shQuote round-trips a generated path through a real shell (#6173)", ()
     // The marker sits outside the quotes shQuote built. If a quote leaked
     // out, the marker would turn into part of a command instead of text.
     fc.assert(fc.property(shellPaths, (text) => {
-      const printed = execFileSync("/bin/sh", ["-c", `printf %s ${shQuote(text)} MARKER`], { encoding: "utf8", timeout: 5000 });
+      const printed = execFileSync(testShell, ["-c", `printf %s ${shQuote(text)} MARKER`], { encoding: "utf8", timeout: 5000 });
       expect(printed).toBe(text + "MARKER");
     }), { seed: 6173, numRuns: 300 });
   });

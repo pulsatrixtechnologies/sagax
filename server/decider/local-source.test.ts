@@ -8,13 +8,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { AppConfig } from "../config.ts";
 import { parseConfigPatch } from "../config.ts";
+import { createMediaSourcesFor } from "../media/provider-sources.ts";
+import { deciderSourcesFrom } from "./announced-sources.ts";
 import { createDecider, DEFAULT_DECIDER_TIMEOUT_MS, deciderJobOn, deciderReady, deciderSavePatch, describeDecider } from "./index.ts";
 import { localEndpoint } from "./local.ts";
 import { DECIDER_LOG_DIR, flushDeciderLog } from "./log.ts";
 import { setDeciderLocalSources, type DeciderLocalSource } from "./sources.ts";
 
 const JEV_KEY = "tsk_unit_secret_key_0123456789abcdef";
-const BASE = "http://127.0.0.1:8100/v1";
+const BASE = "http://127.0.0.1:9/v1";
 const SOURCE: DeciderLocalSource = { id: "server:office", model: "clef-flash", server: "Office server", baseUrl: BASE };
 const CHOICE = { id: SOURCE.id, model: SOURCE.model };
 const LOCAL: AppConfig = { decider: { enabled: true, provider: "local", source: CHOICE, jobs: { roomRouting: true } } };
@@ -36,9 +38,9 @@ afterEach(() => {
 
 describe("the local decision model's endpoint", () => {
   it("is <api>/systemone on the announced source's own base, with no credentials in the address", () => {
-    expect(localEndpoint(BASE)?.href).toBe("http://127.0.0.1:8100/v1/systemone");
+    expect(localEndpoint(BASE)?.href).toBe("http://127.0.0.1:9/v1/systemone");
     expect(localEndpoint("https://models.example.test/v1/")?.href).toBe("https://models.example.test/v1/systemone");
-    expect(localEndpoint("http://user:pass@127.0.0.1:8100/v1")).toBeNull();
+    expect(localEndpoint("http://user:pass@127.0.0.1:9/v1")).toBeNull();
     expect(localEndpoint("ftp://127.0.0.1/v1")).toBeNull();
     expect(localEndpoint("")).toBeNull();
     expect(localEndpoint(undefined)).toBeNull();
@@ -181,6 +183,96 @@ describe("a local decision model as the source", () => {
   });
 });
 
+// The review of #8182: every computer's source has the id `computer`, so the
+// choice also names the server that announces the model, by the proxy's
+// stable host id (never an address).
+describe("one row per server, and only the chosen server", () => {
+  const OFFICE = "deskab12cdoffice";
+  const DEN = "deskab12cdden";
+  const computer = (endpoint: string, server: string, route = "d"): DeciderLocalSource =>
+    ({ id: "computer", model: "clef-flash", server, endpoint, baseUrl: `http://127.0.0.1:9/${route}/${endpoint}/v1`, grant: true });
+  const A = computer(OFFICE, "Office server");
+  const B = computer(DEN, "Den server");
+  const picked = (source: DeciderLocalSource) => ({ id: source.id, model: source.model, endpoint: source.endpoint! });
+  const on = (source: DeciderLocalSource): AppConfig => ({ decider: { enabled: true, provider: "local", source: picked(source), jobs: { roomRouting: true } } });
+  const answer = () => vi.fn<typeof fetch>(async () => json(choice("theo", { theo: 0.9, maya: 0.1 })));
+
+  it("the same server seen through two routes is one row, the server's own route first", () => {
+    const uses = { decision: ["clef-flash"] };
+    const resolve = createMediaSourcesFor({
+      organization: false, instances: () => [], server: () => null, orgMeansForMembers: () => false,
+      computer: () => [
+        { baseUrl: `http://127.0.0.1:9/solo/${OFFICE}/v1`, uses, label: "Office server", hostId: OFFICE },
+        { baseUrl: `http://127.0.0.1:9/d/${OFFICE}/v1`, uses, label: "Office server", hostId: OFFICE, desktopId: "demo-computer" },
+        { baseUrl: `http://127.0.0.1:9/d/${DEN}/v1`, uses, label: "Den server", hostId: DEN, desktopId: "demo-computer" },
+      ],
+    });
+    const rows = deciderSourcesFrom(resolve.announced("solo", "decision", undefined, { installation: true, everyModel: true, list: true }));
+    expect(rows.map(({ id, model, server, endpoint, baseUrl }) => [id, model, server, endpoint, baseUrl])).toEqual([
+      ["computer", "clef-flash", "Office server", OFFICE, `http://127.0.0.1:9/solo/${OFFICE}/v1`],
+      ["computer", "clef-flash", "Den server", DEN, `http://127.0.0.1:9/d/${DEN}/v1`],
+    ]);
+    // images and voice keep every reachable route, as before
+    expect(resolve.announced("solo", "decision", undefined, { everyModel: true, list: true })).toHaveLength(3);
+  });
+
+  it("choosing the second of two servers that announce the same model name asks that server, and Settings names it", async () => {
+    announce(A, B);
+    const fetchImpl = answer();
+    expect(await decider(on(B), fetchImpl).choose("roomRouting", STATE, QUESTION)).toMatchObject({ ok: true, provider: "local" });
+    expect(String(fetchImpl.mock.calls[0]![0])).toBe(`${B.baseUrl}/systemone`);
+    const described = describeDecider(on(B));
+    expect(described.sources).toEqual([
+      { id: "computer", model: "clef-flash", server: "Office server", endpoint: OFFICE },
+      { id: "computer", model: "clef-flash", server: "Den server", endpoint: DEN },
+    ]);
+    expect(described.source).toEqual(picked(B));
+    expect(deciderSavePatch({ provider: "local", source: picked(B) }, undefined)).toEqual({ ok: true, patch: { provider: "local", source: picked(B) } });
+    expect(parseConfigPatch({ decider: { provider: "local", source: picked(B) } }).decider?.source).toEqual(picked(B));
+  });
+
+  it("when the chosen server is gone, another server that announces the same model name is never asked in its place", async () => {
+    announce(B);
+    const fetchImpl = answer();
+    expect(deciderReady(on(A), "roomRouting")).toBe(false);
+    expect(await decider(on(A), fetchImpl).choose("roomRouting", STATE, QUESTION)).toEqual({ ok: false, reason: "no_key" });
+    expect(await decider(on(A), fetchImpl).testKey()).toEqual({ ok: false, provider: "local", reason: "unreachable" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(describeDecider(on(A))).toMatchObject({ provider: "local", configured: false, enabled: false, source: picked(A) });
+    expect(deciderSavePatch({ provider: "local", source: picked(A) }, undefined)).toMatchObject({ ok: false });
+    // a computer's source saved with no server named points at no server
+    expect(deciderReady({ decider: { ...on(A).decider, source: { id: "computer", model: "clef-flash" } } }, "roomRouting")).toBe(false);
+    announce(A, B);
+    expect(deciderReady(on(A), "roomRouting")).toBe(true);
+  });
+
+  it("the proxy key kept for a source is dropped when the chosen source changes", async () => {
+    let issued = 0;
+    const live = (source: DeciderLocalSource) => Object.defineProperty({ ...source }, "key", { get: () => `grant-${++issued}` });
+    setDeciderLocalSources((list) => (list ? [A, B] : [live(A), live(B)]));
+    let config = on(A);
+    const fetchImpl = answer();
+    const local = createDecider({ config: () => config, fetch: fetchImpl as unknown as typeof fetch });
+    const sent = () => (fetchImpl.mock.calls.at(-1)![1]!.headers as Record<string, string>).authorization;
+    await local.choose("roomRouting", STATE, QUESTION);
+    await local.choose("roomRouting", STATE, QUESTION);
+    expect(sent()).toBe("Bearer grant-1");
+    config = on(B);
+    await local.choose("roomRouting", STATE, QUESTION);
+    expect(sent()).toBe("Bearer grant-2");
+    // back on the first server: its old key was not kept
+    config = on(A);
+    await local.choose("roomRouting", STATE, QUESTION);
+    expect(sent()).toBe("Bearer grant-3");
+    // nor while Jev is the source
+    config = { decider: { enabled: true, key: JEV_KEY, jobs: { roomRouting: true } } };
+    await local.choose("roomRouting", STATE, QUESTION);
+    config = on(A);
+    await local.choose("roomRouting", STATE, QUESTION);
+    expect(sent()).toBe("Bearer grant-4");
+  });
+});
+
 describe("the Test button against the chosen source", () => {
   it("makes the same tiny yes or no call on the local source", async () => {
     announce(SOURCE);
@@ -255,7 +347,7 @@ describe("saving the source", () => {
     expect(deciderSavePatch({ provider: "local", source: { id: "server:office", model: "ghost" } }, undefined)).toMatchObject({ ok: false });
     expect(deciderSavePatch({ provider: "local" }, undefined)).toMatchObject({ ok: false });
     announce();
-    expect(deciderSavePatch({ provider: "local", source: CHOICE }, undefined)).toMatchObject({ ok: false });
+    expect(deciderSavePatch({ provider: "local", source: CHOICE }, undefined)).toMatchObject({ ok: false, code: "decider_source_gone" });
   });
 
   it("with a local source chosen the master switch needs no key; back on Jev it needs one again", () => {

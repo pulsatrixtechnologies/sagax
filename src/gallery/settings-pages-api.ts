@@ -46,7 +46,13 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       anthropic: { configured: !params.get("empty") },
       // &decider=1 (#8129): Fast decisions with a saved key, both jobs reported, Auto's sorting off as it starts
       // &decider=announced|local: a local model server announces a decision model, Jev or that model the source
-      ...(params.get("decider") ? { decider: {
+      // &decider=twins: two computers' servers announce the same model name, the second one the source
+      ...(params.get("decider") === "twins" ? { decider: {
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [["deskab12cdoffice", "Office server", "Serveur du bureau"], ["deskab12cdden", "Den server", "Serveur du salon"]]
+          .map(([endpoint, en, fr]) => ({ id: "computer", model: "clef-flash", server: params.get("lang") === "fr" ? fr : en, endpoint })),
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdden" },
+      } } : params.get("decider") ? { decider: {
         provider: params.get("decider") === "local" ? "local" : "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
         ...(["announced", "local"].includes(params.get("decider")!) ? { sources: [{ id: "server:office", model: "clef-flash", server: params.get("lang") === "fr" ? "Serveur du bureau" : "Office server" }] } : {}),
         ...(params.get("decider") === "local" ? { source: { id: "server:office", model: "clef-flash" } } : {}),

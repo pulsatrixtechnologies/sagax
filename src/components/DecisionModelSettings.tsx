@@ -21,6 +21,7 @@ import type { LocaleKey } from "@/locales";
 import { CompactRow, DescribedRow, FoldRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, type PillOption } from "./SettingsPrimitives";
 import { ExternalLinkPill, StatusText } from "./settings/SettingsPatterns";
 import { readableError } from "@/lib/plain-error";
+import { sameDeciderSource } from "@/state/store/decider-status";
 
 const KEY_URL = "https://typesafe.ai";
 /** Product names, the same in every language. */
@@ -81,9 +82,8 @@ export function DecisionModelSettings() {
   const local = decider?.provider === "local";
   const chosen = local ? decider?.source : undefined;
   const announced = decider?.sources ?? [];
-  const same = (a: { id: string; model: string }, b?: { id: string; model: string }) => a.id === b?.id && a.model === b.model;
-  const listed = chosen && !announced.some((source) => same(source, chosen)) ? [...announced, { ...chosen, server: "" }] : announced;
-  const current = chosen ? listed.find((source) => same(source, chosen)) : undefined;
+  const listed = chosen && !announced.some((source) => sameDeciderSource(source, chosen)) ? [...announced, { ...chosen, server: "" }] : announced;
+  const current = chosen ? listed.find((source) => sameDeciderSource(source, chosen)) : undefined;
   const showSource = local || announced.length > 0;
   const gone = local && !configured;
   const [value, setValue] = useState("");
@@ -104,7 +104,9 @@ export function DecisionModelSettings() {
     try {
       applied(await api<ConfigStatus>("/api/config", { method: "PUT", body: JSON.stringify({ decider: decision }) }));
     } catch (cause) {
-      setError(readableError(cause));
+      // The server's refusal of a source nobody announces now, in the person's language.
+      const gone = (cause as { body?: { code?: unknown } } | null)?.body?.code === "decider_source_gone";
+      setError(gone ? t("decider.source.notAnnounced") : readableError(cause));
     } finally {
       setSwitching(false);
     }
@@ -162,13 +164,13 @@ export function DecisionModelSettings() {
     : gone ? t("decider.source.gone", { model: chosen?.model ?? "" }) : t("decider.masterNeedsKey");
   const sourceOptions: Array<PillOption<string>> = [
     { value: "jev", label: JEV, hint: JEV_VENDOR },
-    ...listed.map((source, index) => ({ value: `local:${index}`, label: source.model, ...(same(source, chosen) && gone ? {} : { hint: source.server || t("providers.payer.computer") }) })),
+    ...listed.map((source, index) => ({ value: `local:${index}`, label: source.model, ...(sameDeciderSource(source, chosen) && gone ? {} : { hint: source.server || t("providers.payer.computer") }) })),
   ];
   const chooseSource = (value: string) => {
     const source = value === "jev" ? undefined : listed[Number(value.slice("local:".length))];
     if (value !== "jev" && !source) return;
     setVerdict(null);
-    void patch(source ? { provider: "local", source: { id: source.id, model: source.model } } : { provider: "jev" });
+    void patch(source ? { provider: "local", source: { id: source.id, model: source.model, ...(source.endpoint ? { endpoint: source.endpoint } : {}) } } : { provider: "jev" });
   };
   const testPill = (
     <button

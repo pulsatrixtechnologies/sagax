@@ -352,6 +352,40 @@ describe("DecisionModelSettings", () => {
       expect(failed).not.toContain("Jev did not answer");
     });
 
+    // #8182's review: two servers that announce the same model name are two rows
+    it("two servers that announce the same model name are two rows: the chosen one is shown and saved by its server", async () => {
+      const A = { id: "computer", model: "clef-flash", server: "Office server", endpoint: "deskab12cdoffice" };
+      const B = { id: "computer", model: "clef-flash", server: "Den server", endpoint: "deskab12cdden" };
+      fixture.config = local({ sources: [A, B], source: { id: B.id, model: B.model, endpoint: B.endpoint } });
+      const view = render();
+      expect(options(view.source!).map(({ label, hint }) => [label, hint])).toEqual([["Jev", "TypeSafe"], ["clef-flash", "Office server"], ["clef-flash", "Den server"]]);
+      expect(view.source!.props.value).toBe("local:1");
+      expect(view.html).toContain("Announced by Den server. No key needed.");
+      fixture.api.mockResolvedValueOnce(fixture.config);
+      choose(view.source!, "local:1");
+      await flush();
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "local", source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdden" } } }) });
+      // the chosen server gone while the other still announces the name: it stays named, as gone
+      fixture.config = local({ sources: [A], source: { id: B.id, model: B.model, endpoint: B.endpoint }, configured: false, enabled: false });
+      const gone = render();
+      expect(gone.source!.props.value).toBe("local:1");
+      expect(gone.html).toContain("clef-flash is no longer announced.");
+      expect(gone.html).not.toContain("Announced by");
+    });
+
+    it("a save the server refuses because the model is not announced reads in the person's language", async () => {
+      fixture.config = jev({ sources: [OFFICE] });
+      fixture.api.mockRejectedValueOnce(Object.assign(new Error("server words"), { body: { code: "decider_source_gone" } }));
+      choose(render().source!, "local:0");
+      await flush();
+      expect(render().html).toContain("This decision model is not announced right now. Pick another source.");
+      expect(render().html).not.toContain("server words");
+      const { t } = await import("@/lib/i18n");
+      expect(t("decider.source.notAnnounced")).toBe("This decision model is not announced right now. Pick another source.");
+      const fr = (await import("@/locales/fr.json")).default as Record<string, string>;
+      expect(fr["decider.source.notAnnounced"]).toBe("Ce modèle de décision n'est pas annoncé en ce moment. Choisis une autre source.");
+    });
+
     it("a chosen model that is no longer announced stays named, says so in the card's state, and can be left for Jev", () => {
       fixture.config = local({ sources: [], configured: false, enabled: false });
       const view = render();

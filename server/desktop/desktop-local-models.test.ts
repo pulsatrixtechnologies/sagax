@@ -540,6 +540,8 @@ describe("desktop local models", () => {
     ] }] });
     const [endpoint] = service.mediaEndpoints(owner);
     expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"], speech: ["demo-voice"] }, label: "Office server" });
+    // the server's stable identity, the same on every route to it (#8182's review)
+    expect(endpoint).toMatchObject({ hostId: injectHostId(owner, id) });
     const headers = { authorization: `Bearer ${grant(owner)}` };
     const answer = '{"answers":{"answer":{"type":"noul","noul":0.9}}}';
     Object.assign(bridge, { request: async (person: string, operation: DesktopBridgeOperation) => {

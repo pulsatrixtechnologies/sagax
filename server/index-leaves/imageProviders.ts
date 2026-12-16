@@ -5,7 +5,8 @@ import { messageAttachmentTags } from "../messages/message-file.ts";
 import { avatarImageStatus, type AvatarImageConfig } from "../media/avatar-image.ts";
 import { personImageCredentials, type ImagePeople, type ChatImageCredential } from "../media/chat-image.ts";
 import { imageProviderLabel, imageWord, type ImageLanguage } from "../media/image-words.ts";
-import { carryKey, createMediaSourcesFor } from "../media/provider-sources.ts";
+import { createMediaSourcesFor } from "../media/provider-sources.ts";
+import { deciderSourcesFrom } from "../decider/announced-sources.ts";
 import { setDeciderLocalSources } from "../decider/sources.ts";
 import { ownModelServerConnections } from "../pi-own-model-servers-access.ts";
 import { personLanguageCode } from "../people/person-words.ts";
@@ -46,13 +47,13 @@ export function createImageProviders(getHost: () => Record<string, any>) {
   });
   // #8129: the decision model's local sources are the installation's, read
   // from the same list: its declared model servers and, on a solo
-  // installation, this computer's. In an organization nobody in particular
-  // asks, so no member's computer and no member's own server is listed.
+  // installation, this computer's and those shared with the owner. In an
+  // organization nobody in particular asks, so no member's computer and no
+  // member's own server is listed. One row per server (announced-sources.ts).
   setDeciderLocalSources((list) => {
     const organization = host.IDENTITY.kind === "perspicax";
     const person = organization ? null : host.localPrincipalId() ?? "solo";
-    return mediaSourcesFor.announced(person, "decision", undefined, { list, everyModel: true, installation: true })
-      .map((source) => carryKey({ id: source.id, model: source.model, server: source.server ?? (source.payer === "computer" ? "" : source.label), baseUrl: source.baseUrl, ...(source.payer === "computer" ? { grant: true } : {}) }, source));
+    return deciderSourcesFrom(mediaSourcesFor.announced(person, "decision", undefined, { list, everyModel: true, installation: true }));
   });
   const imagePeople: ImagePeople = {
     organization: host.IDENTITY.kind === "perspicax",

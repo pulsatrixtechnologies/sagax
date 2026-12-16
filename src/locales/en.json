@@ -3775,6 +3775,7 @@
   "decider.source.testOk": "{model} answered in {ms} ms.",
   "decider.source.testFailed": "{model} did not give an answer Sagax could use. Check that its server is running.",
   "decider.source.gone": "{model} is no longer announced. The usual rules decide until it is back.",
+  "decider.source.notAnnounced": "This decision model is not announced right now. Pick another source.",
   "decider.status.connected": "Connected",
   "decider.test.ok": "Jev answered in {ms} ms.",
   "desktopViewer.clipboard": "Clipboard",

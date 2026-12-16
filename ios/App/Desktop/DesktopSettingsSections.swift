@@ -736,13 +736,22 @@ struct DesktopDecisionModelSettings: View {
                     DesktopSelect(
                         options: [(-1, "Jev")] + sources.indices.map { ($0, sources[$0].model) },
                         selection: chosenIndex ?? -1,
+                        // The announcing server under each model, as on the web (D-20261215-050);
+                        // none under a chosen model that is gone.
+                        details: Dictionary(uniqueKeysWithValues: sources.indices.filter { !(gone && $0 == chosenIndex) }.map {
+                            ($0, sources[$0].server.flatMap { $0.isEmpty ? nil : $0 } ?? AppStrings.localized("This computer"))
+                        }),
                         label: Text("Source"),
                         identifier: "desktop-settings.jev-source",
                         disabled: !model.saving.isEmpty
                     ) { index in
                         let change: DesktopConfigChange = sources.indices.contains(index)
-                            ? .deciderSource(id: sources[index].id, model: sources[index].model) : .deciderJev
-                        Task { _ = await model.apply(change, key: "jevSource") }
+                            ? .deciderSource(id: sources[index].id, model: sources[index].model, endpoint: sources[index].endpoint) : .deciderJev
+                        Task {
+                            // The server's refusal of a source nobody announces now, in the person's language.
+                            let refused = "This decision model is not announced right now. Pick another source."
+                            if await model.apply(change, key: "jevSource") == refused { model.error = AppStrings.localized("This decision model is not announced right now. Pick another source.") }
+                        }
                     }
                     if local { DesktopDeciderSourceTest(model: chosen?.model ?? "", disabled: gone) }
                 }

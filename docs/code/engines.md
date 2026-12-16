@@ -1002,16 +1002,25 @@ computer announces it, through the one provider list (M-20261130-015).
   synchronous core; the returned function adds the speech servers that need a
   network read. `server/index-leaves/imageProviders.ts` registers the
   decision model's resolver (`setDeciderLocalSources`,
-  `server/decider/sources.ts`): on a solo installation the declared servers
-  and this computer's; on an organization server its own servers only, under
+  `server/decider/sources.ts`): on a solo installation the declared servers,
+  this computer's and those of a computer another person shares with the
+  owner; on an organization server its own servers only, under
   the same grant as its images and voice (`forPerson`), never a member's
   computer or own server.
 - Backend: `server/decider/local.ts` posts to `<api>/systemone` through
   `askSystemOne` of `server/decider/jev.ts`, so the request builder and the
   strict validator are Jev's own; the request names the announced model.
   `DeciderProvider` is `"jev" | "local"`. `decider.provider: "local"` with
-  `decider.source` (`id`, `model`) picks it; the address and the key are
-  resolved on every call and never stored. This computer's key is a grant of
+  `decider.source` (`id`, `model`, and `endpoint` for a computer's server)
+  picks it; the address and the key are resolved on every call and never
+  stored. Every computer's source has the provider id `computer`, so
+  `endpoint` names the announcing server: the proxy's host id
+  (`injectHostId`, carried by `mediaEndpoints` as `hostId`), never an address.
+  `deciderSourcesFrom` (`server/decider/announced-sources.ts`) keeps one row
+  per server when two proxy routes reach it, the server's own route first;
+  `chosenLocalSource` compares the three fields, so a server that is gone is
+  never replaced by another that announces the same model name. The grant
+  kept is the chosen source's only (`keepDeciderSourceKey`). This computer's key is a grant of
   the local model proxy, read when a decision is made and kept between
   decisions (`deciderSourceKey`), issued again once refused.
 - Fail open: a chosen source that is no longer announced makes

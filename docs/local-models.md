@@ -77,7 +77,9 @@ the model.
   `/v1/models` with `systemone` in its `capabilities`, answered on
   `POST /v1/systemone` with the request and the answer of Jev's API. Sagax
   then offers it as the source of its fast decisions, on a solo installation
-  for this computer's servers (`docs/decision-model.md`). The same link
+  for this computer's servers and those of a computer shared with the owner
+  (`docs/decision-model.md`). A model that announces only `systemone` is not
+  listed as a chat model. The same link
   carries `/systemone`.
 
 ## When it does not answer

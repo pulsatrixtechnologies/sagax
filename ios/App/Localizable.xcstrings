@@ -101288,6 +101288,22 @@
         }
       }
     },
+    "This decision model is not announced right now. Pick another source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This decision model is not announced right now. Pick another source."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce modèle de décision n'est pas annoncé en ce moment. Choisis une autre source."
+          }
+        }
+      }
+    },
     "%@ answered in %@ ms.": {
       "localizations": {
         "en": {

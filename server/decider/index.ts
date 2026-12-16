@@ -28,7 +28,7 @@ import type { AppConfig } from "../config.ts";
 import { deciderCredential, type ServiceCredential } from "../included-services.ts";
 import { jevBackend } from "./jev.ts";
 import { localBackend } from "./local.ts";
-import { chosenLocalSource, deciderLocalSources, deciderSourceKey, forgetDeciderSourceKey, type DeciderLocalSource } from "./sources.ts";
+import { chosenLocalSource, deciderLocalSources, deciderSourceKey, forgetDeciderSourceKey, keepDeciderSourceKey, type DeciderLocalSource } from "./sources.ts";
 import { appendDeciderLog, stateHash } from "./log.ts";
 import { KEY_CHECK_QUESTION, KEY_CHECK_STATE, relayAccepts, relaySeam } from "./relay.ts";
 import type {
@@ -53,6 +53,9 @@ type DeciderAccount = ServiceCredential & { local?: DeciderLocalSource };
 
 type DeciderConfig = NonNullable<AppConfig["decider"]>;
 
+/** The refusal of a save that names a source nobody announces now. */
+export const DECIDER_SOURCE_GONE = "decider_source_gone";
+
 export function deciderProvider(cfg: AppConfig): DeciderProvider | "off" {
   const provider = cfg.decider?.provider ?? "jev";
   return provider in BACKENDS ? (provider as DeciderProvider) : "off";
@@ -70,8 +73,10 @@ export function deciderProvider(cfg: AppConfig): DeciderProvider | "off" {
 function deciderAccount(cfg: AppConfig, seam?: DeciderSeam, draft?: string, list = true): DeciderAccount | null {
   if (deciderProvider(cfg) === "local" && !draft?.trim()) {
     const local = chosenLocalSource(cfg.decider?.source, list);
+    keepDeciderSourceKey(local);
     return local ? { token: "", api: local.baseUrl, included: false, local } : null;
   }
+  if (deciderProvider(cfg) !== "local") keepDeciderSourceKey(null);
   const account = deciderCredential(draft?.trim() || cfg.decider?.key, cfg.decider?.baseUrl);
   return account?.included && seam && !relaySeam(seam) ? null : account;
 }
@@ -129,12 +134,13 @@ export function describeDecider(cfg: AppConfig) {
   // chosen, even when it is no longer announced. No `sources`: none is
   // announced and Jev is the source, so Settings draws no Source row.
   const local = deciderProvider(cfg) === "local";
-  const sources = deciderLocalSources().map(({ id, model, server }) => ({ id, model, server }));
+  const named = ({ id, model, endpoint }: Pick<DeciderLocalSource, "id" | "model" | "endpoint">) => ({ id, model, ...(endpoint ? { endpoint } : {}) });
+  const sources = deciderLocalSources().map((source) => ({ id: source.id, model: source.model, server: source.server, ...(source.endpoint ? { endpoint: source.endpoint } : {}) }));
   const chosen = local ? cfg.decider?.source : undefined;
   return {
     provider: local ? "local" as const : "jev" as const,
     ...(sources.length || local ? { sources } : {}),
-    ...(chosen ? { source: { id: chosen.id, model: chosen.model } } : {}),
+    ...(chosen ? { source: named(chosen) } : {}),
     configured: Boolean(account),
     ...(account?.included ? { included: true as const } : {}),
     enabled: deciderEnabled(cfg),
@@ -160,7 +166,7 @@ export function deciderSavePatch(
   patch: Partial<DeciderConfig>,
   current: DeciderConfig | undefined,
   included = false,
-): { ok: true; patch: Partial<DeciderConfig> } | { ok: false; error: string } {
+): { ok: true; patch: Partial<DeciderConfig> } | { ok: false; error: string; code?: typeof DECIDER_SOURCE_GONE } {
   const next: Partial<DeciderConfig> = { ...patch };
   const savingKey = typeof patch.key === "string" && Boolean(patch.key.trim());
   const clearingKey = typeof patch.key === "string" && !patch.key.trim();
@@ -176,8 +182,9 @@ export function deciderSavePatch(
   const local = (next.provider ?? current?.provider) === "local";
   const source = local ? chosenLocalSource(next.source ?? current?.source) : null;
   if (next.provider === "local" || (local && next.source)) {
-    if (!source) return { ok: false, error: "This decision model is not announced right now. Pick another source." };
-    next.source = { id: source.id, model: source.model };
+    // The code is what a screen reads to say it in the person's language.
+    if (!source) return { ok: false, error: "This decision model is not announced right now. Pick another source.", code: DECIDER_SOURCE_GONE };
+    next.source = { id: source.id, model: source.model, ...(source.endpoint ? { endpoint: source.endpoint } : {}) };
   }
   if (next.enabled === true && !savingKey && !current?.key?.trim() && !included && !source) {
     return { ok: false, error: "Save a Jev API key before turning on fast decisions." };

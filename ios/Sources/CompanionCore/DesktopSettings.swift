@@ -257,6 +257,14 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
             public var id: String
             public var model: String
             public var server: String?
+            /// A computer's server: its stable id, which tells apart two servers that announce
+            /// the same model name. Never an address.
+            public var endpoint: String?
+
+            /// The same model of the same server.
+            public func names(_ other: Source) -> Bool {
+                id == other.id && model == other.model && (endpoint ?? "") == (other.endpoint ?? "")
+            }
         }
         public var configured: Bool?
         public var enabled: Bool?
@@ -271,13 +279,13 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
         /// The Source menu: the announced models, then the chosen one when it is gone.
         public var listedSources: [Source] {
             let announced = sources ?? []
-            guard provider == "local", let source, !announced.contains(where: { $0.id == source.id && $0.model == source.model }) else { return announced }
-            return announced + [Source(id: source.id, model: source.model, server: nil)]
+            guard provider == "local", let source, !announced.contains(where: { $0.names(source) }) else { return announced }
+            return announced + [Source(id: source.id, model: source.model, server: nil, endpoint: source.endpoint)]
         }
         /// The chosen local model's place in `listedSources`, nil while Jev is the source.
         public var chosenSourceIndex: Int? {
             guard provider == "local", let source else { return nil }
-            return listedSources.firstIndex { $0.id == source.id && $0.model == source.model }
+            return listedSources.firstIndex { $0.names(source) }
         }
     }
     public struct BrowserEngine: Decodable, Equatable, Sendable {
@@ -462,7 +470,8 @@ public enum DesktopConfigChange: Equatable, Sendable {
     case deciderRoomRouting(Bool)
     case deciderTaskClass(Bool)
     /// The source of the decisions: an announced local decision model, or Jev when nil.
-    case deciderSource(id: String, model: String)
+    /// `endpoint`: the announcing server's stable id, for a computer's server.
+    case deciderSource(id: String, model: String, endpoint: String? = nil)
     case deciderJev
     /// A write-only key; an empty string clears it.
     case apiKey(DesktopAPIKeyProvider, String)
@@ -553,8 +562,10 @@ public enum DesktopConfigChange: Equatable, Sendable {
             return ["decider": ["jobs": ["roomRouting": on]]]
         case let .deciderTaskClass(on):
             return ["decider": ["jobs": ["taskClass": on]]]
-        case let .deciderSource(id, model):
-            return ["decider": ["provider": "local", "source": ["id": id, "model": model]]]
+        case let .deciderSource(id, model, endpoint):
+            var source = ["id": id, "model": model]
+            if let endpoint, !endpoint.isEmpty { source["endpoint"] = endpoint }
+            return ["decider": ["provider": "local", "source": source]]
         case .deciderJev:
             return ["decider": ["provider": "jev"]]
         case let .apiKey(provider, key):

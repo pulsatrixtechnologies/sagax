@@ -1911,5 +1911,6 @@
   "Announced by %@. No key needed.": "decider.source.announcedBy",
   "%@ answered in %@ ms.": "decider.source.testOk",
   "%@ did not give an answer Sagax could use. Check that its server is running.": "decider.source.testFailed",
-  "%@ is no longer announced. The usual rules decide until it is back.": "decider.source.gone"
+  "%@ is no longer announced. The usual rules decide until it is back.": "decider.source.gone",
+  "This decision model is not announced right now. Pick another source.": "decider.source.notAnnounced"
 }

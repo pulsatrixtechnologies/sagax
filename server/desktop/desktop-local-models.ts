@@ -358,7 +358,7 @@ export class DesktopLocalModels {
    * absent from the chat picker but participates in its computer's catalog. */
   mediaEndpoints(person: string | null) {
     const who = person?.trim().toLowerCase();
-    const out: Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string }> = [];
+    const out: Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string; hostId: string }> = [];
     if (!who || !this.port) return out;
     this.load();
     for (const owner of new Set([who, ...this.people.keys()])) {
@@ -372,7 +372,7 @@ export class DesktopLocalModels {
           const hostId = injectHostId(owner, endpoint.id);
           if (!hostId || !this.hostMeta.has(hostId) || publication.probes?.some((probe) => probe.id === endpoint.id && probe.status === "offline")) continue;
           const uses = readyMedia(endpoint);
-          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId, label: endpoint.label });
+          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId, label: endpoint.label, hostId });
         }
       }
     }

@@ -81,7 +81,7 @@ function checkConfigPatch(host: ConfigHttpPatchHost, body: unknown, auth: Config
     // Saving a key is the "turn it on"; clearing it turns it off, or
     // falls back to Cloud Pro's included decisions where there are some.
     const planned = deciderSavePatch(patch.decider, host.cfg.decider, deciderIncludedHere());
-    if (!planned.ok) return { sent: json(res, 400, { error: planned.error }) };
+    if (!planned.ok) return { sent: json(res, 400, { error: planned.error, ...(planned.code ? { code: planned.code } : {}) }) };
     patch.decider = planned.patch;
   }
   const changingVoiceProvider = patch.tts?.provider !== undefined

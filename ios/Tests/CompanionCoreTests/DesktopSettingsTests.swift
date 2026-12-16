@@ -131,6 +131,15 @@ final class DesktopSettingsTests: XCTestCase {
         let gone = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":false,"sources":[],"source":{"id":"server:office","model":"clef-flash"}}}"#.utf8))
         XCTAssertEqual(gone.decider?.listedSources.map(\.model), ["clef-flash"])
         XCTAssertEqual(gone.decider?.chosenSourceIndex, 0)
+        // two servers that announce the same model name are two rows; the chosen one is its own
+        let twins = #"[{"id":"computer","model":"clef-flash","server":"Office server","endpoint":"deskab12cdoffice"},{"id":"computer","model":"clef-flash","server":"Den server","endpoint":"deskab12cdden"}]"#
+        let second = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":true,"sources":\#(twins),"source":{"id":"computer","model":"clef-flash","endpoint":"deskab12cdden"}}}"#.utf8))
+        XCTAssertEqual(second.decider?.chosenSourceIndex, 1)
+        XCTAssertEqual(second.decider?.listedSources.map(\.server), ["Office server", "Den server"])
+        // the chosen server gone while the other still announces the name: never the other one
+        let other = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":false,"sources":[{"id":"computer","model":"clef-flash","server":"Office server","endpoint":"deskab12cdoffice"}],"source":{"id":"computer","model":"clef-flash","endpoint":"deskab12cdden"}}}"#.utf8))
+        XCTAssertEqual(other.decider?.chosenSourceIndex, 1)
+        XCTAssertEqual(other.decider?.listedSources.map(\.endpoint), ["deskab12cdoffice", "deskab12cdden"])
         XCTAssertTrue(config.keyConfigured(.openai))
         XCTAssertFalse(config.keyConfigured(.mistral))
         XCTAssertFalse(config.keyConfigured(.decider))
@@ -153,6 +162,8 @@ final class DesktopSettingsTests: XCTestCase {
         let picked = try json(.deciderSource(id: "server:office", model: "clef-flash"))["decider"] as? [String: Any]
         XCTAssertEqual(picked?["provider"] as? String, "local")
         XCTAssertEqual(picked?["source"] as? [String: String], ["id": "server:office", "model": "clef-flash"])
+        let computer = try json(.deciderSource(id: "computer", model: "clef-flash", endpoint: "deskab12cdden"))["decider"] as? [String: Any]
+        XCTAssertEqual(computer?["source"] as? [String: String], ["id": "computer", "model": "clef-flash", "endpoint": "deskab12cdden"])
         XCTAssertEqual(try json(.deciderJev)["decider"] as? [String: String], ["provider": "jev"])
         XCTAssertEqual((try json(.apiKey(.mistral, " key "))["mistral"] as? [String: String])?["key"], "key")
         XCTAssertEqual(try client.desktopSettingsRequest(.monthlyBudget(50)).httpMethod, "PUT")

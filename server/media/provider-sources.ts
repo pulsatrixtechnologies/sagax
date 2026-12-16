@@ -25,6 +25,10 @@ export interface MediaProviderSource {
   /** The name of the server that announces the model, when it has one of
    * its own (a server the person named on their computer). */
   server?: string;
+  /** A computer's source: the stable id of the server that announces the
+   * model (the local model proxy's host id), the same on every route to it.
+   * Never an address. */
+  endpoint?: string;
 }
 
 /** Holders whose key is a grant not issued yet. */
@@ -75,7 +79,7 @@ export interface MediaSourceOptions {
 interface MediaSourceDeps {
   organization: boolean;
   instances(person: string | null, use: MediaUse): readonly CatalogInstance[];
-  computer(person: string | null): Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string }>;
+  computer(person: string | null): Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string; hostId?: string }>;
   server(id: string): Pick<ProviderInstance, "mediaEndpoint"> & { models?: { uses?: AnnouncedModels } } | null;
   orgMeansForMembers(): boolean;
   ownSpeechServers?(person: string | null): readonly OwnModelServer[];
@@ -121,7 +125,7 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
       if (provider.kind === "computer" && computers.length) {
         for (const endpoint of computers) {
           for (const model of models(endpoint.uses[use])) {
-            const source: MediaProviderSource = { id: provider.id, label: provider.label, baseUrl: endpoint.baseUrl, model, payer: "computer", ...(endpoint.label ? { server: endpoint.label } : {}) };
+            const source: MediaProviderSource = { id: provider.id, label: provider.label, baseUrl: endpoint.baseUrl, model, payer: "computer", ...(endpoint.label ? { server: endpoint.label } : {}), ...(endpoint.hostId ? { endpoint: endpoint.hostId } : {}) };
             sources.push(options.list ? source : lazyKey(source, () => withDesktopModelPerson(person, desktopModelApiKey, endpoint.desktopId, context, MEDIA_GRANT_MS)));
           }
         }

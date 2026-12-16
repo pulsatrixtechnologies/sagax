@@ -144,6 +144,10 @@ const LOOK_MARK = /\[\s*\/?\s*look\s*\]/gi;
 const OPEN_LOOK_MARK = /\[\s*\/?\s*look\s*$/i;
 /** A piece of the mark at the very end ("[", "[lo"): never said. */
 const MARK_PIECE = /\[\s*\/?\s*(?:l(?:o(?:o(?:k)?)?)?)?\s*$/i;
+/** A promise to look in the brain's own words ("you are looking, checking or
+ * reading", as its instruction says them, #6679): a promise written without
+ * the mark is one all the same, and "looking forward" is not one. */
+const LOOK_PROMISE = /\b(?:let me|i['’]ll|i am|i['’]m|let us|let['’]s)\s+(?:look|check|read)(?:ing|s|ed)?\b(?!\s+forward)/i;
 /** The end of a sentence: its stop, then a space or the end. */
 const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
 /** Words after a mark inside a sentence that go on with it: a small letter
@@ -237,7 +241,10 @@ export function callBrainRequest(input: {
  * sentence after it ("Let me check [look] You have...") is never said or
  * kept (the words before the mark are, and the model stops), and once the
  * answer is over a mark left open at its end is the mark, a piece of it is
- * dropped: neither is ever said. */
+ * dropped: neither is ever said. A promise to look written without the mark
+ * ("Let me look at your calendar.") is one all the same (#6679): its sentence
+ * is said and handed on, and a result the model made up after it is never
+ * said. */
 export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
   const hold = (text: string) => {
     if (done) {
@@ -248,7 +255,21 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
     return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
   };
   const mark = new RegExp(LOOK_MARK.source, "i").exec(raw) ?? (done ? OPEN_LOOK_MARK.exec(raw) : null);
-  if (!mark) return { text: hold(raw), handOff: false, complete: false };
+  if (!mark) {
+    // #6679: a promise to look without the mark is one all the same: its
+    // sentence is said and the line handed on, and what follows it is a
+    // result the model made up (D-20261207-036), never said. While the
+    // answer runs, an open bracket waits first: the mark may still come.
+    const open = raw.lastIndexOf("[");
+    const promise = !done && open > raw.lastIndexOf("]") ? null : LOOK_PROMISE.exec(raw);
+    if (!promise) return { text: hold(raw), handOff: false, complete: false };
+    const stops = [...raw.slice(0, promise.index).matchAll(new RegExp(SENTENCE_END.source, "g"))].at(-1);
+    const sentence = raw.slice((stops?.index ?? -1) + 1).replace(/^\s+/, "");
+    const end = SENTENCE_END.exec(sentence);
+    return end
+      ? { text: sentence.slice(0, end.index + 1), handOff: true, complete: true }
+      : { text: sentence, handOff: true, complete: done };
+  }
   const before = raw.slice(0, mark.index).trim();
   // the words before the mark end their sentence: that sentence is said
   if (before && SENTENCE_END.test(before.slice(-1))) return { text: before, handOff: true, complete: true };
@@ -356,8 +377,10 @@ export interface CallBrainFlight {
   state: CallBrainState;
   /** the answer's text so far */
   written: string;
-  /** keeps what a cut answer already said (set by the turn) */
-  onCut?: (written: string) => void;
+  /** keeps what a cut answer already said (set by the turn); with the person's
+   * own words over it (`overWords`) and a promise to look in them, it hands
+   * the line to the usual model and answers "handoff" (#6679) */
+  onCut?: (written: string, overWords?: boolean) => "handoff" | void;
   /** resolves once the answer is over (a fallback: once the usual model took the line) */
   readonly settled: Promise<void>;
   /** the answer is over: it leaves the conversation's record */
@@ -400,15 +423,22 @@ export class CallBrainTurns {
     return this.flights.get(threadId);
   }
 
-  /** The person's next words, or a Stop: the answer in flight ends now. */
-  cut(threadId: string): CallBrainCut {
+  /** The person's next words, or a Stop: the answer in flight ends now.
+   * `overWords`: it is the person's own words cutting it; a promise to look
+   * they talked over still goes to the usual model (#6679). */
+  cut(threadId: string, overWords = false): CallBrainCut {
     const flight = this.flights.get(threadId);
     if (!flight) return "none";
     if (flight.state === "fallback") return "busy";
     const said = flight.state === "speaking";
     flight.state = "cut";
     flight.abort.abort();
-    if (said) flight.onCut?.(flight.written);
+    if (said && flight.onCut?.(flight.written, overWords) === "handoff") {
+      // the usual model takes the line, as it does for a full hand-off: the
+      // flight stays until it has (#6679)
+      flight.state = "fallback";
+      return "busy";
+    }
     flight.end();
     return said ? "cut" : "merged";
   }
@@ -421,6 +451,6 @@ export class CallBrainTurns {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([flight.settled, new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
     clearTimeout(timer);
-    return this.flights.get(threadId) === flight && flight.state !== "fallback" ? this.cut(threadId) : "none";
+    return this.flights.get(threadId) === flight && flight.state !== "fallback" ? this.cut(threadId, true) : "none";
   }
 }

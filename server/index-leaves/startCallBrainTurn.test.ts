@@ -288,6 +288,48 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  // #6679: the model promised to look without writing the mark: nothing
+  // followed the promise
+  it("hands the line over when the model promises to look without the mark", async () => {
+    // as a made-up result would follow it: only the promise is said and kept
+    fake.options.reply = () => "Let me look at your calendar. You are free all afternoon.";
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the usual model takes the same line, with its tools, in the same conversation
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me look at your calendar."]);
+    expect(t.streamed()).toBe("Let me look at your calendar.");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  // #6679: the person talked over the promise before it ended: the line is
+  // not handed over, and the person hears the promise, then nothing
+  it("hands the line over when the person talks over the promise to look", async () => {
+    fake.options.reply = () => "[look] Let me look at your calendar. You are free all afternoon.";
+    fake.options.pieceMs = 120;
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.streamed().length).toBeGreaterThan(0));
+    // the new words cut the answer over its promise: they wait for the hand-off
+    expect(await t.say("no wait, ask about tomorrow instead")).toBeNull();
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message,
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    // the promise sentence said so far is kept (the cut lands as it streams)
+    const kept = String(t.replies()[0]?.text);
+    expect(kept.startsWith("Let")).toBe(true);
+    expect(kept.length).toBeLessThan("Let me look at your calendar.".length);
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
   it("says the short line in the call's language (#6679)", async () => {
     fake.options.reply = () => "[look] Let me check your inbox.";
     const t = setup();

@@ -98,8 +98,7 @@ export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscri
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 
-/** A role fact as a banner row (visible roles, 2026-11-05). */
-/** #4451: "organization": an organization approval in an admin's chat. */
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
 export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
@@ -1262,10 +1261,7 @@ export interface WireMessage extends WaitLineField {
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
-  /** The call's `post_to_chat` (server/request-pipeline/run-internal.ts): a
-   * normal bot message posted into a live call's thread, shown as its own
-   * bubble and never folded into the call card's spoken lines. */
-  chatPost?: boolean;
+  chatPost?: boolean; // The call's post_to_chat: a bot's posted text, its own bubble, never a spoken line of the call card.
   followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Records this reply leaned on. Absent when it leaned on none. */
   memoryLean?: MemoryLeanEntry[];

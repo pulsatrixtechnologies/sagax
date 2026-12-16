@@ -9,9 +9,10 @@ import type { Socket } from "node:net";
 import { isSameOrigin, type RequestAuth } from "../auth/request-auth.ts";
 import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
-import { parseControlEvent, type ControlEvent } from "../../shared/remote-control.ts";
+import { HELPER_FRAME_JPEG, parseControlEvent, type ControlEvent } from "../../shared/remote-control.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ControlHandle, OpenControl } from "../remote-support/remote-control-session.ts";
+import { createRemoteControlChannels } from "../remote-support/remote-control-channels.ts";
 
 const CONTROL = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/control$/;
 /** Enough for a burst of input; frames only go the other way. */
@@ -22,6 +23,8 @@ const EVENTS_PER_MESSAGE = 200;
 const FRAME_BACKPRESSURE_BYTES = 4 * 1024 * 1024;
 /** Re-check the viewer's session is still live on this cadence. */
 const LIVENESS_MS = 15_000;
+/** The caps this server can serve today; the relays register more. */
+const BASE_CAPS = ["typed"];
 
 export function isRemoteControlPath(path: string): boolean {
   return CONTROL.test(path);
@@ -80,13 +83,24 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
 
     let handle: ControlHandle | null = null;
     let liveness: ReturnType<typeof setInterval> | null = null;
+    // The v4 handshake: caps agreed with this viewer. Until its hello lands,
+    // the binary stays raw JPEG and no hello goes upstream.
+    const channels = createRemoteControlChannels();
+    let agreed: string[] = [];
     const ws = webSocketSession(socket, {
       onText(text) {
-        if (!handle) return;
         let message: unknown;
         try { message = JSON.parse(text); } catch { return; }
         if (!message || typeof message !== "object" || Array.isArray(message)) return;
         const record = message as Record<string, unknown>;
+        if (record.t === "hello") {
+          const want = Array.isArray(record.caps) ? record.caps.filter((c): c is string => typeof c === "string") : [];
+          agreed = [...BASE_CAPS, ...channels.caps()].filter((cap) => want.includes(cap));
+          ws.sendText(JSON.stringify({ t: "caps", caps: agreed }));
+          handle?.hello(agreed);
+          return;
+        }
+        if (!handle) return;
         if (record.t === "grant") {
           // A grant is honored only while the viewer's session is still live.
           if (record.on === true && !deps.live(auth)) { handle.close("closed"); return; }
@@ -119,7 +133,21 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
       onMeta: (meta) => ws.sendText(JSON.stringify({ t: "meta", w: meta.w, h: meta.h })),
       // Drop a frame when the socket is already backed up: a slow viewer must
       // not make the server buffer screenshots without bound.
-      onFrame: (bytes) => { if (!socket.destroyed && socket.writableLength < FRAME_BACKPRESSURE_BYTES) ws.sendBinary(bytes); },
+      // After the handshake the binary carries a leading type byte, so one
+      // socket can carry the new kinds; before it, raw JPEG as always.
+      onFrame: (bytes) => {
+        if (socket.destroyed || socket.writableLength >= FRAME_BACKPRESSURE_BYTES) return;
+        if (!agreed.includes("typed")) {
+          ws.sendBinary(bytes);
+          return;
+        }
+        // One allocation and a copy: spreading every byte of every frame into
+        // a JS array would be the hot path's cost, not the wire's.
+        const out = new Uint8Array(bytes.length + 1);
+        out[0] = HELPER_FRAME_JPEG;
+        out.set(bytes, 1);
+        ws.sendBinary(out);
+      },
       onClosed: (reason) => {
         if (liveness) clearInterval(liveness);
         ws.sendText(JSON.stringify({ t: "closed", reason }));

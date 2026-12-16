@@ -21,7 +21,7 @@ import { remoteCallerIsAgent } from "./remote-session-files.ts";
 import { consumeRemoteExecApproval, remoteCommandReadOnly } from "../remote-support/remote-session-exec.ts";
 
 const LIST = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions$/;
-const ONE = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})(?:\/(close|focus|shell|upload|download|screen|os))?$/;
+const ONE = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})(?:\/(close|focus|shell|upload|download|screen|os|latency))?$/;
 const UPLOAD_JSON_MAX = 12_000_000;
 
 const publishBody = z.object({
@@ -173,6 +173,12 @@ export function createRemoteSessionRoutes(deps: {
         return json(res, 404, { error: "The screen is not available.", ...(view ? { session: view } : {}) });
       }
       return sendBytes(res, 200, "image/png", png);
+    }
+    if (action === "latency" && method === "POST") {
+      // one bounded tailcat ping for the card's measure button
+      const session = await deps.sessions.measureLatency(principalId, botId, id);
+      if (!session) return json(res, 404, { error: "That remote session is not open." });
+      return json(res, 200, { session });
     }
     if (action === "os" && method === "POST") {
       // the technician names the OS the computer could not (or told wrong)

@@ -1894,6 +1894,8 @@
   "quickBar.pick.role.item": "आइटम",
   "harnessConnectors.addInAccounts": "कनेक्टेड खातों में अपना {provider} खाता जोड़ें: इसके कनेक्टर यहाँ दिखते हैं, और कुछ कनेक्ट करने की ज़रूरत नहीं।",
   "harnessConnectors.openAccounts": "कनेक्टेड खाते खोलें",
+  "inbox.routines.problemsOne": "देखने के लिए विफल रन वाला रूटीन 1",
+  "inbox.routines.problems": "देखने के लिए विफल रन वाले रूटीन {count}",
   "voiceProviders.backup": "बैकअप",
   "voiceProviders.backupNone": "कोई नहीं",
   "voiceProviders.backupInheritNone": "मेरी सेटिंग्स जैसा (कोई नहीं)",

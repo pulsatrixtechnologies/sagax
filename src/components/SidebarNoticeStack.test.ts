@@ -36,7 +36,8 @@ vi.mock("./ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => fixture.releas
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
 vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => fixture.limits, limitLine: (limit: { name: string }) => `${limit.name} is at its limit` }));
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fixture.engines }));
-vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: (run: { failed?: boolean }) => run.failed === true }));
+// [M-20261216-008] the notice counts routines with news: real-shaped runs and the shared notice logic.
+vi.mock("@/lib/routines", async () => await import("../../shared/routines"));
 vi.mock("@/lib/onboarding", () => ({ hostedMember: () => true }));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => fixture.calls.push("openUpdatePrompt"), requestUpdateCheck: () => fixture.calls.push("requestUpdateCheck") }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => fixture.calls.push("retryLiveEventsNow") }));
@@ -125,14 +126,14 @@ it("keeps the server unavailable in the sidebar, with its retry", async () => {
 
 it("draws no other kind in the sidebar: each is an Inbox item (M-20261210-022)", async () => {
   fixture.state.bots = waitingBots(["thread-a", "thread-b"]);
-  fixture.state.routineRuns = [{ id: "r1", failed: true }];
+  fixture.state.routineRuns = [{ id: "r1", routineId: "ra", status: "failed", createdAt: 1 }];
   fixture.engines = [{ instanceId: "e1", displayName: "Sample account", myTurns: "expired" }];
   fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
   await render(false, true);
   expect(host.querySelector("[data-sidebar-notice-stack]")).toBeNull();
   expect(host.textContent).toBe("");
   expect(inboxTitles).toEqual([
-    "1 failed run to look at",
+    "1 routine with failed runs to look at",
     "Sample account",
     "Claude is at its limit",
     "Your team's shared Sagax",

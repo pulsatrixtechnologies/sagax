@@ -189,6 +189,28 @@ describe("routine readiness", () => {
   it("blocks known sign-out before any provider turn", async () => {
     expect((await checkRoutineReadiness(routine, run, deps({ engine: () => ({ engine: "codex", name: "Codex", signedIn: false }) }))).checks[0]).toMatchObject({ code: "engine_signed_out", ok: false });
   });
+  // [M-20261216-009] a routine on a model of the person's own computer runs on
+  // no account of the engine (#8088's rule): a signed-out engine does not hold it.
+  it("passes a signed-out engine for a computer model, while its own model still blocks", async () => {
+    const desk = { engine: "claude", name: "Claude", signedIn: false, driver: "claudeAgent", model: "deskdemo::demo-local-35b" };
+    expect((await checkRoutineReadiness(routine, run, deps({ engine: () => desk }))).ok).toBe(true);
+    // the same engine on one of its own cloud models still blocks as before
+    const blocked = await checkRoutineReadiness(routine, run, deps({ engine: () => ({ ...desk, model: "sonnet" }) }));
+    expect(blocked.ok).toBe(false);
+    expect(blocked.checks[0]).toMatchObject({ kind: "engine", code: "engine_signed_out", ok: false });
+    // the same on an engine with another sign-in refusal, recorded from a turn
+    const now = Date.UTC(2026, 10, 4);
+    noteEngineRefusal({ engine: "recorded-sign-out", cause: "signed_out", at: now });
+    try {
+      const recorded = { engine: "recorded-sign-out", name: "Grok", driver: "grokAgent", model: "deskdemo::demo-local-35b" };
+      expect((await checkRoutineReadiness(routine, run, deps({ now: () => now, engine: () => recorded }))).ok).toBe(true);
+      expect((await checkRoutineReadiness(routine, run, deps({ now: () => now, engine: () => ({ ...recorded, model: "grok-3" }) }))).ok).toBe(false);
+    } finally { clearEngineRefusal("recorded-sign-out", undefined, now); }
+    // the computer's own readiness still applies: an off computer blocks with its own line
+    const offline = await checkRoutineReadiness(routine, run, deps({ engine: () => desk, computers: () => [{ name: "Wren computer", online: false, needed: true }] }), "check");
+    expect(offline.ok).toBe(false);
+    expect(offline.checks[0]).toMatchObject({ kind: "computer", code: "computer_offline", ok: false });
+  });
   it.each(["credits", "usage_limit", "signed_out"] as const)("passes a primary %s refusal when a backup is ready (#1986)", async (cause) => {
     const now = Date.UTC(2026, 10, 4);
     const engine = `primary-with-backup-${cause}`;

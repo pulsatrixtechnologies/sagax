@@ -1262,6 +1262,10 @@ export interface WireMessage extends WaitLineField {
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  /** The call's `post_to_chat` (server/request-pipeline/run-internal.ts): a
+   * normal bot message posted into a live call's thread, shown as its own
+   * bubble and never folded into the call card's spoken lines. */
+  chatPost?: boolean;
   followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Records this reply leaned on. Absent when it leaned on none. */
   memoryLean?: MemoryLeanEntry[];

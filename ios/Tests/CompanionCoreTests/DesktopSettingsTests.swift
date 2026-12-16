@@ -120,6 +120,17 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertNil(config.decider?.jobs?.taskClass)
         let reported = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"jobs":{"roomRouting":true,"taskClass":false}}}"#.utf8))
         XCTAssertEqual(reported.decider?.jobs?.taskClass, false)
+        // no local decision model announced: no Source row
+        XCTAssertNil(reported.decider?.sources)
+        XCTAssertEqual(reported.decider?.listedSources, [])
+        XCTAssertNil(reported.decider?.chosenSourceIndex)
+        let announced = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"jev","sources":[{"id":"server:office","model":"clef-flash","server":"Office server"}]}}"#.utf8))
+        XCTAssertEqual(announced.decider?.listedSources.map(\.model), ["clef-flash"])
+        XCTAssertNil(announced.decider?.chosenSourceIndex)
+        // a chosen model that is no longer announced stays in the menu by its name
+        let gone = try JSONDecoder().decode(DesktopSettingsConfig.self, from: Data(#"{"decider":{"provider":"local","configured":false,"sources":[],"source":{"id":"server:office","model":"clef-flash"}}}"#.utf8))
+        XCTAssertEqual(gone.decider?.listedSources.map(\.model), ["clef-flash"])
+        XCTAssertEqual(gone.decider?.chosenSourceIndex, 0)
         XCTAssertTrue(config.keyConfigured(.openai))
         XCTAssertFalse(config.keyConfigured(.mistral))
         XCTAssertFalse(config.keyConfigured(.decider))
@@ -139,6 +150,10 @@ final class DesktopSettingsTests: XCTestCase {
         XCTAssertEqual((routing?["jobs"] as? [String: Bool])?["roomRouting"], false)
         let sorting = try json(.deciderTaskClass(false))["decider"] as? [String: Any]
         XCTAssertEqual(sorting?["jobs"] as? [String: Bool], ["taskClass": false])
+        let picked = try json(.deciderSource(id: "server:office", model: "clef-flash"))["decider"] as? [String: Any]
+        XCTAssertEqual(picked?["provider"] as? String, "local")
+        XCTAssertEqual(picked?["source"] as? [String: String], ["id": "server:office", "model": "clef-flash"])
+        XCTAssertEqual(try json(.deciderJev)["decider"] as? [String: String], ["provider": "jev"])
         XCTAssertEqual((try json(.apiKey(.mistral, " key "))["mistral"] as? [String: String])?["key"], "key")
         XCTAssertEqual(try client.desktopSettingsRequest(.monthlyBudget(50)).httpMethod, "PUT")
         // the desktop's one PATCH, and null for the provider default

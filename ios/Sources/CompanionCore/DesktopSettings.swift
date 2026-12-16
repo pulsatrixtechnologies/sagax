@@ -251,9 +251,34 @@ public struct DesktopSettingsConfig: Decodable, Equatable, Sendable {
             /// Pro's included decisions alone): the job cannot run here and its row is not drawn.
             public var taskClass: Bool?
         }
+        /// A local decision model a local model server announces, by its announced name and the
+        /// server that announces it (an empty name: this computer's own server).
+        public struct Source: Decodable, Equatable, Sendable {
+            public var id: String
+            public var model: String
+            public var server: String?
+        }
         public var configured: Bool?
         public var enabled: Bool?
         public var jobs: Jobs?
+        /// `local` while an announced local decision model is the source; Jev otherwise.
+        public var provider: String?
+        /// The models announced now. Absent: none is announced and Jev is the source, so no Source row.
+        public var sources: [Source]?
+        /// The chosen local model, kept by name while it is no longer announced.
+        public var source: Source?
+
+        /// The Source menu: the announced models, then the chosen one when it is gone.
+        public var listedSources: [Source] {
+            let announced = sources ?? []
+            guard provider == "local", let source, !announced.contains(where: { $0.id == source.id && $0.model == source.model }) else { return announced }
+            return announced + [Source(id: source.id, model: source.model, server: nil)]
+        }
+        /// The chosen local model's place in `listedSources`, nil while Jev is the source.
+        public var chosenSourceIndex: Int? {
+            guard provider == "local", let source else { return nil }
+            return listedSources.firstIndex { $0.id == source.id && $0.model == source.model }
+        }
     }
     public struct BrowserEngine: Decodable, Equatable, Sendable {
         public var kind: String?
@@ -436,6 +461,9 @@ public enum DesktopConfigChange: Equatable, Sendable {
     case deciderEnabled(Bool)
     case deciderRoomRouting(Bool)
     case deciderTaskClass(Bool)
+    /// The source of the decisions: an announced local decision model, or Jev when nil.
+    case deciderSource(id: String, model: String)
+    case deciderJev
     /// A write-only key; an empty string clears it.
     case apiKey(DesktopAPIKeyProvider, String)
     /// Settings > Voice > Advanced: the Chatterbox server (`tts.baseUrl`, `tts.model`).
@@ -525,6 +553,10 @@ public enum DesktopConfigChange: Equatable, Sendable {
             return ["decider": ["jobs": ["roomRouting": on]]]
         case let .deciderTaskClass(on):
             return ["decider": ["jobs": ["taskClass": on]]]
+        case let .deciderSource(id, model):
+            return ["decider": ["provider": "local", "source": ["id": id, "model": model]]]
+        case .deciderJev:
+            return ["decider": ["provider": "jev"]]
         case let .apiKey(provider, key):
             let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count <= 4_096 else { return nil }

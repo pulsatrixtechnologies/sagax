@@ -667,7 +667,11 @@ const appConfigSchema = z.object({
    * authorization log's retention. */
   decider: z.object({
     enabled: z.boolean().optional(),
-    provider: z.enum(["jev", "off"]).optional(),
+    provider: z.enum(["jev", "local", "off"]).optional(),
+    /** #8129: with `provider: "local"`, the announced decision model that
+     * was picked: its provider in the provider list and its announced name.
+     * Never an address: that comes from the announced sources. */
+    source: z.object({ id: z.string().trim().min(1).max(200), model: z.string().trim().min(1).max(200) }).optional(),
     key: optionalText,
     baseUrl: z
       .string()
@@ -919,7 +923,7 @@ export interface AppConfig extends HelperConfig {
   opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
   tts?: { key?: string; fishKey?: string; xaiKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
   /** The decision model; see the schema above and server/decider. */
-  decider?: { enabled?: boolean; provider?: "jev" | "off"; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean; taskClass?: boolean } };
+  decider?: { enabled?: boolean; provider?: "jev" | "local" | "off"; source?: { id: string; model: string }; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean; taskClass?: boolean } };
   imageGen?: ImageGenerationConfig;
   live?: { voice?: string; readTypedReplies?: boolean; idleMinutes?: number };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };

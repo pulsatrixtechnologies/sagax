@@ -266,6 +266,22 @@ describe("what each provider does (uses)", () => {
     expect(providersFor(both, "call").map((provider) => provider.id)).toEqual(["server:lab", "computer"]);
   });
 
+  it("a decision model is a use a server or this computer announces, last in the list, and no vendor's (#8129)", () => {
+    const catalog = providerCatalog({
+      instances: [...base, server(["demo-flash"], { ...announced, decision: ["clef-flash"] })], place: "solo", computer: { decision: ["clef-flash"] },
+    });
+    expect(usesOf(catalog)["server:lab"]).toEqual(["chat", "images", "speech", "transcription", "call", "decision"]);
+    expect(usesOf(catalog).xai).toEqual(all);
+    expect(providersFor(catalog, "decision").map((provider) => provider.id)).toEqual(["server:lab", "computer"]);
+    for (const vendor of Object.values(PROVIDER_USES)) for (const way of Object.values(vendor)) expect(way).not.toContain("decision");
+    // in an organization its own server decides for its members only once it gives its means
+    const org = (given: boolean) => providersFor(providerCatalog({
+      instances: [server([], { decision: ["clef-flash"] }, {})], place: "organization", orgMeansForMembers: given,
+    }), "decision").map((provider) => provider.id);
+    expect(org(false)).toEqual([]);
+    expect(org(true)).toHaveLength(1);
+  });
+
   it("says what a connected computer announces, even with no chat model; a closed one is no provider", () => {
     const withComputer = providerCatalog({ instances: base, place: "organization", computer: announced });
     // D-20261206-089: same reason as the speech server above. Announced speech

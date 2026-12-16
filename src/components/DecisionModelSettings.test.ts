@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigStatus } from "@/state/store";
 import { DecisionModelSettings, deciderFailureText } from "./DecisionModelSettings";
-import { Switch } from "./SettingsPrimitives";
+import { PillSelect, Switch, type PillOption } from "./SettingsPrimitives";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0,
@@ -50,6 +50,10 @@ function render() {
     save: byTestId("decider-save")[0]!,
     test: byTestId("decider-test")[0]!,
     input: all.find((node) => node.type === "input")!,
+    inputs: all.filter((node) => node.type === "input"),
+    saves: byTestId("decider-save"),
+    tests: byTestId("decider-test"),
+    source: all.find((node) => node.type === PillSelect) as Node | undefined,
   };
 }
 const click = (node: Node) => (node.props.onClick as () => void)();
@@ -259,5 +263,106 @@ describe("DecisionModelSettings", () => {
     expect(deciderFailureText({ reason: "overloaded" })).toBe("Jev is overloaded right now. Try again shortly.");
     expect(deciderFailureText({ reason: "http_error", status: 500 })).toBe("Jev returned an unexpected error (HTTP 500).");
     expect(deciderFailureText({ reason: "something-new" })).toBe("The test did not finish. Try again.");
+  });
+
+  // #8129 (D-20261215-039, D-20261215-050): the Source row
+  describe("the source of the decisions", () => {
+    const OFFICE = { id: "server:office", model: "clef-flash", server: "Office server" };
+    const jev = (extra: Partial<NonNullable<ConfigStatus["decider"]>> = {}) =>
+      status({ provider: "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false }, ...extra });
+    const local = (extra: Partial<NonNullable<ConfigStatus["decider"]>> = {}) =>
+      jev({ provider: "local", sources: [OFFICE], source: { id: OFFICE.id, model: OFFICE.model }, ...extra });
+    const options = (node: Node) => node.props.options as Array<PillOption<string>>;
+    const choose = (node: Node, value: string) => (node.props.onChange as (value: string) => void)(value);
+
+    it("draws no Source row while no local decision model is announced: the card is as it was", () => {
+      fixture.config = jev();
+      const before = render();
+      expect(before.source).toBeUndefined();
+      expect(before.html).not.toContain("Source");
+      fixture.config = jev({ sources: [] });
+      expect(render().html).toBe(before.html);
+    });
+
+    it("offers Jev and each announced model by its announced name, Jev chosen until the person picks", () => {
+      fixture.config = jev({ sources: [OFFICE, { id: "computer", model: "clef-mini", server: "" }] });
+      const view = render();
+      expect(view.html).toContain('data-settings-row="deciderSource"');
+      expect(view.html).toContain('data-decider-source="jev"');
+      expect(view.source!.props.value).toBe("jev");
+      expect(options(view.source!).map(({ label, hint }) => [label, hint])).toEqual([
+        ["Jev", "TypeSafe"], ["clef-flash", "Office server"], ["clef-mini", "This computer"],
+      ]);
+      // on Jev the key, Save, Test and the typesafe.ai link stay where they were, and no note is shown
+      expect(view.inputs).toHaveLength(1);
+      expect(view.saves).toHaveLength(1);
+      expect(view.tests).toHaveLength(1);
+      expect(view.html).toContain('href="https://typesafe.ai"');
+      expect(view.html).not.toContain("No key needed");
+      expect(view.html.indexOf("Source")).toBeLessThan(view.html.indexOf("Jev API key"));
+    });
+
+    it("picking a model saves it as the source, and picking Jev goes back to the key", async () => {
+      fixture.config = jev({ sources: [OFFICE] });
+      fixture.api.mockResolvedValueOnce(local());
+      choose(render().source!, "local:0");
+      await flush();
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "local", source: { id: "server:office", model: "clef-flash" } } }) });
+      fixture.api.mockResolvedValueOnce(jev({ sources: [OFFICE] }));
+      choose(render().source!, "jev");
+      await flush();
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/config", { method: "PUT", body: JSON.stringify({ decider: { provider: "jev" } }) });
+    });
+
+    it("on a local source says who announces it, hides the key, Clear and the link, and puts Test beside the menu", () => {
+      fixture.config = local();
+      const view = render();
+      expect(view.html).toContain('data-decider-source="local"');
+      expect(view.source!.props.value).toBe("local:0");
+      expect(view.html).toContain("Announced by Office server. No key needed.");
+      expect(view.html).toContain("Connected");
+      expect(view.inputs).toHaveLength(0);
+      expect(view.saves).toHaveLength(0);
+      expect(view.html).not.toContain("Jev API key");
+      expect(view.html).not.toContain("typesafe.ai");
+      expect(view.tests).toHaveLength(1);
+      expect(view.test.props.disabled).toBe(false);
+      // the switches are untouched: the master, the room job, Auto's sorting off as it starts
+      expect(view.master.props.checked).toBe(true);
+      expect(view.job.props.checked).toBe(true);
+      expect(view.taskClassJob.props.checked).toBe(false);
+      expect(view.html.match(/Coming soon/g)).toHaveLength(3);
+      // an unnamed server of this computer reads as this computer
+      fixture.config = local({ sources: [{ ...OFFICE, id: "computer", server: "" }], source: { id: "computer", model: "clef-flash" } });
+      expect(render().html).toContain("Announced by This computer. No key needed.");
+    });
+
+    it("Test asks the chosen source and names the model in the verdict, never Jev", async () => {
+      fixture.config = local();
+      fixture.api.mockResolvedValueOnce({ ok: true, latencyMs: 940 });
+      click(render().test);
+      await flush();
+      expect(fixture.api).toHaveBeenLastCalledWith("/api/decider/test", { method: "POST", body: "{}" });
+      expect(render().html).toContain("clef-flash answered in 940 ms.");
+      fixture.api.mockResolvedValueOnce({ ok: false, reason: "timeout" });
+      click(render().test);
+      await flush();
+      const failed = render().html;
+      expect(failed).toContain("clef-flash did not give an answer Sagax could use. Check that its server is running.");
+      expect(failed).not.toContain("Jev did not answer");
+    });
+
+    it("a chosen model that is no longer announced stays named, says so in the card's state, and can be left for Jev", () => {
+      fixture.config = local({ sources: [], configured: false, enabled: false });
+      const view = render();
+      expect(view.source!.props.value).toBe("local:0");
+      expect(options(view.source!).map(({ label }) => label)).toEqual(["Jev", "clef-flash"]);
+      expect(view.html).toContain("clef-flash is no longer announced. The usual rules decide until it is back.");
+      expect(view.html).not.toContain("Announced by");
+      expect(view.html).not.toContain("Add a key under Details");
+      expect(view.master.props.disabled).toBe(true);
+      expect(view.test.props.disabled).toBe(true);
+      expect(view.inputs).toHaveLength(0);
+    });
   });
 });

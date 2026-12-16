@@ -27,7 +27,7 @@ import {
 } from "../drivers/local-inject.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
-import { chatModels, cleanLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
+import { chatModels, cleanLabel, mediaUseOfPath, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
@@ -71,6 +71,7 @@ const CARRY = {
   "/audio/transcriptions": { method: "POST", cap: 1_000_000 },
   "/voices": { method: "GET", cap: 1_000_000 },
   "/audio/voices": { method: "GET", cap: 1_000_000 },
+  "/systemone": { method: "POST", cap: 1_000_000 },
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
 
@@ -357,7 +358,7 @@ export class DesktopLocalModels {
    * absent from the chat picker but participates in its computer's catalog. */
   mediaEndpoints(person: string | null) {
     const who = person?.trim().toLowerCase();
-    const out: Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string }> = [];
+    const out: Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string }> = [];
     if (!who || !this.port) return out;
     this.load();
     for (const owner of new Set([who, ...this.people.keys()])) {
@@ -371,7 +372,7 @@ export class DesktopLocalModels {
           const hostId = injectHostId(owner, endpoint.id);
           if (!hostId || !this.hostMeta.has(hostId) || publication.probes?.some((probe) => probe.id === endpoint.id && probe.status === "offline")) continue;
           const uses = readyMedia(endpoint);
-          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId });
+          if (Object.keys(uses).length) out.push({ baseUrl: `http://127.0.0.1:${this.port}/${route}/${hostId}/v1`, uses, desktopId: publication.desktopId, label: endpoint.label });
         }
       }
     }
@@ -760,12 +761,11 @@ export class DesktopLocalModels {
     };
     const say = (key: string) => personWord(this.languageOf(caller), key);
     if (!reaches()) {
-      res.writeHead(403, unavailableHeaders);
-      res.end(DESKTOP_MODEL_UNAVAILABLE);
+      res.writeHead(403, unavailableHeaders).end(DESKTOP_MODEL_UNAVAILABLE);
       return;
     }
     const media = (LOCAL_MEDIA_HTTP_PATHS as readonly string[]).includes(httpPath);
-    const use = httpPath === "/images/generations" ? "images" : httpPath === "/audio/transcriptions" ? "transcription" : "speech";
+    const use = mediaUseOfPath(httpPath);
     const multipart = httpPath === "/audio/transcriptions";
     const chat = isLocalModelChat({ action: "local_model", http_method: method, http_path: httpPath });
     const inputLimit = multipart ? MULTIPART_REQUEST_CAP : chat ? DESKTOP_CHAT_INPUT_BYTES : LOCAL_MODEL_JSON_BYTES;

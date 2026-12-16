@@ -1906,5 +1906,10 @@
   "%@ to %@": "botProfile.usage.chart.rangeTo",
   "Resets %@": "usageDetail.resets",
   "Sort Auto mode's requests": "decider.jobs.taskClass",
-  "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": "decider.jobs.taskClassDetail"
+  "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": "decider.jobs.taskClassDetail",
+  "Source": "decider.source.label",
+  "Announced by %@. No key needed.": "decider.source.announcedBy",
+  "%@ answered in %@ ms.": "decider.source.testOk",
+  "%@ did not give an answer Sagax could use. Check that its server is running.": "decider.source.testFailed",
+  "%@ is no longer announced. The usual rules decide until it is back.": "decider.source.gone"
 }

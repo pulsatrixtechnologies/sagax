@@ -7,6 +7,7 @@ import { withoutLeakedTokens } from "@/lib/leaked-tokens";
 import { citationAttachment, CITATION_MAX_QUOTE_LENGTH } from "@/lib/citations";
 import type { AppSettingsSection, BotSettingsSection } from "../settings-section";
 import type { BotUpdatePatch } from "../bot-patch-queue";
+import type { DeciderStatus } from "./decider-status";
 import type { BotVisibility, CloudBackend, EffortLevel, InstalledPackageMetadata, LiveCallState, LiveSettings, GroupThreadUsage, RoomLeadRecord, SteerQueueReason, VoiceCallMark, WaitingOnCard, WireBotConversation, WireTeammateWait, WireTurnTiming, WireWaitingApproval } from "../../../shared/wire";
 import { type DataSheet, type DataTable } from "../../../shared/data-surface";
 import { isFirstRunQuizCard } from "../../../shared/options-card";
@@ -960,17 +961,8 @@ export interface ConfigStatus {
      * voice uses the xAI key (`xai.configured`). Absent on older servers. */
     keys?: { elevenlabs: boolean; fish: boolean };
   };
-  /** The decision model: switches and whether a key is on file. The key
-   * itself never comes back. `enabled` is the switch as it takes effect
-   * (off while no key is saved). `included`: Cloud Pro's decisions, no key
-   * saved. */
-  decider?: {
-    provider: "jev";
-    configured: boolean;
-    included?: boolean;
-    enabled: boolean;
-    jobs: { roomRouting: boolean; taskClass?: boolean };
-  };
+  /** The decision model's status (`./decider-status`). */
+  decider?: DeciderStatus;
   /** Live calls (OpenAI GPT-Live): configured-or-not, never the key. */
   live?: LiveSettings;
   /** Shared write-only credential for on-demand GPT Image avatars. */

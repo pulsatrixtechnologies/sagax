@@ -1903,5 +1903,13 @@
   "quickBar.pick.role.page": "Página",
   "quickBar.pick.role.item": "Elemento",
   "harnessConnectors.addInAccounts": "Añade tu cuenta de {provider} en Cuentas conectadas: sus conectores aparecen aquí, sin nada más que conectar.",
-  "harnessConnectors.openAccounts": "Abrir Cuentas conectadas"
+  "harnessConnectors.openAccounts": "Abrir Cuentas conectadas",
+  "voiceProviders.backup": "Respaldo",
+  "voiceProviders.backupNone": "Ninguno",
+  "voiceProviders.backupInheritNone": "Igual que mi configuración (ninguno)",
+  "voiceProviders.backupHelp": "Se prueba justo después del proveedor de arriba si no responde: este ordenador, un servidor u otro proveedor. Sirve para la voz y la transcripción.",
+  "voiceProviders.backupTakes": "Toma el relevo de inmediato si {provider} no responde.",
+  "voiceProviders.backupNothing": "Sin respaldo: si {provider} no responde, nada toma el relevo.",
+  "voiceProviders.backupUnreachable": "{provider} no responde. Compruébalo en Configuración > Proveedores.",
+  "voiceProviders.backupLoading": "Buscando proveedores…"
 }

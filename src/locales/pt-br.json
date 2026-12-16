@@ -2719,5 +2719,13 @@
   "phone.code.otherComputer": "Em outro computador com o Sagax, digite este código:",
   "remote.client.companion.code": "Código do companion",
   "harnessConnectors.addInAccounts": "Adicione sua conta {provider} em Contas conectadas: os conectores dela aparecem aqui, sem mais nada para conectar.",
-  "harnessConnectors.openAccounts": "Abrir Contas conectadas"
+  "harnessConnectors.openAccounts": "Abrir Contas conectadas",
+  "voiceProviders.backup": "Reserva",
+  "voiceProviders.backupNone": "Nenhum",
+  "voiceProviders.backupInheritNone": "Igual às minhas configurações (nenhum)",
+  "voiceProviders.backupHelp": "Testado logo após o provedor acima se ele não responder: este computador, um servidor ou outro provedor. Serve para a voz e para a transcrição.",
+  "voiceProviders.backupTakes": "Assume de imediato se {provider} não responder.",
+  "voiceProviders.backupNothing": "Sem reserva: se {provider} não responder, nada assume.",
+  "voiceProviders.backupUnreachable": "{provider} não está respondendo. Verifique em Configurações > Provedores.",
+  "voiceProviders.backupLoading": "Procurando provedores…"
 }

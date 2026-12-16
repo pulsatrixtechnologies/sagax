@@ -219,6 +219,43 @@ describe("callBrainSaid (D-20261207-036)", () => {
     expect(callBrainSaid("Let me check [look]", true)).toEqual({ text: "Let me check", handOff: true, complete: true });
   });
 
+  // #6679: a promise to look written without the mark was an ordinary answer,
+  // and nothing followed it
+  it("hands the line over behind a promise to look the model wrote without the mark", () => {
+    expect(callBrainSaid("Let me look at your calendar.", false)).toEqual({ text: "Let me look at your calendar.", handOff: true, complete: true });
+    expect(callBrainSaid("I'll check your inbox. You have two emails.", true)).toEqual({ text: "I'll check your inbox.", handOff: true, complete: true });
+    // a reaction before the promise is not part of the sentence handed on
+    expect(callBrainSaid("Sure! Let me look at your calendar.", true)).toEqual({ text: "Let me look at your calendar.", handOff: true, complete: true });
+    // while it streams, the sentence grows and waits for its end
+    expect(callBrainSaid("Let me look at your cal", false)).toEqual({ text: "Let me look at your cal", handOff: true, complete: false });
+    expect(callBrainSaid("Let me look at your calendar", true)).toEqual({ text: "Let me look at your calendar", handOff: true, complete: true });
+    // a look in another sense is not a promise: the answer stays the answer
+    expect(callBrainSaid("I'm looking forward to the weekend.", true)).toEqual({ text: "I'm looking forward to the weekend.", handOff: false, complete: false });
+    expect(callBrainSaid("Oh, nice. It went well.", true)).toEqual({ text: "Oh, nice. It went well.", handOff: false, complete: false });
+  });
+
+  // #8183: the calls are spoken in the person's language, so the promise is
+  // caught in French too
+  it("hands the line over behind a French promise to look, and keeps look-alikes out", () => {
+    // the promises: their sentence is said and the line handed on
+    expect(callBrainSaid("Laisse-moi regarder ton agenda.", true)).toEqual({ text: "Laisse-moi regarder ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("Je vais vérifier ton horaire. Tu as une réunion à deux heures.", true)).toEqual({ text: "Je vais vérifier ton horaire.", handOff: true, complete: true });
+    // while it streams, the sentence grows and waits for its end
+    expect(callBrainSaid("Je regarde ça", false)).toEqual({ text: "Je regarde ça", handOff: true, complete: false });
+    expect(callBrainSaid("Attends, je lis ton message. Tu as deux courriels.", true)).toEqual({ text: "Attends, je lis ton message.", handOff: true, complete: true });
+    expect(callBrainSaid("Un instant, je cherche ton dossier.", true)).toEqual({ text: "Un instant, je cherche ton dossier.", handOff: true, complete: true });
+    // accents optional, as speech recognition may drop them
+    expect(callBrainSaid("Je vais verifier ton agenda.", true)).toEqual({ text: "Je vais verifier ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("Laisse-moi verifier ca.", true)).toEqual({ text: "Laisse-moi verifier ca.", handOff: true, complete: true });
+    // the look-alikes are not promises: the answer stays the answer
+    expect(callBrainSaid("Je regarde souvent le journal.", true)).toEqual({ text: "Je regarde souvent le journal.", handOff: false, complete: false });
+    expect(callBrainSaid("Je lis rarement le journal le soir.", true)).toEqual({ text: "Je lis rarement le journal le soir.", handOff: false, complete: false });
+    expect(callBrainSaid("Tu devrais vérifier que ton agenda est à jour.", true)).toEqual({ text: "Tu devrais vérifier que ton agenda est à jour.", handOff: false, complete: false });
+    expect(callBrainSaid("Le mieux est de lire le contrat avant de signer.", true)).toEqual({ text: "Le mieux est de lire le contrat avant de signer.", handOff: false, complete: false });
+    expect(callBrainSaid("Je vais à la réunion maintenant.", true)).toEqual({ text: "Je vais à la réunion maintenant.", handOff: false, complete: false });
+    expect(callBrainSaid("J'y pense au plaisir de te voir.", true)).toEqual({ text: "J'y pense au plaisir de te voir.", handOff: false, complete: false });
+  });
+
   // #6679: an unclosed mark at the very end was spoken as it was
   it("never says a mark left open at the end of the answer, and reads it as the mark", () => {
     expect(callBrainSaid("Let me check your calendar. [look", true)).toEqual({ text: "Let me check your calendar.", handOff: true, complete: true });
@@ -292,8 +329,35 @@ describe("CallBrainTurns", () => {
     second.state = "speaking";
     second.written = "Sure, the";
     expect(turns.cut("t1")).toBe("cut");
-    expect(kept).toHaveBeenCalledWith("Sure, the");
+    // #6679: cut tells the answer whether the person's own words cut it
+    expect(kept).toHaveBeenCalledWith("Sure, the", false);
     expect(turns.cut("t1")).toBe("none");
+  });
+
+  // #6679: the person talked over a promise to look: the usual model takes
+  // the line, and the flight stays until it has
+  it("hands a promise the person's words cut over to the usual model", () => {
+    const turns = new CallBrainTurns();
+    const flight = turns.begin("t1");
+    flight.state = "speaking";
+    flight.written = "Sure, the";
+    const handover = vi.fn(() => "handoff" as const);
+    flight.onCut = handover;
+    expect(turns.cut("t1", true)).toBe("busy");
+    expect(handover).toHaveBeenCalledWith("Sure, the", true);
+    expect(flight.abort.signal.aborted).toBe(true);
+    expect(turns.current("t1")).toBe(flight);
+    expect(turns.cut("t1", true)).toBe("busy");
+    flight.end();
+    expect(turns.current("t1")).toBeUndefined();
+    // a Stop is not the person's words over a promise: the answer is cut, and
+    // the cut answer never hands over
+    const second = turns.begin("t1");
+    second.state = "speaking";
+    second.written = "Sure, the";
+    second.onCut = vi.fn((_written: string, overWords?: boolean) => (overWords ? "handoff" : undefined));
+    expect(turns.cut("t1")).toBe("cut");
+    expect(turns.current("t1")).toBeUndefined();
   });
 
   it("never cuts a line the usual model is taking", async () => {

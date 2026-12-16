@@ -1893,5 +1893,13 @@
   "quickBar.pick.role.page": "पेज",
   "quickBar.pick.role.item": "आइटम",
   "harnessConnectors.addInAccounts": "कनेक्टेड खातों में अपना {provider} खाता जोड़ें: इसके कनेक्टर यहाँ दिखते हैं, और कुछ कनेक्ट करने की ज़रूरत नहीं।",
-  "harnessConnectors.openAccounts": "कनेक्टेड खाते खोलें"
+  "harnessConnectors.openAccounts": "कनेक्टेड खाते खोलें",
+  "voiceProviders.backup": "बैकअप",
+  "voiceProviders.backupNone": "कोई नहीं",
+  "voiceProviders.backupInheritNone": "मेरी सेटिंग्स जैसा (कोई नहीं)",
+  "voiceProviders.backupHelp": "ऊपर के प्रोवाइडर के तुरंत बाद कोशिश की जाती है अगर वह जवाब नहीं देता: यह कंप्यूटर, एक सर्वर या कोई दूसरा प्रोवाइडर। आवाज़ और ट्रांसक्रिप्शन दोनों के लिए।",
+  "voiceProviders.backupTakes": "{provider} जवाब नहीं देता तो तुरंत ले लेता है।",
+  "voiceProviders.backupNothing": "कोई बैकअप नहीं: {provider} जवाब नहीं देता तो कुछ ले नहीं लेता।",
+  "voiceProviders.backupUnreachable": "{provider} जवाब नहीं दे रहा। इसे सेटिंग्स > प्रोवाइडर्स में देखें।",
+  "voiceProviders.backupLoading": "प्रोवाइडर्स खोजे जा रहे हैं…"
 }

@@ -17544,5 +17544,13 @@
   "pairing.input.scriptKey": "C’est une clé pour les scripts, pas un code de jumelage. Garde-la secrète et saisis plutôt le code de jumelage.",
   "pairing.input.incomplete": "Un code de jumelage a 12 lettres et chiffres, comme ABCD-EFGH-JKLM, jamais 0, O, 1 ou I.",
   "pairing.locked": "Trop de codes erronés depuis cet appareil. Réessaie à {time}.",
-  "phone.code.otherComputer": "Depuis un autre ordinateur avec Sagax, saisis plutôt ce code :"
+  "phone.code.otherComputer": "Depuis un autre ordinateur avec Sagax, saisis plutôt ce code :",
+  "voiceProviders.backup": "Secours",
+  "voiceProviders.backupNone": "Aucun",
+  "voiceProviders.backupInheritNone": "Comme mes réglages (aucun)",
+  "voiceProviders.backupHelp": "Essayé tout de suite après le fournisseur ci-dessus s'il ne répond pas : cet ordinateur, un serveur ou un autre fournisseur. Sert pour la voix et pour la transcription.",
+  "voiceProviders.backupTakes": "Prend le relais tout de suite si {provider} ne répond pas.",
+  "voiceProviders.backupNothing": "Aucun secours : si {provider} ne répond pas, rien ne prend le relais.",
+  "voiceProviders.backupUnreachable": "{provider} ne répond pas. Vérifie-le dans Réglages > Fournisseurs.",
+  "voiceProviders.backupLoading": "Recherche des fournisseurs…"
 }

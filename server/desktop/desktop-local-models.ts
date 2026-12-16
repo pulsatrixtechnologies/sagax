@@ -7,6 +7,8 @@ import { createServer } from "node:http";
 import { join } from "node:path";
 
 import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import type { OllamaProbe } from "../../shared/ollama-probe.ts";
+import { ollamaProbe } from "./desktop-ollama.ts";
 import { localModelLabels, localModelModalities, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { desktopModelGrant, deviceAskContext } from "./desktop-model-grant.ts";
@@ -374,6 +376,12 @@ export class DesktopLocalModels {
       }
     }
     return out;
+  }
+
+  /** D-20261215-026, LOT A: Ollama as its own entry in the provider list, from the same probes (server/desktop/desktop-ollama.ts). Null when no address of theirs is on the Ollama port. */
+  ollama(person: string | null): OllamaProbe | null {
+    this.load();
+    return ollamaProbe(person, { people: this.people, reaches: (owner, settings, who) => this.reaches(owner, settings, who), soloCatalogs: this.solo?.catalogs, publications: (owner) => this.mediaPublications(owner) });
   }
 
   /** The catalog advertises the same media this person can actually reach. */

@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -1938,6 +1940,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "es": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -14747,6 +14751,8 @@
       "pages.installedHintMac": "147df0c63f89f58deae431e5a6cffe256907e5a53ffc249076563e529321c8cf",
       "pages.installHintWindows": "a05d444a87421d09e1ffc7a679b2541abfe44cca07aeb72665b74067e9af5313",
       "pages.installedHintWindows": "e17d135b19d9a3fe836cc9b800525c2997e4aab92d5a2aaf732499e543c05f36",
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "pages.installFailed": "0995a3ba49a3ee419768d9fd972a2b379b285ab1aa4ba8a749560c8f003951ef",
       "pages.keepUpdated": "fe5b51ea24a7632af6ec9505c5121e0c3f5b392008df4c774da8e6adcdc7bc6c",
       "pages.keepUpdatedHint": "741b8165f7d89715dd9786cf76c93671cbdbe2549f4b9d2208051948052a2660",
@@ -21424,6 +21430,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "hi": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -23332,6 +23340,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "ja": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -27017,6 +27027,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "pt-br": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -29762,6 +29774,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "uk": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -32153,6 +32167,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "zh": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -34801,6 +34817,8 @@
       "quickBar.pick.role.item": "652bcc3a478428893cc505ae19f847b49be52f861bedc64bb192ceed409fa733"
     },
     "zh-tw": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",

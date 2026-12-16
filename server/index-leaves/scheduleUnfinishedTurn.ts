@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createScheduleUnfinishedTurn(getHost: () => Host): any {
-function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null }) {
+function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean }) {
   const host = getHost();
   const { DATA_DIR, assertWithinBudget, hasQueuedSteeredMessages } = host;
   try {
@@ -11,15 +11,9 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     if (!bot || !turnId) return;
     const path = host.store.activePath(threadId);
     const person = path.findLast((message) => message.role === "user" && message.kind === "text");
-    // the turn's rows, and the permission cards raised during it (a card row
-    // carries no turnId): a card settled without a yes marks the call it held
-    const start = path.findIndex((message) => message.turnId === turnId);
-    const rows = start < 0 ? [] : path.slice(start).filter((message) => message.turnId === turnId || (message.kind === "options" && message.card?.requestType === "permission" && message.card.requestId));
-    const kind: UnfinishedKind | null = host.decideUnfinishedTurn(rows, {
+    const kind: UnfinishedKind | null = host.decideUnfinishedTurn(path.filter((message) => message.turnId === turnId), {
       ok: outcome.ok,
       stopped: outcome.stopped,
-      failureCause: outcome.failureCause,
-      stopReason: outcome.stopReason,
       automated: !outcome.personTurn,
       voiceCall: Boolean(host.voiceCalls.active(threadId)),
       relaunches: Boolean(bot.finishUntil) || host.soloGoals.get(threadId)?.status === "working",

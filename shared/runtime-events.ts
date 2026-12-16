@@ -192,8 +192,6 @@ export type RuntimeEvent = RuntimeEventBase &
          * arguments. The organization admin gate reads it
          * (server/people/member-tool-scope.ts). */
         mcpTool?: string;
-        /** The itemId of the call row this permission ask holds (same scope: one turn), carried onto its card (heldItemId). */
-        heldItemId?: string;
         /** Complete native shell input and its effective working directory.
          * Used for exact-command grants; never reconstructed from a display
          * summary, tool title, or argv. Absent when either value is unknown. */

@@ -2535,6 +2535,8 @@
   "pages.showConversation": "Mostrar conversa",
   "pages.hideConversation": "Ocultar conversa",
   "pages.close": "Fechar",
+  "pages.installHintLinux": "Adiciona este app ao menu de aplicativos da pessoa. Abre em sua própria janela, com os mesmos dados.",
+  "pages.installedHintLinux": "No menu de aplicativos da pessoa. Desinstalar remove apenas essa entrada: o app continua.",
   "folder.rename": "Renomear pasta",
   "orgComputer.diskFull": "O disco do ambiente de servidor está cheio: {free} livres de {total}. Os bots não conseguem mais salvar arquivos. Exclua arquivos grandes em /workspace.",
   "orgComputer.diskAlmostFull": "O disco do ambiente de servidor está quase cheio: {free} livres de {total}.",

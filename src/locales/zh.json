@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "将此应用添加到本人的应用程序菜单。它会在自己的窗口中打开，数据不变。",
+  "pages.installedHintLinux": "在本人的应用程序菜单中。卸载只移除这一项：应用仍在。",
   "routineWatch.mailbox": "邮箱",
   "scheduleEditor.endDate": "结束日期",
   "routines.resumeShown": "恢复显示的例行任务",

@@ -530,6 +530,20 @@ describe("desktop local models", () => {
     expect((await speak()).status).toBe(502);
   });
 
+  it("gives a server saved with no name no name of its own, never its port (#8188)", async () => {
+    const { service, bridge } = await start();
+    const owner = "pr_owner";
+    bridge.online.add(owner);
+    const saved = service.update(owner, { expose: true, endpoints: [{ id: "", baseUrl: "http://127.0.0.1:8100/v1" }] });
+    expect(saved.ok).toBe(true);
+    const id = service.read(owner).endpoints[0]!.id;
+    service.publish(owner, { endpoints: [{ id, models: ["clef-flash"], details: [{ id: "clef-flash", capabilities: ["systemone"] }] }] });
+    const [endpoint] = service.mediaEndpoints(owner);
+    expect(endpoint).toMatchObject({ uses: { decision: ["clef-flash"] } });
+    // the menu then names the computer, as for a server that was given no name
+    expect(endpoint!.label).toBe("");
+  });
+
   it("carries a decision model's questions only to a model that announces it (#8129)", async () => {
     const { service, bridge } = await start();
     const owner = "pr_owner";

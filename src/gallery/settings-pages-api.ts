@@ -52,6 +52,11 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
         sources: [["deskab12cdoffice", "Office server", "Serveur du bureau"], ["deskab12cdden", "Den server", "Serveur du salon"]]
           .map(([endpoint, en, fr]) => ({ id: "computer", model: "clef-flash", server: params.get("lang") === "fr" ? fr : en, endpoint })),
         source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdden" },
+      } } : params.get("decider") === "unnamed" ? { decider: {
+        // &decider=unnamed (#8188): this computer's server was saved with no name, its model the source
+        provider: "local", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
+        sources: [{ id: "computer", model: "clef-flash", server: "", endpoint: "deskab12cdoffice" }],
+        source: { id: "computer", model: "clef-flash", endpoint: "deskab12cdoffice" },
       } } : params.get("decider") ? { decider: {
         provider: params.get("decider") === "local" ? "local" : "jev", configured: true, enabled: true, jobs: { roomRouting: true, taskClass: false },
         ...(["announced", "local"].includes(params.get("decider")!) ? { sources: [{ id: "server:office", model: "clef-flash", server: params.get("lang") === "fr" ? "Serveur du bureau" : "Office server" }] } : {}),

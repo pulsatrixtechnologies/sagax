@@ -121,10 +121,19 @@ export function coalesceEvents(events: readonly ControlEvent[]): ControlEvent[] 
 
 /** Frames the helper writes to stdout: a type byte, a 4-byte big-endian
  * length, then the payload. 'M' is a small JSON metadata object (the remote
- * screen size), 'F' is a JPEG frame. */
+ * screen size), 'F' is a JPEG frame. 'C' and 'A' (clip chunk, audio chunk)
+ * exist only after the v4 hello was written upstream: an older peer never
+ * sends them, so one seen before the hello is a protocol error. */
 export const HELPER_FRAME_META = 0x4d; // 'M'
 export const HELPER_FRAME_JPEG = 0x46; // 'F'
+export const HELPER_FRAME_CLIP = 0x43; // 'C'
+export const HELPER_FRAME_AUDIO = 0x41; // 'A'
 export const HELPER_FRAME_MAX = 8 * 1024 * 1024;
+/** Per-type caps: each new kind is small by design, and the clip chunk fits
+ * the assistant's line limit. An oversize frame is refused for its own type
+ * even when it is under the global cap. */
+export const CLIP_FRAME_MAX = 64 * 1024;
+export const AUDIO_FRAME_MAX = 64 * 1024;
 
 export interface HelperMeta {
   /** Remote virtual screen size in pixels, for the viewer's aspect ratio. */
@@ -134,22 +143,35 @@ export interface HelperMeta {
 
 export type HelperMessage =
   | { kind: "meta"; meta: HelperMeta }
-  | { kind: "frame"; bytes: Uint8Array };
+  | { kind: "frame"; bytes: Uint8Array }
+  | { kind: "clip"; bytes: Uint8Array }
+  | { kind: "audio"; bytes: Uint8Array };
+
+export interface HelperFrameDecoder {
+  (chunk: Uint8Array): HelperMessage[] | { error: "oversize" | "protocol" };
+  /** The upstream hello was written: 'C' and 'A' may now be accepted. */
+  hello(): void;
+}
 
 /** Incremental decoder of the helper's stdout byte stream. Returns the
  * messages complete so far, or an error code to tear the session down with
  * (the helper must never make the server buffer without bound). */
-export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): (chunk: Uint8Array) => HelperMessage[] | { error: "oversize" | "protocol" } {
+export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): HelperFrameDecoder {
+  let helloSeen = false;
   let pending: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
-  return (chunk) => {
+  const decode = ((chunk: Uint8Array) => {
     pending = concat(pending, chunk);
     const out: HelperMessage[] = [];
     let offset = 0;
     while (pending.length - offset >= 5) {
       const type = pending[offset]!;
-      if (type !== HELPER_FRAME_META && type !== HELPER_FRAME_JPEG) return { error: "protocol" };
+      const gated = type === HELPER_FRAME_CLIP || type === HELPER_FRAME_AUDIO;
+      if (gated && !helloSeen) return { error: "protocol" };
+      if (type !== HELPER_FRAME_META && type !== HELPER_FRAME_JPEG && !gated) return { error: "protocol" };
+      const cap = type === HELPER_FRAME_CLIP ? Math.min(maxBytes, CLIP_FRAME_MAX)
+        : type === HELPER_FRAME_AUDIO ? Math.min(maxBytes, AUDIO_FRAME_MAX) : maxBytes;
       const length = readUint32(pending, offset + 1);
-      if (length > maxBytes) return { error: "oversize" };
+      if (length > cap) return { error: "oversize" };
       if (pending.length - offset - 5 < length) break;
       const payload = pending.subarray(offset + 5, offset + 5 + length);
       offset += 5 + length;
@@ -157,13 +179,41 @@ export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): (chunk: U
         const meta = parseMeta(payload);
         if (!meta) return { error: "protocol" };
         out.push({ kind: "meta", meta });
+      } else if (type === HELPER_FRAME_CLIP) {
+        out.push({ kind: "clip", bytes: payload.slice() });
+      } else if (type === HELPER_FRAME_AUDIO) {
+        out.push({ kind: "audio", bytes: payload.slice() });
       } else {
         out.push({ kind: "frame", bytes: payload.slice() });
       }
     }
     pending = offset > 0 ? pending.subarray(offset).slice() : pending;
     return out;
-  };
+  }) as HelperFrameDecoder;
+  decode.hello = () => { helloSeen = true; };
+  return decode;
+}
+
+/** One binary message on the viewer's socket. */
+export interface ViewerFrame {
+  kind: "frame" | "clip" | "audio";
+  bytes: Uint8Array;
+}
+
+/** The server's binary to the viewer is raw JPEG until the handshake, then a
+ * leading type byte ('F' jpeg, 'C' clip, 'A' audio) so the one socket carries
+ * the new kinds. An untyped socket never inspects the bytes; an unknown type
+ * byte on a typed socket is dropped, never guessed. */
+export function parseViewerBinary(bytes: Uint8Array, typed: boolean): ViewerFrame | null {
+  if (!typed) return bytes.length ? { kind: "frame", bytes } : null;
+  if (bytes.length < 1) return null;
+  const rest = bytes.subarray(1);
+  switch (bytes[0]) {
+    case HELPER_FRAME_JPEG: return { kind: "frame", bytes: rest };
+    case HELPER_FRAME_CLIP: return { kind: "clip", bytes: rest };
+    case HELPER_FRAME_AUDIO: return { kind: "audio", bytes: rest };
+    default: return null;
+  }
 }
 
 function parseMeta(payload: Uint8Array): HelperMeta | null {

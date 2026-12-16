@@ -48,3 +48,31 @@ it("shows the desktop's refusal sentence for a refused address", () => {
   expect(line?.textContent).toContain("http:// works only on your own network.");
   expect(line?.getAttribute("class")).toContain("text-danger");
 });
+
+// The refusal reads in the app's language through the code's literal locale
+// key: a French person never sees the desktop's English sentence. Each of
+// these fails while the line renders the desktop's sentence as it is.
+function renderLineIn(locale: string, state: ServerAddressLookup) {
+  setLocale(locale);
+  const host = document.body.appendChild(document.createElement("div"));
+  flushSync(() => createRoot(host).render(createElement(ServerLookupLine, { state })));
+  return host;
+}
+
+it("shows the whitespace refusal in French for a French app", () => {
+  const line = renderLineIn("fr", { state: "invalid", key: "whitespace", problem: "The address has a space or a backslash in it: paste only the server's address or its pairing link." }).querySelector("p[aria-live]");
+  expect(line?.textContent).toContain("colle uniquement l'adresse du serveur");
+  expect(line?.textContent).not.toContain("backslash");
+});
+
+it("shows the pairing-code-only refusal in French for a French app", () => {
+  const line = renderLineIn("fr", { state: "invalid", key: "codeOnly", problem: "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address." }).querySelector("p[aria-live]");
+  expect(line?.textContent).toContain("code d'appariement seul");
+  expect(line?.textContent).not.toContain("pairing code alone");
+});
+
+it("shows the not-an-address refusal in French for a French app", () => {
+  const line = renderLineIn("fr", { state: "invalid", key: "notAnAddress", problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." }).querySelector("p[aria-live]");
+  expect(line?.textContent).toContain("Ceci n'est pas une adresse de serveur");
+  expect(line?.textContent).not.toContain("This is not a server address");
+});

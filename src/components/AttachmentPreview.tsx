@@ -251,7 +251,7 @@ export function AttachmentThumbnail({
   const [attempt, setAttempt] = useState(0);
   const [outsideWorkspace, setOutsideWorkspace] = useState(false);
   // Until the pixels are known the tile is 4:3; then it takes the picture's own
-  // shape (within sane bounds) so a wide image has no empty band beneath it.
+  // shape and the image is always shown whole (object-contain, never cropped).
   const [ratio, setRatio] = useState<number | null>(null);
   // Inside a transcript the conversation-wide lightbox takes the click, so
   // next/previous reach every picture in the thread; elsewhere the caller's
@@ -260,9 +260,6 @@ export function AttachmentThumbnail({
   const galleryId = useId();
   const frameRef = useRef<HTMLSpanElement>(null);
   const { src, name, downloadUrl, downloadName, openUrl } = image;
-  // a GIF or meme is shown whole at its own ratio, never cropped to the
-  // clamp below (a wide strip showed only the top of a head)
-  const whole = /\.gif(?:$|[?#])/i.test(name) || /\.gif(?:$|[?#])/i.test(src);
   useEffect(() => {
     if (!gallery || !src) return;
     return gallery.register(galleryId, { element: frameRef.current, image: { src, name, downloadUrl, downloadName, openUrl } });
@@ -348,7 +345,7 @@ export function AttachmentThumbnail({
             fetchPriority={eager ? "high" : undefined}
             onLoad={(event) => {
               const { naturalWidth, naturalHeight } = event.currentTarget;
-              if (naturalWidth > 0 && naturalHeight > 0) setRatio(whole ? naturalWidth / naturalHeight : Math.min(Math.max(naturalWidth / naturalHeight, 0.6), 2.4));
+              if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight);
               setState("ready");
             }}
             onError={() => {
@@ -356,7 +353,7 @@ export function AttachmentThumbnail({
               if (explainRefusal) void messageImageOutsideWorkspace(image.src).then(setOutsideWorkspace);
             }}
             className={cn(
-              whole ? "block size-full object-contain" : "block size-full object-cover transition duration-ui group-hover/image:scale-[1.015]",
+              "block size-full object-contain transition duration-ui group-hover/image:scale-[1.015]",
               state === "ready" ? "opacity-100" : "opacity-0",
             )}
           />

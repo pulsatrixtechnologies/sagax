@@ -4,6 +4,7 @@
 // definition here, the call through the internal route in agents-call.
 import { describe, expect, it } from "vitest";
 
+import { catalogProfileFromEnv, availableTools } from "../agents-catalog.ts";
 import { callTool, type ToolCallContext } from "../agents-call.ts";
 import { DEF_POST_TO_CHAT } from "./chat-post.ts";
 
@@ -31,6 +32,17 @@ describe("DEF_POST_TO_CHAT", () => {
       properties: { text: { type: "string" } },
     });
     expect(Object.keys(DEF_POST_TO_CHAT.inputSchema.properties as object)).toEqual(["text"]);
+  });
+});
+
+describe("the catalog shows post_to_chat only on a live call", () => {
+  const shown = (env: Record<string, string>) =>
+    (availableTools(catalogProfileFromEnv({ SAGAX_BOT_ID: "b1", ...env })) as { name: string }[]).some((tool) => tool.name === "post_to_chat");
+
+  it("is absent from an ordinary turn's list and from the external runtime's, present while the thread is on a call", () => {
+    expect(shown({ SAGAX_ROOM_TURN: "1", SAGAX_OWN_THREAD_CREATION: "1" })).toBe(false);
+    expect(shown({ SAGAX_ROOM_TURN: "1", SAGAX_VOICE_CALL: "1" })).toBe(true);
+    expect(shown({ SAGAX_EXTERNAL_RUNTIME: "1", SAGAX_VOICE_CALL: "1" })).toBe(false);
   });
 });
 

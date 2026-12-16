@@ -364,8 +364,15 @@ private struct MyConnectionsServersCard: View {
 
 /// + Add > Add an MCP server on the phone and the tablet (#6161): the
 /// servers card's own form, in a sheet on its own model, so one form serves
-/// the card and the menu.
+/// the card and the menu. The sheet draws it as the sheet's content, under
+/// its own title bar: no card behind the fields and no Cancel of the form,
+/// Cancel sitting in the toolbar. The first detent is the form's height so
+/// the sheet opens fitted to it, .large still one pull away.
 struct MyConnectionsAddServerSheet: View {
+    /// Room for the form's two tabs plus the title bar and the sheet's own
+    /// margins; .large stays available for the Command tab and big text.
+    private static let formDetent: CGFloat = 460
+
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var session: Session
     @StateObject private var model = MyConnectionsModel()
@@ -373,20 +380,31 @@ struct MyConnectionsAddServerSheet: View {
     var onAdded: () async -> Void = {}
 
     var body: some View {
-        Group {
-            if let data = model.data {
-                ScrollView {
-                    MyConnectionsAddForm(data: data, model: model) {
-                        Task { await onAdded() }
-                        dismiss()
+        NavigationStack {
+            Group {
+                if let data = model.data {
+                    ScrollView {
+                        MyConnectionsAddForm(data: data, model: model, showsCancel: false, showsCard: false) {
+                            Task { await onAdded() }
+                            dismiss()
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 12)
                     }
-                    .padding()
+                } else {
+                    ProgressView()
                 }
-            } else {
-                ProgressView()
+            }
+            .navigationTitle(Text("Add an MCP server"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(String(localized: "Cancel")) { dismiss() }
+                        .accessibilityIdentifier("my-connections-add-server-cancel")
+                }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.height(Self.formDetent), .large])
         .task {
             model.client = session.profileClient
             await model.refresh()
@@ -400,6 +418,11 @@ struct MyConnectionsAddForm: View {
     @Environment(\.desktopTheme) private var theme
     let data: MyConnections
     @ObservedObject var model: MyConnectionsModel
+    /// False in the server sheet, where Cancel is the toolbar's and the
+    /// fields are the sheet's content; true on the servers card, which keeps
+    /// the card the form is drawn in.
+    var showsCancel = true
+    var showsCard = true
     let close: () -> Void
 
     @State private var command = false
@@ -463,11 +486,13 @@ struct MyConnectionsAddForm: View {
                                   disabled: model.busy != nil || (command ? commandLine.trimmingCharacters(in: .whitespaces).isEmpty : url.trimmingCharacters(in: .whitespaces).isEmpty)) {
                     submit()
                 }
-                MyConnectionsPill(title: "Cancel", action: close)
+                if showsCancel {
+                    MyConnectionsPill(title: "Cancel", action: close)
+                }
             }
         }
-        .padding(12)
-        .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .padding(showsCard ? 12 : 0)
+        .background(showsCard ? theme.inset : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 
     private func field(_ placeholder: String, text: Binding<String>, axis: Axis = .horizontal) -> some View {

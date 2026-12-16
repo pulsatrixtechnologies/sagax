@@ -58,7 +58,12 @@ describe("the phone-call instruction", () => {
     expect(text).toContain("put the answer or the verdict in your first sentence");
     expect(text).toContain("one to four in all");
     expect(text).toContain("No markdown, lists, tables, code blocks, emojis, URLs or file paths");
+    // M-20261215-044: written content goes into the chat now, not after the call
+    expect(text).toContain("post it now with post_to_chat");
+    expect(text).toContain("say only one short sentence that it is in the chat");
     expect(text).toContain("Never read an identifier aloud");
+    expect(text).not.toContain("offer to send the details in the chat after the call");
+    expect(text).not.toContain("offer to put it in the chat");
     expect(text).toContain("in the language of this call");
     expect(text).not.toContain("language of their last message");
     expect(text).toContain("Ask at most one question per turn, and only when you need a real decision");

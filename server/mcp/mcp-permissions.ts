@@ -147,6 +147,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("threads:close", "own", "close_thread"),
   p("voice:note", "own", "send_voice_note"),
   p("voice:end", "own", "end_call"),
+  // a call tool (M-20261215-044): written content posted into the call's own conversation
+  p("voice:chatpost", "own", "post_to_chat"),
   p("skills:manage", "own", "skill_manage"),
   p("profile:propose", "own", "propose_profile"),
   p("model:propose", "own", "propose_model"),

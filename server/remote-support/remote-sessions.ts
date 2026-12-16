@@ -218,6 +218,8 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   const actionsAudit = deps.actionsAudit;
   const now = deps.now ?? (() => Date.now());
   const stats = createControlStats(now);
+  /** The card view with the session's screen statistics (remote-control-stats.ts). */
+  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   const run = deps.run ?? runCommand;
   const home = deps.home ?? defaultFlowHome;
   const supportDir = deps.supportDir;
@@ -485,10 +487,10 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
 
 function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
   const {
-    deps, rows, prune, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect, stats,
+    deps, rows, prune, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
     sagaxOpened, controls, ssh, supportDir, home, now, endTunnel,
   } = env;
-  /** The card view with the session's screen statistics (remote-control-stats.ts). */
+  const { stats } = env;
   const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   return {
     viewWithStats,
@@ -772,6 +774,7 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
     deps, rows, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
     hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home,
   } = env;
+  const viewWithStats = (session: StoredSession) => viewOf(session, env.stats.statsOf(session.id));
 
   // One bounded tailcat ping per ask, in the tunnel's queue like every call
   // on that key (#3430): see remote-session-latency.ts.

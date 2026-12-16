@@ -1878,7 +1878,6 @@
   "settings.servers.checking": "Procurando o servidor…",
   "settings.servers.foundVersion": "{name} · Sagax {version}",
   "settings.servers.notFound": "Nenhum servidor Sagax respondeu neste endereço.",
-  "settings.servers.problem.empty": "Digite o endereço do servidor ou cole o link de pareamento.",
   "settings.servers.problem.hasSpace": "O endereço tem um espaço ou uma barra invertida: cole apenas o endereço do servidor ou o link de pareamento.",
   "settings.servers.problem.codeOnly": "Isto é só o código de pareamento: cole o link completo que o servidor imprimiu, ou o endereço do servidor.",
   "settings.servers.problem.notAnAddress": "Este não é um endereço de servidor. Digite um como bots.example.com, 192.168.1.20:8799 ou um link de pareamento.",

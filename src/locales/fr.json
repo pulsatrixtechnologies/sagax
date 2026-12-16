@@ -5557,7 +5557,6 @@
   "settings.servers.checking": "Recherche du serveur…",
   "settings.servers.foundVersion": "{name} · Sagax {version}",
   "settings.servers.notFound": "Aucun serveur Sagax n'a répondu à cette adresse.",
-  "settings.servers.problem.empty": "Écris l'adresse du serveur ou colle son lien de jumelage.",
   "settings.servers.problem.hasSpace": "L'adresse contient une espace ou un antislash : colle seulement l'adresse du serveur ou son lien de jumelage.",
   "settings.servers.problem.codeOnly": "Voilà le code de jumelage seul : colle le lien de jumelage complet que le serveur a imprimé, ou l'adresse du serveur.",
   "settings.servers.problem.notAnAddress": "Ce n'est pas une adresse de serveur. Entre-en une comme bots.example.com, 192.168.1.20:8799 ou un lien de jumelage.",

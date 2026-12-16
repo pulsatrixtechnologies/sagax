@@ -1435,7 +1435,6 @@
   "settings.servers.checking": "Looking for the server…",
   "settings.servers.foundVersion": "{name} · Sagax {version}",
   "settings.servers.notFound": "No Sagax server answered at this address.",
-  "settings.servers.problem.empty": "Enter the server's address or paste its pairing link.",
   "settings.servers.problem.hasSpace": "The address has a space or a backslash in it: paste only the server's address or its pairing link.",
   "settings.servers.problem.codeOnly": "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address.",
   "settings.servers.problem.notAnAddress": "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link.",

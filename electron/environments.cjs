@@ -145,7 +145,6 @@ function parseHostedWorkspaceLink(input) {
  * "found" ({ name, version }) or "notFound" (nobody answers Sagax there). */
 
 const LOOKUP_PROBLEM_KEYS = Object.freeze({
-  "Enter the server's address or paste its pairing link.": "empty",
   "The address has a space or a backslash in it: paste only the server's address or its pairing link.": "hasSpace",
   "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address.": "codeOnly",
   "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link.": "notAnAddress",
@@ -160,9 +159,10 @@ const LOOKUP_PROBLEM_KEYS = Object.freeze({
   "The pairing code after #code= is not a pairing code: copy the whole link the server printed again.": "badCode",
 });
 
-/** The readHostedWorkspaceLink refusal sentence and its locale key, or the
- * "empty" state when nothing was typed. */
+/** The readHostedWorkspaceLink refusal sentence and its locale key, or null
+ * when the address reads; nothing typed reads as the "empty" key. */
 function addressProblemKey(input) {
+  if (!String(input ?? "").trim()) return { key: "empty", problem: null };
   const { problem } = readHostedWorkspaceLink(input);
   if (!problem) return null;
   const key = LOOKUP_PROBLEM_KEYS[problem];

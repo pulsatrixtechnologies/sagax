@@ -1453,7 +1453,6 @@
   "settings.servers.checking": "Server wird gesucht…",
   "settings.servers.foundVersion": "{name} · Sagax {version}",
   "settings.servers.notFound": "Bei dieser Adresse hat kein Sagax-Server geantwortet.",
-  "settings.servers.problem.empty": "Gib die Serveradresse ein oder füge den Pairing-Link ein.",
   "settings.servers.problem.hasSpace": "Die Adresse enthält ein Leerzeichen oder einen Backslash: füge nur die Serveradresse oder den Pairing-Link ein.",
   "settings.servers.problem.codeOnly": "Das ist nur der Pairing-Code: füge den kompletten gedruckten Pairing-Link oder die Serveradresse ein.",
   "settings.servers.problem.notAnAddress": "Das ist keine Serveradresse. Gib eine ein wie bots.example.com, 192.168.1.20:8799 oder einen Pairing-Link.",

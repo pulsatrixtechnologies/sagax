@@ -42,7 +42,9 @@ export function desktopEntry({ appId, title, iconPath = null, wmClass = null }) 
     "Version=1.0",
     "Type=Application",
     `Name=${launcherName(title)}`,
-    `Exec=${pageLink(appId)}`,
+    // Linux menus run a program, not a link: the entry opens the app's own
+    // link through xdg-open, which hands it back to this application.
+    `Exec=xdg-open ${pageLink(appId)}`,
     "Terminal=false",
   ];
   if (iconPath) lines.push(`Icon=${iconPath}`);
@@ -57,7 +59,9 @@ const field = (text, name) => new RegExp(`^${name}=(.*)$`, "m").exec(text)?.[1]?
 export function desktopEntryAppId(text) {
   const body = String(text ?? "");
   if (!body.startsWith("[Desktop Entry]")) return null;
-  return pageIdOfLink(field(body, "Exec").replace(/^"|"$/g, ""));
+  // Exec carries the program ("xdg-open") before the app's link.
+  const command = field(body, "Exec").replace(/^"|"$/g, "");
+  return pageIdOfLink(command.replace(/^[^\s]+\s+/, ""));
 }
 
 /** The name an entry shows. Pure. */

@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "將此應用程式加入本人的應用程式選單。它會在自己的視窗中開啟，資料不變。",
+  "pages.installedHintLinux": "在本人的應用程式選單中。解除安裝只移除該項目：應用程式仍在。",
   "routineWatch.mailbox": "信箱",
   "scheduleEditor.endDate": "結束日期",
   "routines.resumeShown": "繼續顯示的例行工作",

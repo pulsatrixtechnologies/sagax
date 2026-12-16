@@ -10858,6 +10858,8 @@
   "pages.installedHintWindows": "In the Start menu. Uninstall removes only that entry: the app stays.",
   "pages.installHintLinux": "Adds this app to your applications menu. It opens in its own window, with the same data.",
   "pages.installedHintLinux": "In your applications menu. Uninstall removes only that entry: the app stays.",
+  "pages.installHintLinux": "Adds this app to your applications menu. It opens in its own window, with the same data.",
+  "pages.installedHintLinux": "In your applications menu. Uninstall removes only that entry: the app stays.",
   "pages.installFailed": "That did not work on this computer. Try again.",
   "pages.keepUpdated": "The bot keeps this app up to date",
   "pages.keepUpdatedHint": "A new version from you or the bot replaces the published one. Who can see it does not change.",

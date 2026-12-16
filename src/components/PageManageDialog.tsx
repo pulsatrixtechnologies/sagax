@@ -31,6 +31,18 @@ import { DANGER_PILL, DialogFrame, DialogLayer, PILL, PillSelect, PRIMARY_PILL, 
 
 export type PageLook = { theme: "light" | "dark"; skin: string };
 
+/** Where a computer keeps its installed apps: the Start menu on Windows
+ * (#6604), Applications and Launchpad on macOS (#6601), the person's
+ * applications folder on Linux (#6605). */
+type HintPlace = "Windows" | "Mac" | "Linux";
+
+/** The hint of one place: literal keys only, one per platform and state. */
+const INSTALL_HINT: Record<HintPlace, { install: LocaleKey; installed: LocaleKey }> = {
+  Windows: { install: "pages.installHintWindows", installed: "pages.installedHintWindows" },
+  Mac: { install: "pages.installHintMac", installed: "pages.installedHintMac" },
+  Linux: { install: "pages.installHintLinux", installed: "pages.installedHintLinux" },
+};
+
 /** The version a page shows first: the one online, else its latest. Pure. */
 export function shownVersion(page: Pick<PublishedPageSummary, "currentVersion" | "versions">): number | null {
   return page.currentVersion ?? page.versions.at(-1)?.n ?? null;
@@ -158,12 +170,9 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const pendingAudience = useRef<{ audience: string; id?: string } | null>(null);
   const installedApps = useInstalledApps();
   const installedHere = installedApps?.has(page.id) === true;
-  // The launcher sits where this computer keeps its apps: the Start menu on
-  // Windows (#6604), Applications and Launchpad on macOS (#6601), the
-  // person's applications folder on Linux (#6605).
   const platform = typeof window !== "undefined" ? window.ogb?.platform : undefined;
-  const place = platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : "Mac";
-  const installHint: LocaleKey = `${installedHere ? "pages.installedHint" : "pages.installHint"}${place}` as LocaleKey;
+  const place: HintPlace = platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : "Mac";
+  const installHint = installedHere ? INSTALL_HINT[place].installed : INSTALL_HINT[place].install;
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);

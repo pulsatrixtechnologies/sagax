@@ -45,7 +45,10 @@ test("install writes Name, Exec, Icon and StartupWMClass, and nothing else of th
   assert.equal(done.appId, APP_ID);
   assert.equal(field(text, "Type"), "Application");
   assert.equal(field(text, "Name"), "My Notes");
-  assert.equal(field(text, "Exec"), pageLink(APP_ID));
+  // A Linux menu runs a program: the entry opens the app's link via xdg-open,
+  // and the id still reads back out of that Exec line.
+  assert.equal(field(text, "Exec"), `xdg-open ${pageLink(APP_ID)}`);
+  assert.equal(linuxModule.desktopEntryAppId(text), APP_ID);
   assert.equal(field(text, "Icon"), path.join(box.iconDir, `${APP_ID}.png`));
   assert.equal(field(text, "StartupWMClass"), "the-app");
   assert.deepEqual(await fsp.readFile(path.join(box.iconDir, `${APP_ID}.png`)), PNG);

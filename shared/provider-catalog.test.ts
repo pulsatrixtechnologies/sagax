@@ -399,3 +399,41 @@ describe("what each provider does (uses)", () => {
     expect(voice("organization", true, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]], ["org", ["speech"]]]], ["fish", [["org", ["speech"]]]]]);
   });
 });
+
+describe("Ollama as a provider of its own (D-20261215-026, LOT A)", () => {
+  // The person's computer: two local servers, one on Ollama's usual port,
+  // one not. The rows enter through the engine that lists them, as before.
+  const instances: CatalogInstance[] = [
+    instance({ instanceId: "claude", driverKind: "claudeAgent", access: "subscription", displayName: "Claude" }),
+    instance({ instanceId: "codex", driverKind: "codex", access: "subscription", displayName: "Codex" }, ["gpt-6"]),
+  ].map((entry) => entry.instanceId === "codex"
+    ? { ...entry, models: { options: [
+        { id: "desk11434::llama3", label: "llama3", local: true },
+        { id: "desk8002::splash", label: "splash", local: true },
+      ] } }
+    : entry);
+
+  it("moves the rows of the Ollama endpoint out of This computer into a provider of its own", () => {
+    const { providers } = providerCatalog({ instances, place: "solo", ollama: { hostIds: ["desk11434"], responded: true, uses: { speech: ["llama3"] } } });
+    const ollama = providers.find((provider) => provider.id === "ollama")!;
+    expect(ollama.label).toBe("Ollama");
+    expect(ollama.models.map((model) => model.id)).toEqual(["desk11434::llama3"]);
+    // what its own models announce, in the list's order
+    expect(ollama.uses).toEqual(["chat", "speech", "call"]);
+    expect(ollama.connections[0]).toMatchObject({ kind: "computer", state: "connected", payer: "computer" });
+    const computer = providers.find((provider) => provider.id === "computer")!;
+    expect(computer.models.map((model) => model.id)).toEqual(["desk8002::splash"]);
+  });
+
+  it("reads an Ollama address that does not answer as unavailable", () => {
+    const ollama = providerCatalog({ instances, place: "solo", ollama: { hostIds: ["desk11434"], responded: false } })
+      .providers.find((provider) => provider.id === "ollama")!;
+    expect(ollama.state).toBe("unavailable");
+  });
+
+  it("lists the entry while no row is known yet, and not at all without the probe's word", () => {
+    const empty = providerCatalog({ instances: [instances[0]!], place: "solo", ollama: { hostIds: ["desk11434"], responded: false } });
+    expect(empty.providers.find((provider) => provider.id === "ollama")).toMatchObject({ models: [] });
+    expect(providerCatalog({ instances, place: "solo" }).providers.some((provider) => provider.id === "ollama")).toBe(false);
+  });
+});

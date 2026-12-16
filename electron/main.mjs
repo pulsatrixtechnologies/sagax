@@ -126,6 +126,7 @@ import { createDesktopBridge, sweepBotTmpRoot } from "./desktop-bridge.mjs";
 import { MAC_APP_IDS, macAppEnabled, macAppOfTool, macAppsStatus, macAppsStatusLive, requestMacAppAutomation, runMacAppCall, testMacApp, writeMacAppSettings } from "./mac-apps.mjs";
 import { applyAppIcon, createAppIconStore, devBundleHasSystemIcon, parseAppIconRequest, windowIconImage } from "./app-icon.mjs";
 import { WINDOWS_APP_USER_MODEL_ID, createWindowsAppLaunchers, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { applicationsDirectory as linuxApplicationsDirectory, createLinuxAppLaunchers } from "./linux-app-launchers.mjs";
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -2546,7 +2547,7 @@ ipcMain.on("desktop:notify-withdraw", (event, withdrawKey) => {
 // The app switches by loading the chosen server's own UI (electron/menu.mjs).
 // Only {id, name, origin} is stored here; the session credential is the
 // HttpOnly cookie /pair set for that origin, kept by Chromium's cookie jar.
-const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
+const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
 let computerSharing;
 const sharingPrompts = new Set();
@@ -4582,9 +4583,10 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
-// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs).
+// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs), a Linux .desktop entry (#6605, electron/linux-app-launchers.mjs).
 if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
 if (process.platform === "win32") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createWindowsAppLaunchers({ shell, appData: app.getPath("appData"), exePath: process.execPath, iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => savedAppIcon()?.ico ?? null }) });
+if (process.platform === "linux") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createLinuxAppLaunchers({ dir: linuxApplicationsDirectory(), iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON).resize({ width: 512, height: 512 }).toPNG(), wmClass: app.getName() }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);
@@ -5586,6 +5588,10 @@ ipcMain.handle("environments:pick-dir", localWorkspaceOnly("environments:pick-di
 ipcMain.handle("environments:add-from-link", localWorkspaceOnly("environments:add-from-link", (_event, link, name) => {
   return connectHostedWorkspace(link, typeof name === "string" ? name : undefined);
 }));
+// While the address is typed, the connect form asks this one public question
+// (environments.cjs lookupServerAtAddress): one state, never a throw.
+ipcMain.handle("environments:lookup-address", localWorkspaceOnly("environments:lookup-address", (_event, address) =>
+  lookupServerAtAddress(typeof address === "string" ? address : "")));
 ipcMain.handle("environments:forget", localWorkspaceOnly("environments:forget", (_event, id, purge) => forgetEnvironment(typeof id === "string" ? id : "", purge === true)));
 
 // A cloud page can ask for the native chooser, not choose a destination or

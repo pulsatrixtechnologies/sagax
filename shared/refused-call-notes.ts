@@ -22,6 +22,12 @@ export const APPROVAL_EXPIRED = "Nobody answered this approval in time, so it wa
 /** A held connector call's card nobody answered (server/index.ts). */
 export const CONNECTOR_CALL_EXPIRED = "Nobody answered this connector call within nine minutes, so it was declined.";
 
+/** A computer call the control client did not perform (server/control-client.ts):
+ * a person held the computer, handed it back, or it waited past its window,
+ * so the call never ran. A turn that ended around it is not a tool's failure
+ * (server/turns/unfinished-turn.ts), like a refusal. */
+export const CALL_NOT_PERFORMED = /was (?:NOT|not) performed\b/;
+
 /** The MCP gate's call the person did not approve (its card denied with no
  * message, or expired on the gate's own timer), and My Chrome's action the
  * person did not approve. */

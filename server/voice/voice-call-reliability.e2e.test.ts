@@ -473,3 +473,33 @@ it("an interrupted hang-up turn keeps the call; the next turn is still on it", a
     await t.fixture.close();
   }
 }, 120_000);
+
+it("a call turn posts written content into the conversation and says only the one confirming sentence", async () => {
+  const posted = "Water the llama on Tuesdays.";
+  // the turn calls post_to_chat for real, through the agents proxy of its
+  // launch (FAKE_CLAUDE_MCP_CALLS runs the tool over MCP, as the model does)
+  const t = await callFixture({
+    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "post_to_chat", arguments: { text: posted } }]),
+    FAKE_CLAUDE_MCP_ROWS: "1",
+    FAKE_CLAUDE_REPLIES: JSON.stringify(["It is in the conversation now."]),
+    FAKE_CLAUDE_DUMP: "$DATA/fake-claude-dump.json",
+  });
+  try {
+    await t.api("POST", `/api/bots/${t.bot.id}/voice/call`, { threadId: t.thread, callId: CALL_ID, state: "start" });
+    await t.send({ text: "post the llama watering rule in the chat", voiceCall: { callId: CALL_ID } });
+    // the call instruction names the tool, so the turn knows to reach for it
+    const dumpPath = join(t.fixture.info.dataDir, "fake-claude-dump.json");
+    await waitForCallDump(dumpPath, "post_to_chat");
+    // the call landed on the call's own conversation as one message
+    await expect.poll(async () => (await t.messages()).filter((m) => m.role === "bot" && m.chatPost).map((m) => m.text), { timeout: 15_000 })
+      .toEqual([posted]);
+    // the spoken answer is the one confirmation: never the content itself
+    const terminal = async () => (await t.messages()).find((m) => m.role === "bot" && m.turnTerminal);
+    await expect.poll(async () => (await terminal())?.text ?? null, { timeout: 15_000 }).toBeTruthy();
+    const said = (await terminal())!.text;
+    expect(said.split("\n")[0]).toBe("It is in the conversation now.");
+    expect(said).not.toContain("llama");
+  } finally {
+    await t.fixture.close();
+  }
+}, 120_000);

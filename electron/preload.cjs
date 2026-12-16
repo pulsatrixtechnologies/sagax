@@ -430,9 +430,10 @@ const bridge = {
   /** The person's custom app icon (Settings > Appearance): the page sends
    * the PNGs it drew through the system template; main keeps and shows
    * them on the Dock (macOS) or the windows and taskbar (Windows). */
-  /** Apps installed on this computer (#6601 macOS, #6604 Windows,
-   * electron/app-launchers.mjs): the local page only (not in BUNDLED_EXTRA). */
-  ...(process.platform === "darwin" || process.platform === "win32" ? {
+  /** Apps installed on this computer (#6601 macOS, #6604 Windows, #6605
+   * Linux, electron/app-launchers.mjs): the local page only (not in
+   * BUNDLED_EXTRA). */
+  ...(process.platform === "darwin" || process.platform === "win32" || process.platform === "linux" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),
       install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
@@ -705,6 +706,8 @@ const bridge = {
     switch: (id) => ipcRenderer.invoke("environments:switch", id),
     setName: (id, input) => ipcRenderer.invoke("environments:set-name", id, input),
     addFromLink: (link, name) => ipcRenderer.invoke("environments:add-from-link", link, name),
+    /** One lookup state of a typed address (empty, invalid, searching, found, notFound). */
+    lookupAddress: (address) => ipcRenderer.invoke("environments:lookup-address", String(address ?? "")),
     create: (name, dataDir) => ipcRenderer.invoke("environments:create", name, dataDir),
     pickDir: () => ipcRenderer.invoke("environments:pick-dir"),
     forget: (id, purge) => ipcRenderer.invoke("environments:forget", id, purge === true),

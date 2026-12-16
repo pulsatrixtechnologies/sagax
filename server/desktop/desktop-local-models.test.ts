@@ -886,6 +886,41 @@ describe("solo server local models", () => {
     expect(view.connected).toBe(true);
   });
 
+  it("announces Ollama from the same probes, on its usual port only (D-20261215-026)", async () => {
+    const fetchImpl = (async (url: string) => {
+      if (String(url).endsWith("/messages")) return new Response("no", { status: 404 });
+      if (String(url).includes("127.0.0.1:11434")) return modelsJson({ data: [{ id: "llama3" }] });
+      return new Response("down", { status: 500 });
+    }) as typeof fetch;
+    const service = solo(fetchImpl);
+    const saved = service.update("ada", { endpoints: [
+      { id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" },
+      { id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" },
+    ] });
+    expect(saved.ok).toBe(true);
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toEqual({ hostIds: ["desk11434"], responded: true });
+  });
+
+  it("reads an Ollama address that does not answer as found and not answered, and no Ollama where none is saved", async () => {
+    const fetchImpl = (async () => new Response("down", { status: 500 })) as typeof fetch;
+    const service = solo(fetchImpl);
+    expect(service.ollama("ada")).toBe(null);
+    service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] });
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toBe(null);
+    service.update("ada", { endpoints: [{ id: "desk11434", label: "Ollama", baseUrl: "http://127.0.0.1:11434/v1" }] });
+    await service.prepare("ada");
+    expect(service.ollama("ada")).toEqual({ hostIds: ["desk11434"], responded: false });
+  });
+
+  it("announces an Ollama a connected computer published on its usual port", async () => {
+    const { service, bridge } = await start();
+    bridge.online.add("pr_owner");
+    expect(service.publish("pr_owner", { endpoints: [{ id: "desk11434", label: "Ollama", models: ["llama3"] }] }).ok).toBe(true);
+    expect(service.ollama("pr_owner")).toEqual({ hostIds: ["desk11434"], responded: true });
+  });
+
   it("accepts an address on this network on a solo server and refuses it on an organization server", async () => {
     const fetchImpl = (async () => new Response("down", { status: 500 })) as typeof fetch;
     const service = solo(fetchImpl);

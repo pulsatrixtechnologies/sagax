@@ -2,6 +2,8 @@
   "version": 1,
   "locales": {
     "de": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -1940,9 +1942,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "es": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -3863,7 +3874,14 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "fr": {
       "addComputer.noCommand": "abc0ec4026827bada8ebd51856e1bf596cb33c6b4552bf3529ef948488d9e755",
@@ -14757,6 +14775,8 @@
       "pages.installedHintMac": "147df0c63f89f58deae431e5a6cffe256907e5a53ffc249076563e529321c8cf",
       "pages.installHintWindows": "a05d444a87421d09e1ffc7a679b2541abfe44cca07aeb72665b74067e9af5313",
       "pages.installedHintWindows": "e17d135b19d9a3fe836cc9b800525c2997e4aab92d5a2aaf732499e543c05f36",
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "pages.installFailed": "0995a3ba49a3ee419768d9fd972a2b379b285ab1aa4ba8a749560c8f003951ef",
       "pages.keepUpdated": "fe5b51ea24a7632af6ec9505c5121e0c3f5b392008df4c774da8e6adcdc7bc6c",
       "pages.keepUpdatedHint": "741b8165f7d89715dd9786cf76c93671cbdbe2549f4b9d2208051948052a2660",
@@ -21436,9 +21456,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "hi": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -23349,9 +23378,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "ja": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -27039,9 +27077,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "pt-br": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -29789,9 +29836,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "uk": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -32185,9 +32241,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "zh": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -34838,9 +34903,18 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     },
     "zh-tw": {
+      "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",
+      "pages.installedHintLinux": "0ee2427427325a51c973d2383b024fe1dbcac6e156bc3fcfd329a0c9b40d8136",
       "harnessConnectors.addInAccounts": "0d9921440aa0e9a439d0678437cbbc92217b05f3dc5976d5390e24df3c95ef35",
       "harnessConnectors.openAccounts": "d407e84b061eaab2eedd0495900278f13bc5149cc732985cd34cfd75c677de81",
       "routines.shareRuns": "0ea0f4a64074285f49c54606627e72a227b3b240c34f4ab54c27fbce5494f504",
@@ -38412,7 +38486,14 @@
       "task.reopenThread": "5c89cdaff54920ccf758941d92769b7e78a4c294f606f84291d38578fbaed969",
       "task.closing": "abdb0cfdd8ace143929beef96d31ef863fc62904fc7e9bef546330b8594eedaa",
       "task.reopening": "2c9d0223dc3051d81aee8f84777944dd8a1e6079cf7184af447a872ce6b0da19",
-      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4"
+      "task.stopItFirst": "527412c8531a22b6dec07e16992cf452236b83290f57a530e8f585a7122f5fc4",
+      "settings.servers.lookup.found": "5f94b1ba412eb77c105cc164894ca4f477ada31eeeac1e85da2cb9a3b5a7b86e",
+      "settings.servers.lookup.notFound": "f3258af217d4da0840f9205158f6f404407819ef835d039974aded073d95ec2c",
+      "settings.servers.lookup.problem.codeOnly": "5bf5d93ef66067fd5722dcedbf1cb64a398560dde04c8e6acba18da00e4b8f2a",
+      "settings.servers.lookup.problem.empty": "224b48df877edba6b71e909a426b2eadb4877c48a090419394996df799e5d5ab",
+      "settings.servers.lookup.problem.notAnAddress": "e47b25e5a69e054d038fb91dc7eb11dfad2af1167388b43b72a0a625ed2931c4",
+      "settings.servers.lookup.problem.whitespace": "d301c474f1e1498b0cfa99cff800ab9f27cd8ed86543e8648c57fa52057535cf",
+      "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0"
     }
   }
 }

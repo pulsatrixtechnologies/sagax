@@ -35,7 +35,10 @@ function personCallId(message: Message): string | null {
 }
 
 function spokenBotText(message: Message): boolean {
-  return message.role === "bot" && message.kind === "text" && !message.peerAsk && Boolean(message.text?.trim());
+  // A `chatPost` line is content posted to be read, not said (the call's
+  // post_to_chat): it keeps its own bubble instead of joining the card.
+  return message.role === "bot" && message.kind === "text" && !message.peerAsk && !message.chatPost
+    && Boolean(message.text?.trim());
 }
 
 export function voiceCallPlan(messages: readonly Message[]): VoiceCallPlan {

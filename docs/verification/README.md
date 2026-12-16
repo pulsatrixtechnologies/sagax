@@ -138,6 +138,15 @@ The [server lookup line captures](server-lookup-line.md) shoot the connect
 form's line under the address field in each of its states, both skins, beside
 the mockups it was chosen from.
 
+The [remote session card connection captures](remote-card-connection.md) shoot
+the card's Connexion row in each of its states (direct, relayed, not measured),
+both skins, from the isolated gallery with the real card.
+
+The [failed-runs Inbox notice](inbox-notice-ack.md) proves closing the notice
+acknowledges the counted runs on every device, keeps a routine that succeeded
+since quiet, and brings back a different routine's failure, in the routines'
+words.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.

@@ -909,7 +909,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["PATCH"], path: /^\/api\/host-computers\/h_[0-9a-f]{32}$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
-  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
+  { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control|latency))?)?$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

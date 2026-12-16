@@ -510,7 +510,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-hosts\\/(h_[0-9a-f]{32})\\/open$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-hosts\\/(h_[0-9a-f]{32})$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-hosts$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},
-  {"method":"GET","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})(?:\\/(close|focus|shell|upload|download|screen|os))?$","tier":"admin","readOnly":true,"scope":"bots:admin","defaultEnabled":false},
+  {"method":"GET","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})(?:\\/(close|focus|shell|upload|download|screen|os|latency))?$","tier":"read","readOnly":true,"scope":"bots:read","defaultEnabled":true},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/control$","tier":"admin","readOnly":false,"scope":"bots:admin","defaultEnabled":false},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions\\/([a-f0-9]{12})\\/ls$","tier":"admin","readOnly":false,"scope":"bots:admin","defaultEnabled":false},
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/bots\\/([\\w-]{1,80})\\/remote-sessions$","tier":"write","readOnly":false,"scope":"bots:write","defaultEnabled":true},

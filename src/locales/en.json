@@ -17560,5 +17560,13 @@
   "pairing.input.scriptKey": "This is a key for scripts, not a pairing code. Keep it secret and type the pairing code instead.",
   "pairing.input.incomplete": "A pairing code has 12 letters and digits, such as ABCD-EFGH-JKLM, never 0, O, 1 or I.",
   "pairing.locked": "Too many wrong codes from this device. Try again at {time}.",
-  "phone.code.otherComputer": "From another computer with Sagax, type this code instead:"
+  "phone.code.otherComputer": "From another computer with Sagax, type this code instead:",
+  "voiceProviders.backup": "Backup",
+  "voiceProviders.backupNone": "None",
+  "voiceProviders.backupInheritNone": "Same as my settings (none)",
+  "voiceProviders.backupHelp": "Tried right after the provider above if it does not answer: this computer, a server or another provider. Serves the voice and the transcription.",
+  "voiceProviders.backupTakes": "Takes over right away if {provider} does not answer.",
+  "voiceProviders.backupNothing": "No backup: if {provider} does not answer, nothing takes over.",
+  "voiceProviders.backupUnreachable": "{provider} does not answer. Check it under Settings > Providers.",
+  "voiceProviders.backupLoading": "Looking up providers…"
 }

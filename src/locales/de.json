@@ -1921,5 +1921,13 @@
   "quickBar.pick.role.page": "Seite",
   "quickBar.pick.role.item": "Element",
   "harnessConnectors.addInAccounts": "Füge dein {provider}-Konto unter Verbundene Konten hinzu: Seine Konnektoren erscheinen hier, ohne weitere Verbindung.",
-  "harnessConnectors.openAccounts": "Verbundene Konten öffnen"
+  "harnessConnectors.openAccounts": "Verbundene Konten öffnen",
+  "voiceProviders.backup": "Ersatz",
+  "voiceProviders.backupNone": "Kein Ersatz",
+  "voiceProviders.backupInheritNone": "Wie meine Einstellungen (kein Ersatz)",
+  "voiceProviders.backupHelp": "Wird sofort nach dem Anbieter oben versucht, wenn er nicht antwortet: dieser Computer, ein Server oder ein anderer Anbieter. Gilt für Stimme und Transkription.",
+  "voiceProviders.backupTakes": "Übernimmt sofort, wenn {provider} nicht antwortet.",
+  "voiceProviders.backupNothing": "Kein Ersatz: wenn {provider} nicht antwortet, übernimmt nichts.",
+  "voiceProviders.backupUnreachable": "{provider} antwortet nicht. Prüfe es unter Einstellungen > Anbieter.",
+  "voiceProviders.backupLoading": "Anbieter werden gesucht…"
 }

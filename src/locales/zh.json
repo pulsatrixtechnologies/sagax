@@ -1,4 +1,6 @@
 {
+  "pages.installHintLinux": "将此应用添加到本人的应用程序菜单。它会在自己的窗口中打开，数据不变。",
+  "pages.installedHintLinux": "在本人的应用程序菜单中。卸载只移除这一项：应用仍在。",
   "routineWatch.mailbox": "邮箱",
   "scheduleEditor.endDate": "结束日期",
   "routines.resumeShown": "恢复显示的例行任务",
@@ -2086,6 +2088,9 @@
   "settings.servers.loadError": "无法加载已保存的服务器。请重新打开此页面。",
   "settings.servers.couldNot": "无法加载已保存的服务器。",
   "settings.servers.loading": "正在加载服务器…",
+  "settings.servers.lookup.found": "已找到 Sagax 服务器：{name} · 版本 {version}",
+  "settings.servers.lookup.notFound": "没有服务器响应此地址。",
+  "settings.servers.lookup.searching": "正在查找服务器…",
   "settings.servers.current": "当前",
   "settings.servers.switchTo": "切换到 {name}",
   "settings.servers.switch": "切换",

@@ -92,8 +92,6 @@ try {
           type: "request.opened",
           requestId: ask.id,
           requestType: ask.kind,
-          // the call row the ask holds, when the ask carries its id (can-use-tool.ts)
-          ...(ask.kind === "permission" && ask.heldItemId ? { heldItemId: ask.heldItemId as string } : {}),
           tool: ask.tool,
           summary: askSummary(ask),
           input: ask.kind === "permission" ? askInputDetail(withAbsolutePaths(ask.tool, ask.input, cwd) as typeof ask.input, ask.tool === "mcp__agents__remote_session_exec" ? 50_000 : undefined) : undefined,

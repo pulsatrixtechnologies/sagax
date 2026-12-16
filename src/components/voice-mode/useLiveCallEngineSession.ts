@@ -32,7 +32,6 @@ import type { SpeakItem } from "@/lib/voice-mode/voice-speak-queue";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { isCatalogVoiceProvider } from "../../../shared/voice-providers";
-import { DENIED_BY_THE_USER_WORDS } from "../../../shared/refused-call-notes";
 import type { VoiceAccessCard } from "./VoiceModeBar";
 
 export type CallMetrics = LiveCallMetrics;
@@ -281,7 +280,7 @@ export function useLiveCallEngineSession(args: {
             threadId: current.threadId,
             requestId: open.requestId,
             behavior: allow ? "allow" : "deny",
-            message: allow ? undefined : `${DENIED_BY_THE_USER_WORDS}, on a call.`,
+            message: allow ? undefined : "Denied by the user, on a call.",
             onError: () => {
               if (askedApproval.current?.requestId === open.requestId) askedApproval.current.submitted = false;
               void call.say(t("voiceMode.approvalFailed"));

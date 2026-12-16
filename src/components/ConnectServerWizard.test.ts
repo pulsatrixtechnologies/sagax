@@ -1,18 +1,19 @@
 // @vitest-environment happy-dom
-// 2026-12-16 (review): this lot is logic only. The typed-address lookup runs
-// in the desktop and is debounced by the hook, but the connect form draws no
-// lookup line and asks the desktop nothing: the test fails while the form
-// renders a lookup state under the address field or calls bridge.lookupAddress
-// for a typed address, and passes once the visible line and its texts are
-// out of the lot.
+// 2026-12-16 (visible line): this test guards the connect form's ask and its
+// line under the address field (mockup A, D-20261215-025): typing an address
+// must ask the desktop once, after the debounce, and the found state must
+// show under the field. While the lot was logic only it guarded the opposite
+// (the form asks nothing and draws no line, review 2026-12-16) and it failed
+// the first day the line existed; the reason moved with the lot it guards.
 import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { expect, it, vi } from "vitest";
+
 import { setLocale } from "@/lib/i18n";
 import { ConnectServerWizard } from "./ConnectServerWizard";
 
-it("the address field asks the server nothing and shows no lookup line", async () => {
+it("the typed address asks the desktop and shows the lookup line under the field", async () => {
   setLocale("en");
   const lookupAddress = vi.fn(async () => ({ state: "found" as const, name: "Nimbus", version: "0.4.3" }));
   (window as unknown as { ogb: unknown }).ogb = {
@@ -30,8 +31,9 @@ it("the address field asks the server nothing and shows no lookup line", async (
   setValue.call(input, "https://nimbus.example.com");
   input.dispatchEvent(new Event("input", { bubbles: true }));
   await new Promise((done) => setTimeout(done, 450));
-  expect(lookupAddress).not.toHaveBeenCalled();
-  expect(host.querySelector("form p[aria-live]")).toBeNull();
+  expect(lookupAddress).toHaveBeenCalledWith("https://nimbus.example.com");
+  const line = host.querySelector("form p[aria-live]");
+  expect(line?.textContent).toContain("Nimbus");
   root.unmount();
   host.remove();
   delete (window as unknown as { ogb?: unknown }).ogb;

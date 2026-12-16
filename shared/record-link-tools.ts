@@ -70,7 +70,9 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "remote_support_host_revoke", "remote_support_open", "request_credential", "request_login", "request_product_key",
   "request_sign_in", "retry_thread", "rules_update", "run_routine", "sagax_approvals", "sagax_settings",
   "select_computer", "set_reply_notify", "shared_computer", "task_list", "update_agent_model",
-  "choose_page_target", "propose_proactive", "end_call", "hang_up", "send_dtmf",
+  // a live call: the call's own conversation gets the written content, like
+  // save_artifact does; no one else is reached (M-20261215-044)
+  "post_to_chat", "choose_page_target", "propose_proactive", "end_call", "hang_up", "send_dtmf",
   "update_agent_settings", "update_routine",
 ]);
 

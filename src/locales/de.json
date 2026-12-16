@@ -438,6 +438,8 @@
   "composer.mention.aria": "Einen Bot markieren",
   "composer.mention.agent": "Agent",
   "composer.mention.app": "App",
+  "composer.mention.teamOne": "1 Bot deines Teams in diesem Raum",
+  "composer.mention.teamMany": "{count} Bots deines Teams in diesem Raum",
   "composer.mention.appDetail": "Nutze die Werkzeuge, die dieser Bot schon hat",
   "composer.attach": "Datei anhängen",
   "composer.goal.aria": "Gemeinsam fertigstellen",

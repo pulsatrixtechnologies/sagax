@@ -1768,6 +1768,8 @@
   "chat.usage.contextNudge": "對話很長：模型每次收到訊息都會重新讀取全部內容。新對話一開始內容較少。",
   "chat.usage.newNote": "「新增」是指模型先前未看過的文字；其餘內容是每回合都會從快取重新讀取的上下文",
   "chat.speak.needsSetup": "請先在此機器人的角色資料中設定語音供應商，才能朗讀訊息",
+  "composer.mention.teamOne": "此房間裡有你的團隊的 1 個機器人",
+  "composer.mention.teamMany": "此房間裡有你的團隊的 {count} 個機器人",
   "composer.mention.channel": "聊天室",
   "composer.queued.steerInterruptHint": "停止目前回合並立即傳送此訊息",
   "composer.queued.steerAllInterruptHint": "停止目前回合並立即傳送全部 {count} 則排隊訊息",

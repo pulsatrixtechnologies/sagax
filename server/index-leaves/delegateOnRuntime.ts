@@ -3,6 +3,7 @@
 import { requestPeerApproval, peerApprovalFailure } from "../peers/peer-approval.ts";
 import { ownPlaceRefusal, receiptName, peerDeliveryReceipt } from "../peers/peer-delivery.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
+import { peerRefusalError } from "../../shared/refused-call-notes.ts";
 export type Host = Record<string, any>;
 
 /** An external runtime's idempotency key for one delegate_bot or ask_bot
@@ -45,7 +46,7 @@ async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: st
     if (!host.internalCapabilityIsActive(capability)) return refused("the turn that asked has ended", 409);
     if (verdict !== "allow") {
       const failure = peerApprovalFailure(verdict);
-      return [403, { error: verdict === "deny" ? "Denied by user; no work sent." : `${failure.error}; no work sent.`, approvals: [{ botId: target.id, ...failure }] }];
+      return [403, { error: peerRefusalError([verdict]), approvals: [{ botId: target.id, ...failure }] }];
     }
     // The card may have been open for minutes. Read both bots again before
     // anything touches the teammate, as ask_bot did before it moved onto the

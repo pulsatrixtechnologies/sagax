@@ -190,6 +190,12 @@ s.handleServerRequest = (msg: any) => {
     type: "request.opened",
     requestId,
     requestType: isQuestion ? "question" : "permission",
+    // The thread item this approval asks about, so a permission card pairs
+    // with its call row by id, never by position (D-20261215-013). Codex's
+    // two legacy asks name their own exec events instead of the thread item,
+    // so they carry no id and the reader keeps its position fallback for
+    // them; a question holds no call row, so it carries no id either.
+    ...(isQuestion || typeof params.itemId !== "string" || !params.itemId ? {} : { heldItemId: params.itemId }),
     tool,
     summary,
     // The server Codex named in its own ask, with either its direct tool or

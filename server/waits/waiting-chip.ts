@@ -44,3 +44,9 @@ export function settledChipLabel(
   // a resolution without its outcome: say only that it settled
   return `@${name}'s ${kind} request was answered`;
 }
+
+/** Whether a chip reads settledChipLabel's line for a declined or expired
+ * card: the asked-about action never ran (server/turns/unfinished-turn.ts). */
+export function settledChipDeclined(label: string): boolean {
+  return /^You declined @.+'s request$|^@.+?'s (?:request was declined automatically|(?:approval|answer) request expired)$/.test(label.trim());
+}

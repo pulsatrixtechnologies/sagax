@@ -15,6 +15,7 @@
 // `alwaysAllow`, so the two sides never disagree about what was granted.
 
 import { botRecipientAllowed } from "../../shared/allowed-recipients.ts";
+import { PEER_REFUSAL } from "../../shared/refused-call-notes.ts";
 import { newId } from "../contracts.ts";
 import { openCardCandidates } from "../messages/message-db.ts";
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
@@ -35,9 +36,7 @@ export function peerApprovalFailure(outcome: PeerApprovalFailure): {
   approvalSource: "user" | "system";
 } {
   return {
-    error: outcome === "deny" ? "denied by user"
-      : outcome === "expired" ? "the approval card expired without an answer"
-        : "the approval was cancelled before a decision",
+    error: PEER_REFUSAL[outcome],
     approvalOutcome: outcome,
     approvalSource: outcome === "deny" ? "user" : "system",
   };

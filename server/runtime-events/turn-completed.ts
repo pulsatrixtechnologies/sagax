@@ -425,7 +425,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       host.scheduleSoloGoalRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
       if (!turn.signInHandled && !waitingForSignIn) {
         host.scheduleFinishUntilRound(bot.id, event.threadId, { ok: event.ok, stopped: clientStopped });
-        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn });
+        // The turn's failure cause (turnFailureCause, read above) and stop
+        // token: a not ok turn is continued as a tool failure only when its
+        // last tool failed and nothing else stopped it (server/turns/unfinished-turn.ts).
+        host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, { ok: event.ok, stopped, personTurn, failureCause: turn.failureCause, stopReason: event.stopReason });
       }
       // An engine that answered clears the bot's older "needs setup" marks on it, before the settle drops this turn's start.
       if (event.ok) setupRecoveryOf(host.store).succeeded(bot.id, event.threadId, { replayed, stopped, isEngine: (id) => Boolean(host.registry?.get?.(id)) });

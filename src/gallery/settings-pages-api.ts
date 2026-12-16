@@ -220,12 +220,12 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       published: [
         ...(params.get("ollama") ? [{ id: "deskollama", label: "Ollama", models: ["llama3", "qwen3", "mistral"] }] : []),
         ...(params.get("computer") === "media"
-          ? { id: "deskstudio", label: "Demo studio", models: ["demo-flash"], details: {
+          ? [{ id: "deskstudio", label: "Demo studio", models: ["demo-flash"], details: {
             "demo-flash": { name: "Demo Flash", capabilities: ["chat.completions"] },
             "demo-image": { name: "Demo Image", capabilities: ["images.generations"] },
             "demo-voice": { name: "Demo Voice", capabilities: ["audio.speech", "audio.transcriptions"] },
-          } }
-          : { id: "deskstudio", label: "Demo studio", models: ["demo-large", "demo-fast"] }),
+          } }]
+          : [{ id: "deskstudio", label: "Demo studio", models: ["demo-large", "demo-fast"] }]),
       ], probes: [] } : undefined,
     "/api/bots": { bots: [
       { id: "bot-0", name: "Scout", section: "Clients", ownerUserId: "p-1", instanceId: "claude", model: "sonnet", threadId: "thread-0", modelSelection: { instanceId: "claude", model: "sonnet", effort: "high" }, fallback: [{ instanceId: "grok", model: "grok-4" }], turnPayerDefault: "owner", turnPayer: "speaker", threads: [], messages: [] },

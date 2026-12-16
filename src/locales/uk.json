@@ -502,6 +502,8 @@
   "composer.mention.agent": "Агент",
   "composer.mention.app": "Застосунок",
   "composer.mention.appDetail": "Використовуй інструменти, які цей бот уже має",
+  "composer.mention.teamOne": "У цій кімнаті 1 бот вашої команди",
+  "composer.mention.teamMany": "У цій кімнаті {count} ботів вашої команди",
   "composer.mention.channel": "Груповий чат",
   "composer.attach": "Прикріпити файл",
   "newBot.profileFailed": "Бота створено, але його пресет не вдалося застосувати повністю. Перегляньте його інструкції в налаштуваннях: {error}",

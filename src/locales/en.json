@@ -3340,6 +3340,8 @@
   "composer.mention.allMany": "Notifies the {count} people in this group chat",
   "composer.mention.allOne": "Notifies the 1 person in this group chat",
   "composer.mention.aria": "Tag a bot",
+  "composer.mention.teamOne": "1 bot of your team in this room",
+  "composer.mention.teamMany": "{count} bots of your team in this room",
   "composer.mention.channel": "Group chat",
   "composer.mention.everyoneMany": "{count} bots in this chat",
   "composer.mention.everyoneOne": "1 bot in this chat",

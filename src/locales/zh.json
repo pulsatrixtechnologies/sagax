@@ -1342,6 +1342,8 @@
   "chat.usage.newNote": "“添加”是指模型先前未看过的文本；其余内容是每回合都会从缓存重新读取的上下文",
   "chat.speak.needsSetup": "请先在此代理程序的配置中设置语音提供者，才能朗读消息",
   "composer.command.learnDesc": "从这段对话草拟一份可重复使用的技能",
+  "composer.mention.teamOne": "此房间里有你团队的 1 个机器人",
+  "composer.mention.teamMany": "此房间里有你团队的 {count} 个机器人",
   "composer.mention.channel": "群组聊天",
   "newBot.profileFailed": "你的机器人已创建，但无法完整套用其默认角色。请在设置中查看其指示：{error}",
   "composer.queued.steerInterruptHint": "停止目前回合并立即发送此消息",

@@ -1904,6 +1904,8 @@
   "quickBar.pick.role.item": "Elemento",
   "harnessConnectors.addInAccounts": "Añade tu cuenta de {provider} en Cuentas conectadas: sus conectores aparecen aquí, sin nada más que conectar.",
   "harnessConnectors.openAccounts": "Abrir Cuentas conectadas",
+  "inbox.routines.problemsOne": "1 rutina con ejecuciones fallidas por revisar",
+  "inbox.routines.problems": "{count} rutinas con ejecuciones fallidas por revisar",
   "voiceProviders.backup": "Respaldo",
   "voiceProviders.backupNone": "Ninguno",
   "voiceProviders.backupInheritNone": "Igual que mi configuración (ninguno)",

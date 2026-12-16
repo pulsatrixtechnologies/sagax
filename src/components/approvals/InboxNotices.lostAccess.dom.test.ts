@@ -19,7 +19,8 @@ vi.mock("../ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => null }));
 vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => [], limitLine: () => "" }));
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fx.engines }));
-vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: () => false }));
+// [M-20261216-008] the notice counts routines with news; the real shared logic reads the empty run list.
+vi.mock("@/lib/routines", async () => await import("../../../shared/routines"));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 vi.mock("@/lib/model-window", () => ({ openModelWindow: (botId: string) => { fx.modelWindows.push(botId); } }));

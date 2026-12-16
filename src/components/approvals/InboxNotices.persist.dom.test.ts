@@ -17,7 +17,8 @@ vi.mock("../ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => null }));
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fx.update }));
 vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => [], limitLine: () => "" }));
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fx.engines }));
-vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: () => true }));
+// [M-20261216-008] the notice counts routines with news: real-shaped runs and the shared notice logic.
+vi.mock("@/lib/routines", async () => await import("../../../shared/routines"));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => {}, requestUpdateCheck: () => {} }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => {} }));
 
@@ -31,7 +32,8 @@ import { InboxNoticeItem } from "./InboxTrayRows";
 const Inbox = () => createElement("div", null, [...useInboxNotices(), ...useSidebarNotices()].map((notice) => createElement(InboxNoticeItem, { key: notice.id, notice, open: true, onOpen: () => {} })));
 
 const engine = (expired: boolean) => ({ instanceId: "e1", displayName: "Acct", myTurns: expired ? "expired" : "ok" });
-const runs = (...ids: string[]) => ids.map((id) => ({ id }));
+// [M-20261216-008] one failed run of its own routine per id, so a new id is a new routine failing.
+const runs = (...ids: string[]) => ids.map((id) => ({ id, routineId: `rt-${id}`, status: "failed", createdAt: 1 }));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -65,7 +67,9 @@ it("reconnect: stays closed through a reload gap and a restart, shows again afte
   expect(titles()).toEqual(["Acct"]);
 });
 
-it("routine failures: stays closed on the same set after a restart, shows for a new failed run", async () => {
+// [M-20261216-008] stays closed on the same set after a restart; the same routine failing again is
+// the same problem (InboxNotices.failures-ack.dom.test.ts); a different routine failing shows again.
+it("routine failures: stays closed on the same set after a restart, shows for another routine's failed run", async () => {
   fx.runs = runs("a", "b");
   await render();
   expect(titles()).toHaveLength(1);

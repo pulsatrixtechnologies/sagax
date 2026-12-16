@@ -2720,6 +2720,8 @@
   "remote.client.companion.code": "Código do companion",
   "harnessConnectors.addInAccounts": "Adicione sua conta {provider} em Contas conectadas: os conectores dela aparecem aqui, sem mais nada para conectar.",
   "harnessConnectors.openAccounts": "Abrir Contas conectadas",
+  "inbox.routines.problemsOne": "1 rotina com execuções com falha para ver",
+  "inbox.routines.problems": "{count} rotinas com execuções com falha para ver",
   "voiceProviders.backup": "Reserva",
   "voiceProviders.backupNone": "Nenhum",
   "voiceProviders.backupInheritNone": "Igual às minhas configurações (nenhum)",

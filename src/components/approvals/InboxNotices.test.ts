@@ -38,7 +38,9 @@ vi.mock("../ReleaseNotesPrompt", () => ({ useWhatsNewNotice: () => fixture.relea
 vi.mock("@/lib/updater", () => ({ useUpdaterState: () => fixture.update }));
 vi.mock("@/lib/limit-resets", () => ({ useEngineLimits: () => fixture.limits, limitLine: (limit: { name: string }) => `${limit.name} is at its limit` }));
 vi.mock("@/lib/perspicax-org", () => ({ useMyEngines: () => fixture.engines }));
-vi.mock("@/lib/routines", () => ({ isRoutineProblemRun: (run: { failed?: boolean }) => run.failed === true }));
+// [M-20261216-008] the notice counts routines with news: the fixtures below
+// are real-shaped runs and the notice logic is the shared one, unchanged.
+vi.mock("@/lib/routines", async () => await import("../../../shared/routines"));
 vi.mock("@/lib/onboarding", () => ({ hostedMember: () => true }));
 vi.mock("@/lib/update-prompt", () => ({ openUpdatePrompt: () => fixture.calls.push("openUpdatePrompt"), requestUpdateCheck: () => fixture.calls.push("requestUpdateCheck") }));
 vi.mock("@/lib/live-events", () => ({ retryLiveEventsNow: () => fixture.calls.push("retryLiveEventsNow") }));
@@ -85,26 +87,26 @@ afterEach(async () => {
 });
 
 it("lists every kind the sidebar stack showed as an Inbox item, with its words and its action", async () => {
-  fixture.state.routineRuns = [{ id: "r1", failed: true }, { id: "r2", failed: true }];
+  fixture.state.routineRuns = [{ id: "r1", routineId: "ra", status: "failed", createdAt: 1 }, { id: "r2", routineId: "rb", status: "failed", createdAt: 2 }];
   fixture.engines = [{ instanceId: "e1", displayName: "Sample account", myTurns: "expired" }];
   fixture.limits = [{ engine: "claude", name: "Claude", window: "weekly", usedPercent: 100, resetsAt: Date.now() + 3_600_000, blocked: true }];
   await render(true);
 
   expect(titles()).toEqual([
-    "2 failed runs to look at",
+    "2 routines with failed runs to look at",
     "Sample account",
     "Claude is at its limit",
     "Your team's shared Sagax",
   ]);
   const actionOf = (title: string) => item(title)!.querySelector<HTMLButtonElement>("[data-inbox-notice-action]")!;
   // the same family tag the sidebar card carried
-  expect(item("2 failed runs to look at")!.textContent).toContain("To fix");
+  expect(item("2 routines with failed runs to look at")!.textContent).toContain("To fix");
   expect(item("Sample account")!.textContent).toContain("Needs you");
   expect(item("Sample account")!.textContent).toContain("Session expired, sign in again");
   expect(item("Your team's shared Sagax")!.textContent).toContain("Tip");
 
-  expect(actionOf("2 failed runs to look at").textContent).toBe("Run logs");
-  await click(actionOf("2 failed runs to look at"));
+  expect(actionOf("2 routines with failed runs to look at").textContent).toBe("Run logs");
+  await click(actionOf("2 routines with failed runs to look at"));
   expect(actionOf("Sample account").textContent).toBe("Sign in again");
   await click(actionOf("Sample account"));
   expect(actionOf("Claude is at its limit").textContent).toBe("Usage");
@@ -135,19 +137,19 @@ it("leaves the sidebar's kinds out of the Inbox (M-20261210-022, D-20261210-037,
 });
 
 it("closes each item on its own, with a named close, and the tip for good", async () => {
-  fixture.state.routineRuns = [{ id: "r1", failed: true }];
+  fixture.state.routineRuns = [{ id: "r1", routineId: "ra", status: "failed", createdAt: 1 }];
   await render(true);
-  expect(titles()).toEqual(["1 failed run to look at", "Your team's shared Sagax"]);
+  expect(titles()).toEqual(["1 routine with failed runs to look at", "Your team's shared Sagax"]);
   const close = items()[1]!.querySelector<HTMLButtonElement>("[data-inbox-notice-close]")!;
   expect(close.getAttribute("aria-label")).toBe("Dismiss");
   expect(close.className).toContain("ui-icon-button");
   await click(close);
-  expect(titles()).toEqual(["1 failed run to look at"]);
+  expect(titles()).toEqual(["1 routine with failed runs to look at"]);
   // the tip stays closed after a restart
   await act(async () => root.unmount());
   root = createRoot(host);
   await render(true);
-  expect(titles()).toEqual(["1 failed run to look at"]);
+  expect(titles()).toEqual(["1 routine with failed runs to look at"]);
   await click(items()[0]!.querySelector("[data-inbox-notice-close]"));
   expect(items()).toHaveLength(0);
   expect(host.querySelector("[data-inbox-notice]")).toBeNull();

@@ -134,6 +134,10 @@ renderer components and isolated HTTP routes.
 The [desktop server connection smoke](desktop-server-connection.md) mounts the
 real Settings connection component in disposable Electron windows.
 
+The [server lookup line captures](server-lookup-line.md) shoot the connect
+form's line under the address field in each of its states, both skins, beside
+the mockups it was chosen from.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.

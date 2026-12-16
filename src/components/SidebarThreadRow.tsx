@@ -253,6 +253,9 @@ type ThreadRowProps = {
   onArchive?: (task: ThreadRowTask, archivedAt: number | null) => void;
   onPin?: (task: ThreadRowTask, pinned: boolean) => void;
   onSnooze?: (task: ThreadRowTask, snoozedUntil: number | null) => void;
+  /** Closes (true) or reopens (false) a finished room thread; onSettled is
+   * called once the server answered, so the menu row can turn (#8082). */
+  onClosed?: (task: ThreadRowTask, closed: boolean, onSettled: (ok: boolean) => void) => void;
   onLink?: (task: ThreadRowTask, link: string | null) => void;
   /** Show the thread beside the main chat: the menu's Open beside, and
    * Option-click (Alt-click) on the row. Bot threads only. */
@@ -280,7 +283,7 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 
 /** One quiet row for bot and group histories. Surface denotes selection;
  * working/waiting/unread remain independent signals, never different cards. */
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
   // The thread on screen in the main chat has nothing to open beside it.
   const onOpenAside = current ? undefined : openAside;
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
@@ -372,6 +375,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       ...(onPin ? { onPin: (pinned: boolean) => onPin(task, pinned) } : {}),
       ...(onArchive ? { onArchive: (archivedAt: number | null) => onArchive(task, archivedAt) } : {}),
       ...(onSnooze ? { onSnooze: (until: number | null) => onSnooze(task, until) } : {}),
+      ...(onClosed ? { onClosed: (closed: boolean, onSettled: (ok: boolean) => void) => onClosed(task, closed, onSettled) } : {}),
       ...(onMove ? { onMove: (folderId: string | null) => onMove(task, folderId) } : {}),
       // A failed write leaves the link available to copy again.
       onCopyLink: () => { void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId })); },

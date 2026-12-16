@@ -53,6 +53,14 @@ describe("the open thread of a conversation with a person", () => {
     expect(state.groups[0]!.tasks![1]).toEqual({ threadId: "budget", title: "Budget", createdAt: 2 });
   });
 
+  it("closing a thread records who closed it, reopening clears it", () => {
+    let state = reducer(withPerson(), { type: "updateGroupTask", groupId: "dm", threadId: "budget", patch: { closed: true } });
+    const closed = state.groups[0]!.tasks![1]!;
+    expect(closed.closedBy).toMatchObject({ botId: "", at: expect.any(Number) });
+    state = reducer(state, { type: "updateGroupTask", groupId: "dm", threadId: "budget", patch: { closed: false } });
+    expect(state.groups[0]!.tasks![1]).toEqual({ threadId: "budget", title: "Budget", createdAt: 2 });
+  });
+
   it("the migrated General thread reads in the person's language until renamed", () => {
     setLocale("fr");
     expect(personThreadTitle({ title: "General", general: true })).toBe("Général");

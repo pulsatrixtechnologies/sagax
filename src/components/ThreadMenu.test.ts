@@ -23,7 +23,7 @@ const allActions = (): ThreadMenuActions & Record<string, ReturnType<typeof vi.f
 type Props = Parameters<typeof ThreadMenuItems>[0];
 const props = (over: Partial<Props> = {}): Props => ({
   task, actions: allActions(), folders, page: "main", onPage: vi.fn(), onClose: vi.fn(),
-  regenerating: false, onRegenerate: vi.fn(), advanced: true, ...over,
+  regenerating: false, onRegenerate: vi.fn(), closing: false, onCloseThread: vi.fn(), advanced: true, ...over,
 });
 const markup = (over: Partial<Props> = {}) => renderToStaticMarkup(createElement(ThreadMenuItems, props(over)));
 const ids = (html: string) => [...html.matchAll(/data-thread-menu-item="([\w-]+)"/g)].map((match) => match[1]);
@@ -135,6 +135,52 @@ describe("the thread menu", () => {
     expect(html).toContain("Supprimer le fil");
     expect(html).not.toContain(">Plus<");
     expect(markup({ task: { ...task, link: "https://example.com" } })).toContain("Retirer le lien");
+  });
+});
+
+describe("Close and Reopen thread (room threads, mockup A)", () => {
+  const withClose = (): ThreadMenuActions & Record<string, ReturnType<typeof vi.fn>> => ({ ...allActions(), onClosed: vi.fn() });
+
+  it("offers Close thread with Archive and Snooze, and nothing without the owner's action", () => {
+    const html = markup({ actions: withClose() });
+    expect(ids(html)).toEqual(["rename", "regenerate", "pin", "move", "close-thread", "archive", "snooze", "copy-link", "delete"]);
+    expect(html).toContain("Close thread");
+    expect(ids(markup())).not.toContain("close-thread");
+  });
+
+  it("closes through the thread's own patch and keeps the row turning until it settles", () => {
+    const given = props({ actions: withClose() });
+    items(given).get("close-thread")!.onClick();
+    expect(given.onCloseThread).toHaveBeenCalledWith(true);
+    expect(given.onClose).not.toHaveBeenCalled();
+    // while the patch runs: the row turns, a second click does nothing
+    const turning = props({ actions: withClose(), closing: true });
+    expect(renderToStaticMarkup(createElement(ThreadMenuItems, turning))).toContain("Closing…");
+    items(turning).get("close-thread")!.onClick();
+    expect(turning.onCloseThread).not.toHaveBeenCalled();
+  });
+
+  it("a closed thread offers Reopen thread instead, and reopens through the same patch", () => {
+    const closed = { ...task, closedBy: { botId: "", name: "Bob", at: 5 } };
+    const html = markup({ actions: withClose(), task: closed });
+    expect(ids(html)).toContain("reopen-thread");
+    expect(html).toContain("Reopen thread");
+    expect(html).not.toContain("close-thread");
+    const given = props({ actions: withClose(), task: closed });
+    items(given).get("reopen-thread")!.onClick();
+    expect(given.onCloseThread).toHaveBeenCalledWith(false);
+  });
+
+  it("greys Close while the thread works and says stop it first", () => {
+    const html = markup({ actions: withClose(), task: { ...task, activity: "working" } });
+    expect(html).toContain("Stop it first");
+    expect(items(props({ actions: withClose(), task: { ...task, activity: "working" } })).get("close-thread")!.disabled).toBe(true);
+  });
+
+  it("says it in French", () => {
+    setLocale("fr");
+    expect(markup({ actions: withClose() })).toContain("Fermer le fil");
+    expect(markup({ actions: withClose(), task: { ...task, closedBy: { botId: "", name: "Bob", at: 5 } } })).toContain("Rouvrir le fil");
   });
 });
 

@@ -596,6 +596,8 @@ describe("session screen statistics", () => {
       principalId: PERSON, botId: BOT, id: ID,
       onMeta: () => {},
       onFrame: (bytes) => delivered.push(bytes),
+      onVideo: () => {},
+      onCodecOffer: () => {},
       onClosed: (reason) => closed.push(reason),
     };
     const handle = service.openControl(input);

@@ -121,19 +121,29 @@ export function coalesceEvents(events: readonly ControlEvent[]): ControlEvent[] 
 
 /** Frames the helper writes to stdout: a type byte, a 4-byte big-endian
  * length, then the payload. 'M' is a small JSON metadata object (the remote
- * screen size), 'F' is a JPEG frame. 'C' and 'A' (clip chunk, audio chunk)
- * exist only after the v4 hello was written upstream: an older peer never
- * sends them, so one seen before the hello is a protocol error. */
+ * screen size), 'F' is a JPEG frame, 'V' one video access unit. 'C' and 'A'
+ * (clip chunk, audio chunk) exist only after the v4 hello was written
+ * upstream, and 'V' and the codec offer lines only after that hello named
+ * the "codec" cap: an older peer never sends them, so one seen early is a
+ * protocol error. */
 export const HELPER_FRAME_META = 0x4d; // 'M'
 export const HELPER_FRAME_JPEG = 0x46; // 'F'
+export const HELPER_FRAME_VIDEO = 0x56; // 'V'
 export const HELPER_FRAME_CLIP = 0x43; // 'C'
 export const HELPER_FRAME_AUDIO = 0x41; // 'A'
 export const HELPER_FRAME_MAX = 8 * 1024 * 1024;
 /** Per-type caps: each new kind is small by design, and the clip chunk fits
  * the assistant's line limit. An oversize frame is refused for its own type
- * even when it is under the global cap. */
+ * even when it is under the global cap. A video unit stays under 1 MiB: an
+ * encoder that produces more is broken, and the reader never buffers it. */
 export const CLIP_FRAME_MAX = 64 * 1024;
 export const AUDIO_FRAME_MAX = 64 * 1024;
+export const VIDEO_FRAME_MAX = 1024 * 1024;
+/** A codec offer is a short JSON line in the frame stream ({@link HELPER_FRAME_VIDEO}
+ * peers write it as {"c":"h264","t":"codec"} then a newline). The cap bounds
+ * the buffer while its newline is still missing, the way the per-type caps
+ * bound an incomplete frame. */
+export const CODEC_LINE_MAX = 256;
 
 export interface HelperMeta {
   /** Remote virtual screen size in pixels, for the viewer's aspect ratio. */
@@ -144,13 +154,20 @@ export interface HelperMeta {
 export type HelperMessage =
   | { kind: "meta"; meta: HelperMeta }
   | { kind: "frame"; bytes: Uint8Array }
+  /** A video frame, relayed unchanged: a flags byte (bit 0 key unit, bit 1
+   * parameter-set band) then one Annex-B access unit. */
+  | { kind: "video"; bytes: Uint8Array }
+  /** One codec offer line the assistant wrote: it can encode this codec. */
+  | { kind: "codec"; codec: string }
   | { kind: "clip"; bytes: Uint8Array }
   | { kind: "audio"; bytes: Uint8Array };
 
 export interface HelperFrameDecoder {
   (chunk: Uint8Array): HelperMessage[] | { error: "oversize" | "protocol" };
-  /** The upstream hello was written: 'C' and 'A' may now be accepted. */
-  hello(): void;
+  /** The upstream hello was written with these caps: 'C' and 'A' may now be
+   * accepted, and a hello naming "codec" also unlocks the offer lines and
+   * 'V' frames. */
+  hello(caps: readonly string[]): void;
 }
 
 /** Incremental decoder of the helper's stdout byte stream. Returns the
@@ -158,18 +175,37 @@ export interface HelperFrameDecoder {
  * (the helper must never make the server buffer without bound). */
 export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): HelperFrameDecoder {
   let helloSeen = false;
+  let codecSeen = false;
   let pending: Uint8Array<ArrayBufferLike> = new Uint8Array(0);
   const decode = ((chunk: Uint8Array) => {
     pending = concat(pending, chunk);
     const out: HelperMessage[] = [];
     let offset = 0;
-    while (pending.length - offset >= 5) {
+    while (offset < pending.length) {
       const type = pending[offset]!;
+      if (type === CODEC_LINE_OPEN) {
+        // A JSON offer line, not a frame: the whole line, braces included,
+        // ends at its newline.
+        if (!codecSeen) return { error: "protocol" };
+        const nl = pending.indexOf(0x0a, offset + 1);
+        if (nl < 0) {
+          if (pending.length - offset > CODEC_LINE_MAX) return { error: "oversize" };
+          break;
+        }
+        const offer = parseOffer(pending.subarray(offset, nl));
+        if (!offer) return { error: "protocol" };
+        out.push({ kind: "codec", codec: offer });
+        offset = nl + 1;
+        continue;
+      }
+      if (pending.length - offset < 5) break;
       const gated = type === HELPER_FRAME_CLIP || type === HELPER_FRAME_AUDIO;
-      if (gated && !helloSeen) return { error: "protocol" };
-      if (type !== HELPER_FRAME_META && type !== HELPER_FRAME_JPEG && !gated) return { error: "protocol" };
+      const video = type === HELPER_FRAME_VIDEO;
+      if ((gated && !helloSeen) || (video && !codecSeen)) return { error: "protocol" };
+      if (type !== HELPER_FRAME_META && type !== HELPER_FRAME_JPEG && !gated && !video) return { error: "protocol" };
       const cap = type === HELPER_FRAME_CLIP ? Math.min(maxBytes, CLIP_FRAME_MAX)
-        : type === HELPER_FRAME_AUDIO ? Math.min(maxBytes, AUDIO_FRAME_MAX) : maxBytes;
+        : type === HELPER_FRAME_AUDIO ? Math.min(maxBytes, AUDIO_FRAME_MAX)
+        : type === HELPER_FRAME_VIDEO ? Math.min(maxBytes, VIDEO_FRAME_MAX) : maxBytes;
       const length = readUint32(pending, offset + 1);
       if (length > cap) return { error: "oversize" };
       if (pending.length - offset - 5 < length) break;
@@ -183,6 +219,11 @@ export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): HelperFra
         out.push({ kind: "clip", bytes: payload.slice() });
       } else if (type === HELPER_FRAME_AUDIO) {
         out.push({ kind: "audio", bytes: payload.slice() });
+      } else if (video) {
+        // The flags byte plus a non-empty Annex-B unit; an empty unit would
+        // poison every frame after it, so it is a protocol error.
+        if (length < 2) return { error: "protocol" };
+        out.push({ kind: "video", bytes: payload.slice() });
       } else {
         out.push({ kind: "frame", bytes: payload.slice() });
       }
@@ -190,8 +231,25 @@ export function createHelperFrameDecoder(maxBytes = HELPER_FRAME_MAX): HelperFra
     pending = offset > 0 ? pending.subarray(offset).slice() : pending;
     return out;
   }) as HelperFrameDecoder;
-  decode.hello = () => { helloSeen = true; };
+  decode.hello = (caps) => { helloSeen = true; codecSeen = caps.includes("codec"); };
   return decode;
+}
+
+/** The first byte of a JSON line in the frame stream. */
+const CODEC_LINE_OPEN = 0x7b; // '{'
+
+/** One offer line, {"t":"codec","c":...} in any key order: only the codec
+ * name is kept, and only this shape. */
+function parseOffer(line: Uint8Array): string | null {
+  try {
+    const obj = JSON.parse(new TextDecoder().decode(line)) as unknown;
+    if (!obj || typeof obj !== "object") return null;
+    const record = obj as Record<string, unknown>;
+    if (record.t !== "codec" || typeof record.c !== "string" || !record.c) return null;
+    return record.c;
+  } catch {
+    return null;
+  }
 }
 
 /** One binary message on the viewer's socket. */

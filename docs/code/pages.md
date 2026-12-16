@@ -1039,9 +1039,12 @@ in the conversation (`claudeAccountForPrincipal`). Rules:
   workspace, realpath checked); `file_path` and the other local-path keys in
   `input` are refused. The runner stages it in a private temp folder and the
   CLI reads only that folder. Every result is untrusted data, fenced.
-- The person's routes (`/api/claude-artifacts/summary|comments`, `comments/
-  reply|resolve`, `copy`) use the session person only. The summary is plain
-  text (tags dropped), cached 60 s per (person, url); a publish drops it.
+- The person's routes (`/api/claude-artifacts/summary|comments|page|tracked`,
+  `comments/reply|resolve`, `copy`) use the session person only. The summary
+  is plain text (tags dropped), cached 60 s per (person, url); a publish drops
+  it. `page` returns the page HTML the same way `summary` reads it, refused
+  with 413 above `CLAUDE_ARTIFACT_PAGE_MAX`; `tracked?botId=` lists that
+  bot's pages for that person from the tracked store, idle 14 days dropped.
 - A published owned page is tracked per person (`DATA_DIR/claude-artifacts.json`)
   and creates, once and lazily, the person's ACTIVE routine "Commentaires des
   artefacts" (every 60 min, runAs that person). Its pre-check is code

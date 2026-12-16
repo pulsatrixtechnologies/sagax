@@ -420,9 +420,11 @@ const notRepoPath = (value) => /\s|:\/\/|^\//.test(value) || /(^|\/)\.\.?(\/|$)/
 
 /** A literal written as a repository path: a "/" in it and a file name at
  * its end ("App/Foo.swift", "src/locales/\(name).json"), or a path API's
- * argument. Data such as "acme/app", "America/Toronto" or "HTTP/1.1" is not. */
+ * argument. Data such as "acme/app", "America/Toronto" or "HTTP/1.1" is not,
+ * nor a leading "../" outside a path API's argument (a security test's
+ * traversal string, "../x/name.ext", that no read can carry). */
 function pathLike({ value, cut, tail, pathArgument }) {
-  return value.includes("/") && !notRepoPath(value) && (pathArgument || FILE_NAME.test(cut ? tail : value));
+  return value.includes("/") && !notRepoPath(value) && !(!pathArgument && /^\.\.\//.test(value)) && (pathArgument || FILE_NAME.test(cut ? tail : value));
 }
 
 /** The repository paths a literal names, from the repository root or from

@@ -9,7 +9,7 @@ import type { Socket } from "node:net";
 import { isSameOrigin, type RequestAuth } from "../auth/request-auth.ts";
 import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
-import { HELPER_FRAME_JPEG, parseControlEvent, type ControlEvent } from "../../shared/remote-control.ts";
+import { HELPER_FRAME_JPEG, HELPER_FRAME_VIDEO, parseControlEvent, type ControlEvent } from "../../shared/remote-control.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ControlHandle, OpenControl } from "../remote-support/remote-control-session.ts";
 import { createRemoteControlChannels } from "../remote-support/remote-control-channels.ts";
@@ -23,8 +23,10 @@ const EVENTS_PER_MESSAGE = 200;
 const FRAME_BACKPRESSURE_BYTES = 4 * 1024 * 1024;
 /** Re-check the viewer's session is still live on this cadence. */
 const LIVENESS_MS = 15_000;
-/** The caps this server can serve today; the relays register more. */
-const BASE_CAPS = ["typed"];
+/** The caps this server can serve today; the relays register more. "codec"
+ * parses the assistant's offers, relays V frames and answers codec_ok; a
+ * viewer joins only by naming it in its own hello. */
+const BASE_CAPS = ["typed", "codec"];
 
 export function isRemoteControlPath(path: string): boolean {
   return CONTROL.test(path);
@@ -46,6 +48,8 @@ export interface OpenControlRequest {
   id: string;
   onMeta: OpenControl["onMeta"];
   onFrame: OpenControl["onFrame"];
+  onVideo: OpenControl["onVideo"];
+  onCodecOffer: OpenControl["onCodecOffer"];
   onClosed: OpenControl["onClosed"];
   /** The service sets this: called for each frame the send backlog drops. */
   onDrop?: () => void;
@@ -103,6 +107,12 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
           return;
         }
         if (!handle) return;
+        if (record.t === "codec_ok" && typeof record.c === "string") {
+          // The viewer says it can decode an offered codec; the session
+          // answers upstream only if the assistant did offer it.
+          handle.codecOk(record.c);
+          return;
+        }
         if (record.t === "grant") {
           // A grant is honored only while the viewer's session is still live.
           if (record.on === true && !deps.live(auth)) { handle.close("closed"); return; }
@@ -151,6 +161,18 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
         out.set(bytes, 1);
         ws.sendBinary(out);
       },
+      // A video frame only exists once the typed handshake agreed on the
+      // codec cap, so it is always tagged; the viewer that named the cap
+      // decodes it, any other drops the unknown type.
+      onVideo: (bytes) => {
+        if (socket.destroyed || socket.writableLength >= FRAME_BACKPRESSURE_BYTES) return;
+        if (!agreed.includes("typed")) return;
+        const out = new Uint8Array(bytes.length + 1);
+        out[0] = HELPER_FRAME_VIDEO;
+        out.set(bytes, 1);
+        ws.sendBinary(out);
+      },
+      onCodecOffer: (offer) => ws.sendText(JSON.stringify({ t: "codec", c: offer })),
       onClosed: (reason) => {
         if (liveness) clearInterval(liveness);
         ws.sendText(JSON.stringify({ t: "closed", reason }));

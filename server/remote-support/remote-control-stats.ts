@@ -69,6 +69,8 @@ export interface OpenSessionControlInput {
   technician?: string;
   onMeta: OpenControl["onMeta"];
   onFrame: OpenControl["onFrame"];
+  onVideo: OpenControl["onVideo"];
+  onCodecOffer: OpenControl["onCodecOffer"];
   onClosed: OpenControl["onClosed"];
   /** Set here for the route to call when its send backlog makes it drop a
    * frame: the route builds the request, the service counts through it. */
@@ -92,6 +94,8 @@ export function openSessionControl(env: RemoteSessionEnv, input: OpenSessionCont
     ...(input.technician ? { technician: input.technician } : {}),
     onMeta: input.onMeta,
     onFrame: (bytes) => { env.stats.track(input.id, { frames: 1, bytes: bytes.length }); input.onFrame(bytes); },
+    onVideo: input.onVideo,
+    onCodecOffer: input.onCodecOffer,
     onClosed: (reason) => { env.stats.freeze(input.id); env.writeCard(session); input.onClosed(reason); },
   });
   if ("error" in handle) return handle;

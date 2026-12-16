@@ -747,11 +747,8 @@ struct DesktopDecisionModelSettings: View {
                     ) { index in
                         let change: DesktopConfigChange = sources.indices.contains(index)
                             ? .deciderSource(id: sources[index].id, model: sources[index].model, endpoint: sources[index].endpoint) : .deciderJev
-                        Task {
-                            // The server's refusal of a source nobody announces now, in the person's language.
-                            let refused = "This decision model is not announced right now. Pick another source."
-                            if await model.apply(change, key: "jevSource") == refused { model.error = AppStrings.localized("This decision model is not announced right now. Pick another source.") }
-                        }
+                        // A refused source is said in the person's language by the model (DeciderSourceGone).
+                        Task { await model.apply(change, key: "jevSource") }
                     }
                     if local { DesktopDeciderSourceTest(model: chosen?.model ?? "", disabled: gone) }
                 }

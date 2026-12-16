@@ -72,3 +72,10 @@ export function cleanLabel(value: unknown, fallback: string): string {
   const text = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
   return text || fallback;
 }
+
+/** A server's own name, or empty when it has none: a server saved with no
+ * name keeps `:port` as its label (assignEndpoints), which is a placeholder
+ * for its settings row, never a name to show beside a model. */
+export function ownLabel(label: string): string {
+  return /^:\d*$/.test(label) ? "" : label;
+}

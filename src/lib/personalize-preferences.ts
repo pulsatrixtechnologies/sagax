@@ -1,0 +1,79 @@
+// M-20261216-012: four personal switches, each off by default and changing
+// nothing while off. One synced preference key each (shared/user-preferences.ts);
+// no second store. Lot L0 poses them: every entry stays `wired: false`, so the
+// Appearance row stays hidden until the interface lot that delivers the
+// behaviour sets its own entry's `wired` to true (a separate line per lot).
+import type { LocaleKey } from "@/locales";
+import { localChoice, type LocalChoice } from "./local-choice";
+
+export type PersonalizeGroup = "conversation" | "sidebar";
+
+export interface PersonalizeContext {
+  /** "Show follow-up suggestions" is on (src/lib/follow-up-preference.ts). */
+  followUpsOn: boolean;
+  /** A remote client is active: it has no model pill to lighten. */
+  remoteActive: boolean;
+}
+
+export interface PersonalizeEntry {
+  /** The stable row id (`personalize.<id>`) and the name every lot quotes. */
+  id: string;
+  /** The row's English label (src/locales/en.json; French through the locale flow). */
+  titleKey: LocaleKey;
+  /** The one synced preference key this option reads, values "on" | "off". */
+  key: string;
+  /** The switch itself: "on" | "off"; absent is off. */
+  choice: LocalChoice<"on" | "off">;
+  /** Which Appearance group the row joins once wired. */
+  group: PersonalizeGroup;
+  /** Whether the option can apply where it would show: an impossible option
+   * hides its row, never greys it (message-box suggestions need follow-up
+   * suggestions on; the light model menu needs a local model pill). */
+  available(ctx: PersonalizeContext): boolean;
+  /** The interface lot that delivers the behaviour sets this true. */
+  wired: boolean;
+}
+
+export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
+  {
+    id: "composerSuggestions",
+    titleKey: "settings.personalize.composerSuggestions.title",
+    key: "sagax.composerSuggestions.v1",
+    choice: localChoice("sagax.composerSuggestions.v1", ["on", "off"] as const, "off"),
+    group: "conversation",
+    available: (ctx) => ctx.followUpsOn,
+    wired: false,
+  },
+  {
+    id: "lightModelMenu",
+    titleKey: "settings.personalize.lightModelMenu.title",
+    key: "sagax.lightModelMenu.v1",
+    choice: localChoice("sagax.lightModelMenu.v1", ["on", "off"] as const, "off"),
+    group: "conversation",
+    available: (ctx) => !ctx.remoteActive,
+    wired: false,
+  },
+  {
+    id: "projectPlaces",
+    titleKey: "settings.personalize.projectPlaces.title",
+    key: "sagax.projectPlaces.v1",
+    choice: localChoice("sagax.projectPlaces.v1", ["on", "off"] as const, "off"),
+    group: "sidebar",
+    available: () => true,
+    wired: false,
+  },
+  {
+    id: "sidePanelLibrary",
+    titleKey: "settings.personalize.sidePanelLibrary.title",
+    key: "sagax.sidePanelLibrary.v1",
+    choice: localChoice("sagax.sidePanelLibrary.v1", ["on", "off"] as const, "off"),
+    group: "sidebar",
+    available: () => true,
+    wired: false,
+  },
+];
+
+/** A row shows only once its entry is wired and the option can apply. */
+export function personalizeVisible(entry: PersonalizeEntry, ctx: PersonalizeContext): boolean {
+  return entry.wired && entry.available(ctx);
+}

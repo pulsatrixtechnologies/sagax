@@ -137,8 +137,16 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
       // socket can carry the new kinds; before it, raw JPEG as always.
       onFrame: (bytes) => {
         if (socket.destroyed || socket.writableLength >= FRAME_BACKPRESSURE_BYTES) return;
-        const typed = agreed.includes("typed");
-        ws.sendBinary(typed ? new Uint8Array([HELPER_FRAME_JPEG, ...bytes]) : bytes);
+        if (!agreed.includes("typed")) {
+          ws.sendBinary(bytes);
+          return;
+        }
+        // One allocation and a copy: spreading every byte of every frame into
+        // a JS array would be the hot path's cost, not the wire's.
+        const out = new Uint8Array(bytes.length + 1);
+        out[0] = HELPER_FRAME_JPEG;
+        out.set(bytes, 1);
+        ws.sendBinary(out);
       },
       onClosed: (reason) => {
         if (liveness) clearInterval(liveness);

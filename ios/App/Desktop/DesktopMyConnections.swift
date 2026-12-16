@@ -362,7 +362,41 @@ private struct MyConnectionsServersCard: View {
     }
 }
 
-private struct MyConnectionsAddForm: View {
+/// + Add > Add an MCP server on the phone and the tablet (#6161): the
+/// servers card's own form, in a sheet on its own model, so one form serves
+/// the card and the menu.
+struct MyConnectionsAddServerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var session: Session
+    @StateObject private var model = MyConnectionsModel()
+    /// The Connect apps page reads the new server in right after.
+    var onAdded: () async -> Void = {}
+
+    var body: some View {
+        Group {
+            if let data = model.data {
+                ScrollView {
+                    MyConnectionsAddForm(data: data, model: model) {
+                        Task { await onAdded() }
+                        dismiss()
+                    }
+                    .padding()
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .task {
+            model.client = session.profileClient
+            await model.refresh()
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("my-connections-add-server")
+    }
+}
+
+struct MyConnectionsAddForm: View {
     @Environment(\.desktopTheme) private var theme
     let data: MyConnections
     @ObservedObject var model: MyConnectionsModel

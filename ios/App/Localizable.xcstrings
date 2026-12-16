@@ -108922,6 +108922,22 @@
         }
       }
     },
+    "connectApps.manage.addServer": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add an MCP server"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter un serveur MCP"
+          }
+        }
+      }
+    },
     "connectApps.manage.tab.discover": {
       "localizations": {
         "en": {

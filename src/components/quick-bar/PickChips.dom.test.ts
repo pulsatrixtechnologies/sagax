@@ -46,7 +46,7 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     expect(host.querySelector("[data-quick-field]")).toBeNull();
     expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
     // 2026-12-16 (M-20261216-001): the corner bar is the person's field now, not a guide line.
-    expect(overlay.querySelector("input")!.getAttribute("placeholder")).toContain("Message Wren");
+    expect(overlay.querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
     view.picking = { frame: { x: 40, y: 60, width: 300, height: 40 } };
     draw(PickOverlay as typeof QuickBar);
     const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;

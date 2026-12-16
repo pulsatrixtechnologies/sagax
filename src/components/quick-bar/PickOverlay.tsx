@@ -9,6 +9,7 @@ import { applyFloatingTheme } from "../floating-bots/theme";
 import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo,
   pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
 import { QuickMic } from "./QuickMic";
+import { barPlaceholder } from "./placeholder";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
 
@@ -113,7 +114,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   });
   // The bar is the pill of the bar itself (M-20261216-001): the person types here while picking and the
   // picks go with the message, as the chips do; no key hint is drawn, the keys keep working.
-  const placeholder = t("composer.placeholder.group", { name: bot.name, hint: bot.title ?? "" });
+  const placeholder = barPlaceholder(bot, false);
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;

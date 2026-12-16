@@ -10,6 +10,7 @@ import "../floating-bots/floating-bots.css";
 import { PermissionCard } from "./PermissionCard";
 import { PickChips, PickNote } from "./PickChips";
 import { PickOverlay } from "./PickOverlay";
+import { barPlaceholder } from "./placeholder";
 import { QuickCall } from "./QuickCall";
 import { QuickMic } from "./QuickMic";
 import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
@@ -116,8 +117,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     setMenu(false);
     input({ kind: "choose", botId });
   };
-  const placeholder = answer ? t("quickBar.follow", { name: bot.name }) :
-    t("quickBar.message", { name: bot.name }) + (bot.title ? " · " + bot.title : "");
+  const placeholder = barPlaceholder(bot, Boolean(answer));
   const color = mascotHex(bot.color);
   const send = (value: string) => {
     const text = value.trim();

@@ -84,17 +84,30 @@ it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
   expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(true);
 });
 
+it("the field reads the Quick bar's one placeholder: a bot without a title shows no dangling dot", () => {
+  // The role-less bot: the layer reads barPlaceholder, the same text the Quick bar's input builds.
+  const plain = draw({ picking: {} });
+  const field = plain.querySelector("input")!;
+  expect(field.getAttribute("placeholder")).toBe("Write a message to Wren");
+  expect(field.getAttribute("aria-label")).toBe("Write a message to Wren");
+  // A titled bot joins the title with the one dot, as the Quick bar does.
+  flushSync(() => root.unmount());
+  root = createRoot(host);
+  const titled = draw({ picking: {}, bots: [{ id: "a", name: "Wren", title: "Research", color: "green" }] as QuickView["bots"] });
+  expect(titled.querySelector("input")!.getAttribute("placeholder")).toBe("Write a message to Wren · Research");
+});
+
 it("rests, then outlines with the app and what the element is above it", () => {
   let overlay = draw({ picking: {} });
   const bar = () => overlay.querySelector<HTMLElement>("[data-point-bar]")!;
   expect(bar().dataset.state).toBe("rest");
   // 2026-12-16 (M-20261216-001): the guide lines and their key hints are gone; the bar is the person's
   // field, so at rest it shows the placeholder and no key cap, and nothing turns while the pointer waits.
-  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("Message Wren");
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
   expect(bar().querySelector("kbd")).toBeNull();
   expect(overlay.textContent).not.toContain("⌘");
   flushSync(() => vi.advanceTimersByTime(7000));
-  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("Message Wren");
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
   expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
   overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail" } });
   expect(bar().dataset.state).toBe("hover");

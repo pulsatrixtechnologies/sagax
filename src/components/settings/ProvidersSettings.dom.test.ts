@@ -47,6 +47,8 @@ const fixture = vi.hoisted(() => ({
   moves: { moves: [], noEngine: false } as { moves: Array<{ botId: string; name: string; via: string; engine?: string }>; defaultModel?: { via: string; engine?: string }; noEngine: boolean },
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
+  /** D-20261215-026: what the computer's probes saw of Ollama, as the served list is given it */
+  ollama: null as null | { hostIds: string[]; responded: boolean; uses?: AnnouncedModels },
   orgMeansForMembers: false,
   /** #6870: GET /api/plan-usage, the plan report the app already reads */
   plans: { providers: [] } as import("@/lib/plan-usage").PlanUsageReport,
@@ -63,6 +65,7 @@ const servedCatalog = () => {
     installationKeys: Object.keys(voice).filter((vendor) => voice[vendor]),
     turns: (instanceId) => fixture.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
     computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers,
+    ollama: fixture.ollama,
   });
 };
 
@@ -206,6 +209,7 @@ beforeEach(() => {
   fixture.contextByProvider = {};
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
+  fixture.ollama = null;
   fixture.orgMeansForMembers = false;
   fixture.plans = { providers: [] };
   fixture.bots = [];
@@ -565,6 +569,50 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     await click(host.querySelector('[data-settings-card="providers.page.advanced.xai"] button[aria-expanded]'));
     expect(host.querySelector('[data-provider-advanced="account:grok"] [data-provider-brings]')!.textContent).toBe("Images · Voice · Listening · Calls");
     expect(vi.mocked(apiMock).mock.calls.some(([path]) => path === "/api/me/providers/catalog")).toBe(true);
+  });
+});
+
+// D-20261215-026 (mockup A): Ollama as its own line of the list, from the
+// served catalog alone. Each test fails without the change: the line does not
+// exist and the computer's count keeps every model.
+describe("Ollama as its own line of the list (D-20261215-026, mockup A)", () => {
+  const ollamaFixture = () => {
+    fixture.local = { expose: true, share: false, connected: true,
+      endpoints: [{ id: "e-ollama", label: "", baseUrl: "http://127.0.0.1:11434/v1" }, { id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [{ id: "e-ollama", label: "", models: ["llama3", "qwen3", "mistral"] }, { id: "e-lab", label: "", models: ["demo-flash", "demo-fast"] }], probes: [] };
+    fixture.instances = [instance("codex", "codex", "Codex", { models: { default: "", options: [
+      { id: "e-ollama::llama3", label: "llama3", local: true },
+      { id: "e-ollama::qwen3", label: "qwen3", local: true },
+      { id: "e-ollama::mistral", label: "mistral", local: true },
+      { id: "e-lab::demo-flash", label: "demo-flash", local: true },
+      { id: "e-lab::demo-fast", label: "demo-fast", local: true },
+    ] } })];
+  };
+  const row = () => host.querySelector<HTMLElement>('[data-provider="ollama"]');
+  const computerSummary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
+
+  it("answers with its models, and this computer counts its own alone", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("3 models");
+    expect(computerSummary()).toBe("2 models on this computer");
+    expect(row()!.querySelector("[data-provider-action]"), "the first step is the computer's switch on Cet ordinateur").toBeNull();
+  });
+
+  it("is known but not answering when the probe got no answer", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: false };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("Not responding");
+    expect(computerSummary()).toBe("2 models on this computer");
+  });
+
+  it("has no line while the probes know no Ollama address", async () => {
+    ollamaFixture();
+    await render();
+    expect(row()).toBeNull();
+    expect(computerSummary()).toBe("5 models on this computer");
   });
 });
 

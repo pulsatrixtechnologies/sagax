@@ -17,7 +17,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { providerGroupKey, providerGroups, type ProviderGroup, type ProviderRow } from "@/lib/provider-rows";
 import { PERSONAL_PROVIDER_NAMES, type PersonalProvider } from "../../../shared/provider-accounts";
-import { COMPUTER_PROVIDER_ID, vendorLabel, vendorOfEngineName } from "../../../shared/model-provider";
+import { COMPUTER_PROVIDER_ID, OLLAMA_PROVIDER_ID, vendorLabel, vendorOfEngineName } from "../../../shared/model-provider";
 import { takeProviderRow, useProviderRowRequest } from "@/lib/provider-row-request";
 import { PersonalProviderKey, PersonalProviderServerForm } from "./PersonalProviderAccount";
 import { ModelsPageRow } from "./ProvidersModelsVoice";
@@ -373,12 +373,16 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                   ? <ul className="flex flex-col gap-0.5 px-1.5 py-1" data-providers-active="">
                       {list.groups.map((group) => {
                         const xai = group.id === XAI_PROVIDER_ID && showBotsLink;
+                        // D-20261215-026 (mockup A): Ollama is one line that says what the
+                        // probes give; its page is not part of this lot, and its first step
+                        // is the computer's switch on Cet ordinateur, never on this row.
+                        const ollama = group.id === OLLAMA_PROVIDER_ID;
                         const summary = providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected");
                         const server = list.piServers.servers?.find(item => PI_SERVER_PREFIX + item.id === group.id);
                         const tools = toolSummary(tests, server ? `server:${server.provider}` : group.id);
-                        const step = firstStepRow(group, (row) => lineAction(row, list));
+                        const step = ollama ? null : firstStepRow(group, (row) => lineAction(row, list));
                         return (
-                          <ProviderListRow key={group.id} group={group} list={list} onOpen={() => open(group)}
+                          <ProviderListRow key={group.id} group={group} list={list} onOpen={() => { if (!ollama) open(group); }}
                             summary={tools ? { ...summary, text: `${summary.text} · ${tools}` } : summary}
                             action={step ? <LineButton row={step} group={group} list={list} onOpen={(row) => open(group, row)} /> : undefined}
                             rowData={xai ? BOTS_LINK_ROW : undefined} />

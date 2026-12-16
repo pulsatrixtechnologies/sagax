@@ -3,6 +3,8 @@
 //
 // The person's routes (request-auth.ts CLIENT_ALLOW):
 //   GET  /api/claude-artifacts/summary?url=     {url,title,icon?,owned,updatedAt?,summary?} | {url,blocked,account?}
+//   GET  /api/claude-artifacts/page?url=        {url,title,owned,html} | {url,blocked,account?}; 413 over the cap
+//   GET  /api/claude-artifacts/tracked?botId=   {artifacts:[{url,title,seenAt}]}, this bot for this person
 //   GET  /api/claude-artifacts/comments?url=    {threads}
 //   POST /api/claude-artifacts/comments/reply   {url,threadId,text} -> {ok:true}
 //   POST /api/claude-artifacts/comments/resolve {url,threadId}      -> {ok:true}
@@ -21,20 +23,29 @@ import {
   actOnClaudeArtifactComment,
   ArtifactCallError,
   listClaudeArtifactComments,
+  readClaudeArtifactPage,
   summarizeClaudeArtifact,
   type ArtifactSummaryCache,
   type PersonArtifactCall,
 } from "../claude-artifacts/service.ts";
+import type { TrackedArtifactStore } from "../claude-artifacts/tracked.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export const CLAUDE_ARTIFACT_PAGE_MAX = 2_000_000;
+
+/** A page read's own output cap, derived from the page ceiling: the stream
+ * can carry the page more than once, so allow it twice. The shared stream
+ * cap of the other calls stays as it is. */
+const PAGE_READ_OUTPUT_CAP = CLAUDE_ARTIFACT_PAGE_MAX * 2;
 
 export interface ClaudeArtifactRouteDeps {
   /** The session person; undefined: no person (refused). */
   principalId(auth: RequestAuth): string | undefined;
   call: PersonArtifactCall;
   cache: ArtifactSummaryCache;
+  /** The pages this person's bots published, kept per person and bot. */
+  tracked?: Pick<TrackedArtifactStore, "forBot">;
   /** Ask the person's bot to make a copy from its original source. */
   copy?(auth: RequestAuth, botId: string, threadId: string | undefined, url: string, destination?: "sagax"): Promise<{ ok: true } | { status: number; error: string }>;
 }
@@ -62,18 +73,37 @@ export function createClaudeArtifactRoutes(deps: ClaudeArtifactRouteDeps): Route
     if (!principalId) return json(res, 403, { error: "a signed-in person only" });
     res.setHeader("cache-control", "private, no-store");
     try {
-      if (path === "/api/claude-artifacts/summary" || path === "/api/claude-artifacts/comments") {
+      if (path === "/api/claude-artifacts/summary" || path === "/api/claude-artifacts/comments" || path === "/api/claude-artifacts/page") {
         if (method !== "GET") return json(res, 405, { error: "GET only" });
         const target = claudeArtifactUrl(url.searchParams.get("url") ?? undefined);
         if (!target) return json(res, 400, { error: "url: a claude.ai artifact link" });
         if (path === "/api/claude-artifacts/comments") {
           return json(res, 200, { threads: await listClaudeArtifactComments(deps.call, principalId, target) });
         }
+        if (path === "/api/claude-artifacts/page") {
+          // The reply carries the page's own HTML: never let a client sniff
+          // it as anything else, and close it against framing and loads.
+          res.setHeader("x-content-type-options", "nosniff");
+          res.setHeader("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
+          const page = await readClaudeArtifactPage(deps.call, principalId, target, { outputCap: PAGE_READ_OUTPUT_CAP });
+          if ("refused" in page) return json(res, 413, { error: "claude_artifact_page_too_large" });
+          if ("blocked" in page) return json(res, 200, page);
+          if (page.html.length > CLAUDE_ARTIFACT_PAGE_MAX) return json(res, 413, { error: "claude_artifact_page_too_large" });
+          return json(res, 200, page);
+        }
         const cached = deps.cache.get(principalId, target);
         if (cached) return json(res, 200, cached);
         const summary = await summarizeClaudeArtifact(deps.call, principalId, target);
         deps.cache.set(principalId, target, summary);
         return json(res, 200, summary);
+      }
+      if (path === "/api/claude-artifacts/tracked") {
+        if (method !== "GET") return json(res, 405, { error: "GET only" });
+        if (!deps.tracked) return json(res, 404, { error: "not found" });
+        const botId = url.searchParams.get("botId")?.trim();
+        if (!botId) return json(res, 400, { error: "botId: a bot of yours" });
+        const artifacts = deps.tracked.forBot(principalId, botId).map(({ url: pageUrl, title, seenAt }) => ({ url: pageUrl, title, seenAt }));
+        return json(res, 200, { artifacts });
       }
       if (method !== "POST") return json(res, 405, { error: "POST only" });
       if (path === "/api/claude-artifacts/comments/reply" || path === "/api/claude-artifacts/comments/resolve") {
@@ -152,6 +182,7 @@ export function createClaudeArtifactInternalRoutes(deps: {
           : `claude_${result.unavailable}: no claude.ai account for this person.` });
       }
       if ("blocked" in result) return json(res, 200, { blocked: "other_account", ...(result.account ? { account: result.account } : {}) });
+      if ("tooLarge" in result) return json(res, 413, { error: "claude_artifact_page_too_large" });
       return json(res, 502, { error: result.error });
     }
     if (tool === "Artifact" && input.action === "publish") {

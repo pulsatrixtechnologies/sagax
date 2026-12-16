@@ -71,6 +71,7 @@ import { DATA_DIR } from "../config.ts";
 import type { CompactPromptInput } from "../contracts.ts";
 import { COMPACT_CORE_AGENT_TOOL_NAMES } from "../drivers/agents-catalog.ts";
 import { PHONE_TOOL_NAMES } from "../drivers/agents-tools/phone.ts";
+import { POST_TO_CHAT_TOOL_NAMES } from "../drivers/agents-tools/chat-post.ts";
 import { PERSPICAX_BRIDGE_PINS } from "../mcp/mcp-gate-search.ts";
 import { registeredCustomRuleStore } from "../rules/custom-rules-store.ts";
 
@@ -181,7 +182,7 @@ const NEVER_PRUNED_AGENT_TOOLS: ReadonlySet<string> = new Set([
   "shared_computer", "task_list", "sagax_help",
 ]);
 /** Agents tools of a live call. */
-const LIVE_CALL_TOOLS: ReadonlySet<string> = new Set([...PHONE_TOOL_NAMES, HANG_UP_TOOL_SPEC.name, SEND_DTMF_TOOL_SPEC.name, TRANSFER_CALL_TOOL_SPEC.name]);
+const LIVE_CALL_TOOLS: ReadonlySet<string> = new Set([...PHONE_TOOL_NAMES, ...POST_TO_CHAT_TOOL_NAMES, HANG_UP_TOOL_SPEC.name, SEND_DTMF_TOOL_SPEC.name, TRANSFER_CALL_TOOL_SPEC.name]);
 const DIRECTORY_TOOLS: ReadonlySet<string> = new Set(["search_tools", "describe_tool", "call_tool"]);
 const BRIDGE_PINNED: ReadonlySet<string> = new Set(PERSPICAX_BRIDGE_PINS.pinned);
 

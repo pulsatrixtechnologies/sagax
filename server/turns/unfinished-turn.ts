@@ -203,7 +203,9 @@ function cardRefusedCalls(rows: readonly Row[]): ReadonlySet<ToolRow> {
   });
   const groups = new Map<string, { names: string[]; cards: number[] }>();
   rows.forEach((row, at) => {
-    if (!row.card || !permissionCard(row)) return;
+    // a card that carries an id never goes through the position pairing
+    // (D-20261215-013): the id pass above paired it or left it unmatched
+    if (!row.card || !permissionCard(row) || row.card.heldItemId) return;
     const names = cardNames(row.card);
     const key = names.sort().join(" ");
     const group = groups.get(key) ?? { names, cards: [] };

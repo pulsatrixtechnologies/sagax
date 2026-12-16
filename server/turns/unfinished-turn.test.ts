@@ -426,6 +426,58 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([read, card("mcp__crm__update_deal", { answered: "deny" }), failed], notOk)).toBeNull();
   });
 
+  // #8010 review (D-20261215-013): a card that carries an id never goes
+  // through the position pairing, so it never takes a row that another card,
+  // or no card, holds: the fallback's groups take only the cards without an
+  // id. A denied card marks only the call its own id (or no id) holds.
+  const routineNotOk: UnfinishedTurnContext = { ...routine, failureCause: "tool_error", stopReason: "tool_error" };
+  const automatedOk: UnfinishedTurnContext = { ...person, automated: true };
+  const deal = "mcp__crm__update_deal";
+  const typed = heldCall(deal, "Refused: not now please");
+  it("an allowed id card whose id matches no row never takes the denied card's row by position", () => {
+    // (a) an id-less denied card and an allowed id card whose id matches no
+    // row, on one tool: the id card never takes the denied card's row, so the
+    // id-less card's no marks the typed-deny row and the turn is never
+    // continued
+    const a = [tool("read_file"), card(deal, { answered: "deny" }), idCard(deal, { answered: "allow" }, "another-turn-row"), typed];
+    expect(decideUnfinishedTurn(a, notOk), "a").toBeNull();
+    expect(decideUnfinishedTurn(a, routineNotOk), "a").toBeNull();
+    expect(decideUnfinishedTurn(a, automatedOk), "a").toBeNull();
+  });
+
+  it("an allowed id card holding a call by id never takes a second row by position", () => {
+    // (b) an allowed id card holding R2 by id, an id-less denied card and a
+    // typed-deny row of the same tool: the id card never takes the second row
+    const b = [idCall(deal, true, "R2"), card(deal, { answered: "deny" }), idCard(deal, { answered: "allow" }, "R2"), typed];
+    expect(decideUnfinishedTurn(b, notOk), "b").toBeNull();
+    expect(decideUnfinishedTurn(b, routineNotOk), "b").toBeNull();
+    expect(decideUnfinishedTurn(b, automatedOk), "b").toBeNull();
+  });
+
+  it("a denied id card marks only its own row: a cardless failed call of the same tool is the engine's", () => {
+    // (c) a typed-deny row t1 whose denied card holds it by id, and a call of
+    // the same tool that ran without a card and failed (t2): the card's no
+    // stays on t1, and t2's failure is the engine's, whatever the order of
+    // the card and t1
+    const t1 = idCall("Bash", false, "t1", "Refused: not now please");
+    const deniedT1 = idCard("Bash", { answered: "deny" }, "t1");
+    const t2 = { role: "bot", kind: "activity", tool: { name: "Bash", ok: false, output: "Bash failed: exit code 1" } } as Row;
+    for (const rows of [[t1, deniedT1, t2], [deniedT1, t1, t2]]) {
+      expect(decideUnfinishedTurn(rows, notOk), "c").toBe("tool_failure");
+      expect(decideUnfinishedTurn(rows, routineNotOk), "c").toBe("tool_failure");
+      expect(decideUnfinishedTurn(rows, automatedOk), "c").toBe("after_tools");
+    }
+  });
+
+  it("a denied card whose id matches no row marks nothing beside a real failure", () => {
+    // (d) a denied card whose id matches no row, with the same tool as a real
+    // failure: the card marks nothing and the failure is the engine's
+    const d = [idCard("Bash", { answered: "deny" }, "another-turn-row"), tool("read_file"), { role: "bot", kind: "activity", tool: { name: "Bash", ok: false, output: "Bash failed: exit code 1" } } as Row];
+    expect(decideUnfinishedTurn(d, notOk), "d").toBe("tool_failure");
+    expect(decideUnfinishedTurn(d, routineNotOk), "d").toBe("tool_failure");
+    expect(decideUnfinishedTurn(d, automatedOk), "d").toBe("after_tools");
+  });
+
   // D-20261215-013: pairing by position is the documented fallback, kept only
   // for the producers that cannot carry the id (the MCP gate, Claude's
   // elicitation, held connector calls, the sandbox bridge: their event leaves

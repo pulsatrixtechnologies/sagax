@@ -78,7 +78,7 @@ export function createBotSecretCardRoutes(deps: BotSecretCardRouteDeps): RouteHa
         json(res, 404, NO_CARD);
         return;
       }
-      const result = deps.saveCustomSecret(m[1]!, threadId, m[2]!, { value: fields.value, itemId: fields.itemId });
+      const result = deps.saveCustomSecret(m[1]!, threadId, m[2]!, { value: fields.value, itemId: typeof fields.itemId === "string" ? fields.itemId : undefined });
       json(res, result.status, result.body);
       return;
     }

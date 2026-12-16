@@ -56,7 +56,9 @@ export function projectPlace(thread: ProjectThreadLike, bot: ProjectBotLike, con
   if (bot.host?.kind === "machine" && bot.host.userId !== context.userId) {
     return { kind: "elsewhere", name: null, known: false, folder: null };
   }
-  const kind = effectivePlace({ computer: bot.computer ?? undefined }, { surface: thread.surface ?? undefined });
+  // effectivePlace already reads a saved Off as Auto; the type keeps "off".
+  const placed = effectivePlace({ computer: bot.computer ?? undefined }, { surface: thread.surface ?? undefined });
+  const kind = placed === "off" ? "auto" : placed;
   // The folder stays a label: the thread's pinned folder first (null is
   // the private workspace), then the bot's.
   const folder = thread.cwd === undefined ? bot.cwd ?? null : thread.cwd;

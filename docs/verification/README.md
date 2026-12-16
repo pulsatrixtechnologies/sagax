@@ -335,6 +335,10 @@ The [voice acceptance recipe](voice-acceptance.md) runs the 32-turn full-duplex
 call on an isolated server. Pull-request CI gates the synthetic profile.
 Release acceptance enforces the same gates against real providers.
 
+The [backup voice row captures](backup-voice-row.md) shoot the voice settings'
+backup row in each of its states, both skins, for the person and the bot
+panels, beside the mockup it was built from.
+
 Keep the JSON from `wait` and `messages`, the exact command sequence, and the
 fixture's printed log path. Evidence must show both the action and the resulting
 state. A green unit test alone does not prove a user workflow.

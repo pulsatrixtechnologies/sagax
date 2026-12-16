@@ -355,6 +355,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [HTTP MCP prewarm](http-mcp-prewarm.md)
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
+- [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
 

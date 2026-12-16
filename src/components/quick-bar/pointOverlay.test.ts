@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barWidth, flightTo, guideLines, pointState, roleKey, sendSeen, tagPlace } from "./pointOverlay";
+import { barWidth, flightTo, pointState, roleKey, sendSeen, tagPlace } from "./pointOverlay";
 import type { QuickView } from "./protocol";
 
 const frame = { x: 40, y: 120, width: 300, height: 40 };
@@ -55,27 +55,8 @@ describe("the point layer's six states", () => {
   });
 });
 
-describe("the guide line", () => {
-  it("says what a click does first, then how to pick more and how to leave", () => {
-    expect(guideLines("rest")).toEqual(["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.close"]);
-    expect(guideLines("hover")).toEqual(["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.close"]);
-  });
-
-  it("once something is picked, leads with holding the key for more", () => {
-    expect(guideLines("picked")).toEqual(["quickBar.pick.more", "quickBar.pick.close"]);
-    expect(guideLines("several")).toEqual(["quickBar.pick.more", "quickBar.pick.close"]);
-  });
-
-  it("says Tab turns to another bot when there is another one", () => {
-    expect(guideLines("rest", true)).toEqual(["quickBar.pick.hover", "quickBar.pick.more", "quickBar.pick.switch", "quickBar.pick.close"]);
-    expect(guideLines("several", true)).toEqual(["quickBar.pick.more", "quickBar.pick.switch", "quickBar.pick.close"]);
-  });
-
-  it("has nothing to turn through while listening or sending", () => {
-    expect(guideLines("listening")).toEqual([]);
-    expect(guideLines("sending")).toEqual([]);
-  });
-});
+// 2026-12-16 (M-20261216-001): the guide lines are gone with the bar's key hints: the bar is the
+// person's field while picking, so there is no line to turn through and nothing left to assert here.
 
 describe("the tag above the outline", () => {
   it("sits 9 px above the frame, 36 px high, from its left edge", () => {

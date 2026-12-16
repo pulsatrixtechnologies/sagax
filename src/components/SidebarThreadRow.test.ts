@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { ThreadMenu, type ThreadMenuActions } from "./ThreadMenu";
-import { formatUpdatedAt, nextSnoozeExpiry, orderedSidebarThreads, orderedThreadList, SidebarThreadRow, stampClock, threadByline, threadOpenerLabel, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
+import { formatUpdatedAt, keepWhenHidingSettled, nextSnoozeExpiry, orderedSidebarThreads, orderedThreadList, SidebarThreadRow, stampClock, threadByline, threadOpenerLabel, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
 
 type ThreadRowProps = ComponentProps<typeof SidebarThreadRow>;
 
@@ -485,12 +485,32 @@ describe("archived threads", () => {
     expect(visibleSidebarThreads(rows, "0", "", [], true).map((task) => task.threadId)).toEqual(["0", "1", "2", "3", "4", "5", "6"]);
     expect(visibleSidebarThreads(rows, "0", "put away").map((task) => task.threadId)).toEqual(["1"]);
   });
-  it("shows an archived thread while it is the open one", () => {
+  it("shows an archived thread while it is the open one and a message landed after its archive", () => {
+    // Changed for #8100: an open archived thread whose archive is the last
+    // thing to happen (archivedAt >= updatedAt) stays out of the list; only a
+    // message that lands after the archive (updatedAt > archivedAt) brings it
+    // back. Before the change the open thread showed whatever its archive said.
     const rows = [
       { threadId: "0", title: "Current work" },
-      { threadId: "1", title: "Put away", archivedAt: 5 },
+      { threadId: "1", title: "Put away", archivedAt: 4, updatedAt: 9 },
     ];
-    expect(visibleSidebarThreads(rows, "1").map((task) => task.threadId)).toEqual(["0", "1"]);
+    expect(visibleSidebarThreads(rows, "1").map((task) => task.threadId).sort()).toEqual(["0", "1"]);
+  });
+  it("hides the archived open thread once its archive is the last thing to happen (#8100)", () => {
+    // A thread archived again after its last message (a bot re-archiving with
+    // a newer time) stays hidden even while it is the one on screen.
+    const rows = [
+      { threadId: "0", title: "Current work" },
+      { threadId: "1", title: "Put away", archivedAt: 9, updatedAt: 4 },
+    ];
+    expect(visibleSidebarThreads(rows, "1").map((task) => task.threadId)).toEqual(["0"]);
+    expect(visibleSidebarThreads(rows, "1", "", [], true, undefined, true).map((task) => task.threadId)).toEqual(["0"]);
+  });
+  it("drops the archived open thread from the hide-settled list once its archive is the last thing to happen (#8100)", () => {
+    expect(keepWhenHidingSettled({ threadId: "1", title: "Put away", archivedAt: 9, updatedAt: 4 }, "1")).toBe(false);
+    expect(keepWhenHidingSettled({ threadId: "1", title: "Put away", archivedAt: 4, updatedAt: 9 }, "1")).toBe(true);
+    // A pin still keeps a settled thread whatever its archive says.
+    expect(keepWhenHidingSettled({ threadId: "1", title: "Put away", pinned: true, archivedAt: 9, updatedAt: 4 }, "none")).toBe(true);
   });
   it("says Archived under the title and dims the row, behind any live status", () => {
     expect(threadByline({ archivedAt: 5 })).toBe("Archived");
@@ -505,6 +525,9 @@ describe("archived threads", () => {
   // #7159: the list can hide archived and closed threads. Without the flag,
   // show all and an apart closed row stay exactly as they do today.
   it("hides archived and bot-closed threads when asked, including show all and apart rows", () => {
+    // Changed for #8100: "active-archived" (the open one, no message after
+    // its archive) no longer stays; an archive that is the last thing to
+    // happen hides the thread even on screen. The pin still stays.
     const closedBy = { botId: "pm", name: "Parker", at: 9 };
     const rows = [
       { threadId: "open", title: "Open" },
@@ -515,7 +538,7 @@ describe("archived threads", () => {
       { threadId: "active-archived", title: "Looking", archivedAt: 4 },
     ];
     const apart = (task: { threadId: string }) => task.threadId === "closed";
-    const hidden = ["active-archived", "closed-unread", "open", "pinned"];
+    const hidden = ["closed-unread", "open", "pinned"];
     expect(visibleSidebarThreads(rows, "active-archived", "", [], false, apart, true).map((task) => task.threadId).sort()).toEqual(hidden);
     expect(visibleSidebarThreads(rows, "active-archived", "", [], true, apart, true).map((task) => task.threadId).sort()).toEqual(hidden);
     expect(visibleSidebarThreads(rows, "open", "closed", [], false, undefined, true).map((task) => task.threadId)).toEqual(["closed"]);

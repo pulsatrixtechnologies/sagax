@@ -139,7 +139,7 @@ describe("the thread menu", () => {
 });
 
 describe("Close and Reopen thread (room threads, mockup A)", () => {
-  const withClose = (): ThreadMenuActions & Record<string, ReturnType<typeof vi.fn>> => ({ ...allActions(), onClosed: vi.fn() });
+  const withClose = (): ThreadMenuActions => ({ ...allActions(), onClosed: vi.fn() });
 
   it("offers Close thread with Archive and Snooze, and nothing without the owner's action", () => {
     const html = markup({ actions: withClose() });

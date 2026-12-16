@@ -317,6 +317,7 @@ export interface GroupTask {
    * conversation's threads use these). */
   archivedAt?: number;
   snoozedUntil?: number;
+  projectId?: string;
   /** Who closed this finished thread (a person: empty botId); the row reads
    * it like a bot thread's, and the server clears it when the thread gets a
    * new message (#8082). */

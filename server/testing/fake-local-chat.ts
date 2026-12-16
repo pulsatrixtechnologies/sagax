@@ -20,6 +20,9 @@ export interface FakeLocalChatOptions {
   pieceMs?: number;
   /** answer 400 to a request that carries reasoning_effort, as a strict server does */
   refuseEffort?: boolean;
+  /** cut every answer's connection before it starts, as a model server that
+   * is not up does ([M-20261216-004]); the request is still recorded */
+  refuseConnection?: boolean;
 }
 
 export interface FakeChatBody {
@@ -71,6 +74,10 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
     }
     const body = await readJson(req);
     requests.push(body);
+    if (options.refuseConnection) {
+      res.destroy();
+      return;
+    }
     if (options.refuseEffort && body.reasoning_effort !== undefined) {
       res.writeHead(400, { "content-type": "application/json" });
       res.end(JSON.stringify({ error: { message: "Unrecognized request argument supplied: reasoning_effort" } }));

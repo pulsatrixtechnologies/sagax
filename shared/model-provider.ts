@@ -25,6 +25,16 @@ export const XAI_GROUP_LABEL = "SpaceXSI";
 export const COMPUTER_PROVIDER_ID = "computer";
 export const COMPUTER_PROVIDER_LABEL = "This computer";
 
+/** The Ollama provider (D-20261215-026, LOT A): a local Ollama the computer
+ * probes saw on its usual port is a provider of its own, not a row of
+ * "This computer". */
+export const OLLAMA_PROVIDER_ID = "ollama";
+export const OLLAMA_PROVIDER_LABEL = "Ollama";
+
+export function ollamaProvider(): ProviderRef {
+  return { id: OLLAMA_PROVIDER_ID, label: OLLAMA_PROVIDER_LABEL, kind: "server" };
+}
+
 /** A model of a multi-vendor engine with no vendor in its id. */
 export const OTHER_PROVIDER_ID = "other";
 export const OTHER_PROVIDER_LABEL = "Other models";

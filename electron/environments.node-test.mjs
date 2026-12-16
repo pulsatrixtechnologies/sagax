@@ -517,3 +517,59 @@ test("a server's own name and announced organization name persist, and an empty 
   assert.equal(env.withServerName(state, "local", { label: "X" }), state);
   assert.equal(env.withServerName(state, "nope", { label: "X" }), state);
 });
+
+// ── the typed-in address, looked up while it is typed ──────────────────
+
+function descriptorFetch(descriptor, { firstStatus } = {}) {
+  // a server that answers Sagax must say its release: the bare descriptor
+  // the tests below care about is the label, the release is filled in
+  if (descriptor && typeof descriptor === "object" && descriptor.release === undefined && descriptor.version === undefined) {
+    descriptor = { ...descriptor, release: "0.4.3" };
+  }
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    if (firstStatus && urls.length === 1) return { ok: false, status: firstStatus };
+    return { ok: true, status: 200, json: async () => descriptor };
+  };
+  return { fetch, urls };
+}
+
+test("a typed address that is not a server yet reads as one lookup state", async () => {
+  const asked = descriptorFetch({});
+  const fetch = asked.fetch;
+  assert.deepEqual(await env.lookupServerAtAddress("  ", { fetch }), { state: "empty" });
+  const refused = await env.lookupServerAtAddress("http://bots.example.com", { fetch });
+  assert.equal(refused.state, "invalid");
+  assert.equal(refused.key, "httpPublic");
+  assert.match(refused.problem, /^http:\/\/ works only on your own network/);
+  assert.equal((await env.lookupServerAtAddress("ABCD-EFGH-IJKL", { fetch })).key, "codeOnly");
+  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "hasSpace");
+  assert.equal((await env.lookupServerAtAddress("https://bots.example.com", { fetch })).state, "found");
+  // a refused address is never asked of a server; the https one was, once
+  await env.lookupServerAtAddress("http://bots.example.com", { fetch });
+  assert.equal(asked.urls.length, 1);
+  assert.equal(asked.urls[0], "https://bots.example.com/.well-known/sagax/environment");
+});
+
+test("a found server reads as its name and release from the well-known descriptor", async () => {
+  const { fetch, urls } = descriptorFetch({ label: "Nimbus", release: "0.4.3", version: "2026-10-08" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nimbus.example.com", { fetch }), { state: "found", name: "Nimbus", version: "0.4.3" });
+  assert.deepEqual(urls, ["https://nimbus.example.com/.well-known/sagax/environment"]);
+  // a server that predates the descriptor answers it only on the legacy path
+  const legacy = descriptorFetch({ label: "Atlas", release: "0.4.1" }, { firstStatus: 404 });
+  assert.deepEqual(await env.lookupServerAtAddress("atlas.example.test/pair#code=ABCD-EFGH-JKLM", { fetch: legacy.fetch }), { state: "found", name: "Atlas", version: "0.4.1" });
+  assert.equal(legacy.urls[1], "https://atlas.example.test/.well-known/openmausbot/environment");
+  // no name is fine (the form's name field keeps its placeholder); no
+  // version means it does not answer Sagax at all
+  assert.deepEqual(await env.lookupServerAtAddress("https://nimbus.example.com", { fetch: descriptorFetch({ label: "", release: "0.4.3" }).fetch }), { state: "found", name: "", version: "0.4.3" });
+});
+
+test("nobody answering Sagax reads as not found, and a broken answer never throws", async () => {
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: false, status: 404 }) }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => { throw new Error("ECONNREFUSED"); } }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }) }), { state: "notFound" });
+  // a JSON body that is not an object, and a server with no release
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => "plain" }) }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => ({ label: "x" }) }) }), { state: "notFound" });
+});

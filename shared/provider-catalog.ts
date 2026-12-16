@@ -21,6 +21,8 @@ import {
   COMPUTER_PROVIDER_ID,
   COMPUTER_PROVIDER_LABEL,
   isComputerModel,
+  OLLAMA_PROVIDER_LABEL,
+  ollamaProvider,
   providerOfInstance,
   providerOfModel,
   splitEngine,
@@ -31,6 +33,7 @@ import {
   type ProviderRef,
 } from "./model-provider.ts";
 import type { AnnouncedModels, LocalModelUse } from "./local-model-engines.ts";
+import type { OllamaProbe } from "./ollama-probe.ts";
 import { onlyAccountOffering } from "./model-accounts.ts";
 import { turnsPayer } from "./org-engine-readiness.ts";
 import { connectionServesBots } from "./org-bot-account.ts";
@@ -99,6 +102,10 @@ export interface CatalogInput {
    * to members (the voice's grant, `voice_allow_org_for_members`). Off, what
    * the organization pays for says nothing beyond chat. */
   orgMeansForMembers?: boolean;
+  /** D-20261215-026, LOT A: what the existing computer model probes saw of
+   * Ollama on the person's computer (DesktopLocalModels.ollama). Absent or
+   * without addresses: no Ollama entry, the rows stay "This computer". */
+  ollama?: OllamaProbe | null;
 }
 
 export type CatalogConnectionKind = "account" | "key" | "address" | "computer" | "botsLink";
@@ -342,6 +349,11 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
   const instances = [...input.instances].sort((a, b) => Number(splitEngine(a.driverKind)) - Number(splitEngine(b.driverKind)));
   const computerHarnesses = new Set<string>();
   let speaksAnthropic = false;
+  // D-20261215-026, LOT A: Ollama as a provider of its own, from the same
+  // computer probes (no second probe). The entry is listed once the probes
+  // know an Ollama address, even with no row yet.
+  const ollama = ollamaProvider();
+  const ollamaHosts = input.ollama?.hostIds.length ? new Set(input.ollama.hostIds) : null;
 
   for (const instance of instances) {
     const home = providerOfInstance(instance);
@@ -351,7 +363,10 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
       if (connection) entry.connections.push(connection);
     }
     for (const option of instance.models.options) {
-      const ref = providerOfModel(instance, option);
+      // D-20261215-026, LOT A: a `host::model` row of the Ollama endpoint
+      // belongs to the Ollama entry, not to "This computer".
+      const ollamaHost = isComputerModel(option) && ollamaHosts?.has(option.id.slice(0, option.id.indexOf("::"))) === true;
+      const ref = ollamaHost ? ollama : providerOfModel(instance, option);
       const entry = draft(ref);
       if (isComputerModel(option)) {
         computerHarnesses.add(instance.driverKind);
@@ -376,6 +391,18 @@ export function providerCatalog(input: CatalogInput): ProviderCatalog {
       kind: "computer", label: COMPUTER_PROVIDER_LABEL, state: "connected", harnesses,
       recommended: recommendedHarness(source, input.place, [...computerHarnesses][0]),
       uses: announcedUses(computer.models.size, input.computer), payer: "computer",
+    });
+  }
+
+  if (ollamaHosts) {
+    const entry = draft(ollama);
+    const source: HarnessSource = { kind: "computer", speaksAnthropic: true };
+    entry.connections.push({
+      kind: "computer", label: OLLAMA_PROVIDER_LABEL,
+      state: input.ollama!.responded ? "connected" : "unavailable",
+      harnesses: harnessPairs(source, input.place),
+      recommended: recommendedHarness(source, input.place, undefined),
+      uses: announcedUses(entry.models.size, input.ollama?.uses), payer: "computer",
     });
   }
 

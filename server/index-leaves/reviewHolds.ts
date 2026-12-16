@@ -1,6 +1,5 @@
 // @ts-nocheck
 /** reviewHolds (#1388). Pure move from server/index.ts. */
-import { peerRefusalError } from "../../shared/refused-call-notes.ts";
 export type Host = Record<string, any>;
 
 export function createReviewHolds(getHost: () => Host): any {
@@ -23,7 +22,7 @@ function reviewHolds(node: HandoffView) {
     // A consultation asks as ask_bot; work and notices as delegate_bot.
     // full-access: peer-contact
     void requestPeerApproval(host.approvalBus, from, target, node.text, node.consult ? "ask_bot" : "delegate_bot", parent.threadId).then(verdict =>
-      decided(verdict === "allow" ? undefined : peerRefusalError([verdict])),
+      decided(verdict === "allow" ? undefined : verdict === "deny" ? "Denied by user; no work sent." : `${host.peerApprovalFailure(verdict).error}; no work sent.`),
     () => decided("The review card could not be shown; no work sent.")).catch(host.reportBackgroundError);
   }
   return true;

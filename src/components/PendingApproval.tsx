@@ -37,7 +37,6 @@ import { CustomRuleNoticeLine, riskList } from "./CustomRuleNotice";
 import { customRuleError } from "./bot-settings/CustomRulesCard";
 import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
-import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 import { readableError } from "@/lib/plain-error";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
@@ -499,7 +498,7 @@ export function PendingApprovalActions({
       threadId: where,
       requestId,
       behavior,
-      message: behavior === "deny" ? DENIED_BY_THE_USER : undefined,
+      message: behavior === "deny" ? "Denied by the user." : undefined,
       reviewedSha256: behavior === "allow" ? reviewedSha256 : undefined,
       // a harness-native card (peer comms) remembers a grant on the bot; a
       // provider's card hands the allow to the provider for its session

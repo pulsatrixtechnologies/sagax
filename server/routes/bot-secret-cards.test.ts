@@ -31,3 +31,25 @@ it.each(["provided", "resume", "dismiss"])("keeps a named card private on %s", a
 it.each(["indigo", undefined])("allows dismissal by the recipient or for a shared card (%s)", async (recipient) => {
   expect((await answer("dismiss", recipient)).status).toBe(200);
 });
+
+it("passes a picked saved item through to the custom secret save", async () => {
+  const saveCustomSecret = vi.fn(() => ({ status: 200, body: {} }));
+  const route = createBotSecretCardRoutes({
+    secretMessage: () => null as never,
+    mayAnswer: () => true,
+    getConfig: () => ({} as never),
+    phoneSecretSubmissions: new Set<string>(),
+    phoneSecretSubmissionKey: () => "slot",
+    provideSecretFromPhone: vi.fn(),
+    resumeSecretCard: vi.fn(),
+    currentSecretState: () => ({ provided: true, resumed: true }),
+    saveCustomSecret,
+  });
+  await route({
+    path: "/api/bots/wren/secret-cards/tile/save", method: "POST", json: vi.fn(),
+    req: { headers: { "content-type": "application/json" } },
+    auth: { kind: "session", session: { principalId: "indigo" } },
+    readBody: async () => ({ threadId: "atelier", itemId: "itm-1" }),
+  } as never);
+  expect(saveCustomSecret).toHaveBeenCalledWith("wren", "atelier", "tile", { value: undefined, itemId: "itm-1" });
+});

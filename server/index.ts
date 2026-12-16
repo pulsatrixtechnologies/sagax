@@ -26,9 +26,8 @@ import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
 import { createBotSecretCardRoutes } from "./routes/bot-secret-cards.ts";
-import { createCustomSecretVault,
-  isCustomSecret,
-  SECRET_VALUE_MAX_BYTES} from "./host/custom-secrets.ts";
+import { createCustomSecretVault } from "./host/custom-secrets.ts";
+import { createSaveCustomSecret } from "./host/save-custom-secret.ts";
 import { createBotsMutateRoutes } from "./routes/bots-mutate.ts";
 // Sagax server — the harness host. Clients hold no transports
 // The React app dispatches typed commands over HTTP and
@@ -23068,32 +23067,29 @@ const customSecretVault = createCustomSecretVault({
   threadExists: (threadId) => Boolean(store.botByThread(threadId) || store.groupByThread(threadId)),
   onChange: (listener) => { store.onChange((change) => listener(change)); },
 });
-function saveCustomSecret(botId: string, threadId: string, messageId: string, raw: unknown): { status: number; body: Record<string, unknown> } {
-  const message = secretMessage(botId, threadId, messageId);
-  if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
-  const secret = message.secret;
-  if (!isCustomSecret(secret)) return { status: 400, body: { error: "this card saves a key in Settings" } };
-  if (phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, message.id, secret.requestKey))) {
-    return { status: 409, body: { error: "this secret is currently being saved from a phone" } };
-  }
-  if (secret.dismissed) return { status: 409, body: { error: "this request was declined" } };
-  if (secret.superseded) return { status: 409, body: { error: "this request was replaced by a newer one" } };
-  if (secret.provided || secret.savedAt !== undefined) return { status: 409, body: { error: "this secret was already saved" } };
-  const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value || Buffer.byteLength(value) > SECRET_VALUE_MAX_BYTES) {
-    return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };
-  }
-  try {
-    const home = { host: workspaceDir(botId), shown: workspaceDir(botId) };
-    customSecretVault.storeCustom({ botId, threadId }, message.id, secret, value, home);
-    store.patchMessage(threadId, message.id, { secret: { ...secret, savedAt: Date.now() } });
-  } catch (error) {
-    console.warn(`secret card: could not keep a secret: ${error instanceof Error ? error.message : String(error)}`);
-    return { status: 500, body: { error: "The secret could not be kept safely. Nothing was saved." } };
-  }
-  if (!resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: { error: "this credential request is no longer available" } };
-  return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false } };
+// Whose vault a card save writes into: the speaker of the turn (or a routine's
+// payer) on an organization server; the install's own vault on a desktop or a
+// solo server. saveCustomSecret keeps the value there for the asking bot.
+function cardVaultPrincipal(threadId: string): string {
+  return vaultPrincipalForThread(threadId) ?? LOCAL_VAULT_PRINCIPAL;
 }
+const saveCustomSecret = createSaveCustomSecret({
+  secretMessage,
+  phoneSubmissionInFlight: (threadId, messageId, requestKey) => phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, messageId, requestKey)),
+  savedValue: ({ itemId, botId, threadId }) => credentialVault.cardValue(cardVaultPrincipal(threadId), itemId, botId, threadId),
+  // 2026-12-16 (D-20261216-006): a card save is granted to the bot for good.
+  keepInVault: ({ botId, threadId, label, value }) => {
+    credentialVault.saveFromCard(cardVaultPrincipal(threadId), { botId, threadId, label, value, grant: { mode: "always" } });
+  },
+  keepCardSecret: ({ botId, threadId, messageId, secret, value }) => {
+    const home = { host: workspaceDir(botId), shown: workspaceDir(botId) };
+    customSecretVault.storeCustom({ botId, threadId }, messageId, secret, value, home);
+    store.patchMessage(threadId, messageId, { secret: { ...secret, savedAt: Date.now() } });
+  },
+  resumeSecretCard,
+  currentSecretState,
+  warn: (message) => console.warn(message),
+});
 
 type SecretResumeEntry = {
   botId: string;

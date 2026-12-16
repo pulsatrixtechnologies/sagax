@@ -800,6 +800,23 @@ export class CredentialVault {
     });
   }
 
+  /** 2026-12-16 (D-20261216-006): the value of a saved apiKey item, only for
+   * the bot that has a grant on it in this conversation: the card's copy of a
+   * saved one (saveCustomSecret). Null when the item is unknown, is not this
+   * bot's to use here, or holds no local apiKey. Never shown anywhere else. */
+  cardValue(principalId: string, itemId: string, botId: string, threadId: string): string | null {
+    let item: StoredVaultItem | undefined;
+    try {
+      item = this.load(principalId).items[itemId];
+    } catch {
+      return null;
+    }
+    if (!item || item.kind !== "apiKey" || item.source !== "local" || !item.apiKey) return null;
+    const now = this.now();
+    const allowed = activeGrants(item, now).some((grant) => grant.botId === botId && (grant.mode === "always" || grant.threadId === threadId));
+    return allowed ? item.apiKey : null;
+  }
+
   revoke(principalId: string, itemId: string, botId: string): VaultItemListing {
     const now = this.now();
     return this.mutate(principalId, (items) => {

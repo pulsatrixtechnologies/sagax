@@ -306,6 +306,28 @@ describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
     expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(false);
   });
 
+  it("cardValue answers the saved value only to the bot that has a grant, in its conversations", () => {
+    const { vault: store } = vault();
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    const always = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-b", threadId: "t1", label: "Ops key", value: "fake-always-key", grant: { mode: "always" } });
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t1")).toBe(CARD_SECRET);
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t9")).toBeNull();
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-b", "t1")).toBeNull();
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, always.id, "bot-b", "t9")).toBe("fake-always-key");
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, "no-such-item", "bot-a", "t1")).toBeNull();
+    const loginItem = store.create(LOCAL_VAULT_PRINCIPAL, login);
+    store.grant(LOCAL_VAULT_PRINCIPAL, loginItem.id, { botId: "bot-a", mode: "always" });
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).toBeNull();
+  });
+
+  it("stops cardValue once the one-time grant's window is over", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    now += VAULT_ONCE_GRANT_MS + 1;
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBeNull();
+  });
+
   it("keeps each person's card secret in that person's own vault, by that person's name", () => {
     const { dir, vault: store } = vault();
     const alice = store.saveFromCard("pr_alice", { ...cardSave, label: "Deploy key", value: "fake-alice-key" });

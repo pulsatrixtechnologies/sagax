@@ -146,9 +146,10 @@ export function createStartCallBrainTurn(getHost: () => Host) {
       return null;
     }
     // D-20261207-030: words said while the brain still thinks are answered
-    // with the line before them; words said over its answer stop it there.
-    // (the conversation stays busy: this line's answer takes over)
-    const cut = callBrainTurns.cut(threadId);
+    // with the line before them; words said over its answer stop it there,
+    // and over a promise to look they hand that line to the usual model
+    // (#6679). (the conversation stays busy: this line's answer takes over)
+    const cut = callBrainTurns.cut(threadId, true);
     if (cut === "busy") {
       await callBrainTurns.settle(threadId, OTHER_SEND_WAIT_MS);
       return null;
@@ -232,7 +233,17 @@ async function answer(host: Host, input: CallBrainSend, chosen: Chosen, userMess
       costUsd: 0, durationMs: Date.now() - startedAt, trigger: input.trigger ?? { kind: "owner" },
     }, Boolean(usage));
   };
-  flight.onCut = (written) => keep(written);
+  flight.onCut = (written, overWords) => {
+    keep(written);
+    // #6679: the person talked over the promise to look before it ended: its
+    // sentence is kept and the line is still handed to the usual model, as a
+    // full hand-off is (a Stop keeps what was said and goes no further)
+    if (overWords && callBrainSaid(written, true).handOff) {
+      stream("end");
+      void toUsualModel("lookup").catch(host.reportBackgroundError);
+      return "handoff";
+    }
+  };
   // What streams to the page is redacted as a whole, the last word held
   // back until it ends, so a secret split across pieces never streams; a
   // redaction that changes what was already sent stops the stream (the

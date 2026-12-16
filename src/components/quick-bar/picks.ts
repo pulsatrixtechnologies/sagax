@@ -7,13 +7,14 @@ type PickAction = Extract<QuickAction, { kind: "picked" | "pickEnd" | "unpick" }
 const words = (value: unknown) => typeof value === "string" ? value.trim() : "";
 
 // The main process read this in another app: keep only an app's name with a title or a text.
-function held(pick: PickContent): HeldPick | null {
+function held(pick: PickContent, pass: unknown): HeldPick | null {
   const app = words(pick?.app);
   const text = words(pick?.text);
   const title = pick?.kind === "element" ? words(pick.title) : "";
   if (!app || (!text && !title)) return null;
   const id = crypto.randomUUID();
-  return pick.kind === "selection" ? { id, kind: "selection", app, text } : { id, kind: "element", app, title, text };
+  const layer = Number.isInteger(pass) ? { pass: pass as number } : {};
+  return pick.kind === "selection" ? { id, kind: "selection", app, text, ...layer } : { id, kind: "element", app, title, text, ...layer };
 }
 
 /** A pick belongs to the conversation it was made for: one made for another bot, topic or person is dropped. */
@@ -25,8 +26,11 @@ export function holdPicks(session: Session, action: PickAction, viewer: string):
   const { target } = action;
   const here = viewer === session.viewer && target?.viewer === viewer && target.botId === session.botId &&
     target.threadId === session.threadId;
-  const pick = here ? held(action.pick) : null;
-  return pick ? { ...session, note: undefined, picks: [...session.picks ?? [], pick] } : session;
+  const pick = here ? held(action.pick, action.pass) : null;
+  if (!pick) return session;
+  // A plain click in the point layer takes this pick in place of the ones taken earlier in that same layer.
+  const kept = (session.picks ?? []).filter(old => !(action.replace === true && pick.pass !== undefined && old.pass === pick.pass));
+  return { ...session, note: undefined, picks: [...kept, pick] };
 }
 
 /** A title or a text folded onto one line, the way the chip shows it. */

@@ -1,0 +1,113 @@
+/* The layer shown while the person points at another app (PickOverlay.tsx).
+   Geometry and shadows are the values measured on the reference design
+   (#7748, D-20261215-017); motion is the app's token scale (M-20261210-020),
+   the nearest step and curve to each measured value. Surfaces, inks and the
+   face are Sagax's.
+   --bot is the bot's colour, set on the layer. A light skin is read from its
+   own --code-color-scheme, so no skin list is kept here. */
+[data-pick-overlay] {
+  --point-hover-fill: 10.5%;
+  --point-picked-fill: 15%;
+  --point-edge: rgba(0, 0, 0, .55);
+  --point-inner: #ffffff2e;
+  --point-inner-ring: #ffffff1a;
+  --point-surface: color-mix(in srgb, var(--bot) 3%, var(--color-menu));
+  cursor: none;
+}
+@container style(--code-color-scheme: light) {
+  [data-pick-overlay] {
+    --point-hover-fill: 13.5%;
+    --point-picked-fill: 17%;
+    --point-edge: rgba(0, 0, 0, .1);
+    --point-inner: #fffc;
+    --point-inner-ring: #fff6;
+  }
+}
+
+/* The outline under the pointer, and the ones already picked */
+.point-frame { position: absolute; box-sizing: border-box; pointer-events: none; border-radius: 4px; }
+.point-hover { border: 1.5px solid oklch(from var(--bot) l calc(c * .5) h);
+  background: color-mix(in srgb, var(--bot) var(--point-hover-fill), transparent);
+  box-shadow: 0 1px 2px #00000029, 0 2px 8px #0000001a; animation: point-fade var(--transition-duration-micro) var(--ease-out-quint) both; }
+.point-picked { border: 1.5px solid var(--bot); background: color-mix(in srgb, var(--bot) var(--point-picked-fill), transparent);
+  box-shadow: 0 1px 2px #00000029, 0 4px 14px #0000001f; animation: point-fill var(--transition-duration-micro) var(--ease-in-out-strong) both;
+  transition: opacity var(--transition-duration-micro) var(--ease-out-quint); }
+.point-picked[data-sent] { opacity: .25; }
+/* On send: each pick flies into the bar's line, then fades. */
+.point-flight { z-index: 1; transform-origin: 50% 50%; animation: point-flight var(--transition-duration-ui) var(--ease-out-quint) both, point-flight-fade var(--transition-duration-micro) var(--ease-out-quint) var(--transition-duration-ui) both; }
+.point-sweep { position: absolute; inset: -1.5px; width: calc(100% + 3px); height: calc(100% + 3px); overflow: visible; }
+.point-sweep rect { x: .75px; y: .75px; width: calc(100% - 1.5px); height: calc(100% - 1.5px); rx: 4px; fill: none; stroke: color-mix(in srgb, var(--bot), #fff 22%); stroke-width: 1.5px; stroke-linecap: round;
+  stroke-dasharray: .35 1; animation: point-sweep var(--transition-duration-enter) var(--ease-in-out-strong) both; }
+
+/* The tag over the outline: the app, then what the element is */
+.point-tag { position: absolute; height: 36px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 18px 0 6px;
+  border-radius: 12.3px; width: max-content; max-width: 440px; white-space: nowrap; pointer-events: none;
+  background: var(--point-surface); color: var(--color-ink); font-size: 16px; font-weight: 500; line-height: 20px;
+  box-shadow: inset 0 1px .5px var(--point-inner), 0 0 0 .5px #0000008c, 0 4px 12px -3px #00000047, 0 1px 2px #0000000f;
+  transform-origin: 0 100%; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
+.point-tag-icon { width: 24px; height: 24px; border-radius: 6.3px; margin-right: 3px; flex: none; display: grid; place-items: center;
+  overflow: hidden; background: var(--bot); color: #fff; font-size: 13px; font-weight: 600; }
+img.point-tag-icon { background: none; object-fit: contain; }
+.point-tag-app { font-weight: 600; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.point-tag-label { color: var(--color-ink-secondary); overflow: hidden; text-overflow: ellipsis; }
+
+/* The pointer in the bot's colour, the + while the add key is held, and the bot's name beside it */
+.point-cursor { position: absolute; width: 0; height: 0; pointer-events: none; z-index: 2; }
+.point-arrow { position: absolute; left: -4px; top: -4px; overflow: visible; }
+.point-name { position: absolute; left: 22px; top: 24px; width: max-content; height: 22px; padding: 0 9px; border-radius: 11px;
+  background: var(--bot); color: #fff; font-size: 13px; font-weight: 500; line-height: 22px; white-space: nowrap;
+  box-shadow: 0 1px 3px #00000029; transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
+.point-name[data-out] { animation: point-name-out var(--transition-duration-ui) var(--ease-exit) both; }
+
+/* The bar: 280 x 48 at 112.5 %, corners of 20, padding 2, in the bottom right corner */
+.point-bar { position: absolute; right: 16px; bottom: 12px; zoom: 1.125; min-width: 280px; max-width: 440px; box-sizing: border-box;
+  padding: 2px; border-radius: 20px; background: var(--point-surface); color: var(--color-ink);
+  box-shadow: 0 0 0 .5px var(--point-edge), 0 12px 32px -8px rgba(0, 0, 0, .28), 0 2px 6px 0 rgba(0, 0, 0, .06);
+  transition: width var(--transition-duration-ui) var(--ease-out-quint); animation: point-bloom var(--transition-duration-ui) var(--ease-out-quint) both; }
+/* Over the bar too, only the bot's arrow shows: the system's arrow stays hidden. */
+.point-bar, .point-bar * { cursor: none; }
+.point-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 1px .5px var(--point-inner), inset 0 0 0 .5px var(--point-inner-ring); }
+.point-row { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 4px 0 6px; }
+.point-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; }
+.point-line { position: relative; flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; color: var(--composer-placeholder); white-space: nowrap; }
+.point-line > [data-line] { display: block; overflow: hidden; text-overflow: ellipsis; animation: point-line-in var(--transition-duration-enter) var(--ease-out-quint) both; }
+.point-line > [data-line-out] { position: absolute; left: 4px; right: 0; top: 0; overflow: hidden; text-overflow: ellipsis;
+  animation: point-line-out var(--transition-duration-enter) var(--ease-out-quint) both; }
+/* The line's own width, unclipped, for the bar's fitWidth: never seen. */
+.point-measure { position: absolute; left: 0; top: 0; visibility: hidden; white-space: nowrap; pointer-events: none; }
+.point-btn { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; flex: none; border: 0;
+  background: transparent; color: var(--color-ink-secondary); }
+.point-btn:hover { background: var(--composer-control-fill-hover); }
+.point-voice, .point-voice:hover { background: var(--bot); color: #fff; }
+.point-end, .point-end:hover { background: var(--color-danger); color: #fff; }
+.point-bar[data-state="sending"] .point-line { color: var(--color-ink-secondary); }
+.point-bar[data-state="sending"] .point-line > [data-line] { animation: point-fade var(--transition-duration-micro) var(--ease-out-quint) both; }
+.point-bar[data-state="listening"] .point-row { gap: 16px; padding: 0 8px; }
+.point-avatar[data-live] { box-shadow: 0 0 0 2px var(--color-menu), 0 0 0 4px color-mix(in srgb, var(--bot) 60%, transparent); }
+.point-wave { display: flex; align-items: center; gap: 3px; height: 24px; }
+.point-wave i { width: 3px; border-radius: 2px; background: var(--bot); transform-origin: 50% 50%;
+  animation: point-wave 900ms ease-in-out infinite alternate; }
+.point-call-label { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
+
+@keyframes point-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes point-fill { from { background: color-mix(in srgb, var(--bot) var(--point-hover-fill), transparent); } }
+@keyframes point-sweep { from { stroke-dashoffset: .35; } to { stroke-dashoffset: -1; opacity: 0; } }
+@keyframes point-name-in { from { opacity: 0; transform: scale(.9); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes point-name-out { to { opacity: 0; transform: scale(.97); filter: blur(3px); } }
+@keyframes point-flight { to { transform: translate(var(--fx), var(--fy)) scale(var(--sx), var(--sy)); } }
+@keyframes point-flight-fade { to { opacity: 0; } }
+@keyframes point-line-out { from { opacity: 1; transform: none; filter: none; } to { opacity: 0; transform: translateY(-8px); filter: blur(3px); } }
+@keyframes point-line-in { from { opacity: 0; transform: translateY(10px); filter: blur(4px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes point-bloom { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes point-wave { from { transform: scaleY(.5); } to { transform: scaleY(1); } }
+
+/* Reduced motion: plain fades, no sweep, a still wave. */
+@media (prefers-reduced-motion: reduce) {
+  .point-tag, .point-name, .point-line > [data-line], .point-bar, .point-picked { animation-name: point-fade; }
+  .point-line > [data-line-out] { animation: point-fade var(--transition-duration-enter) reverse both; }
+  .point-bar { transition: none; }
+  .point-name[data-out] { animation: none; opacity: 0; transition: opacity var(--transition-duration-micro); }
+  .point-sweep, .point-flight { display: none; }
+  .point-wave i { animation: none; }
+}

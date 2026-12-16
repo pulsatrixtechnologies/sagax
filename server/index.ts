@@ -32116,6 +32116,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   principalId: claudeArtifactPrincipal,
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
+  tracked: claudeArtifactTracked(),
   copy: async (auth, botId, threadId, url, destination) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };

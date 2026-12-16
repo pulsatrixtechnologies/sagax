@@ -166,6 +166,21 @@ export async function summarizeClaudeArtifact(call: PersonArtifactCall, principa
   };
 }
 
+/** What the page route answers: the raw HTML, or the other account's refusal. */
+export type ArtifactPage =
+  | { url: string; title: string; owned: boolean; html: string }
+  | { url: string; blocked: "other_account"; account?: string };
+
+/** The page HTML, read through the person's own Claude account. */
+export async function readClaudeArtifactPage(call: PersonArtifactCall, principalId: string, url: string): Promise<ArtifactPage> {
+  const read = await call(principalId, "Artifact", { action: "read", url });
+  if (!read.ok && "blocked" in read) return { url, blocked: "other_account", ...(read.account ? { account: read.account } : {}) };
+  if (!read.ok) failure(read);
+  const structured = record(read.result);
+  const title = str(record(structured?.read)?.title) ?? "Page";
+  return { url, title: title.slice(0, 200), owned: typeof structured?.owned === "boolean" ? structured.owned : true, html: artifactReadHtml(read.text) };
+}
+
 export async function listClaudeArtifactComments(call: PersonArtifactCall, principalId: string, url: string): Promise<ArtifactCommentThread[]> {
   const result = await call(principalId, "ArtifactComments", { action: "read", url });
   if (!result.ok) failure(result);

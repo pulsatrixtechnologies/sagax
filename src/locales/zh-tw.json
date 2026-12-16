@@ -3523,6 +3523,7 @@
   "skills.scanWarning.curlPipeSh": "將下載內容直接傳給 shell (curl|sh)。啟用前請確認原因。",
   "skills.scanWarning.invisibleUnicode": "包含不可見的 Unicode 字元（零寬字元或雙向控制字元）。",
   "voiceMode.callHistory": "通話開始時的訊息數",
+  "voiceMode.call.localModelHandoff": "本地模型沒有回應，我先改用平常的模型。",
   "routines.phoneLine": "手機通知內容",
   "routines.shareRuns": "受邀者可以查看執行紀錄並啟動此例行工作。",
   "providers.account.remaining": "剩餘 {percent}%",

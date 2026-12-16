@@ -32,6 +32,16 @@ import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
 import { callTurnFailedLine } from "../../shared/api-error-speech.ts";
+import en from "../../src/locales/en.json" with { type: "json" };
+import de from "../../src/locales/de.json" with { type: "json" };
+import es from "../../src/locales/es.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
+import hi from "../../src/locales/hi.json" with { type: "json" };
+import ja from "../../src/locales/ja.json" with { type: "json" };
+import ptBr from "../../src/locales/pt-br.json" with { type: "json" };
+import uk from "../../src/locales/uk.json" with { type: "json" };
+import zhTw from "../../src/locales/zh-tw.json" with { type: "json" };
+import zh from "../../src/locales/zh.json" with { type: "json" };
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
 import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
@@ -73,10 +83,13 @@ export interface CallBrainEndpoint {
  * rules). The held one while it is still listed; else, in order: a model
  * this computer has loaded, the default model of a model server on this
  * network, then the rest in the order listed. Another computer's model (a
- * desktop row) is never taken here. */
-export function pickCallBrain(engines: readonly AutoEngine[], held?: CallBrainHold): CallBrainHold | undefined {
+ * desktop row) is never taken here. A row whose server refused this call's
+ * connection once ([M-20261216-004]) is out of the call, and comes back
+ * only when the computer's own probe lists it loaded again. */
+export function pickCallBrain(engines: readonly AutoEngine[], held?: CallBrainHold, refused?: CallBrainHold): CallBrainHold | undefined {
   const rows = engines.flatMap((engine) => (engine.unranked ?? [])
     .filter((row) => (row.local || row.localNetwork) && !isDesktopInjectModel(row.id))
+    .filter((row) => !(refused && refused.instanceId === engine.instanceId && refused.model === row.id) || row.loaded === true)
     .map((row) => ({
       hold: { instanceId: engine.instanceId, model: row.id, label: row.label || row.id },
       rank: row.local && row.loaded ? 0 : row.localNetwork && row.id === engine.models.default ? 1 : row.localNetwork ? 2 : 3,
@@ -273,6 +286,40 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
  * already says for a turn that failed (one constant for both). */
 export function callBrainCannotLine(language: string | undefined): string {
   return callTurnFailedLine(language);
+}
+
+/** The model server refused the connection itself ([M-20261216-004]): a
+ * fetch that never reached a server (its computer asleep, its model server
+ * not up yet, the model not loaded on it). Any other failure (an HTTP
+ * status the server answered, a stream that stopped) is an ordinary error
+ * and keeps the usual hand-off. */
+const REFUSED_CONNECTION = /ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|EAI_AGAIN|fetch failed|socket hang up|connect(?:ion)? (?:timed? ?out|error)/iu;
+
+export function callBrainRefusedConnection(error: unknown): boolean {
+  let text = "";
+  let current: unknown = error;
+  for (let depth = 0; current instanceof Error && depth < 5; depth += 1) {
+    text += ` ${current.message}`;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return REFUSED_CONNECTION.test(text);
+}
+
+/** The one short line the call says, once, when its local model refused the
+ * connection and the bot's usual model takes the line ([M-20261216-004],
+ * D-20261215-007): never the engine's words, one sentence in the call's
+ * language. */
+const HANDOFF_PACKS: Record<string, Record<string, string>> = {
+  en: en as Record<string, string>, de: de as Record<string, string>, es: es as Record<string, string>,
+  fr: fr as Record<string, string>, hi: hi as Record<string, string>, ja: ja as Record<string, string>,
+  "pt-br": ptBr as Record<string, string>, uk: uk as Record<string, string>, "zh-tw": zhTw as Record<string, string>,
+  zh: zh as Record<string, string>,
+};
+
+export function callBrainLocalModelLine(language: string | undefined): string {
+  const lower = language?.toLowerCase();
+  const pack = (lower && (HANDOFF_PACKS[lower] ?? HANDOFF_PACKS[lower.split("-")[0]!])) || en as Record<string, string>;
+  return pack["voiceMode.call.localModelHandoff"] ?? (en as Record<string, string>)["voiceMode.call.localModelHandoff"] ?? "";
 }
 
 const END_OF_CALL = [

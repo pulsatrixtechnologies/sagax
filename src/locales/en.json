@@ -8737,6 +8737,7 @@
   "voiceMode.call.push": "Push to talk",
   "voiceMode.call.thinkingCue": "Soft tone while a slow answer is coming",
   "voiceMode.call.voiceIsolation": "On a Mac, Control Center > Mic Mode > Voice Isolation filters the room even more.",
+  "voiceMode.call.localModelHandoff": "My local model is not answering, so I am using my usual model.",
   "voiceMode.callWith": "Voice call with {name}",
   "voiceMode.checkFailed": "The server could not say whether voice mode is available: {error}",
   "voiceMode.checking": "Checking voice mode with the server...",

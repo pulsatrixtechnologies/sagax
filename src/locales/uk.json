@@ -2345,6 +2345,7 @@
   "skills.scanWarning.curlPipeSh": "Передає завантаження прямо в оболонку (curl|sh). Перед увімкненням перевірте причину.",
   "skills.scanWarning.invisibleUnicode": "Містить невидимі символи Unicode (нульової ширини або керування напрямком).",
   "voiceMode.callHistory": "Повідомлення на початку дзвінка",
+  "voiceMode.call.localModelHandoff": "Локальна модель не відповідає, тож я тимчасово скористаюся звичайною моделлю.",
   "routines.phoneLine": "Текст сповіщення на телефоні",
   "routines.shareRuns": "Запрошені можуть переглядати запуски й запускати цю процедуру.",
   "providers.account.remaining": "Залишилось {percent}%",

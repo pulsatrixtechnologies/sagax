@@ -122,12 +122,21 @@ const isWaitingOnTeammate = (task: Pick<Task, "waitingForTeammates">): boolean =
 const demandsAttention = (task: Pick<ThreadRowTask, "threadId" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">, activeId: string) =>
   task.threadId === activeId || task.activity === "waiting-on-you" || isWorking(task) || isWaitingOnTeammate(task) || Boolean(task.queued) || Boolean(task.unread);
 
+/** #8100: whether a message landed after the archive. The archive hides the
+ * thread (the open one too) while it is the last thing to happen to it; a
+ * thread with a newer activity is back in the list, open one or not. */
+function archivedOverActivity(task: Pick<ThreadRowTask, "archivedAt" | "updatedAt">): boolean {
+  return (task.updatedAt ?? 0) <= (task.archivedAt ?? 0);
+}
+
 /** A row that stays when the person hides archived and closed threads (#7159).
  * The open thread and a pin stay. A closed thread stays only while it needs
- * the person. An archived thread stays hidden even then, except the open one. */
-export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" | "pinned" | "archivedAt" | "closedBy" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">>(task: T, activeId: string): boolean {
-  if (task.pinned === true || task.threadId === activeId) return true;
-  if (isArchived(task)) return false;
+ * the person. An archived thread stays hidden even then, except the open one
+ * while a message landed after its archive (#8100). */
+export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" | "pinned" | "archivedAt" | "updatedAt" | "closedBy" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">>(task: T, activeId: string): boolean {
+  if (task.pinned === true) return true;
+  if (isArchived(task)) return task.threadId === activeId && !archivedOverActivity(task);
+  if (task.threadId === activeId) return true;
   if (task.closedBy) return demandsAttention(task, activeId);
   return true;
 }
@@ -139,7 +148,8 @@ export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" |
  * behind — but it is never gone: "show all" and search still list it, a
  * closed thread that becomes busy or unread is back at once, and a pin
  * keeps a closed or archived thread in the list. An archived thread is folded
- * away whatever happens in it, unless it is the open one. With hideSettled,
+ * away whatever happens in it, unless the open one got a message after its
+ * archive (#8100). With hideSettled,
  * show all folds settled threads, and a settled apart row folds too. An open
  * apart row keeps its own six. Search still lists a hidden thread.
  * settledView lists archived and closed threads without changing that default. */
@@ -161,8 +171,10 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
   return orderedThreadList(tasks).filter((task) => {
     if (task.pinned === true) return true;
     // An archived thread stays archived until the person unarchives it, even
-    // when something new lands in it; only the open one is shown.
-    if (isArchived(task)) return task.threadId === activeId;
+    // when something new lands in it; only the open one is shown, and only
+    // while a message has landed after its archive (#8100): an archive set
+    // after the thread's last activity hides it even on screen.
+    if (isArchived(task)) return task.threadId === activeId && !archivedOverActivity(task);
     // The server closes a hand-off once it is answered and a start_thread
     // thread once it finishes: an `apart` row stays a row all the same, within
     // its own six, or the list would only ever show the ones still running.

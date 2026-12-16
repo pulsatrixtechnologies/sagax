@@ -29,6 +29,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { PERSPICAX_PROTOCOL_VERSION, type PerspicaxRelayAnswer, type PerspicaxTurnPlan } from "./perspicax-mcp.ts";
 import { PASS, type PreAuthRouteHandler } from "../routes/table.ts";
+import { sandboxRefusal } from "../../shared/refused-call-notes.ts";
 
 export const SANDBOX_BRIDGE_PATH = "/api/bridge/perspicax/mcp";
 export const SANDBOX_BRIDGE_URL_ENV = "SAGAX_BRIDGE_MCP_URL";
@@ -355,8 +356,7 @@ export function createSandboxBridgeRoutes(deps: SandboxBridgeRouteDeps): PreAuth
         return;
       }
       if (decision.behavior !== "allow") {
-        const why = decision.message?.trim() || "the approval was declined";
-        return json(res, 200, { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: `Refused: ${why}` }], isError: true } });
+        return json(res, 200, { jsonrpc: "2.0", id, result: { content: [{ type: "text", text: sandboxRefusal(decision.message) }], isError: true } });
       }
       // the card could outlive the turn
       if (!deps.grants.resolve(req.headers.authorization)) return json(res, 401, { error: "unauthorized" });

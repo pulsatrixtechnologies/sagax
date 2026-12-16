@@ -3,6 +3,7 @@
 // server has no i18n. The strings mirror src/locales/en.json approval.voice.*
 // and approval.tool.* so the call and the card say the same thing.
 import { bareMcpToolName } from "./mcp-tool-name.ts";
+import { DENIED_BY_THE_USER_WORDS } from "./refused-call-notes.ts";
 import { supersededAnswerRefusal } from "./superseded-card.ts";
 import type { OptionCardData } from "./wire.ts";
 
@@ -140,7 +141,7 @@ export function spokenQuestionText(card: OptionCardData): string {
 export const LIVE_COPY = {
   notHeard: "The request was not heard clearly. Ask the user to say it again.",
   notClear: "That was not one of the two answers. Ask the user again: allow once, or deny?",
-  deniedMessage: "Denied by the user, on a live call.",
+  deniedMessage: `${DENIED_BY_THE_USER_WORDS}, on a live call.`,
   answeredInChat: "The user answered that request in the chat. Do not ask about it again.",
   working: "You are working on the request now. Nothing is done until the result comes back; do not guess it.",
   answerPassed: "You are using the user's answer now. Wait for the result.",

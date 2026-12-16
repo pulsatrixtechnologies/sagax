@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 
 import { checkPersonQuote, messageNamesCard, normalizeWords, personWrote, type PrimaryIntent } from "../../shared/primary-request.ts";
+import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes.ts";
 
 export type PrimaryDecision = "allow" | "always_allow" | "always_allow_this" | "deny" | "always_deny" | "answer";
 export const PRIMARY_DECISIONS: readonly PrimaryDecision[] = ["allow", "always_allow", "always_allow_this", "deny", "always_deny", "answer"];
@@ -279,8 +280,8 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     } else {
       const body: Record<string, unknown> = decision === "allow" ? { behavior: "allow" }
         : decision === "always_allow" ? (card.always === "rule" ? { behavior: "allow", rule: "allow" } : { behavior: "allow", always: true })
-          : decision === "always_deny" ? { behavior: "deny", rule: "deny", message: "Denied by the user." }
-            : { behavior: "deny", message: "Denied by the user." };
+          : decision === "always_deny" ? { behavior: "deny", rule: "deny", message: DENIED_BY_THE_USER }
+            : { behavior: "deny", message: DENIED_BY_THE_USER };
       result = await deps.respond(turn, card, body);
     }
     if (result.status >= 400) return result;

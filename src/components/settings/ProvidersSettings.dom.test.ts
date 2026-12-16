@@ -608,6 +608,14 @@ describe("Ollama as its own line of the list (D-20261215-026, mockup A)", () => 
     expect(computerSummary()).toBe("2 models on this computer");
   });
 
+  it("opens the This computer page from its row, where its address and the computer's switch live", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    await click(row()!.querySelector("[data-provider-open]"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:computer" });
+  });
+
   it("has no line while the probes know no Ollama address", async () => {
     ollamaFixture();
     await render();

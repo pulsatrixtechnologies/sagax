@@ -374,15 +374,16 @@ export function ProvidersSettings({ children }: { children?: ReactNode } = {}) {
                       {list.groups.map((group) => {
                         const xai = group.id === XAI_PROVIDER_ID && showBotsLink;
                         // D-20261215-026 (mockup A): Ollama is one line that says what the
-                        // probes give; its page is not part of this lot, and its first step
-                        // is the computer's switch on Cet ordinateur, never on this row.
+                        // probes give. Its row opens Cet ordinateur, where its address and
+                        // the computer's switch live; its first step is the switch there,
+                        // never a second button on this row.
                         const ollama = group.id === OLLAMA_PROVIDER_ID;
                         const summary = providerSummary(group, xai && botsLink.view?.linked === true && botsLink.state === "connected");
                         const server = list.piServers.servers?.find(item => PI_SERVER_PREFIX + item.id === group.id);
                         const tools = toolSummary(tests, server ? `server:${server.provider}` : group.id);
                         const step = ollama ? null : firstStepRow(group, (row) => lineAction(row, list));
                         return (
-                          <ProviderListRow key={group.id} group={group} list={list} onOpen={() => { if (!ollama) open(group); }}
+                          <ProviderListRow key={group.id} group={group} list={list} onOpen={() => { if (ollama) openProviderPage(dispatch, COMPUTER_PROVIDER_ID); else open(group); }}
                             summary={tools ? { ...summary, text: `${summary.text} · ${tools}` } : summary}
                             action={step ? <LineButton row={step} group={group} list={list} onOpen={(row) => open(group, row)} /> : undefined}
                             rowData={xai ? BOTS_LINK_ROW : undefined} />

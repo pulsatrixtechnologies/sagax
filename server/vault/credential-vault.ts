@@ -402,6 +402,13 @@ function activeGrants(item: StoredVaultItem, now: number): StoredVaultItem["gran
   return item.grants.filter((grant) => grant.mode === "always" || (grant.expiresAt ?? 0) > now);
 }
 
+/** The grants left once a new grant for this bot is added, per grant(): an
+ * always grant replaces every grant of the bot, a once grant replaces only
+ * the grants of the same conversation and keeps the bot's always grant. */
+function keptAfterGrant(grants: StoredVaultItem["grants"], grant: { botId: string; mode: VaultGrantMode; threadId?: string }): StoredVaultItem["grants"] {
+  return grants.filter((row) => !(row.botId === grant.botId && (grant.mode === "always" || row.threadId === grant.threadId)));
+}
+
 /** How the bot is told about an item: a 1Password item's own title never
  * reaches it (review of #954), in a refusal or a result. */
 function botName(item: StoredVaultItem): string {
@@ -750,7 +757,7 @@ export class CredentialVault {
     return this.mutate(principalId, (items) => {
       const item = items[itemId];
       if (!item) throw new CredentialVaultError("No such item", "unknown_item", 404);
-      const kept = activeGrants(item, now).filter((row) => !(row.botId === grant.botId && (grant.mode === "always" || row.threadId === grant.threadId)));
+      const kept = keptAfterGrant(activeGrants(item, now), grant);
       kept.push(grant.mode === "always"
         ? { botId: grant.botId, mode: "always", grantedAt: now }
         : { botId: grant.botId, mode: "once", threadId: grant.threadId!, grantedAt: now, expiresAt: now + VAULT_ONCE_GRANT_MS, ...(grant.singleUse ? { singleUse: true } : {}) });
@@ -772,7 +779,10 @@ export class CredentialVault {
     const now = this.now();
     const { mode } = input.grant;
     return this.mutate(principalId, (items) => {
-      let item = Object.values(items).find((row) => row.name.toLowerCase() === label.toLowerCase() && row.grants.some((grant) => grant.botId === input.botId));
+      // Only a local apiKey item this bot has a grant on is the card's own
+      // item: a login, a card, a note or a 1Password item of the same name
+      // is left untouched and a new apiKey item is made instead.
+      let item = Object.values(items).find((row) => row.kind === "apiKey" && row.source === "local" && row.name.toLowerCase() === label.toLowerCase() && row.grants.some((grant) => grant.botId === input.botId));
       if (!item) {
         if (Object.keys(items).length >= MAX_VAULT_ITEMS) throw new CredentialVaultError(`At most ${MAX_VAULT_ITEMS} items`, "vault_full", 409);
         item = { id: newItemId(), kind: "apiKey", name: "", domains: [], source: "local", grants: [], createdAt: now, updatedAt: now };
@@ -782,9 +792,10 @@ export class CredentialVault {
       item.apiKey = value;
       item.fromCard = { label, savedAt: now };
       item.updatedAt = now;
-      item.grants = [...activeGrants(item, now).filter((grant) => grant.botId !== input.botId), mode === "always"
+      const newGrant = mode === "always"
         ? { botId: input.botId, mode: "always" as const, grantedAt: now }
-        : { botId: input.botId, mode: "once" as const, threadId: input.threadId, grantedAt: now, expiresAt: input.grant.expiresAt ?? now + VAULT_ONCE_GRANT_MS }];
+        : { botId: input.botId, mode: "once" as const, threadId: input.threadId, grantedAt: now, expiresAt: input.grant.expiresAt ?? now + VAULT_ONCE_GRANT_MS };
+      item.grants = [...keptAfterGrant(activeGrants(item, now), newGrant), newGrant];
       return listingOf(item, now);
     });
   }

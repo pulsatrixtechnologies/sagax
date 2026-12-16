@@ -269,6 +269,34 @@ describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
     expect(store.reveal(LOCAL_VAULT_PRINCIPAL, first.id, "apiKey")).toBe("fake-card-secret-replaced");
   });
 
+  it("leaves a same-named login granted to the bot untouched and makes a separate apiKey item", () => {
+    const { vault: store } = vault();
+    const person = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Deploy key", username: "ada@example.test", password: FAKE_PASSWORD, domains: ["example.test"] });
+    store.grant(LOCAL_VAULT_PRINCIPAL, person.id, { botId: "bot-a", mode: "always" });
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, label: "deploy KEY" });
+    expect(saved.id).not.toBe(person.id);
+    expect(saved).toMatchObject({ kind: "apiKey", name: "deploy KEY", hasApiKey: true });
+    const kept = store.item(LOCAL_VAULT_PRINCIPAL, person.id)!;
+    expect(kept).toMatchObject({ kind: "login", name: "Deploy key", domains: ["example.test"], grants: [{ botId: "bot-a", mode: "always", grantedAt: 1_000_000 }] });
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, person.id, "password")).toBe(FAKE_PASSWORD);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, person.id, "bot-a", "t9")).toBe(true);
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, saved.id, "apiKey")).toBe(CARD_SECRET);
+    expect(store.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(2);
+  });
+
+  it("keeps the bot's Always grant on a once save; an always save replaces every grant of the bot", () => {
+    const { vault: store } = vault();
+    const first = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, grant: { mode: "always" } });
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(once.id).toBe(first.id);
+    expect(once.grants).toEqual([
+      { botId: "bot-a", mode: "always", grantedAt: 1_000_000 },
+      { botId: "bot-a", mode: "once", threadId: "t1", grantedAt: 1_000_000, expiresAt: 1_000_000 + VAULT_ONCE_GRANT_MS },
+    ]);
+    const always = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, grant: { mode: "always" } });
+    expect(always.grants).toEqual([{ botId: "bot-a", mode: "always", grantedAt: 1_000_000 }]);
+  });
+
   it("stops granting once the one-time grant's window is over", () => {
     let now = 1_000_000;
     const { vault: store } = vault(undefined, KEY, () => now);

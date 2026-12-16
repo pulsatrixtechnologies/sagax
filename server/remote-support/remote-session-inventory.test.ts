@@ -25,6 +25,9 @@ import {
   type RunCommand,
 } from "./remote-session-probe.ts";
 import type { RemoteSessionActionEvent } from "./remote-session-actions-audit.ts";
+import { HELPER_FRAME_JPEG } from "../../shared/remote-control.ts";
+import type { ControlProcess, SpawnControl } from "./remote-control-session.ts";
+import type { OpenSessionControlInput } from "./remote-control-stats.ts";
 
 const ADDRESS = "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd";
 const ID = "8f2a0c1d2e3f";
@@ -53,7 +56,7 @@ afterEach(() => {
 
 const ok = (stdout: string): CommandResult => ({ code: 0, stdout, stderr: "" });
 
-function harness(answer: (command: string, argv: string[], signal?: AbortSignal) => CommandResult | Promise<CommandResult>, options: { tunnel?: boolean; ssh?: boolean; audit?: RemoteSessionActionEvent[]; tunnelWaitMaxMs?: number; tunnelProbeWaitMaxMs?: number; osReadWaitMaxMs?: number } = {}) {
+function harness(answer: (command: string, argv: string[], signal?: AbortSignal) => CommandResult | Promise<CommandResult>, options: { tunnel?: boolean; ssh?: boolean; audit?: RemoteSessionActionEvent[]; tunnelWaitMaxMs?: number; tunnelProbeWaitMaxMs?: number; osReadWaitMaxMs?: number; controlSpawn?: SpawnControl } = {}) {
   const dataDir = mkdtempSync(path.join(tmpdir(), "sagax-inv-"));
   const home = mkdtempSync(path.join(tmpdir(), "sagax-inv-flow-"));
   roots.push(dataDir, home);
@@ -100,6 +103,7 @@ function harness(answer: (command: string, argv: string[], signal?: AbortSignal)
     ...(options.tunnelProbeWaitMaxMs ? { tunnelProbeWaitMaxMs: options.tunnelProbeWaitMaxMs } : {}),
     ...(options.osReadWaitMaxMs ? { osReadWaitMaxMs: options.osReadWaitMaxMs } : {}),
     ...(options.audit ? { actionsAudit: { write: (event: RemoteSessionActionEvent) => { options.audit!.push(event); } } as never } : {}),
+    ...(options.controlSpawn ? { controlSpawn: options.controlSpawn } : {}),
   });
   return { service, commands, messages, placeTunnel, tick: (ms: number) => { clock += ms; } };
 }
@@ -521,5 +525,65 @@ describe("the tailcat child environment", () => {
     const { tailcatEnv } = await import("./remote-session-probe.ts");
     const env = tailcatEnv({ PATH: "/usr/bin", HOME: "/home/app", SSH_AUTH_SOCK: "/tmp/agent.sock", SSH_AGENT_PID: "42" });
     expect(env).toEqual({ PATH: "/usr/bin", HOME: "/home/app" });
+  });
+});
+
+// The per-session screen statistics (plan 4b): counted while live control
+// streams, read on the session card. They fail without the aggregation: the
+// view carries no stats at all.
+class StatsProc implements ControlProcess {
+  private stdout: ((chunk: Uint8Array) => void) | null = null;
+  writeLine() {}
+  onStdout(cb: (chunk: Uint8Array) => void) { this.stdout = cb; }
+  onExit() {}
+  endInput() {}
+  kill() {}
+  emit(payload: Uint8Array) {
+    const out = new Uint8Array(5 + payload.length);
+    out[0] = HELPER_FRAME_JPEG;
+    out[1] = (payload.length >>> 24) & 0xff;
+    out[2] = (payload.length >>> 16) & 0xff;
+    out[3] = (payload.length >>> 8) & 0xff;
+    out[4] = payload.length & 0xff;
+    out.set(payload, 5);
+    this.stdout?.(out);
+  }
+}
+
+describe("session screen statistics", () => {
+  it("counts frames, bytes, drops and consents while control streams, and freezes them on close", async () => {
+    const procs: StatsProc[] = [];
+    const { service, messages, tick } = harness(async () => ok(""), { controlSpawn: () => { const proc = new StatsProc(); procs.push(proc); return proc; } });
+    await service.publish({ ...open, os: "windows", endAt: "2026-12-16T17:00:00.000Z" });
+    const delivered: Uint8Array[] = [];
+    const closed: string[] = [];
+    const input: OpenSessionControlInput = {
+      principalId: PERSON, botId: BOT, id: ID,
+      onMeta: () => {},
+      onFrame: (bytes) => delivered.push(bytes),
+      onClosed: (reason) => closed.push(reason),
+    };
+    const handle = service.openControl(input);
+    if ("error" in handle) throw new Error(handle.error);
+    const proc = procs[0]!;
+    proc.emit(new Uint8Array(100));
+    tick(1_000);
+    proc.emit(new Uint8Array(50));
+    handle.setControl(true);
+    input.onDrop?.();
+    tick(9_000);
+    handle.close("closed");
+    const view = service.list(PERSON, BOT).find((row) => row.id === ID)!;
+    expect(view.stats).toEqual({ frames: 2, bytes: 150, fps: 0.2, drops: 1, consents: 1, durationMs: 10_000 });
+    expect(delivered).toHaveLength(2);
+    expect(closed).toEqual(["closed"]);
+    // the card carries the frozen numbers once the control closed
+    expect((messages[0]!.remoteSession as { stats?: unknown } | undefined)?.stats).toEqual(view.stats);
+  });
+
+  it("says nothing about the screen until it streamed", async () => {
+    const { service } = harness(async () => ok(""));
+    await service.publish(open);
+    expect(service.list(PERSON, BOT)[0]!.stats).toBeUndefined();
   });
 });

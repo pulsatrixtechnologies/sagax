@@ -1,5 +1,5 @@
 import { formatEndLabel, publicText, type RemoteSessionOs, type RemoteSessionStats, type RemoteSessionView } from "../../../shared/remote-session";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { ChevronDown, Info, Loader2, Terminal } from "lucide-react";
 import { api } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -124,6 +124,47 @@ function FactRow({ id, label, value }: { id: string; label: string; value: strin
   );
 }
 
+/** One folded row of the facts card: a label, a short summary while folded,
+ * the body of rows while open. */
+function Fold({ open, setOpen, bodyId, label, summary, toggleAttr, summaryAttr, bodyAttr, children }: {
+  open: boolean; setOpen: (next: (value: boolean) => boolean) => void; bodyId: string; label: string; summary: string;
+  toggleAttr: Record<string, string>; summaryAttr: Record<string, string>; bodyAttr: Record<string, string>;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        {...toggleAttr}
+        aria-expanded={open}
+        aria-controls={open ? bodyId : undefined}
+        onClick={() => setOpen((value) => !value)}
+        className="group flex w-full min-w-0 items-center gap-3 border-b border-hairline/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none motion-reduce:transition-none"
+      >
+        <span className="shrink-0 text-[13px] text-ink-secondary group-hover:text-ink">{label}</span>
+        {!open && summary && <span {...summaryAttr} className="min-w-0 flex-1 truncate text-right text-[12.5px] text-ink-tertiary">{summary}</span>}
+        <ChevronDown
+          size={15}
+          aria-hidden="true"
+          className={cn(
+            "ml-auto shrink-0 text-ink-tertiary transition-transform duration-ui ease-out-quint group-hover:text-ink-secondary motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open && (
+        <div
+          id={bodyId}
+          {...bodyAttr}
+          className="border-b border-hairline/40 bg-inset/40 transition-[opacity,translate] duration-ui ease-out-quint last:border-b-0 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
+        >
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
 export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view: RemoteSessionView; detailsOpen?: boolean; botId?: string }) {
   const [open, setOpen] = useState(detailsOpen);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -155,70 +196,21 @@ export function RemoteSessionFacts({ view, detailsOpen = false, botId }: { view:
         </p>
       )}
       {main.map((row) => <FactRow key={row.id} {...row} />)}
-      {details.length > 0 && <button
-        type="button"
-        data-remote-details-toggle=""
-        aria-expanded={open}
-        aria-controls={open ? bodyId : undefined}
-        onClick={() => setOpen((value) => !value)}
-        className="group flex w-full min-w-0 items-center gap-3 border-b border-hairline/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none motion-reduce:transition-none"
-      >
-        <span className="shrink-0 text-[13px] text-ink-secondary group-hover:text-ink">{t("remoteSession.details")}</span>
-        {!open && summary && (
-          <span data-remote-details-summary="" className="min-w-0 flex-1 truncate text-right text-[12.5px] text-ink-tertiary">{summary}</span>
-        )}
-        <ChevronDown
-          size={15}
-          aria-hidden="true"
-          className={cn(
-            "ml-auto shrink-0 text-ink-tertiary transition-transform duration-ui ease-out-quint group-hover:text-ink-secondary motion-reduce:transition-none",
-            open && "rotate-180",
-          )}
-        />
-      </button>}
-      {open && details.length > 0 && (
-        <div
-          id={bodyId}
-          data-remote-details=""
-          className="border-b border-hairline/40 bg-inset/40 transition-[opacity,translate] duration-ui ease-out-quint last:border-b-0 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
-        >
+      {/* The two folds share one shape (2026-12-16, maquette A): the screen
+          statistics fold like "Détails du poste", folded it says the fps and
+          the throughput, open it lists the six numbers. Only once the screen
+          streamed. */}
+      {details.length > 0 && (
+        <Fold open={open} setOpen={setOpen} bodyId={bodyId} label={t("remoteSession.details")} summary={summary}
+          toggleAttr={{ "data-remote-details-toggle": "" }} summaryAttr={{ "data-remote-details-summary": "" }} bodyAttr={{ "data-remote-details": "" }}>
           {details.map((row) => <FactRow key={row.id} {...row} />)}
-        </div>
+        </Fold>
       )}
-      {/* The screen statistics fold like "Détails du poste" (2026-12-16,
-          maquette A): folded it says the fps and the throughput, open it
-          lists the six numbers. Only once the screen streamed. */}
       {stats && (
-        <button
-          type="button"
-          data-remote-stats-toggle=""
-          aria-expanded={statsOpen}
-          aria-controls={statsOpen ? statsBodyId : undefined}
-          onClick={() => setStatsOpen((value) => !value)}
-          className="group flex w-full min-w-0 items-center gap-3 border-b border-hairline/40 px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-hover focus-visible:bg-hover focus-visible:outline-none motion-reduce:transition-none"
-        >
-          <span className="shrink-0 text-[13px] text-ink-secondary group-hover:text-ink">{t("remoteSession.stats")}</span>
-          {!statsOpen && (
-            <span data-remote-stats-summary="" className="min-w-0 flex-1 truncate text-right text-[12.5px] text-ink-tertiary">{remoteStatsSummary(stats)}</span>
-          )}
-          <ChevronDown
-            size={15}
-            aria-hidden="true"
-            className={cn(
-              "ml-auto shrink-0 text-ink-tertiary transition-transform duration-ui ease-out-quint group-hover:text-ink-secondary motion-reduce:transition-none",
-              statsOpen && "rotate-180",
-            )}
-          />
-        </button>
-      )}
-      {stats && statsOpen && (
-        <div
-          id={statsBodyId}
-          data-remote-stats=""
-          className="border-b border-hairline/40 bg-inset/40 transition-[opacity,translate] duration-ui ease-out-quint last:border-b-0 starting:-translate-y-1 starting:opacity-0 motion-reduce:transition-none"
-        >
+        <Fold open={statsOpen} setOpen={setStatsOpen} bodyId={statsBodyId} label={t("remoteSession.stats")} summary={remoteStatsSummary(stats)}
+          toggleAttr={{ "data-remote-stats-toggle": "" }} summaryAttr={{ "data-remote-stats-summary": "" }} bodyAttr={{ "data-remote-stats": "" }}>
           {remoteStatsRows(stats).map((row) => <FactRow key={row.id} {...row} />)}
-        </div>
+        </Fold>
       )}
     </div>
   );

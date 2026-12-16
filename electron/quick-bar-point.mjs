@@ -14,33 +14,71 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
   let live;
   let bar;
   let active;
+  // Each layer counts its own picks, so a plain click replaces only the ones taken in the same layer.
+  let passes = 0;
   const from = (event, contents) => Boolean(contents) && event.sender === contents && event.senderFrame === contents.mainFrame;
   const tell = (source, action) => { if (!source.isDestroyed()) source.send("quick:action", action); };
   const picker = sessions({
     platform, screen, ...reader,
     currentTarget: () => live && live.source === page() ? live.target : null,
-    onPick(target, pick) { if (active) tell(active.source, { kind: "picked", target, pick }); },
-    onClose(reason) {
+    onPick(target, pick) {
       const run = active;
       if (!run) return;
-      active = null;
-      clearInterval(run.timer);
-      if (!run.overlay.isDestroyed()) run.overlay.destroy();
-      tell(run.source, { kind: "pickEnd", reason });
-      if (!run.panel.isDestroyed()) {
-        run.panel.show();
-        run.panel.focus();
-      }
+      const press = run.press;
+      run.press = null;
+      // The same element taken again with the add key adds nothing: no second chip for it.
+      const twice = press?.more && press.frame && run.picked.some(done => ["x", "y", "width", "height"].every(key => done[key] === press.frame[key]));
+      if (twice) return draw(run);
+      // A plain click takes this element in place of the ones picked earlier in this layer; the add key adds it.
+      tell(run.source, { kind: "picked", target, pick, pass: run.pass, ...(press?.more ? {} : { replace: true }) });
+      // Either way the layer stays: the outline fills and the person goes on (speak, pick more, Escape).
+      const frame = press?.frame;
+      run.picked = press?.more ? [...run.picked, ...frame ? [frame] : []] : frame ? [frame] : [];
+      draw(run);
+    },
+    onClose(reason) {
+      // A session ended to turn to another bot is not the layer's end: renew() gives it the next session.
+      if (active && !active.renewing) end(active, reason);
     },
   });
   if (!picker) return;
 
+  function end(run, reason) {
+    if (active !== run) return;
+    active = null;
+    clearInterval(run.timer);
+    if (!run.overlay.isDestroyed()) run.overlay.destroy();
+    tell(run.source, { kind: "pickEnd", reason });
+    if (!run.panel.isDestroyed()) {
+      run.panel.show();
+      run.panel.focus();
+    }
+  }
+  // Tab turned the page to another of the person's bots: the layer stays and picks for that bot's own
+  // conversation, read from the page as a new pick is. The page leaves the other bot's picks behind, so
+  // their outlines go too.
+  function renew(run) {
+    run.switching = null;
+    run.renewing = true;
+    const next = picker.userAction({ isTrusted: true }, "chat");
+    run.renewing = false;
+    if (!next) return end(run, "cancelled");
+    Object.assign(run, { session: next, picked: [], press: null, pass: ++passes });
+  }
+
   function draw(run) {
     if (active !== run || !live?.view || run.overlay.isDestroyed()) return;
     const { x, y } = run.overlay.getBounds();
-    const { bots, selected, locale, app, theme } = live.view;
-    const frame = run.frame && { ...run.frame, x: run.frame.x - x, y: run.frame.y - y };
-    run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, picking: { frame } });
+    const { bots, selected, locale, app, theme, voice, answer } = live.view;
+    const inside = box => ({ ...box, x: box.x - x, y: box.y - y });
+    const frame = run.frame && inside(run.frame);
+    // Where the system's pointer is, so the layer draws its arrow and the bot's name from the first frame.
+    const at = screen.getCursorScreenPoint();
+    const pointer = Number.isFinite(at?.x) && Number.isFinite(at?.y) ? { x: at.x - x, y: at.y - y } : undefined;
+    const tag = run.about ? { app: run.about.app, title: run.about.title, icon: run.about.icon } : {};
+    const picking = run.frame ? { frame, role: run.role, ...tag, picked: run.picked.map(inside), pointer }
+      : { frame, picked: run.picked.map(inside), pointer };
+    run.overlay.webContents.send("quick:view", { bots, selected, locale, app, theme, voice, answer, picking });
   }
   // The pointer's place comes from the system, never from a page. A pointer
   // that rests asks nothing, so a pick left alone still ends by itself.
@@ -63,6 +101,16 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       ? { x: box.x, y: box.y, width: box.width, height: box.height } : null;
     if (JSON.stringify(next) === JSON.stringify(run.frame ?? null)) return;
     run.frame = next;
+    run.role = typeof found?.role === "string" ? found.role : undefined;
+    run.about = null;
+    draw(run);
+    if (!next) return;
+    // The tag above the outline names the app (its icon) and the element: one read per new outline, never per move.
+    run.reading = true;
+    const about = await run.session.source(point);
+    run.reading = false;
+    if (active !== run || run.frame !== next || !about) return;
+    run.about = about;
     draw(run);
   }
 
@@ -70,11 +118,32 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
     const source = page();
     if (!from(event, source)) return;
     live = data ? { source, target: data.target ?? null, view: data } : null;
+    if (!active) return;
+    if (active.switching && data?.selected === active.switching) renew(active);
+    if (!active) return;
+    // A send (or the last chip taken off) empties the page's picks: their outlines leave the layer too.
+    const chips = Array.isArray(data?.picks) ? data.picks.length : 0;
+    if (active.chips > 0 && chips === 0) active.picked = [];
+    active.chips = chips;
+    // A live call keeps the pick open: the person is talking about what is on screen.
+    if (data?.voice?.call) active.session.activity();
+    draw(active);
   });
   ipcMain.on("quick:input", (event, action) => {
     if (active && from(event, active.overlay.webContents)) {
-      if (action?.kind === "pickAt") void active.session.element(screen.getCursorScreenPoint());
+      if (action?.kind === "pickAt") {
+        // What a click takes is outlined now and stays once the pick is in. A second click while the
+        // first is read is not taken (the session reads one pick at a time), so it leaves that outline alone.
+        active.press ??= { frame: active.frame, more: action.more === true };
+        // The layer stays after every pick, as it does in the reference design: never closed by the click.
+        void active.session.element(screen.getCursorScreenPoint(), true);
+      }
       if (action?.kind === "close") active.session.cancel();
+      // The bar's voice controls and Tab's turn to another bot go to the page that owns the bar, as they do from the bar itself.
+      if (["call", "dictate", "choose"].includes(action?.kind) && typeof action.botId === "string") {
+        if (action.kind === "choose") active.switching = action.botId;
+        tell(active.source, action);
+      }
       return;
     }
     if (bar && from(event, bar.contents) && bar.source === page() && action?.kind === "unpick" && typeof action.id === "string") {
@@ -104,7 +173,7 @@ export function createPointing({ platform = process.platform, BrowserWindow, scr
       acceptFirstMouse: true, roundedCorners: false,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
-    const run = { session: picking, overlay, panel, source, display: display.id };
+    const run = { session: picking, overlay, panel, source, display: display.id, picked: [], pass: ++passes };
     active = run;
     // The native reader looks under this app's windows at this level only.
     overlay.setAlwaysOnTop(true, "screen-saver");

@@ -71,19 +71,13 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
         clearTimeout(timer);
       }
     }
-    // more: the person holds the add key, so a pick is delivered and the session goes on for the next one.
-    async function choose(kind, operation, more = false) {
+    async function choose(kind, operation) {
       if (choosing || !activity()) return;
       choosing = true;
       if (hovering) await hovering;
       const value = await read(operation);
       if (!current()) return;
       const result = content(kind, value);
-      if (more && result) {
-        choosing = false;
-        onPick(target, result);
-        return;
-      }
       try {
         if (result) onPick(target, result);
       } finally {
@@ -101,20 +95,9 @@ export function createPickSession({ currentTarget, onPick, onClose, ...deps }) {
         hovering = null;
         return current() && !choosing && !drag ? frame : null;
       },
-      // The app under the pointer (name and icon) and the element's title, between two hovers.
-      async source(point) {
-        if (choosing || drag || !current() || hovering) return null;
+      element(point) {
         const at = { ...point };
-        hovering = read(() => pick.source(at));
-        const found = await hovering;
-        hovering = null;
-        if (!current() || choosing || drag || typeof found?.app !== "string") return null;
-        const { app, icon, title } = found;
-        return { app, ...typeof icon === "string" ? { icon } : {}, ...typeof title === "string" ? { title } : {} };
-      },
-      element(point, more = false) {
-        const at = { ...point };
-        if (!drag) return choose("element", () => pick.element(at), more === true);
+        if (!drag) return choose("element", () => pick.element(at));
       },
       selection() {
         if (!drag) return choose("selection", () => pick.selection());

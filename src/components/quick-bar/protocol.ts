@@ -56,11 +56,8 @@ export type QuickView = {
   target?: PickTarget | null;
   picks?: PickChip[];
   pickNote?: PickNote;
-  /** Set on the window that covers the screen while the person picks: the outline under the pointer, the
-   * system's role for it, its app's name and icon (PNG in base64) and its own title, and the outlines already picked. */
-  picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[];
-    /** Where the system's pointer was when the main process last drew the layer, so the arrow shows before any move. */
-    pointer?: { x: number; y: number } };
+  /** Set on the window that covers the screen while the person picks. */
+  picking?: { frame?: PickFrame | null };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;
@@ -77,12 +74,10 @@ export type QuickView = {
 export type QuickAction =
   | VoiceAction
   | { kind: "start"; botId?: string }
-  /** pass: the point layer the pick was taken in; replace: a plain click there, which takes this pick in place of
-   * the ones taken earlier in the same layer (the add key keeps them). */
-  | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent; pass?: number; replace?: boolean }
+  | { kind: "picked"; target: { viewer: string; botId: string; threadId: string }; pick: PickContent }
   | { kind: "pickEnd"; reason: string }
   | { kind: "unpick"; id: string }
-  | { kind: "pickAt"; more?: boolean }
+  | { kind: "pickAt" }
   | { kind: "choose" | "open"; botId: string }
   | { kind: "send"; botId: string; text: string }
   | { kind: "close" };

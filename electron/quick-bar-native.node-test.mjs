@@ -64,26 +64,6 @@ test("hover requests geometry only, click and focused selection are separate", a
   assert.deepEqual(calls, [["hover", -90, 30], ["element", -90, 30], ["selection", 0, 0]]);
 });
 
-test("the app under the pointer is its own read, naming the app, its icon and the element's title", async () => {
-  const { calls, open, native } = fixture();
-  const pick = open();
-  // The tag above the outline (D-20261215-017) uses the read a drag already makes: the app, the element's title, never its text.
-  assert.deepEqual(await pick.source(point), { app: item.app, title: item.title });
-  assert.deepEqual(calls, [["source", -90, 30]]);
-  const read = native.read;
-  // The icon is a small PNG in base64; anything else, or a huge one, is dropped. A title is folded and cut to one line.
-  native.read = () => JSON.stringify({ app: "Mail", icon: "iVBORw0KGgo=", title: " Message,\n  Q4 budget review " });
-  assert.deepEqual(await pick.source(point), { app: "Mail", icon: "iVBORw0KGgo=", title: "Message, Q4 budget review" });
-  native.read = () => JSON.stringify({ app: "Mail", icon: "<svg/>", title: "x".repeat(500) });
-  assert.deepEqual(await pick.source(point), { app: "Mail", title: "x".repeat(200) });
-  native.read = () => JSON.stringify({ app: "Mail", icon: "A".repeat(70_000), title: 7 });
-  assert.deepEqual(await pick.source(point), { app: "Mail" });
-  native.read = read;
-  pick.close();
-  assert.equal(await pick.source(point), null);
-  assert.equal(calls.length, 1);
-});
-
 test("missing trust, secure input, invalid points and unavailable targets return nothing", async () => {
   const { calls, open, native } = fixture();
   const pick = open();

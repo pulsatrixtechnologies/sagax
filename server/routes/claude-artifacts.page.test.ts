@@ -99,6 +99,39 @@ describe("GET /api/claude-artifacts/page", () => {
       .toEqual({ status: 413, body: { error: "claude_artifact_page_too_large" } });
   });
 
+  it("answers 413, not 502, when the read is cut on the page's own output cap", async () => {
+    const call = client({ principal: "p-1", call: async () => ({ ok: false, tooLarge: true }) });
+    expect(await call(`/api/claude-artifacts/page?url=${encodeURIComponent(URL_A)}`))
+      .toEqual({ status: 413, body: { error: "claude_artifact_page_too_large" } });
+  });
+
+  it("refuses a read whose HTML is not whole, like the ceiling", async () => {
+    const reads: Array<() => ReturnType<PersonArtifactCall>> = [
+      async () => ({ ok: true, result: { read: { title: "Big" }, owned: true }, text: "The page is too large, a truncated head follows:\n<head><title>x" }),
+      async () => ({ ok: true, result: { read: { title: "Big" }, owned: true }, text: "The page was not returned inline and was saved to disk." }),
+    ];
+    for (const read of reads) {
+      expect(await client({ principal: "p-1", call: read })(`/api/claude-artifacts/page?url=${encodeURIComponent(URL_A)}`))
+        .toEqual({ status: 413, body: { error: "claude_artifact_page_too_large" } });
+    }
+  });
+
+  it("answers the page JSON with nosniff and the closed CSP", async () => {
+    const headers: Record<string, string> = {};
+    const route = createClaudeArtifactRoutes({ principalId: () => "p-1", call: readOk("Plan", "<p/>"), cache: new ArtifactSummaryCache() });
+    const url = new URL(`http://x/api/claude-artifacts/page?url=${encodeURIComponent(URL_A)}`);
+    await route({
+      req: {} as IncomingMessage,
+      res: { setHeader: (key: string, value: string) => { headers[key] = value; } } as unknown as ServerResponse,
+      url, path: url.pathname, method: "GET",
+      auth: { kind: "loopback", scopes: ["client"] } as unknown as RequestAuth,
+      json: (() => {}) as unknown as RouteContext["json"],
+      readBody: (async () => undefined) as unknown as RouteContext["readBody"],
+    } as unknown as RouteContext);
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["content-security-policy"]).toBe("default-src 'none'; frame-ancestors 'none'");
+  });
+
   it("refuses a url that is not a claude.ai artifact", async () => {
     const call = client({ principal: "p-1", call: readOk("x", "<p/>") });
     expect(await call("/api/claude-artifacts/page?url=https%3A%2F%2Fexample.com%2Fx")).toMatchObject({ status: 400 });

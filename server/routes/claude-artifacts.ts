@@ -34,6 +34,11 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 export const CLAUDE_ARTIFACT_PAGE_MAX = 2_000_000;
 
+/** A page read's own output cap, derived from the page ceiling: the stream
+ * can carry the page more than once, so allow it twice. The shared stream
+ * cap of the other calls stays as it is. */
+const PAGE_READ_OUTPUT_CAP = CLAUDE_ARTIFACT_PAGE_MAX * 2;
+
 export interface ClaudeArtifactRouteDeps {
   /** The session person; undefined: no person (refused). */
   principalId(auth: RequestAuth): string | undefined;
@@ -76,7 +81,12 @@ export function createClaudeArtifactRoutes(deps: ClaudeArtifactRouteDeps): Route
           return json(res, 200, { threads: await listClaudeArtifactComments(deps.call, principalId, target) });
         }
         if (path === "/api/claude-artifacts/page") {
-          const page = await readClaudeArtifactPage(deps.call, principalId, target);
+          // The reply carries the page's own HTML: never let a client sniff
+          // it as anything else, and close it against framing and loads.
+          res.setHeader("x-content-type-options", "nosniff");
+          res.setHeader("content-security-policy", "default-src 'none'; frame-ancestors 'none'");
+          const page = await readClaudeArtifactPage(deps.call, principalId, target, { outputCap: PAGE_READ_OUTPUT_CAP });
+          if ("refused" in page) return json(res, 413, { error: "claude_artifact_page_too_large" });
           if ("blocked" in page) return json(res, 200, page);
           if (page.html.length > CLAUDE_ARTIFACT_PAGE_MAX) return json(res, 413, { error: "claude_artifact_page_too_large" });
           return json(res, 200, page);
@@ -172,6 +182,7 @@ export function createClaudeArtifactInternalRoutes(deps: {
           : `claude_${result.unavailable}: no claude.ai account for this person.` });
       }
       if ("blocked" in result) return json(res, 200, { blocked: "other_account", ...(result.account ? { account: result.account } : {}) });
+      if ("tooLarge" in result) return json(res, 413, { error: "claude_artifact_page_too_large" });
       return json(res, 502, { error: result.error });
     }
     if (tool === "Artifact" && input.action === "publish") {

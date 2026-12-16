@@ -148,6 +148,12 @@ const MARK_PIECE = /\[\s*\/?\s*(?:l(?:o(?:o(?:k)?)?)?)?\s*$/i;
  * reading", as its instruction says them, #6679): a promise written without
  * the mark is one all the same, and "looking forward" is not one. */
 const LOOK_PROMISE = /\b(?:let me|i['’]ll|i am|i['’]m|let us|let['’]s)\s+(?:look|check|read)(?:ing|s|ed)?\b(?!\s+forward)/i;
+/** The same promise in French, the calls being spoken in the person's
+ * language (#8183): "laisse-moi/je vais/je/attends/un instant" with regarder,
+ * vérifier, lire or chercher, accents as speech recognition leaves them. A
+ * habit ("je regarde souvent"), advice ("devrais vérifier que") and "je vais"
+ * going somewhere else are not promises. */
+const LOOK_PROMISE_FR = /\b(?:laisse(?:-|\s+)moi|je\s+vais|(?:je|attends\s*,?\s*je|un\s+instant\s*,?\s*je))\s+(?:regarder|v[eé]rifier|lire|chercher|regarde|v[eé]rifie|lis|cherche)\b(?!\s+(?:souvent|parfois|rarement|toujours|d['’]habitude|generalement|habituellement))/i;
 /** The end of a sentence: its stop, then a space or the end. */
 const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
 /** Words after a mark inside a sentence that go on with it: a small letter
@@ -261,7 +267,7 @@ export function callBrainSaid(raw: string, done: boolean): { text: string; handO
     // result the model made up (D-20261207-036), never said. While the
     // answer runs, an open bracket waits first: the mark may still come.
     const open = raw.lastIndexOf("[");
-    const promise = !done && open > raw.lastIndexOf("]") ? null : LOOK_PROMISE.exec(raw);
+    const promise = !done && open > raw.lastIndexOf("]") ? null : LOOK_PROMISE.exec(raw) ?? LOOK_PROMISE_FR.exec(raw);
     if (!promise) return { text: hold(raw), handOff: false, complete: false };
     const stops = [...raw.slice(0, promise.index).matchAll(new RegExp(SENTENCE_END.source, "g"))].at(-1);
     const sentence = raw.slice((stops?.index ?? -1) + 1).replace(/^\s+/, "");

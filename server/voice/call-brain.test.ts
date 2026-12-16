@@ -234,6 +234,28 @@ describe("callBrainSaid (D-20261207-036)", () => {
     expect(callBrainSaid("Oh, nice. It went well.", true)).toEqual({ text: "Oh, nice. It went well.", handOff: false, complete: false });
   });
 
+  // #8183: the calls are spoken in the person's language, so the promise is
+  // caught in French too
+  it("hands the line over behind a French promise to look, and keeps look-alikes out", () => {
+    // the promises: their sentence is said and the line handed on
+    expect(callBrainSaid("Laisse-moi regarder ton agenda.", true)).toEqual({ text: "Laisse-moi regarder ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("Je vais vérifier ton horaire. Tu as une réunion à deux heures.", true)).toEqual({ text: "Je vais vérifier ton horaire.", handOff: true, complete: true });
+    // while it streams, the sentence grows and waits for its end
+    expect(callBrainSaid("Je regarde ça", false)).toEqual({ text: "Je regarde ça", handOff: true, complete: false });
+    expect(callBrainSaid("Attends, je lis ton message. Tu as deux courriels.", true)).toEqual({ text: "Attends, je lis ton message.", handOff: true, complete: true });
+    expect(callBrainSaid("Un instant, je cherche ton dossier.", true)).toEqual({ text: "Un instant, je cherche ton dossier.", handOff: true, complete: true });
+    // accents optional, as speech recognition may drop them
+    expect(callBrainSaid("Je vais verifier ton agenda.", true)).toEqual({ text: "Je vais verifier ton agenda.", handOff: true, complete: true });
+    expect(callBrainSaid("Laisse-moi verifier ca.", true)).toEqual({ text: "Laisse-moi verifier ca.", handOff: true, complete: true });
+    // the look-alikes are not promises: the answer stays the answer
+    expect(callBrainSaid("Je regarde souvent le journal.", true)).toEqual({ text: "Je regarde souvent le journal.", handOff: false, complete: false });
+    expect(callBrainSaid("Je lis rarement le journal le soir.", true)).toEqual({ text: "Je lis rarement le journal le soir.", handOff: false, complete: false });
+    expect(callBrainSaid("Tu devrais vérifier que ton agenda est à jour.", true)).toEqual({ text: "Tu devrais vérifier que ton agenda est à jour.", handOff: false, complete: false });
+    expect(callBrainSaid("Le mieux est de lire le contrat avant de signer.", true)).toEqual({ text: "Le mieux est de lire le contrat avant de signer.", handOff: false, complete: false });
+    expect(callBrainSaid("Je vais à la réunion maintenant.", true)).toEqual({ text: "Je vais à la réunion maintenant.", handOff: false, complete: false });
+    expect(callBrainSaid("J'y pense au plaisir de te voir.", true)).toEqual({ text: "J'y pense au plaisir de te voir.", handOff: false, complete: false });
+  });
+
   // #6679: an unclosed mark at the very end was spoken as it was
   it("never says a mark left open at the end of the answer, and reads it as the mark", () => {
     expect(callBrainSaid("Let me check your calendar. [look", true)).toEqual({ text: "Let me check your calendar.", handOff: true, complete: true });

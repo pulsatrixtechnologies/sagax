@@ -1,5 +1,6 @@
 // 2026-11-02: a person's turn that ends on "I'll do X" with no tool call
 // after it, or on tool calls with nothing said, is continued once.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { settledChipLabel } from "../waits/waiting-chip.ts";
@@ -356,6 +357,19 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file"), heldCall("run_command", "Loading the deal...\nRefused: not now please")], notOk)).toBe("tool_failure");
   });
 
+  // The guard's written comment that pairInOrder is the documented fallback
+  // for the producers that cannot carry an id (the MCP gate, Claude's
+  // elicitation, held connector calls, the sandbox bridge; unfinished-turn.ts
+  // names them) is read from the source, so the comment cannot go stale in
+  // silence: it must name each of them and say the pairing stays by position
+  // for them.
+  const source = readFileSync(new URL("./unfinished-turn.ts", import.meta.url), "utf8");
+  const fallbackNote = (name: string): string => {
+    const match = source.match(/\/\*\*[\s\S]*?\*\/\nfunction pairInOrder/);
+    expect(match?.[0], name).toMatch(new RegExp(`\\b${name}\\b`));
+    return match?.[0] ?? "";
+  };
+
   // D-20261215-013: every card carries the identifier of its question. A
   // permission card holds one call row and names it (heldItemId, the row's
   // tool.itemId): the card is paired with that row exactly, whatever the
@@ -410,6 +424,20 @@ describe("decideUnfinishedTurn", () => {
     // the control: the same shape with no id names a tool of the turn (the
     // failed call's), pairs with it by position and its no marks it
     expect(decideUnfinishedTurn([read, card("mcp__crm__update_deal", { answered: "deny" }), failed], notOk)).toBeNull();
+  });
+
+  // D-20261215-013: pairing by position is the documented fallback, kept only
+  // for the producers that cannot carry the id (the MCP gate, Claude's
+  // elicitation, held connector calls, the sandbox bridge: their event leaves
+  // the server, far from the engine's call row). The guard's comment names
+  // them; the fallback still pairs each of their cards in order.
+  it("the guard documents pairing by position as the fallback for the producers without an id", () => {
+    for (const name of ["MCP gate", "elicitation", "held connector", "bridge"]) expect(fallbackNote(name), name);
+    expect(fallbackNote("fallback")).toMatch(/position/i);
+    // the fallback still pairs a producer's card with the call row it holds
+    for (const name of ["agents__ask_bot", "my_chrome:browser_click", "call_connector", "run_command"]) {
+      expect(decideUnfinishedTurn([tool("read_file"), heldCall(name, "The call was declined, so it was not run."), card(name, { answered: "deny" })], notOk), name).toBeNull();
+    }
   });
 
   // #5658, sixth review: producers whose card is not among the turn's rows, or

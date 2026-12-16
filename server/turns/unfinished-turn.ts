@@ -139,7 +139,16 @@ function cardNames(card: NonNullable<Row["card"]>): string[] {
  * least total distance (each card beside its row, a row before its card on a
  * tie), so a row then its card, a card then its row, and a call of the same
  * tool that ran without a card all read as before. Positions in the turn's
- * rows; the result maps a card's position to its row's. */
+ * rows; the result maps a card's position to its row's.
+ *
+ * Pairing by position is the documented fallback (D-20261215-013), kept only
+ * for the producers that cannot carry heldItemId: the MCP gate
+ * (drivers/acp/instance-mcp.ts), Claude's elicitation
+ * (drivers/claude/elicitation.ts), held connector calls (harness/held-requests.ts)
+ * and the sandbox bridge (perspicax/sandbox-bridge.ts). Their request.opened
+ * event leaves the server, far from the engine's call row, so the row's itemId
+ * is not in reach where the card is written; only cards older than the field
+ * fall to it too. Their card stays paired in order on the rows that remain. */
 function pairInOrder(cards: readonly number[], calls: readonly number[]): Map<number, number> {
   type Best = { paired: number; distance: number; step: "card" | "call" | "pair" | "" };
   const better = (a: Best, b: Best) => a.paired > b.paired || (a.paired === b.paired && a.distance < b.distance);

@@ -10,6 +10,42 @@ export function latestFollowUpReply(messages: readonly Message[], busy: boolean)
   return undefined;
 }
 
+/** Why suggestions cannot apply where they would show. Any one blocks; the
+ * conversation, the room and the message box all ask through
+ * followUpUnavailable so the three lists never drift (M-20261216-012). */
+export interface FollowUpBlocked {
+  /** The bot, room or thread is working. */
+  busy?: boolean;
+  /** The message box cannot take a send: read-only, or a preview. */
+  readOnly?: boolean;
+  /** A send waits in the queue for this thread. */
+  queued?: boolean;
+}
+
+export function followUpUnavailable(state: FollowUpBlocked): boolean {
+  return Boolean(state.busy || state.readOnly || state.queued);
+}
+
+/** How many choices the message box steps through, the cap the chips in the
+ * conversation draw. */
+export const FOLLOW_UP_MAX_CHOICES = 3;
+
+/** What the message box gets for the newest finished reply: that reply's
+ * choices, three at most, and nothing once the person has sent a message of
+ * their own, without a finished reply, or while suggestions cannot apply. */
+export function followUpBoxChoices(messages: readonly Message[], unavailable: boolean): string[] {
+  if (unavailable) return [];
+  return latestFollowUpReply(messages, false)?.followUpSuggestions?.slice(0, FOLLOW_UP_MAX_CHOICES) ?? [];
+}
+
+/** The arrow step through those choices (‹ › in the empty message box): it
+ * stops at the ends, and pulls an index outside a shrunken list back into it. */
+export function stepFollowUp(index: number, count: number, step: -1 | 1): number {
+  const last = Math.max(0, count - 1);
+  const at = Math.min(last, Math.max(0, index));
+  return Math.min(last, Math.max(0, at + step));
+}
+
 /** Where a chosen suggestion goes: a bot's conversation or a room, and its thread. */
 export type FollowUpOwner = { botId: string; threadId: string } | { groupId: string; threadId: string };
 

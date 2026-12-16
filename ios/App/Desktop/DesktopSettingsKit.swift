@@ -884,6 +884,8 @@ struct DesktopSelect<Value: Hashable>: View {
     let selection: Value
     /// What the box shows when it differs from the selected option's label.
     var shown: String? = nil
+    /// A second, smaller line under an option in the menu (the server that announces a model).
+    var details: [Value: String] = [:]
     let label: Text
     var identifier: String = ""
     var disabled = false
@@ -905,6 +907,7 @@ struct DesktopSelect<Value: Hashable>: View {
                     } else {
                         Text(verbatim: option.1)
                     }
+                    if let detail = details[option.0], !detail.isEmpty { Text(verbatim: detail) }
                 }
             }
         } label: {

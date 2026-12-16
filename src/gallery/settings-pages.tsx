@@ -10,7 +10,9 @@
  * &usage=one|three|error (#4095): Settings > Usage with one engine, three, or three with one in error
  * &subPage=<id> (#4329): a sub-page of the section, e.g. providers.provider:anthropic
  * &empty=1 (#4329): no engine and no key, Providers' empty list
- * &decider=1 (#8129): Fast decisions with a saved key and its two job switches (section=engines)
+ * &decider=1 (#8129): Fast decisions with a saved key and its two job switches (section=engines);
+ *   &decider=announced: a local model server announces a decision model, Jev still the source; &decider=local: that model is the source;
+ *   &decider=twins: two servers announce the same model name, the second one the source
  * &keyonly=1 (#4376): a key engine with no key row and no key; &expired=1 (with org=1): a second xAI account to sign in again
  * &accounts=claude|claude-one|claude-removed|openai|openai-solo|xai (#4415, #4426, M-20261215-004): a provider's Accounts in each state (with subPage=providers.provider:<id>), &member=1 as an organization member (#4435)
  * &moves=1|none (2026-11-18): Remove and Sign out list where each bot on the account goes; none: no other engine

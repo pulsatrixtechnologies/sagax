@@ -1,0 +1,26 @@
+// M-20261216-012: the four personal switches are bot-reachable settings that
+// write the one synced preference store, like every other appearance pref.
+import { describe, expect, it } from "vitest";
+
+import { settingSpec } from "./settings-actions.ts";
+import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
+
+const PREFS = {
+  "appearance.sidePanelLibrary": "sagax.sidePanelLibrary.v1",
+  "appearance.composerSuggestions": "sagax.composerSuggestions.v1",
+  "appearance.projectPlaces": "sagax.projectPlaces.v1",
+  "appearance.lightModelMenu": "sagax.lightModelMenu.v1",
+} as const;
+
+describe("the four personalization settings", () => {
+  it("each reads and writes its own key of the person's preference store", () => {
+    for (const [key, storage] of Object.entries(PREFS)) {
+      const spec = settingSpec(key);
+      expect(spec, key).toBeDefined();
+      expect(spec!.value, key).toBe("enum:on|off");
+      expect(USER_PREFERENCE_KEYS).toContain(storage);
+      expect(spec!.read!({}), key).toMatchObject({ path: "/api/me/preferences", preference: storage });
+      expect(spec!.write!({ target: "t1", botId: "b1" }, "on"), key).toEqual({ ui: "setPreference", input: { key: storage, value: "on" } });
+    }
+  });
+});

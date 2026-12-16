@@ -1904,5 +1904,7 @@
   "Share of each plan limit used, period by period": "planHistory.summary",
   "Time and cost of each job this month.": "usage.traces.summary",
   "%@ to %@": "botProfile.usage.chart.rangeTo",
-  "Resets %@": "usageDetail.resets"
+  "Resets %@": "usageDetail.resets",
+  "Sort Auto mode's requests": "decider.jobs.taskClass",
+  "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": "decider.jobs.taskClassDetail"
 }

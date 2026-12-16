@@ -969,7 +969,7 @@ export interface ConfigStatus {
     configured: boolean;
     included?: boolean;
     enabled: boolean;
-    jobs: { roomRouting: boolean };
+    jobs: { roomRouting: boolean; taskClass?: boolean };
   };
   /** Live calls (OpenAI GPT-Live): configured-or-not, never the key. */
   live?: LiveSettings;

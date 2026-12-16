@@ -1,8 +1,9 @@
 import type { Decider } from "./decider-contract.ts";
 export type { Decider } from "./decider-contract.ts";
 // The decision model: a fast classifier that picks among options Sagax
-// already knows (which bot answers a room message, and later which element
-// to click or which tools to mount) in a few hundred milliseconds, before
+// already knows (which bot answers a room message, what kind of request a
+// bot on Auto received, and later which element to click or which tools to
+// mount) in a few hundred milliseconds, before
 // any engine turn starts. It never does the work itself.
 //
 // Modelled on server/tts/index.ts: a key-free status for Settings, a key
@@ -83,10 +84,17 @@ export function deciderEnabled(cfg: AppConfig): boolean {
   return account.included ? cfg.decider?.enabled !== false : cfg.decider?.enabled === true;
 }
 
-/** One job's own switch. Absent means on: turning the decider on turns on
- * what it decides unless a job was switched off by hand. */
+/** Jobs that stay off until the person switches them on themselves
+ * [D-20261216-002]: sorting Auto mode's requests sends each request's words
+ * out, so an update or a saved key never starts it. */
+const OFF_UNTIL_SWITCHED_ON: ReadonlySet<DeciderJob> = new Set<DeciderJob>(["taskClass"]);
+
+/** One job's own switch. For the room job, absent means on: turning the
+ * decider on turns on room routing unless it was switched off by hand. A job
+ * in OFF_UNTIL_SWITCHED_ON is on only once stored as on. */
 export function deciderJobOn(cfg: AppConfig, job: DeciderJob): boolean {
-  return cfg.decider?.jobs?.[job] !== false;
+  const stored = cfg.decider?.jobs?.[job];
+  return OFF_UNTIL_SWITCHED_ON.has(job) ? stored === true : stored !== false;
 }
 
 /** Whether a job would be asked right now. Callers check this before they
@@ -97,23 +105,28 @@ export function deciderReady(cfg: AppConfig, job: DeciderJob): boolean {
 
 /** What Settings needs. Never the key, and not the base URL either: that is
  * an operator setting with no UI. `included`: the decisions are Cloud Pro's,
- * not a saved key. */
+ * not a saved key. `jobs.taskClass` is left out while only the included
+ * decisions are there and their relay does not take that job
+ * [D-20261216-003]: Settings then draws no switch for it, and the stored
+ * choice comes back with a key of the person's own. */
 export function describeDecider(cfg: AppConfig) {
   const account = deciderAccount(cfg);
+  const sortable = !account?.included || relaySeam("taskClass");
   return {
     provider: "jev" as const,
     configured: Boolean(account),
     ...(account?.included ? { included: true as const } : {}),
     enabled: deciderEnabled(cfg),
-    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting") },
+    jobs: { roomRouting: deciderJobOn(cfg, "roomRouting"), ...(sortable ? { taskClass: deciderJobOn(cfg, "taskClass") } : {}) },
   };
 }
 
 /** The config write a Settings save becomes.
  *
  * Owner rule: the switch is off while no key is saved, and saving a key is
- * the "turn it on" — it switches the decider and its room job on, with no
- * extra step. Clearing the key switches it off, unless Cloud Pro includes
+ * the "turn it on": it switches the decider and its room job on, with no
+ * extra step. It never switches on sorting Auto mode's requests
+ * [D-20261216-002]. Clearing the key switches it off, unless Cloud Pro includes
  * decisions here (`included`): then it falls back to them as it stands.
  * Explicit values in the same patch win. Jobs merge per job, because
  * saveConfig replaces a section's nested objects whole. Returns an error for

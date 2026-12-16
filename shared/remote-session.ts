@@ -41,6 +41,14 @@ export interface RemoteSessionFacts {
  * - no-client: this Sagax server has no ssh client (tailcat execs it). */
 export type RemoteInventoryState = "pending" | "ready" | "no-tunnel" | "no-answer" | "os-unknown" | "no-client";
 
+/** One bounded `tailcat ping` measurement: whether its pong arrived over a
+ * direct path or through a DERP relay, and the round trip in milliseconds.
+ * The relay's name and the peer's address are never kept. */
+export interface RemoteSessionLatency {
+  path: "direct" | "relay";
+  ms: number;
+}
+
 export interface RemoteSessionView {
   id: string;
   code: string;
@@ -67,6 +75,9 @@ export interface RemoteSessionView {
   /** macOS refused the screenshot: Screen Recording is not allowed for the
    * program that runs the session on that Mac. */
   screenDenied?: boolean;
+  /** The last bounded ping measurement of this session's tunnel, when one has
+   * run (at control open, or when the card's measure button is pressed). */
+  latency?: RemoteSessionLatency;
   suggestions: RemoteSessionSuggestion[];
 }
 

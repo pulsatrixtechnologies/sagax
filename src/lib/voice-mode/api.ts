@@ -4,7 +4,7 @@ import { transcriptWords } from "../../../shared/voice-note-words";
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";

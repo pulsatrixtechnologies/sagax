@@ -140,7 +140,7 @@ describe("what a request says about the voice", () => {
   it("names the backup voice on the listen socket and a transcription", async () => {
     page({ voice: "eve", speed: 1, language: "auto", stt: "xai", sttBackup: "openai" });
     expect(new URL(voiceModeListenUrl("b-1", "auto", "t-1", "http://x")).searchParams.get("sttBackup")).toBe("openai");
-    const fetch = vi.fn(async () => Response.json({ text: "Bonjour" }));
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ text: "Bonjour" }));
     vi.stubGlobal("fetch", fetch);
     await transcribeVoiceMode("b-1", new Blob(["audio"], { type: "audio/wav" }), "auto");
     expect(new URL(fetch.mock.calls.at(-1)![0], "http://x").searchParams.get("sttBackup")).toBe("openai");
@@ -148,7 +148,7 @@ describe("what a request says about the voice", () => {
 
   it("names the backup voice on the status ask", async () => {
     page({ voice: "eve", speed: 1, language: "auto", tts: "openai", ttsBackup: "computer", stt: "xai", sttBackup: "openai" });
-    const fetch = vi.fn(async () => Response.json({ provider: "xai", tts: "openai", stt: "xai" }));
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json({ provider: "xai", tts: "openai", stt: "xai" }));
     vi.stubGlobal("fetch", fetch);
     await checkVoiceMode("b-bkp");
     expect(fetch.mock.calls.at(-1)![0]).toContain("ttsBackup=computer");

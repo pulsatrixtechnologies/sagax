@@ -3708,7 +3708,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return true;
   }
 
-  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean } = {}): string | null {
+  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean; projectFolder?: string } = {}): string | null {
     const bot = this.bot(botId);
     const task = bot ? this.taskByThread(botId, threadId) : undefined;
     if (!bot || !task) return null;
@@ -3737,7 +3737,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (task.cwd !== undefined) return task.cwd;
-    const cwd = Object.keys(task.resumeCursors).length === 0 ? (bot.cwd ?? fallbackCwd ?? null) : null;
+    const cwd = Object.keys(task.resumeCursors).length === 0 ? (opts.projectFolder ?? bot.cwd ?? fallbackCwd ?? null) : null; // a project's folder first (server/projects/project-turn.ts)
     this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
     this.emit({ type: "bot", botId });
     return cwd;

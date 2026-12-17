@@ -1576,6 +1576,7 @@ import { createOrgLibraryRoutes } from "./routes/org-library.ts";
 // #1388 wave 0b: empty import anchors for the index split. Each slice worker
 // replaces only its own line with `import { createXRoutes } from "./routes/x.ts"`.
 import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
+import { projectStartPlace, turnProject } from "./projects/project-turn.ts";
 import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
@@ -11341,7 +11342,7 @@ export function browserEngineSummary(): { kind: "engine" | "unavailable"; reason
 /** Where an Auto turn of this thread wants to start: the workspace it was
  * opened with (start_thread), else its temporary agent's (create_agent). */
 function autoWorkspaceWanted(bot: BotRecord, threadId: string): AutoComputerTarget | null {
-  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? parseAutoComputerTarget(bot.temporary?.workspace);
+  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? projectStartPlace(turnProject(bot, threadId, () => effectiveBotOwner(bot))) ?? parseAutoComputerTarget(bot.temporary?.workspace);
 }
 
 /** The place this thread last showed: its last Workspace line, or the bot's

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -14,6 +14,8 @@ import { requiredScope, type RequestAuth } from "../auth/request-auth.ts";
 import { TOOL_POLICY_ROWS } from "../tool-policy.generated.ts";
 import { createCredentialVaultRoutes, vaultPrincipalFor, vaultRequestCard } from "./credential-vault.ts";
 import { createCredentialVaultInternalRoutes } from "./credential-vault-internal.ts";
+import { createCustomSecretVault } from "../host/custom-secrets.ts";
+import { SECRET_FOLDER } from "../secret-vault.ts";
 import { dispatchInternalRoutes } from "./internal-route.ts";
 import { dispatchRoutes } from "./table.ts";
 
@@ -678,5 +680,105 @@ describe("1Password per request on the card (parité R10, ligne 82)", () => {
     const { call, cards } = await serve({ onePassword: fakeOp([]) });
     cards.set("t1:m2", vaultRequestCard({ principalId: "pr_someone_else", botName: "Ada", domain: "example.test" }));
     expect((await call("POST", "/api/bots/bot-a/vault-cards/m2/onepassword", { threadId: "t1" })).status).toBe(403);
+  });
+});
+
+// #4980 lot 3 (D-20261216-006): a bot that asks a secret by the name the
+// person saved it under gets the delivery back, and nobody else's.
+describe("give a saved secret back by name (internal route)", () => {
+  const VALUE = "fake-given-value-4980";
+
+  function route(options: { principal?: string | null } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-given-secret-"));
+    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
+    const deliveries = createCustomSecretVault({ dataDir: dir, savedAt: () => null, threadExists: () => true });
+    const posted: SecretRequestCardData[] = [];
+    const home = (botId: string) => ({ host: join(dir, botId), shown: join(dir, botId) });
+    const routes = [createCredentialVaultInternalRoutes({
+      vault,
+      principalForThread: () => (options.principal === undefined ? LOCAL_VAULT_PRINCIPAL : options.principal),
+      botName: (botId) => (botId === "bot-a" ? "Ada" : null),
+      postCard: (_botId, _threadId, secret) => { posted.push(secret); return `m${posted.length}`; },
+      give: ({ botId, threadId, key, label, value, delivery }) => deliveries.storeByName({ botId, threadId }, key, label, value, delivery, home(botId)),
+    })];
+    const ask = async (body: Record<string, unknown>, capability = { botId: "bot-a", threadId: "t1", generation: "g" }) => {
+      let answer: { status: number; body: Record<string, unknown> } | null = null;
+      const res = { headersSent: false, writableEnded: false } as unknown as Parameters<typeof dispatchInternalRoutes>[1]["res"];
+      await dispatchInternalRoutes(routes, {
+        res, path: "/api/internal/credentials/secret", method: "POST",
+        json: ((_r: unknown, status: number, value: unknown) => { answer = { status, body: value as Record<string, unknown> }; }) as never,
+        capability, readBody: async () => body,
+      });
+      return answer!;
+    };
+    return { dir, vault, deliveries, posted, ask, home };
+  }
+
+  const refuse = (answer: { status: number; body: Record<string, unknown> }) => {
+    expect(answer.body.secretRef).toBeUndefined();
+    expect(answer.body.file).toBeUndefined();
+    expect(answer.body).toMatchObject({ isError: true });
+    expect(String(answer.body.text)).toContain("request_credential");
+  };
+
+  it("gives the saved value back under its name as a one-use ref", async () => {
+    const { vault, deliveries, posted, ask } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const answer = await ask({ name: "stripe key", delivery: "ref" });
+    expect(answer.status).toBe(200);
+    const ref = answer.body.secretRef as string;
+    expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    expect(posted).toEqual([]);
+    expect(JSON.stringify(answer)).not.toContain(VALUE);
+    const owner = { botId: "bot-a", threadId: "t1" };
+    const allowed = () => true;
+    const first = deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test");
+    if (!first.ok) throw new Error("the ref was refused");
+    expect(first.value.env.TOKEN).toBe(VALUE);
+    first.commit();
+    expect(deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test").ok).toBe(false);
+  });
+
+  it("writes a file delivery the bot's own commands read, and a sweep keeps it", async () => {
+    const { dir, vault, deliveries, ask, home } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const answer = await ask({ name: "Stripe key", delivery: "file" });
+    const file = answer.body.file as string;
+    expect(file.startsWith(`${home("bot-a").host}/${SECRET_FOLDER}/t1/`)).toBe(true);
+    expect(readFileSync(join(home("bot-a").host, file.slice(home("bot-a").host.length + 1)), "utf8")).toBe(VALUE);
+    deliveries.sweep([home("bot-a").host], () => null, () => true);
+    expect(existsSync(join(home("bot-a").host, SECRET_FOLDER, "t1"))).toBe(true);
+  });
+
+  it("names no value without a grant, under another name, or in another conversation", async () => {
+    const { vault, posted, ask } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "once" } });
+    vault.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Stripe key production", apiKey: "fake-other-key" });
+    refuse(await ask({ name: "Not saved", delivery: "ref" }));
+    refuse(await ask({ name: "stripe", delivery: "ref" }));
+    refuse(await ask({ name: "Stripe key", delivery: "ref" }, { botId: "bot-a", threadId: "t2", generation: "g" }));
+    expect(posted).toEqual([]);
+  });
+
+  it("refuses a turn that belongs to no person, and another bot's conversation", async () => {
+    const orphan = route({ principal: null });
+    orphan.vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    expect((await orphan.ask({ name: "Stripe key" })).status).toBe(403);
+    const shared = route();
+    shared.vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    expect((await shared.ask({ name: "Stripe key" }, { botId: "bot-b", threadId: "t1", generation: "g" })).status).toBe(403);
+  });
+
+  it("never gives another person's item of the same name", async () => {
+    const { vault, ask } = route({ principal: "pr_a" });
+    vault.saveFromCard("pr_b", { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    refuse(await ask({ name: "Stripe key", delivery: "ref" }));
+  });
+
+  it("needs a name and a known delivery", async () => {
+    const { ask } = route();
+    expect((await ask({ delivery: "ref" })).status).toBe(400);
+    expect((await ask({ name: "Stripe key", delivery: "chat" })).status).toBe(400);
   });
 });

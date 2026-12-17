@@ -5,14 +5,23 @@
 //     200 { granted: [{ handle, name, domains, fields }] }  already allowed
 //     201 { messageId }                                     a card was posted
 //
+//   POST /api/internal/credentials/secret { name, delivery?, messageId? }
+//     200 { secretRef } | { file }                          a secret the person
+//     200 { text, isError: true }                           already saved under
+//                                                            that name for this
+//                                                            bot (D-20261216-006)
+//
 //   POST /api/internal/credentials/http { handle, method?, url, headers?, body? }
 //     200 { text, isError? }   vault_http_request (2026-10-26): the server
 //     adds the API key to the request (server/vault/credential-http.ts)
 //
 // The answer names handles, sites and which fields exist, never a value. A
 // card is the person's to answer (server/routes/credential-vault.ts).
+import { randomBytes } from "node:crypto";
+import { SECRET_DELIVERIES, type SecretDelivery } from "../../shared/credential-request.ts";
 import { botVaultPrincipal, normalizeVaultDomain, vaultHandle, type VaultItemListing } from "../../shared/credential-vault.ts";
 import type { SecretRequestCardData } from "../../shared/wire.ts";
+import type { SavedSecret } from "../secret-vault.ts";
 import { outcomeText, sendWithInjectedKey, type CredentialHttpOptions } from "../vault/credential-http.ts";
 import type { CredentialVault, OnePasswordFieldReader } from "../vault/credential-vault.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
@@ -34,11 +43,30 @@ export interface CredentialVaultInternalDeps {
   endPersonSignIn?(botId: string, threadId: string): Promise<void>;
   /** vault_http_request: the resolver and address checks (tests inject them). */
   http?: CredentialHttpOptions;
+  /** /api/internal/credentials/secret: the delivery a card would have given
+   * (one-use ref, or a private file in the bot's workspace) for a value the
+   * vault hands back by name. Absent or null: nothing is given. */
+  give?(input: { botId: string; threadId: string; key: string; label: string; value: string; delivery: SecretDelivery }): SavedSecret | null;
   /** A 1Password API key, read at use (the conversation says it waits). */
   readOnePassword?(threadId: string): OnePasswordFieldReader;
   /** One line per request sent or refused: host, method, status, never the
    * key, the path or the query. */
   audit?(detail: { botId: string; host: string; method: string; status?: number; refused?: string }): void;
+}
+
+const CARD_ID = /^[\w-]{1,128}$/;
+
+/** The apiKey item of `owner` this bot may use in this conversation under
+ * exactly that name, or null. A listing and a grant check only: the value is
+ * read by the caller, and only for the item found here. */
+function namedSecret(deps: CredentialVaultInternalDeps, owner: string, wanted: string, botId: string, threadId: string): { owner: string; id: string; label: string } | null {
+  try {
+    const item = deps.vault.find(owner, { name: wanted }).find((row) => row.kind === "apiKey" && row.name.toLowerCase() === wanted
+      && deps.vault.granted(owner, row.id, botId, threadId));
+    return item ? { owner, id: item.id, label: item.name } : null;
+  } catch {
+    return null;
+  }
 }
 
 function hostOf(url: unknown): string {
@@ -77,6 +105,34 @@ export function createCredentialVaultInternalRoutes(deps: CredentialVaultInterna
       }, { method: body.method, url: body.url, headers: body.headers, body: body.body }, deps.http);
       deps.audit?.({ botId: capability.botId, host, method: requestMethod, ...(outcome.ok ? { status: outcome.status } : { refused: outcome.code }) });
       return json(res, 200, outcomeText(outcome, resolved.label));
+    }
+    if (path === "/api/internal/credentials/secret") {
+      if (method !== "POST") return json(res, 405, { error: "POST only" });
+      const body = await readBody();
+      if (deps.botName(capability.botId, capability.threadId) === null) return json(res, 403, { error: "source conversation does not belong to sender" });
+      const principalId = deps.principalForThread(capability.threadId);
+      if (!principalId) return json(res, 403, { error: "This turn does not act for a person whose vault could answer." });
+      const name = typeof body.name === "string" ? body.name.trim().slice(0, 120) : "";
+      const delivery = body.delivery === undefined ? "ref" : SECRET_DELIVERIES.includes(body.delivery as SecretDelivery) ? (body.delivery as SecretDelivery) : null;
+      if (!name) return json(res, 400, { error: "send the secret's name" });
+      if (!delivery) return json(res, 400, { error: "send delivery: ref for Sagax's own tools such as add_mcp_server, or file for your own commands." });
+      // A name this bot holds no grant on is answered like an unknown one: the
+      // bot is sent to request_credential, and never told what the vault holds.
+      const notGiven = () => ({ text: `Sagax holds no secret named "${name}" for you in this conversation. Ask the person with request_credential under that name and they can save it for you.`, isError: true });
+      const wanted = name.toLowerCase();
+      let found: { owner: string; id: string; label: string } | null = null;
+      for (const owner of [botVaultPrincipal(capability.botId), principalId]) {
+        found = namedSecret(deps, owner, wanted, capability.botId, capability.threadId);
+        if (found) break;
+      }
+      const value = found ? deps.vault.cardValue(found.owner, found.id, capability.botId, capability.threadId) : null;
+      if (!found || !value || !deps.give) return json(res, 200, notGiven());
+      const card = typeof body.messageId === "string" ? body.messageId.trim() : "";
+      const key = CARD_ID.test(card) ? card : `given-${randomBytes(6).toString("hex")}`;
+      let saved: SavedSecret | null = null;
+      try { saved = deps.give({ botId: capability.botId, threadId: capability.threadId, key, label: found.label, value, delivery }); } catch { saved = null; }
+      if (!saved) return json(res, 200, notGiven());
+      return json(res, 200, "file" in saved ? { file: saved.file } : { secretRef: saved.ref });
     }
     if (path !== "/api/internal/credentials/request") return PASS;
     if (method !== "POST") return json(res, 405, { error: "POST only" });

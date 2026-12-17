@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 
+import type { SecretDelivery } from "../shared/credential-request.ts";
 import { HELD_SECRET_MASK, openValueAt, type OpenValue } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
@@ -78,6 +79,8 @@ export class SecretVault {
   private readonly refs = new Map<string, RefEntry>();
   private readonly used = new Map<string, number>();
   private readonly byCard = new Map<string, { ref: string } | { file: string; until: number }>();
+  /** Keys saveByName gave: a delivery with no card to read a save time from. */
+  private readonly byName = new Set<string>();
   private held: Array<{ forms: string[]; until: number }> = [];
   private readonly now: () => number;
 
@@ -134,6 +137,15 @@ export class SecretVault {
     this.byCard.set(messageId, { file: shown, until });
     this.hold(value, until);
     return shown;
+  }
+
+  /** 2026-12-16 (D-20261216-006): the delivery a bot gets when it asks a secret by the name the person saved it
+   * under. Same ref and file as a card's, under a key of its own: no card stands behind it, so the key is marked and
+   * sweep() keeps its file for its own day instead of removing it as an orphan. */
+  saveByName(owner: SecretOwner, key: string, label: string, value: string, delivery: SecretDelivery, home: SecretFileHome): SavedSecret {
+    const saved = delivery === "file" ? { file: this.saveFile(owner, key, value, home) } : { ref: this.saveRef(owner, key, label, value) };
+    this.byName.add(key);
+    return saved;
   }
 
   /** The end of `text` that starts a value still held without finishing it (openValueAt): a text read in pieces
@@ -249,7 +261,7 @@ export class SecretVault {
           }
           for (const card of readdirSync(threadFolder)) {
             const file = join(threadFolder, card);
-            const at = ID.test(card) ? savedAt(thread, card) : null;
+            const at = ID.test(card) ? savedAt(thread, card) ?? this.namedUntil(card) : null;
             if (at === null || now - at >= SECRET_FILE_TTL_MS || !lstatSync(file).isFile()) rmSync(file, { recursive: true, force: true });
           }
           if (readdirSync(threadFolder).length === 0) rmSync(threadFolder, { recursive: true, force: true });
@@ -260,7 +272,7 @@ export class SecretVault {
     }
     for (const [ref, entry] of this.refs) if (entry.expiresAt <= now || !threadExists(entry.owner.threadId)) this.refs.delete(ref);
     for (const [ref, at] of this.used) if (now - at >= SECRET_FILE_TTL_MS) this.used.delete(ref);
-    for (const [card, saved] of this.byCard) if (("until" in saved && saved.until <= now) || ("ref" in saved && !this.refs.has(saved.ref))) this.byCard.delete(card);
+    for (const [card, saved] of this.byCard) if (("until" in saved && saved.until <= now) || ("ref" in saved && !this.refs.has(saved.ref))) { this.byCard.delete(card); this.byName.delete(card); }
     this.held = this.held.filter((entry) => entry.until > now);
   }
 
@@ -293,6 +305,12 @@ export class SecretVault {
       [start, end] = [nextStart, nextEnd];
     }
     return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
+  }
+
+  /** When a saveByName file stops being live: its own save plus its day. Null for a card's orphan. */
+  private namedUntil(messageId: string): number | null {
+    const saved = this.byName.has(messageId) ? this.byCard.get(messageId) : undefined;
+    return saved && "until" in saved ? saved.until : null;
   }
 
   private hold(value: string, until: number): void {

@@ -481,11 +481,17 @@ export const COMPACT_ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([...COMP
 
 /** 0 for a tool a compact turn always lists, 1 for one tool-keep may move:
  * the sort key of the compact list (a stable sort keeps the catalog order
- * within each of the two). */
+ * within each of the two). A local-model order only (server/tools/tool-keep.ts
+ * carries it in the kept env; a cloud turn keeps its catalog order). */
 export const compactListingRank = (name: string): number => (COMPACT_ALWAYS_LISTED_TOOLS.has(name) ? 0 : 1);
 
+/** Whether a compact turn may reorder its list: the compact cores
+ * ("default", "used") only ever mount on a local model, and a "kept" listing
+ * only reorders on one its env marks local (#4527, tool-keep-listing.ts). */
+export const compactListingLocal = (compact: CompactTools): boolean => compact.core !== "kept" || compact.local === true;
+
 export type CompactCore = "default" | "used" | "kept";
-export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string> }
+export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string>; local?: boolean }
 
 const toolNames = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0 && name.length <= 100) : [];
@@ -495,9 +501,9 @@ export function compactToolsFromEnv(env: Record<string, string | undefined>): Co
   const raw = env.SAGAX_COMPACT_TOOLS;
   if (!raw) return undefined;
   try {
-    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown };
+    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown; local?: unknown };
     const pinned = new Set(toolNames(value.pinned));
-    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)) };
+    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)), ...(value.local === true ? { local: true } : {}) };
     return { core: value.core === "used" ? "used" : "default", pinned };
   } catch {
     return { core: "default", pinned: new Set() };
@@ -514,9 +520,12 @@ export function compactToolsEnv(agents: { core: "default" | "used"; pinned: read
 
 /** #4527 lot C: the SAGAX_COMPACT_TOOLS of a session that leaves out these
  * agents tools (bare names), on an engine with no tool search of its own.
- * Sorted, so one verdict gives the same bytes in every conversation. */
-export function keptToolsEnv(leftOut: readonly string[]): string {
-  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort() });
+ * Sorted, so one verdict gives the same bytes in every conversation.
+ * 2026-12-17 (the local-model speed report, line F): `local` marks a turn on
+ * a computer's model, the gate of the kept list's new order; a cloud turn's
+ * env keeps the exact bytes it always had. */
+export function keptToolsEnv(leftOut: readonly string[], opts: { local?: boolean } = {}): string {
+  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort(), ...(opts.local ? { local: true } : {}) });
 }
 
 

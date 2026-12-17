@@ -45,7 +45,7 @@ export function toolKeepEngine(bot: { localPrompt?: unknown; modelSelection?: { 
   const kind = (typeof instance === "string" ? instance : instance?.driverKind) ?? "";
   const model = typeof bot.modelSelection?.model === "string" ? bot.modelSelection.model : null;
   const localModel = engineOnLocalModel(typeof instance === "object" ? instance : { driverKind: kind }, model, servers.organization, servers.person);
-  return { driverKind: kind, compactPrompt: usesCompactPrompt({ bot: parseLocalPromptMode(bot.localPrompt), engine: parseLocalPromptMode(env.SAGAX_LOCAL_PROMPT), driverKind: kind, model, localModel }) };
+  return { driverKind: kind, compactPrompt: usesCompactPrompt({ bot: parseLocalPromptMode(bot.localPrompt), engine: parseLocalPromptMode(env.SAGAX_LOCAL_PROMPT), driverKind: kind, model, localModel }), localModel };
 }
 
 /** The person's own view of one bot: the tools its engine really leaves out

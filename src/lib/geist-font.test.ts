@@ -12,8 +12,8 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const css = read("src/styles.css");
 
 // Skins that impose their own face keep it (Hibou 98 sets Tahoma; the Claude
-// theme of the interface presets, its closest free face, M-20261217-036).
-const IMPOSED = new Set(["retro98", "claude-light", "claude-dark"]);
+// and Grok Bot themes of the interface presets, their own faces, M-20261217-036).
+const IMPOSED = new Set(["retro98", "claude-light", "claude-dark", "reference-light", "reference-dark"]);
 
 describe("Geist as the Skin default", () => {
   it("starts the default sans stack with Geist, system faces behind", () => {

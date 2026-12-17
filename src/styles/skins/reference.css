@@ -1,0 +1,143 @@
+/* ── The reference design (Grok Bot), a theme of the interface presets ─────
+   (M-20261217-036) The "Sand" greys of the installed app, 1.12.1, light and
+   dark, the system font and its black and white primary buttons; its blue
+   only for the unread dot, the focus ring and the links. Sagax's shapes
+   already follow the reference design (docs/design, section 8), so this
+   sheet holds tokens only. A value nudged for contrast says so. */
+
+[data-skin="reference-light"] {
+  --skin-swatch: #1c1c1c;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: light;
+  --mascot-shadow-color: rgba(20, 20, 20, 0.35);
+  --mascot-shadow-wide: rgba(20, 20, 20, 0.18);
+  --color-app: #fcfcfc;            /* bg-chrome */
+  --color-panel: #f5f5f5;          /* bg-sidebar */
+  --color-raised: #ffffff;         /* bg-elevated */
+  --color-raised-hover: #f4f4f4;   /* bg-elevated-hover */
+  --circle-fill: #ffffff;
+  --color-composer: #ffffff;
+  --color-composer-ring: #e0e0e0;
+  --color-card: #eeeeee;
+  --color-menu: #ffffff;
+  --color-popover-border: #828282; /* field and popover outline: 3:1 */
+  --color-inset: #f4f4f4;
+  --color-control: #e6e6e6;
+  --color-hairline: #d0d0d0;       /* border-secondary is 1.3:1, nudged to 1.5:1 */
+  --color-sidebar: #f5f5f5;
+  --color-sidebar-ink: #1c1c1c;
+  --color-sidebar-ink-secondary: #1c1c1cad;
+  --color-sidebar-hover: #1c1c1c0d; /* bg-hover */
+  --color-sidebar-selected: #1c1c1c14; /* bg-active */
+  --color-sidebar-hairline: #c8c8c8;
+  --sidebar-mark-on-dark: none;
+  --sidebar-mark-on-light: inline-block;
+  --color-ink: #1c1c1c;            /* text-primary */
+  --color-ink-secondary: #1c1c1cad; /* text-secondary, 68% */
+  --color-ink-tertiary: #1c1c1cad; /* text-tertiary (56%) is 3.4:1: kept at secondary */
+  --color-accent: #1c1c1c;         /* monochrome primary buttons */
+  --color-unread: #1680f3;         /* bg-accent-primary */
+  --color-primary-badge: #c2410c;
+  --color-accent-border: #3a3a3a;
+  --color-accent-text: #0952ad;  /* #1680f3 is 3.9:1 as text, deepened to 4.5:1 on a tinted row */
+  --color-focus: #1680f3;
+  --color-accent-ink: #ffffff;
+  --color-bubble-user: #1c1c1c;
+  --color-bubble-user-ink: #fcfcfc;
+  --color-success: #1a6943;  /* the app's #0d9655 is 3.3:1 as text on a card, deepened */
+  --color-danger: #af2834;
+  --color-danger-ink: #ffffff;
+  --color-success-ink: #ffffff;
+  --color-warning: #825400;
+  /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 85%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 70%, var(--color-ink));
+  --color-scrollbar: #c4c4c4;
+  --color-maus-line: #5f5f5f;
+  --app-glow: none;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 8px;
+  --radius-xl: 14px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #00864c; --identity-blue: #2271e3; --identity-red: #d63a42; --identity-orange: #b35e15;
+  --identity-purple: #8057C8; --identity-cyan: #0b7f99; --identity-pink: #d2357a; --identity-yellow: #91701b;
+  --identity-teal: #018375; --identity-coral: #d83920; --identity-white: #747474; --identity-black: #1D1E22;
+  --identity-brown: #8B5E3C; --identity-amber: #9f6a09; --identity-grey: #6f7581; --identity-blush: #e1224c;
+  --identity-peach: #c55011; --identity-butter: #8f7111; --identity-pistachio: #607e29; --identity-mint: #2c8456;
+  --identity-aqua: #2a817d; --identity-sky: #1b76ce; --identity-periwinkle: #5c68e3; --identity-lavender: #8959de;
+  --identity-lilac: #b543c2; --identity-wine: #7A1F3A; --identity-rust: #8E3A1E; --identity-olive: #5F5E1F;
+  --identity-forest: #1E5B3B; --identity-petrol: #0F5560; --identity-navy: #1E3A70; --identity-midnight: #1B2448;
+  --identity-indigo: #3A2F8F; --identity-plum: #5B2A6A; --identity-berry: #7B1F5E; --identity-scarlet: #ea002d;
+  --identity-blaze: #cb4b00; --identity-citrus: #837500; --identity-lime: #548100; --identity-volt: #00873b;
+  --identity-laser: #008091; --identity-electric: #2b68ff; --identity-ultraviolet: #8A3BFF; --identity-magenta: #ce0fc8;
+  --identity-hotpink: #e30078; --identity-silver: #697687; --identity-graphite: #4B4F58; --identity-sand: #906f3a;
+  --identity-taupe: #827266; --identity-bronze: #9f6935; --identity-copper: #b35d36; --identity-brass: #8d7129;
+  --identity-ink: #0A0A0C; --identity-tomato: #e2261b; --identity-tangerine: #b25f0c; --identity-honey: #986d0b;
+  --identity-jade: #218458; --identity-turquoise: #20836e; --identity-cobalt: #1173dc; --identity-violet: #8453f5;
+  --identity-rose: #d52598; --identity-ash: #747474; --identity-cream: #807452;
+}
+
+[data-skin="reference-dark"] {
+  --skin-swatch: #f5f5f5;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: dark;
+  --color-app: #121212;
+  --color-panel: #161616;
+  --color-raised: #1f1f1f;
+  --color-raised-hover: #2c2c2c;
+  --circle-fill: #1f1f1f;
+  --color-composer: #1f1f1f;
+  --color-composer-ring: transparent;
+  --color-card: #1f1f1f;
+  --color-menu: #1f1f1f;
+  --color-popover-border: #707070; /* field and popover outline: 3:1 */
+  --color-inset: #1b1b1b;
+  --color-control: #282828;
+  --color-hairline: #353535;
+  --color-sidebar: #0e0e0e;
+  --color-sidebar-ink: #f5f5f5;
+  --color-sidebar-ink-secondary: #f5f5f5a8;
+  --color-sidebar-hover: #f5f5f50f;
+  --color-sidebar-selected: #f5f5f514;
+  --color-sidebar-hairline: #333333;
+  --sidebar-mark-on-dark: inline-block;
+  --sidebar-mark-on-light: none;
+  --color-ink: #f5f5f5;
+  --color-ink-secondary: #f5f5f5a8;
+  --color-ink-tertiary: #f5f5f58a;
+  --color-accent: #f5f5f5;
+  --color-unread: #1884fc;
+  --color-primary-badge: #d79d3d;
+  --color-accent-border: #dbdbdb;
+  --color-accent-text: #7cb5ff;
+  --color-focus: #1884fc;
+  --color-accent-ink: #121212;
+  --color-bubble-user: #3b3b3b;
+  --color-bubble-user-ink: #f5f5f5;
+  --color-success: #00ba69;
+  --color-danger: #ff6463;
+  --color-danger-ink: #121212;
+  --color-success-ink: #121212;
+  --color-warning: #e28600;
+  --color-scrollbar: #444444;
+  --color-maus-line: #f5f5f5;
+  --app-glow: none;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.75rem;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #009957; --identity-blue: #377FE6; --identity-red: #D94B52; --identity-orange: #E78531;
+  --identity-purple: #8d69ce; --identity-cyan: #0EA5C6; --identity-pink: #D84F8B; --identity-yellow: #D8A729;
+  --identity-teal: #01A492; --identity-coral: #E5634E; --identity-white: #F4F4F4; --identity-black: #787c8b;
+  --identity-brown: #a67148; --identity-amber: #F2A51A; --identity-grey: #8E949E; --identity-blush: #F3A5B6;
+  --identity-peach: #F6B897; --identity-butter: #F1D88B; --identity-pistachio: #C5DE98; --identity-mint: #98DDB9;
+  --identity-aqua: #92DCD8; --identity-sky: #9CC8F2; --identity-periwinkle: #AEB4F1; --identity-lavender: #C3AAEE;
+  --identity-lilac: #DDA9E3; --identity-wine: #d24d74; --identity-rust: #d1552c; --identity-olive: #81802a;
+  --identity-forest: #2e8d5b; --identity-petrol: #18899a; --identity-navy: #4e7bd0; --identity-midnight: #6578c5;
+  --identity-indigo: #7b70d0; --identity-plum: #a95fbf; --identity-berry: #d044a4; --identity-scarlet: #FF2D55;
+  --identity-blaze: #FF6A13; --identity-citrus: #FFE81F; --identity-lime: #B6FF2E; --identity-volt: #2BFF88;
+  --identity-laser: #1FE5FF; --identity-electric: #3a73ff; --identity-ultraviolet: #9954ff; --identity-magenta: #F13BEB;
+  --identity-hotpink: #FF3FA4; --identity-silver: #BFC5CD; --identity-graphite: #767d8a; --identity-sand: #D9C4A1;
+  --identity-taupe: #8C7B6E; --identity-bronze: #a97038; --identity-copper: #C2643A; --identity-brass: #C7A13D;
+  --identity-ink: #7b7b91; --identity-tomato: #E8483F; --identity-tangerine: #F08A24; --identity-honey: #F0B429;
+  --identity-jade: #3ECF8E; --identity-turquoise: #2FBFA0; --identity-cobalt: #3B93F0; --identity-violet: #8c5ef6;
+  --identity-rose: #E152B0; --identity-ash: #A3A3A3; --identity-cream: #F1EFE9;
+}

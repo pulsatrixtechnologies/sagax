@@ -1,8 +1,12 @@
+import { useRef } from "react";
 import { api } from "@/state/store";
 import { pinnedFreeTextQuestion } from "@/lib/pending-question";
 import { sendFirstFollowUp } from "@/lib/follow-up-composer";
+import { followUpSuggestions } from "@/lib/follow-up-preference";
+import { personalizeEntry } from "@/lib/personalize-preferences";
 import { COMPOSER_ATTACH_EVENT } from "./Composer.tsx-parts/constants";
 import type { ComposerProps } from "./Composer.tsx-parts/types";
+import { ComposerSuggestion, type ComposerSuggestionController } from "./Composer.tsx-parts/ComposerSuggestion";
 
 import { useComposerSession } from "./Composer.tsx-parts/useComposerSession";
 import { useComposerFocus } from "./Composer.tsx-parts/useComposerFocus";
@@ -14,6 +18,10 @@ import { useComposerVoice } from "./Composer.tsx-parts/useComposerVoice";
 import { useComposerKeyDown } from "./Composer.tsx-parts/useComposerKeyDown";
 import { ComposerShell } from "./Composer.tsx-parts/ComposerShell";
 import { useComposerChromeBind } from "./Composer.tsx-parts/composer-chrome";
+
+// The one switch of lot L2b: read from the personalize registry the
+// Appearance row also reads (M-20261216-012), never a second copy of the key.
+const composerSuggestionChoice = personalizeEntry("composerSuggestions").choice;
 
 /** Asked by the desktop mascot's balloon (FloatingBots.tsx): `detail.botId`'s composer opens its file picker. */
 export { COMPOSER_ATTACH_EVENT };
@@ -35,6 +43,7 @@ export function Composer({
   waitingOverlay,
   focusOnOpen = true,
   onRetryLast,
+  suggestions,
 }: ComposerProps) {
   const session = useComposerSession({ profile, group, members });
   const { bot, threadId } = session;
@@ -183,6 +192,18 @@ export function Composer({
     personName: session.config?.profile?.name?.trim() || session.config?.viewer?.name?.trim() || "",
   });
 
+  // M-20261216-012, lot L2b: with the switch on (and follow-up suggestions
+  // themselves on), the empty box shows the newest finished reply's
+  // suggestions instead of chips under the reply. Tab fills, Enter sends;
+  // off, the chips and the Tab that sends stay exactly as they are
+  // (D-20261216-035, D-20261216-036). A box docked on a page shows none.
+  const suggestionSwitchedOn = composerSuggestionChoice.use() === "on";
+  const followUpsShown = followUpSuggestions.use() === "on";
+  const suggestionOn = Boolean(suggestions) && !aboutPage && suggestionSwitchedOn && followUpsShown;
+  const suggestionCtl = useRef<ComposerSuggestionController | null>(null);
+  const suggestionBlocked = suggestions === undefined || Boolean(session.approval) || voice.recording
+    || draft.attachmentPending || acceptsPinnedAnswer || suggestions.unavailable;
+
   const onKeyDown = useComposerKeyDown({
     commandPickerOpen: commands.commandPickerOpen,
     mentionPickerOpen: commands.mentionPickerOpen,
@@ -219,7 +240,10 @@ export function Composer({
     parsesGoal: !group?.dm,
     acceptsPinnedAnswer,
     // a box docked on a page covers the conversation: no choice is shown there
-    sendSuggestion: aboutPage ? undefined : () => sendFirstFollowUp(draftId, focus.inputRef.current),
+    sendSuggestion: aboutPage ? undefined
+      : suggestionOn ? () => suggestionCtl.current?.fill() ?? false
+      : () => sendFirstFollowUp(draftId, focus.inputRef.current),
+    dismissSuggestion: suggestionOn ? () => suggestionCtl.current?.dismiss() ?? false : undefined,
   });
 
   return (
@@ -242,6 +266,15 @@ export function Composer({
       aboutPage={aboutPage}
       waitingOverlay={waitingOverlay}
       onRetryLast={onRetryLast}
+      suggestion={suggestionOn && suggestions ? (
+        <ComposerSuggestion
+          draftId={draftId}
+          messages={suggestions.messages}
+          unavailable={suggestionBlocked}
+          inputRef={focus.inputRef}
+          controllerRef={suggestionCtl}
+        />
+      ) : null}
     />
   );
 }

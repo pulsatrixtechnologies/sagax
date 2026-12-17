@@ -7,6 +7,7 @@ import {
   type RemoteSessionFacts,
   type RemoteSessionLatency,
   type RemoteSessionOs,
+  type RemoteSessionStats,
   type RemoteSessionView,
 } from "../../shared/remote-session.ts";
 import { screenFlags } from "./remote-session-probe.ts";
@@ -52,7 +53,7 @@ export interface StoredSession {
   createdAt: number;
 }
 
-export function viewOf(session: StoredSession): RemoteSessionView {
+export function viewOf(session: StoredSession, stats?: RemoteSessionStats): RemoteSessionView {
   const text = (value: string | undefined) => publicText(value);
   const facts: RemoteSessionFacts = {
     hostname: text(session.hostname),
@@ -87,6 +88,7 @@ export function viewOf(session: StoredSession): RemoteSessionView {
     ...(session.headless ? { headless: true } : {}),
     ...screenFlags(session),
     ...(session.latency ? { latency: session.latency } : {}),
+    ...(stats ? { stats } : {}),
     suggestions: session.state === "connected" ? remoteSessionSuggestions(facts, session.elevated) : [],
   };
 }

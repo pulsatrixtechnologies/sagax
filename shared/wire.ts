@@ -239,7 +239,8 @@ export interface WireTask {
   /** The first message already drove a title attempt for this thread, so a
    * later one does not rename a thread the person may have retitled. */
   titleFromFirstMessage?: true;
-  /** Organizational grouping only; never a directory or provider context. */
+  /** Grouping under a folder; a folder's project may add its place and
+   * content at the turn, but the id is never a directory of its own. */
   projectId?: string;
   /** Detached routine execution, reachable through its visible results card. */
   routineRunId?: string;
@@ -375,12 +376,8 @@ export interface CacheKeepWarmStatus {
   stopped?: string;
 }
 
-/** A lightweight organizational label within one bot. */
-export interface BotProject {
-  id: string;
-  name: string;
-  emoji?: string;
-}
+import type { BotProject } from "./wire-projects.ts";
+export type { BotProject, BotProjectContent, BotProjectPlace } from "./wire-projects.ts";
 
 /** Public, package-authored playbooks installed for a bot. Process
  * guidance only — never executable code, credentials, or grants. */

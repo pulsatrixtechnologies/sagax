@@ -24191,6 +24191,10 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     vault: credentialVault,
     principalForThread: vaultPrincipalForThread,
     readOnePassword: (threadId) => onePasswordReaderFor(threadId),
+    // #4980 lot 3 (D-20261216-006): the delivery a card gives, for a secret the
+    // vault hands back to a bot that asks it by the name it was saved under.
+    give: ({ botId, threadId, key, label, value, delivery }) =>
+      customSecretVault.storeByName({ botId, threadId }, key, label, value, delivery, { host: workspaceDir(botId), shown: workspaceDir(botId) }),
     botOwner: (botId) => {
       if (IDENTITY.kind !== "perspicax") return null;
       const bot = store.bot(botId);
@@ -35548,11 +35552,12 @@ ROUTES.push(createRemoteControlRoutes({
   principalId: terminalPrincipalId,
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id)),
   openControl: (input) => {
-    // The notice on the end user's screen names who is in control.
+    // The notice on the end user's screen names who is in control. The request
+    // is passed as-is: the service sets input.onDrop to count dropped frames.
     const person = isPrincipalId(input.principalId) ? principals.byId(input.principalId) : undefined;
     const org = process.env.SAGAX_ORG_NAME?.trim() || "Pulsatrix";
-    const technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
-    return remoteSessions.openControl({ ...input, ...(technician ? { technician } : {}) });
+    input.technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
+    return remoteSessions.openControl(input);
   },
   upgrade: (req) => desktopViewer.upgradeOf(req)
 }));
@@ -36570,6 +36575,7 @@ ROUTES.push(createBotsCoreRoutes({
   callerBotsReadOnly,
   orgFullAccessRefusalFor,
   localPrincipalId,
+  personComputers: (person) => desktopBridges.devices(person ?? null).map((device) => ({ key: device.key, online: device.online })),
   sharedWorkspaceFullAccessEnabled,
   approvalModeStepUpGate,
   ruleManager,

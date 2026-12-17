@@ -14,7 +14,9 @@ const plainTokens = (className: string) =>
 describe("the composer's footer row (#8107)", () => {
   it("the text field takes the full width of the box at every box width", () => {
     const editor = read("ComposerEditor.tsx");
-    const wrapper = editor.match(/wrapperClassName="([^"]*)"/)?.[1] ?? "";
+    // the field sits in its own positioning div, the row's flex child
+    // (M-20261216-012), so the row classes are read from the div's className
+    const wrapper = editor.match(/<div className="([^"]*)">\s*<ComposerDraftField/)?.[1] ?? "";
     // order-first and full width, said plainly: no container-width prefix
     expect(plainTokens(wrapper)).toEqual(expect.arrayContaining(["order-first", "basis-full"]));
   });

@@ -17,11 +17,11 @@ import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
-import { decodeInjectId, hostApiKey, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
+import { decodeInjectId, hostApiKey, isLocalModelId, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpQuestionRequest, type AcpSupport } from "./core.ts";
 import { parseModelEffortFacts } from "../../../shared/model-capabilities.ts";
 import type { EffortLevel } from "../../../shared/wire.ts";
-import { grokHostToolArgs, grokOrgAgentProfile } from "../host-tools.ts";
+import { grokHostToolArgs, grokOrgAgentProfile, grokSoloLocalAgentProfile, grokStableWorkspace } from "../host-tools.ts";
 import { grokReadOnlyAllowRules } from "./grok-read-only-tools.ts";
 import { gateReadOnlyTools, grokApprovalGateEnabled } from "./grok-approval-gate.ts";
 import { knownGrokTools, knownGrokToolsSection, recordGrokToolUse, useToolName } from "./grok-tool-usage.ts";
@@ -840,8 +840,15 @@ export function grokPickAuthMethod(methods: Array<{ id?: string }>, env?: Record
 }
 
 /** Turns whose session profile names the model, so set_model is never sent. */
-function grokPinsModelInProfile(turn: { withholdHostTools?: boolean; toolScope?: unknown }): boolean {
-  return turn.withholdHostTools === true || narrowsNativeTools(turn.toolScope);
+/** A solo turn on a computer's `host::model` row (M-20261217-009): one
+ * stable prompt head per bot. An organization turn already keeps one (its
+ * withheld profile); a cloud model keeps today's behavior. */
+function grokStableHeadTurn(turn: { withholdHostTools?: boolean; model?: string | null; botId?: string }): boolean {
+  return turn.withholdHostTools !== true && turn.botId !== undefined && isLocalModelId(turn.model);
+}
+
+function grokPinsModelInProfile(turn: { withholdHostTools?: boolean; toolScope?: unknown; model?: string | null; botId?: string }): boolean {
+  return turn.withholdHostTools === true || narrowsNativeTools(turn.toolScope) || grokStableHeadTurn(turn);
 }
 
 /** Adopt a loaded or live Grok session only when it already runs this turn's model.
@@ -1066,6 +1073,14 @@ const support: AcpSupport = {
     ];
   },
 
+  // M-20261217-009: a solo turn on a computer's model runs in the bot's one
+  // folder (task-workspaces/<bot>), never a conversation's own, so the
+  // working folder Grok prints in its header stays the same across that
+  // bot's conversations; the conversation's files stay in its subfolder,
+  // named by the volatile "Current working folder" line of its first
+  // message (workspaceCwdPrompt, a compact-prompt volatile section).
+  stableSessionCwd: (turn, cwd) => grokStableWorkspace(turn.botId, cwd) ?? cwd,
+
   toolScopeSessionParams: (turn, init, hasMcp, { config, env, cwd }) => {
     // These turns pin the model in the profile and never send set_model, so
     // a launch campaign would silently replace every pick (see
@@ -1076,6 +1091,13 @@ const support: AcpSupport = {
       // model is pinned here so configureSession does not call set_model,
       // which can rebuild the harness and restore the default tools.
       const profile = grokOrgAgentProfile(turn.toolScope, hasMcp);
+      return { _meta: { agentProfile: turn.model ? { ...profile, model: ensureGrokInjectSlug(turn.model, env) } : profile } };
+    }
+    if (grokStableHeadTurn(turn)) {
+      // M-20261217-009: a solo turn on a computer's model gets the same
+      // profile in every conversation of the bot (stable head) and never
+      // send_feedback, whose description carries the session's path.
+      const profile = grokSoloLocalAgentProfile();
       return { _meta: { agentProfile: turn.model ? { ...profile, model: ensureGrokInjectSlug(turn.model, env) } : profile } };
     }
     if (!narrowsNativeTools(turn.toolScope)) return {};

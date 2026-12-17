@@ -84,6 +84,7 @@ import {
   standingPurchaseMerchant,
 } from "../../shared/payments-settings.ts";
 import { cartKey, paymentFormKey } from "./payment-approval-keys.ts";
+import { localSecretProvider, secretProviderFor } from "./providers.ts";
 import { mailCodeFor, mailCodeMissing, parseMailSender, type MailCodeReader } from "./mail-codes.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { tightenOwnerOnlyFile } from "../owner-only-acl.ts";
@@ -648,7 +649,7 @@ export class CredentialVault {
       const item = items[itemId];
       if (!item) throw new CredentialVaultError("No such item", "unknown_item", 404);
       if (input.kind !== undefined && input.kind !== item.kind) throw new CredentialVaultError("An item keeps its kind", "invalid_kind");
-      if (item.source === "1password" && ["password", "totpSeed", "apiKey", "username"].some((field) => (input as Record<string, unknown>)[field] !== undefined)) {
+      if (!secretProviderFor(item.source).writable && ["password", "totpSeed", "apiKey", "username"].some((field) => (input as Record<string, unknown>)[field] !== undefined)) {
         throw new CredentialVaultError("A 1Password item is read-only here; change it in 1Password.", "read_only");
       }
       applyInput(item, input, false);
@@ -890,22 +891,24 @@ export class CredentialVault {
       try { host = new URL(request.pageUrl).host; } catch { host = ""; }
       return { ok: false, code: "wrong_origin", message: `${botName(item)} is only filled on ${item.domains.join(", ") || "its own sites"} over https, and this page is not one of them. Nothing was filled.${host ? ` If this is where the same account signs in, call request_login with domain ${host} so the person can allow it there.` : ""}` };
     }
+    // Every value leaves through the provider of the item's source (server/vault/providers.ts).
+    const provider = secretProviderFor(item.source, readOnePassword);
     let value: string | null = null;
     if (item.source === "1password" && item.onePassword && request.field !== "totp") {
-      if (!readOnePassword) return { ok: false, code: "unavailable", message: "1Password is not available on this computer right now. Nothing was filled." };
-      try {
-        value = await readOnePassword(item.onePassword, request.field);
-      } catch {
-        return { ok: false, code: "unavailable", message: "1Password did not answer. Nothing was filled." };
+      const read = await provider.readField({ item, field: request.field });
+      if (!read.ok) {
+        return { ok: false, code: "unavailable", message: read.reason === "error" ? "1Password did not answer. Nothing was filled." : "1Password is not available on this computer right now. Nothing was filled." };
       }
-    } else if (request.field === "username") value = item.username ?? null;
-    else if (request.field === "password") value = item.password ?? null;
-    else if (request.field === "apiKey") value = item.apiKey ?? null;
-    else if (request.field === "totp") {
+      value = read.value;
+    } else if (request.field === "username" || request.field === "password" || request.field === "apiKey") {
+      const read = await localSecretProvider().readField({ item, field: request.field });
+      value = read.ok ? read.value : null;
+    } else if (request.field === "totp") {
       const params = item.totpSeed ? parseTotpSeed(item.totpSeed) : null;
       value = params ? totp(params, this.now()) : null;
       if (!value && item.source === "1password" && item.onePassword && readOnePassword) {
-        try { value = await readOnePassword(item.onePassword, "totp"); } catch { value = null; }
+        const read = await provider.readField({ item, field: "totp" });
+        if (read.ok && read.value) value = read.value;
       }
       // last, the code the login's sender emailed for this sign-in (upstream #5291)
       if (!value && readCodes && item.mailFrom) value = await mailCodeFor(readCodes, item, request, () => this.now());
@@ -990,12 +993,11 @@ export class CredentialVault {
     }
     let value: string | null = item.apiKey ?? null;
     if (item.source === "1password" && item.onePassword) {
-      if (!readOnePassword) return { ok: false, code: "unavailable", message: "1Password is not available on this computer right now. Nothing was sent." };
-      try {
-        value = await readOnePassword(item.onePassword, "apiKey");
-      } catch {
-        return { ok: false, code: "unavailable", message: "1Password did not answer. Nothing was sent." };
+      const read = await secretProviderFor(item.source, readOnePassword).readField({ item, field: "apiKey" });
+      if (!read.ok) {
+        return { ok: false, code: "unavailable", message: read.reason === "error" ? "1Password did not answer. Nothing was sent." : "1Password is not available on this computer right now. Nothing was sent." };
       }
+      value = read.value;
     }
     if (!value) return { ok: false, code: "no_value", message: `${botName(item)} has no API key saved. Nothing was sent.` };
     const now = this.now();
@@ -1035,7 +1037,7 @@ export class CredentialVault {
     const now = this.now();
     const out: Record<string, string> = {};
     for (const item of Object.values(items).sort((left, right) => left.createdAt - right.createdAt)) {
-      if (item.kind !== "apiKey" || item.source !== "local" || !item.commandVariable || !item.apiKey) continue;
+      if (item.kind !== "apiKey" || !secretProviderFor(item.source).commandVisible || !item.commandVariable || !item.apiKey) continue;
       if (!activeGrants(item, now).some((grant) => grant.botId === botId && (grant.mode === "always" || grant.threadId === threadId))) continue;
       if (!(item.commandVariable in out)) out[item.commandVariable] = item.apiKey;
     }

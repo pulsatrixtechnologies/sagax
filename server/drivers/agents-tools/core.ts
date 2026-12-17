@@ -8,6 +8,7 @@ import { COORDINATE_MESSAGE_MAX_CHARS } from "../../../shared/turn-limits.ts";
 import { BOT_NOTIFY_PARAM, botNotifyArg } from "../../../shared/notification.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId } from "../../../shared/credential-request.ts";
 import { unknownToolError } from "../../../shared/actionable-tool-error.ts";
+import { requestCustomSecret } from "./custom-secret-request.ts";
 import { TOOL_RESULT_QUERY_MAX_CHARS } from "../../tools/tool-results.ts";
 import { foldCoordinateBrief } from "../../groups/group-goal-ledgers.ts";
 import { peerName } from "../../peers/peer-roster.ts";
@@ -325,7 +326,7 @@ export const DEF_SEND_MEME = {
 export const DEF_REQUEST_CREDENTIAL = {
     name: "request_credential",
     description:
-      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key Sagax keeps. Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline.",
+      "Ask the person for a secret on a secure card, never in chat. credential_id: a key Sagax keeps. Others: label, reason, delivery. Saved under that label comes back, no card. You never see the value; end the turn; resume when they save or decline.",
     inputSchema: {
       type: "object",
       properties: {
@@ -976,33 +977,6 @@ async function callCoreMessagingTool(name: string, args: Json, context: ToolCall
   }
   return null;
 }
-
-/** A secret Sagax does not keep: the person agrees to one use, and the bot gets a secretRef or a file path back. */
-async function requestCustomSecret(args: Json, context: ToolCallContext): Promise<ToolCallResult> {
-  const r = await context.client.apiResponse("/api/internal/request-credential", {
-    method: "POST",
-    body: JSON.stringify({
-      fromBotId: context.botId,
-      fromThreadId: context.threadId,
-      label: args.label,
-      reason: args.reason,
-      placeholder: args.placeholder,
-      delivery: args.delivery,
-    }),
-  });
-  const label = typeof r.body.label === "string" ? r.body.label : "the secret";
-  if (!r.ok) return { text: String(r.body.error ?? `request_credential failed (HTTP ${r.status}).`), isError: true };
-  if (typeof r.body.text === "string") return { text: `${r.body.text} Continue the task.` };
-  const asked = r.body.savedAs === "ref"
-    ? ` ${label} was saved earlier for Sagax's tools only, not as a file for your commands, so this card asks for it again.`
-    : r.body.savedAs === "file"
-      ? ` ${label} was saved earlier as a file for your commands, not as a secretRef, so this card asks for it again.`
-      : "";
-  return {
-    text: `A secure card for ${label} is ready in Sagax, on the computer and on a freshly QR-paired phone.${asked} End this turn now and say in one line that you are waiting for it; Sagax resumes you when the person saves or declines, and tells you how to use it. Never ask for it in chat.`,
-  };
-}
-
 
 // ── send_status rendering ──────────────────────────────────────────────────
 

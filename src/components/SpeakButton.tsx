@@ -82,8 +82,8 @@ export function SpeakText({ controls, children }: { controls?: SpeakProps; child
 }
 
 function SpeakableText({ controls, children }: { controls: SpeakProps; children: ReactNode }) {
-  const { ready, reader, start } = useSpeakAction(controls);
-  return <ReadAloudText enabled={ready} reader={reader} onRead={start}>{children}</ReadAloudText>;
+  const { ready, reader } = useSpeakAction(controls);
+  return <ReadAloudText enabled={ready} reader={reader}>{children}</ReadAloudText>;
 }
 
 export function SpeakPlayer({ messageId }: { messageId: string }) {

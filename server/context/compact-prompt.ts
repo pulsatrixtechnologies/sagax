@@ -72,7 +72,7 @@ export function compactVolatileOrder<T extends { volatile: string; volatileSecti
  * standing instructions, its folders): on a local model they go last in the
  * stable half, so a bot's first conversation reads every other section from
  * the cache another bot of the server left. */
-export const COMPACT_BOT_LAST: readonly string[] = ["persona", "soul", "rules", "finish-until", "setup", "files", "skills"];
+export const COMPACT_BOT_LAST: readonly string[] = ["persona", "soul", "rules", "finish-until", "setup", "files", "skills", "coordination"];
 
 /** The stable half with the bot's own sections last (COMPACT_BOT_LAST order
  * kept as built). Nothing is dropped or changed. */
@@ -131,6 +131,14 @@ export function usesCompactPrompt(input: {
  * of it cold before its first token; a cloud engine keeps those guides inline. */
 export function localModelPrompt(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
   return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
+}
+
+/** M-20261217-007: compactBotLast on every compact turn a local model
+ * answers, not only pi's. A chat engine on this machine's model server
+ * (#5927) and Claude Code on a local model re-read a new bot's identity
+ * like pi did (#1276); Claude Code in the cloud keeps the order as built. */
+export function compactBotLastWanted(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
+  return localModelPrompt(input);
 }
 
 /** A stored setting, or undefined. */

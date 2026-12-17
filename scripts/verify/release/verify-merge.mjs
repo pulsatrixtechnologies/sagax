@@ -424,7 +424,7 @@ const notRepoPath = (value) => /\s|:\/\/|^\//.test(value) || /(^|\/)\.\.?(\/|$)/
  * nor a leading "../" outside a path API's argument (a security test's
  * traversal string, "../x/name.ext", that no read can carry). */
 function pathLike({ value, cut, tail, pathArgument }) {
-  return value.includes("/") && !notRepoPath(value) && !(!pathArgument && /^\.\.\//.test(value)) && (pathArgument || FILE_NAME.test(cut ? tail : value));
+  return value.includes("/") && !notRepoPath(value) && !(!pathArgument && value.startsWith("../")) && (pathArgument || FILE_NAME.test(cut ? tail : value));
 }
 
 /** The repository paths a literal names, from the repository root or from

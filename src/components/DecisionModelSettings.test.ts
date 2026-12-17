@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConfigStatus } from "@/state/store";
 import { DecisionModelSettings, deciderFailureText } from "./DecisionModelSettings";
-import { PillSelect, Switch, type PillOption } from "./SettingsPrimitives";
+import { DescribedRow, PillSelect, Switch, type PillOption } from "./SettingsPrimitives";
 
 const fixture = vi.hoisted(() => ({
   values: [] as unknown[], index: 0,
@@ -42,6 +42,7 @@ function render() {
   const byTestId = (id: string) => all.filter((node) => node.props["data-testid"] === id);
   return {
     html,
+    rows: all,
     switches: all.filter((node) => node.type === Switch),
     master: byTestId("decider-master")[0]!,
     job: byTestId("decider-job-roomRouting")[0]!,
@@ -92,6 +93,37 @@ describe("DecisionModelSettings", () => {
     expect(view.html.match(/Coming soon/g)).toHaveLength(3);
     // only the master switch and the jobs it does have switches (#8129)
     expect(view.switches).toHaveLength(view.taskClassJobs.length + 2);
+  });
+
+  // #8178: the card said its name twice, once over the card and once as the
+  // master row's label. The heading names the card; the row names the switch,
+  // which keeps the name for screen readers (the heading is not its label).
+  it("#8178: the card reads its name once: the heading above, not the master row's label", () => {
+    const view = render();
+    const headings = view.html.match(/<h3[^>]*>Fast decisions<\/h3>/g) ?? [];
+    expect(headings).toHaveLength(1);
+    // the name stays in the heading and in aria labels (the switch, the help
+    // tip), so it is counted in the visible text only: tags carry no copy.
+    expect(view.html.replace(/<[^>]*>/g, "").match(/Fast decisions/g)).toHaveLength(1);
+    const masterRow = view.rows.find((node) => node.type === DescribedRow
+      && Children.toArray(node.props.children).some((child) => isValidElement(child) && (child as Node).props["data-testid"] === "decider-master"));
+    expect(masterRow).toBeDefined();
+    expect(masterRow!.props.label).not.toBe("Fast decisions");
+  });
+
+  // #8178: the Coming soon rows drew outside the rules: a wrapper div between
+  // them broke the sibling chain the hairlines hang on, and their own row type
+  // spaced them wider than the rows next to them. One row primitive, side by
+  // side: every child of the jobs block is a row the rules CSS can line up.
+  it("#8178: the Coming soon rows are rows of the card, side by side with the job switches", () => {
+    const view = render();
+    const jobs = view.rows.find((node) => typeof node.props.className === "string" && node.props.className.includes("-mx-3.5 flex flex-col"));
+    expect(jobs).toBeDefined();
+    const rows = Children.toArray(jobs!.props.children).filter(isValidElement) as Node[];
+    for (const row of rows) expect(row.type).toBe(DescribedRow);
+    const soon = rows.filter((row) => Children.toArray(row.props.children)
+      .some((child) => isValidElement(child) && (child as Node).props["data-testid"] === "decider-coming-soon"));
+    expect(soon).toHaveLength(3);
   });
 
   it("every button shows a pointer cursor", () => {

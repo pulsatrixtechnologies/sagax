@@ -818,6 +818,29 @@ export class CredentialVault {
     return allowed ? item.apiKey : null;
   }
 
+  /** 2026-12-17 (D-20261215-014): the apiKey value of an item the person
+   * granted this bot here, for the by-name card path: a 1Password item is
+   * read at the hand through the injected reader, a local one from the
+   * sealed document. The failure reasons never name what the vault holds;
+   * the caller answers all of them with its "ask with request_credential"
+   * text. */
+  async grantedSecretValue(principalId: string, itemId: string, botId: string, threadId: string, readOnePassword?: OnePasswordFieldReader): Promise<{ ok: true; value: string } | { ok: false; reason: "not_granted" | "unavailable" | "no_value" }> {
+    let item: StoredVaultItem | undefined;
+    try {
+      item = this.load(principalId).items[itemId];
+    } catch {
+      return { ok: false, reason: "not_granted" };
+    }
+    if (!item || item.kind !== "apiKey" || !this.granted(principalId, item.id, botId, threadId)) return { ok: false, reason: "not_granted" };
+    let value: string | null = item.apiKey ?? null;
+    if (item.source === "1password" && item.onePassword) {
+      const read = await secretProviderFor(item.source, readOnePassword).readField({ item, field: "apiKey" });
+      if (!read.ok) return { ok: false, reason: "unavailable" };
+      value = read.value;
+    }
+    return value ? { ok: true, value } : { ok: false, reason: "no_value" };
+  }
+
   revoke(principalId: string, itemId: string, botId: string): VaultItemListing {
     const now = this.now();
     return this.mutate(principalId, (items) => {

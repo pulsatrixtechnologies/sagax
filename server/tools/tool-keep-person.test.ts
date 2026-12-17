@@ -54,16 +54,19 @@ describe("what the card says is left out, per engine family", () => {
     expect(engineLeavesOut("crm/old_report", engine)).toBe(false);
   });
 
+  // 2026-12-17 (the local-model speed report, line F): the engine also carries
+  // localModel, the gate of the kept list's local-model order; the expected
+  // objects gain that field, nothing else.
   it("#5927: an engine on a model server of this network reads as a compact prompt, the same engine in the cloud does not", () => {
-    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat", localModel: true }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: true });
-    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat" }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: false });
+    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat", localModel: true }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: true, localModel: true });
+    expect(toolKeepEngine({ modelSelection: { model: "small-local" } }, { driverKind: "openai-compat" }, {})).toEqual({ driverKind: "openai-compat", compactPrompt: false, localModel: false });
     expect(toolKeepEngine({ localPrompt: "full", modelSelection: { model: "small-local" } }, { driverKind: "openai-compat", localModel: true }, {}).compactPrompt).toBe(false);
   });
 
   it("#6571: pi on a person's own server reads the person's servers, and stays on the whole list without one on this network", () => {
     // no server saved for this person: the model reads as a cloud model's
-    expect(toolKeepEngine({ modelSelection: { model: "px-own-sx-0123456789/m" } }, "piAgent", {}, { organization: true, person: "pr_alice" })).toEqual({ driverKind: "piAgent", compactPrompt: false });
-    expect(toolKeepEngine({ modelSelection: { model: "omlx/Some-Model" } }, "piAgent", {}, { organization: true, person: null })).toEqual({ driverKind: "piAgent", compactPrompt: true });
+    expect(toolKeepEngine({ modelSelection: { model: "px-own-sx-0123456789/m" } }, "piAgent", {}, { organization: true, person: "pr_alice" })).toEqual({ driverKind: "piAgent", compactPrompt: false, localModel: false });
+    expect(toolKeepEngine({ modelSelection: { model: "omlx/Some-Model" } }, "piAgent", {}, { organization: true, person: null })).toEqual({ driverKind: "piAgent", compactPrompt: true, localModel: false });
   });
 
   it("Claude Code and a compact prompt leave out a connector's tools too", () => {

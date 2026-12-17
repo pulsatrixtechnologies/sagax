@@ -165,7 +165,10 @@ it("the voice button calls, the call listens over the picks, and a send says who
   const recording = { ...voice, dictation: { phase: "recording", seconds: 1, levels: [], text: "check the cloud line" } } as NonNullable<QuickView["voice"]>;
   overlay = draw({ voice: recording, picking: { picked: [frame] } });
   expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
-  expect(overlay.querySelector("[data-point-bar]")!.textContent).toContain("Listening");
+  // 2026-12-17 (D-20261217-018, review of #8288): the one bar shows the mic's words as they come and its time, as
+  // the large bar did, on the layer too; Listening stays until a word is there.
+  expect(overlay.querySelector("[data-dictation-words]")!.textContent).toBe("check the cloud line");
+  expect(overlay.querySelector("[data-dictation-time]")!.textContent).toBe("0:01");
   expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
   flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Stop dictation"]')!.click());
   expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "stop" });

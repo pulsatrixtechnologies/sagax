@@ -121,6 +121,8 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     if (box) box.scrollTop = box.scrollHeight;
   }, [answer]);
   useEffect(() => { if (!call) setTools(null); }, [call]);
+  // A call keeps the avatar's row, so the bot list closes when it starts: no choice switches the bot mid-call.
+  useLayoutEffect(() => { if (call) setMenu(false); }, [Boolean(call)]);
   const choose = (botId: string) => {
     setMenu(false);
     input({ kind: "choose", botId });
@@ -168,6 +170,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
         <CompactBar bot={bot} voice={voice} state={call || dictating ? "listening" : "rest"} input={input}
           draft={draft} setDraft={text => { setDraft(text); setMenu(false); }} send={send}
           placeholder={barPlaceholder(bot, Boolean(answer))} field={field} avatar={avatar} wide={under} finish
+          fieldClick={() => setMenu(false)}
           top={view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />} />
       </div>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
@@ -186,7 +189,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             {t(helpLabels[action])}
           </button>)}
         </div>}
-        {menu ? (
+        {menu && !call ? (
           <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
             {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
               className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>

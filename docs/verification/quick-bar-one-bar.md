@@ -46,7 +46,7 @@ is drawn: after the shortcut and over the point layer it is at the same pixels
 | --- | --- |
 | Opened by Option Space, the tray (its entry and each bot), the app menu, the Settings guide and the relaunch resume | The same entries, all through `toggle()`, open the compact bar's window |
 | Its place: the pointer's screen, centred, a quarter down; the floating guide near the bottom; a dragged place kept for the opening, inside the screens | The same rules (`barPlace`, the `size` handler, `drag`); the window is narrower, and the layer draws the bar at the window's place |
-| The bot list from the avatar, Tab to the next bot | The compact bar's avatar opens the list under the bar; Tab, and Shift+Tab as on the layer |
+| The bot list from the avatar, Tab to the next bot; a click in the field closes it; no list during a call | The compact bar's avatar opens the list under the bar; Tab, and Shift+Tab as on the layer; a click in the field closes it; a call closes it, so no choice switches the bot mid-call |
 | The field, its placeholder (`barPlaceholder`), Enter and the send arrow | The compact bar's field, which fits its words or placeholder (280 to 440) |
 | The picks as removable chips | Inside the compact bar above its row, the bar at its widest |
 | Why a pick gave nothing | Under the bar |
@@ -54,6 +54,7 @@ is drawn: after the shortcut and over the point layer it is at the same pixels
 | Picking at once on opening | Unchanged |
 | The answer, its waiting and error lines, Open in the app, close | Under the bar, at the bar's width |
 | Dictation: tap or hold, ⌘D, stop, cancel, send at once, the words kept | The bar's listening row (wave, Listening or Transcribing, stop, send at once); Escape cancels; the mic stays mounted so a hold or ⌘D still stops it; the words come back in the field |
+| While the mic listens: the words in the field as they come, the time in its chip | The listening row shows the words as they come (the newest in sight), else Listening or Transcribing, and the time while it records, on the layer too |
 | A voice failure and its way out (System Settings, xAI key, own key, retry) | Under the bar, unchanged |
 | The voice button | In the compact bar, unchanged |
 | The call row: phase, mute, hang up, interrupt by the avatar, the call's time, its live level dots | The bar's listening row (wave, phase, mute, hang up); the avatar interrupts while the bot speaks, else minimizes; the time is in its tooltip; the wave follows the call's live levels and the mic's meter |
@@ -76,7 +77,8 @@ pnpm exec vitest run src/components/quick-bar
 The window opens at the large bar's place from every entry, the layer draws
 the bar at the window's place (and at the bar's place on another screen), the
 Quick bar's window draws the compact bar with the bot list and the answer under
-it, the dictation keeps its send at once and its cancel, and the wave follows
+it (closed by a click in the field and by a call), the dictation keeps its send
+at once and its cancel and shows its words and its time, and the wave follows
 the voice's own levels. The scenes are
 fixtures, so the captures qualify the drawn bar and its place, not a live
 screen.

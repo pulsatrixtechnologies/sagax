@@ -45,6 +45,29 @@ it("is the compact bar the point layer draws, its avatar choosing the bot and th
   }
 });
 
+it("a click in the field closes the bot list, as the large bar's field did", () => {
+  // D-20261217-018: nothing the large bar did is lost. A click in its field closed the avatar's list; the compact
+  // bar's field does the same.
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input: vi.fn(), view })));
+    const finch = () => [...host.querySelectorAll("button")].find(button => button.textContent === "Finch");
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Switch bot"]')!.click());
+    expect(finch()).toBeTruthy();
+    flushSync(() => host.querySelector<HTMLInputElement>("input.point-field")!.click());
+    expect(finch()).toBeUndefined();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
 it("takes focus, cycles bots, sends once, shows the answer and returns to the bot", () => {
   const host = document.createElement("div");
   document.body.append(host);

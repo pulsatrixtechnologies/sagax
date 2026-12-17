@@ -27,7 +27,7 @@ function mount() {
   };
   draw();
   cleanup = () => { root.unmount(); node.remove(); };
-  return { input, voice, draw, button, click, connect, node };
+  return { input, voice, view, draw, button, click, connect, node };
 }
 let cleanup: () => void;
 afterEach(() => { cleanup?.(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -46,7 +46,12 @@ it("taps to dictate, holds to stop, and keeps the words in the draft without sen
   draw();
   // 2026-12-17 (D-20261217-018): the one Quick bar listens in its own row (wave, Listening, stop) where the
   // large bar drew the composer's chip; the words come back in its field once the mic is done (below).
-  expect(node.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
+  // 2026-12-17 (review of #8288): the large bar showed the words in its field while the mic heard them, and its
+  // chip the time: the listening row shows both.
+  const bar = node.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("listening");
+  expect(bar.querySelector("[data-dictation-words]")?.textContent).toBe("Hello");
+  expect(bar.querySelector("[data-dictation-time]")?.textContent).toBe("0:04");
   expect(node.querySelector('button[aria-label="Stop dictation"]')).toBeTruthy();
   now.mockReturnValue(3000);
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "d" }));
@@ -73,6 +78,52 @@ it("sends the mic's words at once from the bar, and Escape drops the dictation, 
   flushSync(() => node.firstElementChild!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })));
   expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "cancel" });
   expect(input).not.toHaveBeenCalledWith({ kind: "close" });
+});
+
+it("shows the mic's words as they come and its time, as the large bar's field and chip did", () => {
+  // D-20261217-018: nothing the large bar did is lost. Its field showed the words while the mic heard them (both
+  // engines stream them) and its chip the time; the listening row shows both, Listening or Transcribing until a
+  // word is there, the draft when the mic has none yet.
+  const { voice, draw, node } = mount();
+  const bar = () => node.querySelector<HTMLElement>("[data-point-bar]")!;
+  const words = () => bar().querySelector("[data-dictation-words]")?.textContent;
+  const time = () => bar().querySelector("[data-dictation-time]")?.textContent;
+  voice.dictation = { phase: "recording", seconds: 0, levels: [] };
+  draw();
+  expect(words()).toBeUndefined();
+  expect(bar().textContent).toContain("Listening");
+  expect(time()).toBe("0:00");
+  voice.dictation = { phase: "recording", text: "Check the", seconds: 3, levels: [] };
+  draw();
+  expect(words()).toBe("Check the");
+  expect(bar().textContent).not.toContain("Listening");
+  expect(time()).toBe("0:03");
+  voice.dictation = { phase: "recording", text: "Check the cloud line", seconds: 65, levels: [] };
+  draw();
+  expect([words(), time()]).toEqual(["Check the cloud line", "1:05"]);
+  // While the last words come in, the row says so until they are there, with no time, as the chip's spinner did.
+  voice.dictation = { phase: "processing", text: "", seconds: 65, levels: [] };
+  draw();
+  expect(words()).toBeUndefined();
+  expect(bar().textContent).toContain("Transcribing");
+  expect(time()).toBeUndefined();
+});
+
+it("closes the bot list when a call starts, so no choice switches the bot during the call", () => {
+  // D-20261217-018: the large bar's call took the whole bar, so its bot list could not stay open under a call. The
+  // compact bar keeps its avatar row in a call: the list closes when the call starts and stays closed after it.
+  const { view, draw, click, node, input, connect, voice } = mount();
+  view.bots.push({ id: "b", name: "Finch", title: "", color: "blue" });
+  draw();
+  const finch = () => [...node.querySelectorAll("button")].find(button => button.textContent === "Finch");
+  click('button[aria-label="Switch bot"]');
+  expect(finch()).toBeTruthy();
+  connect();
+  expect(finch()).toBeUndefined();
+  delete voice.call;
+  draw();
+  expect(finch()).toBeUndefined();
+  expect(input).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "choose" }));
 });
 
 it("the bar's wave follows the call's live levels and the mic's, as the large bar's dots and meter did", () => {

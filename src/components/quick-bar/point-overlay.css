@@ -109,6 +109,10 @@ button.point-avatar:hover { box-shadow: 0 0 0 3px var(--composer-control-fill-ho
 /* With the voice's own levels (the call's dots, the mic's meter) each bar follows them instead of swinging. */
 .point-wave[data-levels] i { animation: none; transition: transform var(--transition-duration-instant) var(--ease-standard); }
 .point-call-label { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
+/* The mic's words as they come, in the person's ink; past the bar's widest the newest stay in sight (scrolled). */
+.point-call-label[data-words] { color: var(--color-ink); text-overflow: clip; }
+/* The mic's time while it records, as the composer's chip showed it. */
+.point-time { flex: none; font-size: 15px; color: var(--color-ink-secondary); font-variant-numeric: tabular-nums; }
 
 @keyframes point-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes point-fill { from { background: color-mix(in srgb, var(--bot) var(--point-hover-fill), transparent); } }

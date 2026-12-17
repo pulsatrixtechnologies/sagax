@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { formatDictationTime } from "@/lib/composer-dictation";
 import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
 import { phaseLabel } from "@/lib/voice-mode/call-labels";
@@ -23,7 +24,7 @@ function waveScale(levels: readonly number[], index: number): string {
 
 /** The one Quick bar (D-20261217-018): the compact pill of the reference design. The Quick bar's window and the
  * point layer both draw it in the same frame, so it shows at the same place in both (D-20261217-017). */
-export function CompactBar({ bot, voice, state, input, draft, setDraft, send, placeholder, field, bar, avatar, top, wide, finish }: {
+export function CompactBar({ bot, voice, state, input, draft, setDraft, send, placeholder, field, fieldClick, bar, avatar, top, wide, finish }: {
   bot: Choice;
   voice?: QuickView["voice"];
   /** The field, the listening row (a call, or the mic dictating), or who is asked after a send from the layer. */
@@ -34,6 +35,8 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
   send: (text: string) => void;
   placeholder: string;
   field?: RefObject<HTMLInputElement | null>;
+  /** A click in the field, in the Quick bar's window: it closes the bot list. */
+  fieldClick?: () => void;
   bar?: RefObject<HTMLDivElement | null>;
   /** The avatar's own press, in the Quick bar's window: the bot list, or during a call interrupt or minimize. */
   avatar?: { label: string; title?: string; expanded?: boolean; press: () => void };
@@ -62,6 +65,8 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
     if (!box || !fit || !measure) return;
     const pad = Number.parseFloat(getComputedStyle(fit).paddingLeft) || 0;
     setWidth(barWidth(box.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
+    // The newest words stay in sight when they run past the bar's widest.
+    if (fit.dataset.words !== undefined) fit.scrollLeft = fit.scrollWidth;
   });
   // The mic's words sent at once: the stop is asked now, the send waits for the words.
   const pending = useRef(false);
@@ -75,8 +80,12 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
   // The wave follows the voice the page hears (the call's dots, the mic's meter); it swings by itself without them.
   const levels = call ? voice?.dots : dictation?.levels;
   const heard = levels?.length ? levels : undefined;
+  // While the mic listens, the words show as they come (else the draft), and the time runs while it records, as the
+  // large bar's field and chip showed them; Listening or Transcribing until a word is there.
+  const heardWords = call ? "" : (dictation?.text || draft).trim();
   const label = call ? (call.phase === "ended" && call.note ? call.note : phaseLabel(call.phase, call.muted))
-    : t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
+    : heardWords || t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
+  const time = !call && dictation?.phase === "recording" ? formatDictationTime(dictation.seconds) : undefined;
   const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
   const live = call && !sent ? "" : undefined;
   const face = <BotAvatar bot={bot} size={30} state="idle" animated={false} />;
@@ -96,8 +105,10 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
         {listening ? <>
           <span className="point-wave" data-levels={heard ? "" : undefined} aria-hidden>{WAVE.map(([height, delay], index) =>
             <i key={index} style={heard ? { height, transform: waveScale(heard, index) } : { height, animationDelay: `-${delay}ms` }} />)}</span>
-          <span ref={fitRef} className="point-call-label">{label}
+          <span ref={fitRef} className="point-call-label" data-words={heardWords ? "" : undefined}>
+            {heardWords ? <span data-dictation-words>{label}</span> : label}
             <span ref={measureRef} className="point-measure" aria-hidden>{label}</span></span>
+          {time && <span role="timer" data-dictation-time className="point-time">{time}</span>}
           {call ? <>
             <button type="button" data-voice-mute aria-pressed={call.muted} className="point-btn"
               aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
@@ -121,7 +132,7 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
             <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
           </span> : <span ref={fitRef} className="point-fit">
             <input ref={field} className="point-field" value={draft} placeholder={placeholder} aria-label={placeholder}
-              autoComplete="off" style={{ caretColor: color }} onChange={event => setDraft(event.target.value)} />
+              autoComplete="off" style={{ caretColor: color }} onClick={fieldClick} onChange={event => setDraft(event.target.value)} />
             <span ref={measureRef} className="point-measure" aria-hidden>{draft || placeholder}</span>
           </span>}
           {/* A call still running (thinking after a send) can still be ended, as before. */}

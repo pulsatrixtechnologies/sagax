@@ -97,22 +97,27 @@ export function createRemoteSessionRoutes(deps: {
   principalId(auth: RequestAuth): string | undefined;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody: readJson }) => {
+    // The card's measure button (POST only): its own pattern, outside ONE, so
+    // it keeps its own policy row; it is answered before ONE's paths decline.
+    const latency = method === "POST" ? LATENCY.exec(path) : null;
+    if (latency) {
+      const latencyPrincipal = deps.principalId(auth);
+      if (!latencyPrincipal) return json(res, 401, { error: "Sign in to use a remote session." });
+      // one bounded tailcat ping for the card's measure button
+      const measured = await deps.sessions.measureLatency(latencyPrincipal, latency[1]!, latency[2]!);
+      if (!measured) return json(res, 404, { error: "That remote session is not open." });
+      return json(res, 200, { session: measured });
+    }
+
     const list = LIST.exec(path);
     const one = ONE.exec(path);
-    const latency = method === "POST" ? LATENCY.exec(path) : null;
-    if (!list && !one && !latency) return PASS;
+    if (!list && !one) return PASS;
     const principalId = deps.principalId(auth);
     if (!principalId) return json(res, 401, { error: "Sign in to use a remote session." });
-    const botId = (list ?? one ?? latency)![1]!;
+    const botId = (list ?? one)![1]!;
     if (list) {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       return json(res, 200, { sessions: deps.sessions.list(principalId, botId) });
-    }
-    if (latency) {
-      // one bounded tailcat ping for the card's measure button
-      const session = await deps.sessions.measureLatency(principalId, latency[1]!, latency[2]!);
-      if (!session) return json(res, 404, { error: "That remote session is not open." });
-      return json(res, 200, { session });
     }
     const id = one![2]!;
     const action = one![3];

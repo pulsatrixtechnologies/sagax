@@ -2746,6 +2746,7 @@
   "composer.placeholder.goal": "Décris ce que {name} doit terminer ensemble",
   "composer.placeholder.group": "Message à {name} · {hint}",
   "composer.placeholder.listening": "À l'écoute…",
+  "composer.placeholder.message": "Message",
   "composer.placeholder.write": "Écris un message…",
   "composer.queued.deleteAria": "Supprimer le message {index} sur {count} en file",
   "composer.queued.deleteTitle": "Supprimer ce message en file",

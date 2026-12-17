@@ -168,7 +168,6 @@ composer.command.skillTag
 composer.dictation.hint
 composer.dictation.unavailable
 composer.goal.chip
-composer.placeholder.reply
 composer.plus.setup
 composer.plus.voiceNote
 composer.tray.folderSettings

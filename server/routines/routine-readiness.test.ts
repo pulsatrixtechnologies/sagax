@@ -211,6 +211,21 @@ describe("routine readiness", () => {
     expect(offline.ok).toBe(false);
     expect(offline.checks[0]).toMatchObject({ kind: "computer", code: "computer_offline", ok: false });
   });
+  // #8125: a routine on a model of a computer spends no provider credit, so the
+  // engine's credit or usage-limit refusal never holds it (M-20261210-005's one
+  // rule: that account's sign-in, plan, limit or credits never hold a computer model).
+  it.each(["credits", "usage_limit"] as const)("passes a %s refusal for a computer model, while its own model still blocks", async (cause) => {
+    const now = Date.UTC(2026, 10, 4);
+    const engineId = `credits-block-${cause}`;
+    noteEngineRefusal({ engine: engineId, cause, at: now });
+    try {
+      const desk = { engine: engineId, name: "Claude", driver: "claudeAgent", model: "deskdemo::demo-local-35b" };
+      expect((await checkRoutineReadiness(routine, run, deps({ now: () => now, engine: () => desk }))).ok).toBe(true);
+      const blocked = await checkRoutineReadiness(routine, run, deps({ now: () => now, engine: () => ({ ...desk, model: "sonnet" }) }));
+      expect(blocked.ok).toBe(false);
+      expect(blocked.checks[0]).toMatchObject({ kind: "engine", ok: false, code: cause === "credits" ? "engine_credits" : "engine_limit" });
+    } finally { clearEngineRefusal(engineId, undefined, now); }
+  });
   it.each(["credits", "usage_limit", "signed_out"] as const)("passes a primary %s refusal when a backup is ready (#1986)", async (cause) => {
     const now = Date.UTC(2026, 10, 4);
     const engine = `primary-with-backup-${cause}`;

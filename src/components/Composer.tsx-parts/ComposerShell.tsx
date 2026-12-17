@@ -174,6 +174,7 @@ export function ComposerShell({
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const slots = composerBarSlots(layout, placement);
+  const plusOnTrailing = slots.right.includes("plus");
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
@@ -204,6 +205,7 @@ export function ComposerShell({
       goalModeOn={goalModeOn}
       leaveGoalMode={leaveGoalMode}
       attachmentPending={attachmentPending}
+      trailing={plusOnTrailing}
     />
   );
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
@@ -234,7 +236,6 @@ export function ComposerShell({
     );
   };
   const leading = slots.left.map(renderLeadingItem);
-  const plusOnTrailing = slots.right.includes("plus");
   const aboveMeter = showMeter && placement === "above" ? (
     <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>

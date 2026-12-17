@@ -1,5 +1,6 @@
 import type { Notification } from "../../shared/notification.ts";
 import type { RoutineRunOn } from "../../shared/routines.ts";
+import { WAIT_FOLLOW_UP_WEBHOOK_PREFIX } from "../../shared/waits.ts";
 import { buildNotification } from "../notify.ts";
 import type { RoutineRun } from "../routines/routines.ts";
 import { createWaitRoutes, type WaitRouteContext } from "../routes/waits.ts";
@@ -18,6 +19,8 @@ export type WaitEnqueueInput = {
   receivedAt: number;
   eventSource?: "wait";
   resultsThreadId?: string;
+  /** #8290: the person whose own turn booked the wait; their turn, not the bot owner's. */
+  runAs?: string;
 };
 
 export interface WaitHostDeps {
@@ -30,6 +33,8 @@ export interface WaitHostDeps {
   enqueue(input: WaitEnqueueInput): { id: string };
   cloudHome: boolean;
   now?: () => number;
+  /** #8290: the person of the chat a wait was booked in (organization server), whose turn its follow-up is. */
+  runAs?(botId: string, threadId: string): string | undefined;
 }
 
 /** The chat a wait's follow-up run works in: the one it was asked in, never on a Cloud home or in a room. */
@@ -86,8 +91,9 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       return true;
     },
     followUp(wait) {
+      const runAs = deps.runAs?.(wait.botId, wait.threadId);
       deps.enqueue({
-        webhookId: `wait:${wait.id}`,
+        webhookId: `${WAIT_FOLLOW_UP_WEBHOOK_PREFIX}${wait.id}`,
         webhookName: wait.label,
         prompt: `[Wait finished: ${wait.label}] ${wait.followUp}`,
         botId: wait.botId,
@@ -96,6 +102,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
         receivedAt: now(),
         eventSource: "wait",
         ...(deps.cloudHome ? {} : { resultsThreadId: wait.threadId }),
+        ...(runAs ? { runAs } : {}),
       });
     },
     showCard(wait) {

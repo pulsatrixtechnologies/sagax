@@ -1,0 +1,133 @@
+// Settings > Appearance > Presets: the interface layout (M-20261217-028,
+// M-20261217-031, D-20261217-023, lot D0 of M-20261217-036, #8296). A layout
+// dresses and places the components Sagax already has, inspired by another
+// app's window: it never copies one and never changes what a bot does. The
+// table below says, for each layout, which look each slot of the window
+// wears; a component reads its own slot through `useInterfaceLayout()`,
+// never through a condition on a layout's name. `sagax` (the default) is
+// today's window, unchanged.
+//
+// The one new setting, `sagax.interfaceLayout.v1`, follows the person to
+// every device through the synced preferences (shared/user-preferences.ts).
+// A preset (src/lib/interface-presets.ts, lot P0) writes it along with the
+// theme and the existing settings; the phone, the iPad and the watch keep
+// their own layout, and Hibou 98 keeps its shell.
+import type { LocaleKey } from "@/locales";
+import { localChoice } from "./local-choice";
+import type { PageChatSurface } from "./page-chat-layout";
+
+export const INTERFACE_LAYOUT_KEY = "sagax.interfaceLayout.v1";
+export const INTERFACE_LAYOUT_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
+export type InterfaceLayoutId = (typeof INTERFACE_LAYOUT_IDS)[number];
+
+export interface InterfaceLayout {
+  id: InterfaceLayoutId;
+  /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots), the bots in a drawer at every width (Claude Duet). */
+  left: "bots" | "places" | "rail" | "drawer";
+  /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
+  pinnedAs: "grid" | "rows";
+  /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), three round buttons (Claude Duet), the bot at the head of its thread (Dots). */
+  top: "pill" | "breadcrumb" | "rounds" | "threadHead";
+  /** The icon of the button that opens the bot panel (same action, same label). */
+  panelIcon: "panel" | "gear";
+  composer: {
+    /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
+    row: "stacked" | "inline";
+    /** One voice button with its menu, or dictation and the voice conversation side by side. */
+    voice: "menu" | "split";
+    /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), or only in the + menu. */
+    model: "bar" | "under" | "plus";
+    /** The one-line note under the box, on the left. */
+    note: boolean;
+    /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
+    placeholder: LocaleKey | null;
+  };
+  /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
+  lastReplyBar: "hover" | "beneath";
+  /** A page in the conversation: the card with its preview, or a file card (glyph, title, state). */
+  pageCard: "preview" | "file";
+  page: {
+    /** How an open page shares the conversation (src/lib/page-chat-layout.ts). */
+    opens: PageChatSurface;
+    /** The page's side when the conversation stays beside it. */
+    side: "left" | "right";
+    /** The page's head: its pill, or a tab (title, "…", close). */
+    header: "pill" | "tab";
+    /** The page's modes: in its menu, or in a bar under the head. */
+    tools: "menu" | "bar";
+  };
+  /** The bot panel: a column beside the conversation, or a floating profile card (Dots). */
+  panel: "column" | "card";
+  /** A conversation with nothing in it yet: as today, a greeting (Claude), a new bot's first screen (Dots). */
+  empty: "plain" | "greeting" | "meet";
+  /** Under the composer: the usage meter, or the Chat, Tasks and Library tabs (Claude Duet). */
+  under: "meter" | "tabs";
+  /** The conversation's column: the frame's width, or centred (Claude Duet). */
+  column: "full" | "centered";
+}
+
+const SAGAX: InterfaceLayout = {
+  id: "sagax",
+  left: "bots",
+  pinnedAs: "grid",
+  top: "pill",
+  panelIcon: "panel",
+  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null },
+  lastReplyBar: "hover",
+  pageCard: "preview",
+  page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
+  panel: "column",
+  empty: "plain",
+  under: "meter",
+  column: "full",
+};
+
+/** Each layout's look, slot by slot (plan section 3). The lots that draw a
+ * slot (D1 to D6, V) read it from here; a slot no lot draws yet keeps
+ * today's look. */
+export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayout>> = {
+  sagax: SAGAX,
+  claude: {
+    ...SAGAX,
+    id: "claude",
+    left: "places",
+    top: "breadcrumb",
+    composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
+    lastReplyBar: "beneath",
+    pageCard: "file",
+    page: { opens: "beside", side: "right", header: "tab", tools: "bar" },
+    empty: "greeting",
+  },
+  grok: {
+    ...SAGAX,
+    id: "grok",
+    pinnedAs: "rows",
+    panelIcon: "gear",
+    composer: { ...SAGAX.composer, voice: "split" },
+  },
+  duet: {
+    ...SAGAX,
+    id: "duet",
+    left: "drawer",
+    top: "rounds",
+    composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message" },
+    under: "tabs",
+    column: "centered",
+  },
+  dots: {
+    ...SAGAX,
+    id: "dots",
+    left: "rail",
+    top: "threadHead",
+    composer: { ...SAGAX.composer, voice: "split", model: "plus" },
+    panel: "card",
+    empty: "meet",
+  },
+};
+
+export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");
+
+/** The layout the person wears, followed live (this window, another window, another device). */
+export function useInterfaceLayout(): InterfaceLayout {
+  return INTERFACE_LAYOUTS[interfaceLayoutChoice.use()];
+}

@@ -36,6 +36,16 @@ describe("the agents listing per engine family", () => {
     expect(mount.env.SAGAX_BOT_ID).toBe("bot-1");
   });
 
+  // 2026-12-17 (the local-model speed report, line F): the kept list carries
+  // whether the turn runs on a computer's model, the gate of its new order;
+  // a cloud turn's env keeps the exact bytes it always had.
+  it("a computer's model turn marks the kept env local, a cloud turn does not", () => {
+    const local = withKeptAgentsListing(AGENTS, LEFT_OUT, { driverKind: "grokAgent", compactPrompt: false, localModel: true })!;
+    expect(JSON.parse(local.env.SAGAX_COMPACT_TOOLS!)).toEqual({ core: "kept", pinned: [], leftOut: ["list_rooms", "run_routine"], local: true });
+    const cloud = withKeptAgentsListing(AGENTS, LEFT_OUT, { driverKind: "grokAgent", compactPrompt: false })!;
+    expect(JSON.parse(cloud.env.SAGAX_COMPACT_TOOLS!)).toEqual({ core: "kept", pinned: [], leftOut: ["list_rooms", "run_routine"] });
+  });
+
   it("Claude Code keeps its own tool search, a compact prompt its compact list, the external runtime its fixed one", () => {
     expect(listed({ driverKind: "claudeAgent" })).toBe(AGENTS);
     expect(listed({ driverKind: "piAgent", compactPrompt: true })).toBe(AGENTS);

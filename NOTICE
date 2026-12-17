@@ -119,6 +119,13 @@ and @fontsource-variable/geist-mono 5.3.0; the iOS app bundles the same
 variable fonts as TrueType (ios/App/Desktop/Fonts). Nothing is fetched at run
 time.
 
+The Claude and Claude Duet looks of the interface presets draw their interface
+in Schibsted Grotesk, Copyright 2023 The Schibsted-Grotesk Project Authors
+(https://github.com/schibsted/schibsted-grotesk), used under the SIL Open Font
+License 1.1 (third_party/schibsted-grotesk/OFL.txt). The desktop bundles its
+unmodified variable WOFF2 file (Latin subset, src/styles/fonts). Nothing is
+fetched at run time.
+
 The iOS companion app bundles the unmodified mermaid library (mermaid.min.js,
 the version pinned by pnpm-lock.yaml), Copyright (c) 2014 - 2022 Knut
 Sveidqvist, under the MIT License (third_party/mermaid/LICENSE), to draw

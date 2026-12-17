@@ -2275,6 +2275,11 @@ Rules that hold at every width:
   and an arrow); under it a quiet row in small text, the model chip at the
   left and the context and usage meter at the right. No limit dot and no
   separate controls under the field. Detail: `docs/model-modes.md`.
+- Voice as two buttons (interface layouts, #8313): a layout whose composer
+  reads `voice: "split"` (Grok Bot, Claude Duet, Dots) draws the mic with its
+  arrow, then the voice conversation's own button, each starting its mode; the
+  arrow keeps the microphone and the language, no mode rows. A group keeps the
+  one mic. Sagax and Claude keep the one button.
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.

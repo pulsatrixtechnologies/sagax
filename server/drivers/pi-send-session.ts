@@ -1,13 +1,20 @@
 /** Session handshake, model pin, and the prompt for one pi turn (#1383). */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
 import { modelServerEffort } from "./pi-model-servers.ts";
 import { isLocalModelId } from "./local-inject.ts";
+import { piAgentDir, piSessionDirName } from "./pi.ts";
 import { promptHalves, readPromptSplitReceipt, splitSessionPrompt, writePromptSplitReceipt } from "./prompt-split.ts";
 import type { PiSendCtx } from "./pi-turn-ctx.ts";
+
+/** How far before this turn a session file pi may have written still counts
+ * as this turn's (the prepare step spawns the pi moments before). */
+const SESSION_LOOKBACK_MS = 60_000;
 
 export async function runPiSession(ctx: PiSendCtx): Promise<void> {
   const { hooks, emit, base, promptReAnchorTurns } = ctx.deps;
   const { threadId, turnId, turn } = ctx;
+  const openedAt = Date.now();
   // handshake: resume the remembered session or start a fresh one. The
   // harness persists session.started.sessionId as the resumeCursor and
   // hands it back next turn, so that id IS the resume handle — pi's
@@ -46,6 +53,28 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
         if (typeof state?.sessionFile === "string" && state.sessionFile) ctx.sessionFile = state.sessionFile;
       } catch {
         // no file: the next turn replays, as before
+      }
+      // A pi that cannot name its session still writes one for the folder it
+      // runs in (its sessions root, the folder named for the cwd): the newest
+      // file this turn's pi started is the session to resume, so the next turn
+      // extends this conversation instead of replaying the prompt into a new
+      // session of its own. Only files from around this turn count: a folder's
+      // older sessions belong to earlier conversations.
+      if (!ctx.sessionFile && turn.cwd) {
+        try {
+          const dir = join(piAgentDir(ctx.spawnEnv), "sessions", piSessionDirName(turn.cwd));
+          let newest: string | null = null;
+          let newestAt = openedAt - SESSION_LOOKBACK_MS;
+          for (const name of readdirSync(dir)) {
+            if (!name.endsWith(".jsonl")) continue;
+            const file = join(dir, name);
+            const at = statSync(file).mtimeMs;
+            if (at > newestAt) { newest = file; newestAt = at; }
+          }
+          if (newest) ctx.sessionFile = newest;
+        } catch {
+          // no file: the next turn replays, as before
+        }
       }
     }
     ctx.sessionReady = true;

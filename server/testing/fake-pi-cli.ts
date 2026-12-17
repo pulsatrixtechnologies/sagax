@@ -462,12 +462,20 @@ function handle(cmd: any) {
       }
       return;
     case "get_state": {
-      // FAKE_PI_SESSIONS: like pi, a boot session in its sessions folder
+      // FAKE_PI_SESSIONS: like pi, a boot session in the folder pi names for
+      // this cwd in its sessions root (session-manager getDefaultSessionDirPath)
       if (process.env.FAKE_PI_SESSIONS && !currentSessionFile) {
-        const dir = join(process.env.FAKE_PI_SESSIONS, "--boot--");
+        const cwdName = `--${process.cwd().replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+        const dir = join(process.env.FAKE_PI_SESSIONS, cwdName);
         mkdirSync(dir, { recursive: true });
         currentSessionFile = join(dir, `boot-${process.pid}.jsonl`);
         writeFileSync(currentSessionFile, "");
+      }
+      // FAKE_PI_STATE_REFUSE: a pi that does not answer get_state (an older
+      // RPC surface): the session file it wrote for the folder stays unnamed.
+      if (process.env.FAKE_PI_STATE_REFUSE) {
+        send({ type: "response", command: "get_state", success: false, error: "fake pi: get_state unavailable" });
+        return;
       }
       send({ type: "response", command: "get_state", success: true, data: { sessionFile: currentSessionFile } });
       return;

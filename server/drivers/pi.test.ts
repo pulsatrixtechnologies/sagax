@@ -6,7 +6,7 @@
 // The fake CLI is a shebang script Windows cannot exec directly; spawnCli
 // resolves it to `node <script>`, so these run everywhere.
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -728,6 +728,53 @@ describe("PiDriver turns (fake CLI)", () => {
     const third = await send("third", "Memory: moved to Toronto.", first.cursor);
     expect(third.message)
       .toBe("Context from Sagax updated since this conversation started; it replaces any earlier copy:\n\nMemory: moved to Toronto.\n\nthird");
+  });
+
+  // A compact pi that cannot name its session (an RPC it does not answer)
+  // left every turn of the conversation replaying the whole prompt into a
+  // new session. The newest session file pi wrote for the folder is resumed
+  // instead, so the second turn only adds to the first: the first turn's
+  // prompt is a prefix of the second turn's request.
+  it("resumes the session pi wrote for the folder when the pi cannot name it", async () => {
+    const home = mkdtempSync(join(tmpdir(), "demo-pi-stateless-"));
+    const dump = join(home, "dump.jsonl");
+    // the physical path: pi names its session folder for the cwd the OS
+    // reports for the process, not for the symlinked tmp path
+    mkdirSync(join(home, "work"), { recursive: true });
+    const cwd = realpathSync(join(home, "work"));
+    const agentDir = join(home, "agent");
+    await create(undefined, {
+      FAKE_PI_DUMP: dump,
+      FAKE_PI_SESSIONS: join(agentDir, "sessions"),
+      FAKE_PI_STATE_REFUSE: "1",
+      PI_CODING_AGENT_DIR: agentDir,
+    });
+    const threadId = "t-pi-stateless-" + randomUUID();
+    const prompts = () =>
+      readFileSync(dump, "utf8").split("\n").filter(Boolean)
+        .map((line) => JSON.parse(line) as { prompt?: { message?: string } })
+        .filter((row) => row.prompt).map((row) => row.prompt!.message!);
+    const send = async (text: string, cursor?: string) => {
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId,
+        text,
+        cwd,
+        compactPrompt: { agents: { core: "used" as const, pinned: [] }, pinned: {} },
+        system: "Standing rules.\n\nMemory: likes quiet hours.",
+        systemStable: "Standing rules.",
+        systemVolatile: "Memory: likes quiet hours.",
+        ...(cursor ? { resumeCursor: cursor } : {}),
+      });
+      await recorder.until((e) => e.type === "turn.completed" && e.turnId === turnId);
+      const session = recorder.events.find((e) => e.type === "session.started" && e.turnId === turnId) as { sessionId: string };
+      return { message: prompts().at(-1)!, cursor: session.sessionId };
+    };
+    const first = await send("first");
+    const second = await send("second", first.cursor);
+    expect(first.message).toBe("Standing rules.\n\nMemory: likes quiet hours.\n\nfirst");
+    expect(first.cursor).toMatch(/\.jsonl$/);
+    expect(second.cursor).toBe(first.cursor);
+    expect(second.message).toBe("second");
   });
 
   // #4215: a skill or a rule edited mid-conversation re-sent the whole opening

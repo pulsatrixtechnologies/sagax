@@ -955,7 +955,7 @@ export async function applyPiLocalCatalog(
   return preferPiInjectRows(await mergeLocalInject(catalog, env, fetchImpl));
 }
 
-function piAgentDir(env: Record<string, string | undefined>): string {
+export function piAgentDir(env: Record<string, string | undefined>): string {
   // pi reads PI_CODING_AGENT_DIR first: on an organization server each
   // payer's turn runs in their own pi home (piAccessEnvironment), and a
   // local model written to the server's ~/.pi/agent never reaches it.

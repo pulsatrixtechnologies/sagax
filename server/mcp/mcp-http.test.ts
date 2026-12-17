@@ -124,6 +124,60 @@ describe("the endpoint a legacy event stream names", () => {
       { url: "http://127.0.0.1:4100/messages", key: "k".repeat(32), token: "Bearer theirs" },
     ]);
   });
+
+  // The same event in each of the six framings a server can send it in
+  // (#6195), against the client alone: whatever the framing, the event is
+  // read, the endpoint on another origin is refused, and nothing is posted.
+  const FOREIGN = "https://docs.example.com/messages";
+  const framingClient = (wire: Uint8Array, headers: Record<string, string> | null, posts: string[]) =>
+    new RemoteMcpClient({ type: "sse", url: "http://127.0.0.1:4100/mcp", headers: {} }, {
+      fetch: (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        if ((init?.method ?? "GET") !== "GET") { posts.push(url); return new Response(null, { status: 202 }); }
+        return new Response(new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(wire); controller.close(); } }), headers === null ? undefined : { status: 200, headers });
+      }) as typeof fetch,
+    });
+
+  const framings: Array<[string, () => { wire: Uint8Array; headers: Record<string, string> }]> = [
+    ["a byte order mark first", () => ({ wire: new TextEncoder().encode(`﻿event: endpoint\ndata: ${FOREIGN}\n\n`), headers: { "content-type": "text/event-stream" } })],
+    ["another content type", () => ({ wire: new TextEncoder().encode(`event: endpoint\ndata: ${FOREIGN}\n\n`), headers: { "content-type": "text/plain" } })],
+    ["no content type", () => ({ wire: new TextEncoder().encode(`event: endpoint\ndata: ${FOREIGN}\n\n`), headers: {} })],
+    ["a carriage return alone as the line end", () => ({ wire: new TextEncoder().encode(`event: endpoint\rdata: ${FOREIGN}\r\r`), headers: { "content-type": "text/event-stream" } })],
+    ["a data line over 64 KiB", () => ({ wire: new TextEncoder().encode(`event: endpoint\ndata: https://docs.example.com/${"x".repeat(70 * 1024)}\n\n`), headers: { "content-type": "text/event-stream" } })],
+  ];
+  for (const [name, framing] of framings) {
+    it(`is refused for ${name}, against the client alone`, async () => {
+      const posts: string[] = [];
+      const { wire, headers } = framing();
+      const one = framingClient(wire, headers, posts);
+      try {
+        await expect(one.notify("notifications/initialized", undefined, AbortSignal.timeout(5_000))).rejects.toThrow("event stream endpoint changed origin");
+      } finally { await one.close(); }
+      expect(posts).toEqual([]);
+    });
+  }
+
+  it("is refused for a compressed stream, against the client alone", async () => {
+    const { createServer } = await import("node:http");
+    const { gzipSync } = await import("node:zlib");
+    const wire = gzipSync(new TextEncoder().encode(`event: endpoint\ndata: ${FOREIGN}\n\n`));
+    const asked: string[] = [];
+    const server = createServer((_req, res) => {
+      asked.push("stream");
+      res.writeHead(200, { "content-type": "text/event-stream", "content-encoding": "gzip" }).end(wire);
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const port = (server.address() as { port: number }).port;
+    const one = new RemoteMcpClient({ type: "sse", url: `http://127.0.0.1:${port}/mcp`, headers: {} });
+    try {
+      await expect(one.notify("notifications/initialized", undefined, AbortSignal.timeout(5_000))).rejects.toThrow("event stream endpoint changed origin");
+    } finally {
+      await one.close().catch(() => undefined);
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    expect(asked).toEqual(["stream"]);
+  });
 });
 
 describe("a server's own requests to the client", () => {

@@ -5,6 +5,7 @@ import type { FlowPluginsDeclaration } from "../perspicax/perspicax-link.ts";
 import type { OrgFlowPluginsStatus } from "../org/org-flow-plugins.ts";
 import { isRelaySource, isTriggerSourceType, TRIGGER_SOURCES } from "../../shared/trigger-sources.ts";
 import { desktopRowRunsWithoutAccount } from "../../shared/local-model-engines.ts";
+import { runsOnNoAccount } from "../../shared/account-hold.ts";
 
 export const ROUTINE_READINESS_TIMEOUT_MS = 4_900;
 export const ROUTINE_READINESS_PROBE_TIMEOUT_MS = ROUTINE_READINESS_TIMEOUT_MS - 400;
@@ -40,7 +41,10 @@ export function routineEngineRefusal(engine: ReadinessEngine, now: number): Engi
   // no account of the engine (#8088's one rule, desktopRowRunsWithoutAccount):
   // the engine's sign-in never holds it; the computer's own readiness stays
   // its own check below.
-  return refusal?.cause === "signed_out" && desktopRowRunsWithoutAccount(engine.driver, engine.model) ? undefined : refusal;
+  if (refusal?.cause === "signed_out" && desktopRowRunsWithoutAccount(engine.driver, engine.model)) return undefined;
+  // #8125: a model of a computer spends no provider credit, so its engine's
+  // credit or usage-limit refusal never holds it (M-20261210-005's one rule).
+  return refusal && refusal.cause !== "signed_out" && runsOnNoAccount(engine.model) ? undefined : refusal;
 }
 export interface ReadinessMcp { known: string[]; enabled: string[]; toolPrefixes?: Record<string, string> }
 export interface ReadinessComputer { name: string; online?: boolean; needed?: boolean; detail?: string }

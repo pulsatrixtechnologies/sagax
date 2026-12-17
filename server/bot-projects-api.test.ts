@@ -163,4 +163,40 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     expect((await api("PATCH", `/api/bots/${sibling.id}/projects/${project.id}`, { name: "Wrong owner" })).status).toBe(404);
     expect((await getBot(owner.id)).projects).toEqual([project]);
   });
+
+  // M-20261216-012: a folder edit can carry a project sub-object; a plain
+  // folder never grows one, and everything still travels on the bot record.
+  it("stores a project sub-object on a folder edit and clears it back to a plain label", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project record" })).body.bot;
+    const plain = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Plain" })).body.project;
+    expect(plain).not.toHaveProperty("project");
+    const edited = await api("PATCH", `/api/bots/${bot.id}/projects/${plain.id}`, { project: { description: "  Site work  ", place: { where: "this_computer" } } });
+    expect(edited.status).toBe(200);
+    expect(edited.body.project).toEqual({ id: plain.id, name: "Plain", project: { description: "Site work", place: { where: "this_computer" }, updatedAt: expect.any(Number) } });
+    expect(persistedBot(bot.id).projects[0].project.description).toBe("Site work");
+    expect((await api("POST", `/api/bots/${bot.id}/tasks`, { title: "In the project", projectId: plain.id })).status).toBe(201);
+    expect((await getBot(bot.id)).tasks.some((task: any) => task.projectId === plain.id)).toBe(true);
+    const cleared = await api("PATCH", `/api/bots/${bot.id}/projects/${plain.id}`, { project: { description: null, place: null } });
+    expect(cleared.status).toBe(200);
+    expect(cleared.body.project).not.toHaveProperty("project");
+    expect((await getBot(bot.id)).projects[0]).not.toHaveProperty("project");
+    expect(persistedBot(bot.id).projects[0]).not.toHaveProperty("project");
+  });
+
+  it("rejects an invalid place, an unreachable folder, a project at create, and on a conversation's folders", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project validation" })).body.bot;
+    const folder = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Nimbus" })).body.project;
+    for (const body of [
+      { project: { place: { where: "moon" } } },
+      { project: { place: { where: "this_computer", folder: "/definitely/not/a/folder" } } },
+      { project: { description: "x".repeat(301) } },
+      { project: { files: 3 } },
+      { project: "cloud" },
+      { name: "Renamed", project: { place: { where: "bogus" } } },
+    ]) {
+      expect((await api("PATCH", `/api/bots/${bot.id}/projects/${folder.id}`, body)).status, JSON.stringify(body)).toBe(400);
+    }
+    expect((await api("POST", `/api/bots/${bot.id}/projects`, { name: "No project at create", project: { description: "x" } })).status).toBe(400);
+    expect((await getBot(bot.id)).projects[0]).not.toHaveProperty("project");
+  });
 });

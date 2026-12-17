@@ -252,7 +252,7 @@ export function ComposerActionBar({
   };
 
   return (
-    <div data-composer-actions className="composer-band flex items-center gap-2 @max-[30rem]/composer:ml-auto">
+    <div data-composer-actions className="composer-band flex items-center gap-2 ml-auto">
     {/* D-20261204-015: no Stop here; the activity line above the bar holds
         it (TurnPresence), and Escape or a typed "stop" still end the turn. */}
     {trailingOrder.map((id) => <span key={id} className="contents">{slot(id)}</span>)}

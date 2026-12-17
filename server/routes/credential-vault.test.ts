@@ -741,7 +741,7 @@ describe("give a saved secret back by name (internal route)", () => {
   });
 
   it("writes a file delivery the bot's own commands read, and a sweep keeps it", async () => {
-    const { dir, vault, deliveries, ask, home } = route();
+    const { vault, deliveries, ask, home } = route();
     vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
     const answer = await ask({ name: "Stripe key", delivery: "file" });
     const file = answer.body.file as string;

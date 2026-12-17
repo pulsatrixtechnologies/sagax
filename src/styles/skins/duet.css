@@ -174,3 +174,15 @@
 :is([data-skin="duet-light"], [data-skin="duet-dark"]) svg.lucide {
   stroke-width: 1.6;
 }
+
+/* The pill's black Send and voice buttons (inverted in dark), as the app's:
+   the composer tones its call to action with the bot's colour by an inline
+   --cta-fill (voice-cta.ts), which this paints over with the skin's accent;
+   a quiet (queued) Send and an ending call carry none and keep their look. */
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"] {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
+  background: var(--color-accent-border);
+}

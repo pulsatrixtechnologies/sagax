@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest";
 import { skinTokens } from "../../scripts/check-skin-contrast.mjs";
 import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-families";
+import { botCtaColors, ctaStyle } from "./voice-cta";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "duet.css"), "utf8");
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
@@ -37,5 +38,17 @@ describe("the Claude Duet family", () => {
     expect(rule(`${BOTH} [data-chat-header-center] > *`)).toMatch(/border-radius: 9999px;/);
     expect(rule(`${BOTH} [data-composer-box]`)).toMatch(/border-radius: 28px;/);
     for (const id of ["duet-light", "duet-dark"]) expect(/--font-sans:\s*([^;]+);/.exec(sheet.slice(sheet.indexOf(`[data-skin="${id}"] {`)))?.[1], id).toMatch(/^"Schibsted Grotesk", /);
+  });
+
+  it("gives the message pill its black Send and voice buttons over the bot's colour, inverted in dark", () => {
+    // the composer tones its call to action with the bot's colour through an
+    // inline --cta-fill (voice-cta.ts ctaStyle): the sheet paints that one
+    // the skin's accent, and leaves a quiet (queued) or ending call alone
+    expect(Object.keys(ctaStyle(botCtaColors("green")) ?? {})).toContain("--cta-fill");
+    const cta = `${BOTH} :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]`;
+    expect(rule(cta)).toMatch(/background: var\(--color-accent\);[\s\S]*color: var\(--color-accent-ink\);/);
+    expect(rule(`${cta}:hover`)).toMatch(/background: var\(--color-accent-border\);/);
+    expect(pick("duet-light", ["accent", "accent-ink"])).toEqual({ accent: "#0b0b0b", "accent-ink": "#ffffff" });
+    expect(pick("duet-dark", ["accent", "accent-ink"])).toEqual({ accent: "#faf9f5", "accent-ink": "#141413" });
   });
 });

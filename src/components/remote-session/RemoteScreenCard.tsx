@@ -19,6 +19,7 @@ import { publicText, type RemoteSessionView } from "../../../shared/remote-sessi
 import { ComputerScreen, REVEALED_CONTROL, type ScreenControls } from "@/components/computer/ComputerScreen";
 import { DesktopStarting } from "@/components/computer/DesktopStarting";
 import { SandboxDesktopModal } from "@/components/computer/SandboxDesktopModal";
+import { RemoteTakeoverToolbar } from "./RemoteTakeoverToolbar";
 import { TakeControlPill } from "@/components/SandboxDesktopView";
 import type { ScreenState } from "@/lib/desktop-local-vm";
 import { cn } from "@/lib/cn";
@@ -147,8 +148,12 @@ function useStopSession(botId: string, view: RemoteSessionView) {
 /** The live picture inside the take-over window: frames from the control
  * WebSocket, the polled picture until the first one arrives, and the mouse
  * and keyboard while control is held. */
-export function RemoteLiveScreen({ botId, view, control }: { botId: string; view: RemoteSessionView; control: boolean }) {
+export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; onCaps?: (caps: readonly string[]) => void }) {
   const live = useRemoteControl(botId, view.id, { live: true, granted: control });
+  const onCapsRef = useRef(onCaps);
+  onCapsRef.current = onCaps;
+  // the window's bar shows a piece only once the caps announce it
+  useEffect(() => { onCapsRef.current?.(live.caps); }, [live.caps]);
   const fallback = useScreenPoll(botId, view.id, !live.frameUrl);
   const frame = live.frameUrl ?? fallback.shot;
   const ratio = live.aspect ?? 16 / 10;
@@ -189,12 +194,14 @@ export function RemoteTakeover({ botId, view, state, onClose }: {
   state: ScreenState;
   onClose: () => void;
 }) {
+  const [caps, setCaps] = useState<readonly string[]>([]);
   return (
     <SandboxDesktopModal
       title={remoteScreenCaption(view)}
       state={state === "paused" ? "running" : state}
       onClose={onClose}
-      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} />}
+      toolbar={<RemoteTakeoverToolbar caps={caps} />}
+      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} onCaps={setCaps} />}
     />
   );
 }

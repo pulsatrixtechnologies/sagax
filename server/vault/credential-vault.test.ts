@@ -341,3 +341,49 @@ describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
     expect(readFileSync(join(dir, "principals", "pr_alice", "credential-vault.enc"), "utf8")).not.toContain("fake-bob-key");
   });
 });
+
+// The four direct accesses keep their behaviour after the refactor onto the
+// provider interface (server/vault/providers.ts). Every value below is fake.
+describe("the four direct accesses behind the secret providers", () => {
+  const OP_REF = { via: "cli" as const, vaultId: "vlt1", itemId: "aaaa1111" };
+
+  it("resolveForFill reads a granted 1Password item through the reader, exactly as before", async () => {
+    const { vault: store } = vault();
+    const item = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Example portal", domains: ["example.test"] }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    const fill = (readOnePassword?: (ref: typeof OP_REF, field: string) => Promise<string | null>) =>
+      store.resolveForFill(LOCAL_VAULT_PRINCIPAL, { handle: vaultHandle(item.id), field: "password", botId: "bot-a", threadId: "t1", pageUrl: "https://example.test/login" }, readOnePassword as never);
+    await expect(fill(async (ref, field) => { expect(ref).toEqual(OP_REF); expect(field).toBe("password"); return FAKE_PASSWORD; })).resolves.toMatchObject({ ok: true, value: FAKE_PASSWORD });
+    await expect(fill(undefined)).resolves.toMatchObject({ ok: false, code: "unavailable", message: /not available on this computer/ });
+    await expect(fill(async () => { throw new Error("nope"); })).resolves.toMatchObject({ ok: false, code: "unavailable", message: /did not answer/ });
+    await expect(fill(async () => null)).resolves.toMatchObject({ ok: false, code: "no_value" });
+  });
+
+  it("resolveForRequest reads a granted 1Password API key through the reader", async () => {
+    const { vault: store } = vault();
+    const item = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example API", domains: ["api.example.test"], injection: { mode: "bearer" } }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    const send = (readOnePassword?: (ref: typeof OP_REF, field: string) => Promise<string | null>) =>
+      store.resolveForRequest(LOCAL_VAULT_PRINCIPAL, { handle: vaultHandle(item.id), botId: "bot-a", threadId: "t1", url: "https://api.example.test/v1" }, readOnePassword as never);
+    await expect(send(async () => "fake-op-key")).resolves.toMatchObject({ ok: true, value: "fake-op-key", label: "a 1Password API key" });
+    await expect(send(undefined)).resolves.toMatchObject({ ok: false, code: "unavailable", message: /not available on this computer/ });
+    await expect(send(async () => { throw new Error("nope"); })).resolves.toMatchObject({ ok: false, code: "unavailable", message: /did not answer/ });
+  });
+
+  it("commandVariables still leaves 1Password items out and keeps granted local keys", () => {
+    const { vault: store } = vault();
+    const local = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example API", apiKey: "fake-local-key", commandVariable: "EXAMPLE_API_KEY" });
+    store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example op", apiKey: "fake-op-key", commandVariable: "EXAMPLE_OP_KEY" }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, local.id, { botId: "bot-a", mode: "always" });
+    expect(store.commandVariables(LOCAL_VAULT_PRINCIPAL, "bot-a", "t1")).toEqual({ EXAMPLE_API_KEY: "fake-local-key" });
+  });
+
+  it("update keeps a 1Password item read-only and a local item writable", () => {
+    const { vault: store } = vault();
+    const op = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Example portal", domains: ["example.test"] }, { source: "1password", onePassword: OP_REF });
+    expect(() => store.update(LOCAL_VAULT_PRINCIPAL, op.id, { password: "fake-new" })).toThrow(/read-only here/);
+    expect(() => store.update(LOCAL_VAULT_PRINCIPAL, op.id, { name: "Renamed" })).not.toThrow();
+    const local = store.create(LOCAL_VAULT_PRINCIPAL, login);
+    expect(store.update(LOCAL_VAULT_PRINCIPAL, local.id, { password: "fake-new" })).toMatchObject({ hasPassword: true });
+  });
+});

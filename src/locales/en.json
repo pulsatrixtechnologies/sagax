@@ -7822,6 +7822,8 @@
   "sidebar.noMatch": "Nothing matches “{query}”",
   "sidebar.pinnedThreads.item": "{title} · {name}",
   "sidebar.pinnedThreads.title": "Pinned threads",
+  "sidebar.recents.title": "Recents",
+  "sidebar.recents.viewAll": "View all",
   "sidebar.presetsImported": "Preset bots added to New bot: {count}",
   "preview.attachment.image": "Image",
   "preview.attachment.gif": "GIF",

@@ -3,7 +3,8 @@
    dark, the system font and its black and white primary buttons; its blue
    only for the unread dot, the focus ring and the links. Sagax's shapes
    already follow the reference design (docs/design, section 8), so this
-   sheet holds tokens only. A value nudged for contrast says so. */
+   sheet holds tokens only. A value nudged for contrast says so. The bot's
+   bubble is the app's own grey (--skin-bot-bubble), not cut from the page. */
 
 [data-skin="reference-light"] {
   --skin-swatch: #1c1c1c;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
@@ -43,8 +44,9 @@
   --color-accent-ink: #ffffff;
   --color-bubble-user: #1c1c1c;
   --color-bubble-user-ink: #fcfcfc;
+  --skin-bot-bubble: #eeeeee;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #1a6943;  /* the app's #0d9655 is 3.3:1 as text on a card, deepened */
-  --color-danger: #af2834;
+  --color-danger: #af2834;   /* the app's #c82532 is 3.8:1 on its own tint (an error card), deepened to 4.5:1 */
   --color-danger-ink: #ffffff;
   --color-success-ink: #ffffff;
   --color-warning: #825400;
@@ -112,6 +114,7 @@
   --color-accent-ink: #121212;
   --color-bubble-user: #3b3b3b;
   --color-bubble-user-ink: #f5f5f5;
+  --skin-bot-bubble: #1f1f1f;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #00ba69;
   --color-danger: #ff6463;
   --color-danger-ink: #121212;

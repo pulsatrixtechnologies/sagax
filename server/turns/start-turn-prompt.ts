@@ -8,7 +8,7 @@ import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
+import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../context/compact-prompt.ts";
 import { compactListedSchemaBytes } from "../context/context-buckets.ts";
 import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
@@ -323,8 +323,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // prompt for a route. The security policy stays inline.
       if (localRoutes && promptRefs) state.builtPrompt = localStandingRoutes(state.builtPrompt);
       const ordered = state.stablePrompt ? compactVolatileOrder(state.builtPrompt) : state.builtPrompt;
-      // #1276: on a local model a new bot shares the cache of the others
-      state.prompt = wantsCompact && state.instance.driverKind === "piAgent" ? compactBotLast(ordered) : ordered;
+      // #1276, M-20261217-007: on a local model a new bot shares the cache of
+      // the others, on pi first and now on every local compact turn
+      state.prompt = compactBotLastWanted({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model }) ? compactBotLast(ordered) : ordered;
     };
     state.promptParts = onDemandPromptParts(state.promptParts, promptRefs, { local: localRoutes });
     publishPrompt();

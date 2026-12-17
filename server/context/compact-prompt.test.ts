@@ -5,9 +5,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
+  COMPACT_BOT_LAST,
   COMPACT_VOLATILE_LAST,
   COMPACT_VOLATILE_SECTIONS,
   compactBotLast,
+  compactBotLastWanted,
   adoptLegacyAutoMemory,
   claudeProjectKey,
   compactMemoryDir,
@@ -250,5 +252,32 @@ describe("bot's own sections last on a local model", () => {
     // a prompt without such sections is returned as is
     const plain = { stable: "x", sections: [{ id: "shell", text: "x" }], volatileSections: [] };
     expect(compactBotLast(plain)).toBe(plain);
+  });
+
+  it("M-20261217-007: rides the team roster with the bot's own sections, so a new bot's head is the shared one", () => {
+    const sections = [
+      { id: "misuse-policy", text: "policy." },
+      { id: "persona", text: "You are Ada." },
+      { id: "coordination", text: "\n\n[TEAM ROSTER] Ada leads Bo." },
+      { id: "shell", text: "\n\nshell" },
+    ];
+    const out = compactBotLast({
+      stable: "policy.You are Ada.\n\n[TEAM ROSTER] Ada leads Bo.\n\nshell",
+      sections,
+      volatileSections: [],
+    });
+    expect(out.stable).toBe("policy.\n\nshell\n\nYou are Ada.\n\n[TEAM ROSTER] Ada leads Bo.");
+    expect(COMPACT_BOT_LAST).toContain("coordination");
+  });
+
+  it("M-20261217-007: wants the bot's sections last on every local compact turn, not only pi's", () => {
+    // a chat engine on this machine's model server (#5927) and pi (#1276)
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "openai-compat", model: "small-local", localModel: true }), driverKind: "openai-compat", model: "small-local" })).toBe(true);
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model" }), driverKind: "piAgent", model: "omlx/Some-Model" })).toBe(true);
+    // Claude Code on a local model too; Claude Code in the cloud keeps the order as built
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "claudeAgent", model: "omlx::local-35b" }), driverKind: "claudeAgent", model: "omlx::local-35b" })).toBe(true);
+    expect(compactBotLastWanted({ compact: usesCompactPrompt({ driverKind: "claudeAgent", model: "claude-opus-4" }), driverKind: "claudeAgent", model: "claude-opus-4" })).toBe(false);
+    // and never on a whole-prompt turn
+    expect(compactBotLastWanted({ compact: false, driverKind: "openai-compat", model: "small-local" })).toBe(false);
   });
 });

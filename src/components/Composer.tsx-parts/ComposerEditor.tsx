@@ -208,12 +208,12 @@ export function ComposerEditor({
         // from the box's top radius down (22 px, half of a one-line box): the row under the box sits on it too
         className="pointer-events-none absolute -left-[50vw] -right-[50vw] -bottom-4 top-[22px] bg-app [[data-page-stage-chat]_&]:hidden"
       />
-    {/* One row while it fits: chips, editor, mic. Below the container
-        width where the chips and the placeholder cannot share a line,
-        the editor takes a full line of its own above the chips.
-        The same row in Simple and Advanced mode. One line is 44 px tall,
-        the reference's bar (#4152): the 32 px band, 5 px above and below,
-        the hairline. */}
+    {/* #8107: the editor keeps the box's full width on its own line; the
+        controls sit in a footer row below it, the + bottom-left and the
+        action bar bottom-right, so a long message never wraps in a narrow
+        column beside them. The box grows upward as the text grows.
+        One line is 44 px tall, the reference's bar (#4152): the 32 px band,
+        5 px above and below, the hairline. */}
     <div
       data-tour="composer"
       // the message box: a level of the mode menu opened over it stops at the menu's bottom (ModeMenuLevel.tsx)
@@ -237,7 +237,7 @@ export function ComposerEditor({
       />
     )}
     {pageCite && <ComposerPageCiteStrip cite={pageCite} onClear={onClearPageCite} />}
-    <div ref={composerRowRef} data-composer-row className="flex items-end gap-1 @max-[30rem]/composer:flex-wrap">
+    <div ref={composerRowRef} data-composer-row className="flex flex-wrap items-end gap-1">
       <input
         ref={fileInput}
         type="file"
@@ -255,9 +255,9 @@ export function ComposerEditor({
         </div>
       )}
       {/* The field in its own positioning context: the message-box suggestion
-          draws over it while the box is empty (M-20261216-012). The row's
-          narrow-wrap classes moved here with it. */}
-      <div className="@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full relative min-w-0 flex-1">
+          draws over it while the box is empty (M-20261216-012). The field's
+          full-width row classes (#8107) moved here with it. */}
+      <div className="order-first basis-full relative min-w-0 flex-1">
       <ComposerDraftField
       draftId={draftId}
       inputRef={inputRef}

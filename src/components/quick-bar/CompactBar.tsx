@@ -15,6 +15,12 @@ type Input = NonNullable<Window["quickPanel"]>["input"];
 // The wave's bars: each one's height and its phase in the 900 ms swing, so they never move together.
 const WAVE = [[6, 0], [12, 220], [20, 90], [14, 310], [22, 140], [10, 400], [16, 60], [8, 260], [5, 180]] as const;
 
+/** A bar's height for a level of 0..1 (the call's live dots, the mic's meter): a silent bar stays a small tick. */
+function waveScale(levels: readonly number[], index: number): string {
+  const level = Math.max(0, Math.min(1, levels[Math.floor(index * levels.length / WAVE.length)] ?? 0));
+  return `scaleY(${Math.round((0.2 + 0.8 * level) * 100) / 100})`;
+}
+
 /** The one Quick bar (D-20261217-018): the compact pill of the reference design. The Quick bar's window and the
  * point layer both draw it in the same frame, so it shows at the same place in both (D-20261217-017). */
 export function CompactBar({ bot, voice, state, input, draft, setDraft, send, placeholder, field, bar, avatar, top, wide, finish }: {
@@ -66,6 +72,9 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
     pending.current = false;
     if (!error) send(words ?? draft);
   }, [dictating, words, draft, send, error]);
+  // The wave follows the voice the page hears (the call's dots, the mic's meter); it swings by itself without them.
+  const levels = call ? voice?.dots : dictation?.levels;
+  const heard = levels?.length ? levels : undefined;
   const label = call ? (call.phase === "ended" && call.note ? call.note : phaseLabel(call.phase, call.muted))
     : t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
   const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
@@ -85,8 +94,8 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
           aria-label={avatar.label} aria-expanded={avatar.expanded} title={avatar.title} onClick={avatar.press}>{face}</button>
           : <span className="point-avatar" data-live={live}>{face}</span>}
         {listening ? <>
-          <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
-            <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
+          <span className="point-wave" data-levels={heard ? "" : undefined} aria-hidden>{WAVE.map(([height, delay], index) =>
+            <i key={index} style={heard ? { height, transform: waveScale(heard, index) } : { height, animationDelay: `-${delay}ms` }} />)}</span>
           <span ref={fitRef} className="point-call-label">{label}
             <span ref={measureRef} className="point-measure" aria-hidden>{label}</span></span>
           {call ? <>

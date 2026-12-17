@@ -56,7 +56,7 @@ is drawn: after the shortcut and over the point layer it is at the same pixels
 | Dictation: tap or hold, ⌘D, stop, cancel, send at once, the words kept | The bar's listening row (wave, Listening or Transcribing, stop, send at once); Escape cancels; the mic stays mounted so a hold or ⌘D still stops it; the words come back in the field |
 | A voice failure and its way out (System Settings, xAI key, own key, retry) | Under the bar, unchanged |
 | The voice button | In the compact bar, unchanged |
-| The call row: phase, mute, hang up, interrupt by the avatar, the call's time | The bar's listening row (wave, phase, mute, hang up); the avatar interrupts while the bot speaks, else minimizes; the time is in its tooltip |
+| The call row: phase, mute, hang up, interrupt by the avatar, the call's time, its live level dots | The bar's listening row (wave, phase, mute, hang up); the avatar interrupts while the bot speaks, else minimizes; the time is in its tooltip; the wave follows the call's live levels and the mic's meter |
 | Push to talk, the call's settings (voices, preview, enrollment, hold), writing during the call, the note with Try again, Minimize | Under the bar (`CallTools`) |
 | The folded call at the top of the screen, Expand | Unchanged (`FoldedCall`), back to where the bar was |
 | Dragging the bar by its body, the window following the content's height | Unchanged, on the bar's frame |
@@ -76,6 +76,7 @@ pnpm exec vitest run src/components/quick-bar
 The window opens at the large bar's place from every entry, the layer draws
 the bar at the window's place (and at the bar's place on another screen), the
 Quick bar's window draws the compact bar with the bot list and the answer under
-it, and the dictation keeps its send at once and its cancel. The scenes are
+it, the dictation keeps its send at once and its cancel, and the wave follows
+the voice's own levels. The scenes are
 fixtures, so the captures qualify the drawn bar and its place, not a live
 screen.

@@ -106,6 +106,8 @@ button.point-avatar:hover { box-shadow: 0 0 0 3px var(--composer-control-fill-ho
 .point-wave { display: flex; align-items: center; gap: 3px; height: 24px; }
 .point-wave i { width: 3px; border-radius: 2px; background: var(--bot); transform-origin: 50% 50%;
   animation: point-wave 900ms ease-in-out infinite alternate; }
+/* With the voice's own levels (the call's dots, the mic's meter) each bar follows them instead of swinging. */
+.point-wave[data-levels] i { animation: none; transition: transform var(--transition-duration-instant) var(--ease-standard); }
 .point-call-label { position: relative; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 15px; color: var(--color-ink-secondary); white-space: nowrap; }
 
 @keyframes point-fade { from { opacity: 0; } to { opacity: 1; } }

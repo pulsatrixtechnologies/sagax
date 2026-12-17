@@ -75,6 +75,22 @@ it("sends the mic's words at once from the bar, and Escape drops the dictation, 
   expect(input).not.toHaveBeenCalledWith({ kind: "close" });
 });
 
+it("the bar's wave follows the call's live levels and the mic's, as the large bar's dots and meter did", () => {
+  // D-20261217-018: nothing the large bar did is lost. Its call row drew the call's live dots and its dictation
+  // chip the mic's meter; the compact bar's wave takes those levels whenever the page sends them.
+  const { voice, draw, node, connect } = mount();
+  const bars = () => [...node.querySelectorAll<HTMLElement>(".point-wave i")].map(bar => bar.style.transform);
+  voice.dictation = { phase: "recording", seconds: 1, levels: [0, 0, 0, 0, 0, 0, 0, 0, 1] };
+  draw();
+  expect(bars()).toHaveLength(9);
+  expect([bars()[0], bars()[8]]).toEqual(["scaleY(0.2)", "scaleY(1)"]);
+  voice.dictation = { phase: "idle", seconds: 0, levels: [] };
+  connect().phase = "listening";
+  voice.dots = Array.from({ length: 16 }, (_, index) => index < 8 ? 0 : 0.5);
+  draw();
+  expect([bars()[0], bars()[8]]).toEqual(["scaleY(0.2)", "scaleY(0.6)"]);
+});
+
 it("drives the selected call, including interrupt, settings, writing and the reduced controls", () => {
   const { click, node, input, voice, connect, draw } = mount();
   click("form > button:last-child");

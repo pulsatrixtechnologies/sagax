@@ -32,6 +32,8 @@ export const SKINS: readonly Skin[] = [
   { id: "daylight", name: "Daylight", tagline: "Midnight in reverse. Near-white, ink-black bubbles." },
   { id: "retro98", name: "Hibou 98", tagline: "Bevelled grey windows on a teal desktop, straight out of the late 90s.", secret: true },
   { id: "meadow", name: "Meadow", tagline: "Fresh white with a calm green." },
+  { id: "claude-light", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
+  { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
 ];
 
 /** The skins the picker shows: every public one, plus the secret ones this device unlocked. */

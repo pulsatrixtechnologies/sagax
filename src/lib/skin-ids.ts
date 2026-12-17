@@ -11,5 +11,7 @@ export const SKIN_IDS = [
   "daylight",
   "retro98",
   "meadow",
+  "claude-light",
+  "claude-dark",
 ] as const;
 export type SkinId = (typeof SKIN_IDS)[number];

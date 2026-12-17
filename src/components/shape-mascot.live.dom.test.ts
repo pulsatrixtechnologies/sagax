@@ -217,4 +217,24 @@ describe("small live mascot cadence", () => {
     expect(tick(1)).toBe(true);
     expect(tick(1 + 1 / 60)).toBe(true);
   });
+
+  it("draws nothing and arms no wake while the page is hidden", async () => {
+    await draw({ size: 44, alive: true });
+    expect(tick(1)).toBe(false);
+    const svg = () => body().closest("svg")!.innerHTML;
+    const drawn = svg();
+    const timers = vi.spyOn(window, "setTimeout");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    try {
+      // due again, and still nothing: no drawing, and no timer to wake the clock
+      for (let frame = 1; frame <= 6; frame++) expect(tick(1 + frame / 30)).toBe(false);
+      expect(svg()).toBe(drawn);
+      expect(timers).not.toHaveBeenCalled();
+    } finally {
+      delete (document as { hidden?: boolean }).hidden;
+    }
+    // shown again: the next frame draws
+    expect(tick(1 + 7 / 30)).toBe(false);
+    expect(svg()).not.toBe(drawn);
+  });
 });

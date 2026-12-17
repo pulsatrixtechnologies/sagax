@@ -58,13 +58,22 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
       const mine = projectPerson(bot);
       const order = parseFolderOrder(await readBody(req));
       if (!order.ok) return json(res, 400, { error: order.error });
-      // A project folder is absent to anyone else: out of the permutation.
-      if (!mine && order.projectIds.some((id) => hasProject((bot.projects ?? []).find((folder: { id?: unknown }) => folder.id === id) as { project?: unknown } | undefined))) {
-        return json(res, 400, { error: "projectIds must include each of this bot's folders exactly once" });
+      // A project folder is absent to anyone else: they order the plain
+      // folders only, each project folder keeps its place, and the answer
+      // lists only what they may see.
+      let projectIds = order.projectIds;
+      if (!mine) {
+        const all = (bot.projects ?? []) as Array<{ id?: unknown; project?: unknown }>;
+        if (projectIds.some((id) => hasProject(all.find((folder) => folder.id === id)))) {
+          return json(res, 400, { error: "projectIds must include each of this bot's folders exactly once" });
+        }
+        const plain = [...projectIds];
+        projectIds = [...all.map((folder) => hasProject(folder) ? String(folder.id) : plain.shift() ?? ""), ...plain];
       }
-      const projects = store.reorderProjects(bot.id, order.projectIds);
+      const projects = store.reorderProjects(bot.id, projectIds);
       if (!projects) return json(res, 400, { error: "projectIds must include each of this bot's folders exactly once" });
-      return json(res, 200, { projects: projects.map((project) => shownFor(project as { project?: unknown }, mine) as typeof project), bot: projectBotTranscript(publicBot(bot), viewerForApproval(auth)) });
+      const shown = mine ? projects : projects.filter((project) => !hasProject(project as { project?: unknown }));
+      return json(res, 200, { projects: shown, bot: projectBotTranscript(publicBot(bot), viewerForApproval(auth)) });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/projects(?:\/([\w-]+))?$/);
     if (m && ((method === "POST" && !m[2]) || (method === "PATCH" && m[2]) || (method === "DELETE" && m[2]))) {

@@ -191,6 +191,12 @@ posixOnly("Project folders stay the person's own on an organization server", () 
     expect((await api("PATCH", `/api/bots/${botId}/projects/order`, dave, { projectIds: [readingId, nimbusId] })).status).toBe(400);
     const aliceView = await api("GET", "/api/bots?messages=0", alice);
     expect(aliceView.body.bots.find((bot: any) => bot.id === botId).projects.map((folder: any) => folder.id)).toEqual([nimbusId, readingId]);
+    // he orders the folders he sees; the project keeps its place, unnamed to him
+    const ordered = await api("PATCH", `/api/bots/${botId}/projects/order`, dave, { projectIds: [readingId] });
+    expect(ordered.status, ordered.text).toBe(200);
+    expect(ordered.body.projects.map((folder: any) => folder.id)).toEqual([readingId]);
+    expect(JSON.stringify(ordered.body)).not.toContain("private plans");
+    expect((await api("GET", "/api/bots?messages=0", alice)).body.bots.find((bot: any) => bot.id === botId).projects.map((folder: any) => folder.id)).toEqual([nimbusId, readingId]);
     // the plain folder stays his to edit, without any project sub-object
     const plain = await api("PATCH", `/api/bots/${botId}/projects/${readingId}`, dave, { name: "Reading" });
     expect(plain.status).toBe(200);

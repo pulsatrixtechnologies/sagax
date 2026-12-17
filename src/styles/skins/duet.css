@@ -14,15 +14,15 @@
   --color-app: #f9f9f7;            /* the ground */
   --color-panel: #f2f2ef;  /* one step under the ground, for the panel beside it */
   --color-raised: #fbfbf9;         /* the round buttons */
-  --color-raised-hover: #e4e4e1;
+  --color-raised-hover: #e4e4e1;   /* the app's #ededeb is the card's own grey (1:1 on it), a step deeper */
   --circle-fill: #fbfbf9;
   --color-composer: #fbfbf9;       /* the message pill */
   --color-composer-ring: #e1e1de;
-  --color-card: #ededeb;           /* the bot's bubbles */
+  --color-card: #ededeb;           /* cards, the bubbles' grey */
   --color-menu: #fbfbf9;
   --color-popover-border: #8a8a86;
   --color-inset: #f2f2f0;
-  --color-control: #dcdcd8;
+  --color-control: #dcdcd8;        /* the app's #e4e4e1 is now the hover (1:1 on it), a step deeper */
   --color-hairline: #cbcbc7;  /* the buttons' fine ring, nudged to 1.5:1 */
   --color-sidebar: #f9f9f7;
   --color-sidebar-ink: #0b0b0b;
@@ -44,8 +44,9 @@
   --color-accent-ink: #ffffff;
   --color-bubble-user: #0b0b0b;
   --color-bubble-user-ink: #ffffff;
+  --skin-bot-bubble: #ededeb;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #1a6943;
-  --color-danger: #a8242f;
+  --color-danger: #a8242f;         /* the app's #af2834 is 4.46:1 on its own tint (an error card), deepened to 4.5:1 */
   --color-danger-ink: #ffffff;
   --color-success-ink: #ffffff;
   --color-warning: #825400;
@@ -91,7 +92,7 @@
   --color-menu: #30302e;
   --color-popover-border: #87867f;
   --color-inset: #262624;
-  --color-control: #484844;
+  --color-control: #484844;        /* the app's #3d3d3a is the hover's (1:1 on it), a step lighter */
   --color-hairline: #4d4c48;
   --color-sidebar: #1f1e1d;
   --color-sidebar-ink: #faf9f5;
@@ -108,13 +109,14 @@
   --color-unread: #d97757;
   --color-primary-badge: #d97757;
   --color-accent-border: #dedcd1;
-  --color-accent-text: #a9c9f3;
+  --color-accent-text: #a9c9f3;    /* the app's #9cc0f0 is 4.44:1 on an accent tint, lightened to 4.5:1 */
   --color-focus: #faf9f5;
   --color-accent-ink: #141413;
   --color-bubble-user: #faf9f5;
   --color-bubble-user-ink: #141413;
+  --skin-bot-bubble: #30302e;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #6cc98a;
-  --color-danger: #ff8f82;
+  --color-danger: #ff8f82;         /* the app's #ff7a6b is 4.09:1 on its own tint (an error card), lightened to 4.5:1 */
   --color-danger-ink: #141413;
   --color-success-ink: #141413;
   --color-warning: #e8ab5a;

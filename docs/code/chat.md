@@ -984,6 +984,13 @@ sent only once. A later send hides the previous choices.
 - The send is built in one place, `followUpSend` (`src/lib/follow-up-composer.tsx`):
   the fields the message box sends for plain text, with its own send id, and
   chat mode in a room. The chat view, the room view and the gallery use it.
+- One rule decides where suggestions apply, `followUpUnavailable`
+  (`src/lib/follow-up-composer.tsx`): working, read-only or a preview, and a
+  send queued behind each block. The conversation, the room and, next, the
+  empty message box ask it, so the three never drift (M-20261216-012, off by
+  default). `followUpBoxChoices` gives the message box the newest finished
+  reply's choices, three at most and none after the person's own message;
+  `stepFollowUp` steps through them and stops at the ends.
 - Tab in the empty message box sends the first shown choice, exactly as a
   click on it does (`sendFirstFollowUp`, called by `useComposerKeyDown`). With
   text or a file in the box, a modifier held, or no choice shown, Tab moves

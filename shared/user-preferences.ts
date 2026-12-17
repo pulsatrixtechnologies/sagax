@@ -188,6 +188,12 @@ export const USER_PREFERENCE_KEYS = [
   // Tools > Memory > Map > Graph: its settings panel, per person
   // (src/lib/memory-graph-settings.ts)
   "sagax.memoryGraph.v1",
+  // M-20261216-012: the four personal switches, "on" | "off"; absent is off
+  // (src/lib/personalize-preferences.ts). Each changes nothing while off.
+  "sagax.sidePanelLibrary.v1",
+  "sagax.composerSuggestions.v1",
+  "sagax.projectPlaces.v1",
+  "sagax.lightModelMenu.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,
   // M-20261127-147): the one window size that follows the person

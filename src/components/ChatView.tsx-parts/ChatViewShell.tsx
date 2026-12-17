@@ -1,4 +1,4 @@
-import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-composer";
 import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
@@ -235,7 +235,8 @@ export function ChatViewShell(m: Record<string, any>) {
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
-              messages={messages} unavailable={busy || canWrite === false || Boolean(preview) || Boolean(m.pendingQueued?.[bot.threadId]?.length)}>
+              messages={messages} unavailable={followUpUnavailable({
+                busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length) })}>
             <MessagesList
               confidential={confidential}
               messages={windowedMessages}

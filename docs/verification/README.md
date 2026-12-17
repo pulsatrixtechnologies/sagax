@@ -147,6 +147,10 @@ acknowledges the counted runs on every device, keeps a routine that succeeded
 since quiet, and brings back a different routine's failure, in the routines'
 words.
 
+The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
+panel opening on the Library tab headlessly, both skins and both languages,
+beside the chosen mockup.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.

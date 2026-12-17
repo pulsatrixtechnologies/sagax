@@ -99,15 +99,15 @@ export function createRemoteSessionRoutes(deps: {
   return async ({ req, res, path, method, auth, json, readBody: readJson }) => {
     const list = LIST.exec(path);
     const one = ONE.exec(path);
-    if (!list && !one) return PASS;
+    const latency = method === "POST" ? LATENCY.exec(path) : null;
+    if (!list && !one && !latency) return PASS;
     const principalId = deps.principalId(auth);
     if (!principalId) return json(res, 401, { error: "Sign in to use a remote session." });
-    const botId = (list ?? one)![1]!;
+    const botId = (list ?? one ?? latency)![1]!;
     if (list) {
       if (method !== "GET") return json(res, 405, { error: "method not allowed" });
       return json(res, 200, { sessions: deps.sessions.list(principalId, botId) });
     }
-    const latency = method === "POST" ? LATENCY.exec(path) : null;
     if (latency) {
       // one bounded tailcat ping for the card's measure button
       const session = await deps.sessions.measureLatency(principalId, latency[1]!, latency[2]!);

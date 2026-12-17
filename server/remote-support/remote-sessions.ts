@@ -38,6 +38,7 @@ import {
   OS_PROBE_UNIX,
   OS_PROBE_WINDOWS,
   osFromProbe,
+  applyDesktop,
   pruneSupportSessions,
   readTunnel,
   runCommand,
@@ -104,10 +105,6 @@ export const EXEC_TIMEOUT_MAX_MS = 120_000;
 
 /** `uname -s` answers Darwin or Linux. Anything else is not an answer: the
  * OS stays unknown (null) and is asked again, never Windows by default. */
-export function osFromUname(stdout: string | undefined): RemoteSessionOs | null {
-  return osFromProbe({ code: 0, stdout: stdout ?? "", stderr: "" }, null);
-}
-
 function capped(text: string): string {
   return text.length > EXEC_OUTPUT_MAX ? `${text.slice(0, EXEC_OUTPUT_MAX)}\n[cut at ${EXEC_OUTPUT_MAX / 1024} KB]` : text;
 }
@@ -350,7 +347,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     if (result.code === TRANSPORT_FAILED || result.timedOut) return "no-answer";
     if (!result.stdout.trim()) return "no-answer";
     const parsed = parseInventory(result.stdout);
-    if (parsed.gui !== undefined) session.headless = !parsed.gui;
+    applyDesktop(session, parsed);
     if (parsed.hostname) session.hostname = parsed.hostname;
     if (parsed.user) session.user = parsed.user;
     if (parsed.model) session.model = parsed.model;
@@ -372,7 +369,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   /** Read the computer (its OS when unknown, then the inventory) on a copy,
    * outside the critical section, and fold the answer back in. */
   const reading = new Map<string, Promise<void>>();
-  const READ_FIELDS = ["os", "osGuessed", "hostname", "user", "model", "serial", "cpu", "osName", "ramGb", "ram", "disk", "diskFreePercent", "headless", "inventory", "checkedAt"] as const;
+  const READ_FIELDS = ["os", "osGuessed", "hostname", "user", "model", "serial", "cpu", "osName", "ramGb", "ram", "disk", "diskFreePercent", "headless", "screenReadOnly", "inventory", "checkedAt"] as const;
   function inspect(session: StoredSession): Promise<void> {
     const running = reading.get(session.id);
     if (running) return running;
@@ -393,7 +390,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
         if (session.state !== "connected") return;
         for (const field of READ_FIELDS) {
           if (work[field] !== undefined) (session as unknown as Record<string, unknown>)[field] = work[field];
-          else if (field === "osGuessed") delete session.osGuessed;
+          else if (field === "osGuessed" || field === "screenReadOnly") delete (session as unknown as Record<string, unknown>)[field];
         }
         writeCard(session);
         persist();

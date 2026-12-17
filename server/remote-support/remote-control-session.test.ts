@@ -266,6 +266,32 @@ describe("createRemoteControlSessions", () => {
     expect(answers).toEqual([JSON.stringify({ t: "codec_ok", c: "h264" })]);
   });
 
+  it("writes the screen selection upstream after the hello and audits the id", () => {
+    const { sessions, procs, audit, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    expect(handle.selectScreen("all")).toBe(false); // no hello yet: the assistant never agreed to v4
+    expect(procs[0]!.events).toEqual([]);
+    handle.hello(["typed", "screens"]);
+    expect(handle.selectScreen("\\\\.\\DISPLAY2")).toBe(true);
+    expect(handle.selectScreen("all")).toBe(true);
+    expect(procs[0]!.events).toEqual([
+      JSON.stringify({ t: "hello", v: 4, caps: ["typed", "screens"] }),
+      JSON.stringify({ t: "screen", id: "\\\\.\\DISPLAY2" }),
+      JSON.stringify({ t: "screen", id: "all" }),
+    ]);
+    expect(audit.filter((e) => e.kind === "control.screen").map((e) => e.screen)).toEqual(["\\\\.\\DISPLAY2", "all"]);
+  });
+
+  it("refuses a screen selection once the session is closed", () => {
+    const { sessions, base } = harness();
+    const handle = sessions.open(base);
+    if ("error" in handle) throw new Error(handle.error);
+    handle.hello(["typed", "screens"]);
+    handle.close("closed");
+    expect(handle.selectScreen("all")).toBe(false);
+  });
+
   it("tears the session down on a V frame before the codec hello", () => {
     const { sessions, procs, sink, base } = harness();
     sessions.open(base);

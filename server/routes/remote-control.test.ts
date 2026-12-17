@@ -52,12 +52,14 @@ function serve() {
   let opened: OpenControlRequest | null = null;
   const helloCalls: string[][] = [];
   const codecCalls: string[] = [];
+  const screenCalls: string[] = [];
   const handle: ControlHandle = {
     setControl() {},
     hello(caps) { helloCalls.push([...caps]); },
     input() {},
     releaseAll() {},
     codecOk(codec) { codecCalls.push(codec); },
+    selectScreen(id) { screenCalls.push(id); return true; },
     close() {},
     granted: false,
   };
@@ -85,7 +87,7 @@ function serve() {
     json: () => undefined,
   } as unknown as RouteContext;
   void handler(ctx);
-  return { socket, frame: () => opened!, helloCalls, codecCalls };
+  return { socket, frame: () => opened!, helloCalls, codecCalls, screenCalls };
 }
 
 describe("remote control route frames", () => {
@@ -128,6 +130,20 @@ describe("remote control route frames", () => {
     expect(Buffer.from(binary[0]!.payload)).toEqual(Buffer.concat([Buffer.from([HELPER_FRAME_VIDEO]), au]));
     const texts = socket.frames().filter((f) => f.opcode === 0x1).map((f) => JSON.parse(f.payload.toString()));
     expect(texts).toContainEqual({ t: "codec", c: "h264" });
+  });
+
+  it("relays a screen selection only once the handshake named the screens cap", () => {
+    const { socket, screenCalls } = serve();
+    const send = (message: unknown) =>
+      socket.emit("data", clientFrame(0x1, Buffer.from(JSON.stringify(message))));
+    send({ t: "screen", id: "DISPLAY2" }); // no hello yet: nothing agreed
+    expect(screenCalls).toEqual([]);
+    send({ t: "hello", caps: ["typed"] });
+    send({ t: "screen", id: "DISPLAY2" }); // the viewer did not name the cap
+    expect(screenCalls).toEqual([]);
+    send({ t: "hello", caps: ["typed", "screens"] });
+    send({ t: "screen", id: "DISPLAY2" });
+    expect(screenCalls).toEqual(["DISPLAY2"]);
   });
 
   it("forwards the viewer's codec_ok answer to the session", () => {

@@ -9,7 +9,7 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible } from "./personalize-prefe
 const KEYS = {
   sidePanelLibrary: "sagax.sidePanelLibrary.v1",
   composerSuggestions: "sagax.composerSuggestions.v1",
-  projectPlaces: "sagax.projectPlaces.v1",
+  projects: "sagax.projects.v1",
   lightModelMenu: "sagax.lightModelMenu.v1",
 } as const;
 
@@ -27,7 +27,7 @@ describe("the personalization registry (M-20261216-012)", () => {
     expect(groups).toEqual([
       "composerSuggestions:conversation",
       "lightModelMenu:conversation",
-      "projectPlaces:sidebar",
+      "projects:sidebar",
       "sidePanelLibrary:sidebar",
     ]);
   });
@@ -45,10 +45,10 @@ describe("the personalization registry (M-20261216-012)", () => {
   // Lot L0 kept every entry unwired so no row reached the screen before a
   // behaviour shipped. Lot L1a delivers the side-panel Library-first opening
   // and lot L2b the message-box follow-up suggestions (D-20261216-035,
-  // D-20261216-036), so those two entries are wired; the other two stay
-  // unwired until their lots.
-  it("shows only the wired options: L1a and L2b wire their switches", () => {
-    const wiredIds = ["sidePanelLibrary", "composerSuggestions"];
+  // D-20261216-036) and lot L4b the light model menu, so those three entries
+  // are wired; the other one stays unwired until its lot.
+  it("shows only the wired options: L1a, L2b and L4b wire their switches", () => {
+    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu"];
     for (const entry of PERSONALIZE_PREFERENCES) {
       if (!wiredIds.includes(entry.id)) {
         expect(entry.wired, entry.id).toBe(false);
@@ -68,7 +68,7 @@ describe("the personalization registry (M-20261216-012)", () => {
     const byId = new Map(PERSONALIZE_PREFERENCES.map((entry) => [entry.id, entry]));
     const composer = byId.get("composerSuggestions")!;
     const light = byId.get("lightModelMenu")!;
-    const projects = byId.get("projectPlaces")!;
+    const projects = byId.get("projects")!;
     expect(composer.wired = true).toBe(true);
     expect(personalizeVisible(composer, ctx)).toBe(true);
     expect(personalizeVisible(composer, { followUpsOn: false, remoteActive: false }), "no follow-ups, no row").toBe(false);

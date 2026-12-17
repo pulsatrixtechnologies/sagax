@@ -15,6 +15,9 @@ import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-familie
 import { SKINS } from "./skins";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "reference.css"), "utf8");
+const bubbles = readFileSync(join(__dirname, "..", "styles", "skin-bubble.css"), "utf8");
+/** The bot's bubble the conversation paints (bg-bubble-bot), as the generated skin-bubble.css gives it. */
+const botBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-bot: ([^;]+);`).exec(bubbles)?.[1];
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
 const pick = (id: string, names: string[]) => Object.fromEntries(names.map((name) => [name, tokens(id)[`--color-${name}`]]));
 
@@ -35,6 +38,11 @@ describe("the reference design's family", () => {
     expect(pick("reference-dark", ["app", "panel", "raised", "sidebar", "ink", "accent", "unread", "focus"])).toEqual({
       app: "#121212", panel: "#161616", raised: "#1f1f1f", sidebar: "#0e0e0e", ink: "#f5f5f5", accent: "#f5f5f5", unread: "#1884fc", focus: "#1884fc",
     });
+  });
+
+  // Review of #8334: the bubble was cut from the page (#ebebeb, #252525), not the app's own grey.
+  it("paints the bot's bubble in the app's grey, set by its sheet (--skin-bot-bubble), not cut from the page", () => {
+    expect([botBubbleOf("reference-light"), botBubbleOf("reference-dark")]).toEqual(["#eeeeee", "#1f1f1f"]);
   });
 
   it("draws in the system font and holds tokens only, no structural rule", () => {

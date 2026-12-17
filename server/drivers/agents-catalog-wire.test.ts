@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { waitForExit } from "../testing/cleanup.ts";
-import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
+import { availableTools, catalogProfileFromEnv, COMPACT_CORE_AGENT_TOOL_NAMES } from "./agents-catalog.ts";
 import {
   AGENTS_CATALOG_BYTES_SOFT_CEILING,
   AGENTS_CATALOG_TOOL_COUNT_LIMIT,
@@ -385,6 +385,29 @@ describe("agents proxy tools/list golden", () => {
     const plain = await toolsListWire(PROXY_SOURCE, { SAGAX_CATALOG_BRIDGE: "1" });
     expect(toolsOf(plain).map((tool) => tool.name)).not.toContain("use_tool");
   }, 30_000);
+
+  // 2026-12-17 (the local-model speed report, line F): the order of the
+  // compact list. The tools every compact core lists whole come first; the
+  // ones tool-keep can leave out of a later session or pin back in come
+  // after, so a session's verdict changes only the tail and the head the
+  // gateway has cached stays byte for byte.
+  it("lists the compact core first, so a session verdict changes only the tail", async () => {
+    const compactWire = (compact: unknown) => toolsListWire(PROXY_SOURCE, { SAGAX_CATALOG_BRIDGE: "0", SAGAX_COMPACT_TOOLS: JSON.stringify(compact) });
+    const wide = toolsOf(await compactWire({ core: "default", pinned: [] }));
+    const used = toolsOf(await compactWire({ core: "used", pinned: ["propose_routine"] }));
+    const always = new Set<string>([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+    // Both lists: every always-listed tool comes before every tool tool-keep
+    // may move in or out.
+    for (const [name, tools] of [["wide", wide], ["used", used]] as const) {
+      const ranks = tools.map((tool) => (always.has(tool.name) ? 0 : 1));
+      expect([...ranks].sort((a, b) => a - b), name).toEqual(ranks);
+    }
+    // The used core's block is the byte-identical head of the wide list, and
+    // the pin rides after it: a bot's third conversation re-reads its tail only.
+    const head = used.filter((tool) => always.has(tool.name));
+    expect(wide.slice(0, head.length)).toEqual(head);
+    expect(used[head.length]!.name).toBe("propose_routine");
+  }, 60_000);
 
   it("round-trips through JSON.parse unchanged, so a parsed golden can stand for the bytes", () => {
     for (const wire of Object.values(wires)) expect(JSON.stringify(JSON.parse(wire))).toBe(wire);

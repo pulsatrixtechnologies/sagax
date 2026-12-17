@@ -205,6 +205,7 @@ import {
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
+import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
 export type { MenuState, BotConfirmKind };
 export { parseItemDrag, currentArchivableBot, botConfirmCopy, roomDeleteCopy, sidebarListedBots, TeamMenuItems, MoveToTeamList };
@@ -1461,6 +1462,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
                 })();
               }} />
           </div>
+          <ProjectFolderPlaceLine folder={project} bot={owner === "bot" ? folderOwner : undefined} className="-mt-1 pl-[52px] pr-2" />
           {open && <div role="group" aria-label={t("task.namedList", { name: project.name })}
             onDragOver={(event) => { acceptThreadDrop(event, project.id); }}
             onDrop={(event) => { dropThreadOn(event, project.id); }}>
@@ -2390,11 +2392,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       </UiMovable>
     );
   };
-  const headById: Record<string, ReactNode> = {
-    collapse: collapseButton,
-    search: searchButton,
-    new: newButton,
-  };
+  const headById: Record<string, ReactNode> = { collapse: collapseButton, search: searchButton, new: newButton };
   const headButtons = (
     <>
       {sidebarHeadOrder(sidebarZone).map((id) => wrapHead(id, headById[id] ?? null))}
@@ -2535,6 +2533,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />}
           </UiMovable>
         ) : null}
+        <SidebarProjects density={density} onNavigate={open ? onClose : undefined} />
         <SidebarSectionList
           density={density}
           quietRows={quietRows}

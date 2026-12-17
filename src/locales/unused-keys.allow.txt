@@ -129,7 +129,6 @@ chat.find
 chat.findShortcut
 # chat.header.private left this list on 2026-12-11: the call gallery reads it.
 chat.loadEarlier
-chat.more
 chat.run.showSteps
 chat.run.worked
 chat.sandboxWaking

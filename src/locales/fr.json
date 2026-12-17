@@ -17290,6 +17290,7 @@
   "ui.customize.item.panel.coding": "Onglet Tâche",
   "ui.customize.zone.botPanelSections": "Panneau du bot",
   "ui.customize.zone.botPanelButtons": "Boutons du panneau du bot",
+  "ui.customize.zone.places": "Lieux",
   "ui.customize.item.panelSection.provenance": "Provenance du paquet",
   "ui.customize.hideItem": "Masquer {name}",
   "ui.customize.showItem": "Afficher {name}",

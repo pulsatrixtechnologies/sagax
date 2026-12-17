@@ -62,6 +62,7 @@ Use only mapped, tested commands:
 - [Waiting for an occupied desktop](computer-wait.md)
 - [Chat UI, driven headlessly](chat-ui.md)
 - [The light model menu](light-model-menu.md)
+- [The composer's footer row](composer-footer.md)
 - [Chat widgets](widgets.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
 - [Phone web app installation and safe areas](phone-web-app.md)
@@ -379,7 +380,9 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
 - [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
+- [Remote screen: the refused states (mockup B)](remote-screen-refused.md)
 - [Remote session: the bar in the take-over window](remote-takeover-bar.md)
+- [Remote session card: the statistics](remote-session-stats.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
 

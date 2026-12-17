@@ -8,7 +8,8 @@ import { confidentialPatch } from "../threads/confidential-threads.ts";
 import { MEMBER_AUTO_NOT_ALLOWED } from "../approvals/member-auto-approval.ts";
 import { sessionPrincipal } from "../auth/request-auth.ts";
 import { parseSurface } from "../surface.ts";
-import { parseThreadOrganization } from "../threads/thread-folders.ts";
+import { folderAdmitsThread, parseThreadOrganization } from "../threads/thread-folders.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 
 import { approvalModeFor, approvalModeWidens, liveApprovalChange, type ApprovalMode } from "../../shared/approval-mode.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
@@ -38,6 +39,7 @@ export function createBotsCoreTaskPatchRoutes(deps: BotsCoreRouteDeps): RouteHan
       supportsApprovalMode,
       makeThreadConfidential,
       privateFolderThread,
+      effectiveBotOwner,
       liveCoordination,
       computerSelectionMoves,
       checkedTaskModelSwitch,
@@ -155,8 +157,14 @@ export function createBotsCoreTaskPatchRoutes(deps: BotsCoreRouteDeps): RouteHan
         return json(res, 200, { task: wireTask(task, store.bot(profile.id)!.modelSelection), bot: publicBot(store.bot(profile.id)!) });
       }
       // Archive, snooze, pin and folder: the same rules as a group thread
-      // (server/threads/thread-folders.ts).
-      const organization = parseThreadOrganization(body, (projectId) => Boolean(store.project(current.id, projectId)), "projectId must belong to this bot, or null to ungroup the thread");
+      // (server/threads/thread-folders.ts). A folder carrying a project takes
+      // only the project person's threads (M-20261216-012).
+      const organization = parseThreadOrganization(body, (projectId) => {
+        const found = store.project(current.id, projectId);
+        if (!found) return false;
+        const owner = effectiveBotOwner(current);
+        return folderAdmitsThread(found, threadOwner(store.taskByThread(m[1], m[2]), owner) === owner.trim().toLowerCase());
+      }, "projectId must belong to this bot, or null to ungroup the thread");
       if (!organization.ok) return json(res, 400, { error: organization.error });
       const patch: Record<string, unknown> = { ...organization.patch };
       let orgFullGrant = false;

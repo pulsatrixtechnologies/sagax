@@ -176,6 +176,28 @@ describe("reading the stable prefix ahead of the first turn (D-20261210-013)", (
     expect(rendered(real.body).startsWith(JSON.stringify(shared!.body.tools) + JSON.stringify([{ role: "system", content: head }]).slice(0, -'"}]'.length))).toBe(true);
   });
 
+  it("asks a background read of the bot's stable prefix after a turn, so a later conversation without typing finds a state", async () => {
+    const { chats, instance, send, warm } = await fixture(withCache);
+    const threadId = randomUUID();
+    expect(await send(threadId, "What is a snapshot backup?")).toMatchObject({ type: "turn.completed", ok: true });
+    expect(await instance.adapter.prefixRead?.()).toBe("read");
+    // Two reads behind the turn, as a warm queues them: the shared part, then the bot's whole prefix.
+    const queued = reads(chats);
+    expect(queued).toHaveLength(2);
+    const real = chats[0]!;
+    for (const read of queued) {
+      expect(read.body.max_tokens).toBe(1);
+      expect(read.headers["x-gate-priority"]).toBe("background");
+      expect(read.body.model).toBe(real.body.model);
+      expect(JSON.stringify(read.body.tools)).toBe(JSON.stringify(real.body.tools));
+    }
+    // The bot's read is what a first turn of this bot with nothing typed starts with.
+    expect(queued[1]!.body.messages[0]).toEqual(real.body.messages[0]);
+    // A warm of another conversation of the same bot finds the state: no request goes out.
+    expect(await warm(randomUUID())).toBe("read");
+    expect(chats).toHaveLength(3);
+  });
+
   it("reads a prefix once: not again while it is unchanged, and only what changed after an edit", async () => {
     const { chats, warm } = await fixture(withCache);
     const threadId = randomUUID();
@@ -208,8 +230,14 @@ describe("reading the stable prefix ahead of the first turn (D-20261210-013)", (
     expect(held.answeredAt).toBeUndefined();
     await expect.poll(() => held.closedAt).toBeDefined();
     expect(real.answeredAt).toBeDefined();
-    expect(await instance.adapter.prefixRead!()).toBe("not-read");
-    expect(reads(chats)).toHaveLength(1);
+    // Updated for M-20261217-007 (the old tail asserted the read's outcome was "not-read" and that no further read
+    // went out, before a completed turn itself asked one): the turn now queues a read of the bot's prefix behind
+    // itself, and this fixture's server holds every read it is given, so the queued shared part sits unanswered and
+    // settled() never resolves. What the test still proves holds: the turn's read was dropped for the turn's place,
+    // and the warm's own second read never went out (only the two reads are the dropped one and this queued one).
+    await expect.poll(() => reads(chats).length).toBe(2);
+    expect(reads(chats)[1]!.headers["x-gate-priority"]).toBe("background");
+    expect(reads(chats)[1]!.answeredAt).toBeUndefined();
   });
 
   it("asks nothing while a turn runs on the server", async () => {

@@ -18,7 +18,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
-import { CompactRow, DescribedRow, FoldRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, type PillOption } from "./SettingsPrimitives";
+import { DescribedRow, FoldRow, HelpTip, PILL, PillSelect, SettingsGroup, Switch, type PillOption } from "./SettingsPrimitives";
 import { ExternalLinkPill, StatusText } from "./settings/SettingsPatterns";
 import { readableError } from "@/lib/plain-error";
 import { sameDeciderSource } from "@/state/store/decider-status";
@@ -196,8 +196,10 @@ export function DecisionModelSettings() {
         groupId="decisionModel"
         accessory={<HelpTip label={t("settings.moreAbout", { title: t("settings.section.decisionModel") })}>{t("decider.intro")}</HelpTip>}
       >
+        {/* #8178: the heading above the card names it; this row names the switch,
+        whose aria-label keeps the name for screen readers. */}
         <DescribedRow
-          label={t("decider.master")}
+          label={t("decider.masterRow")}
           description={<span role="status"><StatusText tone={configured ? "success" : "neutral"}>{state_}</StatusText></span>}
           rowId="deciderMaster"
         >
@@ -287,12 +289,12 @@ export function DecisionModelSettings() {
                   />
                 </DescribedRow>
               )}
+              {/* #8178: rows of the card like the job switches beside them, so the
+              rules CSS lines them up and the spacing matches. */}
               {COMING_SOON.map((label) => (
-                <div key={label} data-testid="decider-coming-soon" aria-disabled="true">
-                  <CompactRow label={t(label)} className="opacity-60">
-                    <span className="text-[12px] text-ink-secondary">{t("decider.jobs.comingSoon")}</span>
-                  </CompactRow>
-                </div>
+                <DescribedRow key={label} label={t(label)} labelClassName="opacity-60">
+                  <span data-testid="decider-coming-soon" aria-disabled="true" className="text-[12px] text-ink-secondary opacity-60">{t("decider.jobs.comingSoon")}</span>
+                </DescribedRow>
               ))}
             </div>
           </div>

@@ -7252,6 +7252,7 @@
   "decider.key.placeholder": "Colle ta clé API TypeSafe",
   "decider.master": "Décisions rapides",
   "decider.masterNeedsKey": "Ajoute une clé dans Détails pour l'activer.",
+  "decider.masterRow": "Activer",
   "decider.details": "Détails",
   "decider.detailsHelp": "La clé, un test et ce qu'il décide.",
   "decider.source.label": "Source",

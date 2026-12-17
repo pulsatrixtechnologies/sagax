@@ -3772,6 +3772,7 @@
   "decider.key.placeholder": "Paste your TypeSafe API key",
   "decider.master": "Fast decisions",
   "decider.masterNeedsKey": "Add a key under Details to turn this on.",
+  "decider.masterRow": "Turn on",
   "decider.details": "Details",
   "decider.detailsHelp": "The key, a test, and what it decides.",
   "decider.source.label": "Source",

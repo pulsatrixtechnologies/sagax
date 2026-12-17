@@ -373,6 +373,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Connectors card patch past send](connectors-patch-defer.md)
 - [Follow-up suggestions in the message box](composer-suggestions.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
+- [Fast decisions card: the name once, the Coming soon rows on the rules](fast-decisions-card.md)
 - [Flow superseded tenants](flow-superseded.md)
 - [Grok ACP cold start](grok-acp-cold-start.md)
 - [HTTP MCP prewarm](http-mcp-prewarm.md)

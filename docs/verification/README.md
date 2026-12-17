@@ -138,6 +138,10 @@ The [server lookup line captures](server-lookup-line.md) shoot the connect
 form's line under the address field in each of its states, both skins, beside
 the mockups it was chosen from.
 
+The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
+panel opening on the Library tab headlessly, both skins and both languages,
+beside the chosen mockup.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.

@@ -36,6 +36,8 @@ import {
 import en from "../locales/en.json";
 import { CUSTOM_KINDS } from "./custom-tint";
 import { skinStylesheets } from "../../scripts/skin-stylesheets.mjs";
+// @ts-expect-error a plain script module
+import { BASE_SKINS } from "../../scripts/ios-skin-base-export.mjs";
 
 // M-20261119-073: the custom colours (their tokens are derived at run time
 // from the person's colours, src/lib/custom-colours.ts) and the textures the
@@ -44,7 +46,11 @@ import { skinStylesheets } from "../../scripts/skin-stylesheets.mjs";
 // the family's own look, as with any value it does not know.
 const PHONE_TEXTURES = SKIN_TEXTURES.filter((texture) => !["fine", "paper", "mesh", "frost"].includes(texture));
 const onPhone = (variant: { tint?: string }) => !variant.tint || !(CUSTOM_KINDS as readonly string[]).includes(variant.tint);
-const PHONE_FAMILIES = SKIN_FAMILIES.map((family) => ({ ...family, variants: family.variants.filter(onPhone) }));
+// A family the phone draws: every skin of it is a base skin of the phone's table
+// (scripts/ios-skin-base-export.mjs BASE_SKINS). A theme of the interface
+// presets (Claude, M-20261217-036) stays desktop only until the phone lot adds it there.
+const onPhoneSkins = (family: (typeof SKIN_FAMILIES)[number]) => family.variants.every((variant) => [variant.light, variant.dark].every((skin) => !skin || BASE_SKINS.includes(skin)));
+const PHONE_FAMILIES = SKIN_FAMILIES.filter(onPhoneSkins).map((family) => ({ ...family, variants: family.variants.filter(onPhone) }));
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const SWIFT = join(ROOT, "ios/Sources/CompanionCore/SkinVariantsData.swift");
@@ -268,7 +274,7 @@ function swift(): string {
 
   lines.push("    /// Each base skin's swatch (--skin-swatch).");
   lines.push("    static let baseSwatches: [String: String] = [");
-  const bases = [...new Set(SKIN_FAMILIES.flatMap((family) => family.variants.flatMap((variant) => [variant.light, variant.dark]).filter(Boolean)))] as string[];
+  const bases = [...new Set(PHONE_FAMILIES.flatMap((family) => family.variants.flatMap((variant) => [variant.light, variant.dark]).filter(Boolean)))] as string[];
   for (const skin of bases) {
     const swatch = skinTokens(CSS, skin)?.["--skin-swatch"];
     if (swatch) lines.push(`        ${q(skin)}: ${q(swatch)},`);

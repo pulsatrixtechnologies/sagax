@@ -58,7 +58,8 @@ export function flightTo(frame: PickFrame, bar: { left: number; top: number; wid
 export const NAME_HOLD_MS = 2500;
 
 const BAR_MIN = 280;
-const BAR_MAX = 440;
+/** The bar's widest size, which it also takes when something hangs under it in the Quick bar's window. */
+export const BAR_MAX = 440;
 const BAR_STEP = 24;
 
 /** The bar's width for what it holds: 280 px, then up in 24 px steps, never past 440 (the reference's fitWidth). */

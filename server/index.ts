@@ -1614,6 +1614,7 @@ import { createSearchRoutes } from "./routes/search.ts";
 import { createGroupsHttpRoutes } from "./routes/groups-http.ts";
 import { createGroupOrderRoutes } from "./routes/group-order.ts";
 import { createBotsCoreRoutes } from "./routes/bots-core.ts";
+import { isProjectPerson } from "./routes/bots-core-projects.ts";
 import { createLocalComputerRoutes } from "./routes/local-computer.ts";
 import { createComputersRoutes } from "./routes/computers.ts";
 import { createBotsContentRoutes } from "./routes/bots-content.ts";
@@ -26004,7 +26005,9 @@ ROUTES.push(createBotWorkspaceRoutes({
   mayEdit: (auth, botId) => {
     const bot = store.bot(botId);
     return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
-  }
+  },
+  // projects/ only for the project person, as the project's own routes
+  projectPerson: (botId) => isProjectPerson({ scopedThreadViewer, localPrincipalId, effectiveBotOwner }, store.bot(botId) ?? {})
 }));
 // The persona editor's Rules section as rule sets (server/routes/bot-rules.ts,
 // server/rules/rule-sets.ts): the Soul edit's gate, like the Files category.

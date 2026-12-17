@@ -13,8 +13,9 @@
 //   PI-4  the route wiring: another person's thread is refused into a
 //         project on create and on move, and accepted into a plain folder
 //   PI-5  a project's instructions and files: absent to another person on
-//         every content route, and workspace_read of projects/ answers the
-//         project person's turn only
+//         every content route and in the bot's Files (tree and download),
+//         and workspace_read of projects/ answers the project person's
+//         turn only
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -289,6 +290,20 @@ posixOnly("Project folders stay the person's own on an organization server", () 
     expect((await api("DELETE", `/api/bots/${botId}/projects/${nimbusId}/files?name=brief.md`, dave)).status).toBe(404);
     const davesCopy = (await api("GET", "/api/bots?messages=0", dave)).body.bots.find((bot: any) => bot.id === botId);
     expect(JSON.stringify(davesCopy.projects)).not.toContain("instructions");
+    // nor in the bot's Files, which an admin or an edit grant opens: not listed, never served
+    const davesFiles = await api("GET", `/api/bots/${botId}/workspace`, dave);
+    expect(davesFiles.status, davesFiles.text).toBe(200);
+    expect(davesFiles.body.entries.map((entry: any) => entry.path).filter((shown: string) => shown.startsWith("projects"))).toEqual([]);
+    const download = (file: string) => `/api/bots/${botId}/workspace/download?path=${encodeURIComponent(file)}`;
+    for (const file of [`projects/${nimbusId}/INSTRUCTIONS.md`, `projects/${nimbusId}/files/brief.md`]) {
+      const served = await api("GET", download(file), dave);
+      expect(served.status, file).toBe(404);
+      expect(served.text).not.toMatch(/Answer in French|Nimbus brief/);
+    }
+    // the person still finds them there
+    const alicesFiles = await api("GET", `/api/bots/${botId}/workspace`, alice);
+    expect(alicesFiles.body.entries.map((entry: any) => entry.path)).toContain(`projects/${nimbusId}/INSTRUCTIONS.md`);
+    expect((await api("GET", download(`projects/${nimbusId}/files/brief.md`), alice)).text).toBe("Nimbus brief");
 
     // workspace_read of projects/: the person's own thread reads it, another person's thread gets nothing
     const bob = await signIn(BOB);

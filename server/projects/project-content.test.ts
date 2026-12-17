@@ -19,6 +19,7 @@ import {
   PROJECT_INSTRUCTIONS_MAX_BYTES,
   authorizeProjectRead,
   deleteProjectFile,
+  isProjectsPath,
   listProjectFiles,
   projectFileName,
   readProjectInstructions,
@@ -121,6 +122,10 @@ describe("workspace_read of projects/", () => {
     // the person's turn in another person's thread reads nothing either
     expect(() => authorizeProjectRead(`projects/${NIMBUS}/INSTRUCTIONS.md`, ["ada", "alex"], "ada")).toThrow(/no such file/);
     expect(() => authorizeProjectRead(`projects/${NIMBUS}/files/brief.pdf`, ["", ""], "ada")).toThrow(/no such file/);
+    // a disk that ignores case opens Projects/ as projects/
+    expect(() => authorizeProjectRead(`Projects/${NIMBUS}/INSTRUCTIONS.md`, ["alex"], "ada")).toThrow(/no such file/);
+    expect(isProjectsPath(" ./PROJECTS")).toBe(true);
+    expect(isProjectsPath("projects-old/a.md")).toBe(false);
     expect(() => authorizeProjectRead("docs/guide.md", ["alex"], "ada")).not.toThrow();
   });
 });

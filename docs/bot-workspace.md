@@ -17,8 +17,8 @@ in any editor, and that the persona editor shows under **Rules**, **Memory** and
 | `memory/archive.md`, `memory/log/<day>.md` | What moved out of MEMORY.md; what happened each day | Never loaded; `session_search` finds them | none | Memory, Files |
 | `docs/<name>.md` | Reference material: procedures, templates, lists | On demand; each turn carries a short index | 256 KB per file (store cap) | Files, `docs_update` |
 | `skills/<name>/` | Imported and learned skills | On demand; enabled skills are indexed each turn | skills index cap | Persona > Skills |
-| `projects/<id>/INSTRUCTIONS.md` | A project's instructions (M-20261216-012): the Projects personalization's project page writes it | Every turn of the project person's conversations in that project, right after the rules | 100 lines / 12 KB, like one rule set; a write over 12 KB is refused | The project's page, Files, `sagax_settings` `project.instructions` |
-| `projects/<id>/files/` | A project's files | On demand; the project's conversations carry an index (name, size, binary or not); binary files are copied where the tools run on an organization server | 20 names, then a count | The project's page (drop zone), Files |
+| `projects/<id>/INSTRUCTIONS.md` | A project's instructions (M-20261216-012): the Projects personalization's project page writes it | Every turn of the project person's conversations in that project, right after the rules | 100 lines / 12 KB, like one rule set; a write over 12 KB is refused | The project's page, Files (its person only), `sagax_settings` `project.instructions` |
+| `projects/<id>/files/` | A project's files | On demand; the project's conversations carry an index (name, size, binary or not); binary files are copied where the tools run on an organization server | 20 names, then a count | The project's page (drop zone), Files (its person only) |
 | anything else | Task output, downloads, project files | Never loaded | none | read-only in Files, with a download |
 
 Where things go, in one line each:

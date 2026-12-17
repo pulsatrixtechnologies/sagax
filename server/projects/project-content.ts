@@ -148,12 +148,19 @@ export function removeProjectContent(botId: string, projectId: string): void {
   deleteWorkspaceEntry(botId, projectFolderPath(projectId), { recursive: true });
 }
 
+/** Whether a workspace path is projects/ or under it, whatever its case: a
+ * disk that ignores case opens Projects/ as projects/. */
+export function isProjectsPath(path: string): boolean {
+  const shown = path.trim().replace(/^\.\/+/, "").toLowerCase();
+  return shown === PROJECTS_DIR || shown.startsWith(`${PROJECTS_DIR}/`);
+}
+
 /** workspace_read of projects/: the project person's own turn in their own
  * thread only (the bot's owner). Every reader named (the turn's person, the
  * thread's person) must be them; anyone else gets "no such file", never the
  * text, as for a personal skill (server/skills/private-skill-read.ts). */
 export function authorizeProjectRead(path: string, readers: ReadonlyArray<string | undefined>, projectPerson: string): void {
-  if (path !== PROJECTS_DIR && !path.startsWith(`${PROJECTS_DIR}/`)) return;
+  if (!isProjectsPath(path)) return;
   const person = projectPerson.trim().toLowerCase();
   const named = readers.map((reader) => reader?.trim().toLowerCase() ?? "").filter(Boolean);
   if (person && named.length && named.every((reader) => reader === person)) return;

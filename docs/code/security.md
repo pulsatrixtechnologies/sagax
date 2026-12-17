@@ -667,5 +667,8 @@ anyone but the bot's person: another person's copy of the bot drops it
 project parts go to the person's own threads only (`threadProject`), and
 `workspace_read` of `projects/` answers only the person's turn in the person's
 own thread (`authorizeProjectRead`, tested in `server/project-isolation.e2e.test.ts`
-PI-5). The bot's editors still see `projects/` in Files, as `docs/`.
+PI-5). The bot's Files (`server/routes/bot-workspace.ts`) leave `projects/` out
+of the tree for an admin or an edit grant, and answer 404 to a download, count,
+upload, create, rename or delete of a path under it, whatever its case
+(`isProjectsPath`, PI-5).
 

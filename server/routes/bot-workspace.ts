@@ -12,7 +12,9 @@
 // bots): an admin, the bot's owner, or someone granted edit on it; a person
 // who may only use shared bots is refused. The scope rule
 // (server/auth/request-auth.ts CLIENT_ALLOW) lets a client session reach the
-// handler; `mayEdit` decides.
+// handler; `mayEdit` decides. A project's folder (projects/<id>/) is its
+// person's own (M-20261216-012): to anyone else it is out of the tree and
+// every route answers 404 for a path under it, as the project's own routes.
 import { basename } from "node:path";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
@@ -45,6 +47,7 @@ import {
 } from "../workspace/workspace-manage.ts";
 import { MemoryStoreError, RULES_PATH, parseMemoryPath, readMemoryDoc } from "../memory/memory-store.ts";
 import { journalMemoryDelete, journalMemoryWrite } from "../memory/memory-journal.ts";
+import { isProjectsPath } from "../projects/project-content.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { renameDoc, updateDoc, updateRules, type WorkspaceWriteResult } from "../workspace/workspace-tools.ts";
 import { workspaceUsage } from "../workspace/workspace-usage.ts";
@@ -55,11 +58,15 @@ export interface BotWorkspaceRouteDeps {
   /** Whether this caller may change the bot's Soul: admin, owner, or edit
    * grant, and not a use-only person. */
   mayEdit(auth: RequestAuth, botId: string): boolean;
+  /** Whether the caller is the bot's project person (bots-core-projects.ts
+   * isProjectPerson), the only one who sees projects/ here. */
+  projectPerson(botId: string): boolean;
   /** Wraps a write, as the memory routes do on a Cloud home. */
   ownersWrite?: <T>(auth: RequestAuth, botId: string, write: () => T) => T;
 }
 
 const FORBIDDEN = { error: "forbidden: only this bot's owner or an admin can change its rules and documents", code: "bot_documents_owner_only" };
+const ABSENT = { error: "no such file", code: "missing" };
 
 /** RULES.md, rules/<set>.md, docs/<name>.md or HEARTBEAT.md, nothing else: this route is reachable by a
  * member, and memory files stay an admin's. */
@@ -123,13 +130,15 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
     if (!deps.bot(gate[1])) return json(res, 404, { error: "no such bot" });
     if (!deps.mayEdit(auth, gate[1])) return json(res, 403, FORBIDDEN);
     const write = <T>(botId: string, change: () => T): T => deps.ownersWrite ? deps.ownersWrite(auth, botId, change) : change();
+    const projectsShown = deps.projectPerson(gate[1]);
+    const absent = (...paths: unknown[]) => !projectsShown && paths.some((one) => typeof one === "string" && isProjectsPath(one));
     let m = path.match(/^\/api\/bots\/([\w-]+)\/workspace$/);
     if (m && method === "GET") {
       const bot = deps.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
       const now = Date.now();
       const usage = workspaceUsage(bot.id);
-      const tree = workspaceTree(bot.id, { memoryEnabled: bot.memoryEnabled });
+      const tree = workspaceTree(bot.id, { memoryEnabled: bot.memoryEnabled, ...(projectsShown ? {} : { hide: isProjectsPath }) });
       const entries = tree.entries.map((entry) => {
         const lastUsedAt = usage[entry.path];
         return { ...entry, ...(lastUsedAt ? { lastUsedAt } : {}), forgotten: isForgotten(entry, lastUsedAt, now) };
@@ -172,6 +181,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
     if (m && method === "GET") {
       const bot = deps.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
+      if (absent(url.searchParams.get("path"))) return json(res, 404, ABSENT);
       try {
         const file = resolveWorkspaceFile(bot.id, url.searchParams.get("path") ?? "");
         if (file.stat.size > WORKSPACE_UPLOAD_MAX_BYTES) {
@@ -271,6 +281,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const botId = m[1];
       const parsed = z.object({ path: z.string() }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "send { path }" });
+      if (absent(parsed.data.path)) return json(res, 404, ABSENT);
       const result = write(botId, () => createWorkspaceFolder(botId, parsed.data.path));
       return json(res, manageStatus(result), result.ok ? { ok: true, path: result.path } : { error: result.error, code: result.code });
     }
@@ -279,6 +290,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const botId = m[1];
       const parsed = z.object({ path: z.string(), text: z.string().optional() }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "send { path, text? }" });
+      if (absent(parsed.data.path)) return json(res, 404, ABSENT);
       const result = write(botId, () => createWorkspaceFile(botId, parsed.data.path, parsed.data.text ?? ""));
       return json(res, manageStatus(result), result.ok ? { ok: true, path: result.path, bytes: result.bytes } : { error: result.error, code: result.code });
     }
@@ -287,6 +299,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const botId = m[1];
       const parsed = z.object({ from: z.string(), to: z.string() }).safeParse(await readBody(req));
       if (!parsed.success) return json(res, 400, { error: "send { from, to }" });
+      if (absent(parsed.data.from, parsed.data.to)) return json(res, 404, ABSENT);
       const result = write(botId, () => renameWorkspaceEntry(botId, parsed.data.from, parsed.data.to));
       return json(res, manageStatus(result), result.ok ? { ok: true, path: result.path } : { error: result.error, code: result.code });
     }
@@ -295,6 +308,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const botId = m[1];
       const target = url.searchParams.get("path") ?? "";
       const recursive = url.searchParams.get("recursive") === "1" || url.searchParams.get("recursive") === "true";
+      if (absent(target)) return json(res, 404, ABSENT);
       const result = write(botId, () => deleteWorkspaceEntry(botId, target, { recursive }));
       if (!result.ok) {
         return json(res, manageStatus(result), { error: result.error, code: result.code, ...(result.count !== undefined ? { count: result.count } : {}) });
@@ -306,6 +320,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const botId = m[1];
       try {
         const target = url.searchParams.get("path") ?? "";
+        if (absent(target)) return json(res, 404, ABSENT);
         return json(res, 200, { path: target, count: countWorkspaceFiles(botId, target) });
       } catch (error) {
         if (error instanceof WorkspacePathError) return json(res, error.status, { error: error.message });
@@ -318,6 +333,7 @@ export function createBotWorkspaceRoutes(deps: BotWorkspaceRouteDeps): RouteHand
       const target = url.searchParams.get("path") ?? "";
       const overwrite = url.searchParams.get("overwrite") === "1" || url.searchParams.get("overwrite") === "true";
       if (!target) return json(res, 400, { error: "path query is required" });
+      if (absent(target)) return json(res, 404, ABSENT);
       const bytes = await readBytes(req, WORKSPACE_UPLOAD_MAX_BYTES);
       if (bytes === null) return json(res, 413, { error: `File is over ${Math.round(WORKSPACE_UPLOAD_MAX_BYTES / (1024 * 1024))} MB.`, code: "too-large" });
       const result = write(botId, () => writeWorkspaceBytes(botId, target, bytes, { overwrite }));

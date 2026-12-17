@@ -124,6 +124,10 @@ export function GroupRoomTranscriptPane({
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
   const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
+  // One verdict for the room and its message box (M-20261216-012): the chips
+  // under the reply and the suggestion in the empty box read the same
+  // "suggestions cannot apply here".
+  const followUpBlocked = followUpUnavailable({ busy: roomThreadWorking(group, group.threadId), queued });
   return (
     <PinnedHoldContext value={pinnedHold}>
     <div className="relative min-h-0 flex-1 [container-type:size]">
@@ -179,7 +183,7 @@ export function GroupRoomTranscriptPane({
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
           <FollowUpComposerProvider owner={{ groupId: group.id, threadId: group.threadId }} dispatch={dispatch}
-            messages={group.messages} unavailable={followUpUnavailable({ busy: roomThreadWorking(group, group.threadId), queued })}>
+            messages={group.messages} unavailable={followUpBlocked}>
           <Transcript
             group={group}
             members={members}
@@ -272,6 +276,7 @@ export function GroupRoomTranscriptPane({
         onClearReply={clearReply}
         onConsumeReply={consumeReply}
         onRestoreReply={restoreReply}
+        suggestions={{ messages: group.messages, unavailable: followUpBlocked }}
       />
       <CitationSelectionToolbar
         key={`${group.id}:${group.threadId}`}

@@ -357,6 +357,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 
 - [Claude cold prewarm](claude-cold-prewarm.md)
 - [Connectors card patch past send](connectors-patch-defer.md)
+- [Follow-up suggestions in the message box](composer-suggestions.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
 - [Flow superseded tenants](flow-superseded.md)
 - [Grok ACP cold start](grok-acp-cold-start.md)

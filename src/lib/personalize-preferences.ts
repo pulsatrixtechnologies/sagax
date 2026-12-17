@@ -42,7 +42,9 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     choice: localChoice("sagax.composerSuggestions.v1", ["on", "off"] as const, "off"),
     group: "conversation",
     available: (ctx) => ctx.followUpsOn,
-    wired: false,
+    // wired by lot L2b: the chips leave the conversation and the empty box
+    // shows them (D-20261216-035, D-20261216-036).
+    wired: true,
   },
   {
     id: "lightModelMenu",
@@ -72,6 +74,14 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     wired: false,
   },
 ];
+
+/** One entry by id, for the code a lot delivers: the row and the behaviour
+ * read the same choice, never a second copy of the key. */
+export function personalizeEntry(id: string): PersonalizeEntry {
+  const entry = PERSONALIZE_PREFERENCES.find((candidate) => candidate.id === id);
+  if (!entry) throw new Error(`unknown personalize entry: ${id}`);
+  return entry;
+}
 
 /** A row shows only once its entry is wired and the option can apply. */
 export function personalizeVisible(entry: PersonalizeEntry, ctx: PersonalizeContext): boolean {

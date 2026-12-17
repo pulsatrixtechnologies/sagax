@@ -94,8 +94,9 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
 }
 
 /** Compact tool list: Claude Code, local or cloud; pi on a local host's
- * model; and (#5927) any engine that answers a model server on this machine
- * or network (`ProviderInstance.localModel`, the "Another server" chat
+ * model or on a computer's `host::model` row; and (#5927) any engine that
+ * answers a model server on this machine or network
+ * (`ProviderInstance.localModel`, the "Another server" chat
  * engine; #6571 pi on the person's own server there, engineOnLocalModel):
  * a local model reads the whole request before its first token, so a
  * one-word turn sent every tool's schema and took minutes cold, and a
@@ -112,7 +113,12 @@ export function usesCompactPrompt(input: {
 }): boolean {
   // #1276: pi too, on a model of a local host, or (#6571) of the person's own
   // server on this network (`localModel`); a cloud model keeps its list.
-  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || input.localModel === true) && usesStablePrompt(input);
+  // M-20261217-007: the picker gives pi a computer's model as a `host::model`
+  // row (preferPiInjectRows, a local host's or the person's own computer's),
+  // never as `host/model`: that row is a local model too. Measured on a 35B
+  // local model: the whole list was 123 tools, 141 KB, about 42,700 tokens
+  // read before the first word.
+  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || isLocalModelId(input.model) || input.localModel === true) && usesStablePrompt(input);
   if (input.driverKind === "claudeAgent" || input.localModel === true) return usesStablePrompt(input);
   return false;
 }

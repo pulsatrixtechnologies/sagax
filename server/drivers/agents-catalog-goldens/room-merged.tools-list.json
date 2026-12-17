@@ -1725,7 +1725,7 @@
     },
     {
       "name": "request_credential",
-      "description": "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key Sagax keeps. Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline. A secret already granted under that name comes back without a new card, every time, until the person removes it from their Vault; the value can come from the Vault.",
+      "description": "Ask the person for a secret on a secure card, never in chat. credential_id: a key Sagax keeps. Others: label, reason, delivery. Saved under that label comes back, no card. You never see the value; end the turn; resume when they save or decline.",
       "inputSchema": {
         "type": "object",
         "properties": {

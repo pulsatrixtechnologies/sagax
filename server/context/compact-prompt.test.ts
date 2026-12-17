@@ -213,6 +213,20 @@ describe("usesCompactPrompt on pi (#1276)", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "omlx/Some-Model", bot: "full" })).toBe(false);
   });
 
+  it("M-20261217-007: is on for a computer's host::model row, the only form the picker gives pi for a local model", () => {
+    // a local host's row on this machine and a row of the person's own computer
+    for (const model of ["omlx::Some-Model", "desk8002::local-35b"]) {
+      expect(usesCompactPrompt({ driverKind: "piAgent", model })).toBe(true);
+      expect(localModelPrompt({ compact: usesCompactPrompt({ driverKind: "piAgent", model }), driverKind: "piAgent", model })).toBe(true);
+      expect(usesCompactPrompt({ driverKind: "piAgent", model, bot: "full" })).toBe(false);
+      expect(usesCompactPrompt({ driverKind: "piAgent", model, engine: "full" })).toBe(false);
+    }
+    // a provider that is no computer keeps the whole list
+    expect(usesCompactPrompt({ driverKind: "piAgent", model: "anthropic::claude-sonnet-5" })).toBe(false);
+    // other engines are unchanged: they do not mount the compact list
+    expect(usesCompactPrompt({ driverKind: "codex", model: "desk8002::local-35b" })).toBe(false);
+  });
+
   it("#6571: is on for a pi model of the person's own server on this network, off for the same provider in the cloud", () => {
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m", localModel: true })).toBe(true);
     expect(usesCompactPrompt({ driverKind: "piAgent", model: "px-own-sx-0123456789/m" })).toBe(false);

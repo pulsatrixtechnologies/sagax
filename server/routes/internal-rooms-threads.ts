@@ -1,6 +1,7 @@
 // POST /api/internal/threads (#1383). Matches this path itself and returns PASS otherwise.
 import { fitsOnOneLine } from "../../shared/bot-profile.ts";
 import { signTurnHandle } from "../agent-api.ts";
+import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { parseAutoComputerTarget } from "../computer/auto-computer.ts";
 import type { HandoffView } from "../coordinator.ts";
 import { PEER_ACCESS_HELP, canAccessBot, peerAllowed, peerInScope, resolveTeammate } from "../peers/peer-roster.ts";
@@ -29,6 +30,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     directRequestOwners,
     coordinationRequestId,
     connectorThread,
+    effectiveBotOwner,
     peerReviewRequired,
     isUnattended,
     pollOnlyCaller,
@@ -123,15 +125,20 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     }
   }
   // A folder is the target's own organisation; a name is what the
-  // model has, an id is what the sidebar has, so accept either.
+  // model has, an id is what the sidebar has, so accept either. A folder
+  // carrying a project belongs to the bot's person (M-20261216-012): it
+  // files only that person's threads, and is never even named to another.
   const folder = typeof body.folder === "string" ? body.folder.trim() : "";
   let projectId: string | undefined;
   if (folder) {
-    const project = (target.projects ?? []).find(
+    const person = openedThreadOwner(from, fromThreadId, target.id === from.id ? from : target);
+    const isProjectPerson = person === undefined || person.trim().toLowerCase() === effectiveBotOwner(target).trim().toLowerCase();
+    const folders = (target.projects ?? []).filter((candidate) => folderAdmitsThread(candidate as { project?: unknown }, isProjectPerson));
+    const project = folders.find(
       (candidate) => candidate.id === folder || candidate.name.trim().toLowerCase() === folder.toLowerCase(),
     );
     if (!project) {
-      const names = (target.projects ?? []).map((candidate) => candidate.name).join(", ");
+      const names = folders.map((candidate) => candidate.name).join(", ");
       return json(res, 400, { error: `@${target.name} has no folder named "${folder}"${names ? ` — the folders are: ${names}` : " — it has no folders; leave folder out"}` });
     }
     projectId = project.id;

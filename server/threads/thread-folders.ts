@@ -1,18 +1,23 @@
 // Folders organize one owner's threads: a bot's, or a group's (a person
-// conversation's, server/people/people-dms.ts). They never own settings,
-// transcripts or working directories. The request rules are the same for
-// both owners, so they live here once; the routes only pick the owner.
+// conversation's, server/people/people-dms.ts). An edit of a bot's folder
+// may carry a `project` sub-object (server/threads/folder-project.ts,
+// M-20261216-012): a group's folder stays the plain label it always was.
+// Folders never own settings or transcripts. The request rules are the same
+// for both owners, so they live here once; the routes only pick the owner.
 import { isProjectEmoji } from "../store.ts";
+import { parseFolderProject, type FolderProjectPatch } from "./folder-project.ts";
+export { folderAdmitsThread } from "./folder-project.ts";
 
 export type FolderBodyResult =
-  | { ok: true; patch: { name?: string; emoji?: string | null } }
+  | { ok: true; patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch } }
   | { ok: false; error: string };
 
-/** The body of a folder create (POST, a name is required) or edit (PATCH). */
-export function parseFolderBody(body: unknown, creating: boolean): FolderBodyResult {
+/** The body of a folder create (POST, a name is required) or edit (PATCH).
+ * `allowProject` opens the `project` key, an edit only, for a bot's folder. */
+export function parseFolderBody(body: unknown, creating: boolean, allowProject = false): FolderBodyResult {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "body must be a JSON object" };
-  const fields = body as { name?: unknown; emoji?: unknown };
-  if (Object.keys(fields).some((key) => key !== "name" && key !== "emoji")) {
+  const fields = body as { name?: unknown; emoji?: unknown; project?: unknown };
+  if (Object.keys(fields).some((key) => key !== "name" && key !== "emoji" && !(allowProject && !creating && key === "project"))) {
     return { ok: false, error: "unsupported folder setting" };
   }
   if ((creating || fields.name !== undefined) &&
@@ -22,9 +27,14 @@ export function parseFolderBody(body: unknown, creating: boolean): FolderBodyRes
   if (fields.emoji !== undefined && fields.emoji !== null && !isProjectEmoji(fields.emoji)) {
     return { ok: false, error: "folder emoji must be one emoji, or null to reset it" };
   }
-  const patch: { name?: string; emoji?: string | null } = {};
+  const patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch } = {};
   if (typeof fields.name === "string") patch.name = fields.name.trim();
   if (fields.emoji !== undefined) patch.emoji = fields.emoji as string | null;
+  if (fields.project !== undefined) {
+    const project = parseFolderProject(fields.project);
+    if (!project.ok) return project;
+    patch.project = project.patch;
+  }
   return { ok: true, patch };
 }
 

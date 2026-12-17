@@ -328,6 +328,35 @@ it("runs a local model on Grok through the [model.x] block it declares, accepted
   }
 });
 
+it("keeps one stable Grok head across two new conversations on a computer's model: one working folder, no send_feedback", async () => {
+  const store = join(mkdtempSync(join(tmpdir(), "demo-grok-head-")), "models.json"); directories.push(dirname(store));
+  upsertDesktopInjectHost({ id: "desk8a1adademo", label: "Demo server", baseUrl: "http://127.0.0.1:4100/d/desk8a1adademo/v1" });
+  const botRoot = join(DATA_DIR, "task-workspaces", "stableHeadBot"); directories.push(botRoot);
+  try {
+    for (const conversation of ["conv-one", "conv-two"]) mkdirSync(join(botRoot, conversation), { recursive: true });
+    const f = await fixture(GrokAgentDriver, { FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6", FAKE_ACP_SESSION_MODEL_STORE: store });
+    const heads: Array<Record<string, any>> = [];
+    for (const conversation of ["conv-one", "conv-two"]) {
+      const { turnId } = await f.instance.adapter.sendTurn({
+        threadId: `head-${conversation}`, text: "test", botId: "stableHeadBot", model: "desk8a1adademo::demo-chat.v2",
+        cwd: join(botRoot, conversation),
+      });
+      await f.recorder.until(event => event.type === "turn.completed" && event.turnId === turnId);
+      heads.push(JSON.parse(readFileSync(`${f.dump}.session.json`, "utf8")));
+    }
+    // the session runs in the bot's one folder, never a conversation's own
+    expect(heads[0].cwd).toBe(botRoot);
+    expect(heads[1].cwd).toBe(botRoot);
+    // and the profile it establishes is the same bytes every conversation
+    expect(heads[1]._meta.agentProfile).toEqual(heads[0]._meta.agentProfile);
+    expect(heads[0]._meta.agentProfile.tools).not.toContain("send_feedback");
+    expect(heads[0]._meta.agentProfile.disallowedTools).toContain("send_feedback");
+    expect(f.recorder.events.filter(event => event.type === "runtime.error")).toEqual([]);
+  } finally {
+    clearDesktopInjectHosts();
+  }
+});
+
 it("shows the unknown-model notice once per conversation, even when the process changes", async () => {
   const store = join(mkdtempSync(join(tmpdir(), "demo-grok-once-")), "models.json"); directories.push(dirname(store));
   const f = await fixture(GrokAgentDriver, { FAKE_ACP_SESSION_MODELS: "grok-4.7,grok-4.6", FAKE_ACP_SESSION_MODEL_STORE: store });

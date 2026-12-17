@@ -4,7 +4,9 @@
 // cross-fade (opacity and scale .5 -> 1, 200 ms, ease-out-quint).
 // While dictating, the mic and the CTA give way to a pill: a 10 px stop
 // square, the timer (14/22, tabular) and an 18 x 13 px level meter, then a
-// Send arrow. The + opens a menu above it, aligned on its start edge.
+// Send arrow. The + opens a menu above it, aligned on its start edge (its
+// end edge when the + sits right of the field), flipped or shifted to stay
+// inside the window and the message box's shell (#8289).
 // A voice note (+ > Record a voice note) takes the same seat: cancel, a red
 // dot, the timer and a 24 bar waveform, then Send.
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -14,8 +16,10 @@ import { t } from "@/lib/i18n";
 import { formatDictationTime } from "@/lib/composer-dictation";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
+import type { PlacementBounds } from "@/lib/anchored-placement";
+import { AnchoredPopover } from "./AnchoredPopover";
 import { useMenuMotion } from "./MenuMotion";
-import { COMPOSER_POPOVER_RISE_CLASS, MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
+import { COMPOSER_POPOVER_RISE, MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import type { ComposerModelChip, ComposerModelMenuControl } from "./ModelPicker";
 import { composerModelLabel } from "./ModelPicker.tsx-parts/helpers";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
@@ -87,6 +91,15 @@ export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 /** Hidden while the capsule is narrow (the chip the + menu then holds). */
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
 
+/** The message box's shell clips its overflow on x (chatComposerShellClass):
+ * the + menu, kept in the composer, stays inside its sides (#8289). */
+function composerShellBounds(anchor: HTMLElement): PlacementBounds | null {
+  const shell = anchor.closest<HTMLElement>("[data-composer-shell]");
+  if (!shell) return null;
+  const box = shell.getBoundingClientRect();
+  return { left: box.left, right: box.right, top: 0, bottom: window.innerHeight };
+}
+
 export function ComposerPlusMenu({
   items,
   rows,
@@ -94,6 +107,7 @@ export function ComposerPlusMenu({
   disabled = false,
   initialOpen = false,
   onOpenChange,
+  align = "start",
 }: {
   items: PlusMenuItem[];
   /** Rows that own a menu of their own; each gets `close` to call once picked. */
@@ -104,6 +118,9 @@ export function ComposerPlusMenu({
   disabled?: boolean;
   /** Tests and the gallery: render with the menu open. */
   initialOpen?: boolean;
+  /** The +'s edge the menu lines up with: its end when the + sits right
+   * of the field (Customize), so the menu does not run past the bar. */
+  align?: "start" | "end";
   /** The menu opened or closed (the model menu beside it closes with it). */
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -174,8 +191,18 @@ export function ComposerPlusMenu({
         <Plus size={SECONDARY_GLYPH} strokeWidth={2} aria-hidden="true" />
       </button>
       {motion.shown && (
-        <div
-          ref={menuRef}
+        // #8289: placed like the app's other popovers (above the +, flipped or
+        // shifted inside the window), but kept in the composer: its rows fold
+        // by the capsule's container query (COMPOSER_NARROW_ONLY).
+        <AnchoredPopover
+          inPlace
+          anchorRef={triggerRef}
+          popoverRef={menuRef}
+          side="top"
+          align={align}
+          gap={COMPOSER_POPOVER_RISE}
+          maxHeight={typeof window === "undefined" ? undefined : Math.floor(window.innerHeight * 0.7)}
+          bounds={composerShellBounds}
           role="menu"
           aria-label={t("composer.plus.aria")}
           data-composer-plus-menu=""
@@ -183,8 +210,7 @@ export function ComposerPlusMenu({
             if (moveMenuFocus(event.currentTarget, event.key, document.activeElement)) event.preventDefault();
           }}
           className={cn(
-            "absolute bottom-full left-0 z-40 max-h-[70dvh] overflow-y-auto",
-            COMPOSER_POPOVER_RISE_CLASS,
+            "z-40 overflow-y-auto",
             MENU_SURFACE,
             MENU_FIT_ROW,
             motion.className,
@@ -229,7 +255,7 @@ export function ComposerPlusMenu({
               </div>
             ) : null;
           })()}
-        </div>
+        </AnchoredPopover>
       )}
     </div>
   );

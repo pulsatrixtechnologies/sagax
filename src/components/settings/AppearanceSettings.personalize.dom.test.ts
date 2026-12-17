@@ -39,8 +39,8 @@ const wire = (id: string, wired = true) => { PERSONALIZE_PREFERENCES.find((entry
 describe("the personalization rows", () => {
   // Lot L0 kept every option off the screen while unwired. Lot L1a wires the
   // side-panel switch, lot L2b the composer suggestions and lot L4b the light
-  // model menu, so those three rows show; the unwired ones stay off. Each
-  // group renders in its own container.
+  // model menu, so those three rows show, and Hide bot avatars ships wired;
+  // the unwired ones stay off. Each group renders in its own container.
   const renderGroup = (group: "conversation" | "sidebar") => {
     const box = document.createElement("div");
     document.body.append(box);
@@ -53,14 +53,14 @@ describe("the personalization rows", () => {
   };
   it("keeps unwired options off the screen, and shows the wired rows", () => {
     expect(renderGroup("conversation")).toEqual(["personalize.composerSuggestions", "personalize.lightModelMenu"]);
-    expect(renderGroup("sidebar")).toEqual(["personalize.sidePanelLibrary"]);
+    expect(renderGroup("sidebar")).toEqual(["personalize.sidePanelLibrary", "personalize.hideSidebarAvatars"]);
   });
 
   it("shows each wired row in its group, hiding an impossible option", () => {
     wire("sidePanelLibrary");
     wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    expect(rows()).toEqual(["personalize.projects", "personalize.sidePanelLibrary"]);
+    expect(rows()).toEqual(["personalize.projects", "personalize.sidePanelLibrary", "personalize.hideSidebarAvatars"]);
   });
 
   it("hides the composer suggestion when follow-ups are off and the model menu for a remote client", () => {

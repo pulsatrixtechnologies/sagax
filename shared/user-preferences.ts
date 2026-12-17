@@ -159,6 +159,9 @@ export const USER_PREFERENCE_KEYS = [
   // Whole-app customize layout, zone by zone (src/lib/ui-layout/, D-20261127-004,
   // #5443). Absorbs composerBarLayout and usagePillPlacement.
   "sagax.uiLayout.v1",
+  // the interface layout a preset dresses the window in: "sagax" (absent),
+  // "claude", "grok", "duet" or "dots" (src/lib/interface-layout.ts, #8296)
+  "sagax.interfaceLayout.v1",
   // single stream: hours away or quiet before a return opens a fresh topic
   // (shared/fresh-topic.ts; "0" never)
   "sagax.freshTopicAfter.v1",
@@ -194,6 +197,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.composerSuggestions.v1",
   "sagax.projects.v1",
   "sagax.lightModelMenu.v1",
+  // Hide bot avatars in the sidebar, the same kind of switch
+  "sagax.hideSidebarAvatars.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,
   // M-20261127-147): the one window size that follows the person

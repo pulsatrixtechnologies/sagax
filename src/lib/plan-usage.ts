@@ -289,6 +289,27 @@ export function planRows(report: PlanUsageReport | null): PlanRow[] {
   return [...rows.filter((row) => row.access !== "api-key"), ...rows.filter((row) => row.access === "api-key")];
 }
 
+/** The last good read of a row: its figures and when they were read. */
+export type KnownRow = { provider: PlanProvider; at: string };
+
+/** A row whose read failed after one that worked keeps the last figures, marked
+ * with the time they were read; `known` holds the last good row of each id.
+ * Settings > Usage, and every reader of the viewer's reports
+ * (src/state/plan-reports.ts: the usage pill, the account menu, #8292). */
+export function keepLastFigures(report: PlanUsageReport, known: Map<string, KnownRow>, at = report.fetchedAt ?? new Date().toISOString()): PlanUsageReport {
+  if (!Array.isArray(report.providers)) return report;
+  const providers = report.providers.map((provider) => {
+    if (provider.state === "windows" || (provider.state === undefined && provider.ok)) {
+      known.set(provider.id, { provider, at });
+      return provider;
+    }
+    const before = provider.state === "error" ? known.get(provider.id) : undefined;
+    if (!before) return provider;
+    return { ...before.provider, ok: true, error: provider.error, failure: provider.failure ?? null, staleSince: before.at };
+  });
+  return { ...report, providers };
+}
+
 /** Rows with windows to meter (sidebar Usage %, chat notices). Settings >
  * Usage draws every row via planRows, including signed-out and error
  * (#1774: an expired token must stay listed with its reason). */

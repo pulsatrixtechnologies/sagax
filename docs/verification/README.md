@@ -138,6 +138,15 @@ The [server lookup line captures](server-lookup-line.md) shoot the connect
 form's line under the address field in each of its states, both skins, beside
 the mockups it was chosen from.
 
+The [remote session card connection captures](remote-card-connection.md) shoot
+the card's Connexion row in each of its states (direct, relayed, not measured),
+both skins, from the isolated gallery with the real card.
+
+The [failed-runs Inbox notice](inbox-notice-ack.md) proves closing the notice
+acknowledges the counted runs on every device, keeps a routine that succeeded
+since quiet, and brings back a different routine's failure, in the routines'
+words.
+
 The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
 panel opening on the Library tab headlessly, both skins and both languages,
 beside the chosen mockup.

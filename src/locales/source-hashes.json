@@ -21523,7 +21523,18 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "rich.claudeArtifact.openComments": "0d6fe2f451cc6b30633bf798399523cb05955781fb308c1298063d88d9a0c840",
+      "rich.claudeArtifact.tooLarge": "ae717dc1f1d75e219fa6d3749d6db6c6eeffe293b1fb100b56913fa341b31acc",
+      "composer.suggestion.added": "898636567803528a864065dc5a2d538875cb5fe7087b1dcd04d7b081e8aa09fa",
+      "composer.suggestion.hint": "8cd754a997745b77c310c456e888f4878678e697d063671e79e90ae833388b5a",
+      "composer.suggestion.next": "ce29cf2d63b7a1c3c35b146b63ae4ef47e19e7c37b06699e594acd17c7af3a59",
+      "composer.suggestion.previous": "5efb13c0afd3ec0d3dd4c967854db22a33229122ad3fe2c6c02025f6760ca65e",
+      "settings.personalize.composerSuggestions.title": "8968a6dd60cf291747757187478ece2b8a273cfbf8ead7726dd1cc45784afaf1",
+      "settings.personalize.lightModelMenu.title": "3e2141ec31bf8d8e61c468deb9541b6f6c14083b53a66b22d8e823d0a2d2f1e2",
+      "settings.personalize.projects.title": "04e2a9728af7584043c5d58ae29e7cd811883e8dab15fc6287675270669a3ada",
+      "settings.personalize.sidePanelLibrary.title": "7d4ad85e790bf47efd717ff92e55d16c22b0f28f5a9f110d920b12e56f001ed4",
+      "settings.personalize.hideSidebarAvatars.title": "1d5f3c23e9e536e41200f04440a8a4bf3ff80c2b69b03c3154863a0cfd29862a"
     },
     "hi": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",

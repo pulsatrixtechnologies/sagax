@@ -131,7 +131,7 @@
   --color-bubble-user-ink: var(--brand-bubble-user-ink, #ffffff);
   --color-bubble-user-well: var(--brand-bubble-user-well, #ffffff);
   --color-bubble-user-to: var(--brand-bubble-user, #0b0b0b);
-  --color-bubble-bot: #e7e7e7;
+  --color-bubble-bot: #ededeb;
 }
 
 [data-skin="duet-dark"][data-skin="duet-dark"] {
@@ -139,7 +139,7 @@
   --color-bubble-user-ink: var(--brand-bubble-user-ink, #141413);
   --color-bubble-user-well: var(--brand-bubble-user-well, #141413);
   --color-bubble-user-to: var(--brand-bubble-user, #faf9f5);
-  --color-bubble-bot: #313131;
+  --color-bubble-bot: #30302e;
 }
 
 [data-skin="reference-light"][data-skin="reference-light"] {

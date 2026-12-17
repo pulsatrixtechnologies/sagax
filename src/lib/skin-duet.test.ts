@@ -13,6 +13,9 @@ import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-familie
 import { botCtaColors, ctaStyle } from "./voice-cta";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "duet.css"), "utf8");
+const bubbles = readFileSync(join(__dirname, "..", "styles", "skin-bubble.css"), "utf8");
+/** The bot's bubble the conversation paints (bg-bubble-bot), as the generated skin-bubble.css gives it. */
+const botBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-bot: ([^;]+);`).exec(bubbles)?.[1];
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
 const pick = (id: string, names: string[]) => Object.fromEntries(names.map((name) => [name, tokens(id)[`--color-${name}`]]));
 const rule = (selector: string) => sheet.slice(sheet.indexOf(`${selector} {`), sheet.indexOf("}", sheet.indexOf(`${selector} {`)));
@@ -30,6 +33,8 @@ describe("the Claude Duet family", () => {
   it("wears the ground, the bubbles and the clay dot sampled on the published images", () => {
     expect(pick("duet-light", ["app", "card", "composer", "ink", "accent", "unread"])).toEqual({ app: "#f9f9f7", card: "#ededeb", composer: "#fbfbf9", ink: "#0b0b0b", accent: "#0b0b0b", unread: "#d97757" });
     expect(pick("duet-dark", ["app", "card", "ink", "accent", "unread"])).toEqual({ app: "#1f1e1d", card: "#30302e", ink: "#faf9f5", accent: "#faf9f5", unread: "#d97757" });
+    // the bubble is painted by --color-bubble-bot, not --color-card (review of #8335: it rendered a cold #e8e8e8)
+    expect([botBubbleOf("duet-light"), botBubbleOf("duet-dark")]).toEqual(["#ededeb", "#30302e"]);
   });
 
   it("draws an airy thread: large round bubbles, round white buttons, the message pill, the free face", () => {

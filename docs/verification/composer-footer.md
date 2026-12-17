@@ -11,12 +11,13 @@ Captured through the gallery `src/gallery/composer-footer.tsx` (real
 `scripts/capture/composer-footer.mjs`, which types a long message into the
 field and asserts the geometry before shooting: the field spans at least
 85% of the row, the action bar and the `+` sit below the field's bottom,
-the `+` at the row's left.
+the `+` at the row's left. Each theme is captured at a wide box (760 px)
+and a narrow one (342 px).
 
-| Theme | Capture |
-|---|---|
-| light | [long-light.png](assets/composer-footer/long-light.png) |
-| dark | [long-dark.png](assets/composer-footer/long-dark.png) |
+| Theme | Wide box | Narrow box |
+|---|---|---|
+| light | [long-light.png](assets/composer-footer/long-light.png) | [narrow-light.png](assets/composer-footer/narrow-light.png) |
+| dark | [long-dark.png](assets/composer-footer/long-dark.png) | [narrow-dark.png](assets/composer-footer/narrow-dark.png) |
 
 Reads on the captures: three wrapped lines at the box's full width, `+`
 bottom-left, model chip, mic and send bottom-right. Test:

@@ -76,7 +76,9 @@ function Gallery() {
   return (
     <BotEditorStore value={value as never}>
       <div data-gallery-composer-footer="" className="flex h-dvh items-end justify-center bg-app p-6">
-        <div className="w-[760px]"><Composer bot={bot} /></div>
+        {/* ?w= sets the box width: wide captures and narrow ones both go
+            through scripts/capture/composer-footer.mjs (#8107) */}
+        <div style={{ width: Number(params.get("w") ?? 760) }}><Composer bot={bot} /></div>
       </div>
     </BotEditorStore>
   );

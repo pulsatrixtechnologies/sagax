@@ -50,10 +50,13 @@ try {
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
   browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CHROMIUM ? { executablePath: process.env.SAGAX_CHROMIUM } : { channel: "chrome" }) });
+  // wide and narrow boxes: the field keeps the full width at both (#8107)
+  const shots = [["long", 900, 760], ["narrow", 390, 342]];
   for (const [scheme, skin] of [["light", "daylight"], ["dark", "pulsatrix"]]) {
-    const page = await browser.newPage({ viewport: { width: 900, height: 560 }, deviceScaleFactor: 2 });
+   for (const [shot, viewport, box] of shots) {
+    const page = await browser.newPage({ viewport: { width: viewport, height: 560 }, deviceScaleFactor: 2 });
     page.setDefaultTimeout(120_000);
-    await page.goto(`${gallery}?skin=${skin}&lang=en`, { waitUntil: "networkidle", timeout: 180_000 });
+    await page.goto(`${gallery}?skin=${skin}&lang=en&w=${box}`, { waitUntil: "networkidle", timeout: 180_000 });
     await page.waitForSelector('[data-gallery-composer-footer] textarea');
     // type the long message the way a person does: native setter plus an input event
     await page.evaluate((text) => {
@@ -83,10 +86,11 @@ try {
     if (geo.actionsTop < geo.taBottom - 2) throw new Error(`action bar not below the field: ${JSON.stringify(geo)}`);
     if (geo.plusTop < geo.taBottom - 2) throw new Error(`+ not in the footer row: ${JSON.stringify(geo)}`);
     if (Math.abs(geo.plusLeft - geo.rowLeft) > 24) throw new Error(`+ not bottom-left: ${JSON.stringify(geo)}`);
-    const file = `long-${scheme}.png`;
+    const file = `${shot}-${scheme}.png`;
     await page.locator("[data-gallery-composer-footer]").screenshot({ path: join(outDir, file) });
-    notes.push({ file, scheme, ...geo });
+    notes.push({ file, scheme, box: viewport, ...geo });
     await page.close();
+   }
   }
   await writeFile(join(outDir, "notes.json"), JSON.stringify(notes, null, 2));
   console.log(`wrote ${notes.length} captures to ${outDir}`);

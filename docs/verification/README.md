@@ -153,6 +153,11 @@ The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
 panel opening on the Library tab headlessly, both skins and both languages,
 beside the chosen mockup.
 
+The [side panel reader captures](side-panel-reader.md) shoot, with the
+side-panel switch on, a page and a live claude.ai artifact read in the bot
+panel, the Library's claude.ai group and a failure state, before and after,
+both skins and both languages.
+
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
 Admin server, including cancellation, revocation and unchanged normal startup.

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { resetClaudeArtifactStore } from "@/lib/claude-artifacts";
 import { currentSideArtifact, registerSideHost, resetOpenPage } from "@/lib/open-page";
-import { OPEN_WEB_WIDGET_CSP, WIDGET_CSP, WIDGET_SANDBOX, buildWidgetDocument } from "@/lib/rich-blocks";
+import { OPEN_WEB_WIDGET_CSP, WIDGET_CSP, WIDGET_SANDBOX, buildOpenWebDocument, buildWidgetDocument } from "@/lib/rich-blocks";
 import { ClaudeArtifactPanelView } from "./ClaudeArtifactPanelView";
 import { ClaudeArtifactCard } from "./ClaudeArtifactCard";
 
@@ -83,6 +83,17 @@ describe("the open-to-the-Internet frame policy (D-20261216-039)", () => {
     // every other widget keeps the closed policy
     expect(buildWidgetDocument("<p>x</p>", "light")).toContain(WIDGET_CSP);
     expect(buildWidgetDocument("<p>x</p>", "light")).not.toContain(OPEN_WEB_WIDGET_CSP);
+  });
+
+  it("puts the policy before any byte of the page, and none of Sagax's theme or kit", () => {
+    const doc = buildOpenWebDocument('<script src="https://cdn.example.com/a.js"></script><p>x</p>');
+    const policy = doc.indexOf(`content="${OPEN_WEB_WIDGET_CSP}"`);
+    expect(policy).toBeGreaterThan(0);
+    expect(policy).toBeLessThan(doc.indexOf("cdn.example.com"));
+    expect(doc).not.toContain("sagax-theme");
+    expect(doc).not.toContain("sagax-kit");
+    // links still go to the browser through the parent
+    expect(doc).toContain("omb-widget-open");
   });
 });
 

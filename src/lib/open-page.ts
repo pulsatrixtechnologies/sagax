@@ -70,12 +70,15 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-/** Where a page opens: over its conversation, in the bot's panel beside it,
- * or in a window of its own. */
-export type PageOpenWhere = "panel" | "window" | "side";
+/** Where a page is asked to open: over its conversation, or in a window of its own. */
+export type PageOpenWhere = "panel" | "window";
+
+/** Where a page opens: also "side", the bot's panel beside the conversation
+ * (M-20261216-012), when the panel was asked and that panel can read it. */
+export type PageOpenWay = PageOpenWhere | "side";
 
 /** Where a page ended up, or null when nothing could open. */
-export type PageOpened = PageOpenWhere | null;
+export type PageOpened = PageOpenWay | null;
 
 /** The conversations on screen that can draw the panel: botId -> how many
  * (a bot's conversation and its side panel are two). */
@@ -161,7 +164,7 @@ export function sidePanelReady(botId: string): boolean {
 
 /** Which way a page opens, given where it was asked, whether its conversation
  * is on screen and whether the bot's panel can read it. Pure. */
-export function pageOpenWay(where: PageOpenWhere, hosted: boolean, side = false): PageOpenWhere {
+export function pageOpenWay(where: PageOpenWhere, hosted: boolean, side = false): PageOpenWay {
   if (where !== "panel") return "window";
   if (side) return "side";
   return hosted ? "panel" : "window";

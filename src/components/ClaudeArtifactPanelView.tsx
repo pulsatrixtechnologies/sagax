@@ -4,31 +4,28 @@
 // browser, Ask for a Sagax copy, X). The frame is open to the Internet
 // (D-20261216-039: images, styles, fonts and scripts load over https, from a
 // CDN) and still isolated from Sagax: sandbox "allow-scripts" only, never
-// "allow-same-origin", built by the widget document every chat widget uses
-// (rich-blocks buildWidgetDocument) with OPEN_WEB_WIDGET_CSP in place of the
-// closed one. Never an empty frame: another account's page is the consent
+// "allow-same-origin", the widget frame's attributes, and the widget
+// document's CSP-first head and link bridge (rich-blocks
+// buildOpenWebDocument) with OPEN_WEB_WIDGET_CSP; no Sagax theme or kit, so
+// the page looks as on its own site, on a browser's plain canvas. Never an empty frame: another account's page is the consent
 // card; no Claude connection, the Reconnect line; a read error, the summary,
 // Retry and Open in the browser; a page over the cap, the summary and Open in
 // the browser. A confidential conversation's copy is refused by the server,
 // as for the chat card.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Globe, Loader2, MessageSquare, RotateCw } from "lucide-react";
-import geistLatin from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useClaudeArtifactComments, useClaudeArtifactPage, type ClaudeArtifactPageState } from "@/lib/claude-artifacts";
 import type { SideArtifact } from "@/lib/open-page";
-import { buildWidgetDocument, OPEN_WEB_WIDGET_CSP } from "@/lib/rich-blocks";
+import { buildOpenWebDocument } from "@/lib/rich-blocks";
 import { acceptWidgetOpen } from "@/lib/sandboxed-open";
-import { widgetFontFace } from "@/lib/widget-kit";
 import { useStoreOptional } from "@/state/store";
 import { ClaudeArtifactCard, ClaudeArtifactConsentCard, OpenButton, SagaxCopyButton, useSagaxCopy } from "./ClaudeArtifactCard";
 import { PAGE_ROUND_BUTTON, PageHeader } from "./PageHeader";
 import { PageTitlePill } from "./PageViewer";
-import { postWidgetTheme, useWidgetTheme, widgetFrameAttributes } from "./WidgetFrame";
-
-const FONT_FACE = widgetFontFace(geistLatin);
+import { widgetFrameAttributes } from "./WidgetFrame";
 
 /** The round Back of a reading in the bot panel: the Library list, or the
  * panel's tab when the reading came from elsewhere. */
@@ -43,18 +40,12 @@ export function SideBackButton({ onBack }: { onBack(): void }) {
 
 /** The live page itself: the widget sandbox, open to the Internet. */
 export function ClaudeArtifactFrame({ html, title }: { html: string; title: string }) {
-  const rootRef = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
-  const look = useWidgetTheme(rootRef);
-  const lookRef = useRef(look);
-  lookRef.current = look;
   // a page that navigates its own frame away is drawn again from its html
   const [resets, setResets] = useState(0);
   const loads = useRef(0);
-  const srcDoc = useMemo(() => buildWidgetDocument(html, lookRef.current, FONT_FACE, "", OPEN_WEB_WIDGET_CSP), [html]);
+  const srcDoc = useMemo(() => buildOpenWebDocument(html), [html]);
   useEffect(() => { loads.current = 0; }, [srcDoc, resets]);
-  // a skin change after load: the frame swaps its theme rule in place
-  useEffect(() => { postWidgetTheme(frame.current, look); }, [look]);
   // its links open in the browser, never in the frame or a popup
   useEffect(() => {
     const open = (event: MessageEvent) => { acceptWidgetOpen(event, frame.current?.contentWindow ?? null); };
@@ -62,15 +53,15 @@ export function ClaudeArtifactFrame({ html, title }: { html: string; title: stri
     return () => window.removeEventListener("message", open);
   }, []);
   return (
-    <div ref={rootRef} className="flex min-h-0 flex-1 flex-col">
+    // a browser's plain canvas (the system Canvas colour, light) behind a
+    // page that paints no ground of its own, in every skin
+    <div className="flex min-h-0 flex-1 flex-col bg-[color:Canvas] [color-scheme:light]">
       <iframe key={resets} ref={frame} {...widgetFrameAttributes(srcDoc, t("rich.artifact.aria", { title }))} loading="eager"
         data-claude-artifact-frame=""
         onLoad={() => {
-          postWidgetTheme(frame.current, lookRef.current);
           loads.current += 1;
           if (loads.current > 1) setResets((count) => count + 1);
         }}
-        style={{ colorScheme: look.scheme }}
         className="min-h-0 w-full flex-1 border-0 bg-transparent" />
     </div>
   );
@@ -94,7 +85,6 @@ function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
 /** What stands in place of the frame when the page cannot be drawn. */
 function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifactPageState, { kind: "loading" | "ready" }>; artifact: SideArtifact; onRetry(): void }) {
   const store = useStoreOptional();
-  const conversation = { botId: artifact.botId, threadId: artifact.threadId };
   const send = store ? (text: string) => store.dispatch({ type: "send", botId: artifact.botId, threadId: artifact.threadId, text }) : undefined;
   return (
     <div data-claude-artifact-unavailable={page.kind} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
@@ -104,8 +94,9 @@ function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifact
         <>
           {page.kind === "error" && <Notice text={t("rich.claudeArtifact.error")} onRetry={onRetry} />}
           {page.kind === "tooLarge" && <Notice text={t("rich.claudeArtifact.tooLarge")} />}
-          {/* the summary, or the Reconnect line, from the chat card itself */}
-          <ClaudeArtifactCard url={artifact.url} title={artifact.title} copyConversation={conversation} onSendToBot={send} inPanel />
+          {/* the summary, or the Reconnect line, from the chat card itself;
+              the Sagax copy stays in the bar above */}
+          <ClaudeArtifactCard url={artifact.url} title={artifact.title} onSendToBot={send} inPanel />
         </>
       )}
     </div>

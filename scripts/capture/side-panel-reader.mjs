@@ -54,7 +54,9 @@ try {
   await waitForServer(base);
   const { chromium } = await import(process.env.SAGAX_VERIFY_PLAYWRIGHT || "playwright");
   await mkdir(outDir, { recursive: true });
-  browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : { channel: "chrome" }) });
+  // a sandboxed frame drawn in its own process comes out at half size in a
+  // 2x headless shot; in one process it is drawn as the app draws it
+  browser = await chromium.launch({ headless: true, args: ["--disable-features=IsolateSandboxedIframes"], ...(process.env.SAGAX_VERIFY_BROWSER_CHROME ? { executablePath: process.env.SAGAX_VERIFY_BROWSER_CHROME } : { channel: "chrome" }) });
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2 });
   page.setDefaultTimeout(30_000);
   page.setDefaultNavigationTimeout(120_000);
@@ -64,8 +66,11 @@ try {
   for (const view of views) {
     for (const { id, label } of skins) {
       for (const lang of ["fr", "en"]) {
-        await page.goto(`${base}?view=${view}&skin=${id}&lang=${lang}`, { waitUntil: "load" });
-        await page.waitForSelector(ready[view]);
+        // the gallery server may reload once while it prepares its modules
+        for (let attempt = 1; ; attempt += 1) {
+          await page.goto(`${base}?view=${view}&skin=${id}&lang=${lang}`, { waitUntil: "load" });
+          try { await page.waitForSelector(ready[view]); break; } catch (error) { if (attempt >= 3) throw error; }
+        }
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(700);
         const name = `${view}-${label}-${lang}.png`;

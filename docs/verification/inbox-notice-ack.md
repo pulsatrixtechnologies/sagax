@@ -15,8 +15,8 @@ pnpm exec oxlint --deny-warnings shared/routines.ts src/components/approvals/Inb
 pnpm typecheck && pnpm i18n:check && pnpm check:terms
 ```
 
-`InboxNotices.failures-ack.dom.test.ts` covers the three behaviors: closing
-calls mark-seen with the counted runs, the same routine failing again keeps it
+`src/components/approvals/InboxNotices.failures-ack.dom.test.ts` covers
+the three behaviors: closing calls mark-seen with the counted runs, the same routine failing again keeps it
 closed, and a different routine's failure brings it back.
 
 ## Captures

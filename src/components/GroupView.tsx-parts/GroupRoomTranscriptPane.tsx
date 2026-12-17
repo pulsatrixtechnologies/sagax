@@ -1,4 +1,4 @@
-import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-composer";
 import { sendCitationReply } from "@/lib/citation-reply";
 import { useState, type RefObject, type MutableRefObject } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
@@ -179,7 +179,7 @@ export function GroupRoomTranscriptPane({
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
           <FollowUpComposerProvider owner={{ groupId: group.id, threadId: group.threadId }} dispatch={dispatch}
-            messages={group.messages} unavailable={queued || roomThreadWorking(group, group.threadId)}>
+            messages={group.messages} unavailable={followUpUnavailable({ busy: roomThreadWorking(group, group.threadId), queued })}>
           <Transcript
             group={group}
             members={members}

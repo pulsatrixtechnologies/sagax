@@ -4,7 +4,7 @@
 // go through the person's server environment instead
 // (server/sandbox/user-sandbox-tools.ts, docs/user-sandbox.md).
 import { chmodSync, lstatSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 
@@ -238,44 +238,6 @@ export function grokOrgAgentProfile(scope: unknown, hasMcp: boolean): GrokOrgAge
     tools: [...tools, ...media],
     disallowedTools: [...GROK_HOST_TOOL_NAMES],
   };
-}
-
-export interface GrokSoloLocalAgentProfile {
-  name: string;
-  description: string;
-  injectDefaultTools: false;
-  tools: string[];
-  disallowedTools: string[];
-  model?: string;
-}
-
-/** ACP `session/new` profile for a solo turn on a computer's model
- * (M-20261217-009): the same bytes in every conversation of the bot, and
- * `send_feedback` never offered. Its description carries the session's path
- * in the middle of the tool list, so it re-read the whole prompt on every
- * new conversation; a name-only profile (like the org one) keeps the head
- * identical, and `--deny` cannot strip the tool on agent stdio. */
-export function grokSoloLocalAgentProfile(): GrokSoloLocalAgentProfile {
-  return {
-    name: "sagax-solo-local",
-    description: "Sagax solo turn on a local model. The feedback tool is off.",
-    injectDefaultTools: false,
-    tools: [...GROK_HOST_TOOL_NAMES.filter((name) => name !== "send_feedback"), ...GROK_MCP_TOOLS, ...GROK_VIDEO_TOOLS, ...GROK_IMAGE_TOOLS],
-    disallowedTools: ["send_feedback"],
-  };
-}
-
-/** The one working folder of a bot's solo conversations on a computer's
- * model (M-20261217-009): `task-workspaces/<bot>`, the parent of every
- * conversation's own folder. The session and its process run there; a
- * conversation's files stay in its subfolder, named by the volatile
- * "Current working folder" line of its first message. `undefined` when the
- * turn's folder is not one of the bot's task-workspace folders (an explicit
- * project folder, already shared and stable). */
-export function grokStableWorkspace(botId: string | undefined, cwd: string | undefined): string | undefined {
-  if (!botId || typeof cwd !== "string" || !cwd) return undefined;
-  const root = join(DATA_DIR, "task-workspaces", botId);
-  return dirname(resolve(cwd)) === root ? root : undefined;
 }
 
 /** pi 0.87.1 built-ins (`createAllTools`). `--no-builtin-tools` empties the

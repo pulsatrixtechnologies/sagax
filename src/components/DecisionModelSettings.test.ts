@@ -106,7 +106,7 @@ describe("DecisionModelSettings", () => {
     // tip), so it is counted in the visible text only: tags carry no copy.
     expect(view.html.replace(/<[^>]*>/g, "").match(/Fast decisions/g)).toHaveLength(1);
     const masterRow = view.rows.find((node) => node.type === DescribedRow
-      && Children.toArray(node.props.children).some((child) => isValidElement(child) && child.props["data-testid"] === "decider-master"));
+      && Children.toArray(node.props.children).some((child) => isValidElement(child) && (child as Node).props["data-testid"] === "decider-master"));
     expect(masterRow).toBeDefined();
     expect(masterRow!.props.label).not.toBe("Fast decisions");
   });
@@ -122,7 +122,7 @@ describe("DecisionModelSettings", () => {
     const rows = Children.toArray(jobs!.props.children).filter(isValidElement) as Node[];
     for (const row of rows) expect(row.type).toBe(DescribedRow);
     const soon = rows.filter((row) => Children.toArray(row.props.children)
-      .some((child) => isValidElement(child) && child.props["data-testid"] === "decider-coming-soon"));
+      .some((child) => isValidElement(child) && (child as Node).props["data-testid"] === "decider-coming-soon"));
     expect(soon).toHaveLength(3);
   });
 

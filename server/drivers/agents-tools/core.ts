@@ -325,25 +325,25 @@ export const DEF_SEND_MEME = {
 export const DEF_REQUEST_CREDENTIAL = {
     name: "request_credential",
     description:
-      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key Sagax keeps. Other secrets: label, reason, delivery. You never see the value; end the turn, and you resume when they save or decline. A secret already granted under that name comes back without a new card, every time, until the person removes it from their Vault; the value can come from the Vault.",
+      "Ask the person for a secret on a secure card in the app or a QR-paired phone, never in chat. credential_id: a key Sagax keeps; others: label, reason, delivery. You never see the value; end the turn; resume when they save or decline. A secret granted under that name returns without a card until removed from the Vault.",
     inputSchema: {
       type: "object",
       properties: {
         credential_id: {
           type: "string",
           enum: Object.keys(CREDENTIAL_TARGETS),
-          description: "A key Sagax keeps for a supported provider.",
+          description: "Sagax keys.",
         },
-        label: { type: "string", description: "Other secret's card title, e.g. Stripe secret key." },
+        label: { type: "string", description: "Card title, e.g. Stripe key." },
         reason: {
           type: "string",
-          description: "Short, non-sensitive: why, and where to find it.",
+          description: "Short, non-sensitive: why and where.",
         },
         placeholder: { type: "string" },
         delivery: {
           type: "string",
           enum: ["ref", "file"],
-          description: "ref: a one-use secretRef for add_mcp_server. file: a private file your commands read.",
+          description: "ref: one-use secretRef for add_mcp_server; file: private file for commands.",
         },
       },
     },

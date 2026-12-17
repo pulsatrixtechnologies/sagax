@@ -776,6 +776,23 @@ describe("give a saved secret back by name (internal route)", () => {
     refuse(await ask({ name: "Stripe key", delivery: "ref" }));
   });
 
+  it("never keys a save by a card number the body carries from another bot", async () => {
+    const { vault, deliveries, ask, home } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    // Bot B's own by-name save, keyed under its card number.
+    const b = deliveries.storeByName({ botId: "bot-b", threadId: "t9" }, "card-of-b", "Stripe key", "fake-b-value-4980", "ref", home("bot-b")) as { ref: string };
+    const answer = await ask({ name: "Stripe key", delivery: "ref", messageId: "card-of-b" });
+    expect(answer.status).toBe(200);
+    const ref = answer.body.secretRef as string;
+    expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    // A fresh key of the server's: nothing of B's comes back to A.
+    expect(ref).not.toBe(b.ref);
+    const ownerA = { botId: "bot-a", threadId: "t1" };
+    const mine = deliveries.redeem({ env: { TOKEN: ref } }, ownerA, () => true, "test");
+    if (!mine.ok) throw new Error("A's own ref was refused");
+    expect(mine.value.env.TOKEN).toBe(VALUE);
+  });
+
   it("needs a name and a known delivery", async () => {
     const { ask } = route();
     expect((await ask({ delivery: "ref" })).status).toBe(400);

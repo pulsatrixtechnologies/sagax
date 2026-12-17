@@ -5,7 +5,7 @@
 //     200 { granted: [{ handle, name, domains, fields }] }  already allowed
 //     201 { messageId }                                     a card was posted
 //
-//   POST /api/internal/credentials/secret { name, delivery?, messageId? }
+//   POST /api/internal/credentials/secret { name, delivery? }
 //     200 { secretRef } | { file }                          a secret the person
 //     200 { text, isError: true }                           already saved under
 //                                                            that name for this
@@ -53,8 +53,6 @@ export interface CredentialVaultInternalDeps {
    * key, the path or the query. */
   audit?(detail: { botId: string; host: string; method: string; status?: number; refused?: string }): void;
 }
-
-const CARD_ID = /^[\w-]{1,128}$/;
 
 /** The apiKey item of `owner` this bot may use in this conversation under
  * exactly that name, or null. A listing and a grant check only: the value is
@@ -120,15 +118,18 @@ export function createCredentialVaultInternalRoutes(deps: CredentialVaultInterna
       // bot is sent to request_credential, and never told what the vault holds.
       const notGiven = () => ({ text: `Sagax holds no secret named "${name}" for you in this conversation. Ask the person with request_credential under that name and they can save it for you.`, isError: true });
       const wanted = name.toLowerCase();
+      // The turn person's vault first, then the team's (plan section 2A): a
+      // team item of the same name never replaces the secret the person typed.
       let found: { owner: string; id: string; label: string } | null = null;
-      for (const owner of [botVaultPrincipal(capability.botId), principalId]) {
+      for (const owner of [principalId, botVaultPrincipal(capability.botId)]) {
         found = namedSecret(deps, owner, wanted, capability.botId, capability.threadId);
         if (found) break;
       }
       const value = found ? deps.vault.cardValue(found.owner, found.id, capability.botId, capability.threadId) : null;
       if (!found || !value || !deps.give) return json(res, 200, notGiven());
-      const card = typeof body.messageId === "string" ? body.messageId.trim() : "";
-      const key = CARD_ID.test(card) ? card : `given-${randomBytes(6).toString("hex")}`;
+      // The key is the server's alone: a card id from the body would let one
+      // bot reach another bot's save (byCard is one map for every conversation).
+      const key = `given-${randomBytes(6).toString("hex")}`;
       let saved: SavedSecret | null = null;
       try { saved = deps.give({ botId: capability.botId, threadId: capability.threadId, key, label: found.label, value, delivery }); } catch { saved = null; }
       if (!saved) return json(res, 200, notGiven());

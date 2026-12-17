@@ -307,10 +307,12 @@ export class SecretVault {
     return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
   }
 
-  /** When a saveByName file stops being live: its own save plus its day. Null for a card's orphan. */
+  /** The save time sweep() compares against for a saveByName file (its end of
+   * life minus its day, so the file and its mask go in the same sweep). Null
+   * for a card's orphan. */
   private namedUntil(messageId: string): number | null {
     const saved = this.byName.has(messageId) ? this.byCard.get(messageId) : undefined;
-    return saved && "until" in saved ? saved.until : null;
+    return saved && "until" in saved ? saved.until - SECRET_FILE_TTL_MS : null;
   }
 
   private hold(value: string, until: number): void {

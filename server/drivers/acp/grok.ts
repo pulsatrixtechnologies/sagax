@@ -32,6 +32,7 @@ import { turnActiveProfileFor } from "../../turns/turn-active-profile.ts";
 import { grokGatewayOnTurn } from "../../connectors/turn-plan.ts";
 import { narrowsNativeTools } from "../../../shared/tool-scope.ts";
 import { grokToolScopeProfile, grokInheritedProfile } from "./grok-tool-scope.ts";
+import { grokPinsModelInProfile, grokStableHeadSessionParams, grokStableSessionCwd } from "./grok-stable-head.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 import { grokMcpServerWaiting, grokMcpWaitClock, grokMountedServer } from "./grok-mcp-wait-parts.ts";
 export { grokHome } from "./grok-home.ts";
@@ -839,11 +840,6 @@ export function grokPickAuthMethod(methods: Array<{ id?: string }>, env?: Record
   return env?.XAI_API_KEY?.trim() ? "xai.api_key" : null;
 }
 
-/** Turns whose session profile names the model, so set_model is never sent. */
-function grokPinsModelInProfile(turn: { withholdHostTools?: boolean; toolScope?: unknown }): boolean {
-  return turn.withholdHostTools === true || narrowsNativeTools(turn.toolScope);
-}
-
 /** Adopt a loaded or live Grok session only when it already runs this turn's model.
  * Grok keeps the prior model's thought/tool history; session/set_model then fails
  * with "conversation history is incompatible" (#5554 [M-20261128-006]). A mismatch
@@ -1066,6 +1062,8 @@ const support: AcpSupport = {
     ];
   },
 
+  stableSessionCwd: grokStableSessionCwd(),
+
   toolScopeSessionParams: (turn, init, hasMcp, { config, env, cwd }) => {
     // These turns pin the model in the profile and never send set_model, so
     // a launch campaign would silently replace every pick (see
@@ -1078,6 +1076,8 @@ const support: AcpSupport = {
       const profile = grokOrgAgentProfile(turn.toolScope, hasMcp);
       return { _meta: { agentProfile: turn.model ? { ...profile, model: ensureGrokInjectSlug(turn.model, env) } : profile } };
     }
+    const stableHead = grokStableHeadSessionParams(turn, env, ensureGrokInjectSlug);
+    if (stableHead) return stableHead;
     if (!narrowsNativeTools(turn.toolScope)) return {};
     const profile = grokToolScopeProfile(turn.toolScope, init, grokInheritedProfile(config.cli, env, cwd), hasMcp);
     // Establish on the selected model. Changing harnesses after session/new

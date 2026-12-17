@@ -104,9 +104,10 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       throw new Error("local computer control requires interactive provider approvals");
     }
     const turnId = newId();
-    const cwd = turn.withholdHostTools === true && support.withheldWorkspace
+    const turnCwd = turn.withholdHostTools === true && support.withheldWorkspace
       ? support.withheldWorkspace()
       : turn.cwd ?? turnConfig.workspace ?? homedir();
+    const cwd = support.stableSessionCwd?.(turn, turnCwd) ?? turnCwd;
     const env = childEnv(turnConfig);
     applyAcpAccess(env, support, DRIVER_KIND, turn.access, instanceEnvironment);
     const authenticated = acpAuthenticationReady(support, env, turnConfig, instanceId, turn.access, skipSubscriptionAuthForLocalInject(turn.model));
@@ -259,7 +260,7 @@ export async function prepareAcpTurn(deps: SendTurnDeps, turn: SendTurnInput): P
       const sessionServers = live.mcpHttp?.servers ?? mcpServers;
       // A withheld turn sends its profile even when the bot did not narrow
       // native tools. Otherwise session/new would keep the CLI defaults.
-      const selectionParams = (narrowsNativeTools(turn.toolScope) || turn.withholdHostTools === true) && support.toolScopeSessionParams
+      const selectionParams = (narrowsNativeTools(turn.toolScope) || turn.withholdHostTools === true || support.stableSessionCwd !== undefined) && support.toolScopeSessionParams
         ? support.toolScopeSessionParams(turn, init, sessionServers.length > 0, { config: turnConfig, env, cwd }) : {};
       return { sessionServers, selectionParams: { ...selectionParams, ...support.sessionSetupParams?.(init) } };
     };

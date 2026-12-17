@@ -6,8 +6,11 @@ import { describe, expect, it } from "vitest";
 import { contrastRatio, mixSrgb, toneForSurface } from "./color-contrast";
 import { MAUS_COLORS, MAUS_COLOR_NAMES } from "./mascot";
 import { SKIN_IDS } from "./skins";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 
 const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles.css"), "utf8");
+// the skin blocks: styles.css and the families' own sheets (src/styles/skins/<family>.css)
+const skinSheets = skinBlockSheets();
 
 function declarations(body: string): Record<string, string> {
   return Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
@@ -15,7 +18,7 @@ function declarations(body: string): Record<string, string> {
 
 function skin(id: string): Record<string, string> {
   const theme = declarations(css.match(/@theme\s*\{([^}]*)\}/)?.[1] ?? "");
-  const blocks = [...css.matchAll(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`, "g"))];
+  const blocks = [...skinSheets.matchAll(new RegExp(`\\[data-skin="${id}"\\]\\s*\\{([^}]*)\\}`, "g"))];
   return blocks.reduce((acc, match) => ({ ...acc, ...declarations(match[1] ?? "") }), theme);
 }
 

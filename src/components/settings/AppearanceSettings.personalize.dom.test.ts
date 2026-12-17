@@ -38,8 +38,9 @@ const wire = (id: string, wired = true) => { PERSONALIZE_PREFERENCES.find((entry
 
 describe("the personalization rows", () => {
   // Lot L0 kept every option off the screen while unwired. Lot L1a wires the
-  // side-panel switch and lot L4b the light model menu, so those two rows
-  // show; the unwired ones stay off. Each group renders in its own container.
+  // side-panel switch, lot L2b the composer suggestions and lot L4b the light
+  // model menu, so those three rows show; the unwired ones stay off. Each
+  // group renders in its own container.
   const renderGroup = (group: "conversation" | "sidebar") => {
     const box = document.createElement("div");
     document.body.append(box);
@@ -51,7 +52,7 @@ describe("the personalization rows", () => {
     return ids;
   };
   it("keeps unwired options off the screen, and shows the wired rows", () => {
-    expect(renderGroup("conversation")).toEqual(["personalize.lightModelMenu"]);
+    expect(renderGroup("conversation")).toEqual(["personalize.composerSuggestions", "personalize.lightModelMenu"]);
     expect(renderGroup("sidebar")).toEqual(["personalize.sidePanelLibrary"]);
   });
 

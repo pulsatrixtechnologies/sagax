@@ -78,6 +78,7 @@ export function ComposerShell({
   aboutPage,
   waitingOverlay,
   onRetryLast,
+  suggestion,
 }: {
   session: AnyProps;
   acceptsPinnedAnswer: boolean;
@@ -97,6 +98,8 @@ export function ComposerShell({
   aboutPage?: string;
   waitingOverlay?: HTMLDivElement | null;
   onRetryLast?: () => void;
+  /** The message-box suggestion drawn over the empty field (M-20261216-012). */
+  suggestion?: import("react").ReactNode;
 }) {
   const { bot, locked, dispatch, storeBots, config, remoteClient, threadId,
     sendState, sendBlock, busy, canSteer, composerTask,
@@ -398,6 +401,7 @@ export function ComposerShell({
             composerAria={composerAria}
             leading={leading}
             above={aboveMeter}
+            suggestion={suggestion}
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
             <ComposerActionBar

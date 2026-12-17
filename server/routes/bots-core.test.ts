@@ -172,6 +172,7 @@ function baseDeps(over: Partial<BotsCoreRouteDeps> = {}): BotsCoreRouteDeps {
     callerBotsReadOnly: () => false,
     orgFullAccessRefusalFor: () => null,
     localPrincipalId: () => "pr_owner",
+    personComputers: () => [],
     sharedWorkspaceFullAccessEnabled: () => false,
     approvalModeStepUpGate: () => null,
     ruleManager: () => null,

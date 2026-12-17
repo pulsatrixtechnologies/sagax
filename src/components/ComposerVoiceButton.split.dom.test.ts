@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Interface presets, lot V (M-20261217-036): a layout whose composer reads
-// `voice: "split"` (src/lib/interface-layout.ts: Grok Bot, Claude Duet, Dots)
+// `voice: "split"` (src/lib/interface-layout.ts: the grok, duet and dots layouts)
 // draws dictation and the voice conversation as two buttons, side by side,
 // the way those apps do. Every other layout keeps the one button whose face
 // is the mode used last (D-20261126-006), unchanged.
@@ -48,7 +48,7 @@ afterEach(() => {
 const splitLayouts = (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((id) => INTERFACE_LAYOUTS[id].composer.voice === "split");
 
 describe("the voice as two buttons (composer.voice: split)", () => {
-  it("is the layout's own choice: Grok Bot, Claude Duet and Dots", () => {
+  it("is the layout's own choice: grok, duet and dots", () => {
     expect(splitLayouts).toEqual(["grok", "duet", "dots"]);
   });
 

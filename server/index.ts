@@ -1131,7 +1131,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { PublicReceptionTurns, receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -12352,9 +12352,10 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
 /** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and command. */
+ * (server/vault/credential-command-env.ts), read again for every turn and
+ * command; none for a turn its trigger confines (#8327, botmailConfined). */
 function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
@@ -24770,7 +24771,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           const keyed = securityKeys.required(IDENTITY.kind === "perspicax" ? principalId : localPrincipalId(), [SETTINGS_ACTION_CLASS["purchase.allow"]!]);
           return keyed.length ? null : "Full access";
         },
-        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours)
+        onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
+        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -25253,7 +25255,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
     botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId) as never,
+    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,

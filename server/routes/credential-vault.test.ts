@@ -741,6 +741,22 @@ describe("give a saved secret back by name (internal route)", () => {
     expect(deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test").ok).toBe(false);
   });
 
+  it("add_mcp_server spends no secretRef in a turn its trigger confines; the person's own turn still does (#8327)", async () => {
+    const { vault, deliveries, ask } = route();
+    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const ref = (await ask({ name: "Stripe key", delivery: "ref" })).body.secretRef as string;
+    const body = { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } };
+    const refusal = "This run was woken by an email or a phone message: no saved secret.";
+    expect(deliveries.redeemMcpServer(body, "bot-a", "t1", refusal)).toEqual({ ok: false, error: refusal });
+    // a server with no secretRef is added as before
+    const plain = { name: "docs", type: "http", url: "https://mcp.example.com/docs", headers: {} };
+    const passed = deliveries.redeemMcpServer(plain, "bot-a", "t1", refusal);
+    expect(passed.ok && passed.value).toBe(plain);
+    // nothing was spent: the person's own turn redeems the same ref
+    const own = deliveries.redeemMcpServer(body, "bot-a", "t1", null);
+    expect(own).toMatchObject({ ok: true, value: { headers: { Authorization: `Bearer ${VALUE}` } } });
+  });
+
   it("writes a file delivery the bot's own commands read, and a sweep keeps it", async () => {
     const { vault, deliveries, ask, home } = route();
     vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });

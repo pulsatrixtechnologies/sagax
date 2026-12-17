@@ -379,7 +379,9 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
 - [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
+- [Remote screen: the refused states (mockup B)](remote-screen-refused.md)
 - [Remote session: the bar in the take-over window](remote-takeover-bar.md)
+- [Remote session card: the statistics](remote-session-stats.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
 

@@ -17318,6 +17318,7 @@
   "ui.customize.item.panel.coding": "Task tab",
   "ui.customize.zone.botPanelSections": "Bot panel",
   "ui.customize.zone.botPanelButtons": "Bot panel buttons",
+  "ui.customize.zone.places": "Places",
   "ui.customize.item.panelSection.provenance": "Package origin",
   "ui.customize.hideItem": "Hide {name}",
   "ui.customize.showItem": "Show {name}",

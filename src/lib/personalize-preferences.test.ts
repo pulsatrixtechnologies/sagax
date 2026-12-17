@@ -44,10 +44,11 @@ describe("the personalization registry (M-20261216-012)", () => {
 
   // Lot L0 kept every entry unwired so no row reached the screen before a
   // behaviour shipped. Lot L1a delivers the side-panel Library-first opening
-  // and lot L4b the light model menu, so those two entries are wired; the
-  // other two stay unwired until their lots.
-  it("shows only the wired options: L1a and L4b wire their switches", () => {
-    const wiredIds = ["sidePanelLibrary", "lightModelMenu"];
+  // and lot L2b the message-box follow-up suggestions (D-20261216-035,
+  // D-20261216-036) and lot L4b the light model menu, so those three entries
+  // are wired; the other one stays unwired until its lot.
+  it("shows only the wired options: L1a, L2b and L4b wire their switches", () => {
+    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu"];
     for (const entry of PERSONALIZE_PREFERENCES) {
       if (!wiredIds.includes(entry.id)) {
         expect(entry.wired, entry.id).toBe(false);
@@ -59,6 +60,8 @@ describe("the personalization registry (M-20261216-012)", () => {
       expect(entry.wired, id).toBe(true);
       expect(personalizeVisible(entry, ctx), id).toBe(true);
     }
+    const composer = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "composerSuggestions")!;
+    expect(personalizeVisible(composer, { followUpsOn: false, remoteActive: false }), "follow-ups off hides the row").toBe(false);
   });
 
   it("shows a row only once wired, and hides an impossible option", () => {

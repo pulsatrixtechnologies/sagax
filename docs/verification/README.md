@@ -371,6 +371,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 
 - [Claude cold prewarm](claude-cold-prewarm.md)
 - [Connectors card patch past send](connectors-patch-defer.md)
+- [Follow-up suggestions in the message box](composer-suggestions.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
 - [Flow superseded tenants](flow-superseded.md)
 - [Grok ACP cold start](grok-acp-cold-start.md)
@@ -378,6 +379,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
 - [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
+- [Remote session: the bar in the take-over window](remote-takeover-bar.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
 

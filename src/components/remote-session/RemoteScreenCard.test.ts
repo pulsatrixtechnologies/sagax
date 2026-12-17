@@ -261,6 +261,28 @@ describe("Take control: the bot computer's window over the live control socket",
     expect($("[data-sandbox-takeover]")).toBeNull();
     expect(socket.closed).toBe(true);
   });
+
+  it("fills the window's bar once the caps announce the pieces", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view })));
+    await flush();
+    await click("[data-take-control]");
+    const toolbar = $("[data-remote-toolbar]")!;
+    expect(toolbar).not.toBeNull();
+    // no caps yet: only the Fit / Actual size toggle stays in the bar
+    expect(toolbar.querySelector("[data-remote-view-toggle]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).toBeNull();
+    expect(toolbar.querySelector("[data-remote-clipboard-chip]")).toBeNull();
+    expect(toolbar.querySelector("[data-remote-sound-button]")).toBeNull();
+
+    const socket = FakeSocket.last!;
+    await act(async () => {
+      socket.open();
+      socket.onmessage?.({ data: JSON.stringify({ t: "caps", caps: ["typed", "screens", "clip", "audio"] }) });
+    });
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-clipboard-chip]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-sound-button]")).not.toBeNull();
+  });
 });
 
 describe("the chat card for a remote session", () => {

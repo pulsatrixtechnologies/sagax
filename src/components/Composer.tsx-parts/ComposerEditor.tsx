@@ -122,6 +122,7 @@ export function ComposerEditor({
   below,
   above,
   leading,
+  suggestion,
   children,
 }: {
   bot?: Bot;
@@ -181,6 +182,9 @@ export function ComposerEditor({
   above?: ReactNode;
   /** Left-of-field controls (D-20261126-014). Built by ComposerShell. */
   leading?: ReactNode;
+  /** The message-box suggestion, drawn over the field while the box is
+   * empty (M-20261216-012). Built by Composer. */
+  suggestion?: ReactNode;
   children?: ReactNode;
 }) {
   // plusItems and related props stay on the signature so ComposerShell can
@@ -250,9 +254,12 @@ export function ComposerEditor({
           {leading}
         </div>
       )}
+      {/* The field in its own positioning context: the message-box suggestion
+          draws over it while the box is empty (M-20261216-012). The row's
+          narrow-wrap classes moved here with it. */}
+      <div className="@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full relative min-w-0 flex-1">
       <ComposerDraftField
       draftId={draftId}
-      wrapperClassName="@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full"
       inputRef={inputRef}
       peers={group ? [...(members ?? []), ...roomPeople.map((person) => ({ name: person.name, person: true as const }))] : storeBots.filter((member) => member.id !== bot?.id)}
       everyone={Boolean(group && !group.dm)}
@@ -297,6 +304,8 @@ export function ComposerEditor({
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"
       />
+      {suggestion}
+      </div>
       {children}
     </div>
     </div>

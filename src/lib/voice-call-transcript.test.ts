@@ -134,6 +134,23 @@ describe("the live call bar's bubbles", () => {
     expect(callBarLines(messages).map((m) => m.id)).toEqual(["u1", "b1", "u2"]);
   });
 
+  it("a chat post written during the call stays its own row, never a spoken line of the card", () => {
+    const messages = [
+      line("u", "user", "read me the rule", 1_000, { voiceCall: { callId: "call-1" } }),
+      line("p", "bot", "- one\n- two", 2_000, { chatPost: true }),
+      line("b", "bot", "It is in the conversation.", 3_000),
+    ];
+    const plan = voiceCallPlan(messages);
+    expect(plan.hidden.has("p")).toBe(false);
+    expect(plan.callOf.has("p")).toBe(false);
+    const seen = new Set<string>();
+    expect(messages.map((m) => foldVoiceMessage(m, plan, seen).kind)).toEqual(["card", "keep", "skip"]);
+    expect(spokenLines(plan.byCall.get("call-1")!.messages).map((spoken) => spoken.text)).toEqual([
+      "read me the rule",
+      "It is in the conversation.",
+    ]);
+  });
+
   it("#4216: a request said on the call that runs beside the others keeps its own row, card and result", () => {
     const messages = [
       line("u1", "user", "check my unread mail", 1_000, { voiceCall: { callId: "call-1", utteranceId: "x1" } }),

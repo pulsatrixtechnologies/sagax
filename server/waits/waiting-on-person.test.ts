@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { queuedBehindPersonText, settledWaitingChip, UnansweredApprovals } from "./waiting-on-person.ts";
+import { queuedBehindPersonText, settledWaitingChip, settledWithoutYes, UnansweredApprovals } from "./waiting-on-person.ts";
 
 describe("the waiting-on-you chip once its card settles", () => {
   it.each([
@@ -20,6 +20,22 @@ describe("the waiting-on-you chip once its card settles", () => {
     ["answer", "answer", "system", "@Mira's turn ended before anyone answered its question", false],
   ] as const)("a %s settled %s by %s reads %j", (kind, behavior, source, name, ok) => {
     expect(settledWaitingChip("Mira", kind, behavior, source)).toEqual({ name, ok });
+  });
+});
+
+// #5658: a line for a card that settled without a yes is a refusal, never a
+// tool's failure (server/turns/unfinished-turn.ts reads it).
+describe("settledWithoutYes", () => {
+  it("reads every line whose step did not run, and no line of a yes or an answer", () => {
+    for (const kind of ["approval", "answer"] as const) {
+      for (const behavior of ["allow", "deny", "answer"] as const) {
+        for (const source of ["user", "auto", "timeout", "system", "unavailable", "peer"] as const) {
+          const chip = settledWaitingChip("Mira Lee", kind, behavior, source);
+          expect(settledWithoutYes(chip.name), chip.name).toBe(!chip.ok);
+        }
+      }
+    }
+    expect(settledWithoutYes("send_message")).toBe(false);
   });
 });
 

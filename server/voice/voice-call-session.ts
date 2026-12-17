@@ -63,6 +63,12 @@ interface CallRecord {
   auto?: AutoModelRecord;
   /** The person's local model a bot on Auto answers the call with (server/voice/call-brain.ts), until the hang-up. */
   brain?: CallBrainHold;
+  /** The local model this call's brain asked once and its server refused the
+   * connection on ([M-20261216-004]): the call does not ask it again on every
+   * line, and comes back to it only once the computer's probe lists it loaded. */
+  brainRefused?: CallBrainHold;
+  /** The call's one hand-off line for a refused local model was said (once per call). */
+  localHandoffSaid?: boolean;
   /** Set once the person's words chose the language (D-20261208-002).
    * A heartbeat must not put the voice setting back over it. */
   languageFromSpeech?: boolean;
@@ -234,6 +240,26 @@ export class VoiceCallSessions {
   holdBrain(threadId: string, brain: CallBrainHold): void {
     const record = this.live(threadId);
     if (record) record.brain = brain;
+  }
+
+  /** The local model this call's brain asked once and its server refused the
+   * connection on ([M-20261216-004]), or undefined. */
+  brainRefused(threadId: string): CallBrainHold | undefined {
+    return this.live(threadId)?.brainRefused;
+  }
+
+  refuseBrain(threadId: string, brain: CallBrainHold): void {
+    const record = this.live(threadId);
+    if (record) record.brainRefused = brain;
+  }
+
+  /** True the first time only ([M-20261216-004]): the call says its one
+   * hand-off line for a refused local model once, never on every line. */
+  claimLocalHandoffLine(threadId: string): boolean {
+    const record = this.live(threadId);
+    if (!record || record.localHandoffSaid) return false;
+    record.localHandoffSaid = true;
+    return true;
   }
 
   /** The mark a send to this thread carries: the page's own mark (refreshing

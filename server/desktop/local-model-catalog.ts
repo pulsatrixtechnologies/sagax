@@ -49,6 +49,15 @@ export function readyMedia(endpoint: PublishedEndpoint): AnnouncedModels {
   return announcedModels(ready.map((id) => ({ id, ...endpoint.details?.[id] })));
 }
 
+/** The use a carried media path serves: what its model must announce. The
+ * voice lists ask a server that speaks. */
+const PATH_USES: Readonly<Record<string, keyof AnnouncedModels>> = {
+  "/images/generations": "images", "/audio/transcriptions": "transcription", "/systemone": "decision",
+};
+export function mediaUseOfPath(path: string): keyof AnnouncedModels {
+  return PATH_USES[path] ?? "speech";
+}
+
 export function usableModel(id: string, details?: unknown): boolean {
   if (!MODEL_ID.test(id)) return false;
   const low = id.toLowerCase();
@@ -62,4 +71,11 @@ export function cleanLabel(value: unknown, fallback: string): string {
   // oxlint-disable-next-line no-control-regex -- strip control characters from a model label
   const text = typeof value === "string" ? value.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 80) : "";
   return text || fallback;
+}
+
+/** A server's own name, or empty when it has none: a server saved with no
+ * name keeps `:port` as its label (assignEndpoints), which is a placeholder
+ * for its settings row, never a name to show beside a model. */
+export function ownLabel(label: string): string {
+  return /^:\d*$/.test(label) ? "" : label;
 }

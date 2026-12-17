@@ -148,7 +148,7 @@ export async function callComputersTool(name: string, args: Json, context: ToolC
     const reach = r.reachable === false
       ? " The tunnel folder is not on this server yet, so a shell and file transfer will wait until it is."
       : " The person can open a shell, send a file, or close the session from that card.";
-    return { text: `A remote session card for ${host} is in the chat.${reach} Never repeat a tunnel address or a key.` };
+    return { text: `A remote session card for ${host} is in the chat.${reach}${remoteStatsLine(r.stats)} Never repeat a tunnel address or a key.` };
   }
   if (name === "remote_session_exec" || name === "remote_session_snapshot") {
     const exec = name === "remote_session_exec";
@@ -226,3 +226,16 @@ export function hostExecResult(text: string, askedHost: string | undefined, serv
   return { text: result.join("\n"), ...(exitCode !== 0 || out.timedOut ? { isError: true } : {}) };
 }
 
+
+/** The session's screen statistics as one redacted line for the bot (plan
+ * 4b): numbers only, nothing of the computer beyond them. Empty until the
+ * screen streamed once. */
+export function remoteStatsLine(stats: unknown): string {
+  if (!stats || typeof stats !== "object") return "";
+  const row = stats as Record<string, unknown>;
+  const frames = Number(row.frames);
+  if (!Number.isFinite(frames) || frames <= 0) return "";
+  const seconds = Math.max(1, Math.round(Number(row.durationMs) / 1000) || 1);
+  const megabytes = Math.round(Number(row.bytes) / 1048576);
+  return ` Session stats so far: ${frames} frames sent (${megabytes} MB over ${seconds} s), ${Number(row.fps) || 0} fps, ${Number(row.drops) || 0} dropped frames, ${Number(row.consents) || 0} consents.`;
+}

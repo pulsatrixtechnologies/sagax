@@ -2905,6 +2905,8 @@ export class RoutineManager {
     sameConversation?: boolean;
     /** Where the run reports / works (wait follow-ups: the ask chat). */
     resultsThreadId?: string;
+    /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
+    runAs?: string;
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2915,7 +2917,7 @@ export class RoutineManager {
     const owned = input.routineId ? this.routines.find((routine) => routine.id === input.routineId && routine.botId === input.botId) : undefined;
     const run: RoutineRun = {
       id: randomUUID(),
-      ...(owned?.runAs ? { runAs: owned.runAs } : {}),
+      ...(owned?.runAs ? { runAs: owned.runAs } : !owned && input.runAs ? { runAs: input.runAs } : {}),
       ...(owned?.requires ? { requires: structuredClone(owned.requires) } : {}),
       routineId: input.routineId ?? input.webhookId,
       routineName: input.webhookName,

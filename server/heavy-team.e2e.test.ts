@@ -133,9 +133,12 @@ it("runs read-only experts for 5 rounds at most, keeps the run on one row, and e
 
     // every expert's engine runs without a write tool, under a restricted MCP configuration; the leader keeps its own
     const launches = t.launched();
-    // the plan and the three experts first, the leader's own turn last
-    const helpers = launches.slice(0, -1);
-    const leader = launches.at(-1)!;
+    // #8010: the unfinished-turn guard now continues an automated turn that
+    // ended silent after its tools, so an expert's thread can add a resumed
+    // engine launch. The team's seats are the restricted launches (the plan
+    // and the three experts); the leader acts without that restriction.
+    const helpers = launches.filter((launch) => launch.argv.includes("--strict-mcp-config")).slice(0, 4);
+    const leader = launches.find((launch) => !launch.argv.includes("--strict-mcp-config"))!;
     expect(helpers).toHaveLength(4);
     for (const launch of helpers) {
       const denied = String(t.arg(launch.argv, "--disallowedTools") ?? "").split(",");

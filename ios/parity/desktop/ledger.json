@@ -10712,11 +10712,11 @@
     "D/DesktopSettingsPages.swift",
     "DesktopSettingsSections.swift"
    ],
-   "verdict": "IPAD ONLY",
-   "lot": null,
+   "verdict": "UNKNOWN",
+   "lot": "unassigned",
    "alsoLots": [],
    "verifiedAt": "c7a6c324f8",
-   "note": "Hidden by M-20261208-096."
+   "note": "Shown again on the desktop and the web (D-20261216-004). Both sides hold the master switch, the key with Save and Test, the room and Auto sorting job switches, and the Source row shown only while a local decision model is announced (#8129, D-20261215-050); the two cards are not compared on screen yet."
   },
   {
    "id": "ST-112",

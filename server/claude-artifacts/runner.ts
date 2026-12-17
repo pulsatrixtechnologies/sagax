@@ -35,6 +35,8 @@ export interface ClaudeArtifactAccount {
 export type ClaudeArtifactRunResult =
   | { ok: true; result: unknown; text: string }
   | { ok: false; error: string }
+  /** this call's output cap fired: the stream was cut mid-way */
+  | { ok: false; tooLarge: true }
   | { ok: false; blocked: "other_account"; account?: string };
 
 type Child = PinnedClaudeChild;
@@ -50,6 +52,8 @@ export interface RunClaudeArtifactOptions {
   file?: string;
   version?: ClaudeCliVersion | null;
   timeoutMs?: number;
+  /** this call's output cap (a page read narrows it to its own); the shared default otherwise */
+  outputCap?: number;
   model?: string;
   spawn?: ClaudeArtifactSpawn;
   kill?: (child: Child) => unknown;
@@ -158,9 +162,11 @@ export async function runClaudeArtifact(options: RunClaudeArtifactOptions): Prom
       prompt: claudeArtifactPrompt(options.tool, input),
       timeoutMs: options.timeoutMs ?? CLAUDE_ARTIFACT_TIMEOUT_MS,
       label: options.tool,
+      ...(options.outputCap !== undefined ? { outputCap: options.outputCap } : {}),
       ...(options.spawn ? { spawn: options.spawn } : {}),
       ...(options.kill ? { kill: options.kill } : {}),
     });
+    if (stdout.tooLarge) return { ok: false, tooLarge: true };
     const parsed = parseClaudeArtifactStream(stdout.out, options.tool, email, isUpdatePublish(options.tool, input) ? "publish" : undefined);
     if (stdout.error && !parsed.ok && "error" in parsed) return { ok: false, error: stdout.error };
     return parsed;

@@ -322,12 +322,20 @@ posixOnly("the call's brain on an organization server (#6841)", () => {
     await local!.close();
     local = undefined;
     const own = await line("Orion", { instanceId: "claude", model: "claude-opus-5-5" }, "is Monday free");
-    await expect.poll(async () => (await own.answer())?.turnRun?.instanceId, { timeout: 60_000 }).toBeTruthy();
-    const answer = await own.answer();
+    // [M-20261216-004]: the refused connection is not the bot's words: the
+    // call says its one short line, and the usual turn's answer is the reply
+    // after it (the last bot text of the line, with its turnRun).
+    const usual = async () => (await own.messages()).findLast((row) => row.role === "bot" && row.kind === "text"
+      && row.requestMessageId === own.receipt.message.id && row.turnRun);
+    await expect.poll(async () => (await usual())?.turnRun?.instanceId, { timeout: 60_000 }).toBeTruthy();
+    const answer = await usual();
     // D-20261208-044 also covers an endpoint that disappeared after listing.
     expect(answer.turnRun).toMatchObject({ instanceId: "claude", model: expect.stringMatching(/^claude-haiku-/) });
     const rows = await own.messages();
     expect(rows.filter((row) => row.role === "user" && row.text === "is Monday free")).toHaveLength(1);
+    const said = rows.filter((row) => row.role === "bot" && row.kind === "text" && !row.turnRun && row.requestMessageId === own.receipt.message.id);
+    expect(said).toHaveLength(1);
+    expect(said[0].text).toBe("My local model is not answering, so I am using my usual model.");
     expect(rows.some((row) => row.kind === "activity" && /^error/i.test(String(row.tool?.name ?? "")))).toBe(false);
     // the server's own log says the local model did not answer, and the line
     // went to normal admission

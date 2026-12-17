@@ -1,5 +1,4 @@
-// The settings a bot can read and change for the person speaking to it
-// (sagax_settings, 2026-10-19: "Tout doit être modifiable via les bots").
+// The settings a bot can read and change for the person speaking to it (sagax_settings, 2026-10-19: "Tout doit être modifiable via les bots").
 //
 // One entry per setting of the app: where it is on screen, the route the
 // screen calls and how its value is read back. A change is the same route
@@ -9,8 +8,8 @@
 // runs now or waits on a card; server/settings-actions.ts ties both.
 //
 // docs/settings-actions.md is the human inventory of this table (with the
-// Perspicax console part, which lives in Perspicax): keep them together.
-// shared/settings-actions.test.ts fails when an entry has no doc row.
+// Perspicax console part, which lives in Perspicax); keep them together, and
+// note shared/settings-actions.test.ts fails when an entry has no doc row.
 
 import { PERSONAL_PROVIDER_NAMES } from "./provider-accounts.ts";
 import { parseBotWorkplace } from "./bot-workplace.ts";
@@ -19,6 +18,7 @@ import { DEVICE_ONLY_SETTINGS } from "./device-settings.ts";
 import { addRemoteAccessSettings } from "./remote-access-settings.ts";
 import { addProfileCardSettings } from "./profile-card-settings.ts";
 import { addComputerOrderSettings } from "./computer-order-settings.ts";
+import { addPersonalizeSettings } from "./personalize-settings.ts";
 import { DESKTOP_APPEARANCE_KEYS } from "./desktop-appearance.ts";
 import type { SettingClass } from "./settings-actions-policy.ts";
 import { PROVIDER_KEY_FIELDS, PROVIDER_KEYS, savedKeys } from "./settings-provider-keys.ts";
@@ -144,7 +144,7 @@ function botReach(key: string, field: string, label: string, where: string, clas
 }
 botReach("bot.managedSections", "managedSections", "Teams the Primary Bot manages (e.g. Built-in)", "Bot editor > Permissions > Managed teams");
 botField("bot.approvePeerComms", "approvePeerComms", "boolean", "Ask before talking to other bots", "Bot editor > Permissions", (v, ctx) => v === false ? selfReach(v, ctx) : ["own"]);
-botField("bot.outbound", "outbound", "object", "Send on your behalf ({policy: ask|allow, dailyCap})", "Bot editor > Permissions",
+botField("bot.outbound", "outbound", "object", "Send on your behalf ({policy: ask|allow})", "Bot editor > Permissions",
   (value) => (value as { policy?: unknown } | null)?.policy === "allow" ? ["rule-change"] : ["own"]);
 botReach("bot.peers", "peers", "Teammates it may reach", "Bot editor > Team", selfReach);
 botField("bot.visibility", "visibility", "any", "Who sees the bot (everyone, admins, {people})", "Bot editor > Visibility",
@@ -882,7 +882,7 @@ pref("notifications.nudgeShake", "notifications", "omb-nudge-shake", "boolean", 
 pref("notifications.readReceipts", "notifications", "sagax.readReceipts.v1", "boolean", "Read receipts", "Settings > General > Notifications > Privacy");
 pref("notifications.presence", "notifications", "sagax.presenceVisible.v1", "boolean", "Show when online", "Settings > General > Notifications > Privacy");
 pref("notifications.analyticsOptOut", "notifications", "omb-analytics-opt-out", "boolean", "Analytics opt-out", "Settings > Permissions > Privacy");
-pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language)", "Settings > Providers > Voice > Voice mode");
+pref("models.voiceMode", "models", "omb.voiceMode.v1", "object", "Voice mode (voice, speed, language; tts and stt: who speaks and who hears, auto or one provider such as computer; ttsBackup and sttBackup: the provider tried right after, such as computer; bots: the same per bot)", "Settings > Providers > Voice > Voice mode");
 // Where bots run for the person: widening where work goes requires their Allow.
 // #1545: read back as {place, network}, the default filled in
 pref("computer.botWorkplace", "computer", "sagax.botWorkplace.v1", "object", "Where bots work for you ({place: computer|server, network: all|lan|off}; organization server)", "Settings > Computer > Bot workplace", always("rule-change"),
@@ -1276,7 +1276,7 @@ const device = (key: keyof typeof DEVICE_ONLY_SETTINGS, value: SettingValue, lab
   read: () => ({ path: "/api/me/device-settings/apply", device: key }), write: (_ids, v) => ({ device: key, value: asText(v) }),
 });
 // #6385: the Remote access switches keep their rows in shared/remote-access-settings.ts
-addRemoteAccessSettings(add); addComputerOrderSettings(add);
+addRemoteAccessSettings(add); addComputerOrderSettings(add); addPersonalizeSettings(add);
   device("device.openAtLogin", "enum:on|off", "Open Sagax when the person signs in to this computer (desktop app)", "Settings > General > Open at login");
   device("device.updateChannel", "enum:stable|nightly", "Update channel of the desktop app (stable, or nightly: versions still in testing)", "Settings > Updates > Channel");
   device("device.updateWhenAway", "boolean", "Install a downloaded update while the person is away and no bot works (desktop app)", "Settings > Updates");

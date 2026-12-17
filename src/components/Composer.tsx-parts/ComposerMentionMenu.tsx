@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 import { Users } from "lucide-react";
 import { t } from "@/lib/i18n";
+import type { ReactElement } from "react";
 import { cn } from "@/lib/cn";
 import { mentionRowDescription } from "@/lib/mentions";
 import { normalizeState } from "@/lib/mascot";
@@ -8,6 +9,13 @@ import { BotAvatar } from "../Avatar";
 import { ComposerMenuRow } from "../ComposerMenuRow";
 import { COMPOSER_LIST_RISE_CLASS, MENU_BOX } from "../menu-look";
 import type { MentionChoice } from "./types";
+
+/** The team row's icon: the group icon, the same the @all row uses. */
+function teamIcon(): ReactElement {
+  return <span className="flex size-6 items-center justify-center rounded-full bg-raised text-ink-secondary">
+    <Users size={14} aria-hidden="true" />
+  </span>;
+}
 
 export function ComposerMentionMenu({
   listRef,
@@ -46,7 +54,9 @@ export function ComposerMentionMenu({
               ? { kind: "person" }
               : peer.all
                 ? { kind: "all", count: roomPeopleCount }
-                : { kind: "everyone", count: mentionEveryoneCount });
+                : peer.team
+                  ? { kind: "team", count: peer.team.count }
+                  : { kind: "everyone", count: mentionEveryoneCount });
         return (
           <ComposerMenuRow
             key={peer.id}
@@ -57,7 +67,7 @@ export function ComposerMentionMenu({
             onClick={() => onPick(peer)}
             onMouseEnter={() => onHighlight(i)}
             selected={i === highlight}
-            icon={peer.app ? (
+            icon={peer.team ? teamIcon() : peer.app ? (
               <span className="flex size-6 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-ink-secondary">@</span>
             ) : peer.bot ? (
               <BotAvatar

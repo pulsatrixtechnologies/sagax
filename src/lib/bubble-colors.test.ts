@@ -17,7 +17,7 @@ import { contrastHex, parseHex, type Scheme } from "./switch-colors";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; colors: BubbleColors; userTo: string };
+type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; colors: BubbleColors; userTo: string };
 let contexts: Context[];
 let generated: string;
 let css: string;
@@ -79,6 +79,8 @@ describe("bubble colours", () => {
 
   it("writes a coloured accent's bubble in white, on the accent or the same hue a step deeper (#4096)", () => {
     for (const c of contexts) {
+      // a skin that keeps the person's bubble in its own grey (keepsOwnUserBubble) is not cut from its accent
+      if (c.own) continue;
       if (isNeutralAccent(c.accent)) {
         // a neutral accent keeps the accent exactly, with the button's ink where it reads
         expect(c.colors.user, c.id).toBe(c.accent.toLowerCase());

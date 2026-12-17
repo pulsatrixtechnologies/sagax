@@ -239,3 +239,151 @@ describe("credential vault import and export", () => {
     expect(store.importItems(LOCAL_VAULT_PRINCIPAL, many, "skip")).toMatchObject({ created: 499, overLimit: 2 });
   });
 });
+
+describe("saveFromCard (a card secret kept for the bot that typed it)", () => {
+  const CARD_SECRET = "fake-card-secret-value";
+  const cardSave = { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" as const } };
+
+  it("keeps the value out of every listing and answers granted() for its bot and thread", () => {
+    const { dir, vault: store } = vault();
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(saved).toMatchObject({ kind: "apiKey", name: "Deploy key", hasApiKey: true, fromCard: { label: "Deploy key", savedAt: 1_000_000 } });
+    expect(saved.grants).toEqual([{ botId: "bot-a", mode: "once", threadId: "t1", grantedAt: 1_000_000, expiresAt: 1_000_000 + VAULT_ONCE_GRANT_MS }]);
+    expect(JSON.stringify(saved)).not.toContain(CARD_SECRET);
+    expect(JSON.stringify(store.list(LOCAL_VAULT_PRINCIPAL))).not.toContain(CARD_SECRET);
+    expect(readFileSync(join(dir, "credential-vault.enc"), "utf8")).not.toContain(CARD_SECRET);
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, saved.id, "apiKey")).toBe(CARD_SECRET);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(true);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t9")).toBe(false);
+  });
+
+  it("replaces the item on a second save from the same bot under the same name, never a duplicate", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const first = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    now += 1000;
+    const second = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, value: "fake-card-secret-replaced", grant: { mode: "always" } });
+    expect(second.id).toBe(first.id);
+    expect(store.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
+    expect(second).toMatchObject({ name: "Deploy key", fromCard: { label: "Deploy key", savedAt: 1_001_000 }, grants: [{ botId: "bot-a", mode: "always", grantedAt: 1_001_000 }] });
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, first.id, "apiKey")).toBe("fake-card-secret-replaced");
+  });
+
+  it("leaves a same-named login granted to the bot untouched and makes a separate apiKey item", () => {
+    const { vault: store } = vault();
+    const person = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Deploy key", username: "ada@example.test", password: FAKE_PASSWORD, domains: ["example.test"] });
+    store.grant(LOCAL_VAULT_PRINCIPAL, person.id, { botId: "bot-a", mode: "always" });
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, label: "deploy KEY" });
+    expect(saved.id).not.toBe(person.id);
+    expect(saved).toMatchObject({ kind: "apiKey", name: "deploy KEY", hasApiKey: true });
+    const kept = store.item(LOCAL_VAULT_PRINCIPAL, person.id)!;
+    expect(kept).toMatchObject({ kind: "login", name: "Deploy key", domains: ["example.test"], grants: [{ botId: "bot-a", mode: "always", grantedAt: 1_000_000 }] });
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, person.id, "password")).toBe(FAKE_PASSWORD);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, person.id, "bot-a", "t9")).toBe(true);
+    expect(store.reveal(LOCAL_VAULT_PRINCIPAL, saved.id, "apiKey")).toBe(CARD_SECRET);
+    expect(store.list(LOCAL_VAULT_PRINCIPAL)).toHaveLength(2);
+  });
+
+  it("keeps the bot's Always grant on a once save; an always save replaces every grant of the bot", () => {
+    const { vault: store } = vault();
+    const first = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, grant: { mode: "always" } });
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(once.id).toBe(first.id);
+    expect(once.grants).toEqual([
+      { botId: "bot-a", mode: "always", grantedAt: 1_000_000 },
+      { botId: "bot-a", mode: "once", threadId: "t1", grantedAt: 1_000_000, expiresAt: 1_000_000 + VAULT_ONCE_GRANT_MS },
+    ]);
+    const always = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { ...cardSave, grant: { mode: "always" } });
+    expect(always.grants).toEqual([{ botId: "bot-a", mode: "always", grantedAt: 1_000_000 }]);
+  });
+
+  it("stops granting once the one-time grant's window is over", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, cardSave);
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(true);
+    now += VAULT_ONCE_GRANT_MS + 1;
+    expect(store.granted(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBe(false);
+  });
+
+  it("cardValue answers the saved value only to the bot that has a grant, in its conversations", () => {
+    const { vault: store } = vault();
+    const once = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    const always = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-b", threadId: "t1", label: "Ops key", value: "fake-always-key", grant: { mode: "always" } });
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t1")).toBe(CARD_SECRET);
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-a", "t9")).toBeNull();
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, once.id, "bot-b", "t1")).toBeNull();
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, always.id, "bot-b", "t9")).toBe("fake-always-key");
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, "no-such-item", "bot-a", "t1")).toBeNull();
+    const loginItem = store.create(LOCAL_VAULT_PRINCIPAL, login);
+    store.grant(LOCAL_VAULT_PRINCIPAL, loginItem.id, { botId: "bot-a", mode: "always" });
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, loginItem.id, "bot-a", "t1")).toBeNull();
+  });
+
+  it("stops cardValue once the one-time grant's window is over", () => {
+    let now = 1_000_000;
+    const { vault: store } = vault(undefined, KEY, () => now);
+    const saved = store.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Deploy key", value: CARD_SECRET, grant: { mode: "once" } });
+    now += VAULT_ONCE_GRANT_MS + 1;
+    expect(store.cardValue(LOCAL_VAULT_PRINCIPAL, saved.id, "bot-a", "t1")).toBeNull();
+  });
+
+  it("keeps each person's card secret in that person's own vault, by that person's name", () => {
+    const { dir, vault: store } = vault();
+    const alice = store.saveFromCard("pr_alice", { ...cardSave, label: "Deploy key", value: "fake-alice-key" });
+    const bob = store.saveFromCard("pr_bob", { ...cardSave, label: "Deploy key", value: "fake-bob-key" });
+    expect(bob.id).not.toBe(alice.id);
+    expect(store.list("pr_alice").map((item) => item.name)).toEqual(["Deploy key"]);
+    expect(store.list("pr_bob")).toHaveLength(1);
+    expect(store.reveal("pr_bob", bob.id, "apiKey")).toBe("fake-bob-key");
+    expect(store.find("pr_bob", { name: "alice" })).toEqual([]);
+    expect(store.granted("pr_bob", alice.id, "bot-b", "t1")).toBe(false);
+    expect(readFileSync(join(dir, "principals", "pr_alice", "credential-vault.enc"), "utf8")).not.toContain("fake-bob-key");
+  });
+});
+
+// The four direct accesses keep their behaviour after the refactor onto the
+// provider interface (server/vault/providers.ts). Every value below is fake.
+describe("the four direct accesses behind the secret providers", () => {
+  const OP_REF = { via: "cli" as const, vaultId: "vlt1", itemId: "aaaa1111" };
+
+  it("resolveForFill reads a granted 1Password item through the reader, exactly as before", async () => {
+    const { vault: store } = vault();
+    const item = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Example portal", domains: ["example.test"] }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    const fill = (readOnePassword?: (ref: typeof OP_REF, field: string) => Promise<string | null>) =>
+      store.resolveForFill(LOCAL_VAULT_PRINCIPAL, { handle: vaultHandle(item.id), field: "password", botId: "bot-a", threadId: "t1", pageUrl: "https://example.test/login" }, readOnePassword as never);
+    await expect(fill(async (ref, field) => { expect(ref).toEqual(OP_REF); expect(field).toBe("password"); return FAKE_PASSWORD; })).resolves.toMatchObject({ ok: true, value: FAKE_PASSWORD });
+    await expect(fill(undefined)).resolves.toMatchObject({ ok: false, code: "unavailable", message: /not available on this computer/ });
+    await expect(fill(async () => { throw new Error("nope"); })).resolves.toMatchObject({ ok: false, code: "unavailable", message: /did not answer/ });
+    await expect(fill(async () => null)).resolves.toMatchObject({ ok: false, code: "no_value" });
+  });
+
+  it("resolveForRequest reads a granted 1Password API key through the reader", async () => {
+    const { vault: store } = vault();
+    const item = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example API", domains: ["api.example.test"], injection: { mode: "bearer" } }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    const send = (readOnePassword?: (ref: typeof OP_REF, field: string) => Promise<string | null>) =>
+      store.resolveForRequest(LOCAL_VAULT_PRINCIPAL, { handle: vaultHandle(item.id), botId: "bot-a", threadId: "t1", url: "https://api.example.test/v1" }, readOnePassword as never);
+    await expect(send(async () => "fake-op-key")).resolves.toMatchObject({ ok: true, value: "fake-op-key", label: "a 1Password API key" });
+    await expect(send(undefined)).resolves.toMatchObject({ ok: false, code: "unavailable", message: /not available on this computer/ });
+    await expect(send(async () => { throw new Error("nope"); })).resolves.toMatchObject({ ok: false, code: "unavailable", message: /did not answer/ });
+  });
+
+  it("commandVariables still leaves 1Password items out and keeps granted local keys", () => {
+    const { vault: store } = vault();
+    const local = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example API", apiKey: "fake-local-key", commandVariable: "EXAMPLE_API_KEY" });
+    store.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Example op", apiKey: "fake-op-key", commandVariable: "EXAMPLE_OP_KEY" }, { source: "1password", onePassword: OP_REF });
+    store.grant(LOCAL_VAULT_PRINCIPAL, local.id, { botId: "bot-a", mode: "always" });
+    expect(store.commandVariables(LOCAL_VAULT_PRINCIPAL, "bot-a", "t1")).toEqual({ EXAMPLE_API_KEY: "fake-local-key" });
+  });
+
+  it("update keeps a 1Password item read-only and a local item writable", () => {
+    const { vault: store } = vault();
+    const op = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Example portal", domains: ["example.test"] }, { source: "1password", onePassword: OP_REF });
+    expect(() => store.update(LOCAL_VAULT_PRINCIPAL, op.id, { password: "fake-new" })).toThrow(/read-only here/);
+    expect(() => store.update(LOCAL_VAULT_PRINCIPAL, op.id, { name: "Renamed" })).not.toThrow();
+    const local = store.create(LOCAL_VAULT_PRINCIPAL, login);
+    expect(store.update(LOCAL_VAULT_PRINCIPAL, local.id, { password: "fake-new" })).toMatchObject({ hasPassword: true });
+  });
+});

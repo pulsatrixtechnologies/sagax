@@ -1,0 +1,50 @@
+[
+  {
+    "file": "long-light.png",
+    "scheme": "light",
+    "box": 900,
+    "taWidth": 710,
+    "rowWidth": 710,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 95,
+    "rowLeft": 95
+  },
+  {
+    "file": "narrow-light.png",
+    "scheme": "light",
+    "box": 390,
+    "taWidth": 292,
+    "rowWidth": 292,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 49,
+    "rowLeft": 49
+  },
+  {
+    "file": "long-dark.png",
+    "scheme": "dark",
+    "box": 900,
+    "taWidth": 710,
+    "rowWidth": 710,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 95,
+    "rowLeft": 95
+  },
+  {
+    "file": "narrow-dark.png",
+    "scheme": "dark",
+    "box": 390,
+    "taWidth": 292,
+    "rowWidth": 292,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 49,
+    "rowLeft": 49
+  }
+]

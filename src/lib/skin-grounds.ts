@@ -139,5 +139,28 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#e9eeea",
       "#e7ece8"
     ]
+  },
+  "claude-light": {
+    "scheme": "light",
+    "app": "#ffffff",
+    "ink": "#0b0b0b",
+    "surfaces": [
+      "#ffffff",
+      "#f9f9f9",
+      "#f3f3f3",
+      "#fafafa"
+    ]
+  },
+  "claude-dark": {
+    "scheme": "dark",
+    "app": "#191919",
+    "ink": "#f0f0f0",
+    "surfaces": [
+      "#191919",
+      "#151515",
+      "#202020",
+      "#303030",
+      "#242424"
+    ]
   }
 };

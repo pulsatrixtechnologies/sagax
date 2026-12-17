@@ -127,6 +127,15 @@ export function cleanTtsChoice(value: unknown): VoiceTtsChoice | undefined {
   return value === "auto" || isVoiceTtsProvider(value) ? value : undefined;
 }
 
+/** A backup names one provider: "auto" is no backup (D-20261215-007). */
+export function cleanTtsBackup(value: unknown): VoiceTtsProvider | undefined {
+  return value !== "auto" && isVoiceTtsProvider(value) ? value : undefined;
+}
+
+export function cleanSttBackup(value: unknown): VoiceSttProvider | undefined {
+  return value !== "auto" && isVoiceSttProvider(value) ? value : undefined;
+}
+
 export function cleanSttChoice(value: unknown): VoiceSttChoice | undefined {
   return value === "auto" || isVoiceSttProvider(value) ? value : undefined;
 }
@@ -149,6 +158,9 @@ export function cleanProviderVoices(value: unknown): ProviderVoices | undefined 
 export interface BotVoiceChoice {
   tts?: VoiceTtsChoice;
   stt?: VoiceSttChoice;
+  /** D-20261215-007: the provider tried right after the primary, a computer included */
+  ttsBackup?: VoiceTtsProvider;
+  sttBackup?: VoiceSttProvider;
   voices?: ProviderVoices;
 }
 
@@ -166,7 +178,13 @@ export function cleanBotVoiceChoices(value: unknown): Record<string, BotVoiceCho
     const tts = cleanTtsChoice(record.tts);
     const stt = cleanSttChoice(record.stt);
     const voices = cleanProviderVoices(record.voices);
-    const choice: BotVoiceChoice = { ...(tts ? { tts } : {}), ...(stt ? { stt } : {}), ...(voices ? { voices } : {}) };
+    const ttsBackup = cleanTtsBackup(record.ttsBackup);
+    const sttBackup = cleanSttBackup(record.sttBackup);
+    const choice: BotVoiceChoice = {
+      ...(tts ? { tts } : {}), ...(stt ? { stt } : {}),
+      ...(ttsBackup ? { ttsBackup } : {}), ...(sttBackup ? { sttBackup } : {}),
+      ...(voices ? { voices } : {}),
+    };
     if (Object.keys(choice).length) out[botId] = choice;
   }
   return Object.keys(out).length ? out : undefined;
@@ -178,6 +196,8 @@ export interface VoiceProviderPreference {
   voice?: string;
   tts?: VoiceTtsChoice;
   stt?: VoiceSttChoice;
+  ttsBackup?: VoiceTtsProvider;
+  sttBackup?: VoiceSttProvider;
   voices?: ProviderVoices;
   bots?: Record<string, BotVoiceChoice>;
 }
@@ -187,6 +207,9 @@ export interface VoiceProviderPreference {
 export interface EffectiveVoiceChoice {
   tts: VoiceTtsChoice;
   stt: VoiceSttChoice;
+  /** D-20261215-007: tried right after the primary; never the primary itself */
+  ttsBackup?: VoiceTtsProvider;
+  sttBackup?: VoiceSttProvider;
   voices: ProviderVoices;
 }
 
@@ -195,9 +218,14 @@ export interface EffectiveVoiceChoice {
 export function effectiveVoiceChoice(preference: VoiceProviderPreference, botId?: string): EffectiveVoiceChoice {
   const bot = botId ? preference.bots?.[botId] : undefined;
   const voices: ProviderVoices = { ...(preference.voice ? { xai: preference.voice } : {}), ...preference.voices, ...bot?.voices };
+  const tts = bot?.tts ?? preference.tts ?? "auto";
+  const stt = bot?.stt ?? preference.stt ?? "auto";
+  const ttsBackup = bot?.ttsBackup ?? preference.ttsBackup;
+  const sttBackup = bot?.sttBackup ?? preference.sttBackup;
   return {
-    tts: bot?.tts ?? preference.tts ?? "auto",
-    stt: bot?.stt ?? preference.stt ?? "auto",
+    tts, stt,
+    ...(ttsBackup && ttsBackup !== tts ? { ttsBackup } : {}),
+    ...(sttBackup && sttBackup !== stt ? { sttBackup } : {}),
     voices,
   };
 }
@@ -211,13 +239,16 @@ export function spokenVoice(choice: EffectiveVoiceChoice): { provider: VoiceTtsP
   return { provider, voice: choice.voices[provider] ?? "" };
 }
 
-/** The providers to try, in order: the chosen one first, then every other
- * available one in the default order. `available` lists the providers the
- * person has a key for. */
-export function providerOrder<P extends string>(choice: "auto" | P, available: readonly P[], defaults: readonly P[]): P[] {
+/** The providers to try, in order: the chosen one first, then the backup
+ * the person chose (D-20261215-007: a computer or a server included, right
+ * after Auto's first provider under Auto), then every other available one
+ * in the default order. `available` lists the providers the person has a
+ * key for. */
+export function providerOrder<P extends string>(choice: "auto" | P, available: readonly P[], defaults: readonly P[], backup?: P): P[] {
   const ordered = defaults.filter((provider) => available.includes(provider));
-  if (choice === "auto" || !available.includes(choice)) return ordered;
-  return [choice, ...ordered.filter((provider) => provider !== choice)];
+  const first = choice !== "auto" && available.includes(choice) ? [choice] : ordered.slice(0, 1);
+  const second = backup && available.includes(backup) && !first.includes(backup) ? [backup] : [];
+  return [...first, ...second, ...ordered.filter((provider) => !first.includes(provider) && provider !== backup)];
 }
 
 /** A single-capability source serves this role when chosen, even with no provider for the other role. */

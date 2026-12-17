@@ -7,8 +7,8 @@
   ],
   "engines": {
     "claude": {
-      "version": "2.1.347",
-      "captured": "2026-12-15",
+      "version": "2.1.351",
+      "captured": "2026-12-17",
       "how": "init event of `claude -p` with an MCP server and the permission prompt tool, tool search on; org: the driver's --tools and --disallowedTools",
       "solo": [
         "AskUserQuestion",
@@ -16,7 +16,6 @@
         "CronCreate",
         "CronDelete",
         "CronList",
-        "DesignSync",
         "Edit",
         "EnterPlanMode",
         "EnterWorktree",
@@ -83,8 +82,8 @@
       ]
     },
     "gemini": {
-      "version": "0.73.0",
-      "captured": "2026-12-09",
+      "version": "0.74.0",
+      "captured": "2026-12-16",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "activate_skill",
@@ -182,8 +181,8 @@
       ]
     },
     "kimi": {
-      "version": "2.10.0",
-      "captured": "2026-12-11",
+      "version": "2.10.1",
+      "captured": "2026-12-16",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "Agent",
@@ -258,8 +257,8 @@
       "org": []
     },
     "qwen": {
-      "version": "0.30.1",
-      "captured": "2026-12-15",
+      "version": "0.30.5",
+      "captured": "2026-12-17",
       "how": "tools offered to a local fake model by a control and a withheld turn of the Sagax driver (scripts/verify/dev/verify-org-host-tools.ts)",
       "solo": [
         "ask_user_question",

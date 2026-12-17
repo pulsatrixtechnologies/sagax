@@ -10,9 +10,13 @@
  * pill, three levels; &scene=long: a long name, chosen and starred
  * &local=1: a computer's local server announcing a chat, an image and a voice
  * model; &filter=0 lists all three (before), &filter=1 only the chat model
- * through the real chatCapable (after) */
+ * through the real chatCapable (after)
+ * &computer=1 [M-20261215-007]: an organization server, the person connected to
+ * one server only; their computer's models ride on an engine they have no
+ * account on, through the real menu sections (This computer) */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Monitor } from "lucide-react";
 
 import { ModelPanel } from "../components/ModelPanel";
 import { ClaudeMark, ProviderMonogram } from "../components/ProviderIcons";
@@ -80,6 +84,37 @@ function localSections(): ModelMenuSection[] {
   ];
 }
 
+// [M-20261215-007] the person's computer models on an engine they have no account on
+const computerShown = params.get("computer") === "1";
+function computerSections(): ModelMenuSection[] {
+  const server = {
+    instanceId: "demo-router", displayName: "Demo Router", driverKind: "openai-compat", access: "api",
+    snapshot: { state: "available", authenticated: true }, capabilities: { withholdsHostTools: true },
+    models: { default: "demo-router-large", options: [{ id: "demo-router-large", label: "Demo Router Large" }, { id: "demo-router-small", label: "Demo Router Small" }] },
+  } as unknown as InstanceInfo;
+  const carrier = {
+    instanceId: "grok", displayName: "Grok", driverKind: "grokAgent", access: "subscription",
+    snapshot: { state: "available", authenticated: false }, capabilities: { withholdsHostTools: true, effortLevels: ["low", "medium", "high"] },
+    models: { default: "grok-4-7", options: [
+      { id: "grok-4-7", label: "Grok 4.7" },
+      { id: "deskdemo01::demo-local-35b", label: "Demo Local 35B", custom: true, local: true, loaded: true },
+      { id: "deskdemo01::demo-flash", label: "Demo Flash", custom: true, local: true },
+    ] },
+  } as unknown as InstanceInfo;
+  const instances = [server, carrier];
+  const mine = (instanceId: string, signedIn: boolean) => ({ instanceId, driver: instanceId, displayName: instanceId, installed: true,
+    subscription: { supported: !signedIn, signedIn: false }, myKey: signedIn, orgKey: false, myTurns: signedIn ? "key" : "none" }) as never;
+  const myEngines = [mine("demo-router", true), mine("grok", false)];
+  const selection = { instanceId: "demo-router", model: "demo-router-large" };
+  const bot = { id: "bot-1", name: "Scout", threadId: "t1", modelSelection: selection, tasks: [] };
+  return buildModelPickerSections({
+    orgMode: true, accountModels: new Map(), selection, switches: {}, autoOn: false, follows: undefined, selectedVariantLabel: undefined,
+    fallback: undefined, instances, selectable: instances, viewerLocal: false, autoPreview: null, autoRecord: null,
+    profile: bot as never, botModelInstance: server, botModelName: "", health: { orgMode: true, myEngines },
+    myEngines, ranOnName: () => "",
+  }).menuSections;
+}
+
 // M-20261119-051: the owner's menu and its variants
 const scene = params.get("scene");
 function sceneSections(stars: readonly string[]): ModelMenuSection[] {
@@ -108,7 +143,7 @@ function Menu() {
     ? ["claude-team\u0000claude-mythos-5-2", "claude-personal\u0000claude-fable-5-2"].slice(0, Number(params.get("stars") ?? "2"))
     : ["claude\u0000sonnet", "grok\u0000grok-4"].slice(0, Number(params.get("stars") ?? "2")));
   const all = [...claude, ...grok, ...gpt];
-  const sections: ModelMenuSection[] = localShown ? localSections() : scene ? sceneSections(stars) : accountsShown ? accountSections(stars) : [
+  const sections: ModelMenuSection[] = computerShown ? computerSections() : localShown ? localSections() : scene ? sceneSections(stars) : accountsShown ? accountSections(stars) : [
     { key: "top", rows: [{ key: "auto", kind: "auto", label: "Auto", current: autoOn }] },
     { key: "favorites", label: "Favorites", rows: all.filter((candidate) => stars.includes(candidate.key)) },
     { key: "claude", label: "Claude", rows: claude },
@@ -122,7 +157,7 @@ function Menu() {
           sections={sections}
           onPick={() => undefined}
           favorites={{ keys: stars, onToggle: (candidate) => setStars((list) => (list.includes(candidate.key) ? list.filter((key) => key !== candidate.key) : [...list, candidate.key])) }}
-          mark={(key) => (key === "claude" || key === "anthropic" ? <ClaudeMark size={14} /> : <ProviderMonogram label={key === "xai" ? "Grok" : key === "local" ? "Local" : "OpenAI"} />)}
+          mark={(key) => (key === "claude" || key === "anthropic" ? <ClaudeMark size={14} /> : key === "computer" ? <Monitor size={14} aria-hidden="true" /> : <ProviderMonogram label={key === "xai" ? "Grok" : key === "local" ? "Local" : key === "demo-router" ? "Demo Router" : "OpenAI"} />)}
           autoOn={autoOn}
           optimize={{ value: "balance", onPick: () => undefined }}
           effort={{ title: "Reasoning effort", ...(scene ? sceneLevels : { levels: ["low", "medium", "high"], modelDefault: "medium" }), value: scene === "owner" ? "high" : undefined, onPick: () => undefined }}

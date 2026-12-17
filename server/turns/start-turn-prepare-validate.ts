@@ -256,6 +256,17 @@ export function createPrepareValidateStartTurn(
     const freshAutoHop = Boolean(state.opts?.coordination && !state.opts.coordination.resumed);
     state.autoContinuing = !freshAutoHop && Boolean(state.opts?.cardContinuation || state.opts?.computerSelectionContinuation || state.opts?.compactOnly || state.opts?.warmOnly);
     const worker = Boolean(autoPeerAsk) || (state.opts?.commsDepth ?? 0) > 0 || state.opts?.automationSource !== undefined || state.opts?.autoWorker === true;
+    const firstRole = state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration";
+    // #8129 [D-20261215-035]: the decision model says what kind of request
+    // this is, in place of the keyword scores, within its 1.5 s budget; any
+    // failure leaves the keywords in charge. Never for a continuation (it
+    // keeps the thread's pick) nor on a live call (the call keeps one model
+    // and a spoken line must not wait). No question, no wait: readTaskClass
+    // returns nothing synchronously while the job is off. The admission
+    // check further down runs after this wait, as it does after the others.
+    const reading = firstRole === "continue" || voiceCalls.active(state.threadId) ? undefined
+      : autoPickForTurn.readTaskClass?.({ bot: state.bot, role: firstRole, text: state.text, photos: state.turnPhotos });
+    const taskClass = reading ? await reading : undefined;
     const autoPick = (role: "orchestration" | "worker" | "continue", held?: unknown) => autoPickForTurn({
       bot: state.bot, threadId: state.threadId, speaker: autoSpeaker, text: state.text, role,
       fallback: worker ? "worker" : "orchestration",
@@ -263,9 +274,10 @@ export function createPrepareValidateStartTurn(
       guestConfined: cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || botmailConfined(state.threadId),
       ...(state.opts?.autoSkip ? { skip: state.opts.autoSkip } : {}),
       ...(held ? { held } : {}),
-      ...(state.turnPhotos ? { photos: state.turnPhotos } : {})
+      ...(state.turnPhotos ? { photos: state.turnPhotos } : {}),
+      ...(taskClass ? { taskClass } : {})
     });
-    state.autoTurn = autoPick(state.autoContinuing && !state.opts?.autoSkip?.length ? "continue" : worker ? "worker" : "orchestration");
+    state.autoTurn = autoPick(firstRole);
     // A live call keeps one model (server/voice/voice-call-auto-model.ts):
     // the one Auto took for its first spoken line. Later code, or work Auto
     // gives its Heavy team, starts beside the call as a parallel task, where

@@ -4,7 +4,9 @@ import { cn } from "@/lib/cn";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { t } from "@/lib/i18n";
 import { taskHiddenFromSidebar } from "@/lib/bot-unread";
-import { isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { localDay } from "@/lib/transcript-derivations";
+import { personThreads, type ThreadListChoice } from "../../shared/background-threads";
+import { isArchived, isSettledThread, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
 
 /** A closed thread whose activity flag was never cleared (#5011). A thread
  * picked back up is busy, so that one still counts. */
@@ -181,6 +183,38 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
     groupId !== undefined
       ? { kind: "group", groupId, groupName: groupName!, groupThreadId: groupThreadId!, task }
       : { kind: "bot", botId: botId!, botName: botName!, task });
+}
+
+/** One day of recents: its local day (transcript-derivations `localDay`), a
+ * moment inside it to name it, and its threads, newest first. */
+export interface RecentDay {
+  day: number;
+  at: number;
+  entries: Array<Extract<AttentionThread, { kind: "bot" }>>;
+}
+
+/** Every visible bot's own conversations, newest first, grouped by the
+ * person's local day: a layout's recents (Claude's column, interface presets
+ * lot D3a). The same threads the bot's own list shows (personThreads, the
+ * person's list choices): no routine run or results thread, nothing
+ * archived, and no thread a bot closed while the person hides settled
+ * threads (#7159). Pinned threads are Pinned's (crossBotPinnedThreads), and a
+ * hidden bot is left out as everywhere across bots. */
+export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}): RecentDay[] {
+  const flat = bots
+    .filter((bot) => !bot.hidden)
+    .flatMap((bot) => personThreads(bot.tasks ?? [], undefined, choice)
+      .filter((task) => task.pinned !== true && task.routineResults !== true && !(choice.hideSettled ? isSettledThread(task) : isArchived(task)))
+      .map((task) => ({ kind: "bot" as const, botId: bot.id, botName: bot.name, task: { ...task, queued: Boolean(queued[task.threadId]?.length) } })))
+    .sort((a, b) => threadRecency(b.task) - threadRecency(a.task));
+  const days: RecentDay[] = [];
+  for (const entry of flat) {
+    const at = threadRecency(entry.task);
+    const day = localDay(at);
+    if (days.at(-1)?.day !== day) days.push({ day, at, entries: [] });
+    days.at(-1)!.entries.push(entry);
+  }
+  return days;
 }
 
 /** The one row shape for attention entries: title, bot name, status, jump.

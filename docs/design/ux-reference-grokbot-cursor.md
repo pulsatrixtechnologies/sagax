@@ -2275,6 +2275,11 @@ Rules that hold at every width:
   and an arrow); under it a quiet row in small text, the model chip at the
   left and the context and usage meter at the right. No limit dot and no
   separate controls under the field. Detail: `docs/model-modes.md`.
+- Voice as two buttons (interface layouts, #8313): a layout whose composer
+  reads `voice: "split"` (Grok Bot, Claude Duet, Dots) draws the mic with its
+  arrow, then the voice conversation's own button, each starting its mode; the
+  arrow keeps the microphone and the language, no mode rows. A group keeps the
+  one mic. Sagax and Claude keep the one button.
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.
@@ -3400,6 +3405,33 @@ backups, and `omb-skin-mode` in `/api/me/appearance`.
   the skin with `ui eval --js "localStorage.setItem('omb-skin','<id>');
   location.reload()"`, open the surface, and screenshot or measure its
   computed colours with `ui eval`.
+
+##### Skin families with a sheet of their own (M-20261217-036, #8297)
+
+The themes of the interface presets (Claude, Grok Bot, Claude Duet, Dots) are
+skin families on the mechanism above, never a second theme path: the same
+`omb-skin` choice, a light and a dark skin per family, Auto. A family that
+brings more than tokens keeps its two blocks and its structural rules in
+`src/styles/skins/<family>.css` (the file named after the family's id):
+
+- `src/styles.css` imports the sheet last. Tailwind inlines an `@import`
+  where it stands, so the family's blocks follow the generic `[data-skin]`
+  block and the light skins' shared rules, as a skin block of `styles.css`.
+- Every rule in the sheet starts with one of the family's own skins
+  (`[data-skin="x"]` or `:is()` of them), so it is inert once the person
+  wears another skin; structural rules use the hooks the app exposes
+  (`data-chat-bubble`, `data-composer-box`, `data-retro-role`), never a new
+  class in a component.
+- The skin tools read the sheet with `styles.css` through one list,
+  `scripts/skin-stylesheets.mjs`: `pnpm check:contrast`, `pnpm gen:switch`,
+  `pnpm gen:bubble` and the tests that look a skin's block up.
+- A light family's skin joins each shared light-skin `:is()` list of
+  `styles.css` (the mascot's shadow, the menus' light appearance, the
+  composer's fills, the round controls).
+- The free face of the Claude and Claude Duet families is Schibsted Grotesk
+  (OFL 1.1, `src/styles/fonts/`), never an app's own font; nothing of those
+  apps (logo, wordmark, icon set, font) is copied.
+- Tests: `src/lib/skin-family-sheets.test.ts`.
 
 ##### Custom colours and textures (M-20261119-073)
 

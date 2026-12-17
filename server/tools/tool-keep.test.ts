@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { createCompactPromptFor } from "../index-leaves/compactPromptFor.ts";
+import { availableTools, catalogProfileFromEnv, COMPACT_CORE_AGENT_TOOL_NAMES, keptToolsEnv } from "../drivers/agents-catalog.ts";
+import { selectAgentsListing } from "../drivers/agents-listing.ts";
 import {
   bringAllToolsBack, emptyToolKeep, setToolAlwaysListed, toolKeepOffered, EVIDENCE_SESSIONS, foldToolSession, forgetToolKeep, forgetToolKeepInMemory, LEFT_OUT_PROMPT_SESSIONS, LEFT_OUT_PROMPTS,
   LEFT_OUT_SESSIONS, meetsLeftOutRule, namedByToolScope, neverPruned, readToolKeep, saveToolKeep, sessionLeftOut, toolKeepBindTurn, toolKeepDir, toolKeepSteps, toolKeepTurn, toolKeepVerdict,
@@ -107,6 +109,9 @@ describe("the rule (10 prompts over 2 sessions, or 5 sessions)", () => {
     // a live call's tools, on a call only
     expect(neverPruned("agents/send_dtmf", EMPTY, EMPTY)).toBe(false);
     expect(neverPruned("agents/send_dtmf", EMPTY, EMPTY, { voiceCall: true })).toBe(true);
+    // M-20261215-044: the call's post_to_chat likewise
+    expect(neverPruned("agents/post_to_chat", EMPTY, EMPTY)).toBe(false);
+    expect(neverPruned("agents/post_to_chat", EMPTY, EMPTY, { voiceCall: true })).toBe(true);
   });
 
   it("never leaves out a tool a routine run called, until the bot has no routine left", () => {
@@ -320,6 +325,51 @@ describe("compactPromptFor (#4527)", () => {
     expect(third.memoryDir).toContain("claude-auto-memory");
     // another person on the same bot starts from nothing
     expect(prompt("c-9", "bob").agents).toEqual({ core: "default", pinned: [] });
+  });
+
+  // 2026-12-17 (the local-model speed report, line F): the order of the kept
+  // list, on a computer's model only (the compact-list gate): the tools every
+  // listing keeps come first; the ones a verdict can leave out ride the tail,
+  // so a changed verdict leaves the cached head of the list byte for byte.
+  it("on a computer's model, a verdict change touches only the tail of the kept list", () => {
+    const env = { SAGAX_BOT_ID: "bot-9" };
+    const before = selectAgentsListing({ ...env, SAGAX_COMPACT_TOOLS: keptToolsEnv([], { local: true }) }).listed.map((tool) => tool.name);
+    // a bot that used the core only for six conversations: everything else is out
+    const offered = availableTools(catalogProfileFromEnv(env)).map((tool) => `agents/${tool.name}`);
+    let state = emptyToolKeep();
+    for (let n = 0; n < 6; n++) state = foldToolSession(state, { prompts: 2, used: ["agents/list_bots"], offered });
+    const leftOut = toolKeepVerdict(state).leftOut.map((id) => id.slice("agents/".length));
+    expect(leftOut.length).toBeGreaterThan(20);
+    const after = selectAgentsListing({ ...env, SAGAX_COMPACT_TOOLS: keptToolsEnv(leftOut, { local: true }) }).listed.map((tool) => tool.name);
+    const always = new Set<string>([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+    // both lists: the always-listed block first, then what tool-keep may move
+    for (const [name, names] of [["before", before], ["after", after]] as const) {
+      const ranks = names.map((name2) => (always.has(name2) ? 0 : 1));
+      expect([...ranks].sort((a, b) => a - b), name).toEqual(ranks);
+    }
+    // the verdict removed tools only from the tail: the head stands
+    const block = before.filter((name) => always.has(name));
+    expect(after.slice(0, block.length)).toEqual(block);
+    // and the verdict removed only the tools it names: the directory pair
+    // that serves them joins the tail once something is left out
+    const helpers = new Set(["search_tools", "describe_tool", "call_tool"]);
+    expect(after.filter((name) => !helpers.has(name))).toEqual(before.filter((name) => !leftOut.includes(name)));
+  });
+
+  // 2026-12-17 (the local-model speed report, line F): the kept-list order is
+  // a local-model change. A cloud turn (no local flag on the kept env) keeps
+  // its catalog order byte for byte, verdict or not: its server has never
+  // seen this list in another order.
+  it("on a cloud model, the kept list keeps its catalog order", () => {
+    const env = { SAGAX_BOT_ID: "bot-9" };
+    const offered = availableTools(catalogProfileFromEnv(env)).map((tool) => `agents/${tool.name}`);
+    let state = emptyToolKeep();
+    for (let n = 0; n < 6; n++) state = foldToolSession(state, { prompts: 2, used: ["agents/list_bots"], offered });
+    const leftOut = toolKeepVerdict(state).leftOut.map((id) => id.slice("agents/".length));
+    const catalog = availableTools(catalogProfileFromEnv(env)).map((tool) => tool.name).filter((name) => !leftOut.includes(name));
+    const listed = selectAgentsListing({ ...env, SAGAX_COMPACT_TOOLS: keptToolsEnv(leftOut) }).listed.map((tool) => tool.name);
+    const helpers = new Set(["search_tools", "describe_tool", "call_tool"]);
+    expect(listed.filter((name) => !helpers.has(name))).toEqual(catalog);
   });
 });
 

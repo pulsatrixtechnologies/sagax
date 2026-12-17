@@ -984,11 +984,31 @@ sent only once. A later send hides the previous choices.
 - The send is built in one place, `followUpSend` (`src/lib/follow-up-composer.tsx`):
   the fields the message box sends for plain text, with its own send id, and
   chat mode in a room. The chat view, the room view and the gallery use it.
+- One rule decides where suggestions apply, `followUpUnavailable`
+  (`src/lib/follow-up-composer.tsx`): working, read-only or a preview, and a
+  send queued behind each block. The conversation, the room and, next, the
+  empty message box ask it, so the three never drift (M-20261216-012, off by
+  default). `followUpBoxChoices` gives the message box the newest finished
+  reply's choices, three at most and none after the person's own message;
+  `stepFollowUp` steps through them and stops at the ends.
 - Tab in the empty message box sends the first shown choice, exactly as a
   click on it does (`sendFirstFollowUp`, called by `useComposerKeyDown`). With
   text or a file in the box, a modifier held, or no choice shown, Tab moves
   focus as before. The keyboard shortcuts sheet lists it, and the group of
   chips says it to a screen reader.
+- With the personal "Show follow-up suggestions in the message box" switch
+  (M-20261216-012, lot L2b, off by default) on, the chips leave the
+  conversation and the empty message box shows the first suggestion in grey
+  with a 1/N counter and the arrows. Tab, or a click, puts it in the box as
+  the person's draft with the caret at the end, never sends (Enter sends;
+  D-20261216-035, D-20261216-036). A typed letter hides it, emptying the box
+  brings it back, Escape hides it for that reply in memory only.
+  `ComposerSuggestion` (`src/components/Composer.tsx-parts/`) draws it and
+  registers the fill and the hide for the keydown handler; the conversation,
+  the room and the box read the one switch through the personalize registry
+  (`src/lib/personalize-preferences.ts`). Off, the chips and the Tab that
+  sends stay exactly as they were. Gallery:
+  `src/gallery/composer-suggestions.html`.
 - A send says whether its words left the message box (`fromMessageBox` on
   the `send` action). Cancelling a message that has not left yet puts the
   words back in the box only then; a cancelled suggestion is just removed and

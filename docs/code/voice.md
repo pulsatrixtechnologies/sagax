@@ -223,6 +223,25 @@ provider hears the uploaded turn. Each meeting clip resolves the current grant w
 and thread. Declining the device-use card stops that clip. A solo meeting reads the chosen
 transcriber from the person’s open app using the device settings channel.
 
+A backup voice (D-20261215-007): a person's or a bot's choice can name a
+backup for speech and for listening (`ttsBackup`, `sttBackup` in
+`omb.voiceMode.v1`, per bot too), any provider offered for that role, this
+computer included. It is tried right after the primary (`providerOrder`;
+under Auto, right after Auto's first provider), from the same provider list
+(`voiceProviderRoutes` reads a computer or a server chosen as the backup as
+it reads a chosen one). A local call falls to it and to nothing else. A
+desktop or web call the realtime voice refuses for its credentials or its
+reach goes on with it through the bot conversation (`callBackupRoute`), and
+starts on it when the status already names it first. A phone call is taken
+by it when the realtime vendor serves nothing for the person or refuses
+every credential (`engineFor` in `server/voice/phone-call-voice.ts`). A
+backup that cannot be reached says so with the provider's unreachable
+sentence. The person or their bot sets it through `sagax_settings`
+(`models.voiceMode`); a Backup row in Settings > Voice and Edit bot > Voice
+waits for its mockups (D-20261212-122). Tests: `shared/voice-mode.test.ts`,
+`server/voice/voice-mode.test.ts`, `server/voice/phone-call-voice.test.ts`,
+`src/components/voice-mode/VoiceModeCallButton.test.ts`.
+
 Choosing a different provider for live calls is deferred to #5742 and #5992
 (D-20261130-012). The call surfaces on iPhone and iPad can read the same contract as the
 desktop. `GET /api/voice/status` reports the person's choices.

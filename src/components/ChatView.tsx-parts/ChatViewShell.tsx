@@ -1,4 +1,4 @@
-import { FollowUpComposerProvider } from "@/lib/follow-up-composer";
+import { FollowUpComposerProvider, followUpUnavailable } from "@/lib/follow-up-composer";
 import { sendCitationReply } from "@/lib/citation-reply";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { BotAvatar } from "../Avatar";
@@ -70,6 +70,12 @@ export function ChatViewShell(m: Record<string, any>) {
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
   const waitingOverlay = useComposerWaitingOverlay();
+  // One verdict for the conversation and its message box (M-20261216-012):
+  // the chips under the reply and the suggestion in the empty box read the
+  // same "suggestions cannot apply here".
+  const followUpBlocked = followUpUnavailable({
+    busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
+  });
   const dockClearance = composerDock.height + waitingOverlay.height;
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
@@ -235,7 +241,7 @@ export function ChatViewShell(m: Record<string, any>) {
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
-              messages={messages} unavailable={busy || canWrite === false || Boolean(preview) || Boolean(m.pendingQueued?.[bot.threadId]?.length)}>
+              messages={messages} unavailable={followUpBlocked}>
             <MessagesList
               confidential={confidential}
               messages={windowedMessages}
@@ -377,6 +383,7 @@ export function ChatViewShell(m: Record<string, any>) {
           ? () => setEditingId(lastUserMessage.id)
           : undefined}
         onRetryLast={regenerate}
+        suggestions={{ messages, unavailable: followUpBlocked }}
       />
       )}
       {canWrite !== false && (

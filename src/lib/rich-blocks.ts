@@ -212,6 +212,28 @@ export const WIDGET_CSP = [
   "base-uri 'none'",
 ].join("; ");
 
+/** A claude.ai artifact read live in the bot panel (M-20261216-012, lot L1d)
+ * is open to the Internet (D-20261216-039): images, styles, fonts, media and
+ * scripts load over https, from a CDN as in the reference design. It stays
+ * away from Sagax all the same: the frame is still sandboxed to
+ * "allow-scripts" only (an opaque origin: no app storage, no session cookie,
+ * which is SameSite=Lax), it makes no fetch, beacon or socket at all, it
+ * frames nothing, submits no form and has no base to rewrite. */
+export const OPEN_WEB_WIDGET_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' 'unsafe-eval' https:",
+  "style-src 'unsafe-inline' https:",
+  "img-src data: blob: https:",
+  "media-src data: blob: https:",
+  "font-src data: https:",
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "worker-src 'none'",
+  "object-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join("; ");
+
 export const WIDGET_MESSAGE = "omb-widget-size";
 /** A sandboxed widget asks the parent to open an http(s) or mailto link in
  * the system browser. Never allow-popups: the frame posts the URL, the parent
@@ -271,6 +293,14 @@ export function buildWidgetDocument(source: string, theme: WidgetTheme | "light"
   // sets its own colors still wins over the kit
   const extra = bridge ? `<script>${bridge}</script>` : "";
   return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${source}</body></html>`;
+}
+
+/** The srcdoc for a page someone else made, read live (a claude.ai artifact
+ * in the bot panel, M-20261216-012): the same CSP-first document and open
+ * bridge as a widget, with OPEN_WEB_WIDGET_CSP, and none of Sagax's theme or
+ * kit, so the page looks as its own site draws it. */
+export function buildOpenWebDocument(html: string): string {
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${OPEN_WEB_WIDGET_CSP}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><script>${WIDGET_OPEN_BRIDGE}</script></head><body>${html}</body></html>`;
 }
 
 // ---------------------------------------------------------------------------

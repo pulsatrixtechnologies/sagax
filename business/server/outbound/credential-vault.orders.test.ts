@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL, type PurchaseListing } from "../../../server/vault/credential-vault.ts";
+import { fillResolverFor } from "../../../server/vault/fill-resolver.ts";
+import { CredentialVault, LOCAL_VAULT_PRINCIPAL, type PurchaseListing } from "../../../server/vault/credential-vault.ts";
 import { purchaseCardFallback, purchaseOutboundCard } from "./outbound-wiring.ts";
 import type { VaultKeySource } from "../../../server/mcp/mcp-oauth.ts";
 

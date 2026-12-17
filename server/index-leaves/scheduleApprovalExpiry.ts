@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** scheduleApprovalExpiry (#1388). Pure move from server/index.ts. */
+import { APPROVAL_EXPIRED } from "../../shared/refused-call-notes.ts";
 export type Host = Record<string, any>;
 
 export function createScheduleApprovalExpiry(getHost: () => Host): any {
@@ -18,7 +19,7 @@ function scheduleApprovalExpiry(   target: { threadId: string; requestId: string
     void (async () => {
       const instance = host.runningTurnEngines.get(threadId) ?? host.registry.get(target.instanceId);
       try {
-        await instance?.adapter.respondToRequest(threadId, requestId, { behavior: "deny", message: "Nobody answered this approval in time, so it was declined." });
+        await instance?.adapter.respondToRequest(threadId, requestId, { behavior: "deny", message: APPROVAL_EXPIRED });
       } catch { /* the request is gone either way: nothing ran */ }
       const settled = host.store.messagesFor(threadId).find((m) => m.id === messageId)?.card;
       if (settled && !settled.expired && (!settled.answered || settled.answered === "deny")) {

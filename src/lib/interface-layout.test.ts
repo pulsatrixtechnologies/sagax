@@ -1,0 +1,181 @@
+// @vitest-environment happy-dom
+// Interface presets, lot D0 (M-20261217-036, #8296): the one new setting and
+// the table that tells each slot of the window which look it wears in each
+// layout. Sagax is the default and draws today's window, unchanged.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it } from "vitest";
+import { USER_PREFERENCE_KEYS } from "../../shared/user-preferences";
+import en from "../locales/en.json";
+import {
+  INTERFACE_LAYOUT_IDS,
+  INTERFACE_LAYOUT_KEY,
+  INTERFACE_LAYOUTS,
+  interfaceLayoutChoice,
+  type InterfaceLayout,
+  useInterfaceLayout,
+} from "./interface-layout";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+afterEach(() => {
+  interfaceLayoutChoice.set("sagax");
+  localStorage.removeItem(INTERFACE_LAYOUT_KEY);
+});
+
+// Today's window, slot by slot: the bots sidebar with its grid of pinned
+// tiles, the centred pill and its panel icon, the two-row composer with one
+// voice button and its menu and the model chip in the bar, the last reply's
+// actions on hover, the page card with its preview, a page that covers the
+// conversation (the chat on the right when it is beside), the bot panel as a
+// column, the plain empty conversation, the usage meter, the full width.
+const SAGAX: Omit<InterfaceLayout, "id"> = {
+  left: "bots",
+  pinnedAs: "grid",
+  top: "pill",
+  panelIcon: "panel",
+  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null },
+  lastReplyBar: "hover",
+  pageCard: "preview",
+  page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
+  panel: "column",
+  empty: "plain",
+  under: "meter",
+  column: "full",
+};
+
+describe("the interface layout setting (sagax.interfaceLayout.v1)", () => {
+  it("offers the five layouts, Sagax first and by default", () => {
+    expect(INTERFACE_LAYOUT_IDS).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+    expect(INTERFACE_LAYOUT_KEY).toBe("sagax.interfaceLayout.v1");
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+  });
+
+  it("keeps the person's choice and reads an unknown value as Sagax", () => {
+    interfaceLayoutChoice.set("claude");
+    expect(interfaceLayoutChoice.get()).toBe("claude");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("claude");
+    interfaceLayoutChoice.set("nope" as never);
+    expect(interfaceLayoutChoice.get()).toBe("claude");
+    localStorage.setItem(INTERFACE_LAYOUT_KEY, "unknown-layout");
+    expect(interfaceLayoutChoice.get()).toBe("sagax");
+  });
+
+  it("follows the person to every device: the key is one of the synced preferences", () => {
+    expect(USER_PREFERENCE_KEYS).toContain(INTERFACE_LAYOUT_KEY);
+  });
+});
+
+describe("the table: each layout gives every slot its look (plan section 3)", () => {
+  it("has one row per layout, under its own id", () => {
+    expect(Object.keys(INTERFACE_LAYOUTS)).toEqual([...INTERFACE_LAYOUT_IDS]);
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].id).toBe(id);
+  });
+
+  it("sagax draws today's window", () => {
+    expect(INTERFACE_LAYOUTS.sagax).toEqual({ id: "sagax", ...SAGAX });
+  });
+
+  it("claude: places on the left, the title over the conversation, the one-line box with its note and the model under it, the page in the right pane", () => {
+    expect(INTERFACE_LAYOUTS.claude).toEqual({
+      ...SAGAX,
+      id: "claude",
+      left: "places",
+      top: "breadcrumb",
+      composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
+      lastReplyBar: "beneath",
+      pageCard: "file",
+      page: { opens: "beside", side: "right", header: "tab", tools: "bar" },
+      empty: "greeting",
+    });
+  });
+
+  it("grok: Sagax with the gear on the panel button, the other pinned bots as rows and the voice as two buttons", () => {
+    expect(INTERFACE_LAYOUTS.grok).toEqual({
+      ...SAGAX,
+      id: "grok",
+      pinnedAs: "rows",
+      panelIcon: "gear",
+      composer: { ...SAGAX.composer, voice: "split" },
+    });
+  });
+
+  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the tabs under it", () => {
+    expect(INTERFACE_LAYOUTS.duet).toEqual({
+      ...SAGAX,
+      id: "duet",
+      left: "drawer",
+      top: "rounds",
+      composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message" },
+      under: "tabs",
+      column: "centered",
+    });
+  });
+
+  it("dots: the rail, the bot at the head of its thread, the profile card, a new bot's first screen", () => {
+    expect(INTERFACE_LAYOUTS.dots).toEqual({
+      ...SAGAX,
+      id: "dots",
+      left: "rail",
+      top: "threadHead",
+      composer: { ...SAGAX.composer, voice: "split", model: "plus" },
+      panel: "card",
+      empty: "meet",
+    });
+  });
+
+  it("the model is drawn in one place per layout, and only Claude writes the note under the box (D-20261217-024)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      const { model, note } = INTERFACE_LAYOUTS[id].composer;
+      expect(["bar", "under", "plus"]).toContain(model);
+      expect(note).toBe(id === "claude");
+      expect(model === "under").toBe(id === "claude");
+    }
+  });
+
+  it("a layout's placeholder is a key of the English catalog", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) {
+      const key = INTERFACE_LAYOUTS[id].composer.placeholder;
+      if (key !== null) expect(Object.keys(en)).toContain(key);
+    }
+    expect((en as Record<string, string>)["composer.placeholder.message"]).toBe("Message");
+  });
+});
+
+describe("useInterfaceLayout", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+  function Probe() {
+    const layout = useInterfaceLayout();
+    return createElement("span", { "data-left": layout.left, "data-top": layout.top }, layout.id);
+  }
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  it("gives the chosen layout's row and follows a change at once", () => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    act(() => root.render(createElement(Probe)));
+    const probe = () => host.querySelector("span")!;
+    expect(probe().textContent).toBe("sagax");
+    expect(probe().dataset.left).toBe("bots");
+    act(() => interfaceLayoutChoice.set("dots"));
+    expect(probe().textContent).toBe("dots");
+    expect(probe().dataset.left).toBe("rail");
+    expect(probe().dataset.top).toBe("threadHead");
+  });
+});
+
+describe("the shell reads the left slot", () => {
+  it("ShellLayout takes `left` from the layout and marks the row it draws", () => {
+    const shell = readFileSync(join(import.meta.dirname, "../App.tsx-parts/ShellLayout.tsx"), "utf8");
+    expect(shell).toMatch(/const \{ left \} = useInterfaceLayout\(\);/);
+    expect(shell).toMatch(/className="app-shell-row relative flex min-h-0 flex-1" data-layout-left=\{left\}/);
+  });
+});

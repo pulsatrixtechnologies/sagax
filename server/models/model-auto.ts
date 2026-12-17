@@ -17,8 +17,10 @@ import type { AutoModelRecord, AutoPayerVia, AutoReason, AutoTaskClass, AutoTier
 import { autoOptimizeOf } from "../../shared/model-auto-optimize.ts";
 import { providerOfModel } from "../../shared/model-provider.ts";
 import type { ForcedModelMode, ModeModel } from "../../shared/model-mode.ts";
+import { applyDecidedClass, classifiedBy, explainPickNote, measuredClass, measuredTask, wordsToMeasure, type Classified, type MeasureDeps } from "./model-auto-measure.ts";
 
 export type { AutoPayerVia, AutoReason } from "../../shared/auto-model.ts";
+export { DECISION_MODEL_NOTE, DECISION_MODEL_SIGNAL } from "./model-auto-measure.ts";
 export type TaskClass = AutoTaskClass;
 export type Tier = AutoTier;
 
@@ -206,6 +208,7 @@ export interface AutoPick {
   /** The message carries pictures and no model this turn may run on reads
    * them: the pick is the bot's own model, and its sentence says so. */
   noPictureReader?: true;
+  classifiedBy?: "decider";
 }
 
 export interface AutoRequest {
@@ -243,6 +246,7 @@ export interface TaskInput {
   attachments?: ReadonlyArray<{ kind: "image" | "file"; name?: string; bytes?: number }>;
   /** The target bot's title and standing instructions. */
   role?: string;
+  decidedClass?: TaskClass;
 }
 
 // ── classification ───────────────────────────────────────────────────────
@@ -269,7 +273,13 @@ function words(...alternatives: string[]): RegExp {
  * backup of my server", "un script pour mon serveur") is code (#6679). */
 const SCRIPT_TEXT_DETERMINER = "(?:the|this|that|my|your|our|his|her|their|a|an|la|le|les|ma|mon|mes|ta|ton|tes|sa|son|ses|notre|nos|votre|vos|cette|ce|ces|un|une) ";
 const SCRIPT_TEXT_NOUN = "(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?![\\p{L}\\p{N}_])";
+/** Nouns a script is for when a text noun modifies them ("a script for the meeting room booking API" is code). */
+const SCRIPT_MODIFIER_NOUN = "(?:layers?|pipelines?|rooms?|apis?|services?|encoders?|databases?|encodings?|bookings?|systems?|frameworks?|stacks?|files?|folders?|handlers?|modules?|components?|endpoints?|routes?|workers?|tasks?|jobs?|schemas?|tables?|views?|controllers?|clients?|sessions?|users?|accounts?|projects?|repos?|repositories?|processes?|flows?|workflows?|functions?|methods?|classes?|types?|models?)";
 const SCRIPT_AS_TEXT = `(?! (?:(?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?|(?:du|des) |de l['’]|d['’](?:une? )?)${SCRIPT_TEXT_NOUN})`;
+/** "script(s) of|for|de|pour + optional determiner + text noun + a modifier or text noun" is code: the script is
+ * for the modifier ("a script for the presentation layer") (#6679). Anchored on the word script: "a slot for the
+ * meeting room" with no script asked, or a text noun alone ("a script for the meeting"), is not code. */
+const SCRIPT_OF_MODIFIER = `scripts?(?: the| a)? (?:of|for|de|pour) (?:${SCRIPT_TEXT_DETERMINER})?(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?)(?=[\\s]+(?:(?:${SCRIPT_TEXT_DETERMINER})?(?:meetings?|talks?|speech(?:es)?|videos?|presentations?|réunions?|conférences?|discours|vidéos?|présentations?|exposés?|${SCRIPT_MODIFIER_NOUN})(?![\\p{L}\\p{N}_])))`;
 /** Bash as the shell, never a person named Bash (#6679). */
 const BASH_AS_CODE = ["(in|en|with|avec|using|via) bash", "bash (scripts?|commands?|commandes?|one-?liners?|aliases?|loops?|boucles?|functions?|fonctions?|shell|prompt)"];
 
@@ -299,6 +309,8 @@ const KEYWORDS: Readonly<Record<Exclude<TaskClass, "general" | "large-context">,
       `scripts?${SCRIPT_AS_TEXT}`, "scripting", "scripter", ...BASH_AS_CODE, "powershell"),
     // ...and "a script" asked for counts once more, so "my documents" or "my photos" beside it never outweighs it
     words(`(a|an|the|this|my|your|un|une|le|ce|mon|ton)(?: \\p{L}+)? scripts?${SCRIPT_AS_TEXT}`),
+    // ...and "script(s) + of/for/de/pour + text noun + another noun": the script is for the modifier (#6679)
+    words(SCRIPT_OF_MODIFIER),
     /```/,
     /\b[\w./-]+\.(ts|tsx|js|py|go|rs|java|swift|kt|rb|cs|cpp|c|h)\b/,
   ],
@@ -363,26 +375,17 @@ export function attachmentsInText(text: string): { text: string; attachments: Ar
   return { text: stripped, attachments };
 }
 
-/** The class of one piece of work, and the signals that decided it. */
-export function classifyTask(input: TaskInput): { taskClass: TaskClass; signals: string[]; pictures?: true } {
-  const parsed = attachmentsInText(input.text ?? "");
-  const attachments: Array<{ kind: "image" | "file"; name?: string; bytes?: number }> = [...(input.attachments ?? []), ...parsed.attachments.filter((tag) =>
-    !(input.attachments ?? []).some((given) => given.name !== undefined && given.name === tag.name))];
-  const text = parsed.text.trim();
-  const signals: string[] = [];
-  const images = attachments.filter((item) => item.kind === "image" || IMAGE_FILE.test(item.name ?? "")).length;
-  const files = attachments.filter((item) => item.kind === "file" && !IMAGE_FILE.test(item.name ?? ""));
-  const bytes = attachments.reduce((total, item) => total + (item.bytes ?? 0), 0);
+const MEASURE: MeasureDeps = { attachmentsOf: attachmentsInText, imageFile: IMAGE_FILE, largeTextChars: LARGE_TEXT_CHARS, largeAttachmentBytes: LARGE_ATTACHMENT_BYTES, manyFiles: MANY_FILES };
 
-  if (images > 0) {
-    signals.push(`image attachment (${images})`);
-    // `pictures`: the message carries some, so its model must read them (pickTier)
-    return { taskClass: "vision", signals, pictures: true };
-  }
-  if (text.length > LARGE_TEXT_CHARS || bytes > LARGE_ATTACHMENT_BYTES || files.length >= MANY_FILES) {
-    signals.push(text.length > LARGE_TEXT_CHARS ? `long text (${text.length} chars)` : bytes > LARGE_ATTACHMENT_BYTES ? `large attachments (${bytes} bytes)` : `${files.length} files`);
-    return { taskClass: "large-context", signals };
-  }
+export const wordsToClassify = (input: TaskInput): string | null => wordsToMeasure(input, MEASURE);
+
+/** The class of one piece of work, and the signals that decided it. */
+export function classifyTask(input: TaskInput): Classified {
+  const task = measuredTask(input, MEASURE);
+  const measured = measuredClass(task, MEASURE) ?? applyDecidedClass(input, CLASS_PRIORITY);
+  if (measured) return measured;
+  const { text, files } = task;
+  const signals: string[] = [];
 
   const score = new Map<TaskClass, number>(CLASS_PRIORITY.map((cls) => [cls, 0]));
   const add = (cls: TaskClass, points: number, why: string) => {
@@ -778,12 +781,12 @@ function tierForOptimize(tier: Tier, selection: ModelSelection): Tier {
  * toward the strongest model, never the other way. */
 export function pickOrchestrationModel(request: AutoRequest, task?: TaskInput): AutoPick {
   if (!task) return pickTier(request, tierForOptimize("top", request.base), "orchestration");
-  const { taskClass, pictures } = classifyTask(task);
+  const { taskClass, pictures, decided } = classifyTask(task);
   if (taskClass === "quick") {
     const fast = pickFast(request, "orchestration", "top", "quick");
-    if (fast) return fast;
+    if (fast) return classifiedBy(fast, decided);
   }
-  return pickTier(request, tierForOptimize(ORCHESTRATION_TIER[taskClass], request.base), "orchestration", taskClass, pictures === true);
+  return classifiedBy(pickTier(request, tierForOptimize(ORCHESTRATION_TIER[taskClass], request.base), "orchestration", taskClass, pictures === true), decided);
 }
 
 /** A turn said on a live call (server/voice/voice-turn.ts): a fast model, so the
@@ -849,12 +852,12 @@ function ownEngineFast(request: AutoRequest, engine: AutoEngine | undefined): Au
 /** Work the bot hands out: classify it, then the tier's model; the fast
  * model for the light classes when the bot has one. */
 export function pickWorkerModel(request: AutoRequest & { task: TaskInput }): AutoPick {
-  const { taskClass, pictures } = classifyTask(request.task);
+  const { taskClass, pictures, decided } = classifyTask(request.task);
   if (request.base.fast && FAST_CLASSES.includes(taskClass)) {
     const fast = pickFast(request, "worker", CLASS_TIER[taskClass], taskClass);
-    if (fast) return fast;
+    if (fast) return classifiedBy(fast, decided);
   }
-  return pickTier(request, tierForOptimize(CLASS_TIER[taskClass], request.base), "worker", taskClass, pictures === true);
+  return classifiedBy(pickTier(request, tierForOptimize(CLASS_TIER[taskClass], request.base), "worker", taskClass, pictures === true), decided);
 }
 
 /** #1154: the tier a model stands for on its engine (the first pattern of
@@ -925,8 +928,13 @@ export const CLASS_LABEL: Readonly<Record<TaskClass, string>> = {
 };
 
 /** The one sentence the person and the bot read (English; the renderer
- * builds its own from the same fields in the person's language). */
+ * builds its own from the same fields in the person's language), and one
+ * more when the class came from the decision model instead of the keywords. */
 export function explainPick(pick: AutoPick): string {
+  return explainPickNote(pickSentence(pick), pick.classifiedBy);
+}
+
+function pickSentence(pick: AutoPick): string {
   const payer = PAYER_PHRASE[pick.via ?? "server"];
   // the bot's own photo model: the owner's choice, whatever the turn is
   if (pick.reason === "photos") {
@@ -985,6 +993,7 @@ export function autoModelRecord(pick: AutoPick, at: number): AutoModelRecord {
     ...(pick.via ? { via: pick.via } : {}),
     ...(pick.fromEngineLabel ? { fromEngineLabel: pick.fromEngineLabel } : {}),
     ...(pick.mode ? { mode: pick.mode } : {}),
+    ...(pick.classifiedBy ? { classifiedBy: pick.classifiedBy } : {}),
     at,
   };
 }

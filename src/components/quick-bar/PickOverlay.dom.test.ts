@@ -1,0 +1,280 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PickOverlay } from "./PickOverlay";
+import type { QuickView } from "./protocol";
+
+const frame = { x: 40, y: 120, width: 300, height: 40 };
+type Call = NonNullable<NonNullable<QuickView["voice"]>["call"]>;
+let host: HTMLDivElement;
+let root: ReturnType<typeof createRoot>;
+const input = vi.fn();
+
+function draw(view: Partial<QuickView>) {
+  const full: QuickView = { bots: [{ id: "a", name: "Wren", title: "", color: "green" }], selected: "a", locale: "en", app: "Sagax", picking: {}, ...view };
+  flushSync(() => root.render(createElement(PickOverlay, { view: full, input })));
+  return host.querySelector<HTMLElement>("[data-pick-overlay]")!;
+}
+const press = (target: Element, init: MouseEventInit = {}) =>
+  flushSync(() => target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0, ...init })));
+const key = (type: "keydown" | "keyup", init: KeyboardEventInit) =>
+  flushSync(() => window.dispatchEvent(new KeyboardEvent(type, init)));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  input.mockClear();
+});
+afterEach(() => {
+  flushSync(() => root.unmount());
+  host.remove();
+  vi.useRealTimers();
+});
+
+it("a plain click takes one element, a click with ⌘ held asks for more, and Escape closes", () => {
+  const overlay = draw({ picking: { frame } });
+  press(overlay);
+  expect(input).toHaveBeenLastCalledWith({ kind: "pickAt" });
+  press(overlay, { metaKey: true });
+  expect(input).toHaveBeenLastCalledWith({ kind: "pickAt", more: true });
+  // A press on the bar's own controls is never a pick.
+  input.mockClear();
+  press(overlay.querySelector("[data-point-bar]")!);
+  expect(input).not.toHaveBeenCalled();
+  key("keydown", { key: "Escape" });
+  expect(input).toHaveBeenLastCalledWith({ kind: "close" });
+});
+
+it("draws the bar where the Quick bar is, never in a corner", () => {
+  // D-20261217-017: the main process says where the Quick bar's window is inside the layer; the layer draws the
+  // same compact bar in the same frame, so the bar stays put when the layer comes and goes.
+  const overlay = draw({ picking: { bar: { x: 328, y: 216, width: 544 } } });
+  const place = overlay.querySelector<HTMLElement>("[data-quick-place]")!;
+  expect([place.style.left, place.style.top, place.style.width]).toEqual(["328px", "216px", "544px"]);
+  expect(overlay.querySelector("[data-point-bar]")!.closest("[data-quick-place]")).toBe(place);
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.style.right).toBe("");
+});
+
+it("draws the bot's arrow and name where the system's pointer is from the first frame, before any move", () => {
+  const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  expect([cursor.style.left, cursor.style.top]).toEqual(["300px", "200px"]);
+  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  // A first pointer that comes only after the name has left never flashes the name.
+  flushSync(() => root.unmount());
+  root = createRoot(host);
+  draw({ picking: {} });
+  flushSync(() => vi.advanceTimersByTime(2600));
+  const late = draw({ picking: { pointer: { x: 10, y: 10 } } });
+  expect(late.querySelector("[data-point-cursor]")).not.toBeNull();
+  expect(late.querySelector(".point-name")).toBeNull();
+});
+
+it("holding ⌘ shows a + on the pointer, and letting go takes it away", () => {
+  const overlay = draw({ picking: { frame } });
+  // A move is not a discrete event: act lets React apply it.
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  act(() => { overlay.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 200, clientY: 140 })); });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = false;
+  const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;
+  expect([cursor.style.left, cursor.style.top]).toEqual(["200px", "140px"]);
+  expect(cursor.querySelector("[data-point-more]")).toBeNull();
+  key("keydown", { key: "Meta", metaKey: true });
+  expect(cursor.querySelector("[data-point-more]")).not.toBeNull();
+  key("keyup", { key: "Meta", metaKey: false });
+  expect(cursor.querySelector("[data-point-more]")).toBeNull();
+  // The bot's name by the pointer leaves after a while.
+  expect(cursor.querySelector(".point-name")!.textContent).toBe("Wren");
+  expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(false);
+  flushSync(() => vi.advanceTimersByTime(2500));
+  expect(cursor.querySelector(".point-name")!.hasAttribute("data-out")).toBe(true);
+});
+
+it("the field reads the Quick bar's one placeholder: a bot without a title shows no dangling dot", () => {
+  // The role-less bot: the layer reads barPlaceholder, the same text the Quick bar's input builds.
+  const plain = draw({ picking: {} });
+  const field = plain.querySelector("input")!;
+  expect(field.getAttribute("placeholder")).toBe("Write a message to Wren");
+  expect(field.getAttribute("aria-label")).toBe("Write a message to Wren");
+  // A titled bot joins the title with the one dot, as the Quick bar does.
+  flushSync(() => root.unmount());
+  root = createRoot(host);
+  const titled = draw({ picking: {}, bots: [{ id: "a", name: "Wren", title: "Research", color: "green" }] as QuickView["bots"] });
+  expect(titled.querySelector("input")!.getAttribute("placeholder")).toBe("Write a message to Wren · Research");
+});
+
+it("rests, then outlines with the app and what the element is above it", () => {
+  let overlay = draw({ picking: {} });
+  const bar = () => overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar().dataset.state).toBe("rest");
+  // 2026-12-16 (M-20261216-001): the guide lines and their key hints are gone; the bar is the person's
+  // field, so at rest it shows the placeholder and no key cap, and nothing turns while the pointer waits.
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
+  expect(bar().querySelector("kbd")).toBeNull();
+  expect(overlay.textContent).not.toContain("⌘");
+  flushSync(() => vi.advanceTimersByTime(7000));
+  expect(bar().querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");
+  expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
+  overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail" } });
+  expect(bar().dataset.state).toBe("hover");
+  const outline = overlay.querySelector<HTMLElement>("[data-pick-outline]")!;
+  expect([outline.style.left, outline.style.top, outline.style.width, outline.style.height]).toEqual(["40px", "120px", "300px", "40px"]);
+  const tag = overlay.querySelector<HTMLElement>("[data-pick-tag]")!;
+  expect(tag.textContent).toBe("MMailText field");
+  expect([tag.style.left, tag.style.top]).toEqual(["40px", "75px"]);
+  // With the app's icon and the element's title, read with the app's name (D-20261215-017): icon, app, "kind, title".
+  overlay = draw({ picking: { frame, role: "AXTextArea", app: "Mail", icon: "iVBORw0KGgo=", title: "Q4 budget review" } });
+  const shown = overlay.querySelector<HTMLElement>("[data-pick-tag]")!;
+  expect(shown.querySelector("img.point-tag-icon")!.getAttribute("src")).toBe("data:image/png;base64,iVBORw0KGgo=");
+  expect(shown.textContent).toBe("MailText field, Q4 budget review");
+});
+
+it("keeps every picked outline, with no key hint in the bar", () => {
+  let overlay = draw({ picking: { frame, picked: [frame] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("picked");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  // The outline under the pointer is the picked one: only the picked frame shows.
+  expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
+  // 2026-12-16 (M-20261216-001): the "Hold ⌘ to pick more" line is gone with the key hints.
+  expect(overlay.querySelector("[data-point-bar]")!.textContent).not.toContain("⌘");
+  overlay = draw({ picking: { frame: null, picked: [frame, { ...frame, y: 300 }] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("several");
+  expect([...overlay.querySelectorAll<HTMLElement>("[data-pick-picked]")].map(done => done.style.top)).toEqual(["120px", "300px"]);
+  // One pick keeps its tag (state 3); with several, the pointer over a picked outline shows no tag (state 4),
+  // and over an element not picked yet the tag is back.
+  expect(draw({ picking: { frame, app: "Mail", picked: [frame] } }).querySelector("[data-pick-tag]")).not.toBeNull();
+  expect(draw({ picking: { frame, app: "Mail", picked: [frame, { ...frame, y: 300 }] } }).querySelector("[data-pick-tag]")).toBeNull();
+  expect(draw({ picking: { frame: { ...frame, y: 400 }, app: "Mail", picked: [frame, { ...frame, y: 300 }] } })
+    .querySelector("[data-pick-tag]")).not.toBeNull();
+});
+
+it("the voice button calls, the call listens over the picks, and a send says who is asked", () => {
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  let overlay = draw({ voice, picking: { picked: [frame] } });
+  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label^="Talk with Wren"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "start" });
+  // The mic dictates with the layer and its outlines kept (D-20261215-017); the bar listens and stops it.
+  // 2026-12-16 (M-20261216-001): the bar's mic is the composer's own button now, named by its data hook.
+  flushSync(() => overlay.querySelector<HTMLButtonElement>("button[data-composer-mic]")!.click());
+  // The composer's mic carries the draft with the start (empty here), as it does in the composer.
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "start", text: "" });
+  const recording = { ...voice, dictation: { phase: "recording", seconds: 1, levels: [], text: "check the cloud line" } } as NonNullable<QuickView["voice"]>;
+  overlay = draw({ voice: recording, picking: { picked: [frame] } });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
+  // 2026-12-17 (D-20261217-018, review of #8288): the one bar shows the mic's words as they come and its time, as
+  // the large bar did, on the layer too; Listening stays until a word is there.
+  expect(overlay.querySelector("[data-dictation-words]")!.textContent).toBe("check the cloud line");
+  expect(overlay.querySelector("[data-dictation-time]")!.textContent).toBe("0:01");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  flushSync(() => overlay.querySelector<HTMLButtonElement>('button[aria-label="Stop dictation"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "stop" });
+  // Once the words are in, the bar comes back with them.
+  overlay = draw({ voice: { ...recording, dictation: { ...recording.dictation, phase: "idle" } }, picking: { picked: [frame] } });
+  expect(input).toHaveBeenLastCalledWith({ kind: "close" });
+  const call = { phase: "listening", muted: false } as NonNullable<NonNullable<QuickView["voice"]>["call"]>;
+  overlay = draw({ voice: { ...voice, call }, picking: { picked: [frame] } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("listening");
+  expect(bar.textContent).toContain("Listening");
+  expect(overlay.querySelectorAll("[data-pick-picked]")).toHaveLength(1);
+  flushSync(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Hang up"]')!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "call", botId: "a", action: "end" });
+  overlay = draw({ voice: { ...voice, call: { ...call, phase: "thinking" } }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.textContent).toContain("Asking Wren…");
+  // The call can still be ended while it thinks.
+  expect(bar.querySelector('button[aria-label="Hang up"]')).not.toBeNull();
+  expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(true);
+});
+
+it("Tab still turns to the next bot, with no guide line saying so", () => {
+  const bots = [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }] as QuickView["bots"];
+  const overlay = draw({ bots, picking: {} });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  // 2026-12-16 (M-20261216-001): the "Tab to switch bots" line is gone; the key keeps working.
+  expect(bar.textContent).not.toContain("switch bots");
+  key("keydown", { key: "Tab" });
+  expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+  key("keydown", { key: "Tab", shiftKey: true });
+  expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+  input.mockClear();
+  // One bot: nothing to turn to.
+  draw({ picking: {} });
+  key("keydown", { key: "Tab" });
+  expect(input).not.toHaveBeenCalled();
+});
+
+it("the person types in the layer's field and the send goes with the picks the page holds", () => {
+  const overlay = draw({ picking: { frame, picked: [frame] } });
+  const field = overlay.querySelector<HTMLInputElement>("input.point-field")!;
+  flushSync(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Check the cloud line");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  // The send shows once there is text; submitting sends, and the page's session carries the picks with it
+  // (session.test.ts, the send with picks).
+  const submit = overlay.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  expect(submit).not.toBeNull();
+  flushSync(() => submit.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "send", botId: "a", text: "Check the cloud line" });
+});
+
+it("on send the picks fly into the bar and fade, and Asking stays at least 1500 ms", () => {
+  draw({ picking: { frame, picked: [frame] } });
+  // The page sends: it drops its picks at once and its answer turns busy.
+  let overlay = draw({ answer: { lines: [], busy: true, waiting: false, error: false }, picking: { picked: [] } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.querySelector("[data-line]")!.textContent).toBe("Asking Wren…");
+  const flight = overlay.querySelector<HTMLElement>("[data-pick-flight]")!;
+  expect([flight.style.left, flight.style.top]).toEqual(["40px", "120px"]);
+  // 220 ms flight then 120 ms fade, and the flying outline is gone.
+  flushSync(() => vi.advanceTimersByTime(340));
+  expect(overlay.querySelector("[data-pick-flight]")).toBeNull();
+  // The answer comes at once: "Asking" still holds until 1500 ms.
+  overlay = draw({ answer: { lines: [], busy: false, waiting: false, error: false }, picking: {} });
+  expect(bar.dataset.state).toBe("sending");
+  flushSync(() => vi.advanceTimersByTime(1200));
+  expect(bar.dataset.state).toBe("rest");
+});
+
+it("opened while an earlier answer runs, the layer outlines and tags as usual, and only its own send says Asking", () => {
+  const busy = { lines: [], busy: true, waiting: false, error: false };
+  // The bar offers its pick entry while the bot answers: that answer was not sent from this layer.
+  let overlay = draw({ answer: busy, picking: { frame, role: "AXTextArea", app: "Mail" } });
+  const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("hover");
+  expect(bar.textContent).not.toContain("Asking");
+  expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+  expect(overlay.querySelector("[data-pick-tag]")).not.toBeNull();
+  // A pick shows filled, never faded as if sent, and the next element still gets its outline.
+  overlay = draw({ answer: busy, picking: { frame: { ...frame, y: 300 }, app: "Mail", picked: [frame] } });
+  expect(bar.dataset.state).toBe("picked");
+  expect(overlay.querySelector("[data-pick-picked]")!.hasAttribute("data-sent")).toBe(false);
+  expect(overlay.querySelector("[data-pick-outline]")).not.toBeNull();
+  flushSync(() => vi.advanceTimersByTime(2000));
+  expect(bar.dataset.state).toBe("picked");
+  // A call started from this layer sends while that answer still runs: now it says who is asked.
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  draw({ answer: busy, voice: { ...voice, call: { phase: "listening", muted: false } as Call }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("listening");
+  draw({ answer: busy, voice: { ...voice, call: { phase: "thinking", muted: false } as Call }, picking: { picked: [frame] } });
+  expect(bar.dataset.state).toBe("sending");
+  expect(bar.textContent).toContain("Asking Wren…");
+});
+
+it("after Tab drops the picks, the next send flies none of the other bot's outlines", () => {
+  const bots = [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }] as QuickView["bots"];
+  draw({ bots, picking: { frame, picked: [frame] } });
+  // Tab turns to Finch: the layer drops Wren's picks.
+  draw({ bots, selected: "b", picking: { frame: null, picked: [] } });
+  const voice = { engine: "native", offer: true, dictation: { phase: "idle", seconds: 0, levels: [] } } as unknown as NonNullable<QuickView["voice"]>;
+  draw({ bots, selected: "b", voice: { ...voice, call: { phase: "listening", muted: false } as Call }, picking: {} });
+  const overlay = draw({ bots, selected: "b", voice: { ...voice, call: { phase: "thinking", muted: false } as Call }, picking: {} });
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("sending");
+  expect(overlay.querySelector("[data-pick-flight]")).toBeNull();
+});

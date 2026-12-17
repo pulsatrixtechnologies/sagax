@@ -51,6 +51,7 @@ import { callTranscriptsTool } from "./agents-tools/transcripts.ts";
 import { callComputersTool } from "./agents-tools/computers.ts";
 import { callAgentApiTool } from "./agents-tools/agent-api.ts";
 import { callPhoneFamilyTool } from "./agents-tools/phone.ts";
+import { callChatPostTool } from "./agents-tools/chat-post.ts";
 import { callExtrasTool } from "./agents-tools/extras.ts";
 import { callPerspicaxTool } from "./agents-tools/perspicax.ts";
 import { callGrokBridgeTool } from "./agents-tools/grok-bridge.ts";
@@ -220,6 +221,7 @@ export async function callTool(calledName: string, rawArgs: Json, base: ToolCall
     callTranscriptsTool,
     callComputersTool,
     callPhoneFamilyTool,
+    callChatPostTool,
     callExtrasTool,
   ];
   for (const handler of familyHandlers) {

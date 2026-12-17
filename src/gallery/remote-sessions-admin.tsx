@@ -202,7 +202,6 @@ window.fetch = async (input, init) => {
     issued = true;
     return new Response(JSON.stringify({
       code: "K7QM-2R", enrollUrl: "https://sagax.example.org/enroll/K7QM-2R", org: "Clinique Nord", scope: "full-control", expiresAt: iso(now + 3_600_000),
-      installCommand: "curl -fsSL https://sagax.example.org/install.sh | sudo sh -s -- --code K7QM-2R",
       installCommands: {
         macos: "curl -fsSL https://sagax.example.org/install.sh | sudo sh -s -- --code K7QM-2R",
         linux: "curl -fsSL https://sagax.example.org/install.sh | sudo sh -s -- --code K7QM-2R",

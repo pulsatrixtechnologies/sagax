@@ -72,7 +72,7 @@ export function compactVolatileOrder<T extends { volatile: string; volatileSecti
  * standing instructions, its folders): on a local model they go last in the
  * stable half, so a bot's first conversation reads every other section from
  * the cache another bot of the server left. */
-export const COMPACT_BOT_LAST: readonly string[] = ["persona", "soul", "rules", "finish-until", "setup", "files", "skills"];
+export const COMPACT_BOT_LAST: readonly string[] = ["persona", "soul", "rules", "finish-until", "setup", "files", "skills", "coordination"];
 
 /** The stable half with the bot's own sections last (COMPACT_BOT_LAST order
  * kept as built). Nothing is dropped or changed. */
@@ -94,8 +94,9 @@ export function usesStablePrompt(input: { bot?: LocalPromptMode; engine?: LocalP
 }
 
 /** Compact tool list: Claude Code, local or cloud; pi on a local host's
- * model; and (#5927) any engine that answers a model server on this machine
- * or network (`ProviderInstance.localModel`, the "Another server" chat
+ * model or on a computer's `host::model` row; and (#5927) any engine that
+ * answers a model server on this machine or network
+ * (`ProviderInstance.localModel`, the "Another server" chat
  * engine; #6571 pi on the person's own server there, engineOnLocalModel):
  * a local model reads the whole request before its first token, so a
  * one-word turn sent every tool's schema and took minutes cold, and a
@@ -112,7 +113,12 @@ export function usesCompactPrompt(input: {
 }): boolean {
   // #1276: pi too, on a model of a local host, or (#6571) of the person's own
   // server on this network (`localModel`); a cloud model keeps its list.
-  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || input.localModel === true) && usesStablePrompt(input);
+  // M-20261217-007: the picker gives pi a computer's model as a `host::model`
+  // row (preferPiInjectRows, a local host's or the person's own computer's),
+  // never as `host/model`: that row is a local model too. Measured on a 35B
+  // local model: the whole list was 123 tools, 141 KB, about 42,700 tokens
+  // read before the first word.
+  if (input.driverKind === "piAgent") return (isPiLocalModel(input.driverKind, input.model) || isLocalModelId(input.model) || input.localModel === true) && usesStablePrompt(input);
   if (input.driverKind === "claudeAgent" || input.localModel === true) return usesStablePrompt(input);
   return false;
 }
@@ -125,6 +131,14 @@ export function usesCompactPrompt(input: {
  * of it cold before its first token; a cloud engine keeps those guides inline. */
 export function localModelPrompt(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
   return input.compact && (input.driverKind !== "claudeAgent" || isLocalModelId(input.model));
+}
+
+/** M-20261217-007: compactBotLast on every compact turn a local model
+ * answers, not only pi's. A chat engine on this machine's model server
+ * (#5927) and Claude Code on a local model re-read a new bot's identity
+ * like pi did (#1276); Claude Code in the cloud keeps the order as built. */
+export function compactBotLastWanted(input: { compact: boolean; driverKind: string | undefined; model?: string | null }): boolean {
+  return localModelPrompt(input);
 }
 
 /** A stored setting, or undefined. */

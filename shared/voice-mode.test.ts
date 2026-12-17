@@ -65,3 +65,30 @@ describe("catalog speech preferences", () => {
     expect(voiceRoleAvailable(["computer"], "computer", false)).toBe(true);
   });
 });
+
+describe("a backup voice (D-20261215-007)", () => {
+  it("keeps a backup for each role, per person and per bot, and drops one equal to the primary", () => {
+    const preference = cleanVoiceModeSettings({
+      tts: "xai", ttsBackup: "computer", sttBackup: "computer",
+      bots: { demo: { tts: "computer", ttsBackup: "openai" }, same: { tts: "computer", ttsBackup: "computer" }, bad: { ttsBackup: "nowhere" } },
+    });
+    expect(preference).toMatchObject({ ttsBackup: "computer", sttBackup: "computer", bots: { demo: { tts: "computer", ttsBackup: "openai" } } });
+    expect(preference.bots).not.toHaveProperty("bad");
+    expect(effectiveVoiceChoice(preference)).toMatchObject({ tts: "xai", stt: "auto", ttsBackup: "computer", sttBackup: "computer" });
+    expect(effectiveVoiceChoice(preference, "demo")).toMatchObject({ tts: "computer", ttsBackup: "openai", sttBackup: "computer" });
+    expect(effectiveVoiceChoice(preference, "same")).not.toHaveProperty("ttsBackup");
+    expect(cleanVoiceModeSettings({ ttsBackup: "auto", sttBackup: "elsewhere" })).not.toHaveProperty("ttsBackup");
+  });
+
+  it("puts the backup right after the primary, a computer included, and Auto's first provider stays first", () => {
+    const available = ["computer", "xai", "openai"];
+    const defaults = ["xai", "openai"];
+    expect(providerOrder("xai", available, defaults, "computer")).toEqual(["xai", "computer", "openai"]);
+    expect(providerOrder("auto", available, defaults, "computer")).toEqual(["xai", "computer", "openai"]);
+    expect(providerOrder("computer", available, defaults, "openai")).toEqual(["computer", "openai", "xai"]);
+    // a backup that does not serve now is left out, as a primary is
+    expect(providerOrder("xai", ["xai", "openai"], defaults, "computer")).toEqual(["xai", "openai"]);
+    // the computer alone, the primary's provider gone: the backup serves
+    expect(providerOrder("xai", ["computer"], defaults, "computer")).toEqual(["computer"]);
+  });
+});

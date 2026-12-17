@@ -49,6 +49,7 @@ import { AGENT_SESSION_TOOLS } from "./agents-tools/agent-sessions.ts";
 import * as coreTools from "./agents-tools/core.ts";
 import * as extrasTools from "./agents-tools/extras.ts";
 import * as phoneFamilyTools from "./agents-tools/phone.ts";
+import { DEF_POST_TO_CHAT } from "./agents-tools/chat-post.ts";
 import * as roomsTools from "./agents-tools/rooms.ts";
 import * as routinesTools from "./agents-tools/routines.ts";
 import { DEF_CALL_CONNECTOR, DEF_CONNECTORS } from "./agents-tools/connectors.ts";
@@ -256,6 +257,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   DEF_CALL_CONNECTOR,
   extrasTools.DEF_SEND_VOICE_NOTE,
   phoneFamilyTools.DEF_END_CALL,
+  DEF_POST_TO_CHAT,
   settingsFamilyTools.DEF_LIST_TERMINAL_RESOURCES,
   settingsFamilyTools.DEF_OFFER_SHELL_TERMINAL,
   settingsFamilyTools.DEF_RESOURCE_USAGE,
@@ -317,7 +319,7 @@ export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "sha
 // tool whose every call would end in a setup error. The route behind it
 // refuses regardless; this keeps the catalog honest about what can work.
 const VOICE_TOOL_NAMES = new Set(["send_voice_note"]);
-const CALL_TOOL_NAMES = new Set(["end_call"]);
+const CALL_TOOL_NAMES = new Set(["end_call", "post_to_chat"]);
 // On a live call the bot answers by voice: a reaction would land silently in
 // the transcript while the person is listening (2026-10-18).
 const NOT_ON_CALL_TOOL_NAMES = new Set(["react_to_message", "remove_reaction", "send_meme"]);
@@ -468,8 +470,28 @@ export function compactListed(name: string, input: { core: CompactCore; pinned: 
   return !DEFERRED_AGENT_TOOL_NAMES.has(name) && !(input.coordinating && DEFERRED_WHEN_COORDINATING.has(name));
 }
 
+/** 2026-12-17 (the local-model speed report, line F): the order of the
+ * compact list. The tools every compact core lists whole (the chat-turn
+ * heart and shared_computer) come first, in catalog order; every other tool,
+ * the ones tool-keep can leave out of a later session or pin back in, comes
+ * after. A session's verdict then changes only the tail of the list: the
+ * head a server has cached stays byte for byte (server/tools/tool-keep.ts).
+ * Pinned by agents-catalog-wire.test.ts and tool-keep.test.ts. */
+export const COMPACT_ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+
+/** 0 for a tool a compact turn always lists, 1 for one tool-keep may move:
+ * the sort key of the compact list (a stable sort keeps the catalog order
+ * within each of the two). A local-model order only (server/tools/tool-keep.ts
+ * carries it in the kept env; a cloud turn keeps its catalog order). */
+export const compactListingRank = (name: string): number => (COMPACT_ALWAYS_LISTED_TOOLS.has(name) ? 0 : 1);
+
+/** Whether a compact turn may reorder its list: the compact cores
+ * ("default", "used") only ever mount on a local model, and a "kept" listing
+ * only reorders on one its env marks local (#4527, tool-keep-listing.ts). */
+export const compactListingLocal = (compact: CompactTools): boolean => compact.core !== "kept" || compact.local === true;
+
 export type CompactCore = "default" | "used" | "kept";
-export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string> }
+export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string>; local?: boolean }
 
 const toolNames = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((name): name is string => typeof name === "string" && name.length > 0 && name.length <= 100) : [];
@@ -479,9 +501,9 @@ export function compactToolsFromEnv(env: Record<string, string | undefined>): Co
   const raw = env.SAGAX_COMPACT_TOOLS;
   if (!raw) return undefined;
   try {
-    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown };
+    const value = JSON.parse(raw) as { core?: unknown; pinned?: unknown; leftOut?: unknown; local?: unknown };
     const pinned = new Set(toolNames(value.pinned));
-    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)) };
+    if (value.core === "kept") return { core: "kept", pinned, leftOut: new Set(toolNames(value.leftOut)), ...(value.local === true ? { local: true } : {}) };
     return { core: value.core === "used" ? "used" : "default", pinned };
   } catch {
     return { core: "default", pinned: new Set() };
@@ -498,9 +520,12 @@ export function compactToolsEnv(agents: { core: "default" | "used"; pinned: read
 
 /** #4527 lot C: the SAGAX_COMPACT_TOOLS of a session that leaves out these
  * agents tools (bare names), on an engine with no tool search of its own.
- * Sorted, so one verdict gives the same bytes in every conversation. */
-export function keptToolsEnv(leftOut: readonly string[]): string {
-  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort() });
+ * Sorted, so one verdict gives the same bytes in every conversation.
+ * 2026-12-17 (the local-model speed report, line F): `local` marks a turn on
+ * a computer's model, the gate of the kept list's new order; a cloud turn's
+ * env keeps the exact bytes it always had. */
+export function keptToolsEnv(leftOut: readonly string[], opts: { local?: boolean } = {}): string {
+  return JSON.stringify({ core: "kept", pinned: [], leftOut: [...new Set(leftOut)].sort(), ...(opts.local ? { local: true } : {}) });
 }
 
 

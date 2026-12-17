@@ -4,8 +4,9 @@
 // access level, an optional consent reference and which bots may use the
 // computer, #2957) or assisted, once (a bot opens the session and gives the
 // person a code to read out); 3) for unattended, the install code shown big,
-// the exact command for that OS on one line that scrolls (never cut in the
-// middle of a word) with Copy inside the block, the install link, the time
+// the exact line for that OS as the organization server returns it (never
+// rebuilt here) on one line that scrolls (never cut in the middle of a word)
+// with Copy inside the block, the install link to the branded page, the time
 // left on the code, and "Waiting for the computer…" that turns into
 // "<host> is connected" as soon as the host appears in the enrolled list.
 // The Team map opens this same modal from its computer button.
@@ -73,9 +74,31 @@ export function AddComputerMenu({ onChoose, available, compact }: {
   );
 }
 
-/** The exact line for the chosen OS (older servers only send the POSIX line). */
-export function commandFor(issued: HostInstallCode, os: UnattendedHostOs): string {
-  return issued.installCommands?.[os] ?? issued.installCommand;
+/** The organization server's paste line for the chosen OS, copied whole;
+ * null when the server answers none for that system ([M-20261215-018]).
+ * Sagax never rebuilds a line of its own. */
+export function commandFor(issued: HostInstallCode, os: UnattendedHostOs): string | null {
+  return issued.installCommands?.[os] ?? null;
+}
+
+/** The install link to show, or null for none ([M-20261215-018]): the server
+ * names it in its install-code answer (installPageUrl), whole and as sent.
+ * Sagax never builds one from the code (GET /assist is a session page and
+ * answers no install code) and never links the machine enroll address
+ * (/tc/<CODE>/enroll), whose origin is never written twice around it. */
+export function installPageUrl(issued: HostInstallCode): string | null {
+  const url = issued.installPageUrl;
+  if (!url) return null;
+  const enroll = issued.enrollUrl;
+  // An address Sagax does not recognise gets no link: only the exact
+  // /tc/<CODE>/enroll shape is known here, and it is the machine route.
+  if (enroll && url === enroll) return null;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
 }
 
 /** "14 min", "0:45", or "" once the code expired. */
@@ -217,6 +240,11 @@ export function AddComputerDialog({ available = true, hosts = [], initialOs, onC
   const osLabel = OS_CHOICES.find((choice) => choice.value === os)?.label ?? "";
   const timeLeft = useMemo(() => (issued ? timeLeftLabel(issued.expiresAt, now) : ""), [issued, now]);
   const expired = Boolean(issued?.expiresAt) && timeLeft === "" && !connected;
+  const command = issued ? commandFor(issued, os) : null;
+  // [M-20261215-018] The "Open install link" is the branded page the server
+  // answers for that code; the enroll URL is a machine route (a browser gets
+  // a silent error on it), so it is never linked.
+  const openLink = issued ? installPageUrl(issued) : null;
 
   const generate = async () => {
     if (busy) return;
@@ -326,14 +354,18 @@ export function AddComputerDialog({ available = true, hosts = [], initialOs, onC
             <div data-unattended-code="" className="flex flex-col gap-4">
               <CopyBlock name="code" variant="code" label={t("canvasComputers.unattended.codeLabel")} value={issued.code}
                 hint={expired ? t("addComputer.expired") : timeLeft ? t("addComputer.expiresIn", { time: timeLeft }) : undefined} />
-              <CopyBlock name="command" variant="command" label={t("addComputer.commandFor", { os: osLabel })} value={commandFor(issued, os)}
-                hint={os === "windows" ? t("addComputer.runWindows") : t("addComputer.runPosix")} />
-              {issued.enrollUrl && (
-                <CopyBlock name="link" variant="link" label={t("canvasComputers.unattended.link")} value={issued.enrollUrl}>
-                  <a href={issued.enrollUrl} target="_blank" rel="noreferrer" data-add-computer-open-link="" aria-label={t("addComputer.openLink")} title={t("addComputer.openLink")} className="ui-icon-button shrink-0">
-                    <ExternalLink size={14} aria-hidden="true" />
-                  </a>
-                </CopyBlock>
+              {command ? (
+                <CopyBlock name="command" variant="command" label={t("addComputer.commandFor", { os: osLabel })} value={command}
+                  hint={os === "windows" ? t("addComputer.runWindows") : t("addComputer.runPosix")} />
+              ) : (
+                <p role="status" className="rounded-lg bg-warning/10 p-2 text-[12px] leading-relaxed text-warning">{t("addComputer.noCommand", { os: osLabel })}</p>
+              )}
+              {openLink && (
+                <a href={openLink} target="_blank" rel="noreferrer" data-add-computer-open-link="" className="self-start">
+                  <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent underline decoration-1 underline-offset-2">
+                    <ExternalLink size={14} aria-hidden="true" /> {t("addComputer.openLink")}
+                  </span>
+                </a>
               )}
               <p className="text-[12px] text-ink-secondary">
                 {[issued.org, t(`remoteSessionsAdmin.hosts.scope.${issued.scope}`), bots && bots.length ? t("addComputer.bots.summary", { count: bots.length }) : t("remoteSessionsAdmin.hosts.bots.all")].filter(Boolean).join(" · ")}

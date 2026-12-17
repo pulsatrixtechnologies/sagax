@@ -1,6 +1,7 @@
 // Zone registry for customize mode (D-20261127-004, #5443).
 // Zones: composerBar, sidebar, conversationHeader, botPage (whole app per D-20261127-004);
-// the bot panel's sections and head buttons (M-20261203-037).
+// the bot panel's sections and head buttons (M-20261203-037); a layout's
+// list of places (#8300).
 
 import {
   BOT_CHATS_SECTION_ID,
@@ -9,6 +10,7 @@ import {
   CHANNELS_SECTION_ID,
   PEOPLE_SECTION_ID,
 } from "../sidebar-layout";
+import { LISTED_PLACE_IDS, PLACES } from "../places";
 import type { ComponentSpec, ZoneId, ZoneSpec } from "./types";
 import {
   BOT_PAGE_COMPONENT_IDS,
@@ -106,6 +108,15 @@ const botPanelButtonComponents: ComponentSpec[] = BOT_PANEL_BUTTON_IDS.map((id) 
   labelKey: BOT_PANEL_BUTTON_LABEL_KEYS[id],
 }));
 
+/** A layout's list of places, each under its own name (#8300): one hidden
+ * from the list moves to its More menu. */
+const placeComponents: ComponentSpec[] = LISTED_PLACE_IDS.map((id) => ({
+  id,
+  hideable: true,
+  fixed: false,
+  labelKey: PLACES[id].label,
+}));
+
 export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
   composerBar: {
     id: "composerBar",
@@ -136,6 +147,11 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     id: "botPanelButtons",
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
+  },
+  places: {
+    id: "places",
+    labelKey: "ui.customize.zone.places",
+    components: Object.freeze(placeComponents),
   },
 };
 
@@ -174,5 +190,6 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
   if (zoneId === "botPanelSections") return [...BOT_PANEL_SECTION_IDS];
   if (zoneId === "botPanelButtons") return [...BOT_PANEL_BUTTON_IDS];
+  if (zoneId === "places") return [...LISTED_PLACE_IDS];
   return [];
 }

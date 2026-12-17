@@ -6,6 +6,8 @@ import { avatarImageStatus, type AvatarImageConfig } from "../media/avatar-image
 import { personImageCredentials, type ImagePeople, type ChatImageCredential } from "../media/chat-image.ts";
 import { imageProviderLabel, imageWord, type ImageLanguage } from "../media/image-words.ts";
 import { createMediaSourcesFor } from "../media/provider-sources.ts";
+import { deciderSourcesFrom } from "../decider/announced-sources.ts";
+import { setDeciderLocalSources } from "../decider/sources.ts";
 import { ownModelServerConnections } from "../pi-own-model-servers-access.ts";
 import { personLanguageCode } from "../people/person-words.ts";
 import { createImageInternalRoutes } from "../routes/image-internal.ts";
@@ -42,6 +44,16 @@ export function createImageProviders(getHost: () => Record<string, any>) {
     server: (id) => host.registry.get(id),
     ownSpeechServers: (person) => ownModelServerConnections(host.IDENTITY.kind === "perspicax", person),
     orgMeansForMembers,
+  });
+  // #8129: the decision model's local sources are the installation's, read
+  // from the same list: its declared model servers and, on a solo
+  // installation, this computer's and those shared with the owner. In an
+  // organization nobody in particular asks, so no member's computer and no
+  // member's own server is listed. One row per server (announced-sources.ts).
+  setDeciderLocalSources((list) => {
+    const organization = host.IDENTITY.kind === "perspicax";
+    const person = organization ? null : host.localPrincipalId() ?? "solo";
+    return deciderSourcesFrom(mediaSourcesFor.announced(person, "decision", undefined, { list, everyModel: true, installation: true }));
   });
   const imagePeople: ImagePeople = {
     organization: host.IDENTITY.kind === "perspicax",

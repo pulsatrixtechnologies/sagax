@@ -236,6 +236,15 @@ const __BUILD_DATE__: string;
         /** Rename a saved server (`label`; empty clears it) or record the organization name it announced. */
         setName?: (id: string, input: { label?: string; orgName?: string }) => Promise<{ ok: boolean }>;
         addFromLink: (link: string, name?: string) => Promise<boolean | void>;
+        /** One lookup state of a typed address while it is typed: "empty",
+         * "invalid" (the read's key and sentence), "found" (name, version)
+         * or "notFound". Never throws. */
+        lookupAddress: (address: string) => Promise<
+          | { state: "empty" }
+          | { state: "invalid"; key: string; problem: string }
+          | { state: "found"; name: string; version: string }
+          | { state: "notFound" }
+        >;
         /** Register a named local environment; an omitted dataDir lands beside the app's own. */
         create: (name: string, dataDir?: string) => Promise<{ ok: boolean; error?: string; state: unknown }>;
         /** Native folder chooser for the create form; { ok: false } on cancel. */

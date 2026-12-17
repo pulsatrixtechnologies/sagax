@@ -37,6 +37,7 @@ import {
   writeSkinAuto,
 } from "./skin-families";
 import { resolveStoredSkin, SKIN_IDS, SKIN_TINT_KEY, SKINS } from "./skins";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 
 function memoryStore(seed: Record<string, string> = {}) {
   const data = new Map(Object.entries(seed));
@@ -214,7 +215,8 @@ describe("first paint", () => {
 // mode and vice versa". The swatch rows list only the variants that have a
 // skin in the scheme worn now; Auto stays in the mode pill.
 describe("skin appearance and the picker's scheme filter", () => {
-  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  // styles.css and the families' own sheets (src/styles/skins/<family>.css)
+  const css = skinBlockSheets();
 
   it("tags every skin with a valid appearance that agrees with its CSS block", () => {
     for (const id of SKIN_IDS) {

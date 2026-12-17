@@ -17,4 +17,4 @@ export type {
   RoutineRun,
   RoutineInput,
 } from "../../shared/routines";
-export { ROUTINE_PROBLEM_STATUSES, isRoutineProblemRun, routineRunMatchesStatus, scheduleHasKnownEnd, type RoutineRunStatusFilter } from "../../shared/routines";
+export { ROUTINE_PROBLEM_STATUSES, isRoutineProblemRun, routineNewsRuns, routineRunMatchesStatus, scheduleHasKnownEnd, type RoutineRunNewsInput, type RoutineRunStatusFilter } from "../../shared/routines";

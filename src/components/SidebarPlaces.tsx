@@ -22,14 +22,15 @@
 // The stack carries the tour's `tools` anchor when it has rows. Connected
 // apps keeps `nav-apps`. When the stack is empty the sidebar foot carries
 // `tools` instead, so the tour still has a target.
-import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
+import type { PlaceIcon } from "@/lib/places";
 
 export interface SidebarPlace {
   key: string;
   label: string;
-  icon: LucideIcon;
+  icon: PlaceIcon;
   active?: boolean;
   /** something here needs the person (a failed automation run) */
   attention?: boolean;
@@ -52,16 +53,31 @@ export const PLACE_ROW = "h-9 py-0";
 /** The hairline between the places and the account row, in both layouts. */
 export const PLACES_DIVIDER = "mx-2 my-2 h-px shrink-0 bg-sidebar-hairline";
 
+/** One row's look: a line icon, the label, a rounded hover pill, the page on
+ * screen lit. The More row of a layout's list wears it too (PlacesList). */
+export function placeRowClass(active: boolean, iconOnly: boolean): string {
+  return cn(
+    "group relative flex w-full items-center rounded-lg text-left transition-colors",
+    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
+    PLACE_ROW,
+    iconOnly ? "justify-center px-2" : "gap-2.5 px-2",
+    active
+      ? "bg-sidebar-selected font-medium text-sidebar-ink"
+      : "text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink",
+  );
+}
+
 /** `divider: false` draws the rows alone: no hairline and no tour anchor
- * (the Approvals and Code rows at the top of the list). */
-export function SidebarPlaces({ places, iconOnly = false, divider = true }: { places: SidebarPlace[]; iconOnly?: boolean; divider?: boolean }) {
+ * (the Approvals and Code rows at the top of the list). `wrap` dresses each
+ * row (a Customize zone's movable, PlacesList). */
+export function SidebarPlaces({ places, iconOnly = false, divider = true, wrap }: { places: SidebarPlace[]; iconOnly?: boolean; divider?: boolean; wrap?: (place: SidebarPlace, row: ReactNode) => ReactNode }) {
   if (places.length === 0) return null;
   return (
     <>
       <div data-tour={divider ? "tools" : undefined} data-sidebar-places={divider ? "" : undefined} className={cn(PLACES_STACK, !divider && "w-full")}>
         {places.map((place) => {
           const Icon = place.icon;
-          return (
+          const row = (
             <button
               key={place.key}
               type="button"
@@ -71,15 +87,7 @@ export function SidebarPlaces({ places, iconOnly = false, divider = true }: { pl
               aria-current={place.active ? "page" : undefined}
               aria-label={iconOnly || place.count ? (place.count ? `${place.label}, ${place.count}` : place.label) : undefined}
               title={iconOnly ? place.label : undefined}
-              className={cn(
-                "group relative flex w-full items-center rounded-lg text-left transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
-                PLACE_ROW,
-                iconOnly ? "justify-center px-2" : "gap-2.5 px-2",
-                place.active
-                  ? "bg-sidebar-selected font-medium text-sidebar-ink"
-                  : "text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink",
-              )}
+              className={placeRowClass(place.active === true, iconOnly)}
             >
               <Icon
                 size={20}
@@ -110,6 +118,7 @@ export function SidebarPlaces({ places, iconOnly = false, divider = true }: { pl
               )}
             </button>
           );
+          return wrap ? <span key={place.key} className="contents">{wrap(place, row)}</span> : row;
         })}
       </div>
       {divider && <div aria-hidden="true" data-sidebar-foot-divider className={PLACES_DIVIDER} />}

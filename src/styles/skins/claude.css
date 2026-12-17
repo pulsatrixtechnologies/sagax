@@ -1,0 +1,182 @@
+/* ── Claude, a theme of the interface presets (M-20261217-036) ─────────────
+   The Claude Mac app in its neutral greys, never its ivory paper
+   (D-20261217-025): dark measured on the owner's screenshot of the app, light
+   the app's own design-system steps; a value nudged for contrast says so. The
+   replies in a sans (Schibsted Grotesk, the closest free face, never the
+   app's own); the person's bubble keeps the skin's grey, never the accent's
+   nor a bot's colour (--skin-user-bubble: own, bubble-colors.ts). */
+
+[data-skin="claude-light"] {
+  --skin-swatch: #5e5e5e;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: light;
+  --mascot-shadow-color: rgba(11, 11, 11, 0.3);
+  --mascot-shadow-wide: rgba(11, 11, 11, 0.12);
+  --color-app: #ffffff;            /* gray-0, the conversation */
+  --color-panel: #f9f9f9;          /* gray-20: the right pane */
+  --color-raised: #ffffff;
+  --color-raised-hover: #ececec;  /* gray-60: one step over a file card */
+  --circle-fill: #ffffff;
+  --color-composer: #ffffff;
+  --color-composer-ring: #e0e0e0;
+  --color-card: #f3f3f3;           /* gray-40: a file card */
+  --color-menu: #ffffff;
+  --color-popover-border: #8a8a8a;  /* 3:1 on a field, the app's gray-350 is 2.8:1 */
+  --color-inset: #fafafa;  /* gray-10 */
+  --color-control: #e5e5e5;        /* gray-70: one step under a hovered row */
+  --color-hairline: #d1d1d1;       /* the app's 8% line is 1.2:1, nudged to 1.5:1 */
+  --color-sidebar: #fafafa;        /* the sidebar's surface */
+  --color-sidebar-ink: #0b0b0b;
+  --color-sidebar-ink-secondary: #595959;  /* as the ink's secondary */
+  --color-sidebar-hover: #0b0b0b0d;
+  --color-sidebar-selected: #ececec;
+  --color-sidebar-hairline: #cecece;  /* the app's #e0e0e0 is 1.26:1, nudged to 1.5:1 */
+  --sidebar-mark-on-dark: none;
+  --sidebar-mark-on-light: inline-block;
+  --color-ink: #0b0b0b;            /* gray-900 */
+  --color-ink-secondary: #595959;  /* the app's #5e5e5e is 4.2:1 on a selected row, nudged to 4.5:1 */
+  --color-ink-tertiary: #595959;  /* kept at secondary: the app's gray-500 is 3.4:1 on a hovered row */
+  --color-accent: #0b0b0b;         /* the app's dark primary buttons */
+  --color-unread: #ba5b3c;         /* the one warm dot */
+  --color-primary-badge: #ba5b3c;
+  --color-accent-border: #383838;
+  --color-accent-text: #0b0b0b;    /* links: the ink, underlined */
+  --color-focus: #ba5b3c;
+  --color-accent-ink: #ffffff;
+  --skin-user-bubble: own;         /* the person's bubble stays this grey */
+  --color-bubble-user: #f3f3f3;
+  --color-bubble-user-ink: #0b0b0b;
+  --color-success: #1a6943;
+  --color-danger: #af2834;
+  --color-danger-ink: #ffffff;
+  --color-success-ink: #ffffff;
+  --color-warning: #825400;
+  /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 85%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 70%, var(--color-ink));
+  --color-scrollbar: #c2c2c2;
+  --color-maus-line: #5e5e5e;
+  --app-glow: none;
+  --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #00884e; --identity-blue: #2573e4; --identity-red: #d63f47; --identity-orange: #b65f15;
+  --identity-purple: #8057C8; --identity-cyan: #0b819b; --identity-pink: #d3397d; --identity-yellow: #93721b;
+  --identity-teal: #018577; --identity-coral: #db3a20; --identity-white: #767676; --identity-black: #1D1E22;
+  --identity-brown: #8B5E3C; --identity-amber: #a26b09; --identity-grey: #707783; --identity-blush: #e22851;
+  --identity-peach: #c85111; --identity-butter: #927212; --identity-pistachio: #618029; --identity-mint: #2c8657;
+  --identity-aqua: #2a837f; --identity-sky: #1b78d1; --identity-periwinkle: #5f6ae3; --identity-lavender: #8c5bde;
+  --identity-lilac: #b646c3; --identity-wine: #7A1F3A; --identity-rust: #8E3A1E; --identity-olive: #5F5E1F;
+  --identity-forest: #1E5B3B; --identity-petrol: #0F5560; --identity-navy: #1E3A70; --identity-midnight: #1B2448;
+  --identity-indigo: #3A2F8F; --identity-plum: #5B2A6A; --identity-berry: #7B1F5E; --identity-scarlet: #ed002d;
+  --identity-blaze: #ce4c00; --identity-citrus: #857700; --identity-lime: #568300; --identity-volt: #00893c;
+  --identity-laser: #008294; --identity-electric: #2e6bff; --identity-ultraviolet: #8A3BFF; --identity-magenta: #d10fcb;
+  --identity-hotpink: #e60079; --identity-silver: #6b7789; --identity-graphite: #4B4F58; --identity-sand: #92713b;
+  --identity-taupe: #837467; --identity-bronze: #a16a36; --identity-copper: #b65e37; --identity-brass: #8f7329;
+  --identity-ink: #0A0A0C; --identity-tomato: #e42b21; --identity-tangerine: #b5600c; --identity-honey: #9a6f0b;
+  --identity-jade: #218659; --identity-turquoise: #218570; --identity-cobalt: #1175e0; --identity-violet: #8655f6;
+  --identity-rose: #d8259b; --identity-ash: #767676; --identity-cream: #827653;
+}
+
+[data-skin="claude-dark"] {
+  --skin-swatch: #a1a1a1;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: dark;
+  --color-app: #191919;            /* the conversation */
+  --color-panel: #151515;  /* the right pane; its #171717 is 1.02:1 on the conversation, nudged to 1.03:1 */
+  --color-raised: #303030;         /* the reply box */
+  --color-raised-hover: #363636;  /* the open page's tab; its #393939 holds the secondary ink at 4.47:1 */
+  --circle-fill: #303030;
+  --color-composer: #303030;
+  --color-composer-ring: transparent;
+  --color-card: #202020;           /* the file card */
+  --color-menu: #303030;
+  --color-popover-border: #7d7d7d;  /* 3:1 on a menu */
+  --color-inset: #242424;  /* one step over a file card */
+  --color-control: #3f3f3f;
+  --color-hairline: #3d3d3d;       /* the header's #383838, nudged to 1.5:1 */
+  --color-sidebar: #262626;        /* the sidebar, as it reads over the desktop */
+  --color-sidebar-ink: #f0f0f0;
+  --color-sidebar-ink-secondary: #a1a1a1; /* Pinned, the dates, View all */
+  --color-sidebar-hover: #ffffff0f;
+  --color-sidebar-selected: #ffffff14;
+  --color-sidebar-hairline: #454545;  /* 1.5:1 on the sidebar */
+  --sidebar-mark-on-dark: inline-block;
+  --sidebar-mark-on-light: none;
+  --color-ink: #f0f0f0;
+  --color-ink-secondary: #a1a1a1;  /* 7.0:1 */
+  --color-ink-tertiary: #a1a1a1;  /* kept at secondary: the model's #767676 is 3.4:1 on the reply box */
+  --color-accent: #f0f0f0;
+  --color-unread: #d97757;
+  --color-primary-badge: #d97757;
+  --color-accent-border: #c2c2c2;
+  --color-accent-text: #f0f0f0;
+  --color-focus: #d97757;
+  --color-accent-ink: #191919;
+  --skin-user-bubble: own;         /* the person's bubble stays this grey */
+  --color-bubble-user: #303030;    /* the reply box's grey */
+  --color-bubble-user-ink: #f0f0f0;
+  --color-success: #5fbf7f;
+  --color-danger: #ff7a6b;
+  --color-danger-ink: #191919;
+  --color-success-ink: #191919;
+  --color-warning: #e0a04a;
+  --color-scrollbar: #4a4a4a;
+  --color-maus-line: #f0f0f0;
+  --app-glow: none;
+  --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #009957; --identity-blue: #3880e6; --identity-red: #db5359; --identity-orange: #E78531;
+  --identity-purple: #926fd0; --identity-cyan: #0EA5C6; --identity-pink: #D84F8B; --identity-yellow: #D8A729;
+  --identity-teal: #01A492; --identity-coral: #E5634E; --identity-white: #F4F4F4; --identity-black: #7d8190;
+  --identity-brown: #ac754a; --identity-amber: #F2A51A; --identity-grey: #8E949E; --identity-blush: #F3A5B6;
+  --identity-peach: #F6B897; --identity-butter: #F1D88B; --identity-pistachio: #C5DE98; --identity-mint: #98DDB9;
+  --identity-aqua: #92DCD8; --identity-sky: #9CC8F2; --identity-periwinkle: #AEB4F1; --identity-lavender: #C3AAEE;
+  --identity-lilac: #DDA9E3; --identity-wine: #d4557a; --identity-rust: #d45c33; --identity-olive: #86852c;
+  --identity-forest: #30925e; --identity-petrol: #198ea0; --identity-navy: #5580d1; --identity-midnight: #6b7dc7;
+  --identity-indigo: #7f75d2; --identity-plum: #ac65c2; --identity-berry: #d24ea8; --identity-scarlet: #FF2D55;
+  --identity-blaze: #FF6A13; --identity-citrus: #FFE81F; --identity-lime: #B6FF2E; --identity-volt: #2BFF88;
+  --identity-laser: #1FE5FF; --identity-electric: #4279ff; --identity-ultraviolet: #9d5cff; --identity-magenta: #F13BEB;
+  --identity-hotpink: #FF3FA4; --identity-silver: #BFC5CD; --identity-graphite: #7b818f; --identity-sand: #D9C4A1;
+  --identity-taupe: #8f7e70; --identity-bronze: #af743a; --identity-copper: #c5673c; --identity-brass: #C7A13D;
+  --identity-ink: #808095; --identity-tomato: #E8483F; --identity-tangerine: #F08A24; --identity-honey: #F0B429;
+  --identity-jade: #3ECF8E; --identity-turquoise: #2FBFA0; --identity-cobalt: #3B93F0; --identity-violet: #9165f6;
+  --identity-rose: #E152B0; --identity-ash: #A3A3A3; --identity-cream: #F1EFE9;
+}
+
+/* The replies at the app's size, 16 px on 22 px; the person's message in a
+   grey bubble with 12 px corners. */
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] :is(.chat-md, .chat-text) {
+  font-size: 16px;
+  line-height: 22px;
+  letter-spacing: 0;
+}
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="bot"] [data-chat-bubble] {
+  font-size: 16px;
+  line-height: 22px;
+}
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-retro-role="user"] [data-chat-bubble] {
+  border: 0;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 16px;
+  line-height: 22px;
+}
+
+/* The reply box: flat in dark, a fine line in light, 12 px corners; the send
+   button's 8 px corners; the app's lighter line icons. */
+[data-skin="claude-dark"] [data-composer-box] {
+  border-radius: 12px;
+  box-shadow: none;
+}
+[data-skin="claude-light"] [data-composer-box] {
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--color-composer-ring), 0 2px 6px rgb(11 11 11 / 0.04);
+}
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) [data-composer-send] {
+  border-radius: 8px;
+}
+:is([data-skin="claude-light"], [data-skin="claude-dark"]) svg.lucide {
+  stroke-width: 1.6;
+}

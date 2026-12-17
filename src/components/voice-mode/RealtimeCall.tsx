@@ -17,10 +17,12 @@ import { preferredAudioInputId } from "@/lib/audio-input";
 /** The transcript lines the pill keeps. */
 const TRANSCRIPT_LINES = 60;
 
-export function RealtimeCallEngine({ bot, localUnavailable = false, priorCall }: {
+export function RealtimeCallEngine({ bot, localUnavailable = false, priorCall, onNote }: {
   bot: Bot;
   localUnavailable?: boolean;
   priorCall?: Pick<LiveCallData, "startedAt" | "transcript" | "state"> | null;
+  /** each note's code, so a refused call can go on with the person's backup voice (D-20261215-007) */
+  onNote?: (code: string | undefined) => void;
 }) {
   const [call, setCall] = useState<RealtimeVoiceCall | null>(null);
   const [state, setState] = useState<CallState | null>(null);
@@ -44,7 +46,7 @@ export function RealtimeCallEngine({ bot, localUnavailable = false, priorCall }:
     if (priorCall?.state.phase === "held") engine.hold();
     const offs = [
       engine.on("state", (next) => setState(next)),
-      engine.on("note", (text, code) => { setNoteCode(code); setNote(text); }),
+      engine.on("note", (text, code) => { setNoteCode(code); setNote(text); onNote?.(code); }),
       engine.on("voiceChange", (status) => setVoiceNotice(status === "applied" ? null : t(`voiceMode.call.voiceChange.${status}`))),
       // the voice went on over another key (one of the person's own is out
       // of credits or rejected): said once in the pill's own line, as the

@@ -4454,28 +4454,6 @@
         }
       }
     },
-    "%lld of %lld used today": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld of %lld used today"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld sur %lld utilisés aujourd'hui"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld de %lld usados hoje"
-          }
-        }
-      }
-    },
     "%lld on": {
       "localizations": {
         "en": {
@@ -11186,24 +11164,24 @@
         }
       }
     },
-    "Allow a daily amount": {
+    "Send without asking": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Allow a daily amount"
+            "value": "Send without asking"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Autoriser un nombre par jour"
+            "value": "Envoyer sans demander"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permitir uma quantidade diária"
+            "value": "Enviar sem perguntar"
           }
         }
       }
@@ -27125,28 +27103,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Os registros diários são o próprio registro do bot do que ele fez; não são carregados nas conversas e aqui são só leitura."
-          }
-        }
-      }
-    },
-    "Daily outbound limit": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daily outbound limit"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limite d'envois par jour"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Limite diário de envios"
           }
         }
       }
@@ -96332,28 +96288,6 @@
         }
       }
     },
-    "Up to": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Up to"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jusqu'à"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Até"
-          }
-        }
-      }
-    },
     "Up to date at %@": {
       "localizations": {
         "en": {
@@ -101338,6 +101272,118 @@
         }
       }
     },
+    "Announced by %@. No key needed.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Announced by %@. No key needed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annoncé par %@. Aucune clé nécessaire."
+          }
+        }
+      }
+    },
+    "This decision model is not announced right now. Pick another source.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This decision model is not announced right now. Pick another source."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce modèle de décision n'est pas annoncé en ce moment. Choisis une autre source."
+          }
+        }
+      }
+    },
+    "%@ answered in %@ ms.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ answered in %@ ms."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a répondu en %@ ms."
+          }
+        }
+      }
+    },
+    "%@ did not give an answer Sagax could use. Check that its server is running.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ did not give an answer Sagax could use. Check that its server is running."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a pas donné de réponse utilisable. Vérifie que son serveur est en marche."
+          }
+        }
+      }
+    },
+    "%@ is no longer announced. The usual rules decide until it is back.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is no longer announced. The usual rules decide until it is back."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'est plus annoncé. Les règles habituelles décident jusqu'à son retour."
+          }
+        }
+      }
+    },
+    "Sort Auto mode's requests": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sort Auto mode's requests"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classer les demandes du mode Auto"
+          }
+        }
+      }
+    },
+    "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The decision model says what kind of request each one is, instead of a keyword list. When it does not answer in time, the keywords decide as today."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le modèle de décision dit de quel genre est chaque demande, à la place d'une liste de mots-clés. S'il ne répond pas à temps, les mots-clés décident comme aujourd'hui."
+          }
+        }
+      }
+    },
     "Who can see": {
       "localizations": {
         "en": {
@@ -105224,28 +105270,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "um intervalo personalizado"
-          }
-        }
-      }
-    },
-    "a day": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "a day"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "par jour"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "por dia"
           }
         }
       }

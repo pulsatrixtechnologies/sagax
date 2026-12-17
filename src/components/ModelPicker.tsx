@@ -8,7 +8,7 @@ import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
 import { shallowEqual, useStoreCommands, useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
-import { engineHidden, engineOffer } from "../../shared/offered-engines";
+import { engineOffer } from "../../shared/offered-engines";
 import { engineOfferContext, modelSwitches } from "@/lib/offered-instances";
 import { accountPickChipLine } from "@/lib/account-pick";
 import { credentialFormLabelKey } from "../../shared/credential-resolver";
@@ -23,7 +23,7 @@ import { EngineLimitIndicator } from "./LimitResetContinue";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { t } from "@/lib/i18n";
 import { useMyEngineModels, useMyEngines, usePerspicaxOrg } from "@/lib/perspicax-org";
-import { orgRefusesEngine } from "./OrgHostToolsNote";
+import { pickerEngines } from "./ModelPicker.tsx-parts/pickerEngines";
 import { useAutoModelStatus } from "@/lib/auto-model-preview";
 import { ModelNoEngineNotice } from "./ModelNoEngineNotice";
 import { InstanceProviderMark, PresetProviderMark, ProviderMonogram, hasOwnProviderMark } from "./ProviderIcons";
@@ -70,6 +70,7 @@ import { currentProvider } from "@/lib/model-menu-steps";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
+import { PERSONALIZE_PREFERENCES } from "@/lib/personalize-preferences";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
 
 export {
@@ -240,15 +241,9 @@ export function ModelPicker({
   const offerContext = engineOfferContext(state.config, orgMode, myEngines);
   const switches = modelSwitches(state.config);
   const notAllowed = (instance: typeof state.instances[number]) => engineOffer(offerContext, instance.instanceId) === "notAllowed";
-  const notGiven = (instance: typeof state.instances[number]) => engineOffer(offerContext, instance.instanceId) === "notGiven";
-  // D-20261126-018: a provider the organization hid stays only in the menu
-  // of what is already on it, as its model in use; a conversation on a
-  // backup can still go back to its bot's own engine
-  const ownEngine = state.own?.modelSelection.instanceId;
-  const pickerInstances = offerContext.organization
-    ? configured.filter((instance) => !notAllowed(instance) &&
-      (instance.instanceId === selection.instanceId || (!engineHidden(offerContext, instance.instanceId) || instance.instanceId === ownEngine) && !orgRefusesEngine(instance) && !notGiven(instance)))
-    : configured;
+  const pickerInstances = pickerEngines({
+    configured, offer: offerContext, selected: selection.instanceId, ownEngine: state.own?.modelSelection.instanceId, health,
+  });
   // #4329 lot 6: "Runs with", the bot's own setting (src/components/RunsWith.tsx):
   // the engines offered here that may run its model; a pick writes the bot's choice
   const runsWith = botRunsWith({
@@ -397,6 +392,8 @@ export function ModelPicker({
   const pinnedInstance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   const heldKind = modelPickerHoldKind({ autoOn, modeNow, autoStatus, selection, pinnedInstance });
   const heldReason = heldReasonLine(heldKind);
+  // M-20261216-012 lot L4b: the light menu (mockup E5 A) behind its own switch
+  const lightModelMenuOn = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "lightModelMenu")!.choice.use() === "on";
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
@@ -404,6 +401,8 @@ export function ModelPicker({
     heldReason: !autoOn ? heldReason : undefined,
     resolutions: autoStatus?.modes,
     onPick: (mode) => { if (!autoStatus?.modes?.[mode]?.held) chooseMode(mode); },
+    light: lightModelMenuOn,
+    onClose: () => closeMenu(),
   } : undefined;
 
   const toggleMenu = makeToggleMenu({

@@ -179,10 +179,23 @@ export const SCOPED_BUBBLE_VARS = ["--color-bubble-user", "--color-bubble-user-i
  * (`--color-bubble-user-to`) stops at the bot's own fill, so the skin's far
  * end never tints a bubble whose ink it was not cut for.
  */
-export function botBubbleVars(color: string | null | undefined): Record<string, string> {
-  if (!color || !parseHex(color)) return {};
+export function botBubbleVars(color: string | null | undefined, ownBubble = false): Record<string, string> {
+  // a skin that keeps the person's bubble in its own grey (keepsOwnUserBubble) takes no bot's colour
+  if (ownBubble || !color || !parseHex(color)) return {};
   const { user, userInk, userWell } = userBubble(color);
   return { "--color-bubble-user": user, "--color-bubble-user-ink": userInk, "--color-bubble-user-well": userWell, "--color-bubble-user-to": user };
+}
+
+/**
+ * A skin may keep the person's bubble in its own grey (2026-12-17, the Claude
+ * family of the interface presets, D-20261217-025): its block sets
+ * `--skin-user-bubble: own` beside its `--color-bubble-user`. The bubble is
+ * then never cut from the accent (gen-bubble-tokens.mjs), a room keeps it
+ * too, and a bot's colour leaves it alone (`botBubbleVars(color, true)`, the
+ * flag read live by useOwnUserBubble in color-scheme.ts).
+ */
+export function keepsOwnUserBubble(value: string | null | undefined): boolean {
+  return value?.trim() === "own";
 }
 
 /** How far from grey (max minus min channel, 0 to 1) an accent must be to

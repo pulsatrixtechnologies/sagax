@@ -1,0 +1,24 @@
+[
+  {
+    "file": "long-light.png",
+    "scheme": "light",
+    "taWidth": 710,
+    "rowWidth": 710,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 95,
+    "rowLeft": 95
+  },
+  {
+    "file": "long-dark.png",
+    "scheme": "dark",
+    "taWidth": 710,
+    "rowWidth": 710,
+    "taBottom": 446,
+    "actionsTop": 450,
+    "plusTop": 452,
+    "plusLeft": 95,
+    "rowLeft": 95
+  }
+]

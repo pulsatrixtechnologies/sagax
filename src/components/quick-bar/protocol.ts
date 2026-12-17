@@ -60,7 +60,9 @@ export type QuickView = {
    * system's role for it, its app's name and icon (PNG in base64) and its own title, and the outlines already picked. */
   picking?: { frame?: PickFrame | null; role?: string; app?: string; icon?: string; title?: string; picked?: PickFrame[];
     /** Where the system's pointer was when the main process last drew the layer, so the arrow shows before any move. */
-    pointer?: { x: number; y: number } };
+    pointer?: { x: number; y: number };
+    /** Where the Quick bar's window is inside the layer (D-20261217-017): the layer draws the bar in that frame. */
+    bar?: { x: number; y: number; width: number } };
   voice?: QuickVoice;
   bots: Choice[];
   selected: string;

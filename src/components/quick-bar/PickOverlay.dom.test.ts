@@ -49,6 +49,16 @@ it("a plain click takes one element, a click with ⌘ held asks for more, and Es
   expect(input).toHaveBeenLastCalledWith({ kind: "close" });
 });
 
+it("draws the bar where the Quick bar is, never in a corner", () => {
+  // D-20261217-017: the main process says where the Quick bar's window is inside the layer; the layer draws the
+  // same compact bar in the same frame, so the bar stays put when the layer comes and goes.
+  const overlay = draw({ picking: { bar: { x: 328, y: 216, width: 544 } } });
+  const place = overlay.querySelector<HTMLElement>("[data-quick-place]")!;
+  expect([place.style.left, place.style.top, place.style.width]).toEqual(["328px", "216px", "544px"]);
+  expect(overlay.querySelector("[data-point-bar]")!.closest("[data-quick-place]")).toBe(place);
+  expect(overlay.querySelector<HTMLElement>("[data-point-bar]")!.style.right).toBe("");
+});
+
 it("draws the bot's arrow and name where the system's pointer is from the first frame, before any move", () => {
   const overlay = draw({ picking: { pointer: { x: 300, y: 200 } } });
   const cursor = overlay.querySelector<HTMLElement>("[data-point-cursor]")!;

@@ -44,8 +44,10 @@ it("taps to dictate, holds to stop, and keeps the words in the draft without sen
   window.dispatchEvent(new KeyboardEvent("keydown", { key: "d", metaKey: true }));
   voice.dictation = { phase: "recording", text: "Hello", seconds: 4, levels: [1] };
   draw();
-  expect(node.querySelector("[data-dictation-chip]")).toBeTruthy();
-  expect(node.querySelector("input")?.value).toBe("Hello");
+  // 2026-12-17 (D-20261217-018): the one Quick bar listens in its own row (wave, Listening, stop) where the
+  // large bar drew the composer's chip; the words come back in its field once the mic is done (below).
+  expect(node.querySelector<HTMLElement>("[data-point-bar]")!.dataset.state).toBe("listening");
+  expect(node.querySelector('button[aria-label="Stop dictation"]')).toBeTruthy();
   now.mockReturnValue(3000);
   window.dispatchEvent(new KeyboardEvent("keyup", { key: "d" }));
   expect(input.mock.calls.at(-1)?.[0].action).toBe("stop");
@@ -53,6 +55,24 @@ it("taps to dictate, holds to stop, and keeps the words in the draft without sen
   draw();
   expect(node.querySelector("input")?.value).toBe("Hello");
   expect(input.mock.calls.some(([a]) => a.kind === "send")).toBe(false);
+});
+
+it("sends the mic's words at once from the bar, and Escape drops the dictation, as the large bar's chip did", () => {
+  // D-20261217-018: nothing the large bar did is lost. Its dictation chip sent the words in one press and
+  // Escape cancelled; the compact bar's listening row keeps both.
+  const { input, voice, draw, node } = mount();
+  voice.dictation = { phase: "recording", text: "Check the cloud line", seconds: 2, levels: [1] };
+  draw();
+  flushSync(() => node.querySelector<HTMLButtonElement>("[data-dictation-send]")!.click());
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "stop" });
+  voice.dictation = { phase: "idle", text: "Check the cloud line", seconds: 0, levels: [] };
+  draw();
+  expect(input).toHaveBeenLastCalledWith({ kind: "send", botId: "a", text: "Check the cloud line" });
+  voice.dictation = { phase: "recording", seconds: 1, levels: [] };
+  draw();
+  flushSync(() => node.firstElementChild!.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" })));
+  expect(input).toHaveBeenLastCalledWith({ kind: "dictate", botId: "a", action: "cancel" });
+  expect(input).not.toHaveBeenCalledWith({ kind: "close" });
 });
 
 it("drives the selected call, including interrupt, settings, writing and the reduced controls", () => {
@@ -63,8 +83,13 @@ it("drives the selected call, including interrupt, settings, writing and the red
   expect(node.textContent).toContain("Connecting");
   call.phase = "listening";
   draw();
-  expect(node.querySelectorAll("[data-voice-controls] button")).toHaveLength(4);
-  expect(node.querySelectorAll("[data-voice-wave-dot]")).toHaveLength(16);
+  // 2026-12-17 (D-20261217-018): the call is the compact bar's listening row (wave, phase, mute, hang up), and
+  // the rest of the call's controls hang under it: settings, writing and minimize.
+  const bar = node.querySelector<HTMLElement>("[data-point-bar]")!;
+  expect(bar.dataset.state).toBe("listening");
+  expect(bar.querySelectorAll(".point-wave i")).toHaveLength(9);
+  expect([...bar.querySelectorAll("[data-voice-mute], [data-voice-end]")]).toHaveLength(2);
+  expect(node.querySelectorAll("[data-voice-controls] button")).toHaveLength(3);
   const action = (name: string) => expect(input).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "call", action: name, botId: "a" }));
   call.botAudible = true;
   call.phase = "speaking";
@@ -81,7 +106,7 @@ it("drives the selected call, including interrupt, settings, writing and the red
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "Hello");
     field.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  click("form button");
+  click("[data-call-write] button");
   expect(input).toHaveBeenLastCalledWith({ kind: "callText", botId: "a", text: "Hello" });
   click("[data-voice-mute]");
   action("mute");
@@ -142,13 +167,13 @@ it("moves by the call bar's body, never by a chip or a slider, and the folded pi
   const moves = () => input.mock.calls.map(([action]) => action).filter(action => action.kind === "grab" || action.kind === "move");
   voice.dictation = { phase: "recording", text: "Hello", seconds: 4, levels: [1] };
   draw();
-  pointer(node.querySelector("[data-dictation-chip]")!, "pointerdown", 5, 5);
-  // A chip keeps its presses, so the bar shows no hand over it.
-  expect(node.firstElementChild!.className).toContain("[&_[data-dictation-chip]]:cursor-auto");
+  // 2026-12-17 (D-20261217-018): the dictation is the compact bar's listening row; its stop keeps its presses
+  // as the composer's chip did.
+  pointer(node.querySelector('button[aria-label="Stop dictation"]')!, "pointerdown", 5, 5);
   voice.dictation = { phase: "idle", seconds: 0, levels: [] };
   connect().phase = "listening";
   draw();
-  const row = node.querySelector("[data-voice-pill-row]")!;
+  const row = node.querySelector("[data-point-bar]")!;
   expect((node.firstElementChild as HTMLElement).style.cursor).toBe("grab");
   pointer(row.querySelector("button")!, "pointerdown", 5, 5);
   click("[data-voice-gear]");
@@ -195,19 +220,20 @@ it("reports the height of the root on screen when a call starts and ends, after 
   expect(input.mock.calls.map(([action]) => action.kind)).toEqual(["grab", "move"]);
   const bar = node.firstElementChild!;
   expect(watched()).toEqual([true]);
-  // The call draws its own root: settings opened before any fold must still reach the shell, which holds the moved place.
+  // Settings opened before any fold must still reach the shell, which holds the moved place.
+  // 2026-12-17 (D-20261217-018): the call no longer draws a root of its own, it is the same compact bar: the root
+  // on screen stays the bar's, and its height is what reaches the shell when the call starts and ends.
   connect().phase = "listening";
   draw();
-  expect(node.firstElementChild).not.toBe(bar);
+  expect(node.firstElementChild).toBe(bar);
   click("[data-voice-gear]");
   expect(node.querySelector('[role="slider"]')).toBeTruthy();
   expect(watched()).toEqual([true]);
   grow(520);
   expect(input).toHaveBeenLastCalledWith({ kind: "size", height: 520, card: false });
-  const call = node.firstElementChild!;
   delete voice.call;
   draw();
-  expect(node.firstElementChild).not.toBe(call);
+  expect(node.firstElementChild).toBe(bar);
   expect(watched()).toEqual([true]);
   grow(112);
   expect(input).toHaveBeenLastCalledWith({ kind: "size", height: 112, card: false });

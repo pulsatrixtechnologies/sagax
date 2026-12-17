@@ -1,21 +1,26 @@
-/* The layer shown while the person points at another app (PickOverlay.tsx).
+/* The layer shown while the person points at another app (PickOverlay.tsx),
+   and the one Quick bar both windows draw (CompactBar.tsx, D-20261217-018).
    Geometry and shadows are the values measured on the reference design
    (#7748, D-20261215-017); motion is the app's token scale (M-20261210-020),
    the nearest step and curve to each measured value. Surfaces, inks and the
    face are Sagax's.
-   --bot is the bot's colour, set on the layer. A light skin is read from its
-   own --code-color-scheme, so no skin list is kept here. */
-[data-pick-overlay] {
+   --bot is the bot's colour, set on the layer and on the Quick bar's frame
+   (data-quick-place). A light skin is read from its own --code-color-scheme,
+   so no skin list is kept here. */
+[data-pick-overlay], [data-quick-place] {
   --point-hover-fill: 10.5%;
   --point-picked-fill: 15%;
   --point-edge: rgba(0, 0, 0, .55);
   --point-inner: #ffffff2e;
   --point-inner-ring: #ffffff1a;
   --point-surface: color-mix(in srgb, var(--bot) 3%, var(--color-menu));
-  cursor: none;
 }
+[data-pick-overlay] { cursor: none; }
+/* The Quick bar's frame takes focus as a whole in a call or while the mic listens (so Escape reaches it): a ring
+   around the whole window says nothing, its controls keep their own rings. */
+[data-quick-place][tabindex]:focus-visible { outline: none; }
 @container style(--code-color-scheme: light) {
-  [data-pick-overlay] {
+  [data-pick-overlay], [data-quick-place] {
     --point-hover-fill: 13.5%;
     --point-picked-fill: 17%;
     --point-edge: rgba(0, 0, 0, .1);
@@ -59,21 +64,30 @@ img.point-tag-icon { background: none; object-fit: contain; }
   box-shadow: 0 1px 3px #00000029; transform-origin: 0 0; animation: point-name-in var(--transition-duration-ui) var(--ease-out-quint) both; }
 .point-name[data-out] { animation: point-name-out var(--transition-duration-ui) var(--ease-exit) both; }
 
-/* The bar: 280 x 48 at 112.5 %, corners of 20, padding 2, in the bottom right corner */
-.point-bar { position: absolute; right: 16px; bottom: 12px; zoom: 1.125; min-width: 280px; max-width: 440px; box-sizing: border-box;
+/* The Quick bar's frame inside the layer: the window's own place, sent by the main process
+   (D-20261217-017); a quarter down when none is known. Its padding is the window's. */
+.point-place { position: absolute; left: 0; right: 0; top: 24%; box-sizing: border-box; padding: 24px; }
+/* The bar: 280 x 48 at 112.5 %, corners of 20, padding 2, centred at the top of its frame, never in a corner */
+.point-bar { position: relative; margin: 0 auto; zoom: 1.125; min-width: 280px; max-width: 440px; box-sizing: border-box;
   padding: 2px; border-radius: 20px; background: var(--point-surface); color: var(--color-ink);
   box-shadow: 0 0 0 .5px var(--point-edge), 0 12px 32px -8px rgba(0, 0, 0, .28), 0 2px 6px 0 rgba(0, 0, 0, .06);
   transition: width var(--transition-duration-ui) var(--ease-out-quint); animation: point-bloom var(--transition-duration-ui) var(--ease-out-quint) both; }
-/* Over the bar too, only the bot's arrow shows: the system's arrow stays hidden. */
-.point-bar, .point-bar * { cursor: none; }
+/* Over the bar too, only the bot's arrow shows on the layer: the system's arrow stays hidden there. */
+[data-pick-overlay] .point-bar, [data-pick-overlay] .point-bar * { cursor: none; }
 .point-bar::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 1px .5px var(--point-inner), inset 0 0 0 .5px var(--point-inner-ring); }
 .point-row { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 4px 0 6px; }
-/* The person's field while picking (M-20261216-001): the bar's own ink and placeholder, no new colour. */
-.point-field { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; padding-left: 4px;
+/* The person's field (M-20261216-001): the bar's own ink and placeholder, no new colour. Its frame measures
+   what it says (the words, else the placeholder) so the bar fits them. */
+.point-fit { position: relative; flex: 1; min-width: 0; display: flex; padding-left: 4px; font-size: 17px; }
+.point-fit > .point-measure { padding-right: 8px; }
+.point-field { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; padding: 0;
   font: inherit; font-size: 17px; color: var(--color-ink); }
 .point-field::placeholder { color: var(--composer-placeholder); }
 .point-avatar { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; }
+/* In the Quick bar's window the avatar is the bot switch (in a call: interrupt, or minimize). */
+button.point-avatar { border: 0; padding: 0; background: transparent; }
+button.point-avatar:hover { box-shadow: 0 0 0 3px var(--composer-control-fill-hover); }
 .point-line { position: relative; flex: 1; min-width: 0; overflow: hidden; padding-left: 4px; font-size: 17px; color: var(--composer-placeholder); white-space: nowrap; }
 .point-line > [data-line] { display: block; overflow: hidden; text-overflow: ellipsis; animation: point-line-in var(--transition-duration-enter) var(--ease-out-quint) both; }
 .point-line > [data-line-out] { position: absolute; left: 4px; right: 0; top: 0; overflow: hidden; text-overflow: ellipsis;

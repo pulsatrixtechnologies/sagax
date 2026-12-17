@@ -1,0 +1,128 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { accentInk } from "@/lib/brand";
+import { mascotHex } from "@/lib/mascot";
+import { phaseLabel } from "@/lib/voice-mode/call-labels";
+import { BotAvatar } from "../Avatar";
+import { QuickMic } from "./QuickMic";
+import { BAR_MAX, barWidth, type PointState } from "./pointOverlay";
+import type { Choice, QuickView } from "./protocol";
+import "./point-overlay.css";
+
+type Input = NonNullable<Window["quickPanel"]>["input"];
+
+// The wave's bars: each one's height and its phase in the 900 ms swing, so they never move together.
+const WAVE = [[6, 0], [12, 220], [20, 90], [14, 310], [22, 140], [10, 400], [16, 60], [8, 260], [5, 180]] as const;
+
+/** The one Quick bar (D-20261217-018): the compact pill of the reference design. The Quick bar's window and the
+ * point layer both draw it in the same frame, so it shows at the same place in both (D-20261217-017). */
+export function CompactBar({ bot, voice, state, input, draft, setDraft, send, placeholder, field, bar, avatar, top, wide, finish }: {
+  bot: Choice;
+  voice?: QuickView["voice"];
+  /** The field, the listening row (a call, or the mic dictating), or who is asked after a send from the layer. */
+  state: PointState;
+  input: Input;
+  draft: string;
+  setDraft: (text: string) => void;
+  send: (text: string) => void;
+  placeholder: string;
+  field?: RefObject<HTMLInputElement | null>;
+  bar?: RefObject<HTMLDivElement | null>;
+  /** The avatar's own press, in the Quick bar's window: the bot list, or during a call interrupt or minimize. */
+  avatar?: { label: string; title?: string; expanded?: boolean; press: () => void };
+  /** Drawn inside the bar above its row: the picks, as chips. */
+  top?: ReactNode;
+  /** Something hangs under the bar: it takes its widest size, the width of what is under it. */
+  wide?: boolean;
+  /** The words the mic is taking can be sent at once, without a stop first. */
+  finish?: boolean;
+}) {
+  const own = useRef<HTMLDivElement>(null);
+  const root = bar ?? own;
+  const fitRef = useRef<HTMLSpanElement>(null);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const [width, setWidth] = useState<number>();
+  const color = mascotHex(bot.color);
+  const call = voice?.call;
+  const dictation = voice?.dictation;
+  const dictating = Boolean(dictation && dictation.phase !== "idle");
+  const listening = state === "listening" && Boolean(call || dictating);
+  const sent = state === "sending";
+  // The bar fits what it says: its fixed parts plus the line's own width, in the reference's 24 px steps,
+  // set as a width so the change slides (fitWidth 220 ms) instead of jumping.
+  useLayoutEffect(() => {
+    const box = root.current, fit = fitRef.current, measure = measureRef.current;
+    if (!box || !fit || !measure) return;
+    const pad = Number.parseFloat(getComputedStyle(fit).paddingLeft) || 0;
+    setWidth(barWidth(box.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
+  });
+  // The mic's words sent at once: the stop is asked now, the send waits for the words.
+  const pending = useRef(false);
+  const words = dictation?.text;
+  const error = voice?.error;
+  useEffect(() => {
+    if (dictating || !pending.current) return;
+    pending.current = false;
+    if (!error) send(words ?? draft);
+  }, [dictating, words, draft, send, error]);
+  const label = call ? (call.phase === "ended" && call.note ? call.note : phaseLabel(call.phase, call.muted))
+    : t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
+  const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
+  const live = call && !sent ? "" : undefined;
+  const face = <BotAvatar bot={bot} size={30} state="idle" animated={false} />;
+  const end = <button type="button" data-voice-end className="point-btn point-end" aria-label={t("voiceMode.end")}
+    onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>;
+  const size = wide ? BAR_MAX : width;
+  return (
+    <div ref={root} data-point-bar data-state={state} role="status" className="point-bar" style={size ? { width: size } : undefined}>
+      {top}
+      <form className="point-row" onSubmit={event => {
+        event.preventDefault();
+        if (!dictating) send(draft);
+      }}>
+        {avatar ? <button type="button" className="point-avatar" data-live={live} data-voice-avatar={call ? "" : undefined}
+          aria-label={avatar.label} aria-expanded={avatar.expanded} title={avatar.title} onClick={avatar.press}>{face}</button>
+          : <span className="point-avatar" data-live={live}>{face}</span>}
+        {listening ? <>
+          <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
+            <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
+          <span ref={fitRef} className="point-call-label">{label}
+            <span ref={measureRef} className="point-measure" aria-hidden>{label}</span></span>
+          {call ? <>
+            <button type="button" data-voice-mute aria-pressed={call.muted} className="point-btn"
+              aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
+              onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
+              {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
+            </button>
+            {end}
+          </> : <>
+            <button type="button" className="point-btn point-voice" aria-label={t("composer.dictation.stop")}
+              onClick={() => input({ kind: "dictate", botId: bot.id, action: "stop" })}><Mic size={19} /></button>
+            {finish && dictation?.phase === "recording" && <button type="button" data-dictation-send className="point-btn"
+              aria-label={t("composer.send.message")} style={{ backgroundColor: color, color: accentInk(color) }}
+              onClick={() => {
+                pending.current = true;
+                input({ kind: "dictate", botId: bot.id, action: "stop" });
+              }}><ArrowUp size={19} /></button>}
+          </>}
+        </> : <>
+          {sent ? <span ref={fitRef} className="point-line">
+            <span data-line>{lineText}</span>
+            <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
+          </span> : <span ref={fitRef} className="point-fit">
+            <input ref={field} className="point-field" value={draft} placeholder={placeholder} aria-label={placeholder}
+              autoComplete="off" style={{ caretColor: color }} onChange={event => setDraft(event.target.value)} />
+            <span ref={measureRef} className="point-measure" aria-hidden>{draft || placeholder}</span>
+          </span>}
+          {/* A call still running (thinking after a send) can still be ended, as before. */}
+          {call && end}
+        </>}
+        {/* The mic stays mounted while it dictates: its hold and ⌘D release the dictation they started. */}
+        {voice && !call && <QuickMic key={bot.id} voice={voice} bot={bot} draft={draft} input={input} />}
+        {!listening && !sent && draft.trim() && <button type="submit" className="point-btn" aria-label={t("floatingBots.send")}
+          style={{ backgroundColor: color, color: accentInk(color) }}><ArrowUp size={19} /></button>}
+      </form>
+    </div>
+  );
+}

@@ -814,6 +814,8 @@ struct DesktopDecisionModelSettings: View {
                 }
                 .padding(.bottom, 8)
             }
+            // #8178: rows of the card like the job switches above, so they
+            // carry the card's rules and spacing, no hairline of their own.
             ForEach([Text("Browser clicks"), Text("Tool selection"), Text("Where work runs")].indices, id: \.self) { index in
                 let label = [Text("Browser clicks"), Text("Tool selection"), Text("Where work runs")][index]
                 HStack {
@@ -821,8 +823,7 @@ struct DesktopDecisionModelSettings: View {
                     Spacer(minLength: 0)
                     DesktopBadge(text: Text("Coming soon"))
                 }
-                .padding(.vertical, 8)
-                .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 1) }
+                .padding(.bottom, 8)
                 .opacity(0.5)
             }
         }

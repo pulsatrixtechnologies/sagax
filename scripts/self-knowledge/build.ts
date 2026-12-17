@@ -316,7 +316,15 @@ function menuSections(root: string): KnowledgeSection[] {
   const { en, fr } = locales(root);
   // My profile (#6129, #6476) is one row of the menu, where Tools › was
   const source = read(root, "src/components/SidebarProfileMenu.tsx");
-  const keys = [...new Set([...source.matchAll(/t\("((?:sidebar\.(?:menu|account|nav)|releaseNotes|achievements|myProfile)\.[\w.]+)"\)/g)].map((match) => match[1]))]
+  // its own rows (My profile, Get Sagax on mobile, My apps) take their names
+  // from the places registry (src/lib/places.ts, #8300)
+  const places = read(root, "src/lib/places.ts");
+  const accountIds = /ACCOUNT_PLACES = \[([^\]]*)\]/.exec(places)?.[1]?.match(/[\w-]+/g) ?? [];
+  const placeKeys = accountIds.flatMap((id) => {
+    const found = new RegExp(`id: "${id}", label: "([\\w.]+)"`).exec(places)?.[1];
+    return found ? [`t("${found}")`] : [];
+  });
+  const keys = [...new Set([...`${source}\n${placeKeys.join("\n")}`.matchAll(/t\("((?:sidebar\.(?:menu|account|nav)|releaseNotes|achievements|myProfile)\.[\w.]+)"\)/g)].map((match) => match[1]))]
     .filter((key) => !/monthCost|you$|solo$/.test(key));
   return keys.map((key) => {
     const name = label(key, en, fr);

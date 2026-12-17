@@ -3,10 +3,14 @@
 // plain text only (no HTML, no iframe). An artifact of another account
 // becomes the consent card; an owned one lists its open comment threads.
 // Same family as ArtifactCard: hairline border, raised header, small Open.
+// With the side-panel switch on (M-20261216-012, lot L1d), Open reads the live
+// page in the bot's panel (ClaudeArtifactPanelView) when that panel can show
+// it; else, and always inside that reader, Open goes to the browser.
 import { memo, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Check, Copy, Globe, LogIn, MessageSquare, Reply, RotateCw, SquareArrowOutUpRight } from "lucide-react";
 
 import { openExternalLink } from "@/lib/app-links";
+import { openSideArtifact } from "@/lib/open-page";
 import { t } from "@/lib/i18n";
 import { relativeTime } from "@/lib/memory";
 import { openClaudeEngineSettings } from "@/lib/settings-link";
@@ -34,38 +38,66 @@ function when(value: string | undefined): { label: string; full: string } | null
   return { label: relativeTime(at), full: new Date(at).toLocaleString() };
 }
 
-function OpenButton({ url }: { url: string }) {
+/** Open: the browser, unless `reader` takes it first (the bot panel's live
+ * reader, which returns true when it opened the page). `className` and
+ * `iconOnly` draw it as a round header button. */
+export function OpenButton({ url, label = t("rich.artifact.open"), reader, className = BUTTON, iconOnly = false }: {
+  url: string; label?: string; reader?: () => boolean; className?: string; iconOnly?: boolean;
+}) {
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
+      data-claude-artifact-open={reader ? "reader" : "browser"}
       onClick={(event) => {
+        if (reader?.()) {
+          event.preventDefault();
+          return;
+        }
         if (!window.ogb?.openExternal) return;
         event.preventDefault();
         void openExternalLink(url).catch(() => undefined);
       }}
-      className={BUTTON}
+      className={className}
+      {...(iconOnly ? { "aria-label": label, title: label } : {})}
     >
-      <SquareArrowOutUpRight size={13} aria-hidden="true" />
-      {t("rich.artifact.open")}
+      <SquareArrowOutUpRight size={iconOnly ? 16 : 13} aria-hidden="true" />
+      {!iconOnly && label}
     </a>
   );
 }
 
-type CopyConversation = { botId: string; threadId: string };
+export type CopyConversation = { botId: string; threadId: string };
 
 type CopyStatus = "sending" | "sent" | "error";
 
-function SagaxCopyButton({ status, request }: { status?: CopyStatus; request: () => void }) {
+/** Ask the bot for a Sagax copy of this url in this conversation: one ask
+ * per conversation, url and publish, its status kept until another. */
+export function useSagaxCopy(url: string, conversation: CopyConversation | undefined, key = "") {
+  const [copy, setCopy] = useState<{ target: string; status: CopyStatus }>();
+  const target = conversation && `${conversation.botId}:${conversation.threadId}:${url}:${key}`;
+  if (!conversation || !target) return null;
+  const status = copy?.target === target ? copy.status : undefined;
+  const request = () => {
+    setCopy({ target, status: "sending" });
+    const settle = (next: CopyStatus) => setCopy((current) => current?.target === target ? { target, status: next } : current);
+    void requestClaudeArtifactSagaxCopy(url, conversation.botId, conversation.threadId).then(() => settle("sent"), () => settle("error"));
+  };
+  return { status, request };
+}
+
+export function SagaxCopyButton({ status, request, className = BUTTON, iconOnly = false }: { status?: CopyStatus; request: () => void; className?: string; iconOnly?: boolean }) {
+  const label = status === "sent" ? t("rich.claudeArtifact.copySent") : t("rich.claudeArtifact.sagaxCopy");
   return (
     <>
-      <button type="button" className={BUTTON} disabled={status === "sending" || status === "sent"}
-        aria-busy={status === "sending"} onClick={request}>
-        <Copy size={13} aria-hidden="true" />
-        <span aria-live="polite">{status === "sent" ? t("rich.claudeArtifact.copySent") : t("rich.claudeArtifact.sagaxCopy")}</span>
+      <button type="button" className={className} disabled={status === "sending" || status === "sent"}
+        aria-busy={status === "sending"} onClick={request} data-claude-artifact-copy=""
+        {...(iconOnly ? { "aria-label": label, title: label } : {})}>
+        {iconOnly && status === "sent" ? <Check size={16} aria-hidden="true" /> : <Copy size={iconOnly ? 16 : 13} aria-hidden="true" />}
+        <span aria-live="polite" className={iconOnly ? "sr-only" : undefined}>{label}</span>
       </button>
-      {status === "error" && <p role="alert" className="basis-full text-[12px] text-danger">{t("rich.claudeArtifact.sagaxCopyFailed")}</p>}
+      {status === "error" && !iconOnly && <p role="alert" className="basis-full text-[12px] text-danger">{t("rich.claudeArtifact.sagaxCopyFailed")}</p>}
     </>
   );
 }
@@ -221,7 +253,7 @@ function CommentThreads({ url, title }: { url: string; title: string }) {
   );
 }
 
-function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publishKey, onSendToBot, copyConversation }: {
+function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publishKey, onSendToBot, copyConversation, inPanel = false }: {
   url: string;
   title?: string;
   pending?: boolean;
@@ -230,28 +262,25 @@ function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publis
   publishKey?: string;
   onSendToBot?: (text: string) => void;
   copyConversation?: CopyConversation;
+  /** Drawn inside the bot panel's live reader: Open is the browser's. */
+  inPanel?: boolean;
 }) {
   useEffect(() => { if (publishKey) noteClaudeArtifactPublish(url, publishKey); }, [url, publishKey]);
   const state = useClaudeArtifact(url);
   const store = useStoreOptional();
   const header = t("rich.claudeArtifact.title");
 
-  const [copy, setCopy] = useState<{ target: string; status: CopyStatus }>();
-  const copyTarget = copyConversation && `${copyConversation.botId}:${copyConversation.threadId}:${url}:${publishKey ?? ""}`;
-  const copyStatus = copy?.target === copyTarget ? copy?.status : undefined;
-  const copyAction = !pending && copyConversation && copyTarget
-    ? <SagaxCopyButton status={copyStatus} request={() => {
-      setCopy({ target: copyTarget, status: "sending" });
-      const settle = (status: CopyStatus) => setCopy((current) => current?.target === copyTarget ? { target: copyTarget, status } : current);
-      void requestClaudeArtifactSagaxCopy(url, copyConversation.botId, copyConversation.threadId).then(
-        () => settle("sent"),
-        () => settle("error"),
-      );
-    }} />
-    : null;
+  const copy = useSagaxCopy(url, copyConversation, publishKey);
+  const copyAction = !pending && copy ? <SagaxCopyButton status={copy.status} request={copy.request} /> : null;
+  // the bot panel reads the live page when it can (M-20261216-012)
+  const shownTitle = (state.kind === "ready" && state.summary.title) || hint || header;
+  const reader = !inPanel && copyConversation
+    ? () => openSideArtifact({ url, title: shownTitle, ...copyConversation })
+    : undefined;
+  const openButton = <OpenButton url={url} reader={reader} {...(inPanel ? { label: t("pages.share.browser") } : {})} />;
   const inlineActions = copyAction
-    ? <div className="flex max-w-full flex-wrap items-center gap-2"><OpenButton url={url} />{copyAction}</div>
-    : <OpenButton url={url} />;
+    ? <div className="flex max-w-full flex-wrap items-center gap-2">{openButton}{copyAction}</div>
+    : openButton;
   const titleClass = `min-w-0 break-words text-[13px] font-semibold text-ink ${copyAction ? "flex-[1_1_7rem]" : "flex-1"}`;
 
   if (state.kind === "blocked") return <ClaudeArtifactConsentCard url={url} account={state.blocked.account} onSendToBot={onSendToBot} copyAction={copyAction} />;
@@ -276,7 +305,7 @@ function ClaudeArtifactCardComponent({ url, title: hint, pending = false, publis
             {state.kind === "signedOut" ? t("rich.claudeArtifact.signedOut") : t("rich.claudeArtifact.error")}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <OpenButton url={url} />
+            {openButton}
             {copyAction}
             {state.kind === "signedOut" ? (
               <button type="button" className={BUTTON} disabled={!store} onClick={() => { if (store) openClaudeEngineSettings(store.dispatch); }}>

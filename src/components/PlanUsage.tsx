@@ -20,7 +20,7 @@ import { usePlanUsageReader } from "./usePlanUsageReader";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { useAccountIdentity } from "@/lib/use-account-identity";
-import { accountLimitRows, accountRowName, planRows, type PlanProvider, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
+import { accountLimitRows, accountRowName, keepLastFigures, planRows, type KnownRow, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { usageLocale } from "@/lib/usage-personal";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
 import { SettingsGroup } from "./SettingsPrimitives";
@@ -59,24 +59,9 @@ export function rateLimitDelay(report: PlanUsageReport): number | null {
   return wait;
 }
 
-/** The last good read of a row: its figures and when they were read. */
-export type KnownRow = { provider: PlanProvider; at: string };
-
-/** A row whose read failed after one that worked keeps the last figures, marked
- * with the time they were read; `known` holds the last good row of each id. */
-export function keepLastFigures(report: PlanUsageReport, known: Map<string, KnownRow>, at = report.fetchedAt ?? new Date().toISOString()): PlanUsageReport {
-  if (!Array.isArray(report.providers)) return report;
-  const providers = report.providers.map((provider) => {
-    if (provider.state === "windows" || (provider.state === undefined && provider.ok)) {
-      known.set(provider.id, { provider, at });
-      return provider;
-    }
-    const before = provider.state === "error" ? known.get(provider.id) : undefined;
-    if (!before) return provider;
-    return { ...before.provider, ok: true, error: provider.error, failure: provider.failure ?? null, staleSince: before.at };
-  });
-  return { ...report, providers };
-}
+// The last good figures of a row whose read failed: one rule, shared with the
+// usage pill of the message bar (#8292), in src/lib/plan-usage.ts.
+export { keepLastFigures, type KnownRow };
 
 function usageTone(used: number): string {
   if (used >= 90) return "bg-danger";

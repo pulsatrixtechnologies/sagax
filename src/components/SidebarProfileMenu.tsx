@@ -32,7 +32,6 @@
 // a dot on the run in Logs) and in the routines count's label.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  AppWindow,
   ArrowDownToLine,
   ArrowLeftRight,
   BookOpen,
@@ -50,12 +49,13 @@ import {
   ScrollText,
   Settings as SettingsIcon,
   ShieldCheck,
-  Smartphone,
   Trophy,
-  UserRound,
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ACCOUNT_PLACES, layOutPlaces, openPlace, PLACES, type PlaceId } from "@/lib/places";
+import { PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { useOrgApprovalsCount } from "@/lib/org-approvals";
 import { useInboxCount } from "@/lib/approvals-inbox";
@@ -66,7 +66,7 @@ import { SidebarPopoverMenu, type SidebarMenuItem, type SidebarSubmenuEntry } fr
 import { ownProfileShown } from "@/state/store/reduce-profile";
 import { useServerMode } from "./ServerModeSettings";
 import { api } from "@/state/store";
-import { accountChoices, businessAccount, SAGAX_MOBILE_URL, switchAccount, switchTargets as listSwitchTargets, usageSummary, type AccountChoice, type SwitchTarget } from "@/lib/account-menu";
+import { accountChoices, businessAccount, switchAccount, switchTargets as listSwitchTargets, usageSummary, type AccountChoice, type SwitchTarget } from "@/lib/account-menu";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
 import { usePlanRows } from "./ChatUsageNotices";
 import { usePlanUsageReader } from "./usePlanUsageReader";
@@ -79,7 +79,6 @@ import { costOf, formatCost, personalUsagePeriods, usageQuery, type PersonalUsag
 import { requestAbout } from "@/lib/about-ui";
 import { requestReleaseNotes } from "@/lib/release-notes-ui";
 import { serverModeBridge } from "@/lib/launch";
-import { openExternalLink } from "@/lib/app-links";
 import { canViewUsage } from "@/lib/viewer";
 import { ShortcutHint } from "./ShortcutHint";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -327,6 +326,9 @@ export function profileMenuItems(input: {
   pagesActive?: boolean;
   /** My profile's row; `active` while one of its views is on screen. */
   myProfile: { active: boolean; onOpen: () => void };
+  /** The account menu's own rows (src/lib/places.ts) this layout keeps: a
+   * place the layout's list shows leaves the menu. All of them by default. */
+  accountPlaces?: readonly PlaceId[];
   /** Sidebar view ›: the densities of Settings > Appearance, two clicks from the list (#7338, D-20261214-014) */
   sidebarView?: { density: SidebarDensity; onChoose: (density: SidebarDensity) => void };
 }): SidebarMenuItem[] {
@@ -444,18 +446,15 @@ export function profileMenuItems(input: {
       submenuWidth: input.usageRows.some((row) => row.state !== "signed-out") ? 400 : 228,
       onSelect: () => {},
     }],
-    [
-      // My profile, where Tools › was; it keeps the tour's anchor that Routines had there
-      { key: "my-profile", tourId: "nav-automations", label: t("myProfile.title"), icon: <UserRound size={18} />, active: input.myProfile.active, onSelect: input.myProfile.onOpen },
-      ...(input.mobile ? [{
-        key: "mobile",
-        label: t("sidebar.account.mobile"),
-        icon: <Smartphone size={18} />,
-        onSelect: input.handlers.onMobile,
-      }] : []),
-      // Published pages (activeView "pages", PublishedPagesPage.tsx), named as Connect apps names it
-      { key: "pages", label: t("settings.section.pages"), icon: <AppWindow size={18} />, active: input.pagesActive === true, onSelect: input.handlers.onPages },
-    ],
+    // My profile, where Tools › was (it keeps the tour's anchor that Routines
+    // had there), Get Sagax on mobile, then My apps (activeView "pages"):
+    // their name, icon and anchor come from the places registry
+    (input.accountPlaces ?? ACCOUNT_PLACES).flatMap((id) => {
+      if (id === "my-profile") return [placeMenuItem(PLACES[id], { active: input.myProfile.active, onSelect: input.myProfile.onOpen })];
+      if (id === "mobile") return input.mobile ? [placeMenuItem(PLACES[id], { onSelect: input.handlers.onMobile })] : [];
+      if (id === "pages") return [placeMenuItem(PLACES[id], { active: input.pagesActive === true, onSelect: input.handlers.onPages })];
+      return [];
+    }),
     [
       { key: "settings", label: t("sidebar.menu.settings"), icon: <SettingsIcon size={18} />, onSelect: input.handlers.onSettings },
       ...(input.sidebarView ? [{
@@ -703,6 +702,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const updateWaits = !noticesInStack && update?.phase === "downloaded";
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
+  const interfaceLayout = useInterfaceLayout();
+  const placeHandlers = usePlaceHandlers();
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
     : storedLayout.zones.sidebar.hidden.includes("accountUsage");
@@ -714,10 +715,11 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
     usageRows: account.rows,
     usageFavorite: { id: usageFavorite, onToggle: toggleUsageFavorite },
     monthCost: account.monthCost,
-    mobile: SAGAX_MOBILE_URL !== null,
+    mobile: PLACES.mobile.shown?.(PLACE_CONTEXT) ?? true,
+    accountPlaces: layOutPlaces(interfaceLayout.left, uiCustomize.active ? uiCustomize.draft.zones.places : storedLayout.zones.places, PLACE_CONTEXT).account.map((place) => place.id),
     pagesActive: state.activeView === "pages",
     // My profile (#6129, #6476): the one row in Tools' place, for everyone
-    myProfile: { active: state.ownProfile, onOpen: () => dispatch({ type: "showProfile" }) },
+    myProfile: { active: state.ownProfile, onOpen: () => openPlace(PLACES["my-profile"], placeHandlers, PLACE_CONTEXT) },
     sidebarView: { density: sidebarDensity, onChoose: setSidebarDensity },
     shortcutsTrailing: <ShortcutHint id="shortcuts-cheat-sheet" />,
     // #4093: a downloaded update is offered at the top of the menu (the
@@ -746,7 +748,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onReleaseNotes: () => requestReleaseNotes("browse"),
       onAbout: () => requestAbout(),
       onViewUsage: () => dispatch({ type: "toggleAppSettings", open: true, section: "usage" }),
-      onPages: () => dispatch({ type: "showPublishedPages" }),
+      onPages: () => openPlace(PLACES.pages, placeHandlers, PLACE_CONTEXT),
       // Switching never signs out: from an organization server's page,
       // Personal opens through the desktop and the server stays signed in.
       onSwitch: (id) => { void switchAccount(id, window.ogb).catch(() => {}); },
@@ -759,7 +761,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
         const bridge = serverModeBridge(window.ogb);
         if (bridge) void bridge.leave().catch(() => {});
       },
-      onMobile: () => { if (SAGAX_MOBILE_URL) openExternalLink(SAGAX_MOBILE_URL); },
+      onMobile: () => openPlace(PLACES.mobile, placeHandlers, PLACE_CONTEXT),
     },
   });
   const items = footerMenuItems(places, profileItems);

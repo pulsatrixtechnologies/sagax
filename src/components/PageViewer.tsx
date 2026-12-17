@@ -127,7 +127,7 @@ export { PageGlyph, PageUnavailable };
 
 /** The title pill: a click turns it into a field; Enter saves, Escape or
  * leaving it without a change cancels. */
-export function PageTitlePill({ title, busy, onRename }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean }) {
+export function PageTitlePill({ title, busy, onRename, glyph }: { title: string; busy?: boolean; onRename?(title: string): Promise<boolean> | boolean; glyph?: ReactNode }) {
   const [draft, setDraft] = useState<string | null>(null);
   const save = async () => {
     const next = draft === null ? null : renameTitle(draft, title);
@@ -135,7 +135,7 @@ export function PageTitlePill({ title, busy, onRename }: { title: string; busy?:
     if (await onRename?.(next)) setDraft(null);
   };
   const pillClass = "flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full border border-hairline/50 bg-raised px-3 text-[13px] font-medium text-ink shadow-sm";
-  const label = <><PageGlyph size={18} /><span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
+  const label = <>{glyph ?? <PageGlyph size={18} />}<span data-morph-title="" className="min-w-0 truncate">{title || t("pages.untitled")}</span></>;
   if (!onRename) return <span className={pillClass}>{label}</span>;
   if (draft === null) {
     return (
@@ -209,6 +209,10 @@ export interface PageSurfaceProps {
    * open page follows its new versions and data (usePageLiveUpdates). */
   follow?: boolean | "quiet";
   className?: string;
+  /** The bot panel's reading (M-20261216-012): Back at the bar's start, and
+   * Escape goes back one level instead of closing. */
+  lead?: ReactNode;
+  onEscape?(): void;
 }
 
 export interface PageChatToggle {
@@ -232,7 +236,7 @@ export interface PageAsk {
   threadId?: string;
 }
 
-export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className }: PageSurfaceProps) {
+export function PageSurface({ pageId, version: initialVersion, initialTitle = "", latestVersion, onClose, closeLabel, focusClose, onChange, extraAction, chat, footer, scrollEndInset, ask, follow = false, className, lead, onEscape }: PageSurfaceProps) {
   const dispatch = useStoreDispatch();
   const policy = usePagesPolicy();
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -426,7 +430,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     fullscreen,
     setFullscreen,
     rootRef,
-    onClose,
+    onClose: onEscape ?? onClose,
     onApplied: (next) => {
       setSent(false);
       if (next !== "annotate") setAnnotations([]);
@@ -503,7 +507,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
     // adding its own strip and control exclusions in DOM order.
     <div ref={rootRef} data-page-surface={pageId} className={cn(!ownWindow && "window-no-drag", "relative flex h-full min-h-0 w-full min-w-0 flex-col bg-app text-ink", className)}>
       <span role="status" className="sr-only">{mode ? t(PAGE_MODE_LABEL[mode]) : ""}</span>
-      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel}
+      <PageHeader className={bar.header} fade={bar.fade} onClose={ownWindow ? undefined : onClose} closeLabel={closeLabel} lead={lead}
         closeAfterActions focusClose={focusClose}
         title={<PageTitlePill title={title} busy={busy} onRename={artifactPreview ? undefined : rename} />}
         actions={<>

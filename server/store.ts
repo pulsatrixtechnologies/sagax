@@ -39,6 +39,7 @@ import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
 import * as mdb from "./messages/message-db.ts";
+import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
 import { sameStoredSpeaker, storedTurnSpeaker } from "./turns/thread-speakers.ts";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
@@ -3808,13 +3809,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return project;
   }
 
-  private patchOwnerFolder(owner: { botId: string } | { groupId: string }, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  private patchOwnerFolder(owner: { botId: string } | { groupId: string }, projectId: string, patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch }): BotProjectRecord | null {
     const found = this.folderOwner(owner);
     const project = this.ownerFolder(owner, projectId);
     if (!found || !project || (patch.name !== undefined && !patch.name.trim()) || (patch.emoji != null && !isProjectEmoji(patch.emoji))) return null;
     if (patch.name !== undefined) project.name = patch.name.trim().slice(0, 80);
     if (patch.emoji === null) delete project.emoji;
     else if (patch.emoji !== undefined) project.emoji = patch.emoji;
+    if (patch.project !== undefined) applyProjectPatch(patch.project, project);
     found.commit();
     return project;
   }
@@ -3855,7 +3857,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return this.createOwnerFolder({ botId }, name, emoji);
   }
 
-  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch }): BotProjectRecord | null {
     return this.patchOwnerFolder({ botId }, projectId, patch);
   }
 

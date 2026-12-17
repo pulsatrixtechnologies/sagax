@@ -11,8 +11,8 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 const css = read("src/styles.css");
 
-// Skins that impose their own face keep it (Hibou 98 sets Tahoma; the Claude
-// and Grok Bot themes of the interface presets, their own faces, M-20261217-036).
+// Skins that impose their own face keep it (Hibou 98 sets Tahoma; the themes
+// of the interface presets, their own faces, M-20261217-036).
 const IMPOSED = new Set(["retro98", "claude-light", "claude-dark", "reference-light", "reference-dark", "duet-light", "duet-dark", "dots-light", "dots-dark"]);
 
 describe("Geist as the Skin default", () => {

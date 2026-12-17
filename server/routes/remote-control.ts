@@ -13,6 +13,7 @@ import { HELPER_FRAME_JPEG, HELPER_FRAME_VIDEO, parseControlEvent, type ControlE
 import { PASS, type RouteHandler } from "./table.ts";
 import type { ControlHandle, OpenControl } from "../remote-support/remote-control-session.ts";
 import { createRemoteControlChannels } from "../remote-support/remote-control-channels.ts";
+import { createScreensChannel } from "../remote-support/remote-control-screens.ts";
 
 const CONTROL = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/control$/;
 /** Enough for a burst of input; frames only go the other way. */
@@ -90,6 +91,7 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
     // The v4 handshake: caps agreed with this viewer. Until its hello lands,
     // the binary stays raw JPEG and no hello goes upstream.
     const channels = createRemoteControlChannels();
+    channels.register("screens", createScreensChannel((id) => handle?.selectScreen(id) === true));
     let agreed: string[] = [];
     const ws = webSocketSession(socket, {
       onText(text) {
@@ -128,7 +130,11 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
             if (ev) events.push(ev);
           }
           if (events.length) handle.input(events);
+          return;
         }
+        // Anything else belongs to a registered relay, once the viewer
+        // agreed to its cap.
+        channels.dispatch(record, agreed);
       },
       onClose() {
         if (liveness) clearInterval(liveness);

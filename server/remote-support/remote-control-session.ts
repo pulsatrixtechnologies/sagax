@@ -37,6 +37,8 @@ export interface ControlAuditEvent {
   clicks?: number;
   keys?: number;
   chars?: number;
+  /** control.screen: the screen id the technician chose, never an image. */
+  screen?: string;
 }
 
 /** A spawned helper process, abstracted so a test can drive it. */
@@ -82,6 +84,10 @@ export interface ControlHandle {
    * upstream, once, and only if the assistant did offer it. The helper then
    * switches the stream to V frames. */
   codecOk(codec: string): void;
+  /** The technician picked a screen (its id or "all"): write the selection
+   * upstream after the hello, and audit the id. False before the hello or
+   * after a close, when nothing may reach the assistant. */
+  selectScreen(id: string): boolean;
   input(events: readonly ControlEvent[]): void;
   /** Lift every key and button held right now (client blur or tab hidden). */
   releaseAll(): void;
@@ -231,6 +237,12 @@ export function createRemoteControlSessions(deps: {
         if (closed || codecAnswered || !offers.has(codec)) return;
         codecAnswered = true;
         proc.writeLine(JSON.stringify({ t: "codec_ok", c: codec }));
+      },
+      selectScreen(id: string) {
+        if (closed || !helloSent) return false;
+        proc.writeLine(JSON.stringify({ t: "screen", id }));
+        audit("control.screen", { screen: id });
+        return true;
       },
       setControl(on: boolean) {
         if (closed || on === granted) return;

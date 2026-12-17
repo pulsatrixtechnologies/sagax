@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">MausBot</string>
+    <string name="app_name" translatable="false">Sagax</string>
     <string name="notification_channel_blocking">Approvals and questions</string>
     <string name="notification_channel_blocking_desc">Time-sensitive prompts that need an answer</string>
     <string name="notification_channel_done">Bot messages</string>
@@ -9,7 +9,7 @@
     <string name="notification_channel_routine_desc">When a scheduled routine fails</string>
     <string name="notification_channel_always_on">Background connection</string>
     <string name="notification_channel_always_on_desc">Shown while Sagax stays connected in the background</string>
-    <string name="always_on_notification_title">MausBot is staying connected</string>
+    <string name="always_on_notification_title">Sagax is staying connected</string>
     <string name="always_on_notification_text">Notifications will reach you even with the app closed</string>
     <string name="pulsatrix_sign_in">Sign in with Pulsatrix</string>
     <string name="pulsatrix_sign_in_hint">Your organization signs you in with Pulsatrix. You can also enter a pairing code.</string>
@@ -320,7 +320,7 @@
     <string name="mobile_settings_background_off_description">Notifications only arrive while the app is open or was recently backgrounded. Turn this on if you rely on scheduled routines to notify you later — it adds a permanent low-priority notification and uses a little more battery.</string>
     <string name="mobile_settings_change_activity_detail">Change activity detail</string>
     <string name="mobile_settings_not_here">Not here</string>
-    <string name="mobile_settings_notifications_footer">Approvals and finished work appear while MausBot is connected, including frames replayed after a short background pause. Closed-app push needs a separate push-relay release that does not exist yet.</string>
+    <string name="mobile_settings_notifications_footer">Approvals and finished work appear while Sagax is connected, including frames replayed after a short background pause. Closed-app push needs a separate push-relay release that does not exist yet.</string>
     <string name="mobile_settings_workspace_footer">Routine schedules are safe to manage here. Provider keys, webhook secrets, pairing, revocation, Local VM, and agent execution policy stay on your computer.</string>
     <string name="mobile_settings_unpair_footer">Removes the pairing from this phone only. To stop it reaching the computer at all, remove the device in Sagax → Settings → Phone.</string>
     <string name="mobile_settings_not_here_body">API keys, pairing and the Local VM are managed on the computer. This phone is deliberately not allowed to change them.</string>

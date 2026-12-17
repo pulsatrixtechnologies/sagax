@@ -22,6 +22,8 @@ import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { authorizePrivateSkillRead } from "../skills/private-skill-read.ts";
+import { authorizeProjectRead } from "../projects/project-content.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "../workspace/workspace-files.ts";
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -546,6 +548,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         const person = readerPerson(capability.threadId);
         const asked = url?.searchParams.get("path") ?? "";
         const shown = workspaceReadPath(asked);
+        // projects/ is the project person's: their turn in their own thread (M-20261216-012)
+        authorizeProjectRead(shown, [person, threadOwner(deps.taskByThread(sender.id, capability.threadId), deps.botOwner(sender))], deps.botOwner(sender));
         const personalRoot = authorizePrivateSkillRead(sender.id, shown,
           () => person && deps.skillsLibraryEnabled() ? deps.personalSkillInputs(sender, person) : [],
           () => deps.personalSkillsRoot(person),

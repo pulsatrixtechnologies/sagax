@@ -657,3 +657,15 @@ re-seals everything of it at once. A locked key throws
 `ContentKeyUnavailable`; a memory read never answers empty on it
 (`isAtRestRefusal`). Tests: `server/encryption/content-at-rest.test.ts`. Benchmark:
 `scripts/bench-content-at-rest.ts [--before <checkout of main>]`.
+
+## A project is its person's (2026-12-17, M-20261216-012)
+
+A folder that carries a project (`project` on the folder record) is absent to
+anyone but the bot's person: another person's copy of the bot drops it
+(`narrowBotForViewer`), its routes answer 404 (`server/routes/bots-core-projects.ts`,
+`bots-core-project-content.ts`), only the person's threads enter it, the turn's
+project parts go to the person's own threads only (`threadProject`), and
+`workspace_read` of `projects/` answers only the person's turn in the person's
+own thread (`authorizeProjectRead`, tested in `server/project-isolation.e2e.test.ts`
+PI-5). The bot's editors still see `projects/` in Files, as `docs/`.
+

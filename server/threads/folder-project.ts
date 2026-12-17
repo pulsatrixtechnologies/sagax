@@ -4,9 +4,17 @@
 // request parsers share one path without a cycle.
 import type { BotProjectContent, BotProjectPlace } from "../../shared/wire-projects.ts";
 
-export type FolderProjectPatch = { description?: string | null; place?: BotProjectPlace | null };
+/** What a folder edit may change in the project. `instructions` and `files`
+ * are the content summary: the server writes them after a change of
+ * projects/<id>/ (server/projects/project-content.ts), never a request. */
+export type FolderProjectPatch = {
+  description?: string | null;
+  place?: BotProjectPlace | null;
+  instructions?: BotProjectContent["instructions"] | null;
+  files?: number | null;
+};
 
-const WHERES = ["cloud", "this_computer", "local_vm"] as const;
+const WHERES = ["auto", "cloud", "this_computer", "local_vm"] as const;
 
 /** The `project` key of a folder body (an edit only): description and
  * place, null clearing one; every other key, shape or length is refused. */
@@ -36,8 +44,10 @@ export function parseFolderProject(value: unknown): { ok: true; patch: FolderPro
       if (typeof place !== "object" || !WHERES.includes(place.where as (typeof WHERES)[number]) ||
         Object.keys(place).some((key) => !["where", "device", "folder"].includes(key)) ||
         (place.device !== undefined && badText(place.device, 120)) ||
-        (place.folder !== undefined && badText(place.folder, 4096))) {
-        return { ok: false, error: "project place must be cloud, this_computer or local_vm, with an optional device and folder, or null to follow Auto" };
+        (place.folder !== undefined && badText(place.folder, 4096)) ||
+        // Auto: the bot picks per task, so no computer and no folder.
+        (place.where === "auto" && Object.keys(place).length > 1)) {
+        return { ok: false, error: "project place must be auto, cloud, this_computer or local_vm, with an optional device and folder (never on auto), or null to follow Auto" };
       }
       patch.place = {
         where: place.where as BotProjectPlace["where"],
@@ -67,10 +77,43 @@ export function applyProjectPatch(patch: FolderProjectPatch, folder: { project?:
     if (patch.place === null) delete next.place;
     else next.place = patch.place;
   }
+  if (patch.instructions !== undefined) {
+    if (patch.instructions === null) delete next.instructions;
+    else next.instructions = patch.instructions;
+  }
+  if (patch.files !== undefined) {
+    if (!patch.files) delete next.files;
+    else next.files = patch.files;
+  }
   if (next.description === undefined && next.place === undefined && next.instructions === undefined && next.files === undefined) {
     delete folder.project;
     return;
   }
   next.updatedAt = Date.now();
   folder.project = next;
+}
+/** The project folder a thread works in, when the folder lives on this
+ * server: a cloud place, or This computer without a device (a solo server
+ * is the computer). On a person's other computer the folder stays theirs:
+ * the project part of the prompt names it (server/projects/project-prompt.ts). */
+export function projectServerFolder(place: BotProjectPlace | undefined): string | undefined {
+  if (!place?.folder) return undefined;
+  return place.where === "cloud" || (place.where === "this_computer" && !place.device) ? place.folder : undefined;
+}
+
+/** The project of one thread: its folder carries `project` and the thread is
+ * the project person's (the bot owner's; an older thread without an owner is
+ * the owner's). Anyone else's thread in that folder gets nothing of it. */
+export function threadProject<F extends { id: string; project?: BotProjectContent }>(
+  bot: { projects?: F[] },
+  task: { projectId?: string; ownerPrincipalId?: string } | undefined,
+  owner: string | (() => string),
+): F | undefined {
+  if (!task?.projectId) return undefined;
+  const folder = (bot.projects ?? []).find((entry) => entry.id === task.projectId);
+  if (!folder?.project) return undefined;
+  // read only for a thread in a project: a turn elsewhere never asks
+  const projectPerson = (typeof owner === "function" ? owner() : owner).trim().toLowerCase();
+  const person = (task.ownerPrincipalId?.trim() || projectPerson).trim().toLowerCase();
+  return person === projectPerson ? folder : undefined;
 }

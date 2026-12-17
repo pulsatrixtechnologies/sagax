@@ -199,4 +199,39 @@ describe("organizational folders through an isolated HTTP fixture", () => {
     expect((await api("POST", `/api/bots/${bot.id}/projects`, { name: "No project at create", project: { description: "x" } })).status).toBe(400);
     expect((await getBot(bot.id)).projects[0]).not.toHaveProperty("project");
   });
+
+  // M-20261216-012, plan lot P2: New project keeps a project made with Auto,
+  // its instructions and files live in projects/<id>/ and their summary
+  // rides the folder record; deleting the project takes them with it.
+  it("keeps a project's instructions and files, summarised on the folder, and removes them with it", async () => {
+    const bot = (await api("POST", "/api/bots", { name: "Project content" })).body.bot;
+    const folder = (await api("POST", `/api/bots/${bot.id}/projects`, { name: "Nimbus", emoji: "🌀" })).body.project;
+    const auto = await api("PATCH", `/api/bots/${bot.id}/projects/${folder.id}`, { project: { place: { where: "auto" } } });
+    expect(auto.status).toBe(200);
+    expect(auto.body.project.project).toMatchObject({ place: { where: "auto" } });
+
+    const saved = await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: "# Nimbus\n- Answer in French." });
+    expect(saved.status).toBe(200);
+    expect(saved.body.instructions).toMatchObject({ bytes: 28, lines: 2, over: false });
+    expect(saved.body.project.project.instructions).toEqual({ bytes: 28, updatedAt: expect.any(Number) });
+    expect((await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: "x".repeat(12_001) })).status).toBe(413);
+    expect((await api("PUT", `/api/bots/${bot.id}/projects/${folder.id}/instructions`, { text: 3 })).status).toBe(400);
+
+    const upload = await fetch(`${fixture.info.url}/api/bots/${bot.id}/projects/${folder.id}/files?name=brief.md`, { method: "POST", headers: { origin: fixture.info.url, "content-type": "application/octet-stream" }, body: "Nimbus brief" });
+    expect(upload.status).toBe(201);
+    expect(((await upload.json()) as any).project.project.files).toBe(1);
+    expect((await getBot(bot.id)).projects[0].project).toMatchObject({ files: 1, instructions: { bytes: 28 } });
+    const content = await api("GET", `/api/bots/${bot.id}/projects/${folder.id}/content`);
+    expect(content.body.files.map((file: any) => [file.name, file.path])).toEqual([["brief.md", `projects/${folder.id}/files/brief.md`]]);
+    expect((await api("POST", `/api/bots/${bot.id}/projects/${folder.id}/files?name=..%2Fescape`)).status).toBe(400);
+    const removed = await api("DELETE", `/api/bots/${bot.id}/projects/${folder.id}/files?name=brief.md`);
+    expect(removed.status).toBe(200);
+    expect(removed.body.project.project).not.toHaveProperty("files");
+
+    const projectDir = join(fixture.info.dataDir, "workspaces", bot.id, "projects", folder.id);
+    expect(existsSync(join(projectDir, "INSTRUCTIONS.md"))).toBe(true);
+    expect((await api("DELETE", `/api/bots/${bot.id}/projects/${folder.id}`)).status).toBe(200);
+    expect(existsSync(projectDir)).toBe(false);
+    expect((await api("GET", `/api/bots/${bot.id}/projects/${folder.id}/content`)).status).toBe(404);
+  });
 });

@@ -95,7 +95,7 @@ function manageStatus(result: WorkspaceManageResult): number {
 }
 
 /** The body as bytes, or null past `max` (the rest is drained, not kept). */
-function readBytes(req: IncomingMessage, max: number): Promise<Buffer | null> {
+export function readBytes(req: IncomingMessage, max: number): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;

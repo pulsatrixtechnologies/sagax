@@ -11830,7 +11830,6 @@
   "remoteTakeover.viewFit": "Fit",
   "remoteTakeover.viewActual": "Actual size",
   "remoteTakeover.clipboard": "Clipboard",
-  "remoteTakeover.clipboardPaste": "Paste to the computer",
   "remoteTakeover.sound": "Sound",
   "remoteSession.screenDenied": "macOS refuses the screenshot. On that Mac, allow Screen Recording for the Terminal that runs the session (System Settings, Privacy & Security, Screen Recording).",
   "remoteSession.screenDeniedHint": "Accessibility too: without it the mouse and the keyboard cannot go through. Sagax reopens the screen by itself once the permissions are there.",

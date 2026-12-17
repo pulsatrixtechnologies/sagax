@@ -204,6 +204,9 @@ export interface BotsCoreRouteDeps {
   callerBotsReadOnly(auth: RequestAuth): boolean;
   orgFullAccessRefusalFor(auth: RequestAuth, bot: BotRecord, confirmed: boolean): ({ status: number; error: string; code?: string } & ({ permission: PermissionKey } | { permission?: undefined })) | null;
   localPrincipalId(): string;
+  /** The computers one person owns (their desktop bridges), live or
+   * remembered: a project place may name only one of theirs. */
+  personComputers(principalId: string | null | undefined): Array<{ key: string; online: boolean }>;
   sharedWorkspaceFullAccessEnabled(): boolean;
   approvalModeStepUpGate(input: Record<string, unknown>): { status: number; body: unknown } | null;
   ruleManager(auth: RequestAuth): string | null;

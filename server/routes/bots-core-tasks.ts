@@ -5,6 +5,7 @@
  */
 import { validateBotCwdFor } from "../bots/bot-cwd.ts";
 import { newThreadConfidential } from "../threads/confidential-threads.ts";
+import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { newConversationFullAllowed } from "../org/org-full-access.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { sessionPrincipal } from "../auth/request-auth.ts";
@@ -108,8 +109,16 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       if (phoneSecretSubmissions.hasBot(bot.id)) {
         return json(res, 409, { error: "this bot is securely saving a credential — try again when it finishes" });
       }
-      if (body.projectId !== undefined && (typeof body.projectId !== "string" || !store.project(bot.id, body.projectId))) {
-        return json(res, 400, { error: "projectId must belong to this bot" });
+      // Organization server: the new thread is its creator's, and only their
+      // selection moves (the bot's own selection is its owner's).
+      const creator = scopedThreadViewer();
+      if (body.projectId !== undefined) {
+        const found = typeof body.projectId === "string" ? store.project(bot.id, body.projectId) : undefined;
+        const owner = effectiveBotOwner(bot);
+        // A folder carrying a project takes only the project person's threads.
+        if (!found || (creator && !folderAdmitsThread(found, creator.trim().toLowerCase() === owner.trim().toLowerCase()))) {
+          return json(res, 400, { error: "projectId must belong to this bot" });
+        }
       }
       if (body.hidden !== undefined && body.hidden !== true) return json(res, 400, { error: "hidden must be true when given" });
       if (body.stream !== undefined && typeof body.stream !== "boolean") return json(res, 400, { error: "stream must be a boolean when given" });
@@ -127,9 +136,6 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       if (confidentialChoice.confidential && cwd !== undefined) {
         return json(res, 400, { error: "A confidential thread works in its own folder: omit cwd", code: "confidential_thread" });
       }
-      // Organization server: the new thread is its creator's, and only their
-      // selection moves (the bot's own selection is its owner's).
-      const creator = scopedThreadViewer();
       // "New topic" over a conversation nobody wrote in yet: that one already
       // is a new topic (no empty segments pile up, on any device).
       if (body.stream === true && !hidden && !confidentialChoice.confidential && cwd === undefined) {

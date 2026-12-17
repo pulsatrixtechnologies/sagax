@@ -92,7 +92,6 @@ import { backgroundThreads, isListedBotThread, listedRows, nextThreadListMode, p
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
 import { PersonAvatar } from "./MessageAuthor";
 import { useGroupPicture } from "@/hooks/use-group-picture";
-import { SidebarSharerBadge } from "./SidebarSharerBadge";
 import { botSharer } from "@/lib/bot-sharer";
 import { botShareState, sameBotShareState } from "@/lib/bot-share-state";
 import { BotShareIcon, botShareLabel } from "@/components/BotShareIcon";
@@ -103,6 +102,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { WorkingDots } from "./WorkingIndicator";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { StatusDot } from "./StatusDot";
+import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { nextRename } from "@/lib/rename";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
@@ -1744,7 +1744,6 @@ export function BotListItem({
   // #2615: the viewer's own bot that reaches someone else, marked after its
   // name ("Shared with others", or "Partially shared" through a group).
   const share = useStoreSelector((current) => botShareState(bot, current.groups, orgViewerId({ config })), sameBotShareState);
-  const activityDotPosition = "absolute -bottom-0.5 -left-0.5";
   const dotSize = iconOnly ? "size-3" : tight ? TIGHT_DOT : "size-2.5";
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
@@ -1758,28 +1757,11 @@ export function BotListItem({
           avatar and makes the row taller than before the presence dot. */}
       {/* #5404: the drawing stops 1px short of the name (the gap: 10px comfortable, 8px compact); a
           live mascot's ribbons (done, working) swing wider than its body and crossed the first letters */}
-      <span data-sidebar-row-avatar className={cn("relative flex shrink-0", tight && TIGHT_AVATAR_SLOT)} style={iconOnly ? undefined : { clipPath: `inset(-100% ${comfortable ? -9 : -7}px)` }} title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}>
-        <SidebarMascotAvatar
-          botId={bot.id}
-          bot={bot}
-          primary={primary}
-          primaryRingClassName="ring-sidebar"
-          {...mascotState}
-          size={avatarSize}
-          motion={mascotMotion?.kind ?? "none"}
-          motionKey={mascotMotion?.nonce ?? 0}
-          animated={mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing)}
-        />
-        {/* status dot (StatusDot, the same one a person's presence wears):
-            green while the bot is working, ringed in the row's ground so it
-            reads on both a photo and the mascot. Also the only activity
-            signal in icons-only density, where the text is hidden. */}
-        {working && <StatusDot tone="success" testId="working-dot" className={activityDotPosition} sizeClassName={dotSize} />}
-        {waiting && <StatusDot tone="warning" testId="waiting-dot" role="status" label={t("sidebar.preview.waiting")} className={activityDotPosition} sizeClassName={dotSize} />}
-        {sharer && !primary && <SidebarSharerBadge sharer={sharer} avatarSize={avatarSize} />}
-        {teammateWait && <StatusDot tone="accent" testId="teammate-wait-dot" role="status" label={teammateWaitLine(bot)} className={activityDotPosition} sizeClassName={dotSize} />}
-        {!teammateWait && !waiting && !working && queued && <StatusDot tone="queued" testId="queued-dot" role="status" label={t("task.queued")} className={activityDotPosition} sizeClassName={dotSize} />}
-      </span>
+      <SidebarBotRowAvatar bot={bot} primary={primary} size={avatarSize} iconOnly={iconOnly} dotSize={dotSize} sharer={sharer}
+        slotClassName={tight ? TIGHT_AVATAR_SLOT : undefined} style={iconOnly ? undefined : { clipPath: `inset(-100% ${comfortable ? -9 : -7}px)` }}
+        title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}
+        mascot={{ ...mascotState, motion: mascotMotion?.kind ?? "none", motionKey: mascotMotion?.nonce ?? 0, animated: mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing) }}
+        signals={{ working, waiting, teammateWait, teammateLabel: teammateWait ? teammateWaitLine(bot) : "", queued }} />
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">

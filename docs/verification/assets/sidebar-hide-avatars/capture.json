@@ -1,0 +1,226 @@
+[
+  {
+    "file": "before-comfortable-light-fr.png",
+    "switch": "off",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 23,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "after-comfortable-light-fr.png",
+    "switch": "on",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 0,
+    "withDotSlot": 23,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "before-tight-light-fr.png",
+    "switch": "off",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 25,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "after-tight-light-fr.png",
+    "switch": "on",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 0,
+    "withDotSlot": 25,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "before-comfortable-light-en.png",
+    "switch": "off",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 23,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "after-comfortable-light-en.png",
+    "switch": "on",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 0,
+    "withDotSlot": 23,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "before-tight-light-en.png",
+    "switch": "off",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 25,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "after-tight-light-en.png",
+    "switch": "on",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 0,
+    "withDotSlot": 25,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "before-comfortable-dark-fr.png",
+    "switch": "off",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 23,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "after-comfortable-dark-fr.png",
+    "switch": "on",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 0,
+    "withDotSlot": 23,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "before-tight-dark-fr.png",
+    "switch": "off",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 25,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "after-tight-dark-fr.png",
+    "switch": "on",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 0,
+    "withDotSlot": 25,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "before-comfortable-dark-en.png",
+    "switch": "off",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 23,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "after-comfortable-dark-en.png",
+    "switch": "on",
+    "density": "comfortable",
+    "rows": 23,
+    "withAvatar": 0,
+    "withDotSlot": 23,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      54
+    ]
+  },
+  {
+    "file": "before-tight-dark-en.png",
+    "switch": "off",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 25,
+    "withDotSlot": 0,
+    "dots": [],
+    "rowHeights": [
+      28
+    ]
+  },
+  {
+    "file": "after-tight-dark-en.png",
+    "switch": "on",
+    "density": "tight",
+    "rows": 25,
+    "withAvatar": 0,
+    "withDotSlot": 25,
+    "dots": [
+      "waiting-dot",
+      "working-dot",
+      "working-dot"
+    ],
+    "rowHeights": [
+      28
+    ]
+  }
+]

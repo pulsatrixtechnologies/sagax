@@ -9577,6 +9577,8 @@
   "sidebar.newChat.to": "À :",
   "sidebar.pinnedThreads.item": "{title} · {name}",
   "sidebar.pinnedThreads.title": "Fils épinglés",
+  "sidebar.recents.title": "Récents",
+  "sidebar.recents.viewAll": "Tout afficher",
   "sidebar.presetsImported": "Bots prédéfinis ajoutés à Nouveau bot : {count}",
   "sidebar.resize": "Redimensionner la barre latérale",
   "sidebar.servers": "Serveurs",

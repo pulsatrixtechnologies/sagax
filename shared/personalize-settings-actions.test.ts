@@ -1,4 +1,4 @@
-// M-20261216-012: the four personal switches are bot-reachable settings that
+// M-20261216-012: the personal switches are bot-reachable settings that
 // write the one synced preference store, like every other appearance pref.
 import { describe, expect, it } from "vitest";
 
@@ -10,9 +10,10 @@ const PREFS = {
   "appearance.composerSuggestions": "sagax.composerSuggestions.v1",
   "appearance.projects": "sagax.projects.v1",
   "appearance.lightModelMenu": "sagax.lightModelMenu.v1",
+  "appearance.hideSidebarAvatars": "sagax.hideSidebarAvatars.v1",
 } as const;
 
-describe("the four personalization settings", () => {
+describe("the personalization settings", () => {
   it("each reads and writes its own key of the person's preference store", () => {
     for (const [key, storage] of Object.entries(PREFS)) {
       const spec = settingSpec(key);

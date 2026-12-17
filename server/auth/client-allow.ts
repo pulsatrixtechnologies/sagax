@@ -901,16 +901,14 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/hangup$/ },
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/takeover$/ },
   { methods: ["GET"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/recording$/ },
-  // Their own enrolled computers as bot computers (server/routes/host-computers.ts:
-  // that person's hosts on bots they own), what bots may do on one, and the
-  // remote support sessions of their conversations (remote-sessions.ts,
-  // remote-control.ts, remote-session-files.ts: the session's person only).
+  // Their own enrolled computers as bot computers (host-computers.ts: that person's hosts on bots
+  // they own), what bots may do on one, and the remote support sessions of their conversations
+  // (remote-sessions.ts with its POST-only latency ping, remote-control.ts, remote-session-files.ts).
   { methods: ["GET"], path: /^\/api\/host-computers$/ },
   { methods: ["PATCH"], path: /^\/api\/host-computers\/h_[0-9a-f]{32}$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  // The latency ping of a session (POST only, server/routes/remote-sessions.ts).
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/latency$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).

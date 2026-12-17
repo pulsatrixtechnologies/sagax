@@ -9,6 +9,12 @@
 //
 // Dismiss: pass `containsRef` to usePopoverDismiss via `useAnchoredDismissRoot`
 // so a press inside the portalled menu is not an "outside" press.
+//
+// `inPlace` keeps the menu where it is rendered instead (the composer's +
+// menu, #8289: its Model row folds by the capsule's container query, which a
+// portal would leave): `absolute`, the same placement turned into its
+// positioned parent's coordinates; `bounds` then names the ancestor that
+// clips it.
 import { createElement, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEventHandler, type PointerEventHandler, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { placeAnchored, type PlacementBounds, type PopoverAlign, type PopoverSide } from "@/lib/anchored-placement";
@@ -55,6 +61,7 @@ export function AnchoredPopover({
   maxHeight,
   floor,
   bounds,
+  inPlace = false,
   className,
   style,
   children,
@@ -75,6 +82,9 @@ export function AnchoredPopover({
   floor?: (anchor: HTMLElement) => number | null;
   /** The box the menu must stay inside (the Settings window), else the window. */
   bounds?: (anchor: HTMLElement) => PlacementBounds | null;
+  /** Drawn where it is rendered, not in a portal: absolute in its
+   * positioned parent, which must not clip it beyond `bounds`. */
+  inPlace?: boolean;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;
@@ -114,8 +124,13 @@ export function AnchoredPopover({
         gap,
         bounds: bounds?.(anchor) ?? undefined,
       });
-      node.style.top = `${Math.round(result.top)}px`;
-      node.style.left = `${Math.round(result.left)}px`;
+      // In place, the window's coordinates from the positioned parent's padding box.
+      const parent = inPlace ? node.offsetParent ?? node.parentElement : null;
+      const origin = parent?.getBoundingClientRect();
+      const top = origin ? origin.top + parent!.clientTop : 0;
+      const left = origin ? origin.left + parent!.clientLeft : 0;
+      node.style.top = `${Math.round(result.top - top)}px`;
+      node.style.left = `${Math.round(result.left - left)}px`;
       node.style.maxHeight = `${Math.floor(maxHeight ? Math.min(maxHeight, result.maxHeight) : result.maxHeight)}px`;
       node.dataset.side = result.side;
     };
@@ -142,7 +157,7 @@ export function AnchoredPopover({
       resize?.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [anchorRef, ref, align, side, gap, maxHeight, floor, bounds]);
+  }, [anchorRef, ref, align, side, gap, maxHeight, floor, bounds, inPlace]);
 
   const element = createElement(
     as,
@@ -151,11 +166,11 @@ export function AnchoredPopover({
       ref,
       onKeyDown,
       "data-anchored-popover": "",
-      className: `fixed left-0 top-0 ${POPOVER_LAYER} ${className ?? ""}`,
+      className: `${inPlace ? "absolute" : `fixed ${POPOVER_LAYER}`} left-0 top-0 ${className ?? ""}`,
       style,
     },
     children,
   );
   // Server rendering (the static-markup tests) has no body to portal into.
-  return typeof document === "undefined" ? element : createPortal(element, document.body);
+  return inPlace || typeof document === "undefined" ? element : createPortal(element, document.body);
 }

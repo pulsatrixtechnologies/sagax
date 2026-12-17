@@ -48,7 +48,8 @@ export function LightModelMenu(props: LightModelMenuProps) {
   if (!light) return <ModeMenu {...menu} />;
   const favorites = lightFavoriteRows(sections, autoOn);
   const providers = sections.filter((section) => section.label && section.key !== "top" && section.key !== "favorites" && section.rows.length > 0);
-  const providerLabelOf = (row: ModelMenuRow) => sections.find((section) => section.rows.some((candidate) => candidate.key === row.key))?.label;
+  // the provider a row lives under: never the favorites section's own heading
+  const providerLabelOf = (row: ModelMenuRow) => sections.find((section) => section.key !== "favorites" && section.label && section.rows.some((candidate) => candidate.key === row.key))?.label;
   const rowShape = "group flex h-9 items-center gap-1 rounded-lg hover:bg-popover-hover focus-within:bg-popover-hover";
   const buttonShape = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-[13px] text-popover-ink outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
   return (

@@ -61,6 +61,7 @@ Use only mapped, tested commands:
 - [Approval notifications on the phone and the Watch](approval-notifications.md)
 - [Waiting for an occupied desktop](computer-wait.md)
 - [Chat UI, driven headlessly](chat-ui.md)
+- [The light model menu](light-model-menu.md)
 - [Chat widgets](widgets.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
 - [Phone web app installation and safe areas](phone-web-app.md)

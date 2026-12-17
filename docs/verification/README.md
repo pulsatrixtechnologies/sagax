@@ -379,6 +379,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [HTTP MCP prewarm](http-mcp-prewarm.md)
 - [Mtime prompt caches](mtime-prompt-cache.md)
 - [Prompt diet](prompt-diet.md)
+- [Quick bar: one compact bar, where the bar opened](quick-bar-one-bar.md)
 - [Quick bar: pick at once, the bar as the picking pill](quick-bar-pick-pill.md)
 - [Remote screen: the refused states (mockup B)](remote-screen-refused.md)
 - [Remote session: the bar in the take-over window](remote-takeover-bar.md)

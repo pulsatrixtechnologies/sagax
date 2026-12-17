@@ -6,6 +6,68 @@ import { expect, it, vi } from "vitest";
 import { QuickBar } from "./QuickPanel";
 import type { QuickView } from "./protocol";
 
+it("is the compact bar the point layer draws, its avatar choosing the bot and the answer under it", () => {
+  // D-20261217-018: one Quick bar everywhere. The shortcut's window draws the compact bar (the point layer's
+  // pill, in the same frame), and what the large bar carried hangs under it.
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "Research", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  try {
+    draw();
+    const place = host.querySelector<HTMLElement>("[data-quick-place]")!;
+    const bar = place.querySelector<HTMLElement>("[data-point-bar]")!;
+    expect(bar.className).toContain("point-bar");
+    expect(host.querySelector("[data-quick-field]")).toBeNull();
+    const field = bar.querySelector<HTMLInputElement>("input.point-field")!;
+    expect(document.activeElement).toBe(field);
+    expect(field.placeholder).toBe("Write a message to Wren · Research");
+    // The avatar is the bot switch: it lists the bots under the bar.
+    flushSync(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Switch bot"]')!.click());
+    const choices = [...host.querySelectorAll<HTMLButtonElement>("[aria-pressed]")];
+    expect(choices.map(choice => choice.textContent)).toEqual(["WrenResearch", "Finch"]);
+    expect(choices[0]!.closest("[data-point-bar]")).toBeNull();
+    flushSync(() => choices[1]!.click());
+    expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+    view.answer = { busy: false, error: false, waiting: false, lines: [{ id: "1", text: "Welcome", user: false }] };
+    draw();
+    const log = host.querySelector('[role="log"]')!;
+    expect(log.textContent).toContain("Welcome");
+    expect(log.closest("[data-point-bar]")).toBeNull();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("a click in the field closes the bot list, as the large bar's field did", () => {
+  // D-20261217-018: nothing the large bar did is lost. A click in its field closed the avatar's list; the compact
+  // bar's field does the same.
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input: vi.fn(), view })));
+    const finch = () => [...host.querySelectorAll("button")].find(button => button.textContent === "Finch");
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Switch bot"]')!.click());
+    expect(finch()).toBeTruthy();
+    flushSync(() => host.querySelector<HTMLInputElement>("input.point-field")!.click());
+    expect(finch()).toBeUndefined();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
 it("takes focus, cycles bots, sends once, shows the answer and returns to the bot", () => {
   const host = document.createElement("div");
   document.body.append(host);

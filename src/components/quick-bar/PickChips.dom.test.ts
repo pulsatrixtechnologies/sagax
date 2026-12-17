@@ -19,8 +19,10 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
   const draw = (component: typeof QuickBar = QuickBar) => flushSync(() => root.render(createElement(component, { input, view })));
   try {
     draw();
-    const form = host.querySelector<HTMLElement>("[data-quick-field]")!;
-    expect(form.className).toContain("rounded-full");
+    // 2026-12-17 (D-20261217-018): the chips sit inside the one compact bar, above its row, and the bar takes its
+    // widest size while they are there.
+    const form = host.querySelector<HTMLElement>("[data-point-bar]")!;
+    expect(form.style.width).not.toBe("440px");
     expect(host.querySelector("[data-pick-chip]")).toBeNull();
     expect(host.querySelector("[data-pick-note]")).toBeNull();
     // 2026-12-16 (M-20261216-001): the entry button is gone; the opening sends the pick itself.
@@ -32,7 +34,7 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     expect(chips.map(chip => chip.textContent)).toEqual(["Sheets· Open tickets", "Notes· first line"]);
     expect(chips[1]!.querySelector("q")!.textContent).toBe("first line");
     expect(chips[0]!.querySelector("q")).toBeNull();
-    expect(form.className).toContain("rounded-[26px]");
+    expect(form.style.width).toBe("440px");
     // The field keeps the keyboard and the message still sends as before.
     expect(document.activeElement).toBe(form.querySelector("input"));
     expect(host.querySelector("[data-pick-note]")!.textContent).toContain("couldn’t read this selection");
@@ -43,7 +45,8 @@ it("shows what was picked as removable chips inside the bar, says why a pick gav
     draw(PickOverlay as typeof QuickBar);
     const overlay = host.querySelector<HTMLElement>("[data-pick-overlay]")!;
     // 2026-12-16 (M-20261216-001): the layer's bar is a form itself now; the bar's own field is what leaves.
-    expect(host.querySelector("[data-quick-field]")).toBeNull();
+    // 2026-12-17 (D-20261217-018): it is the same compact bar; the chips are what leaves, the outlines show the picks.
+    expect(host.querySelector("[data-pick-chip]")).toBeNull();
     expect(overlay.querySelector("[data-pick-outline]")).toBeNull();
     // 2026-12-16 (M-20261216-001): the corner bar is the person's field now, not a guide line.
     expect(overlay.querySelector("input")!.getAttribute("placeholder")).toContain("message to Wren");

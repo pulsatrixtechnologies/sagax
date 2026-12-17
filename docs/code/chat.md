@@ -996,6 +996,19 @@ sent only once. A later send hides the previous choices.
   text or a file in the box, a modifier held, or no choice shown, Tab moves
   focus as before. The keyboard shortcuts sheet lists it, and the group of
   chips says it to a screen reader.
+- With the personal "Show follow-up suggestions in the message box" switch
+  (M-20261216-012, lot L2b, off by default) on, the chips leave the
+  conversation and the empty message box shows the first suggestion in grey
+  with a 1/N counter and the arrows. Tab, or a click, puts it in the box as
+  the person's draft with the caret at the end, never sends (Enter sends;
+  D-20261216-035, D-20261216-036). A typed letter hides it, emptying the box
+  brings it back, Escape hides it for that reply in memory only.
+  `ComposerSuggestion` (`src/components/Composer.tsx-parts/`) draws it and
+  registers the fill and the hide for the keydown handler; the conversation,
+  the room and the box read the one switch through the personalize registry
+  (`src/lib/personalize-preferences.ts`). Off, the chips and the Tab that
+  sends stay exactly as they were. Gallery:
+  `src/gallery/composer-suggestions.html`.
 - A send says whether its words left the message box (`fromMessageBox` on
   the `send` action). Cancelling a message that has not left yet puts the
   words back in the box only then; a cancelled suggestion is just removed and

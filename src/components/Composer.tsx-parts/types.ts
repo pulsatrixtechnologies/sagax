@@ -35,4 +35,7 @@ export type ComposerProps = {
   /** #2013: send the conversation's last message again (the composer
    * line's Try again and Fix after an engine refused the turn). */
   onRetryLast?: () => void;
+  /** The thread's messages and whether follow-ups cannot apply where they
+   * would show, for the message-box suggestion (M-20261216-012, lot L2b). */
+  suggestions?: { messages: readonly Message[]; unavailable: boolean };
 };

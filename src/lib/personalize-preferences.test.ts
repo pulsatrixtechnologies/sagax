@@ -42,18 +42,25 @@ describe("the personalization registry (M-20261216-012)", () => {
     }
   });
 
-  it("wires each entry only when its lot delivers the behaviour", () => {
-    // L0 posed every entry unwired; the composerSuggestions entry went wired
-    // with its interface lot L2b (M-20261216-012), the other three wait for
-    // their own lots, so only that one reaches the screen.
-    const unwired = PERSONALIZE_PREFERENCES.filter((entry) => entry.id !== "composerSuggestions");
-    for (const entry of unwired) {
-      expect(entry.wired, entry.id).toBe(false);
-      expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
+  // Lot L0 kept every entry unwired so no row reached the screen before a
+  // behaviour shipped. Lot L1a delivers the side-panel Library-first opening
+  // and lot L2b the message-box follow-up suggestions (D-20261216-035,
+  // D-20261216-036), so those two entries are wired; the other two stay
+  // unwired until their lots.
+  it("shows only the wired options: L1a and L2b wire their switches", () => {
+    const wiredIds = ["sidePanelLibrary", "composerSuggestions"];
+    for (const entry of PERSONALIZE_PREFERENCES) {
+      if (!wiredIds.includes(entry.id)) {
+        expect(entry.wired, entry.id).toBe(false);
+        expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
+      }
+    }
+    for (const id of wiredIds) {
+      const entry = PERSONALIZE_PREFERENCES.find((e) => e.id === id)!;
+      expect(entry.wired, id).toBe(true);
+      expect(personalizeVisible(entry, ctx), id).toBe(true);
     }
     const composer = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "composerSuggestions")!;
-    expect(composer.wired).toBe(true);
-    expect(personalizeVisible(composer, ctx)).toBe(true);
     expect(personalizeVisible(composer, { followUpsOn: false, remoteActive: false }), "follow-ups off hides the row").toBe(false);
   });
 

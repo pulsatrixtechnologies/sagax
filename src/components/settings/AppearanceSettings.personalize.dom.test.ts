@@ -28,10 +28,22 @@ const rows = () => [...container.querySelectorAll("[data-settings-row]")].map((r
 const wire = (id: string, wired = true) => { PERSONALIZE_PREFERENCES.find((entry) => entry.id === id)!.wired = wired; };
 
 describe("the personalization rows", () => {
-  it("stays off the screen while unwired (lot L0)", () => {
-    act(() => root.render(createElement(PersonalizeRows, { group: "conversation", remoteActive: false })));
-    act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    expect(rows()).toEqual([]);
+  // Lot L0 kept every option off the screen while unwired. Lot L1a wires the
+  // side-panel switch and lot L2b the composer suggestions, so those two rows
+  // show; the unwired ones stay off. Each group renders in its own container.
+  const renderGroup = (group: "conversation" | "sidebar") => {
+    const box = document.createElement("div");
+    document.body.append(box);
+    const groupRoot = createRoot(box);
+    act(() => groupRoot.render(createElement(PersonalizeRows, { group, remoteActive: false })));
+    const ids = [...box.querySelectorAll("[data-settings-row]")].map((row) => row.getAttribute("data-settings-row"));
+    act(() => groupRoot.unmount());
+    box.remove();
+    return ids;
+  };
+  it("keeps unwired options off the screen, and shows the wired rows", () => {
+    expect(renderGroup("conversation")).toEqual(["personalize.composerSuggestions"]);
+    expect(renderGroup("sidebar")).toEqual(["personalize.sidePanelLibrary"]);
   });
 
   it("shows each wired row in its group, hiding an impossible option", () => {

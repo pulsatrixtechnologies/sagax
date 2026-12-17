@@ -36,6 +36,7 @@ import { z } from "zod";
 
 import { planMailDelivery, plusTag, type MailTagRoutine } from "../../shared/routine-mail-alias.ts";
 import { TRIGGER_SOURCES, isTriggerSourceType, type NormalizedTriggerEvent, type TriggerSourceConfig } from "../../shared/trigger-sources.ts";
+import { WAIT_FOLLOW_UP_WEBHOOK_PREFIX } from "../../shared/waits.ts";
 import type { ConsoleAssertion, ConsoleAssertionActor } from "../auth/oidc-rp.ts";
 import { AssertionReplayCache } from "../org/org-admin-routes.ts";
 import { EMAIL_WATCH_PAYLOAD_MAX_CHARS } from "../context/cold-prompt-budget.ts";
@@ -180,13 +181,17 @@ export function botmailTaggedPrompt(
  * whose sender is not the owner is confined the same way: bot email and,
  * since 2026-10-26, bot phone (server/bots/bot-inbound-telephony.ts). A
  * product change (#4250, `perspicax`) comes from the person's own
- * organization server and keeps the bot's usual tools. */
+ * organization server and keeps the bot's usual tools. A wait_until
+ * follow-up (#8290) rides the webhook queue under `wait:<id>`, no trigger:
+ * only the person's own turn in their own chat books one, never a guest's
+ * (server/routes/waits.ts), so it runs as that turn did. */
 export function botmailRunConfined(
-  run: { triggerSource?: string; webhookId?: string } | null | undefined,
+  run: { triggerSource?: string; webhookId?: string; eventSource?: string } | null | undefined,
   triggerOf: (webhookId: string) => { source?: Pick<TriggerSourceConfig, "type" | "allowFullTools"> } | null | undefined,
   authorizedFull = false,
 ): boolean {
   if (!run || run.triggerSource !== "webhook" || !run.webhookId) return false;
+  if (run.eventSource === "wait" && run.webhookId.startsWith(WAIT_FOLLOW_UP_WEBHOOK_PREFIX)) return false;
   const trigger = triggerOf(run.webhookId);
   if (!trigger) return true;
   if (authorizedFull) return false;

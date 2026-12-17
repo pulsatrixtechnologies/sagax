@@ -1,7 +1,7 @@
 // The bar's buttons keep the handlers they had before the visual rebuild.
 import { createElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
 
 vi.hoisted(() => {
   vi.stubGlobal("window", { setInterval: () => 0, clearInterval: () => {} });
@@ -103,6 +103,15 @@ describe("call bar handlers", () => {
     expect(onEnd).toHaveBeenCalledOnce();
     expect(() => findElement(tree, (props) => props["data-voice-gear"] !== undefined)?.props.onClick?.()).not.toThrow();
     expect(() => findElement(tree, (props) => props["data-voice-transcript-toggle"] !== undefined)?.props.onClick?.()).not.toThrow();
+  });
+
+  it("takes only the main call bar's props: the Quick bar's own ones left with its call row", () => {
+    // D-20261217-018: the Quick bar no longer draws this row (its call is the compact bar's row), so the reduce
+    // handler, the inline slot and the write label it passed have no caller left.
+    type Props = Parameters<typeof CallBarRow>[0];
+    expectTypeOf<Props>().not.toHaveProperty("onReduce");
+    expectTypeOf<Props>().not.toHaveProperty("inline");
+    expectTypeOf<Props>().not.toHaveProperty("writeLabel");
   });
 
   it("the mascot reduces the bar when the bot is quiet, and still interrupts when the bot is audible", () => {

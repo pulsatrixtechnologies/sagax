@@ -1,18 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Expand, X } from "lucide-react";
+import { Check, Expand, X } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
-import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
+import { formatCallTime, phaseLabel } from "@/lib/voice-mode/call-labels";
 import { BotAvatar } from "../Avatar";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
+import { CompactBar } from "./CompactBar";
 import { PermissionCard } from "./PermissionCard";
 import { PickChips, PickNote } from "./PickChips";
 import { PickOverlay } from "./PickOverlay";
 import { barPlaceholder } from "./placeholder";
-import { QuickCall } from "./QuickCall";
-import { QuickMic } from "./QuickMic";
+import { CallTools, FoldedCall, type CallPanel } from "./QuickCall";
 import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
 
 const helpLabels = {
@@ -24,8 +24,8 @@ const helpLabels = {
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
-// What takes a press for its own use: a control, a chip, the answer's text. Anywhere else, the press grabs the bar.
-const OWN = 'input, button, [data-dictation-chip], [role="log"], [role="slider"]';
+// What takes a press for its own use: a control, the answer's text, a slider. Anywhere else, the press grabs the bar.
+const OWN = 'input, button, [role="log"], [role="slider"]';
 
 // The shell moves the window and reads the pointer itself: the page only says when the pointer takes the bar and moves.
 function useGrab(input: Bridge["input"]) {
@@ -67,23 +67,30 @@ export function QuickPanel() {
   return <QuickBar view={view} input={window.quickPanel.input} />;
 }
 
+/** The one Quick bar (D-20261217-018): the compact bar the point layer draws too, at the place the large bar opened
+ * (D-20261217-017). What the large bar carried hangs under it: the bot list (its avatar), the answer with Open in
+ * the app, the permission guide, why a pick gave nothing, a voice failure with its way out, and a call's own tools. */
 export function QuickBar({ view, input }: { view: QuickView; input: Bridge["input"] }) {
   const [draft, setDraft] = useState("");
   const [menu, setMenu] = useState(false);
+  const [tools, setTools] = useState<CallPanel | null>(null);
   const [, refresh] = useState(0);
-  const grab = useGrab(input);
+  const { style: grabStyle, ...grab } = useGrab(input);
   const root = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
+  const gear = useRef<HTMLButtonElement>(null);
+  const bubble = useRef<HTMLButtonElement>(null);
   // Opening the bar starts picking at once when picking is allowed (M-20261216-001): the same press the
   // entry used to send, once per opening (the bar is a new page each opening); without the permission the
   // card below shows as before, and the keys keep working.
   const autoPick = useRef(false);
   const { bots, answer, selected, app, locale, theme, voice, permission } = view;
-  // A call takes the whole panel: the guide waits behind it and returns when the call ends.
-  const card = Boolean(permission?.list) && !voice?.call;
+  const call = voice?.call;
+  // A call takes the bar: the guide waits behind it and returns when the call ends.
+  const card = Boolean(permission?.list) && !call;
   const act = (action: PermissionAction) => input({ kind: "permission", action });
-  const active = Boolean(voice && voice.dictation.phase !== "idle");
+  const dictating = Boolean(voice && voice.dictation.phase !== "idle");
   useEffect(() => {
     if (!autoPick.current && permission?.canPick) { autoPick.current = true; act("pick"); }
   }, [permission?.canPick]);
@@ -96,28 +103,30 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     applyFloatingTheme(theme);
     if (activeLocale() !== locale) void loadLocale(locale).then(() => refresh(n => n + 1));
   }, [locale, theme]);
-  const inCall = Boolean(voice?.call);
-  // A call draws its own root, and so does its folded pill: watch the one on screen.
+  const folded = Boolean(call && voice?.folded);
+  // The folded pill draws its own root: watch the one on screen.
   useLayoutEffect(() => {
     const element = root.current!;
     const observer = new ResizeObserver(() => input({ kind: "size", height: element.offsetHeight, card }));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [input, card, inCall, voice?.folded]);
+  }, [input, card, folded]);
   useLayoutEffect(() => {
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
-    else if (inCall && !voice?.folded) root.current?.focus();
+    else if (call || dictating) { if (!folded && !root.current?.contains(document.activeElement)) root.current?.focus(); }
     else field.current?.focus();
-  }, [selected, menu, card, inCall, voice?.folded, active]);
+  }, [selected, menu, card, Boolean(call), folded, dictating]);
   useLayoutEffect(() => {
     const box = transcript.current;
     if (box) box.scrollTop = box.scrollHeight;
   }, [answer]);
+  useEffect(() => { if (!call) setTools(null); }, [call]);
+  // A call keeps the avatar's row, so the bot list closes when it starts: no choice switches the bot mid-call.
+  useLayoutEffect(() => { if (call) setMenu(false); }, [Boolean(call)]);
   const choose = (botId: string) => {
     setMenu(false);
     input({ kind: "choose", botId });
   };
-  const placeholder = barPlaceholder(bot, Boolean(answer));
   const color = mascotHex(bot.color);
   const send = (value: string) => {
     const text = value.trim();
@@ -127,82 +136,86 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     setMenu(false);
     field.current?.focus();
   };
-  if (voice?.call) return (
-    <QuickCall root={root} grab={grab} bot={bot} call={voice.call} voice={voice} input={input} />
-  );
+  // Escape closes what is open first: the guide, the dictation, a call's card; a call minimizes, else the bar closes.
+  const callEscape = () => {
+    if (!tools) return input({ kind: "fold" });
+    const back = tools === "settings" ? gear : bubble;
+    setTools(null);
+    back.current?.focus();
+  };
+  if (call && folded) return <FoldedCall root={root} bot={bot} call={call} input={input} />;
+  const avatar = call
+    ? { label: t(call.botAudible ? "call.visual.interrupt" : "call.visual.reduce", { name: bot.name }),
+      title: `${bot.name} · ${formatCallTime(Date.now() - call.startedAt)} · ${phaseLabel(call.phase, call.muted)}`,
+      press: () => input(call.botAudible ? { kind: "call", botId: bot.id, action: "interrupt" } : { kind: "fold" }) }
+    : { label: t("floatingBots.menu.switch"), expanded: menu, press: () => { if (!dictating) setMenu(!menu); } };
+  const under = Boolean(menu || call || view.picks?.length || view.pickNote || voice?.error || answer);
   return (
-    <div ref={root} {...grab} className="mx-auto w-full max-w-[728px] p-6 text-ink [&_[data-dictation-chip]]:cursor-auto" onKeyDown={event => {
-      if (event.nativeEvent.isComposing) return;
-      if (event.key === "Escape") {
-        if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
-        else input({ kind: "close" });
-      }
-      if (!active && event.key === "Tab" && !event.shiftKey && event.target === field.current) {
-        event.preventDefault();
-        choose(bots[(index + 1) % bots.length]!.id);
-        field.current?.focus();
-      }
-    }}>
-      <div hidden={card} data-quick-field className={"menu-edge bg-composer shadow-xl " + (view.picks ? "rounded-[26px]" : "rounded-full")}>
-      {view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />}
-      <form className="flex h-16 items-center gap-2 px-2.5"
-        onSubmit={event => {
+    <div ref={root} {...grab} data-quick-place tabIndex={-1} className="w-full p-6 text-ink outline-none"
+      style={{ ...grabStyle, "--bot": color } as React.CSSProperties} onKeyDown={event => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Escape") {
+          if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+          else if (dictating) input({ kind: "dictate", botId: selected, action: "cancel" });
+          else if (call) callEscape();
+          else input({ kind: "close" });
+        }
+        if (!dictating && !call && event.key === "Tab" && event.target === field.current) {
           event.preventDefault();
-          if (!active) send(draft);
-        }}>
-        <button type="button" className="grid size-[46px] place-items-center rounded-2xl hover:bg-ink/5"
-          disabled={active} aria-expanded={menu} aria-label={t("floatingBots.menu.switch")} onClick={() => setMenu(!menu)}>
-          <BotAvatar bot={bot} size={34} state="idle" animated={false} />
-        </button>
-        <input ref={field} readOnly={active} value={draft} placeholder={placeholder} aria-label={placeholder}
-          className="h-11 min-w-0 flex-1 bg-transparent text-[17px] outline-none placeholder:text-ink-tertiary"
-          style={{ caretColor: color }} autoComplete="off" onClick={() => setMenu(false)}
-          onChange={e => { setDraft(e.target.value); setMenu(false); }} />
-        {voice && <QuickMic key={selected} voice={voice} input={input} bot={bot} draft={draft} send={send} />}
-        {!active && draft.trim() && <button type="submit" aria-label={t("floatingBots.send")}
-          className="grid size-10 place-items-center rounded-full" style={{ backgroundColor: color, color: accentInk(color) }}>
-          <ArrowUp size={19} />
-        </button>}
-      </form>
+          choose(bots[(index + (event.shiftKey ? bots.length - 1 : 1)) % bots.length]!.id);
+          field.current?.focus();
+        }
+      }}>
+      <div hidden={card}>
+        <CompactBar bot={bot} voice={voice} state={call || dictating ? "listening" : "rest"} input={input}
+          draft={draft} setDraft={text => { setDraft(text); setMenu(false); }} send={send}
+          placeholder={barPlaceholder(bot, Boolean(answer))} field={field} avatar={avatar} wide={under} finish
+          fieldClick={() => setMenu(false)}
+          top={view.picks && <PickChips picks={view.picks} color={color} remove={id => input({ kind: "unpick", id })} />} />
       </div>
       {permission && <PermissionCard view={permission} app={app} act={act} />}
-      <div hidden={card}>
-      {view.pickNote && <PickNote note={view.pickNote} />}
-      {voice?.error && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
-        {voice.error}
-        {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
-          onClick={() => input({ kind: "voiceHelp", action, botId: selected })}
-          className="mt-2 mr-2 block rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink hover:brightness-110">
-          {t(helpLabels[action])}
-        </button>)}
-      </div>}
-      {menu ? (
-        <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
-          {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
-            className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>
-            <BotAvatar bot={choice} size={24} state="idle" animated={false} />
-            <span className="flex-1">{choice.name}<small className="block text-ink-secondary">{choice.title}</small></span>
-            {choice.id === selected && <Check size={16} />}
+      <div hidden={card} className="mx-auto w-full max-w-[495px]">
+        {call && voice && <CallTools bot={bot} call={call} voice={voice} input={input} open={tools} escape={callEscape}
+          gear={gear} bubble={bubble} toggle={next => {
+            if (next === "settings" && tools !== "settings") input({ kind: "call", botId: bot.id, action: "voices" });
+            setTools(next === tools ? null : next);
+          }} />}
+        {view.pickNote && <PickNote note={view.pickNote} />}
+        {voice?.error && !call && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
+          {voice.error}
+          {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
+            onClick={() => input({ kind: "voiceHelp", action, botId: selected })}
+            className="mt-2 mr-2 block rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink hover:brightness-110">
+            {t(helpLabels[action])}
           </button>)}
-        </div>
-      ) : answer && (
-        <section className="menu-edge mt-2 overflow-hidden rounded-[22px] bg-panel shadow-xl">
-          <header className="flex items-center gap-2 border-b border-hairline px-4 py-2 text-sm">
-            <BotAvatar bot={bot} size={20} state="idle" animated={false} />
-            <strong className="flex-1 truncate">{bot.name}</strong>
-            <button className="flex items-center gap-2 rounded-full bg-ink/5 px-3 py-1.5 hover:bg-ink/10"
-              onClick={() => input({ kind: "open", botId: selected })}><Expand size={14} />{t("floatingBots.open", { app })}</button>
-            <button aria-label={t("common.close")} onClick={() => input({ kind: "close" })}><X size={18} /></button>
-          </header>
-          <div role="log" ref={transcript} className="flex max-h-72 cursor-auto flex-col gap-3 overflow-auto p-4 text-[15px]">
-            {answer.lines.map(line => line.user ?
-              <div key={line.id} className="max-w-[85%] self-end rounded-2xl bg-bubble-user px-3 py-2 whitespace-pre-wrap break-words">{line.text}</div> :
-              <div key={line.id} className="chat-text break-words"><ChatMarkdown text={line.text} inert /></div>)}
-            {answer.error ? t("floatingBots.error") : answer.waiting ? t("floatingBots.approval", { name: bot.name }) :
-              answer.busy && t("floatingBots.thinking")}
+        </div>}
+        {menu && !call ? (
+          <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
+            {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}
+              className="flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-ink/5" aria-pressed={choice.id === selected}>
+              <BotAvatar bot={choice} size={24} state="idle" animated={false} />
+              <span className="flex-1">{choice.name}<small className="block text-ink-secondary">{choice.title}</small></span>
+              {choice.id === selected && <Check size={16} />}
+            </button>)}
           </div>
-        </section>
-      )}
+        ) : answer && !call && (
+          <section className="menu-edge mt-2 overflow-hidden rounded-[22px] bg-panel shadow-xl">
+            <header className="flex items-center gap-2 border-b border-hairline px-4 py-2 text-sm">
+              <BotAvatar bot={bot} size={20} state="idle" animated={false} />
+              <strong className="flex-1 truncate">{bot.name}</strong>
+              <button className="flex items-center gap-2 rounded-full bg-ink/5 px-3 py-1.5 hover:bg-ink/10"
+                onClick={() => input({ kind: "open", botId: selected })}><Expand size={14} />{t("floatingBots.open", { app })}</button>
+              <button aria-label={t("common.close")} onClick={() => input({ kind: "close" })}><X size={18} /></button>
+            </header>
+            <div role="log" ref={transcript} className="flex max-h-72 cursor-auto flex-col gap-3 overflow-auto p-4 text-[15px]">
+              {answer.lines.map(line => line.user ?
+                <div key={line.id} className="max-w-[85%] self-end rounded-2xl bg-bubble-user px-3 py-2 whitespace-pre-wrap break-words">{line.text}</div> :
+                <div key={line.id} className="chat-text break-words"><ChatMarkdown text={line.text} inert /></div>)}
+              {answer.error ? t("floatingBots.error") : answer.waiting ? t("floatingBots.approval", { name: bot.name }) :
+                answer.busy && t("floatingBots.thinking")}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

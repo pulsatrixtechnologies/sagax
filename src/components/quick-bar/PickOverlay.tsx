@@ -1,14 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowUp, Mic, MicOff, Phone } from "lucide-react";
 import { activeLocale, loadLocale, t } from "@/lib/i18n";
-import { accentInk } from "@/lib/brand";
 import { mascotHex } from "@/lib/mascot";
-import { phaseLabel } from "@/lib/voice-mode/call-labels";
-import { BotAvatar } from "../Avatar";
 import { applyFloatingTheme } from "../floating-bots/theme";
-import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, barWidth, flightTo,
+import { CompactBar } from "./CompactBar";
+import { NAME_HOLD_MS, SEND_FADE_MS, SEND_FLIGHT_MS, SEND_WAIT_MS, flightTo,
   pointState, roleKey, sendSeen, tagPlace, type SendSeen } from "./pointOverlay";
-import { QuickMic } from "./QuickMic";
 import { barPlaceholder } from "./placeholder";
 import type { PickFrame, QuickView } from "./protocol";
 import "./point-overlay.css";
@@ -17,12 +13,11 @@ type Bridge = NonNullable<Window["quickPanel"]>;
 
 const box = (frame: PickFrame) => ({ left: frame.x, top: frame.y, width: frame.width, height: frame.height });
 const same = (a: PickFrame, b: PickFrame) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height;
-// The wave's bars: each one's height and its phase in the 900 ms swing, so they never move together.
-const WAVE = [[6, 0], [12, 220], [20, 90], [14, 310], [22, 140], [10, 400], [16, 60], [8, 260], [5, 180]] as const;
 
 /** Covers the screen while the person picks in another app. The main process reads what is under the
  * pointer and says where its outline goes; a press here only says "take it" (and whether the add key is
- * held), never where. The bar in the corner guides, and its voice controls reach the bar's page. */
+ * held), never where. The Quick bar stays where it is (D-20261217-017): the same compact bar, drawn in the
+ * Quick bar's own frame, and its voice controls reach the bar's page. */
 export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["input"] }) {
   const [, refresh] = useState(0);
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
@@ -31,12 +26,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   // The name pill shows only if it came in while the name was held: a late first pointer never flashes it.
   const nameSeen = useRef(false);
   const [draft, setDraft] = useState("");
-  const [width, setWidth] = useState<number>();
   const roster = useRef({ ids: [] as string[], selected: "" });
   const barRef = useRef<HTMLDivElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  const fitRef = useRef<HTMLSpanElement>(null);
-  const measureRef = useRef<HTMLSpanElement>(null);
   const { bots, selected, locale, theme, voice } = view;
   const bot = bots.find(choice => choice.id === selected) ?? bots[0]!;
   const color = mascotHex(bot.color);
@@ -59,9 +50,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const state = sendHeld && now !== "listening" ? "sending" : now;
   const frame = view.picking?.frame;
   const picked = view.picking?.picked ?? [];
-  const call = voice?.call;
   const dictation = voice?.dictation;
-  const dictating = Boolean(dictation && dictation.phase !== "idle");
   // Once the mic's words are in, the bar comes back with them in its field and the picks as chips.
   const phase = dictation?.phase ?? "idle";
   const lastPhase = useRef(phase);
@@ -104,17 +93,8 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
     const timer = window.setTimeout(() => setNamed(false), NAME_HOLD_MS);
     return () => window.clearTimeout(timer);
   }, []);
-  // The bar fits what it says: its fixed parts plus the line's own width, in the reference's 24 px steps,
-  // set as a width so the change slides (fitWidth 220 ms) instead of jumping.
-  useLayoutEffect(() => {
-    const bar = barRef.current, fit = fitRef.current, measure = measureRef.current;
-    if (!bar || !fit || !measure) return;
-    const pad = Number.parseFloat(getComputedStyle(fit).paddingLeft) || 0;
-    setWidth(barWidth(bar.offsetWidth - fit.clientWidth + pad + measure.offsetWidth));
-  });
   // The bar is the pill of the bar itself (M-20261216-001): the person types here while picking and the
   // picks go with the message, as the chips do; no key hint is drawn, the keys keep working.
-  const placeholder = barPlaceholder(bot, false);
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;
@@ -126,8 +106,6 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   const tag = frame && state !== "listening" && state !== "sending" && !(onPicked && picked.length > 1) ? tagPlace(frame) : null;
   const hovering = frame && !picked.some(done => same(done, frame)) && state !== "sending";
   const sent = state === "sending";
-  const listening = call ? phaseLabel(call.phase, call.muted)
-    : t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
   // On send the picks fly into the bar: the outlines picked just before (the page drops them as it sends).
   const pickedNow = useRef(picked);
   const lastPicked = useRef<PickFrame[]>([]);
@@ -148,8 +126,7 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
   }, [sent]);
   const at = pointer ?? view.picking?.pointer ?? null;
   if (at && named) nameSeen.current = true;
-  // On send the bar says who is asked; otherwise it is the person's field.
-  const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
+  const place = view.picking?.bar;
   return (
     <div data-pick-overlay data-state={state} className="fixed inset-0 overflow-hidden font-sans text-ink select-none"
       style={{ "--bot": color } as React.CSSProperties}
@@ -191,41 +168,10 @@ export function PickOverlay({ view, input }: { view: QuickView; input: Bridge["i
         </svg>
         {nameSeen.current && <span className="point-name" data-out={named ? undefined : ""}>{bot.name}</span>}
       </div>}
-      <div ref={barRef} data-point-bar data-state={state} role="status" className="point-bar" style={width ? { width } : undefined}>
-        <form className="point-row" onSubmit={event => { event.preventDefault(); send(draft); }}>
-          <span className="point-avatar" data-live={call && !sent ? "" : undefined}>
-            <BotAvatar bot={bot} size={30} state="idle" animated={false} />
-          </span>
-          {state === "listening" && (call || dictating) ? <>
-            <span className="point-wave" aria-hidden>{WAVE.map(([height, delay], index) =>
-              <i key={index} style={{ height, animationDelay: `-${delay}ms` }} />)}</span>
-            <span ref={fitRef} className="point-call-label">{listening}
-              <span ref={measureRef} className="point-measure" aria-hidden>{listening}</span></span>
-            {call ? <>
-              <button type="button" className="point-btn" aria-label={t(call.muted ? "voiceMode.unmute" : "voiceMode.mute")}
-                onClick={() => input({ kind: "call", botId: bot.id, action: call.muted ? "unmute" : "mute" })}>
-                {call.muted ? <MicOff size={19} /> : <Mic size={19} />}
-              </button>
-              <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
-                onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
-            </> : <button type="button" className="point-btn point-voice" aria-label={t("composer.dictation.stop")}
-              onClick={() => input({ kind: "dictate", botId: bot.id, action: "stop" })}><Mic size={19} /></button>}
-          </> : <>
-            {sent ? <span ref={fitRef} className="point-line">
-              <span data-line>{lineText}</span>
-              <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
-            </span>
-              : <input ref={field} className="point-field" value={draft} placeholder={placeholder} aria-label={placeholder}
-                autoComplete="off" onChange={e => setDraft(e.target.value)} />}
-            {call
-              // A call still running (thinking after a send) can still be ended, as before.
-              ? <button type="button" className="point-btn point-end" aria-label={t("voiceMode.end")}
-                onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>
-              : voice && <QuickMic key={bot.id} voice={voice} bot={bot} draft={draft} input={input} send={send} />}
-            {!sent && draft.trim() && <button type="submit" className="point-btn" aria-label={t("floatingBots.send")}
-              style={{ backgroundColor: color, color: accentInk(color) }}><ArrowUp size={19} /></button>}
-          </>}
-        </form>
+      {/* Where the Quick bar's window is inside this layer: the same frame, so the bar stays put. */}
+      <div data-quick-place className="point-place" style={place ? { left: place.x, top: place.y, width: place.width } : undefined}>
+        <CompactBar bot={bot} voice={voice} state={state} input={input} draft={draft} setDraft={setDraft} send={send}
+          placeholder={barPlaceholder(bot, false)} bar={barRef} />
       </div>
     </div>
   );

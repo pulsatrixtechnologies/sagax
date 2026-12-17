@@ -17,7 +17,8 @@ import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
-import { decodeInjectId, hostApiKey, isLocalModelId, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
+import { grokQuietEnv } from "./grok-quiet-env.ts";
+import { decodeInjectId, hostApiKey, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpQuestionRequest, type AcpSupport } from "./core.ts";
 import { parseModelEffortFacts } from "../../../shared/model-capabilities.ts";
 import type { EffortLevel } from "../../../shared/wire.ts";
@@ -201,23 +202,6 @@ export function grokCloudConnectorEnv(toolScope: unknown, ownAccount?: boolean):
  * as grokCloudConnectorEnv. */
 export function grokLoadsAccountConnectors(turn: { grokCloudConnectors?: boolean; toolScope?: unknown }): boolean {
   return turn.grokCloudConnectors === true && turn.toolScope === undefined;
-}
-
-/** Grok makes its own model calls beside the turn: a session title and an
- * ultra-short dashboard line after each turn (measured on grok 1.0.112,
- * 2026-12-17: a two-turn run on a computer's model sent both; the title
- * re-read the whole conversation). On a computer's model each is model time
- * spent on a title Sagax never shows, and the next message of the
- * conversation waits behind the ones still reading. A local-model turn
- * switches both off in its child: `GROK_TITLE_REFRESH` and
- * `GROK_TURN_SUMMARY` are Grok's own switches for exactly these calls (its
- * config reference, `features.title_refresh` / `features.turn_summary`),
- * read on the agent-stdio route, and an environment variable outranks every
- * config file, so only this turn's child changes, never the person's own
- * Grok. Empty for every other turn. */
-export function grokQuietEnv(requestedModel: string | undefined): Record<string, string> {
-  if (!isLocalModelId(requestedModel)) return {};
-  return { GROK_TITLE_REFRESH: "0", GROK_TURN_SUMMARY: "0" };
 }
 
 /** Grok's `--permission-mode` for a turn.
@@ -560,8 +544,7 @@ function runGrokSignedIn<T>(
  * reads it), or null. No prompt is sent; the process is killed after.
  * Measured on grok 1.0.70: about one second for 488 gateway tools. */
 export async function probeGrokReach(cli: string, env: Record<string, string | undefined>): Promise<unknown> {
-  // both variables, as an own-account turn sets them (grokCloudConnectorEnv):
-  // the gateway one alone brings no managed server since 2026-10-30
+  // Both variables, as an own-account turn sets them (grokCloudConnectorEnv): the gateway one alone brings no managed server since 2026-10-30.
   const probeEnv: Record<string, string | undefined> = { ...env, GROK_AGENT: "grok-build", ...grokCloudConnectorEnv(undefined, true), SAGAX_GROK_REACH_PROBE: "1" };
   delete probeEnv.XAI_API_KEY;
   return runGrokSignedIn<unknown>(cli, probeEnv, "reach", REACH_PROBE_TIMEOUT_MS, async (send, home, settled) => {
@@ -828,9 +811,8 @@ export function grokApplyAccess(
   instanceEnvironment: Record<string, string> | undefined,
 ): void {
   if (access.engineHome) {
-    // GROK_HOME wins over $HOME/.grok. Set it inside the person's directory
-    // so a server-level GROK_HOME cannot serve this turn. The login file
-    // stays at <home>/.grok/auth.json (device-login credentialFile).
+    // GROK_HOME wins over $HOME/.grok. Set it inside the person's directory so a server-level GROK_HOME cannot serve this turn.
+    // The login file stays at <home>/.grok/auth.json (device-login credentialFile).
     const grokHome = join(access.engineHome, ".grok");
     mkdirSync(grokHome, { recursive: true, mode: 0o700 });
     try {
@@ -923,9 +905,8 @@ export const GROK_ASK_USER_QUESTION: AcpQuestionRequest = {
     const raw = (params as { questions?: unknown } | null)?.questions;
     // Refused whole: answering only the first ones would read the rest as accepted.
     if (!Array.isArray(raw) || raw.length > MAX_QUESTIONS) return null;
-    // The entry index is the protocol id, so each card question maps back
-    // to the exact text Grok keys its answers by. Grok serializes the flag
-    // as `multiSelect`; its model-facing name `multi_select` is read too.
+    // The entry index is the protocol id, so each card question maps back to the exact text Grok keys its answers by.
+    // Grok serializes the flag as `multiSelect`; its model-facing name `multi_select` is read too.
     const parsed = parseProtocolAskQuestions(raw.map((entry, index) =>
       entry && typeof entry === "object"
         ? { ...entry, id: String(index), multiSelect: entry.multiSelect === true || entry.multi_select === true }
@@ -1207,8 +1188,7 @@ const support: AcpSupport = {
     if (!own.has("GROK_AGENT")) delete env.GROK_AGENT;
   },
   applyTurnEnv: (env, { toolScope, withholdHostTools, accountConnectors, requestedModel }) => {
-    // On a computer's model, Grok's own title and dashboard-line calls go
-    // quiet for this turn's child (grokQuietEnv).
+    // On a computer's model, Grok's title and dashboard-line calls go quiet for this turn's child (grokQuietEnv).
     Object.assign(env, grokQuietEnv(requestedModel));
     // #2747: the bot's CLI gets only the MCP servers Sagax mounts on
     // session/new, never the person's own connectors (config.toml, project

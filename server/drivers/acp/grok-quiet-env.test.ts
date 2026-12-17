@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { grokQuietEnv } from "./grok.ts";
+import { grokQuietEnv } from "./grok-quiet-env.ts";
 
 // Grok makes its own model calls beside the turn: a session title and an
 // ultra-short dashboard line after each turn. On a computer's model each one

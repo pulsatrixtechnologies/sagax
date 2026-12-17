@@ -9,7 +9,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
 - No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
 - Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` fails a PR that makes this file grow past its ceiling, adds a dated heading or adds a paragraph that is not a short rule.
+- `scripts/testing/agents-md.guard.test.ts` holds this file to these rules and to its size ceiling.
 
 ## Precedence
 
@@ -54,6 +54,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Design
 
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires src/lib/personalize-preferences.ts `projectPlaces` -> `projects`.
+- A layout (`src/lib/interface-layout.ts`) dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
@@ -121,7 +122,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A caller waiting on a thread (a run_with_engine part such as a routine's verification step) waits for the turn the usage-limit failover carried to the next engine, and is told which engine ran it and which refused; it ends with the refusal only when no engine took the work on (2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
-- A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back. A report at 100 % is read again by the server every 5 minutes (2026-11-26, #5403).
+- A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
 - A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).
@@ -150,7 +151,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
-- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`). Typing dots cover the push-to-talk wait.
+- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers

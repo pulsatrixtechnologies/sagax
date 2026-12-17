@@ -1,8 +1,9 @@
-// M-20261216-012: four personal switches, each off by default and changing
-// nothing while off. One synced preference key each (shared/user-preferences.ts);
-// no second store. Lot L0 poses them: every entry stays `wired: false`, so the
-// Appearance row stays hidden until the interface lot that delivers the
-// behaviour sets its own entry's `wired` to true (a separate line per lot).
+// M-20261216-012: the personal switches (that request's four, then Hide bot
+// avatars), each off by default and changing nothing while off. One synced
+// preference key each (shared/user-preferences.ts); no second store. Lot L0
+// posed them unwired, so an Appearance row stays hidden until the interface
+// lot that delivers its behaviour sets its own entry's `wired` to true (a
+// separate line per lot).
 import type { LocaleKey } from "@/locales";
 import { localChoice, type LocalChoice } from "./local-choice";
 
@@ -76,6 +77,17 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     available: () => true,
     // Lot L1a delivers the Library-first opening (BotSettingsDialog); pages in
     // the panel (lot L1b) keep this entry wired for their own rows.
+    wired: true,
+  },
+  {
+    // A bot row of the sidebar is its name and role only: no avatar, the
+    // live signals as a small dot beside the name (SidebarBotRowAvatar).
+    id: "hideSidebarAvatars",
+    titleKey: "settings.personalize.hideSidebarAvatars.title",
+    key: "sagax.hideSidebarAvatars.v1",
+    choice: localChoice("sagax.hideSidebarAvatars.v1", ["on", "off"] as const, "off"),
+    group: "sidebar",
+    available: () => true,
     wired: true,
   },
 ];

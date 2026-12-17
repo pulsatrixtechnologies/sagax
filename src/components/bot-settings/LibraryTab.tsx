@@ -6,11 +6,14 @@
 // item: the type's icon, the name and a short age. A file's favorite is the same
 // pinned flag on the server per conversation; a former artifact's is its favorite flag, also on the server, so
 // both follow the person to iOS. Skills live on the Personas page and the
-// bot's Claude Code plugins in Connect apps, in that bot's scope.
+// bot's Claude Code plugins in Connect apps, in that bot's scope. With the
+// side-panel switch on (M-20261216-012, lot L1e, D-20261216-034 choice A),
+// the claude.ai artifacts this bot published for this person come first, in
+// a group of their own; a click reads one live in the panel.
 // (docs/superpowers/specs/2026-10-16-artifacts-design.md)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AppWindow, Columns2, Copy, Download, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, Star, Trash2, Users, X } from "lucide-react";
+import { AppWindow, Columns2, Copy, Download, Globe, MessageSquare, MoreHorizontal, RefreshCw, RotateCcw, Share, SquareArrowOutUpRight, Star, Trash2, Users, X } from "lucide-react";
 
 import { api, useStore, useStoreOptional, type Bot, type Group } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -29,6 +32,10 @@ import { FileGlyph, PageRowGlyph } from "./LibraryGlyph";
 import { PageSharePopover } from "../PageShare";
 import { pageReadingUrl, usePagesPolicy } from "../page-controls";
 import { setLibraryPage } from "@/lib/library-page";
+import { openExternalLink } from "@/lib/app-links";
+import { useTrackedClaudeArtifacts, type TrackedClaudeArtifact } from "@/lib/claude-artifacts";
+import { openSideArtifact } from "@/lib/open-page";
+import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { armPageMorph } from "@/lib/morph-transition";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { formerArtifactPage } from "../../../shared/page-catalog";
@@ -123,7 +130,8 @@ function usePagesWhere(owner: string, key: string, keep: (page: PublishedPageSum
 export function LibraryTab({ bot }: { bot: Bot }) {
   const pages = useBotPages(bot.id);
   const files = useThreadFiles(bot);
-  return <LibraryTabView botId={bot.id} pages={pages} files={files} cardBot={bot} />;
+  const claude = useTrackedClaudeArtifacts(bot.id, SIDE_PANEL_LIBRARY.choice.use() === "on");
+  return <LibraryTabView botId={bot.id} pages={pages} files={files} cardBot={bot} claude={{ artifacts: claude, threadId: bot.threadId }} />;
 }
 
 /** A group's Library (2026-11-03): the files of the group's open
@@ -205,7 +213,7 @@ export function PersonLibraryBody(props: Omit<Parameters<typeof LibraryBody>[0],
   return <LibraryBody {...props} threadId="" list={props.files === null && props.filesError ? NO_ARTIFACTS_FAILED : NO_ARTIFACTS} pages={[]} emptyText={props.emptyText ?? t("personPanel.library.empty")} />;
 }
 
-function LibraryTabView({ botId, pages, files, cardBot = null }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles>; cardBot?: LibraryCardBot | null }) {
+function LibraryTabView({ botId, pages, files, cardBot = null, claude }: { botId?: string; pages: CatalogPages; files: ReturnType<typeof useThreadFiles>; cardBot?: LibraryCardBot | null; claude?: ClaudeGroup }) {
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   const [status, setStatus] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -238,12 +246,13 @@ function LibraryTabView({ botId, pages, files, cardBot = null }: { botId?: strin
       status={status}
       botId={botId}
       cardBot={cardBot}
+      claude={claude}
     />
   );
 }
 
 /** Everything the tab shows, given the loaded lists (tests render it). */
-export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText, botId, onAddFile, cardBot = null }: {
+export function LibraryBody({ threadId, files, filesError = false, onRetryFiles = () => {}, onJump = () => {}, onPinFile = () => {}, list, pages = null, onPageChange = () => {}, onPageRemoved = () => {}, onAskRefresh, advanced = false, now, status = null, openMenus = false, emptyText, botId, onAddFile, cardBot = null, claude }: {
   /** The conversation of the files; a file that names its own (a person's
    * Library, several conversations) is served from that one. */
   threadId: string;
@@ -274,6 +283,8 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
   onAddFile?: () => void;
   /** The bot this Library belongs to, when the row has no bot of its own. */
   cardBot?: LibraryCardBot | null;
+  /** The bot's claude.ai artifacts, first (the side-panel switch, lot L1e). */
+  claude?: ClaudeGroup;
 }) {
   const [error, setError] = useState("");
   const [note, setNote] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
@@ -382,12 +393,15 @@ export function LibraryBody({ threadId, files, filesError = false, onRetryFiles 
             <RotateCcw size={12} aria-hidden="true" /> {t("chat.retry")}
           </button>
         </div>
-      ) : items.length === 0 && sharedItems.length === 0 ? (
+      ) : items.length === 0 && sharedItems.length === 0 && !claude?.artifacts.length ? (
         <EmptyState data-library-empty="" art="library" title={t("empty.library.title")} action={addFile ? { label: t("empty.library.action"), onClick: addFile } : undefined}>
           {emptyText ?? t("botPanel.library.empty")}
         </EmptyState>
       ) : (
         <>
+          {botId && claude && claude.artifacts.length > 0 && (
+            <ClaudeArtifactsGroup botId={botId} threadId={claude.threadId} artifacts={claude.artifacts} now={cards.now} openMenus={openMenus} />
+          )}
           {groups.pinned.length > 0 && card("pinned", t("botPanel.library.pinned"), groups.pinned)}
           {sharedItems.length > 0 && card("shared", t("botPanel.library.sharedPages"), sharedItems)}
           {groups.periods.map((period) => card(period.id, t(`botPanel.library.period.${period.id}`), period.items))}
@@ -634,6 +648,41 @@ function ArtifactLibraryRow({ artifact, cards, actions, openMenus }: { artifact:
         )}</FileHover>
       )}
     </LibraryRow>
+  );
+}
+
+type ClaudeGroup = { artifacts: TrackedClaudeArtifact[]; threadId: string };
+
+/** The bot's claude.ai artifacts (lot L1e): one row each, named with the chat
+ * card's own title; a click reads it live in the panel, else the browser. */
+function ClaudeArtifactsGroup({ botId, threadId, artifacts, now, openMenus }: { botId: string; threadId: string; artifacts: TrackedClaudeArtifact[]; now: number; openMenus: boolean }) {
+  const browser = (url: string) => { void openExternalLink(url).catch(() => undefined); };
+  const open = (artifact: TrackedClaudeArtifact, opener: HTMLElement) => {
+    const title = artifact.title || t("rich.claudeArtifact.title");
+    if (!openSideArtifact({ url: artifact.url, title, botId, threadId, opener })) browser(artifact.url);
+  };
+  return (
+    <section data-library-group="claude" className="flex flex-col gap-1.5">
+      <h3 className="px-0.5 text-[12px] font-medium text-ink-secondary">{t("rich.claudeArtifact.title")}</h3>
+      <ul className="flex flex-col overflow-hidden rounded-2xl border border-hairline-weak bg-elevated">
+        {artifacts.map((artifact) => {
+          const name = artifact.title || t("rich.claudeArtifact.title");
+          return (
+            <LibraryRow key={artifact.url} attr={{ "data-claude-artifact-row": artifact.url }} icon={<Globe size={15} aria-hidden="true" />}
+              name={name} age={artifact.seenAt ? libraryAge(artifact.seenAt, now) : ""} pinned={false} pinLabel=""
+              menuLabel={t("artifacts.moreAria", { title: name })} openMenus={openMenus}
+              menu={(close) => <MenuItem icon={<SquareArrowOutUpRight size={14} />} label={t("pages.share.browser")} onClick={() => { close(); browser(artifact.url); }} />}>
+              {(content) => (
+                <button type="button" data-claude-artifact-library-open="" aria-label={t("rich.artifact.aria", { title: name })}
+                  onClick={(event) => open(artifact, event.currentTarget)} className={OPEN_BUTTON}>
+                  {content}
+                </button>
+              )}
+            </LibraryRow>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

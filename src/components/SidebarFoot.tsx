@@ -31,6 +31,7 @@ import { SidebarUpdatePill } from "./SidebarUpdatePill";
 import { SidebarNoticeStack } from "./SidebarNoticeStack";
 import { FootRoundButton } from "./SidebarFootButton";
 import { SidebarInboxBell } from "./SidebarInboxBell";
+import { AppsGridIcon } from "./AppsGridIcon";
 
 /** The connected apps, read from the same routes as the Connect apps panel
  * (its MCP servers, its catalog, and the Providers list's connectors of the
@@ -72,18 +73,6 @@ export function useConnectedApps(): PluginItem[] {
 
 /** The connectors of the person's own Claude account (server/harness-connectors.ts). */
 const HARNESS_CONNECTORS_ROUTE = "/api/me/harness-connectors";
-
-/** The apps grid of the foot's round button: three squares and a plus. */
-export function AppsGridIcon({ size = 18 }: { size?: number }) {
-  return (
-    <svg data-apps-grid-icon="" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="3" width="7" height="7" rx="1.5" />
-      <rect x="14" y="3" width="7" height="7" rx="1.5" />
-      <rect x="3" y="14" width="7" height="7" rx="1.5" />
-      <path d="M17.5 14v7M14 17.5h7" />
-    </svg>
-  );
-}
 
 /** The foot's Connect apps button. Wide foot: apps grid on a quiet dark
  * circle. Rail foot (M-20261130-140): bare grid, no disc. The connected apps

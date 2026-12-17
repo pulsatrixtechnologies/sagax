@@ -3,12 +3,14 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import { skinBlockSheets } from "../scripts/skin-stylesheets.mjs";
 
 const require = createRequire(import.meta.url);
 const { SKIN_CHROME, DEFAULT_SKIN, skinChrome, isKnownSkin } = require("./skin-overlay.cjs");
 
 const here = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(here, "../src/styles.css"), "utf8");
+// styles.css and the families' own sheets (src/styles/skins/<family>.css), where the skin blocks live
+const css = skinBlockSheets();
 const skinIds = readFileSync(join(here, "../src/lib/skins.ts"), "utf8");
 
 // The value CSS defines for one custom property inside one skin's block.

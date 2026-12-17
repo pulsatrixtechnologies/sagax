@@ -688,7 +688,7 @@ describe("1Password per request on the card (parité R10, ligne 82)", () => {
 describe("give a saved secret back by name (internal route)", () => {
   const VALUE = "fake-given-value-4980";
 
-  function route(options: { principal?: string | null } = {}) {
+  function route(options: { principal?: string | null; readOnePassword?: () => Promise<string | null> } = {}) {
     const dir = mkdtempSync(join(tmpdir(), "sagax-given-secret-"));
     cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
     const vault = new CredentialVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
@@ -701,6 +701,7 @@ describe("give a saved secret back by name (internal route)", () => {
       botName: (botId) => (botId === "bot-a" ? "Ada" : null),
       postCard: (_botId, _threadId, secret) => { posted.push(secret); return `m${posted.length}`; },
       give: ({ botId, threadId, key, label, value, delivery }) => deliveries.storeByName({ botId, threadId }, key, label, value, delivery, home(botId)),
+      ...(options.readOnePassword ? { readOnePassword: () => options.readOnePassword! } : {}),
     })];
     const ask = async (body: Record<string, unknown>, capability = { botId: "bot-a", threadId: "t1", generation: "g" }) => {
       let answer: { status: number; body: Record<string, unknown> } | null = null;
@@ -797,5 +798,45 @@ describe("give a saved secret back by name (internal route)", () => {
     const { ask } = route();
     expect((await ask({ delivery: "ref" })).status).toBe(400);
     expect((await ask({ name: "Stripe key", delivery: "chat" })).status).toBe(400);
+  });
+
+  // Lot 5 (D-20261215-014): a 1Password item already granted to this bot in
+  // this conversation comes back by name too, read at the hand.
+  it("gives a granted 1Password item back as a one-use ref, read at the hand", async () => {
+    const { vault, deliveries, ask } = route({ readOnePassword: async () => "fake-1p-card-value-4980" });
+    const item = vault.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Deploy key", domains: [] }, { source: "1password", onePassword: { via: "cli", vaultId: "vlt1", itemId: "aaaa1111" } });
+    vault.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "once", threadId: "t1" });
+    const answer = await ask({ name: "deploy key", delivery: "ref" });
+    expect(answer.status).toBe(200);
+    const ref = answer.body.secretRef as string;
+    expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
+    expect(JSON.stringify(answer)).not.toContain("fake-1p-card-value-4980");
+    const owner = { botId: "bot-a", threadId: "t1" };
+    const first = deliveries.redeem({ env: { TOKEN: ref } }, owner, () => true, "test");
+    if (!first.ok) throw new Error("the ref was refused");
+    expect(first.value.env.TOKEN).toBe("fake-1p-card-value-4980");
+    first.commit();
+    expect(deliveries.redeem({ env: { TOKEN: ref } }, owner, () => true, "test").ok).toBe(false);
+  });
+
+  it("refuses a file delivery for a 1Password item and points at a card", async () => {
+    const { vault, ask } = route({ readOnePassword: async () => "fake-1p-card-value-4980" });
+    const item = vault.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Deploy key", domains: [] }, { source: "1password", onePassword: { via: "cli", vaultId: "vlt1", itemId: "aaaa1111" } });
+    vault.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    const answer = await ask({ name: "Deploy key", delivery: "file" });
+    expect(answer.status).toBe(200);
+    expect(answer.body.file).toBeUndefined();
+    expect(answer.body.secretRef).toBeUndefined();
+    expect(answer.body).toMatchObject({ isError: true });
+    expect(String(answer.body.text)).toContain("request_credential");
+    expect(String(answer.body.text)).not.toContain("fake-1p-card-value-4980");
+  });
+
+  it("names no 1Password item without a grant or without a reader on this computer", async () => {
+    const plain = route();
+    const item = plain.vault.create(LOCAL_VAULT_PRINCIPAL, { kind: "apiKey", name: "Deploy key", domains: [] }, { source: "1password", onePassword: { via: "cli", vaultId: "vlt1", itemId: "aaaa1111" } });
+    refuse(await plain.ask({ name: "Deploy key", delivery: "ref" }));
+    plain.vault.grant(LOCAL_VAULT_PRINCIPAL, item.id, { botId: "bot-a", mode: "always" });
+    refuse(await plain.ask({ name: "Deploy key", delivery: "ref" }));
   });
 });

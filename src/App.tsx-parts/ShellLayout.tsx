@@ -41,6 +41,7 @@ import { RetroBootSlot, RetroChromeSlot } from "@/components/RetroChromeHost";
 import { UsageTrayDetailHost } from "@/components/UsageTrayDetail";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { viewerBotsReadOnly, viewerCanCreateBots } from "@/lib/viewer";
 import { isProfilePage } from "@/lib/profile-views";
 import { botsReadOnlyText } from "@/lib/permissions";
@@ -67,6 +68,8 @@ export function ShellLayout(shell: ShellNavigation) {
   const showThreads = useShowThreads();
   // The Projects page or a project's page (M-20261216-012), a full page like Published pages
   const mainIsProjects = shell.state.activeView === "projects";
+  // the left column of the layout the person wears (src/lib/interface-layout.ts)
+  const { left } = useInterfaceLayout();
   const {
     dispatch,
     state,
@@ -144,9 +147,11 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The one bottom-left card at a time (only the star is left in Sagax). */}
       {/* Hibou 98 only: title bar, menus and toolbar (renders nothing otherwise) */}
       <RetroChromeSlot slot="top" onNewBot={() => setComposeOpen((open) => !open)} />
-      <div className="app-shell-row relative flex min-h-0 flex-1">
+      <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={left}>
       {/* the drawer on a phone, the icons rail up to 768px, then the
-          person's own sidebar (AppSidebar.tsx) */}
+          person's own sidebar (AppSidebar.tsx). Every layout's left slot
+          draws it until its own column lands: the places (lot D3a), the
+          drawer at every width (D4a), the rail (D5a). */}
       <AppSidebar
         drawerOpen={drawerOpen}
         onDrawerOpenChange={setDrawerOpen}

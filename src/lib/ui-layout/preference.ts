@@ -47,6 +47,10 @@ export function defaultUiLayout(): UiLayoutV1 {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      places: {
+        order: defaultZoneOrder("places"),
+        hidden: [],
+      },
     },
   };
 }

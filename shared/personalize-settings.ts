@@ -1,6 +1,7 @@
-// M-20261216-012: the four personal switches, each off by default and
-// changing nothing while off, kept in the one synced preference store
-// (USER_PREFERENCE_KEYS, the switches themselves in src/lib/personalize-preferences.ts).
+// M-20261216-012: the personal switches (that request's four, then Hide bot
+// avatars), each off by default and changing nothing while off, kept in the
+// one synced preference store (USER_PREFERENCE_KEYS, the switches themselves
+// in src/lib/personalize-preferences.ts).
 // The registry passes its `add`; each row reads back its key from
 // /api/me/preferences and writes it as the app sets it (the same shape as
 // every appearance pref in settings-actions.ts).
@@ -14,6 +15,7 @@ export function addPersonalizeSettings(add: (spec: SettingSpec) => void): void {
     ["appearance.composerSuggestions", "sagax.composerSuggestions.v1", "Show follow-up suggestions in the message box (off, the default; on shows the first suggestion in the empty box and Tab or a click puts it in the box without sending)", "Settings > General > Appearance > More appearance > Conversation"],
     ["appearance.projects", "sagax.projects.v1", "Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives)", "Settings > General > Appearance > More appearance > Sidebar"],
     ["appearance.lightModelMenu", "sagax.lightModelMenu.v1", "Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort)", "Settings > General > Appearance > More appearance > Conversation"],
+    ["appearance.hideSidebarAvatars", "sagax.hideSidebarAvatars.v1", "Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars)", "Settings > General > Appearance > More appearance > Sidebar"],
   ];
   for (const [key, storage, label, where] of rows) add({
     key, family: "appearance", target: "none", label, where, value: "enum:on|off" as SettingValue,

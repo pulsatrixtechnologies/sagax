@@ -400,6 +400,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Show follow-up suggestions in the message box (off, the default; on shows the first suggestion in the empty box and Tab or a click puts it in the box without sending) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.composerSuggestions` | simple |
 | Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.projects` | simple |
 | Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
+| Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
 
 ### Notifications et confidentialité
 

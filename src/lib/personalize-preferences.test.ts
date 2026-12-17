@@ -1,6 +1,7 @@
-// M-20261216-012: four personal switches, off by default, each off changes
-// nothing. Lot L0 only poses them: every registry entry stays unwired, so no
-// row shows until the interface lot that delivers the behaviour wires it.
+// M-20261216-012: the personal switches (that request's four, then Hide bot
+// avatars), off by default, each off changes nothing. Lot L0 posed them
+// unwired, so no row shows until the interface lot that delivers the
+// behaviour wires it.
 import { afterEach, describe, expect, it } from "vitest";
 
 import { USER_PREFERENCE_KEYS } from "../../shared/user-preferences";
@@ -11,6 +12,7 @@ const KEYS = {
   composerSuggestions: "sagax.composerSuggestions.v1",
   projects: "sagax.projects.v1",
   lightModelMenu: "sagax.lightModelMenu.v1",
+  hideSidebarAvatars: "sagax.hideSidebarAvatars.v1",
 } as const;
 
 const ctx = { followUpsOn: true, remoteActive: false };
@@ -20,12 +22,13 @@ afterEach(() => {
 });
 
 describe("the personalization registry (M-20261216-012)", () => {
-  it("poses the four options, each in the one synced preference list", () => {
+  it("poses the options, each in the one synced preference list", () => {
     expect(PERSONALIZE_PREFERENCES.map((entry) => entry.key).sort()).toEqual(Object.values(KEYS).sort());
     for (const key of Object.values(KEYS)) expect(USER_PREFERENCE_KEYS).toContain(key);
     const groups = PERSONALIZE_PREFERENCES.map((entry) => `${entry.id}:${entry.group}`).sort();
     expect(groups).toEqual([
       "composerSuggestions:conversation",
+      "hideSidebarAvatars:sidebar",
       "lightModelMenu:conversation",
       "projects:sidebar",
       "sidePanelLibrary:sidebar",
@@ -45,11 +48,12 @@ describe("the personalization registry (M-20261216-012)", () => {
   // Lot L0 kept every entry unwired so no row reached the screen before a
   // behaviour shipped. Lot L1a delivers the side-panel Library-first opening
   // and lot L2b the message-box follow-up suggestions (D-20261216-035,
-  // D-20261216-036) and lot L4b the light model menu, and the projects' last
-  // lot (P10, #8195) the Projects switch, so all four entries are wired; an
-  // entry outside this list would stay unwired until its lot.
-  it("shows only the wired options: L1a, L2b, L4b and P10 wire their switches", () => {
-    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu", "projects"];
+  // D-20261216-036) and lot L4b the light model menu, Hide bot avatars ships
+  // wired with its behaviour, and the projects' last lot (P10, #8195) wires
+  // the Projects switch, so all five entries are wired; an entry outside this
+  // list would stay unwired until its lot.
+  it("shows only the wired options: L1a, L2b, L4b, Hide bot avatars and P10 wire their switches", () => {
+    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu", "hideSidebarAvatars", "projects"];
     for (const entry of PERSONALIZE_PREFERENCES) {
       if (!wiredIds.includes(entry.id)) {
         expect(entry.wired, entry.id).toBe(false);

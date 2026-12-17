@@ -356,7 +356,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session
-    const listingEngine = { driverKind: state.instance.driverKind, compactPrompt: Boolean(state.compactPrompt) };
+    const listingEngine = { driverKind: state.instance.driverKind, compactPrompt: Boolean(state.compactPrompt), localModel };
     if (state.integrations.agents) state.integrations.agents = withKeptAgentsListing(state.integrations.agents, sessionLeftOut ?? [], listingEngine);
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.

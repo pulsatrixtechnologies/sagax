@@ -9,7 +9,11 @@
 //     200 { secretRef } | { file }                          a secret the person
 //     200 { text, isError: true }                           already saved under
 //                                                            that name for this
-//                                                            bot (D-20261216-006)
+//                                                            bot (D-20261216-006);
+//                                                            a 1Password item
+//                                                            comes back as a
+//                                                            secretRef only
+//                                                            (D-20261215-014)
 //
 //   POST /api/internal/credentials/http { handle, method?, url, headers?, body? }
 //     200 { text, isError? }   vault_http_request (2026-10-26): the server
@@ -57,11 +61,11 @@ export interface CredentialVaultInternalDeps {
 /** The apiKey item of `owner` this bot may use in this conversation under
  * exactly that name, or null. A listing and a grant check only: the value is
  * read by the caller, and only for the item found here. */
-function namedSecret(deps: CredentialVaultInternalDeps, owner: string, wanted: string, botId: string, threadId: string): { owner: string; id: string; label: string } | null {
+function namedSecret(deps: CredentialVaultInternalDeps, owner: string, wanted: string, botId: string, threadId: string): { owner: string; id: string; label: string; source: "local" | "1password" } | null {
   try {
     const item = deps.vault.find(owner, { name: wanted }).find((row) => row.kind === "apiKey" && row.name.toLowerCase() === wanted
       && deps.vault.granted(owner, row.id, botId, threadId));
-    return item ? { owner, id: item.id, label: item.name } : null;
+    return item ? { owner, id: item.id, label: item.name, source: item.source } : null;
   } catch {
     return null;
   }
@@ -120,12 +124,21 @@ export function createCredentialVaultInternalRoutes(deps: CredentialVaultInterna
       const wanted = name.toLowerCase();
       // The turn person's vault first, then the team's (plan section 2A): a
       // team item of the same name never replaces the secret the person typed.
-      let found: { owner: string; id: string; label: string } | null = null;
+      let found: { owner: string; id: string; label: string; source: "local" | "1password" } | null = null;
       for (const owner of [principalId, botVaultPrincipal(capability.botId)]) {
         found = namedSecret(deps, owner, wanted, capability.botId, capability.threadId);
         if (found) break;
       }
-      const value = found ? deps.vault.cardValue(found.owner, found.id, capability.botId, capability.threadId) : null;
+      // 2026-12-17 (D-20261215-014): a 1Password item travels as a one-use
+      // ref only; a file delivery would leave its value in the bot's
+      // workspace, so it is answered like an unknown name. Without the reader
+      // this computer has no 1Password, same answer.
+      if (found && delivery === "file" && found.source === "1password") return json(res, 200, notGiven());
+      let value: string | null = null;
+      if (found && deps.give) {
+        const read = await deps.vault.grantedSecretValue(found.owner, found.id, capability.botId, capability.threadId, deps.readOnePassword?.(capability.threadId));
+        if (read.ok) value = read.value;
+      }
       if (!found || !value || !deps.give) return json(res, 200, notGiven());
       // The key is the server's alone: a card id from the body would let one
       // bot reach another bot's save (byCard is one map for every conversation).

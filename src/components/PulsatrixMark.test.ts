@@ -8,10 +8,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { SKIN_IDS } from "@/lib/skins";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { PulsatrixMark } from "./PulsatrixMark";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const css = readFileSync(join(here, "../styles.css"), "utf8");
+// styles.css and the families' own sheets (src/styles/skins/<family>.css), where the skin blocks live
+const css = skinBlockSheets();
 
 describe("Pulsatrix owl mark", () => {
   it("draws both colours as the inline SVG, one shown per skin, no raster", () => {

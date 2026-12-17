@@ -157,6 +157,10 @@ The [Projects captures](projects-place-and-pages.md) shoot the sidebar with the
 switch off (today's, unchanged) and on, the Projects page, New project, a
 project's page with its Instructions and Files cards, and a project's
 conversation header, headlessly, both skins and both languages.
+The [side panel reader captures](side-panel-reader.md) shoot, with the
+side-panel switch on, a page and a live claude.ai artifact read in the bot
+panel, the Library's claude.ai group and a failure state, before and after,
+both skins and both languages.
 
 The [optional organization connection smoke](organization-settings.md) checks
 the real Settings panel and production desktop client against a synthetic
@@ -378,7 +382,9 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Claude cold prewarm](claude-cold-prewarm.md)
 - [Connectors card patch past send](connectors-patch-defer.md)
 - [Follow-up suggestions in the message box](composer-suggestions.md)
+- [Hide bot avatars in the sidebar](sidebar-hide-avatars.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
+- [Fast decisions card: the name once, the Coming soon rows on the rules](fast-decisions-card.md)
 - [Flow superseded tenants](flow-superseded.md)
 - [Grok ACP cold start](grok-acp-cold-start.md)
 - [HTTP MCP prewarm](http-mcp-prewarm.md)

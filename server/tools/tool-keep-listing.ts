@@ -22,8 +22,11 @@ import { connectorOfferedFile, toolKeepOffered } from "./tool-keep.ts";
 
 type AgentsMount = { env: Record<string, string> };
 
-/** The engine of a bot's turn, as far as its listing goes. */
-export type ListingEngine = { driverKind: string; compactPrompt: boolean };
+/** The engine of a bot's turn, as far as its listing goes. `localModel`: the
+ * turn runs on a computer's model (the compact-list gate), so its kept list
+ * takes the local-model order (2026-12-17, the local-model speed report, line
+ * F); a cloud turn's list keeps its catalog order. */
+export type ListingEngine = { driverKind: string; compactPrompt: boolean; localModel?: boolean };
 
 /** Whether this engine's up-front list really leaves out a tool its session
  * leaves out: Claude Code (its own tool search) and a compact prompt leave
@@ -91,7 +94,7 @@ export function withKeptAgentsListing<T extends AgentsMount>(agents: T | undefin
     return parts?.server === "agents" && engineLeavesOut(id, engine) ? [parts.tool] : [];
   });
   if (!names.length) return agents;
-  return { ...agents, env: { ...agents.env, SAGAX_COMPACT_TOOLS: keptToolsEnv(names) } };
+  return { ...agents, env: { ...agents.env, SAGAX_COMPACT_TOOLS: keptToolsEnv(names, { local: engine.localModel === true }) } };
 }
 
 /** The agents tools a turn's mount offers (listed or one search away), as

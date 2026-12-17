@@ -117,6 +117,8 @@ extraResources:
     to: licenses/Geist-OFL.txt
   - from: third_party/geist/OFL-Mono.txt
     to: licenses/Geist-Mono-OFL.txt
+  - from: third_party/schibsted-grotesk/OFL.txt
+    to: licenses/Schibsted-Grotesk-OFL.txt
   - from: third_party/nerd-fonts-symbols/LICENSE
     to: licenses/nerd-fonts-symbols-LICENSE.txt
   - from: third_party/nerd-fonts-symbols/README.md

@@ -38,6 +38,7 @@ export function ComposerPlusCluster({
   goalModeOn,
   leaveGoalMode,
   attachmentPending,
+  trailing = false,
 }: {
   draftId: string;
   edit: (text: string) => void;
@@ -67,6 +68,8 @@ export function ComposerPlusCluster({
   goalModeOn: boolean;
   leaveGoalMode: () => void;
   attachmentPending: boolean;
+  /** The + sits right of the field (Customize): its menu ends on the +'s end edge (#8289). */
+  trailing?: boolean;
 }) {
   const prompts = usePromptPins(draftId, edit, fail);
   if (locked) return null;
@@ -87,7 +90,7 @@ export function ComposerPlusCluster({
     : plusItems;
   return (
     <>
-      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={COMPOSER_NARROW_ONLY} />
+      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
       {onSendMeme && (
         <MemePicker
           open={memesOpen}

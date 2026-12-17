@@ -21701,6 +21701,8 @@ const waitsBoot = createWaitsBootstrap({
   wrote: markTaskContextExternallyUpdated,
   notify,
   enqueue: (input) => routines!.enqueueWebhook(input),
+  // #8290: the follow-up is the turn of the person whose chat booked it, not the bot owner's
+  runAs: (botId, threadId) => privateThreads() ? store.taskByThread(botId, threadId)?.ownerPrincipalId : undefined,
   cloudHome: false
 });
 const botWaits = waitsBoot.waits;

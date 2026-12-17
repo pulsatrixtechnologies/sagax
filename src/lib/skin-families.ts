@@ -34,7 +34,7 @@ export type SkinScheme = "light" | "dark";
 /** What the person picked: one scheme, or Auto (follow the system). */
 export type SkinModeChoice = SkinScheme | "auto";
 
-export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "retro98"] as const;
+export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "retro98"] as const;
 export type SkinFamilyId = (typeof SKIN_FAMILY_IDS)[number];
 
 /** The colours laid over the Pulsatrix, Studio and Atelier families. */
@@ -138,6 +138,10 @@ export const SKIN_FAMILIES: readonly SkinFamily[] = [
   { id: "studio", name: "Studio", variants: colorVariants("daylight", "midnight") },
   // Paper: a tinted ground where surfaces get brighter as they rise.
   { id: "atelier", name: "Atelier", variants: colorVariants("atelier", "foundry") },
+  // The themes of the interface presets (M-20261217-036): each the look of an
+  // app, in its own sheet (src/styles/skins/<id>.css), one light and one dark
+  // skin, no colour variant. Claude: the Mac app's neutral greys (D-20261217-025).
+  { id: "claude", name: "Claude", variants: [{ id: "basic", light: "claude-light", dark: "claude-dark", group: "color" }] },
   // Bevelled late-90s windows and classic scrollbars; each later edition of
   // Windows lays its own chrome over the same skin.
   {
@@ -233,6 +237,8 @@ export const SKIN_SCHEMES: Record<SkinId, SkinScheme> = {
   daylight: "light",
   retro98: "light",
   meadow: "light",
+  "claude-light": "light",
+  "claude-dark": "dark",
 };
 
 /**

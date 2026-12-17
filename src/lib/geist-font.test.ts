@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -22,7 +23,8 @@ describe("Geist as the Skin default", () => {
   });
 
   it("starts every non-imposing skin's stack with Geist", () => {
-    const skins = [...css.matchAll(/^[^\n{}]*\[data-skin="([a-z0-9-]+)"\][^{}]*\{([^}]*)\}/gm)];
+    // styles.css and the families' own sheets (src/styles/skins/<family>.css)
+    const skins = [...skinBlockSheets().matchAll(/^[^\n{}]*\[data-skin="([a-z0-9-]+)"\][^{}]*\{([^}]*)\}/gm)];
     let checked = 0;
     for (const [, id, body] of skins) {
       const stack = body.match(/--font-sans:\s*([^;]+);/)?.[1];

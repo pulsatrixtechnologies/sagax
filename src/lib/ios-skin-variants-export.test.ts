@@ -21,7 +21,7 @@
 // The check runs by default; `UPDATE_IOS_SKINS=1 pnpm vitest run
 // src/lib/ios-skin-variants-export.test.ts` rewrites the Swift file after a
 // desktop change.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -35,6 +35,7 @@ import {
 } from "./skin-families";
 import en from "../locales/en.json";
 import { CUSTOM_KINDS } from "./custom-tint";
+import { skinStylesheets } from "../../scripts/skin-stylesheets.mjs";
 
 // M-20261119-073: the custom colours (their tokens are derived at run time
 // from the person's colours, src/lib/custom-colours.ts) and the textures the
@@ -50,18 +51,10 @@ const SWIFT = join(ROOT, "ios/Sources/CompanionCore/SkinVariantsData.swift");
 const UPDATE = process.env.UPDATE_IOS_SKINS === "1";
 const GROUPS: readonly SkinVariantGroup[] = ["color", "duo", "ambiance", "edition"];
 
-/** The stylesheets the contrast script measures, in its own order. */
-function stylesheets(): string {
-  let css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
-  for (const name of ["depth", "duo", "ambiance", "texture"]) css += "\n" + readFileSync(join(ROOT, `src/styles/skin-${name}.css`), "utf8");
-  const editions = join(ROOT, "src/styles/retro-editions");
-  for (const file of readdirSync(editions).filter((name) => name.endsWith(".css")).sort()) css += "\n" + readFileSync(join(editions, file), "utf8");
-  return css;
-}
-
 type SkinTokens = (css: string, id: string) => Record<string, string> | null;
 let skinTokens: SkinTokens;
-const CSS = stylesheets();
+/** The stylesheets the contrast script measures, in its own order (scripts/skin-stylesheets.mjs). */
+const CSS = skinStylesheets();
 
 beforeAll(async () => {
   const mod = (await import(pathToFileURL(join(ROOT, "scripts", "check-skin-contrast.mjs")).href)) as { skinTokens: SkinTokens };

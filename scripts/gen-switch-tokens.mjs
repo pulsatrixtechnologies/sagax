@@ -12,10 +12,11 @@
 //
 // src/lib/switch-colors.test.ts fails while the file is out of date, and
 // below 3:1 for any thumb, track or edge.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { skinIds, skinTokens } from "./check-skin-contrast.mjs";
+import { skinStylesheets } from "./skin-stylesheets.mjs";
 import { switchColors } from "../src/lib/switch-colors.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,14 +28,8 @@ const EDITIONS = new Set(["xp", "vista", "win7", "win8", "win81", "win10", "win1
 /** The surfaces a switch is drawn on: settings pages and cards, raised rows, menus and popovers. */
 export const SWITCH_SURFACES = ["--color-app", "--color-panel", "--color-card", "--color-raised", "--color-menu", "--color-popover", "--color-inset"];
 
-/** The stylesheets the contrast script measures, in its own order. */
-export function stylesheets() {
-  let css = readFileSync(join(ROOT, "src/styles.css"), "utf8");
-  for (const name of ["depth", "duo", "ambiance", "texture"]) css += "\n" + readFileSync(join(ROOT, `src/styles/skin-${name}.css`), "utf8");
-  const editions = join(ROOT, "src/styles/retro-editions");
-  for (const file of readdirSync(editions).filter((name) => name.endsWith(".css")).sort()) css += "\n" + readFileSync(join(editions, file), "utf8");
-  return css;
-}
+/** The stylesheets the contrast script measures, in its own order (skin-stylesheets.mjs). */
+export const stylesheets = () => skinStylesheets();
 
 const OPAQUE = /^#[0-9a-f]{6}$/i;
 

@@ -41,6 +41,7 @@ import type { EffortLevel } from "../../shared/wire";
 import { filterModelSections, modelCascade, type ModelMenuRow, type ModelMenuSection } from "@/lib/model-menu";
 import { currentInCascade, openProvider, panelBack, providerOpens, settlePanel, type MenuPanel, type ReasoningRow } from "../../shared/mode-menu";
 import { effortRow, effortSend } from "@/lib/effort-pick";
+import { LightModelMenu } from "./LightModelMenu";
 import { MENU_SEPARATOR, MODE_MENU_WIDTH, ModeMenu, type ModeMenuProps } from "./ModeMenu";
 import { ModeMenuLevel } from "./ModeMenuLevel";
 import { CLOSE_DELAY_MS, OPEN_DELAY_MS } from "./SidebarPopoverMenu";
@@ -96,7 +97,9 @@ export interface ModelPanelProps {
    * Custom opens. `pinnedLabel` names the model picked by hand, on Custom's
    * row. The bot working (`disabled`) locks the modes and the models, never
    * the effort: a level chosen mid-turn applies from the next turn. */
-  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string };
+  // M-20261216-012 lot L4b: `light` draws the one-level menu (LightModelMenu,
+  // mockup E5 A); `onClose` closes it when a choice is made inside it.
+  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; light?: boolean; onClose?: () => void };
 }
 
 /** The provider the "All models" list opens on: the one that holds the current
@@ -272,9 +275,14 @@ export function ModelPanel(props: ModelPanelProps) {
     setFocusLevel(focus);
     setQuery("");
   };
+  // the light menu (M-20261216-012) opens the cascade from its More models row
+  const anchorSel = (level: MenuPanel): string => {
+    const sel = levelAnchor(level, viaAccount);
+    return modes?.light && sel === '[data-mode-row="all"]' ? '[data-mode-row="more"]' : sel;
+  };
   /** Escape or the left arrow: the deepest level closes, the focus back on the row that opened it. */
   const closeLevel = () => {
-    if (typeof document !== "undefined") document.querySelector<HTMLElement>(levelAnchor(at, viaAccount))?.focus({ preventScroll: true });
+    if (typeof document !== "undefined") document.querySelector<HTMLElement>(anchorSel(at))?.focus({ preventScroll: true });
     go(panelBack(at, cascade), false);
   };
   /** The pointer came on a row. One that opens a level opens it after a
@@ -736,10 +744,20 @@ export function ModelPanel(props: ModelPanelProps) {
         }}
         className="shrink-0">
         {modes ? (
-          <ModeMenu current={modes.current} resolutions={modes.resolutions} onPick={modes.onPick} disabled={disabled}
-            onModeRest={(event) => restOn(event, { panel: "root" }, false)}
-            effort={showSettings ? { row: reasoningState, label: reasoningLabel, open: at.panel === "reasoning", onOpen: () => go({ panel: "reasoning" }), onRest: reasoningState.disabled ? (event) => restOn(event, { panel: "root" }, false) : (event) => restOn(event, { panel: "reasoning" }, true) } : undefined}
-            custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, heldReason: modes.heldReason, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
+          modes.light ? (
+            <LightModelMenu light current={modes.current} resolutions={modes.resolutions} disabled={disabled}
+              onPick={modes.onPick}
+              onModeRest={(event) => restOn(event, { panel: "root" }, false)}
+              sections={sections} onPickRow={onPick}
+              onMoreModels={() => go({ panel: "providers" })} moreOpen={inAll}
+              autoOn={autoOn} variantRow={variantRow}
+              effortBar={effort && reasoningState ? { mode: modes.current, modelDefault: effort.modelDefault, row: reasoningState, onPick: effort.onPick, onClose: modes.onClose } : undefined} />
+          ) : (
+            <ModeMenu current={modes.current} resolutions={modes.resolutions} onPick={modes.onPick} disabled={disabled}
+              onModeRest={(event) => restOn(event, { panel: "root" }, false)}
+              effort={showSettings ? { row: reasoningState, label: reasoningLabel, open: at.panel === "reasoning", onOpen: () => go({ panel: "reasoning" }), onRest: reasoningState.disabled ? (event) => restOn(event, { panel: "root" }, false) : (event) => restOn(event, { panel: "reasoning" }, true) } : undefined}
+              custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, heldReason: modes.heldReason, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
+          )
         ) : !all ? (
           <>
             {autoRow && modelRow({ ...autoRow, label: t("model.auto.label"), kind: "auto" })}
@@ -779,7 +797,7 @@ export function ModelPanel(props: ModelPanelProps) {
 
       {modes && levels.map((level, index) => (
         <ModeMenuLevel key={`${level.panel}:${"provider" in level ? level.provider : ""}:${"account" in level ? level.account : ""}`} level={level.panel}
-          anchor={levelAnchor(level, viaAccount)} label={levelLabel(level)} room={level.panel === "reasoning" ? 0 : CASCADE_ROOM} focus={focusLevel && index === levels.length - 1}
+          anchor={anchorSel(level)} label={levelLabel(level)} room={level.panel === "reasoning" ? 0 : CASCADE_ROOM} focus={focusLevel && index === levels.length - 1}
           width={level.panel === "reasoning" ? EFFORT_LEVEL_WIDTH : level.panel === "providers" ? CUSTOM_LEVEL_WIDTH : undefined}
           onPointerEnter={settle}
           onKeyDown={(event) => {

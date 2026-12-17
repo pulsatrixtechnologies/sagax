@@ -51,7 +51,8 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     choice: localChoice("sagax.lightModelMenu.v1", ["on", "off"] as const, "off"),
     group: "conversation",
     available: (ctx) => !ctx.remoteActive,
-    wired: false,
+    // lot L4b (M-20261216-012): the light model menu is delivered
+    wired: true,
   },
   {
     id: "projects",

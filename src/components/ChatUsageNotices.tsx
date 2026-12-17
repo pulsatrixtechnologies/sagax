@@ -1,29 +1,43 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { connectedPlanRows, PLAN_USAGE_REFRESH_MS, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
+import { connectedPlanRows, keepLastFigures, PLAN_USAGE_REFRESH_MS, type KnownRow, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { rowsForEngine, weeklyLimitNotice } from "@/lib/usage-notices";
+import { PlanReports } from "@/state/plan-reports";
 import { usePlanUsageReader } from "./usePlanUsageReader";
 
 /** D-20261125-014: while a usage detail is open its figures are read again every minute. */
 export const OPEN_REFRESH_MS = 60_000;
+
+const NO_ROWS: PlanRow[] = [];
+const noReport = () => null;
+const noSubscribe = () => () => {};
 
 /** Every connected plan row of the person, from the same report as Settings >
  * Usage: read once, then every ten minutes; read again when a detail opens
  * and every minute while it stays open (`detailOpen`, D-20261125-014). Empty
  * when the report cannot be read. `initial`: rows its owner already has, shown
  * until the first read answers. `keep`: which rows of the report (the usage
- * table keeps the ones whose read failed too: listedPlanRows). */
-export function usePlanRows(detailOpen = false, initial: PlanRow[] = [], keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): PlanRow[] {
+ * table keeps the ones whose read failed too: listedPlanRows).
+ * #8292: the rows come from the viewer's newest report (PlanReports), whoever
+ * read it: a message box mounted again (another conversation) starts from
+ * it, and an account whose read failed keeps its last good figures, so the
+ * usage pill no longer disappears until the next good read. */
+export function usePlanRows(detailOpen = false, initial: PlanRow[] = NO_ROWS, keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): PlanRow[] {
   const readPlans = usePlanUsageReader();
-  const [rows, setRows] = useState<PlanRow[]>(initial);
+  const reports = useContext(PlanReports);
+  const shared = useSyncExternalStore(reports?.subscribe ?? noSubscribe, reports?.latest ?? noReport, noReport);
+  // with no viewer store (a surface drawn alone), this reader's own reports, by the same rule
+  const known = useRef(new Map<string, KnownRow>());
+  const [own, setOwn] = useState<PlanUsageReport | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => { void readPlans().then((report) => { if (alive) setRows(keep(report)); }, () => {}); };
+    const load = () => { void readPlans().then((report) => { if (alive && !reports) setOwn(report ? keepLastFigures(report, known.current) : null); }, () => {}); };
     load();
     const timer = window.setInterval(load, detailOpen ? OPEN_REFRESH_MS : PLAN_USAGE_REFRESH_MS);
     return () => { alive = false; window.clearInterval(timer); };
-  }, [detailOpen, keep, readPlans]);
-  return rows;
+  }, [detailOpen, readPlans, reports]);
+  const report = shared ?? own;
+  return useMemo(() => (report ? keep(report) : initial), [report, keep, initial]);
 }
 
 /** The plan rows the bot's engine reads its limits from. Scoped to the given

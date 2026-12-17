@@ -21522,7 +21522,9 @@
       "settings.servers.lookup.searching": "ed56f22b046c20ebb7533d3c8200388572b5e2c979f4f3081e9f1c1d858a8cf0",
       "voiceMode.call.localModelHandoff": "48885cf1e4bff84e94e2aa30138b3e900308e55df3a0cb8ff23a9030591c96bb",
       "inbox.routines.problemsOne": "a8668fc32ff5a29e49c59592bf53662bd29e18d247b06b9dc9191a4d83cbceac",
-      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068"
+      "inbox.routines.problems": "638cdc7fe842f66b4595bc33b9549e3e11bd1cff7adb0b52c42c140795d12068",
+      "rich.claudeArtifact.openComments": "0d6fe2f451cc6b30633bf798399523cb05955781fb308c1298063d88d9a0c840",
+      "rich.claudeArtifact.tooLarge": "ae717dc1f1d75e219fa6d3749d6db6c6eeffe293b1fb100b56913fa341b31acc"
     },
     "hi": {
       "pages.installHintLinux": "97a02da30c1587e86a2400134652390cecad42941e7c3bf16006557227466fa2",

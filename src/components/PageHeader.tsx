@@ -7,7 +7,7 @@ import { ChatEdgeFade } from "./ChatEdgeFade";
 
 export const PAGE_ROUND_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline/50 bg-raised text-ink shadow-sm hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-export function PageHeader({ title, actions, className, fade, onClose, closeLabel, focusClose, closeAfterActions }: {
+export function PageHeader({ title, actions, className, fade, onClose, closeLabel, focusClose, closeAfterActions, lead }: {
   title: ReactNode;
   actions: ReactNode;
   className?: string;
@@ -16,6 +16,8 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
   closeLabel?: string;
   focusClose?: boolean;
   closeAfterActions?: boolean;
+  /** Drawn first, at the start (the bot panel's Back, M-20261216-012). */
+  lead?: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -35,6 +37,7 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
       {fade && <ChatEdgeFade edge="top" />}
       <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />
       <div className="flex min-w-0 items-center gap-2 justify-self-start">
+        {lead}
         {!closeAfterActions && close}
       </div>
       <div className="window-no-drag flex min-w-0 max-w-full justify-self-center">{title}</div>

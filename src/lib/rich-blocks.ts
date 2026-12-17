@@ -212,6 +212,28 @@ export const WIDGET_CSP = [
   "base-uri 'none'",
 ].join("; ");
 
+/** A claude.ai artifact read live in the bot panel (M-20261216-012, lot L1d)
+ * is open to the Internet (D-20261216-039): images, styles, fonts, media and
+ * scripts load over https, from a CDN as in the reference design. It stays
+ * away from Sagax all the same: the frame is still sandboxed to
+ * "allow-scripts" only (an opaque origin: no app storage, no session cookie,
+ * which is SameSite=Lax), it makes no fetch, beacon or socket at all, it
+ * frames nothing, submits no form and has no base to rewrite. */
+export const OPEN_WEB_WIDGET_CSP = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline' 'unsafe-eval' https:",
+  "style-src 'unsafe-inline' https:",
+  "img-src data: blob: https:",
+  "media-src data: blob: https:",
+  "font-src data: https:",
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "worker-src 'none'",
+  "object-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+].join("; ");
+
 export const WIDGET_MESSAGE = "omb-widget-size";
 /** A sandboxed widget asks the parent to open an http(s) or mailto link in
  * the system browser. Never allow-popups: the frame posts the URL, the parent
@@ -260,8 +282,9 @@ export const WIDGET_OPEN_BRIDGE = `(function(){function ok(u){if(typeof u!=="str
  * posts only a number. The open bridge posts an http(s)/mailto URL so the
  * parent can open the system browser without allow-popups (#1799).
  * `bridge` is an optional inline script of ours (a chat app's capability
- * bridge). It runs in the head, before the page, and does not change the CSP. */
-export function buildWidgetDocument(source: string, theme: WidgetTheme | "light" | "dark", font = "", bridge = ""): string {
+ * bridge). It runs in the head, before the page, and does not change the CSP.
+ * `csp` is WIDGET_CSP unless the one open reader asks for OPEN_WEB_WIDGET_CSP. */
+export function buildWidgetDocument(source: string, theme: WidgetTheme | "light" | "dark", font = "", bridge = "", csp = WIDGET_CSP): string {
   const resolved = typeof theme === "string" ? widgetThemeFromTokens({ "--code-color-scheme": theme }) : theme;
   // the body's own height, not the viewport's: the frame shrinks to a short
   // widget instead of keeping the empty space of its first height
@@ -270,7 +293,7 @@ export function buildWidgetDocument(source: string, theme: WidgetTheme | "light"
   // theme first, kit second, the widget's own <style> last: a widget that
   // sets its own colors still wins over the kit
   const extra = bridge ? `<script>${bridge}</script>` : "";
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${source}</body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${source}</body></html>`;
 }
 
 // ---------------------------------------------------------------------------

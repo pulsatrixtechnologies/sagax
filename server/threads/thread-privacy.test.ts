@@ -183,6 +183,27 @@ describe("narrowBotForViewer", () => {
     expect(own.sectionId).toBe("sec_aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
   });
 
+  // M-20261216-012: a project folder belongs to the bot's person; another
+  // person's copy keeps the plain folders and never the project sub-object.
+  it("project folders leave with the bot's person: another viewer keeps only plain folders", () => {
+    const withProjects = {
+      ...wire,
+      projects: [
+        { id: "f1", name: "Plain" },
+        { id: "f2", name: "Nimbus", project: { description: "Site work", updatedAt: 1 } },
+      ],
+    };
+    const shared = {
+      viewerId: BOB, botOwnerPrincipalId: ALICE, mine: "b1",
+      mineTask: { threadId: "b1", approvalMode: "ask", busy: false, activity: "idle" },
+    };
+    expect(narrowBotForViewer(withProjects, shared).projects).toEqual([{ id: "f1", name: "Plain" }]);
+    const onlyPlain = { ...wire, projects: [{ id: "f1", name: "Plain" }] };
+    const bobs = narrowBotForViewer(onlyPlain, shared);
+    expect(bobs.projects).toEqual([{ id: "f1", name: "Plain" }]);
+    expect(narrowBotForViewer(withProjects, { viewerId: ALICE, botOwnerPrincipalId: ALICE, mine: "a1" }).projects).toBe(withProjects.projects);
+  });
+
   it("gives another person their thread, their settings, and never the transcript or title of someone else's", () => {
     const bobs = narrowBotForViewer(wire, {
       viewerId: BOB, botOwnerPrincipalId: ALICE, mine: "b1",

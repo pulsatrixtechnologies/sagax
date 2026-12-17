@@ -42,11 +42,19 @@ describe("the personalization registry (M-20261216-012)", () => {
     }
   });
 
-  it("stays unwired in lot L0: no option reaches the screen yet", () => {
+  // Lot L0 kept every entry unwired so no row reached the screen before a
+  // behaviour shipped. Lot L1a delivers the side-panel Library-first opening,
+  // so that entry is wired; the other three stay unwired until their lots.
+  it("shows only the wired option: L1a wires the side-panel switch", () => {
     for (const entry of PERSONALIZE_PREFERENCES) {
-      expect(entry.wired, entry.id).toBe(false);
-      expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
+      if (entry.id !== "sidePanelLibrary") {
+        expect(entry.wired, entry.id).toBe(false);
+        expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
+      }
     }
+    const sidePanel = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "sidePanelLibrary")!;
+    expect(sidePanel.wired).toBe(true);
+    expect(personalizeVisible(sidePanel, ctx)).toBe(true);
   });
 
   it("shows a row only once wired, and hides an impossible option", () => {

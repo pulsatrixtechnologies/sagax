@@ -172,6 +172,22 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
   liveRef.current = live;
   const eagerRef = useRef(eager);
   eagerRef.current = eager;
+  // #7337: a row drawn in the commit that picks it (the picked bot's row
+  // becomes eager) would change its box in that same commit, and a row above
+  // the reader changing size is what lifts the list to its top. The last
+  // committed placeholder is kept through that commit and released the next
+  // frame, so nothing above the reader moves when a bot is picked. Reading
+  // layout during render would force a reflow and could pick up another box.
+  const placeholder = live ? undefined : rememberedRowHeight(rowKey) ?? estimate;
+  const [heldHeight, setHeldHeight] = useState(placeholder);
+  useLayoutEffect(() => {
+    if (placeholder !== undefined) {
+      if (heldHeight !== placeholder) setHeldHeight(placeholder);
+    } else if (heldHeight !== undefined) {
+      const frame = requestAnimationFrame(() => setHeldHeight(undefined));
+      return () => cancelAnimationFrame(frame);
+    }
+  }, [placeholder, heldHeight]);
   // The key a height is remembered by can change without the row moving (the
   // sidebar's density is part of it): the observers stay, only the key follows.
   // Re-observing every row on a density change queued one intersection and one
@@ -243,7 +259,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       watcher.visible.unobserve(element);
     };
   }, []);
-  const held = live ? undefined : rememberedRowHeight(rowKey) ?? estimate;
+  const held = placeholder ?? heldHeight;
   return (
     <div
       ref={ref}

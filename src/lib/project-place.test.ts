@@ -133,6 +133,134 @@ describe("projectPlace", () => {
   it("reads the bot's private workspace folder as no folder", () => {
     expect(projectPlace({ ...THREAD, cwd: null }, {}, CLOUD_CONTEXT).folder).toBe(null);
   });
+
+  it("takes the place the project chose before anything else, and names its computer", () => {
+    const context: ProjectPlaceContext = {
+      userId: "ada",
+      placeLabels: {},
+      desktops: [{ id: "desk-1", name: "Mac de Ada" }],
+      currentDesktopId: "desk-1",
+    };
+    const place = projectPlace(
+      THREAD,
+      { computer: "cloud", cwd: "/Users/ada/projets/nimbus", project: { place: { where: "this_computer", device: "desk-1", folder: "/Users/ada/projets/nimbus" } } },
+      context,
+    );
+    expect(place).toEqual({ kind: "local", name: "Mac de Ada", known: true, folder: "/Users/ada/projets/nimbus", deviceKnown: true });
+  });
+
+  // The plan (section 6, "Montrer") reads the project's place first and
+  // the conversation's pin only under Auto: the project is the order the
+  // person gave for its conversations.
+  it("reads the project's place over the conversation's own pin", () => {
+    const place = projectPlace(
+      { ...THREAD, surface: "cloud" },
+      { computer: "local", project: { place: { where: "local_vm" } } },
+      CLOUD_CONTEXT,
+    );
+    // The wire says "local_vm"; the place reads as the one VM kind the
+    // rest of the app already uses ("vm").
+    expect(place.kind).toBe("vm");
+  });
+
+  it("reads the project's cloud and vm places", () => {
+    expect(projectPlace(THREAD, { project: { place: { where: "cloud" } } }, CLOUD_CONTEXT).kind).toBe("cloud");
+    expect(projectPlace(THREAD, { project: { place: { where: "local_vm" } } }, CLOUD_CONTEXT).kind).toBe("vm");
+  });
+
+  it("reads a project's browser place, with no computer name", () => {
+    const place = projectPlace(THREAD, { project: { place: { where: "browser" } } }, CLOUD_CONTEXT);
+    expect(place).toEqual({ kind: "browser", name: null, known: true, folder: null });
+  });
+
+  it("reads the project's Auto as Auto, the bot still choosing per task", () => {
+    const place = projectPlace(
+      THREAD,
+      { computer: "local", project: { place: { where: "auto" } } },
+      CLOUD_CONTEXT,
+    );
+    expect(place.kind).toBe("auto");
+  });
+
+  // A machine the bridge does not name: still the project's machine (the
+  // person chose it), read without a device name, never the bot's place.
+  it("keeps the project's machine when the bridge does not know it", () => {
+    const place = projectPlace(
+      THREAD,
+      { computer: "vm", project: { place: { where: "this_computer", device: "desk-9" } } },
+      CLOUD_CONTEXT,
+    );
+    expect(place.kind).toBe("local");
+    expect(place.deviceKnown).toBe(false);
+  });
+
+  it("falls through to the bot's Works on when the project chose no place", () => {
+    expect(projectPlace(THREAD, { computer: "vm", project: { updatedAt: 5 } }, CLOUD_CONTEXT).kind).toBe("vm");
+    expect(projectPlace(THREAD, { computer: "vm", project: {} }, CLOUD_CONTEXT).kind).toBe("vm");
+  });
+
+  // A pinned folder stays pinned: a moved conversation keeps its own
+  // folder, so the project's folder reads only when the conversation
+  // has none to keep (null is the bot's private workspace, not a pin).
+  it("takes the folder from the project when the conversation has none", () => {
+    const place = projectPlace(
+      THREAD,
+      { computer: "local", cwd: "/Users/ada/work", project: { place: { where: "this_computer", device: "desk-1", folder: "/Users/ada/projets/nimbus" } } },
+      { ...CLOUD_CONTEXT, desktops: [{ id: "desk-1", name: "Mac de Ada" }], currentDesktopId: "desk-1" },
+    );
+    expect(place.folder).toBe("/Users/ada/projets/nimbus");
+    const pinned = projectPlace(
+      { ...THREAD, cwd: "/Users/ada/elsewhere" },
+      { computer: "local", project: { place: { where: "this_computer", folder: "/Users/ada/projets/nimbus" } } },
+      CLOUD_CONTEXT,
+    );
+    expect(pinned.folder).toBe("/Users/ada/elsewhere");
+  });
+
+  it("takes the folder from the project under Auto too", () => {
+    const place = projectPlace(
+      THREAD,
+      { project: { place: { where: "auto", folder: "/Users/ada/projets/nimbus" } } },
+      CLOUD_CONTEXT,
+    );
+    expect(place.folder).toBe("/Users/ada/projets/nimbus");
+  });
+
+  it("shows a project on a computer this device does not know by the person's label, never its id", () => {
+    const context: ProjectPlaceContext = {
+      userId: "ada",
+      placeLabels: { "desktop:desk-7": "Mac de Ada" },
+      desktops: [],
+      currentDesktopId: null,
+    };
+    const place = projectPlace(THREAD, { project: { place: { where: "this_computer", device: "desk-7" } } }, context);
+    // A machine this device cannot place: the person's label names it,
+    // known (they named it) but not the bridge's device; never its id.
+    expect(place).toEqual({ kind: "local", name: "Mac de Ada", known: true, folder: null, deviceKnown: false });
+    expect(JSON.stringify(place)).not.toContain("desk-7");
+  });
+
+  it("reads a project on a computer the device knows through the bridge as local", () => {
+    const context: ProjectPlaceContext = {
+      userId: "ada",
+      placeLabels: {},
+      desktops: [{ id: "desk-1", name: "Mac de Ada" }],
+      currentDesktopId: "desk-1",
+    };
+    const place = projectPlace(THREAD, { project: { place: { where: "this_computer", device: "desk-1" } } }, context);
+    expect(place).toMatchObject({ kind: "local", name: "Mac de Ada", known: true, deviceKnown: true });
+  });
+
+  it("shows a project of another person's bot as elsewhere, with no name and no path", () => {
+    const place = projectPlace(
+      THREAD,
+      { computer: "local", cwd: "/Users/bo/projets/secret", host: { kind: "machine", userId: "bo", deviceId: "desk-b" }, project: { place: { where: "this_computer", folder: "/Users/bo/projets/secret" } } },
+      CLOUD_CONTEXT,
+    );
+    expect(place.kind).toBe("elsewhere");
+    expect(place.folder).toBe(null);
+    expect(JSON.stringify(place)).not.toContain("bo");
+  });
 });
 
 describe("projectFolderPlaces", () => {

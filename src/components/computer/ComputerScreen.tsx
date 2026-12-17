@@ -95,7 +95,7 @@ export function ComputerIdleBot({ waking = false, size = 56 }: { waking?: boolea
 }
 
 export function ComputerScreen({
-  state, caption, live, message, hint, actions = [], controls, busy = false, error, source, icon,
+  state, caption, live, message, hint, actions = [], controls, busy = false, error, source, icon, stateLabel,
   bot, computerName, onOpen, openAlwaysShown = false,
 }: {
   state: ScreenState;
@@ -115,6 +115,9 @@ export function ComputerScreen({
   source: ScreenSource;
   /** The state's icon when nothing is live (error / setup empty states). */
   icon?: typeof Monitor;
+  /** The state's word (chip and empty state): overrides the state's own label
+   * for a state the card names its own way (a read-only screen is not an error). */
+  stateLabel?: string | undefined;
   /** Kept for callers; calm screens use a generic muted bot, not this mascot. */
   bot?: Pick<Bot, "id" | "name" | "color" | "mascotExpression" | "mascotBody" | "mascotSkin" | "mascotLook" | "avatarUrl" | "avatarCrop" | "avatarZoom" | "avatarFocusX" | "avatarFocusY"> | null;
   /** Place name for "<Computer> is asleep" (Cloud, Mac, Browser, host). */
@@ -130,7 +133,8 @@ export function ComputerScreen({
   // off computer uses the calm asleep look (generic muted bot + one line).
   const calmAsleep = state === "off" && actions.length === 0;
   const calmWaking = state === "starting" && actions.length === 0;
-  const Icon = state === "starting" ? Loader2 : state === "error" ? AlertTriangle : icon ?? Monitor;
+  const Icon = state === "starting" ? Loader2 : state === "error" ? icon ?? AlertTriangle : icon ?? Monitor;
+  const label = stateLabel ?? screenStateLabel(state);
   const [revealed, intent] = useControlsRevealed();
   const shown = revealed || controlsAlwaysShown(state);
   const wake = controls?.play;
@@ -214,8 +218,8 @@ export function ComputerScreen({
     </div>
   ) : (
     <div data-screen-empty="" className="flex min-h-0 max-w-[85%] flex-1 flex-col items-center justify-center gap-2 pb-2 pt-9 text-center text-ink-secondary">
-      <Icon size={28} aria-hidden="true" className={cn(state === "error" && "text-warning")} />
-      <span className="text-[13px] font-medium text-ink">{screenStateLabel(state)}</span>
+      <Icon size={28} aria-hidden="true" className={cn(state === "error" && !stateLabel && "text-warning")} />
+      <span className="text-[13px] font-medium text-ink">{label}</span>
       {message && <p role="status" className="text-[12px] leading-relaxed">{message}</p>}
       {actions.length > 0 && (
         <div className="mt-1 flex flex-wrap justify-center gap-2">
@@ -227,6 +231,7 @@ export function ComputerScreen({
           ))}
         </div>
       )}
+      {hint && <p role="note" data-screen-hint="" className="text-[11px] leading-snug text-ink-tertiary">{hint}</p>}
     </div>
   );
 
@@ -249,9 +254,9 @@ export function ComputerScreen({
       >
         {showLive ? live : empty}
         {showsStateChip(state) && (
-          <span data-power={state} className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white">
-            <span aria-hidden="true" className={cn("size-1.5 rounded-full", state === "paused" ? "bg-accent/50" : state === "error" ? "bg-danger" : "bg-white/50")} />
-            {screenStateLabel(state)}
+          <span data-power={stateLabel ? "custom" : state} className="pointer-events-none absolute left-2 top-2 flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[11px] text-white">
+            <span aria-hidden="true" className={cn("size-1.5 rounded-full", state === "paused" ? "bg-accent/50" : state === "error" && !stateLabel ? "bg-danger" : "bg-white/50")} />
+            {label}
           </span>
         )}
         {openPill}

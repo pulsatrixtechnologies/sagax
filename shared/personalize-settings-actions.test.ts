@@ -8,7 +8,7 @@ import { USER_PREFERENCE_KEYS } from "./user-preferences.ts";
 const PREFS = {
   "appearance.sidePanelLibrary": "sagax.sidePanelLibrary.v1",
   "appearance.composerSuggestions": "sagax.composerSuggestions.v1",
-  "appearance.projectPlaces": "sagax.projectPlaces.v1",
+  "appearance.projects": "sagax.projects.v1",
   "appearance.lightModelMenu": "sagax.lightModelMenu.v1",
 } as const;
 
@@ -22,5 +22,9 @@ describe("the four personalization settings", () => {
       expect(spec!.read!({}), key).toMatchObject({ path: "/api/me/preferences", preference: storage });
       expect(spec!.write!({ target: "t1", botId: "b1" }, "on"), key).toEqual({ ui: "setPreference", input: { key: storage, value: "on" } });
     }
+  });
+
+  it("no longer carries the old projectPlaces row", () => {
+    expect(settingSpec("appearance.projectPlaces")).toBeUndefined();
   });
 });

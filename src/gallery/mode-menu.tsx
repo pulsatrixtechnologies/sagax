@@ -193,7 +193,8 @@ function Gallery() {
             manage={{ onManage: () => undefined, turnedOff: 3, openProviders: () => undefined }}
             showSettings
             view={view}
-            modes={{ current: current === "pinned" ? null : current, resolutions, onPick: () => undefined, pinnedLabel, heldReason: current === "pinned" ? heldReason : undefined, ...(current === "pinned" ? { pinnedTitle } : {}) }}
+            // light=1: the light model menu (M-20261216-012, lot L4b), its switch on
+            modes={{ current: current === "pinned" ? null : current, resolutions, onPick: () => undefined, pinnedLabel, heldReason: current === "pinned" ? heldReason : undefined, light: params.get("light") === "1", ...(current === "pinned" ? { pinnedTitle } : {}) }}
           />
         </div>}
         <div data-tour="composer" data-composer-box="" className={COMPOSER_PILL}>

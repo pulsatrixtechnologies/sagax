@@ -53,7 +53,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Design
 
-- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires src/lib/personalize-preferences.ts.
+- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires src/lib/personalize-preferences.ts `projectPlaces` -> `projects`.
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).

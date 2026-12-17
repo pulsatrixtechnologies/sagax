@@ -13,10 +13,10 @@
 // keyboard while control is held. The Computer tab is never opened for a
 // remote session anymore.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, Monitor } from "lucide-react";
 
 import { publicText, type RemoteSessionView } from "../../../shared/remote-session";
-import { ComputerScreen, REVEALED_CONTROL, type ScreenControls } from "@/components/computer/ComputerScreen";
+import { ComputerScreen, REVEALED_CONTROL, type ScreenAction, type ScreenControls } from "@/components/computer/ComputerScreen";
 import { DesktopStarting } from "@/components/computer/DesktopStarting";
 import { SandboxDesktopModal } from "@/components/computer/SandboxDesktopModal";
 import { RemoteTakeoverToolbar } from "./RemoteTakeoverToolbar";
@@ -59,9 +59,11 @@ export function remoteControllable(view: RemoteSessionView): boolean {
 }
 
 /** Why there is no picture, in the person's words; undefined while it simply
- * loads. */
+ * loads. Only what blocks (mockup B, D-20261216-019): the short denied line
+ * with its button, and the Wayland read-only line with Retry. */
 export function remoteScreenProblem(view: RemoteSessionView, missed: boolean): string | undefined {
   if (view.screenDenied) return t("remoteSession.screenDenied");
+  if (view.screenReadOnly) return t("remoteSession.screenReadOnly");
   const inventory = view.inventory ?? "ready";
   // the facts card under it asks for the OS; the screen only says it waits
   if (inventory === "os-unknown") return t("remoteSession.screenOsUnknown");
@@ -91,6 +93,9 @@ export function remoteScreenState(view: RemoteSessionView, input: { shot: string
 export function useScreenPoll(botId: string, sessionId: string | undefined, enabled: boolean, intervalMs: number = SCREEN_POLL_MS) {
   const [shot, setShot] = useState<string | null>(null);
   const [missed, setMissed] = useState(false);
+  // Retry (mockup B): a bump re-runs the effect, so the picture is asked for
+  // right away instead of at the next tick.
+  const [retryCount, setRetryCount] = useState(0);
   useEffect(() => {
     if (!sessionId || !enabled) return;
     let stop = false;
@@ -114,8 +119,8 @@ export function useScreenPoll(botId: string, sessionId: string | undefined, enab
     void tick();
     const timer = setInterval(() => void tick(), intervalMs);
     return () => { stop = true; clearInterval(timer); if (current) URL.revokeObjectURL(current); };
-  }, [botId, sessionId, enabled, intervalMs]);
-  return { shot, missed };
+  }, [botId, sessionId, enabled, intervalMs, retryCount]);
+  return { shot, missed, retry: () => setRetryCount((count) => count + 1) };
 }
 
 /** Stop ends the session on a second press within STOP_CONFIRM_MS (the same
@@ -213,11 +218,20 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const [expanded, setExpanded] = useState(false);
   const connected = view.state === "connected";
   // one picture source at a time: the window streams while it is open
-  const { shot, missed } = useScreenPoll(botId, view.id, connected && !paused && !takeover);
+  const { shot, missed, retry } = useScreenPoll(botId, view.id, connected && !paused && !takeover);
   const ending = useStopSession(botId, view);
   const state = remoteScreenState(view, { shot, missed, paused });
   const caption = remoteScreenCaption(view);
   const controllable = remoteControllable(view);
+  // Mockup B (D-20261216-019): a blocked screen says what blocks and offers
+  // the one action that unblocks it, never a long paragraph alone.
+  const denied = view.screenDenied === true;
+  const readOnly = view.screenReadOnly === true;
+  const actions: ScreenAction[] = denied
+    ? [{ label: t("remoteSession.openMacSettings"), primary: true, onClick: () => void window.ogb?.permOpenSettings?.("screen") }]
+    : readOnly ? [{ label: t("remoteSession.retry"), onClick: retry }]
+    : [];
+  const hint = denied ? t("remoteSession.screenDeniedHint") : readOnly ? t("remoteSession.screenReadOnlyHint") : undefined;
   const controls: ScreenControls = {
     play: undefined,
     resume: paused ? () => setPaused(false) : undefined,
@@ -251,6 +265,10 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
           ? <div data-remote-takeover-open="" className="flex h-full w-full items-center justify-center p-4 text-center text-[12px] text-ink-secondary">{t("sandboxDesktop.inWindow")}</div>
           : live}
         message={state === "error" || state === "starting" ? remoteScreenProblem(view, missed) ?? t("remoteSession.screenLoading") : undefined}
+        actions={state === "error" ? actions : []}
+        hint={state === "error" ? hint : undefined}
+        stateLabel={readOnly && state === "error" ? t("remoteSession.readOnlyState") : undefined}
+        icon={readOnly && state === "error" ? Monitor : undefined}
         busy={ending.busy}
         error={ending.error ?? undefined}
         controls={connected ? controls : undefined}

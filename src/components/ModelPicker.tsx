@@ -70,6 +70,7 @@ import { currentProvider } from "@/lib/model-menu-steps";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
+import { PERSONALIZE_PREFERENCES } from "@/lib/personalize-preferences";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
 
 export {
@@ -391,6 +392,8 @@ export function ModelPicker({
   const pinnedInstance = state.instances.find((candidate) => candidate.instanceId === selection.instanceId);
   const heldKind = modelPickerHoldKind({ autoOn, modeNow, autoStatus, selection, pinnedInstance });
   const heldReason = heldReasonLine(heldKind);
+  // M-20261216-012 lot L4b: the light menu (mockup E5 A) behind its own switch
+  const lightModelMenuOn = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "lightModelMenu")!.choice.use() === "on";
   const modeMenu: ModelPanelProps["modes"] = modeUi ? {
     current: modeNow,
     pinnedLabel: active ? modelLabel(active, selection.model) : autoOn ? undefined : selection.model || undefined,
@@ -398,6 +401,8 @@ export function ModelPicker({
     heldReason: !autoOn ? heldReason : undefined,
     resolutions: autoStatus?.modes,
     onPick: (mode) => { if (!autoStatus?.modes?.[mode]?.held) chooseMode(mode); },
+    light: lightModelMenuOn,
+    onClose: () => closeMenu(),
   } : undefined;
 
   const toggleMenu = makeToggleMenu({

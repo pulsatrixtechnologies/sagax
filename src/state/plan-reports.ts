@@ -1,6 +1,6 @@
 import { accountBalance } from "../../shared/account-balance";
 import { createContext } from "react";
-import { humanPlanName, type PlanUsageReport } from "@/lib/plan-usage";
+import { humanPlanName, keepLastFigures, type KnownRow, type PlanUsageReport } from "@/lib/plan-usage";
 
 // Keep the latest report within one viewer's StoreProvider. A late reply for
 // the previous viewer can only reach that viewer's old store.
@@ -9,6 +9,11 @@ export function createPlanReports() {
   let plans = new Map<string, string>();
   let balances = new Map<string, number>();
   let latest = 0;
+  // #8292: the newest report, an account whose read failed keeping its last
+  // good figures (keepLastFigures, as Settings > Usage): the usage pill and
+  // the account menu start from it and never drop an account on a failed read
+  let newest: PlanUsageReport | null = null;
+  const known = new Map<string, KnownRow>();
   return {
     subscribe(listener: () => void) {
       listeners.add(listener);
@@ -16,10 +21,13 @@ export function createPlanReports() {
     },
     snapshot: () => plans,
     balances: () => balances,
+    /** The newest report read for this viewer, last good figures kept; null before the first. */
+    latest: () => newest,
     publish(report: PlanUsageReport) {
       const fetched = Date.parse(report?.fetchedAt ?? "");
       if (fetched < latest) return;
       if (Number.isFinite(fetched)) latest = fetched;
+      if (report && Array.isArray(report.providers)) newest = keepLastFigures(report, known);
       // Usage folds identical outcomes for display. Keep every account here,
       // even when two independent subscriptions have identical limits.
       const next = new Map<string, string>();

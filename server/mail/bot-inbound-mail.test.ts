@@ -550,6 +550,17 @@ describe("botmailRunConfined (v2, S2): a mail-woken run is confined unless its o
   it("confines a run whose trigger is gone (fail closed)", () => {
     expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "w1" }, () => null)).toBe(true);
   });
+  // #8290: a wait_until follow-up rides the webhook queue under `wait:<id>`, which is no trigger. Only the person's own
+  // turn in their own chat books one (server/routes/waits.ts), so it is never read as a mail-woken run whose trigger
+  // is gone: that confined it, and on Claude the turn failed with "A guest's turn on this Cloud runs only in Ask."
+  it("never confines a wait_until follow-up, which the person's own turn booked (#8290)", () => {
+    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "wait:w1", eventSource: "wait" }, () => null)).toBe(false);
+  });
+  it("still confines a run that carries only the wait's id or only its source (#8290)", () => {
+    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "wait:w1" }, () => null)).toBe(true);
+    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "w1", eventSource: "wait" }, () => null)).toBe(true);
+    expect(botmailRunConfined({ triggerSource: "webhook", webhookId: "w1", eventSource: "wait" }, () => trigger())).toBe(true);
+  });
   it("leaves other runs alone", () => {
     expect(botmailRunConfined(null, () => trigger())).toBe(false);
     expect(botmailRunConfined({ triggerSource: "schedule", webhookId: undefined }, () => trigger())).toBe(false);

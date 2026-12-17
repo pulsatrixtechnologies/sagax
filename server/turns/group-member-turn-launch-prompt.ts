@@ -362,7 +362,7 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
   const roomAgentsKnownUse = !roomCompactPrompt && roomNeedsAgentsUse && roomCompactForBot.agents.core === "used" ? roomCompactForBot.agents : undefined;
   // lot C: the agents tools this session leaves out wait behind search_tools
   // on an engine with no tool search of its own (server/tools/tool-keep-listing.ts)
-  const roomListingEngine = { driverKind: instance.driverKind, compactPrompt: Boolean(roomCompactPrompt) };
+  const roomListingEngine = { driverKind: instance.driverKind, compactPrompt: Boolean(roomCompactPrompt), localModel: roomLocalModel };
   if (integrations.agents) integrations.agents = withKeptAgentsListing(integrations.agents, roomLeftOut ?? [], roomListingEngine);
   // lot D: the connectors too, each through its own gate
   if (integrations.custom) integrations.connectorsKept = keptConnectors(readyBot.id, roomToolKeepPerson, Object.keys(integrations.custom), roomLeftOut ?? [], roomListingEngine);

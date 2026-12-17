@@ -366,6 +366,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         }
         if (file !== undefined) {
           try {
+            // projects/ is the project person's, as for workspace_read (M-20261216-012)
+            authorizeProjectRead(file, [readerPerson(capability.threadId), threadOwner(deps.taskByThread(sender.id, capability.threadId), deps.botOwner(sender))], deps.botOwner(sender));
             // #3612: plugins/<name>/... as workspace_read reads it (the
             // calling bot's plugins for the person of this turn)
             raw = readWorkspaceSourceFile(sender.id, file, PAGE_LIMITS.contentBytes, deps.scopedPluginFolders(sender, readerPerson(capability.threadId))).content;

@@ -670,5 +670,13 @@ own thread (`authorizeProjectRead`, tested in `server/project-isolation.e2e.test
 PI-5). The bot's Files (`server/routes/bot-workspace.ts`) leave `projects/` out
 of the tree for an admin or an edit grant, and answer 404 to a download, count,
 upload, create, rename or delete of a path under it, whatever its case
-(`isProjectsPath`, PI-5).
+(`isProjectsPath`, NFKC then lower case, so APFS's `projectſ/` counts too; PI-5).
+The same rule holds wherever else the folder can be read: a page proposed from
+a file (`propose_page` `path`, PI-5) and a page's live `workspace_read` source
+(`server/artifacts/artifact-sources.ts`: only a page of the project person); the
+console's file browser and the member files API (`orgBotFileRoots`: `projects/`
+hidden in the workspace root, and in a working folder that is the workspace, a
+working folder under it not browsed; `firstLevelOut` matches without case);
+a bot zip exported by anyone but the person (`planBotZip` `projects`, from
+`botZipAccess`): no `projects/` file and no folder that carries a project.
 

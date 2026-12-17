@@ -125,6 +125,9 @@ describe("workspace_read of projects/", () => {
     // a disk that ignores case opens Projects/ as projects/
     expect(() => authorizeProjectRead(`Projects/${NIMBUS}/INSTRUCTIONS.md`, ["alex"], "ada")).toThrow(/no such file/);
     expect(isProjectsPath(" ./PROJECTS")).toBe(true);
+    // APFS folds the long s: projectſ/ opens projects/
+    expect(isProjectsPath(`projectſ/${NIMBUS}/INSTRUCTIONS.md`)).toBe(true);
+    expect(() => authorizeProjectRead(`PROJECTſ/${NIMBUS}/INSTRUCTIONS.md`, ["alex"], "ada")).toThrow(/no such file/);
     expect(isProjectsPath("projects-old/a.md")).toBe(false);
     expect(() => authorizeProjectRead("docs/guide.md", ["alex"], "ada")).not.toThrow();
   });

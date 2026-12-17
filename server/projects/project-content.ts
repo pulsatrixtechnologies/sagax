@@ -149,9 +149,10 @@ export function removeProjectContent(botId: string, projectId: string): void {
 }
 
 /** Whether a workspace path is projects/ or under it, whatever its case: a
- * disk that ignores case opens Projects/ as projects/. */
+ * disk that ignores case opens Projects/ as projects/, and APFS folds the
+ * long s too (`projectſ/` opens projects/), which NFKC turns into "s". */
 export function isProjectsPath(path: string): boolean {
-  const shown = path.trim().replace(/^\.\/+/, "").toLowerCase();
+  const shown = path.trim().replace(/^\.\/+/, "").normalize("NFKC").toLowerCase();
   return shown === PROJECTS_DIR || shown.startsWith(`${PROJECTS_DIR}/`);
 }
 

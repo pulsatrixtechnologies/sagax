@@ -33188,7 +33188,7 @@ const orgBotsDeps: BotsDeps = {
   },
   // The canonical bot zip (server/bots/bot-zip.ts), for "Copy to another server".
   exportZip: (botId, options, viewerPrincipalId) => {
-    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId));
+    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId), botZipAccess.projectsAsPerson(botId, viewerPrincipalId));
     return { filename: plan.filename, bytes: plan.bytes, write: (sink) => writeBotZip(plan, sink) };
   },
   importZip: async (request, input) => {
@@ -33376,6 +33376,7 @@ ROUTES.push(createBotZipRoutes({
   stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
   mayExport: botZipAccess.mayExport,
   reads: botZipAccess.reads,
+  projects: botZipAccess.projects,
   importer: (auth) => {
     const principalId = creatingBotOwnerId(auth);
     if (auth.kind === "session" && !principalId) return null;

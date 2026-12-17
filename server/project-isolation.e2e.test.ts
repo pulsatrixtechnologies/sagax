@@ -312,6 +312,10 @@ posixOnly("Project folders stay the person's own on an organization server", () 
     const bobRead = await api("GET", path, undefined, undefined, await mintedToken(botId, bobThread));
     expect(bobRead.body).toMatchObject({ exists: false });
     expect(bobRead.text).not.toContain("Answer in French");
+    // nor a page made from that file in his thread (propose_page path, the same rule)
+    const bobPage = await api("POST", "/api/internal/options-card", undefined, { tool: "propose_page", title: "Notes", kind: "markdown", path: `projects/${nimbusId}/INSTRUCTIONS.md` }, await mintedToken(botId, bobThread));
+    expect(bobPage.status, bobPage.text).toBe(404);
+    expect(bobPage.text).not.toContain("Answer in French");
     const aliceBot = (await api("GET", "/api/bots?messages=0", alice)).body.bots.find((bot: any) => bot.id === botId);
     const aliceRead = await api("GET", path, undefined, undefined, await mintedToken(botId, aliceBot.threadId));
     expect(aliceRead.body.text).toContain("Answer in French");

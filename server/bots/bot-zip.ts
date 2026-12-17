@@ -79,6 +79,7 @@ import type { WebhookTrigger } from "../triggers/webhooks.ts";
 import { TRIGGER_SOURCES, type TriggerSourceConfig } from "../../shared/trigger-sources.ts";
 import { storedTeamMemorySharing } from "../../shared/team-memory-sharing.ts";
 import { syncMemoryIndex, workspaceDir } from "../workspace/workspace.ts";
+import { isProjectsPath } from "../projects/project-content.ts";
 import { ZipError, ZipReader, ZipWriter } from "../zip.ts";
 
 export class BotZipError extends Error {
@@ -415,8 +416,9 @@ const MIME_BY_EXT: Record<string, string> = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation", ".tgz": "application/gzip", ".tsv": "text/tab-separated-values",
 };
 
-/** Everything that concerns the bot, as a list of files to write; of its conversations, those `reads` admits. */
-export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions, reads: ThreadReads = READS_EVERY_THREAD): BotZipPlan {
+/** Everything that concerns the bot, as a list of files to write; of its conversations, those `reads` admits.
+ * `projects`: whether the exporter is the bot's project person; anyone else's export has no project (M-20261216-012). */
+export function planBotZip(host: BotZipHost, botId: string, options: BotZipExportOptions, reads: ThreadReads = READS_EVERY_THREAD, projects = true): BotZipPlan {
   const bot = host.store.bot(botId);
   if (!bot) throw new BotZipError("No such bot.", "not_found", 404);
   const files: PlanFile[] = [];
@@ -442,6 +444,8 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
     else if (policy === "settings") settings[key] = structuredClone(value);
     else if (policy === "host") host_[key] = structuredClone(value);
   }
+  // a folder that carries a project is absent to anyone else, as narrowBotForViewer drops it
+  if (!projects && Array.isArray(settings.projects)) settings.projects = (settings.projects as Array<{ project?: unknown }>).filter((folder) => folder.project === undefined);
   includes.identity = true;
   const soul = bot.soul ?? "";
   add(SOUL_FILE, soul, true);
@@ -468,7 +472,8 @@ export function planBotZip(host: BotZipHost, botId: string, options: BotZipExpor
 
   // the desk: memory, docs, skills and every other file
   let memory = 0, docs = 0, workspace = 0;
-  for (const file of walkFiles(workspaceDir(bot.id), { skip: stagedForOthers(bot.tasks ?? [], reads) })) {
+  const staged = stagedForOthers(bot.tasks ?? [], reads);
+  for (const file of walkFiles(workspaceDir(bot.id), { skip: (rel) => staged(rel) || (!projects && isProjectsPath(rel)) })) {
     addFile(`workspace/${file.rel}`, file.path, file.size);
     if (file.rel === "MEMORY.md" || file.rel.startsWith("memory/")) memory += 1;
     else if (file.rel.startsWith("docs/")) docs += 1;

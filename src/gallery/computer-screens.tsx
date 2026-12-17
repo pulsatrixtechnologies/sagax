@@ -11,6 +11,7 @@ import { BrowserComputerScreen } from "../components/BrowserPanel";
 import { ComputerScreen } from "../components/computer/ComputerScreen";
 import { LocalLiveScreen } from "../components/computer/LocalLiveScreen";
 import { SandboxDesktopModal } from "../components/computer/SandboxDesktopModal";
+import { RemoteTakeoverToolbar } from "../components/remote-session/RemoteTakeoverToolbar";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin } from "../lib/skins";
 import type { Bot } from "../state/store";
@@ -141,6 +142,11 @@ function Gallery() {
         screen={(control) => <LocalLiveScreen control={control} />} />}
       {modal === "needs" && <SandboxDesktopModal title={t("computer.screenOf", { name: "Assistant" })} state="running" onClose={() => {}}
         screen={(control) => <LocalLiveScreen control={control} />} />}
+      {/* modal=remote: the take-over window's bar; &caps=… lists what the
+          computer announces (mockup A, D-20261216-024). */}
+      {modal === "remote" && <SandboxDesktopModal title={t("computer.screenOf", { name: "Poste-Reception" })} state="running" onClose={() => {}}
+        toolbar={<RemoteTakeoverToolbar caps={(params.get("caps") ?? "").split(",").filter(Boolean)} />}
+        screen={() => <img alt="" className="h-full w-full object-contain" src={`data:image/png;base64,${fakeDesktop()}`} />} />}
     </div>
   );
 }

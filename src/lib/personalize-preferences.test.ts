@@ -42,11 +42,19 @@ describe("the personalization registry (M-20261216-012)", () => {
     }
   });
 
-  it("stays unwired in lot L0: no option reaches the screen yet", () => {
-    for (const entry of PERSONALIZE_PREFERENCES) {
+  it("wires each entry only when its lot delivers the behaviour", () => {
+    // L0 posed every entry unwired; the composerSuggestions entry went wired
+    // with its interface lot L2b (M-20261216-012), the other three wait for
+    // their own lots, so only that one reaches the screen.
+    const unwired = PERSONALIZE_PREFERENCES.filter((entry) => entry.id !== "composerSuggestions");
+    for (const entry of unwired) {
       expect(entry.wired, entry.id).toBe(false);
       expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
     }
+    const composer = PERSONALIZE_PREFERENCES.find((entry) => entry.id === "composerSuggestions")!;
+    expect(composer.wired).toBe(true);
+    expect(personalizeVisible(composer, ctx)).toBe(true);
+    expect(personalizeVisible(composer, { followUpsOn: false, remoteActive: false }), "follow-ups off hides the row").toBe(false);
   });
 
   it("shows a row only once wired, and hides an impossible option", () => {

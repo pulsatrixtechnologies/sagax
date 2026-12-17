@@ -73,4 +73,25 @@ describe("the store pins a project's folder at the first turn", () => {
     const plain = store.createTask(record.id, "Plain", false)!;
     expect(store.pinTaskCwd(record.id, plain.threadId)).toBe("/srv/bot-folder");
   });
+
+  // D-20261216-058 B: a project's conversation is marked on the thread, so the
+  // one-conversation rule (shared/single-stream.ts) leaves it with its project.
+  it("marks a thread made in or moved to a project, and unmarks it when it leaves", () => {
+    const store = new Store(selection);
+    const record = store.createBot({}, { seedMessages: false });
+    const project = store.createProject(record.id, "Nimbus")!;
+    store.patchProject(record.id, project.id, { project: { place: { where: "auto" } } });
+    const plain = store.createProject(record.id, "Reading")!;
+    const inProject = store.createTask(record.id, "In Nimbus", false, project.id)!;
+    expect(inProject.inProject).toBe(true);
+    const inFolder = store.createTask(record.id, "In Reading", false, plain.id)!;
+    expect(inFolder.inProject).toBeUndefined();
+    store.patchTask(record.id, inFolder.threadId, { projectId: project.id });
+    expect(store.taskByThread(record.id, inFolder.threadId)?.inProject).toBe(true);
+    store.patchTask(record.id, inFolder.threadId, { projectId: undefined });
+    expect(store.taskByThread(record.id, inFolder.threadId)?.inProject).toBeUndefined();
+    store.deleteProject(record.id, project.id);
+    expect(store.taskByThread(record.id, inProject.threadId)).toMatchObject({ title: "In Nimbus" });
+    expect(store.taskByThread(record.id, inProject.threadId)?.inProject).toBeUndefined();
+  });
 });

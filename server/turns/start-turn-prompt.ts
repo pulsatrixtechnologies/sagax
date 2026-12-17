@@ -289,14 +289,11 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "stream", label: "Earlier topics", text: state.streamPart?.text ?? "" },
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
-      // the conversation's project (M-20261216-012), placed right after the
-      // rules; empty for a thread outside a project or not its person's
       { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
       { id: "memory", label: "Memory", text: memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
-      // the project's files: an index only, never the files (server/projects/project-prompt.ts)
       { id: "project-files", label: "Project files", text: projectFilesPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot)), { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none", staging: state.placedText?.staging?.target ?? null }) },
       // liveBot was captured before awaited setup work; an assignment PUT
       // in that window must still reach this turn's prompt.

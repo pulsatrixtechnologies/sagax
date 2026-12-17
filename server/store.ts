@@ -3841,7 +3841,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const kind = "botId" in owner ? "bot" as const : "group" as const;
     const tasksBefore = kind === "bot" ? this.saveNames.botTaskDigest(tasks) : this.saveNames.groupTaskDigest(tasks);
     for (const task of tasks ?? []) {
-      if (task.projectId === projectId) delete task.projectId;
+      if (task.projectId === projectId) { delete task.projectId; delete (task as { inProject?: true }).inProject; }
     }
     if (kind === "bot") this.saveNames.noteBotTasks(tasksBefore, tasks);
     else this.saveNames.noteGroupTasks(tasksBefore, tasks);
@@ -3979,6 +3979,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
           Object.assign(task, { [key]: structuredClone(patch[key]) });
         }
       }
+      if (Object.hasOwn(patch, "projectId")) { if (bot.projects?.find((folder) => folder.id === patch.projectId)?.project) task.inProject = true; else delete task.inProject; } // a project's conversation leaves the one conversation (D-20261216-058 B)
       if (follows) {
         delete task.approvalMode;
         delete task.autoApprove;
@@ -4248,7 +4249,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       // Only a new task can receive an explicit working folder. The HTTP
       // caller validates it; subsequent turns use the existing pin unchanged.
       ...(cwd !== undefined ? { cwd } : {}),
-      ...(projectId ? { projectId } : {}),
+      ...(projectId ? { projectId, ...(bot.projects?.find((folder) => folder.id === projectId)?.project ? { inProject: true as const } : {}) } : {}),
       ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
       // Set with the task, never after: a thread is never briefly someone else's.
       ...(ownerPrincipalId?.trim() ? { ownerPrincipalId: ownerPrincipalId.trim().toLowerCase() } : {}),

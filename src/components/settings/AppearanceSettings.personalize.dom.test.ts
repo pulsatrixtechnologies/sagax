@@ -36,9 +36,9 @@ describe("the personalization rows", () => {
 
   it("shows each wired row in its group, hiding an impossible option", () => {
     wire("sidePanelLibrary");
-    wire("projectPlaces");
+    wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    expect(rows()).toEqual(["personalize.projectPlaces", "personalize.sidePanelLibrary"]);
+    expect(rows()).toEqual(["personalize.projects", "personalize.sidePanelLibrary"]);
   });
 
   it("hides the composer suggestion when follow-ups are off and the model menu for a remote client", () => {
@@ -52,10 +52,10 @@ describe("the personalization rows", () => {
   });
 
   it("toggling a wired row writes its key on this computer", () => {
-    wire("projectPlaces");
+    wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    const toggle = container.querySelector('[role="group"][data-settings-row="personalize.projectPlaces"] [role="switch"]') as HTMLButtonElement;
+    const toggle = container.querySelector('[role="group"][data-settings-row="personalize.projects"] [role="switch"]') as HTMLButtonElement;
     act(() => toggle.click());
-    expect(localStorage.getItem("sagax.projectPlaces.v1")).toBe("on");
+    expect(localStorage.getItem("sagax.projects.v1")).toBe("on");
   });
 });

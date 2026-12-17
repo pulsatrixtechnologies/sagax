@@ -9,7 +9,7 @@ import { PERSONALIZE_PREFERENCES, personalizeVisible } from "./personalize-prefe
 const KEYS = {
   sidePanelLibrary: "sagax.sidePanelLibrary.v1",
   composerSuggestions: "sagax.composerSuggestions.v1",
-  projectPlaces: "sagax.projectPlaces.v1",
+  projects: "sagax.projects.v1",
   lightModelMenu: "sagax.lightModelMenu.v1",
 } as const;
 
@@ -27,7 +27,7 @@ describe("the personalization registry (M-20261216-012)", () => {
     expect(groups).toEqual([
       "composerSuggestions:conversation",
       "lightModelMenu:conversation",
-      "projectPlaces:sidebar",
+      "projects:sidebar",
       "sidePanelLibrary:sidebar",
     ]);
   });
@@ -53,7 +53,7 @@ describe("the personalization registry (M-20261216-012)", () => {
     const byId = new Map(PERSONALIZE_PREFERENCES.map((entry) => [entry.id, entry]));
     const composer = byId.get("composerSuggestions")!;
     const light = byId.get("lightModelMenu")!;
-    const projects = byId.get("projectPlaces")!;
+    const projects = byId.get("projects")!;
     expect(composer.wired = true).toBe(true);
     expect(personalizeVisible(composer, ctx)).toBe(true);
     expect(personalizeVisible(composer, { followUpsOn: false, remoteActive: false }), "no follow-ups, no row").toBe(false);

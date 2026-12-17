@@ -11,7 +11,7 @@ export function addPersonalizeSettings(add: (spec: SettingSpec) => void): void {
   const rows: Array<[key: string, storage: string, label: string, where: string]> = [
     ["appearance.sidePanelLibrary", "sagax.sidePanelLibrary.v1", "Open the bot panel on the Library tab and show pages in it (off, the default; on opens the panel on Library and shows pages beside the conversation)", "Settings > General > Appearance > More appearance > Sidebar"],
     ["appearance.composerSuggestions", "sagax.composerSuggestions.v1", "Show follow-up suggestions in the message box (off, the default; on shows the first suggestion in the empty box and Tab or a click puts it in the box without sending)", "Settings > General > Appearance > More appearance > Conversation"],
-    ["appearance.projectPlaces", "sagax.projectPlaces.v1", "Show where each project lives (off, the default; on labels each thread folder with its place and folder in the sidebar and the thread picker)", "Settings > General > Appearance > More appearance > Sidebar"],
+    ["appearance.projects", "sagax.projects.v1", "Projects (off, the default; on labels each project with its place and folder in the sidebar and the thread picker)", "Settings > General > Appearance > More appearance > Sidebar"],
     ["appearance.lightModelMenu", "sagax.lightModelMenu.v1", "Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort)", "Settings > General > Appearance > More appearance > Conversation"],
   ];
   for (const [key, storage, label, where] of rows) add({

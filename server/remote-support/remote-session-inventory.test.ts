@@ -226,6 +226,26 @@ describe("OS detection through the tunnel", () => {
     expect(commands.at(-1)).toBe(inventoryCommand("linux"));
     expect(await service.setOs("person-2", BOT, ID, "macos")).toBeNull();
   });
+
+  it("calls a Wayland-only desktop read-only, and an X11 session clears it", async () => {
+    let x11 = false;
+    const { service } = harness((command) => {
+      if (command === OS_PROBE_UNIX) return ok("Linux\n");
+      if (command === inventoryCommand("linux")) {
+        return ok(`hostname=pc-01\nuser=exemple\ngui=true\nx11=${x11}\nos=Ubuntu 24.04 LTS`);
+      }
+      return ok("");
+    });
+    const { view } = await service.publish(open);
+    expect(view).toMatchObject({ os: "linux", inventory: "ready", hostname: "pc-01", screenReadOnly: true });
+    // the person signed out and picked an X11 session: the card reads again
+    x11 = true;
+    await service.setOs(PERSON, BOT, ID, "linux");
+    await settle();
+    await settle();
+    expect(service.list(PERSON, BOT)[0]).toMatchObject({ os: "linux", inventory: "ready" });
+    expect(service.list(PERSON, BOT)[0]).not.toHaveProperty("screenReadOnly");
+  });
 });
 
 describe("why a card has no facts", () => {

@@ -192,7 +192,7 @@ export const USER_PREFERENCE_KEYS = [
   // (src/lib/personalize-preferences.ts). Each changes nothing while off.
   "sagax.sidePanelLibrary.v1",
   "sagax.composerSuggestions.v1",
-  "sagax.projectPlaces.v1",
+  "sagax.projects.v1",
   "sagax.lightModelMenu.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,

@@ -12,7 +12,16 @@ import { PersonalizeRows } from "./AppearanceSettings";
 
 let root: Root;
 let container: HTMLDivElement;
+// reason (D-20261206-089): lots L1a and L4b of M-20261216-012 wired their
+// switches in the source; the reset restores that source state so each test
+// starts from the same wiring.
+const SOURCE_WIRED = new Map(PERSONALIZE_PREFERENCES.map((entry) => [entry.id, entry.wired]));
+const resetWired = () => {
+  for (const entry of PERSONALIZE_PREFERENCES) entry.wired = SOURCE_WIRED.get(entry.id)!;
+};
+
 beforeEach(() => {
+  resetWired();
   try { localStorage.clear(); } catch { /* no storage */ }
   container = document.createElement("div");
   document.body.append(container);
@@ -21,7 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
-  for (const entry of PERSONALIZE_PREFERENCES) entry.wired = false;
+  resetWired();
 });
 
 const rows = () => [...container.querySelectorAll("[data-settings-row]")].map((row) => row.getAttribute("data-settings-row"));
@@ -29,8 +38,8 @@ const wire = (id: string, wired = true) => { PERSONALIZE_PREFERENCES.find((entry
 
 describe("the personalization rows", () => {
   // Lot L0 kept every option off the screen while unwired. Lot L1a wires the
-  // side-panel switch, so its row shows; the three unwired ones stay off.
-  // Each group renders in its own container: the row counts differ now.
+  // side-panel switch and lot L4b the light model menu, so those two rows
+  // show; the unwired ones stay off. Each group renders in its own container.
   const renderGroup = (group: "conversation" | "sidebar") => {
     const box = document.createElement("div");
     document.body.append(box);
@@ -41,16 +50,16 @@ describe("the personalization rows", () => {
     box.remove();
     return ids;
   };
-  it("keeps unwired options off the screen, and shows the wired side-panel row", () => {
-    expect(renderGroup("conversation"), "no conversation option is wired yet").toEqual([]);
+  it("keeps unwired options off the screen, and shows the wired rows", () => {
+    expect(renderGroup("conversation")).toEqual(["personalize.lightModelMenu"]);
     expect(renderGroup("sidebar")).toEqual(["personalize.sidePanelLibrary"]);
   });
 
   it("shows each wired row in its group, hiding an impossible option", () => {
     wire("sidePanelLibrary");
-    wire("projectPlaces");
+    wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    expect(rows()).toEqual(["personalize.projectPlaces", "personalize.sidePanelLibrary"]);
+    expect(rows()).toEqual(["personalize.projects", "personalize.sidePanelLibrary"]);
   });
 
   it("hides the composer suggestion when follow-ups are off and the model menu for a remote client", () => {
@@ -64,10 +73,10 @@ describe("the personalization rows", () => {
   });
 
   it("toggling a wired row writes its key on this computer", () => {
-    wire("projectPlaces");
+    wire("projects");
     act(() => root.render(createElement(PersonalizeRows, { group: "sidebar", remoteActive: false })));
-    const toggle = container.querySelector('[role="group"][data-settings-row="personalize.projectPlaces"] [role="switch"]') as HTMLButtonElement;
+    const toggle = container.querySelector('[role="group"][data-settings-row="personalize.projects"] [role="switch"]') as HTMLButtonElement;
     act(() => toggle.click());
-    expect(localStorage.getItem("sagax.projectPlaces.v1")).toBe("on");
+    expect(localStorage.getItem("sagax.projects.v1")).toBe("on");
   });
 });

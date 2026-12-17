@@ -35548,11 +35548,12 @@ ROUTES.push(createRemoteControlRoutes({
   principalId: terminalPrincipalId,
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id)),
   openControl: (input) => {
-    // The notice on the end user's screen names who is in control.
+    // The notice on the end user's screen names who is in control. The request
+    // is passed as-is: the service sets input.onDrop to count dropped frames.
     const person = isPrincipalId(input.principalId) ? principals.byId(input.principalId) : undefined;
     const org = process.env.SAGAX_ORG_NAME?.trim() || "Pulsatrix";
-    const technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
-    return remoteSessions.openControl({ ...input, ...(technician ? { technician } : {}) });
+    input.technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
+    return remoteSessions.openControl(input);
   },
   upgrade: (req) => desktopViewer.upgradeOf(req)
 }));

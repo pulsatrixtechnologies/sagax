@@ -17,6 +17,7 @@ import {
   type RemoteSessionOs,
   type RemoteSessionView,
 } from "../../shared/remote-session.ts";
+import { createControlStats, openSessionControl, type OpenSessionControlInput } from "./remote-control-stats.ts";
 import { createTunnelPings } from "./remote-session-latency.ts";
 import { viewOf, type StoredSession } from "./remote-session-view.ts";
 import { TERMINAL_DEFAULT_COLS, TERMINAL_DEFAULT_ROWS, terminalResourceKey } from "../../shared/terminal-resources.ts";
@@ -27,7 +28,7 @@ import type { createTerminalSessionManager } from "../terminal/terminal-sessions
 import { createTailcatAdapter } from "../terminal-resources/adapters/tailcat.ts";
 import { resolveSystemSsh, resolveTailcatBinary } from "../tailcat-bin.ts";
 import { markSessionClosed } from "./remote-support-local.ts";
-import { createRemoteControlSessions, type ControlAuditEvent, type ControlHandle, type OpenControl, type SpawnControl } from "./remote-control-session.ts";
+import { createRemoteControlSessions, type ControlAuditEvent, type ControlHandle, type SpawnControl } from "./remote-control-session.ts";
 import { createRemoteControlAudit } from "./remote-control-audit.ts";
 import {
   bindFlowOwner,
@@ -172,11 +173,13 @@ export type RemoteSessionDeps = {
   actionsAudit?: { write(event: RemoteSessionActionEvent): void };
 };
 
-type RemoteSessionEnv = {
+export type RemoteSessionEnv = {
   deps: RemoteSessionDeps;
   systemSsh: () => string | null;
   actionsAudit: RemoteSessionDeps["actionsAudit"];
   now: () => number;
+  /** The per-session screen statistics (remote-control-stats.ts). */
+  stats: ReturnType<typeof createControlStats>;
   run: RunCommand;
   home: () => string;
   supportDir: RemoteSessionDeps["supportDir"];
@@ -211,6 +214,9 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   const systemSsh = deps.systemSsh ?? (() => resolveSystemSsh());
   const actionsAudit = deps.actionsAudit;
   const now = deps.now ?? (() => Date.now());
+  const stats = createControlStats(now);
+  /** The card view with the session's screen statistics (remote-control-stats.ts). */
+  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   const run = deps.run ?? runCommand;
   const home = deps.home ?? defaultFlowHome;
   const supportDir = deps.supportDir;
@@ -250,7 +256,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     const cutoff = now() - PRUNE_MS;
     const kept = rows.filter((row) => !(row.state === "ended" && row.createdAt < cutoff));
     const changed = kept.length !== rows.length;
-    if (changed) { rows.length = 0; rows.push(...kept); }
+    if (changed) { stats.forgetExcept(new Set(kept.map((row) => row.id))); rows.length = 0; rows.push(...kept); }
     if (now() - lastSweep > 60_000) {
       lastSweep = now();
       const dir = supportDir?.();
@@ -411,7 +417,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
   function writeCard(session: StoredSession) {
     // a bot computer works without a Remote session card (host-computer-router.ts)
     if (session.quiet || quietIds.has(session.id)) { session.quiet = true; return; }
-    const view = viewOf(session);
+    const view = viewWithStats(session);
     const bot = deps.store.bot(session.botId);
     const from = bot ? { botId: bot.id, name: bot.name, color: bot.color } : undefined;
     if (session.messageId) {
@@ -447,6 +453,7 @@ function buildRemoteSessionEnv(deps: RemoteSessionDeps): RemoteSessionEnv {
     systemSsh,
     actionsAudit,
     now,
+    stats,
     run,
     home,
     supportDir,
@@ -480,8 +487,10 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
     deps, rows, prune, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
     sagaxOpened, controls, ssh, supportDir, home, now, endTunnel,
   } = env;
+  const { stats } = env;
+  const viewWithStats = (session: StoredSession) => viewOf(session, stats.statsOf(session.id));
   return {
-    viewOf,
+    viewWithStats,
     principalFor(botId: string, threadId: string): string {
       return deps.owner(botId, threadId).trim().toLowerCase();
     },
@@ -500,7 +509,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
     list(principalId: string, botId: string): RemoteSessionView[] {
       const mine = rows.filter((row) => row.principalId === principalId && row.botId === botId && row.state === "connected" && !row.quiet && !env.quietIds.has(row.id));
       for (const row of mine) refresh(row);
-      return mine.map(viewOf);
+      return mine.map((row) => viewWithStats(row));
     },
     active(principalId: string, botId: string, threadId: string): StoredSession | null {
       const mine = rows.filter((row) => row.principalId === principalId && row.botId === botId && row.threadId === threadId && row.state === "connected");
@@ -574,7 +583,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
       // slow or dead tunnel never holds another publish or a close. Without
       // the tunnel yet, the card says so and is read again once it is here.
       await inspect(session);
-      return { view: viewOf(session), reachable };
+      return { view: viewWithStats(session), reachable };
     },
     /** End a session. `gatewayFirst` (a server stop, #3564) sends the gateway
      * close at once, beside the tunnel stop, so a stop that comes mid-command
@@ -598,13 +607,13 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
       const { session, wasConnected } = closing;
       controls.closeSession(session.id);
       const retry = !wasConnected && (env.leftoverTries.get(session.id) ?? 0) === 1;
-      if (!wasConnected && !retry) return viewOf(session);
+      if (!wasConnected && !retry) return viewWithStats(session);
       if (options.stale) {
         env.leftoverTries.delete(session.id);
         await endTunnel(session);
         const dir = supportDir?.();
         if (dir) await markSessionClosed(dir, session.code).catch(() => {});
-        return viewOf(session);
+        return viewWithStats(session);
       }
       const ours = sagaxOpened(session);
       const gateway = async (): Promise<void> => {
@@ -625,7 +634,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
           env.leftoverTries.delete(session.id);
         }
       };
-      if (retry) { await gateway(); return viewOf(session); }
+      if (retry) { await gateway(); return viewWithStats(session); }
       // Delete the address and leave a `closed` marker first, so even if
       // Perspicax cannot be reached the tunnel no longer resolves here and
       // a late "connected" status cannot write the address back.
@@ -648,7 +657,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         await marking();
         await gateway();
       }
-      return viewOf(session);
+      return viewWithStats(session);
     },
     /** The session behind a support code was closed elsewhere (remote_support_close):
      * mark its card closed. The end user's script already stops by itself. */
@@ -662,7 +671,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         writeCard(session);
         persist();
         void endTunnel(session);
-        return viewOf(session);
+        return viewWithStats(session);
       });
     },
     /** Every session this server knows, for the admin Remote Sessions page
@@ -728,7 +737,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         if (row.botId === botId && row.principalId === principalId) row.focused = row.id === id;
       }
       persist();
-      return viewOf(session);
+      return viewWithStats(session);
     },
     async setOs(principalId: string, botId: string, id: string, os: RemoteSessionOs): Promise<RemoteSessionView | null> {
       const session = owned(principalId, botId, id);
@@ -743,7 +752,7 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         persist();
       });
       void inspect(session).catch(() => {});
-      return viewOf(session);
+      return viewWithStats(session);
     },
     /** Run one command on the connected computer for the bot, through the
      * tunnel, and give back its exit code and output (capped). `id` names
@@ -760,8 +769,9 @@ function activeFromEnv(env: RemoteSessionEnv, principalId: string, botId: string
 function createRemoteSessionOps(env: RemoteSessionEnv) {
   const {
     deps, rows, persist, exclusive, owned, tunnelOf, refresh, writeCard, inspect,
-    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home, controls,
+    hostLabel, tailcatBin, ssh, sshQueued, tunnelRun, now, actionsAudit, systemSsh, home,
   } = env;
+  const viewWithStats = (session: StoredSession) => viewOf(session, env.stats.statsOf(session.id));
 
   // One bounded tailcat ping per ask, in the tunnel's queue like every call
   // on that key (#3430): see remote-session-latency.ts.
@@ -772,33 +782,11 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
   });
 
   const ops = {
-    openControl(input: {
-      principalId: string;
-      botId: string;
-      id: string;
-      technician?: string;
-    } & Pick<OpenControl, "onMeta" | "onFrame" | "onVideo" | "onCodecOffer" | "onClosed">): ControlHandle | { error: string } {
-      const session = owned(input.principalId, input.botId, input.id);
-      if (!session || session.state !== "connected") return { error: "That remote session is not open." };
-      const tunnel = tunnelOf(session);
-      if (!tunnel) return { error: "The tunnel for this remote computer is not on this server yet." };
-      const handle = controls.open({
-        session: { id: session.id, os: session.os, endAt: session.endAt },
-        tunnel,
-        bin: tailcatBin(),
-        principalId: input.principalId,
-        botId: input.botId,
-        ...(input.technician ? { technician: input.technician } : {}),
-        onMeta: input.onMeta,
-        onFrame: input.onFrame,
-        onVideo: input.onVideo,
-        onCodecOffer: input.onCodecOffer,
-        onClosed: input.onClosed,
-      });
-      if ("error" in handle) return handle;
-      // One bounded measurement when control opens; its result lands on the
-      // card, and it never holds the control stream.
-      void ops.measureLatency(input.principalId, input.botId, input.id).catch(() => {});
+    /** Open live control for one session, counting what streams
+     * (remote-control-stats.ts), then measure the path once. */
+    openControl(input: OpenSessionControlInput): ControlHandle | { error: string } {
+      const handle = openSessionControl(env, input);
+      if (!("error" in handle)) void ops.measureLatency(input.principalId, input.botId, input.id).catch(() => {});
       return handle;
     },
     async openShell(args: { principalId: string; botId: string; threadId: string; id?: string }): Promise<{ hostLabel: string; messageId: string } | { error: string } | null> {
@@ -988,7 +976,7 @@ function createRemoteSessionOps(env: RemoteSessionEnv) {
     reachable: (input: { principalId: string; botId: string; id: string }) => pings.reachable(input),
     async measureLatency(principalId: string, botId: string, id: string): Promise<RemoteSessionView | null> {
       const measured = await pings.latency({ principalId, botId, id });
-      return measured ? viewOf(measured.session) : null;
+      return measured ? viewWithStats(measured.session) : null;
     },
     /** OS, uptime, CPU, memory, disk and the busiest processes in one call. */
     async snapshot(input: { principalId: string; botId: string; threadId: string; id?: string }): Promise<RemoteExecResult | { error: string }> {

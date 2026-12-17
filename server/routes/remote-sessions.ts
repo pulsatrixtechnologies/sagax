@@ -266,6 +266,8 @@ export function createRemoteSessionInternalRoutes(deps: {
         hostLabel: host,
         code: published.view.code,
         reachable: published.reachable,
+        // the session's screen statistics, numbers only (plan 4b)
+        ...(published.view.stats ? { stats: published.view.stats } : {}),
       });
     } catch (error) {
       const status = (error as { status?: number }).status;

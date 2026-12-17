@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { createCompactPromptFor } from "../index-leaves/compactPromptFor.ts";
+import { availableTools, catalogProfileFromEnv, COMPACT_CORE_AGENT_TOOL_NAMES, keptToolsEnv } from "../drivers/agents-catalog.ts";
+import { selectAgentsListing } from "../drivers/agents-listing.ts";
 import {
   bringAllToolsBack, emptyToolKeep, setToolAlwaysListed, toolKeepOffered, EVIDENCE_SESSIONS, foldToolSession, forgetToolKeep, forgetToolKeepInMemory, LEFT_OUT_PROMPT_SESSIONS, LEFT_OUT_PROMPTS,
   LEFT_OUT_SESSIONS, meetsLeftOutRule, namedByToolScope, neverPruned, readToolKeep, saveToolKeep, sessionLeftOut, toolKeepBindTurn, toolKeepDir, toolKeepSteps, toolKeepTurn, toolKeepVerdict,
@@ -323,6 +325,35 @@ describe("compactPromptFor (#4527)", () => {
     expect(third.memoryDir).toContain("claude-auto-memory");
     // another person on the same bot starts from nothing
     expect(prompt("c-9", "bob").agents).toEqual({ core: "default", pinned: [] });
+  });
+
+  // 2026-12-17 (the local-model speed report, line F): the order of the kept
+  // list. The tools every listing keeps come first; the ones a verdict can
+  // leave out ride the tail, so a changed verdict leaves the cached head of
+  // the list byte for byte.
+  it("a verdict change touches only the tail of the kept list", () => {
+    const env = { SAGAX_BOT_ID: "bot-9" };
+    const before = selectAgentsListing({ ...env, SAGAX_COMPACT_TOOLS: keptToolsEnv([]) }).listed.map((tool) => tool.name);
+    // a bot that used the core only for six conversations: everything else is out
+    const offered = availableTools(catalogProfileFromEnv(env)).map((tool) => `agents/${tool.name}`);
+    let state = emptyToolKeep();
+    for (let n = 0; n < 6; n++) state = foldToolSession(state, { prompts: 2, used: ["agents/list_bots"], offered });
+    const leftOut = toolKeepVerdict(state).leftOut.map((id) => id.slice("agents/".length));
+    expect(leftOut.length).toBeGreaterThan(20);
+    const after = selectAgentsListing({ ...env, SAGAX_COMPACT_TOOLS: keptToolsEnv(leftOut) }).listed.map((tool) => tool.name);
+    const always = new Set<string>([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+    // both lists: the always-listed block first, then what tool-keep may move
+    for (const [name, names] of [["before", before], ["after", after]] as const) {
+      const ranks = names.map((name2) => (always.has(name2) ? 0 : 1));
+      expect([...ranks].sort((a, b) => a - b), name).toEqual(ranks);
+    }
+    // the verdict removed tools only from the tail: the head stands
+    const block = before.filter((name) => always.has(name));
+    expect(after.slice(0, block.length)).toEqual(block);
+    // and the verdict removed only the tools it names: the directory pair
+    // that serves them joins the tail once something is left out
+    const helpers = new Set(["search_tools", "describe_tool", "call_tool"]);
+    expect(after.filter((name) => !helpers.has(name))).toEqual(before.filter((name) => !leftOut.includes(name)));
   });
 });
 

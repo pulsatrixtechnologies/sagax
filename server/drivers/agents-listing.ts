@@ -1,4 +1,4 @@
-import { availableTools, catalogProfileFromEnv, compactListed, compactToolsEnv, compactToolsFromEnv, knownUseFromEnv, withCompactNativeDeferral, withDeferredRareTools } from "./agents-catalog.ts";
+import { availableTools, catalogProfileFromEnv, compactListed, compactListingRank, compactToolsEnv, compactToolsFromEnv, knownUseFromEnv, withCompactNativeDeferral, withDeferredRareTools } from "./agents-catalog.ts";
 import { applyCatalogGroups, catalogGroupsOn } from "./agents-catalog-budget.ts";
 import { catalogBridgeDefinitions, catalogBridgeOn } from "./catalog-bridge.ts";
 import { mergeByAction } from "./agents-merged.ts";
@@ -74,7 +74,11 @@ export function selectAgentsListing(env: NodeJS.ProcessEnv): {
   if (defer) return { ...base, listed: withCompactNativeDeferral(available, { pinned: compact.pinned, coordinating }) };
 
   const selection = { ...compact, coordinating };
-  const direct = available.filter(tool => compactListed(tool.name, selection));
+  // The always-listed core first, what tool-keep can move after it: a
+  // session's verdict changes only the tail, and the cached head stays
+  // byte for byte (agents-catalog.ts compactListingRank).
+  const direct = available.filter(tool => compactListed(tool.name, selection))
+    .sort((a, b) => compactListingRank(a.name) - compactListingRank(b.name));
   const searched = new ToolDirectory(available.filter(tool => !compactListed(tool.name, selection)) as unknown as CatalogTool[]);
   const helpers = searched.tools.length ? searched.listed({
     server: "agents", title: "Sagax",

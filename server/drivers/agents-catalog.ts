@@ -470,6 +470,20 @@ export function compactListed(name: string, input: { core: CompactCore; pinned: 
   return !DEFERRED_AGENT_TOOL_NAMES.has(name) && !(input.coordinating && DEFERRED_WHEN_COORDINATING.has(name));
 }
 
+/** 2026-12-17 (the local-model speed report, line F): the order of the
+ * compact list. The tools every compact core lists whole (the chat-turn
+ * heart and shared_computer) come first, in catalog order; every other tool,
+ * the ones tool-keep can leave out of a later session or pin back in, comes
+ * after. A session's verdict then changes only the tail of the list: the
+ * head a server has cached stays byte for byte (server/tools/tool-keep.ts).
+ * Pinned by agents-catalog-wire.test.ts and tool-keep.test.ts. */
+export const COMPACT_ALWAYS_LISTED_TOOLS: ReadonlySet<string> = new Set([...COMPACT_CORE_AGENT_TOOL_NAMES, "shared_computer"]);
+
+/** 0 for a tool a compact turn always lists, 1 for one tool-keep may move:
+ * the sort key of the compact list (a stable sort keeps the catalog order
+ * within each of the two). */
+export const compactListingRank = (name: string): number => (COMPACT_ALWAYS_LISTED_TOOLS.has(name) ? 0 : 1);
+
 export type CompactCore = "default" | "used" | "kept";
 export interface CompactTools { core: CompactCore; pinned: ReadonlySet<string>; leftOut?: ReadonlySet<string> }
 

@@ -194,6 +194,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.composerSuggestions.v1",
   "sagax.projects.v1",
   "sagax.lightModelMenu.v1",
+  // Hide bot avatars in the sidebar, the same kind of switch
+  "sagax.hideSidebarAvatars.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,
   // M-20261127-147): the one window size that follows the person

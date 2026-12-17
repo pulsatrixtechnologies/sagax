@@ -7539,6 +7539,7 @@
   "settings.personalize.lightModelMenu.title": "Light model menu",
   "settings.personalize.projects.title": "Projects",
   "settings.personalize.sidePanelLibrary.title": "Open the bot panel on Library and show pages in it",
+  "settings.personalize.hideSidebarAvatars.title": "Hide bot avatars in the sidebar",
   "settings.sidebarPeopleApart.title": "Keep people apart",
   "settings.accountMenuAbove.show": "Keep the account menu open above my name in the sidebar",
   "settings.accountMenuAbove.title": "Show the account menu above my name",

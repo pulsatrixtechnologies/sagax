@@ -9,6 +9,7 @@ import {
   type RemoteSessionOs,
   type RemoteSessionView,
 } from "../../shared/remote-session.ts";
+import { screenFlags } from "./remote-session-probe.ts";
 
 export interface StoredSession {
   id: string;
@@ -38,8 +39,9 @@ export interface StoredSession {
   inventory?: RemoteInventoryState;
   /** No desktop on that computer: shell only, no screen. */
   headless?: boolean;
-  /** macOS refused the screenshot (Screen Recording permission). */
+  /** The screen is refused: Screen Recording off on that Mac, or a Wayland-only computer (applyDesktop). */
   screenDenied?: boolean;
+  screenReadOnly?: boolean;
   /** The last bounded ping measurement of this session's tunnel. */
   latency?: RemoteSessionLatency;
   /** When Sagax last tried to read the computer. */
@@ -83,7 +85,7 @@ export function viewOf(session: StoredSession): RemoteSessionView {
     inventory: session.inventory ?? (session.osGuessed ? "pending" : "ready"),
     ...(session.osGuessed ? { osKnown: false } : {}),
     ...(session.headless ? { headless: true } : {}),
-    ...(session.screenDenied ? { screenDenied: true } : {}),
+    ...screenFlags(session),
     ...(session.latency ? { latency: session.latency } : {}),
     suggestions: session.state === "connected" ? remoteSessionSuggestions(facts, session.elevated) : [],
   };

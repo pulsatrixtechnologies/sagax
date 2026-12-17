@@ -36575,6 +36575,7 @@ ROUTES.push(createBotsCoreRoutes({
   callerBotsReadOnly,
   orgFullAccessRefusalFor,
   localPrincipalId,
+  personComputers: (person) => desktopBridges.devices(person ?? null).map((device) => ({ key: device.key, online: device.online })),
   sharedWorkspaceFullAccessEnabled,
   approvalModeStepUpGate,
   ruleManager,

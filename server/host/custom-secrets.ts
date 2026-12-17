@@ -63,6 +63,8 @@ export function createCustomSecretVault(deps: {
   onChange?: (listener: (change: { type: string }) => void) => void;
 }): SecretVault & {
   storeCustom: (owner: { botId: string; threadId: string }, messageId: string, secret: SecretRequestCardData, value: string, home: SecretFileHome) => SavedSecret;
+  /** The same delivery for a bot that asked a secret by name: no card behind it. */
+  storeByName: (owner: { botId: string; threadId: string }, key: string, label: string, value: string, delivery: SecretDelivery, home: SecretFileHome) => SavedSecret;
   redeemMcpServer: <T>(body: T, botId: string, threadId: string) => ReturnType<SecretVault["redeem"]>;
 } {
   const vault = new SecretVault();
@@ -96,6 +98,9 @@ export function createCustomSecretVault(deps: {
   });
 
   return Object.assign(vault, {
+    storeByName(owner: { botId: string; threadId: string }, key: string, label: string, value: string, delivery: SecretDelivery, home: SecretFileHome): SavedSecret {
+      return vault.saveByName(owner, key, label, value, delivery, home);
+    },
     storeCustom(owner: { botId: string; threadId: string }, messageId: string, secret: SecretRequestCardData, value: string, home: SecretFileHome): SavedSecret {
       if (secret.delivery === "file") {
         const file = vault.saveFile(owner, messageId, value, home);

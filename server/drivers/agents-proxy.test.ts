@@ -66,6 +66,8 @@ let lastCreateBody: any = null;
 let lastCreateRoomBody: unknown = null;
 let lastManageRoomBody: unknown = null;
 let lastCredentialBody: any = null;
+const savedSecretNames = new Set<string>();
+let credentialCardPosts = 0;
 let lastRoutineQuery = "";
 let lastRoutineRunBody: any = null;
 let lastActBody: any = null;
@@ -392,11 +394,25 @@ beforeAll(async () => {
       });
       return;
     }
+    if (req.method === "POST" && req.url === "/api/internal/credentials/secret") {
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        const body = JSON.parse(data);
+        const name = typeof body.name === "string" ? body.name.toLowerCase() : "";
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(savedSecretNames.has(name)
+          ? JSON.stringify({ secretRef: `secret-ref:${"a".repeat(32)}` })
+          : JSON.stringify({ text: `Sagax holds no secret named "${body.name}" for you in this conversation.`, isError: true }));
+      });
+      return;
+    }
     if (req.method === "POST" && req.url === "/api/internal/request-credential") {
       let data = "";
       req.on("data", (c) => (data += c));
       req.on("end", () => {
         lastCredentialBody = JSON.parse(data);
+        credentialCardPosts += 1;
         const label = typeof lastCredentialBody.label === "string"
           ? lastCredentialBody.label
           : "OpenCode API key";
@@ -924,9 +940,10 @@ describe("agents-proxy MCP surface", () => {
     expect(delegate.description).toContain("DEFAULT FOR ASSIGNING WORK");
     expect(delegate.description).toContain("delivered automatically");
     expect(wait.description).toContain("Never call it in the same turn as delegate_bot");
-    expect(credential.description).toContain("secure card in the app or a QR-paired phone");
+    expect(credential.description).toContain("secure card");
     expect(credential.description).toContain("never in chat");
     expect(credential.description).toContain("label, reason, delivery");
+    expect(credential.description).toContain("Saved under that label comes back, no card");
   });
 
   it("select_computer inspects actual choices with a GET when no target is given", async () => {
@@ -1566,6 +1583,33 @@ describe("agents-proxy MCP surface", () => {
       placeholder: undefined,
       delivery: "ref",
     });
+  });
+
+  it("brings a custom secret the person saved under that label back with no card", async () => {
+    lastCredentialBody = null;
+    savedSecretNames.clear();
+    const before = credentialCardPosts;
+    // First ask: nobody saved it yet, the card is posted.
+    const first = await callTool("request_credential", {
+      label: "Stripe secret key",
+      reason: "To create a webhook for the shop.",
+      delivery: "ref",
+    });
+    expect(first.result.isError).toBeFalsy();
+    expect(first.result.content[0].text).toContain("secure card for Stripe secret key");
+    expect(credentialCardPosts).toBe(before + 1);
+    // The person saved it under that label: a second request gets the delivery
+    // back and posts no second card.
+    savedSecretNames.add("stripe secret key");
+    const second = await callTool("request_credential", {
+      label: "Stripe secret key",
+      reason: "To create a webhook for the shop.",
+      delivery: "ref",
+    });
+    expect(second.result.isError).toBeFalsy();
+    expect(second.result.content[0].text).toContain("The person saved Stripe secret key as secret-ref:");
+    expect(credentialCardPosts).toBe(before + 1);
+    savedSecretNames.clear();
   });
 
   it("hands back the task id, and relays the harness's refusal to check it in the same turn", async () => {

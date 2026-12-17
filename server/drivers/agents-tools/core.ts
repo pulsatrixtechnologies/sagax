@@ -333,7 +333,7 @@ export const DEF_REQUEST_CREDENTIAL = {
         credential_id: {
           type: "string",
           enum: Object.keys(CREDENTIAL_TARGETS),
-          description: "Sagax keys.",
+          description: "A key Sagax keeps for a supported provider.",
         },
         label: { type: "string", description: "Card title, e.g. Stripe key." },
         reason: {

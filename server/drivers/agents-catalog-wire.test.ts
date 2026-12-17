@@ -280,22 +280,29 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+non-chief": 98028,
   "direct+skills+shared+voice+non-chief": 98992,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
-  "room+non-chief": 88727,
-  "room+voice+non-chief": 89691,
-  "room+shared+non-chief": 90621,
-  "room+shared+voice+non-chief": 91585,
-  "room+skills+non-chief": 90088,
-  "room+skills+voice+non-chief": 91052,
-  "room+skills+shared+non-chief": 91982,
-  "room+skills+shared+voice+non-chief": 92946,
-  "room+own-thread+non-chief": 90423,
-  "room+own-thread+voice+non-chief": 91387,
-  "room+own-thread+shared+non-chief": 92317,
-  "room+own-thread+shared+voice+non-chief": 93281,
-  "room+own-thread+skills+non-chief": 91784,
-  "room+own-thread+skills+voice+non-chief": 92748,
-  "room+own-thread+skills+shared+non-chief": 93678,
-  "room+own-thread+skills+shared+voice+non-chief": 94642,
+  // 2026-12-17: request_credential tells the bot a secret already granted
+  // under a name comes back without a new card until it is removed from the
+  // Vault; the fifteen room non-chief profiles move to the measured wire
+  // (+1,849 bytes each, past their 2% margin).
+  "room+non-chief": 90576,
+  "room+voice+non-chief": 91540,
+  "room+shared+non-chief": 92470,
+  "room+shared+voice+non-chief": 93434,
+  "room+skills+non-chief": 92012,
+  "room+skills+voice+non-chief": 92976,
+  "room+skills+shared+non-chief": 93906,
+  "room+skills+shared+voice+non-chief": 94870,
+  "room+own-thread+non-chief": 92272,
+  "room+own-thread+voice+non-chief": 93236,
+  "room+own-thread+shared+non-chief": 94166,
+  // room+own-thread+shared+voice+non-chief sits inside its 2% margin, but it
+  // is raised to the measured wire too: the monotonicity check puts it above
+  // room+own-thread+shared+non-chief, which had no margin left.
+  "room+own-thread+shared+voice+non-chief": 95130,
+  "room+own-thread+skills+non-chief": 93708,
+  "room+own-thread+skills+voice+non-chief": 94672,
+  "room+own-thread+skills+shared+non-chief": 95602,
+  "room+own-thread+skills+shared+voice+non-chief": 96566,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).

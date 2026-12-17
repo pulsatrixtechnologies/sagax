@@ -389,6 +389,13 @@ describe("shared sentences", () => {
     expect(CREDENTIAL_PROMPT).toContain("secure credential request");
     expect(CREDENTIAL_PROMPT).not.toContain("applied immediately");
   });
+
+  // 2026-12-17: a secret already granted under a name comes back without a
+  // new card every time, until the person removes it from their Vault, and
+  // the value can come from the Vault (secret plan section 7, lot 7).
+  it("CREDENTIAL_PROMPT says a secret granted under a name comes back without a new card (2026-12-17)", () => {
+    expect(CREDENTIAL_PROMPT).toContain("A secret already granted under that name comes back without a new card, every time, until the person removes it from their Vault; the value can come from the Vault.");
+  });
 });
 
 describe("RICH_OUTPUT_PROMPT", () => {

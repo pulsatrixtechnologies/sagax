@@ -13,6 +13,9 @@ import { PersonalizeRows } from "./AppearanceSettings";
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
+  // reason (D-20261206-089): lot L4b of M-20261216-012 wired lightModelMenu in
+  // the source; the reset keeps these tests reading the pre-wiring state.
+  for (const entry of PERSONALIZE_PREFERENCES) entry.wired = false;
   try { localStorage.clear(); } catch { /* no storage */ }
   container = document.createElement("div");
   document.body.append(container);

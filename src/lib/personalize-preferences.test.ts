@@ -43,7 +43,11 @@ describe("the personalization registry (M-20261216-012)", () => {
   });
 
   it("stays unwired in lot L0: no option reaches the screen yet", () => {
-    for (const entry of PERSONALIZE_PREFERENCES) {
+    // reason (D-20261206-089): lot L4b of M-20261216-012 wired lightModelMenu
+    // in the source, so only the three lots still to come stay unwired here.
+    const unwired = PERSONALIZE_PREFERENCES.filter((entry) => entry.id !== "lightModelMenu");
+    expect(unwired.length).toBe(3);
+    for (const entry of unwired) {
       expect(entry.wired, entry.id).toBe(false);
       expect(personalizeVisible(entry, ctx), entry.id).toBe(false);
     }

@@ -148,6 +148,7 @@ import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
+import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
@@ -2220,7 +2221,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const { capabilities } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
-  const { density, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
+  const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
+  // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
+  const railList = useRailLayout() && viewport !== "phone";
+  const density = railList ? "tight" : ownDensity;
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
   const actions = useSidebarBotActions({ state, dispatch, showThreads, open, onClose, remoteClient });
@@ -2392,6 +2396,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         "max-drawer:absolute max-drawer:inset-y-0 max-drawer:left-0 max-drawer:z-40",
         "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
+        railList && DOTS_LIST_DRESS,
       )}
     >
       {/* The head: the round search button that opens the command palette
@@ -2404,7 +2409,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
       <div data-sidebar-head className="window-drag shrink-0">
-        {(macInset || browser) && (density === "icons" || showLogo) && (
+        {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
           <div className={cn("flex h-9 items-center", density === "icons" ? "justify-center" : "px-4")} aria-hidden={browser ? true : undefined}>
             {browser && (
               <div className="flex items-center gap-2 max-drawer:hidden" data-sidebar-window-dots="">
@@ -2415,7 +2420,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             )}
           </div>
         )}
-        {density === "icons" ? (
+        {railList ? <DotsListHead onCompose={() => onCompose?.()} /> : density === "icons" ? (
           // M-20261130-140: the rail holds no control at its top; bare New
           // and apps sit in the foot. Search stays on the wide head.
           <div className="h-2" aria-hidden="true" />
@@ -2539,6 +2544,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           renderBot={(props) => <VirtualBotListItem {...props} onConversationOpen={open ? onClose : undefined} />}
           renderGroup={(props) => <VirtualGroupListItem {...props} />}
         />
+        {railList && <DotsListFolds />}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
@@ -2609,7 +2615,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           // then the Connect apps button, then the update button while an
           // update downloads or waits. Both tiles take their height from
           // --foot-tile-h on the row (styles.css).
-          <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
+          railList ? null : <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
         )}
       </div>
 

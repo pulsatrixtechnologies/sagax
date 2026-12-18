@@ -377,6 +377,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 
 - [Claude cold prewarm](claude-cold-prewarm.md)
 - [Connectors card patch past send](connectors-patch-defer.md)
+- [Composer: the + menu, clamped inside the window](composer-plus-place.md)
 - [Follow-up suggestions in the message box](composer-suggestions.md)
 - [Hide bot avatars in the sidebar](sidebar-hide-avatars.md)
 - [Cursor secondary monitors](cursor-secondary-monitors.md)
@@ -393,6 +394,7 @@ printed path. Never kill processes by name and never delete a broad temp root.
 - [Remote session card: the statistics](remote-session-stats.md)
 - [Routine smoke](routine-smoke.md)
 - [Team isolation](teams-isolation-2045.md)
+- [The usage pill stays in the message bar](usage-pill-stays.md)
 
 ## Test temporary files
 

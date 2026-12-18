@@ -276,7 +276,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const showCompact = compact;
 
-  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={{ onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace }} /></>;
+  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computerShown ? { onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace } : null} /></>;
   return (
     <>
       <PanelPageHostProvider value={panelHost}>

@@ -5,8 +5,11 @@
 // head (mascot, name, state), Call (the bot's own call button) and its Slack
 // app, its computers (ComputerCard with its Works on menu, then this
 // computer's own row from Settings > Computer), its recent work
-// (BotTaskSection) and its Library (LibraryTab, opened in place). A click
-// outside, Escape (the panel's own) or the profile button closes it.
+// (BotTaskSection) and its Library (LibraryTab, opened in place). The
+// computers and the recent work are the panel's own sections, drawn by
+// BotPanelSections: they follow the botPanelSections zone (D-20261127-004),
+// hidden, order and Customize blocks, as the column does. A click outside,
+// Escape (the panel's own) or the profile button closes it.
 import { ChevronRight, ExternalLink, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/cn";
@@ -16,6 +19,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
+import { BotPanelSections } from "./bot-settings/BotPanelLayout";
 import { CallButton } from "./CallView";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
 import { ComputerCard } from "./bot-settings/ComputerCard";
@@ -31,6 +35,8 @@ const PILL = "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-
 const CALL_DRESS = "[&>div]:contents [&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The parts at the card's measure: their own headings in the card's small grey, their cards flat. */
 const PART_DRESS = "[&_h2]:text-[13px] [&_h3]:text-[13px] [&_[data-settings-row]]:px-0";
+/** The panel's sections at the card's measure: the card's own gap, none of the column's margins. */
+const SECTIONS_DRESS = "gap-4 px-0 pb-0 max-lg:px-0";
 
 /** The layout's panel is the profile card (BotSettingsDialog reads it here, one import line of its own). */
 export function useDotsProfileCard(): boolean {
@@ -39,7 +45,8 @@ export function useDotsProfileCard(): boolean {
 
 export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   bot: Bot;
-  computer: Omit<ComponentProps<typeof ComputerCard>, "bot">;
+  /** The Computer section's props, or null where the panel does not offer it. */
+  computer: Omit<ComponentProps<typeof ComputerCard>, "bot"> | null;
   slackUrl: string | null;
   onClose: () => void;
 }) {
@@ -71,7 +78,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   }, [onClose]);
   return (
     <div ref={ref} role="dialog" aria-label={bot.name} data-dots-profile-card="" data-panel-card={bot.id} style={top === null ? undefined : { top, maxHeight: `calc(100% - ${top + 12}px)` }}
-      className="absolute right-3 top-14 z-40 flex max-h-[calc(100%-4.5rem)] w-[340px] max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-[20px] bg-raised p-4 shadow-[0_0_0_1px_var(--color-hairline),0_12px_32px_rgb(0_0_0/0.14)]">
+      className="absolute right-3 top-14 z-40 flex [--bot-panel-bg:var(--color-raised)] max-h-[calc(100%-4.5rem)] w-[340px] max-w-[calc(100%-1.5rem)] flex-col gap-4 overflow-y-auto rounded-[20px] bg-raised p-4 shadow-[0_0_0_1px_var(--color-hairline),0_12px_32px_rgb(0_0_0/0.14)]">
       <div data-dots-card-head="" className="flex items-center gap-3">
         <BotAvatar bot={bot} size={56} fillBox />
         <span className="flex min-w-0 flex-col">
@@ -90,11 +97,15 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
         </span>
         {slackUrl && <a href={slackUrl} target="_blank" rel="noopener noreferrer" title={t("botSlack.manage")} className={PILL}>{t("botProfile.channel.slack")}<ExternalLink size={13} aria-hidden="true" /></a>}
       </div>
-      <div data-dots-card-computers="" className={cn("flex flex-col gap-2", PART_DRESS)}>
-        <ComputerCard bot={bot} {...computer} />
-        {bridge ? <ComputerAccessRow status={bridge} /> : <ComputerMacControlRow />}
-      </div>
-      <div className={PART_DRESS}><BotTaskSection botId={bot.id} /></div>
+      <BotPanelSections className={SECTIONS_DRESS} offered={{
+        ...(computer ? { computer: (
+          <div data-dots-card-computers="" className={cn("flex flex-col gap-2", PART_DRESS)}>
+            <ComputerCard bot={bot} {...computer} />
+            {bridge ? <ComputerAccessRow status={bridge} /> : <ComputerMacControlRow />}
+          </div>
+        ) } : {}),
+        taskList: <div className={PART_DRESS}><BotTaskSection botId={bot.id} /></div>,
+      }} />
       <div className="border-t border-hairline pt-3">
         <button type="button" data-dots-card-library="" aria-expanded={library} onClick={() => setLibrary((open) => !open)}
           className="flex w-full items-center gap-1 text-[13px] text-ink-secondary hover:text-ink">

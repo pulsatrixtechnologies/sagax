@@ -3,7 +3,10 @@
 // (`panel: "card"`) the bot's panel is the profile card: the bot's face, name
 // and state, Call, its computers, its recent work and its Library, each the
 // piece the panel already has. A click outside closes it, one inside does
-// not. The default layout keeps the column.
+// not. The default layout keeps the column. Its computers and its recent work
+// are the panel's sections, so they follow the botPanelSections zone of the
+// Customize mode and of Settings > Bot panel layout (D-20261127-004): what
+// the person hid there stays hidden in the card, in the order they chose.
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,6 +16,8 @@ import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { editBotFixture } from "@/gallery/edit-bot-api";
+import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
+import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "@/lib/ui-layout/preference";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,12 +73,13 @@ beforeAll(() => {
   if (!("checkVisibility" in Element.prototype)) Object.defineProperty(Element.prototype, "checkVisibility", { configurable: true, value: () => true });
   if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
 });
-beforeEach(() => { localStorage.clear(); host_.platform = "other"; });
+beforeEach(() => { localStorage.clear(); resetUiLayoutStoreForTests(); host_.platform = "other"; });
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
   send = null;
   interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
 });
 
 const render = async () => {
@@ -104,6 +110,36 @@ describe("the Dots profile card", () => {
     await render();
     const computers = card()!.querySelector("[data-dots-card-computers]")!;
     expect([...computers.children].map((part) => part.getAttribute("data-bot-settings-section") ?? part.getAttribute("data-settings-card"))).toEqual(["computer", "computer.macControl"]);
+  });
+
+  it("keeps hidden the recent work the person hid in the panel's sections", async () => {
+    setUiLayout(hideInZone(defaultUiLayout(), "botPanelSections", "taskList"));
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).toBeNull();
+    expect(card()!.querySelector('[data-bot-settings-section="computer"]')).not.toBeNull();
+  });
+
+  it("keeps hidden the computers the person hid in the panel's sections, this computer's row with them", async () => {
+    host_.platform = "darwin";
+    setUiLayout(hideInZone(defaultUiLayout(), "botPanelSections", "computer"));
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()!.querySelector("[data-dots-card-computers]")).toBeNull();
+    expect(card()!.querySelector('[data-bot-settings-section="computer"]')).toBeNull();
+    expect(card()!.querySelector('[data-settings-card="computer.macControl"]')).toBeNull();
+    expect(card()!.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
+  });
+
+  it("draws its sections in the person's order, each a block of the panel's zone", async () => {
+    setUiLayout(moveInZone(defaultUiLayout(), "botPanelSections", "taskList", 0));
+    expect(getUiLayout().zones.botPanelSections.order[0]).toBe("taskList");
+    interfaceLayoutChoice.set("dots");
+    await render();
+    const blocks = [...card()!.querySelectorAll('[data-ui-zone="botPanelSections"][data-ui-movable]')].map((block) => block.getAttribute("data-ui-movable"));
+    expect(blocks).toEqual(["taskList", "computer"]);
+    const parts = [...card()!.querySelectorAll('[data-bot-settings-section="task-list"], [data-bot-settings-section="computer"]')].map((part) => part.getAttribute("data-bot-settings-section"));
+    expect(parts).toEqual(["task-list", "computer"]);
   });
 
   it("opens the bot's Library in place", async () => {

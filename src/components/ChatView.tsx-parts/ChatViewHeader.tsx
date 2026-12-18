@@ -37,6 +37,16 @@ import {
 import type { EffectivePlace } from "@/lib/place";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
 
+/** The header's zone as the window shows it: the Customize mode's draft
+ * while it is open, else the saved layout (D-20261127-004). The header and
+ * the page's pane, which holds the panel button in Claude's layout (lot
+ * D3c), read it here. */
+export function useConversationHeaderZone() {
+  const uiCustomize = useUiCustomize();
+  const storedLayout = useUiLayout();
+  return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
+}
+
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
   side,
@@ -128,10 +138,7 @@ export function ChatViewHeader({
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
   const uiCustomize = useUiCustomize();
-  const storedLayout = useUiLayout();
-  const headerZone = uiCustomize.active
-    ? uiCustomize.draft.zones.conversationHeader
-    : storedLayout.zones.conversationHeader;
+  const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
   // #5985: on the automatic rail and the drawer the reference keeps the

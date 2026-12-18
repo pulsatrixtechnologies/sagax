@@ -387,7 +387,8 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   const annotating = panel === "annotate";
   const ownWindow = follow && Boolean(windowSelf);
   // in its own window the bar is a row above the app, never over it (M-20261207-027)
-  const bar = paneBar(usePageBar(ownWindow), layoutPage.header === "tab");
+  // the layout's pane is beside the conversation; in its own window the bar keeps the window's row and its inset
+  const bar = paneBar(usePageBar(ownWindow), layoutPage.header === "tab" && !ownWindow);
   const innerFrame = useCallback(() => {
     // the page's own frame, inside this viewer's wrapper, and nothing else
     try {

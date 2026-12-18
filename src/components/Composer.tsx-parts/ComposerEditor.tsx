@@ -20,7 +20,7 @@ import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { INLINE_FIELD, INLINE_ROW } from "./composer-layout";
+import { INLINE_BOX } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -225,9 +225,11 @@ export function ComposerEditor({
       data-composer-box=""
       {...zoneProps}
       data-ultracode={bot && ultracodeFromSelection(bot.modelSelection) ? "" : undefined}
+      data-composer-inline={inline ? "" : undefined}
       className={cn(
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
+        inline && INLINE_BOX,
       )}
     >
     {replyTo && (
@@ -242,7 +244,7 @@ export function ComposerEditor({
       />
     )}
     {pageCite && <ComposerPageCiteStrip cite={pageCite} onClear={onClearPageCite} />}
-    <div ref={composerRowRef} data-composer-row data-composer-inline={inline ? "" : undefined} className={cn("flex flex-wrap items-end gap-1", inline && INLINE_ROW)}>
+    <div ref={composerRowRef} data-composer-row className="flex flex-wrap items-end gap-1">
       <input
         ref={fileInput}
         type="file"
@@ -262,7 +264,7 @@ export function ComposerEditor({
       {/* The field in its own positioning context: the message-box suggestion
           draws over it while the box is empty (M-20261216-012). The field's
           full-width row classes (#8107) moved here with it. */}
-      <div className={inline ? cn("relative min-w-0 flex-1", INLINE_FIELD) : "order-first basis-full relative min-w-0 flex-1"}>
+      <div className="order-first basis-full relative min-w-0 flex-1">
       <ComposerDraftField
       draftId={draftId}
       inputRef={inputRef}

@@ -113,9 +113,12 @@ describe("the Claude layout's conversation", () => {
 
   it("puts +, the field, the mic and send on one line, with the layout's words", async () => {
     await render("claude");
-    const row = q("[data-composer-row]")!;
-    expect(row.dataset.composerInline).toBe("");
-    expect(row.className).toContain("flex-nowrap");
+    // set on the box, so the row and the field keep their own classes (#8107);
+    // a box too narrow for one line still wraps
+    const box = q("[data-composer-box]")!;
+    expect(box.dataset.composerInline).toBe("");
+    expect(box.className).toContain("[&_[data-composer-row]>.order-first]:order-none");
+    expect(q("[data-composer-row]")!.className).toContain("flex-wrap");
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Reply…");
   });
 
@@ -147,7 +150,7 @@ describe("the Claude layout's conversation", () => {
     expect(q("[data-composer-box] [data-test-model-picker]")).not.toBeNull();
     expect(q("[data-composer-note]")).toBeNull();
     expect(q("[data-composer-under-model]")).toBeNull();
-    expect(q("[data-composer-row]")!.dataset.composerInline).toBeUndefined();
+    expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Message Atlas · Service desk");
     expect(q("[data-page-card] [data-page-thumb]")).not.toBeNull();
     for (const node of host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')) expect(node.className).not.toContain("basis-full");

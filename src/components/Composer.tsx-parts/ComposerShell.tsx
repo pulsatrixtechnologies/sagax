@@ -21,9 +21,7 @@ import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
-import { ComposerUnderRow } from "./ComposerUnderRow";
-import { barSlotsFor } from "./composer-layout";
-import { useInterfaceLayout } from "@/lib/interface-layout";
+import { barSlotsFor, underRow, useComposerLook } from "./composer-layout";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
@@ -175,9 +173,7 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  // Claude's layout draws the model under the box, at every width (D-20261217-024): never in the bar nor the + menu
-  const interfaceLayout = useInterfaceLayout();
-  const modelUnder = interfaceLayout.composer.model === "under" && Boolean(bot && !group && !remoteClient);
+  const { under, modelUnder } = useComposerLook(Boolean(bot && !group && !remoteClient));
   const slots = barSlotsFor(composerBarSlots(layout, placement), modelUnder);
   const plusOnTrailing = slots.right.includes("plus");
   const plusCluster = (
@@ -246,17 +242,10 @@ export function ComposerShell({
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
     </div>
   ) : null;
-  const underModel = modelUnder && bot ? (
-    <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId}
-      viewerLocal={viewerLocal} menuControl={modelMenu}
-      fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
-  ) : null;
-  const note = interfaceLayout.composer.note && bot && !group ? t("composer.note", { name: bot.name }) : undefined;
-  const belowRow = (showMeter && placement === "below") || underModel || note ? (
-    <ComposerUnderRow note={note} model={underModel} meter={showMeter && placement === "below" ? (
-      <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
-    ) : undefined} />
-  ) : null;
+  const belowRow = underRow(showMeter && placement === "below" ? <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable> : null, {
+    note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
+    model: modelUnder && bot ? <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} /> : null,
+  });
   return (
     <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}

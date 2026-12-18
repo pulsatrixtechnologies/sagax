@@ -303,7 +303,7 @@ Aucune date n'est promise.
 | [Écrire une page à plusieurs](ROADMAP.md#9-several-people-editing-one-page) | En chantier | Plusieurs personnes écrivent dans la même page en même temps. |
 | [Envoyer plus tard un brouillon approuvé](ROADMAP.md#10-send-an-approved-draft-later) | En chantier | Approuver un courriel ou un message une fois, pour l'heure de votre choix. |
 | [L'iPad comme le bureau](ROADMAP.md#11-ipad-like-the-desktop) | En chantier | L'app iPad prend la disposition et les écrans de l'app de bureau. |
-| [Dispositions de l'interface](ROADMAP.md#12-interface-layouts) | En chantier | La fenêtre porte une des cinq dispositions, et chaque nouvelle disposition amène son propre thème. |
+| [Dispositions de l'interface](ROADMAP.md#12-interface-layouts) | En chantier | Cinq dispositions et leurs thèmes sont définis; l'écran qui en porte une est en cours. |
 | [Sur le téléphone](ROADMAP.md#13-on-the-phone) | À venir | Numériser, photos, et actions sur ce qu'un message contient, sur iPhone et Android. |
 | [Plus pour les appels et les réunions](ROADMAP.md#14-more-for-calls-and-meetings) | À venir | Répondre à un bot pendant qu'il est au téléphone; d'autres services de réunion. |
 | [Plusieurs comptes dans une fenêtre](ROADMAP.md#15-several-accounts-in-one-window) | Plus tard | Passer d'un compte, d'une organisation ou d'un profil local à l'autre sur place. |

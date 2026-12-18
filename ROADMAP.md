@@ -49,7 +49,7 @@ No date is promised here. A date appears only when a release note states it.
 | 9 | [Several people editing one page](#9-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
 | 10 | [Send an approved draft later](#10-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
 | 11 | [iPad like the desktop](#11-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| 12 | [Interface layouts](#12-interface-layouts) | Being built | The window wears one of five layouts, and each new layout brings its own theme. |
+| 12 | [Interface layouts](#12-interface-layouts) | Being built | Five layouts and their themes are defined; the screen that wears one is in progress. |
 | 13 | [On the phone](#13-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
 | 14 | [More for calls and meetings](#14-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
 | 15 | [Several accounts in one window](#15-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
@@ -181,7 +181,7 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| The window wears one of five layouts: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
+| Five layouts are defined: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
 | Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
 | A preset table applies a layout, its theme and the appearance settings that layout lists ([#8396](https://github.com/pulsatrixtechnologies/sagax/pull/8396)). | Shipping now |
 | The presets screen in Settings > Customize wears that layout and its theme together ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Being built |

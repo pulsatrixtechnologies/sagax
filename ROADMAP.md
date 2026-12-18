@@ -31,6 +31,8 @@ Every line has one of five states.
 A theme groups the lines that belong together. A theme's state is the state
 of its most advanced line that is not merged yet (Being built, then Next,
 then Later); when every line of a theme is merged, the theme is Shipping now.
+When every line of a theme is already in a release, the theme leaves the
+overview. Those lines are listed under Shipped recently.
 
 No date is promised here. A date appears only when a release note states it.
 
@@ -41,19 +43,17 @@ No date is promised here. A date appears only when a release note states it.
 | 1 | [Apple Watch](#1-apple-watch) | Shipping now | Read conversations, dictate a reply and answer cards from the watch. |
 | 2 | [Chat and pages](#2-chat-and-pages) | Shipping now | Projects show where each project lives, and a personal switch hides bot avatars in the sidebar. |
 | 3 | [Interface layouts](#3-interface-layouts) | Shipping now | Five layouts, each with its theme, and a Presets group in Settings that applies one in a click. |
-| 4 | [Quick bar](#4-quick-bar) | Being built | Point at something in another app and ask a bot about it. |
-| 5 | [Skills and connected tools](#5-skills-and-connected-tools) | Being built | Show a project's details in the record window of a connected tool. |
-| 6 | [One Memory for all your bots](#6-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
-| 7 | [Phone calls in each bot's own voice](#7-phone-calls-in-each-bots-own-voice) | Being built | A call on a bot's phone line speaks with the voice set for that bot. |
-| 8 | [Faster long histories](#8-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
-| 9 | [Deep research](#9-deep-research) | Being built | A kept report from several sources, published as a page. |
-| 10 | [Several people editing one page](#10-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
-| 11 | [Send an approved draft later](#11-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
-| 12 | [iPad like the desktop](#12-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| 13 | [On the phone](#13-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| 14 | [More for calls and meetings](#14-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| 15 | [Several accounts in one window](#15-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| 16 | [Custom roles for organizations](#16-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| 4 | [One Memory for all your bots](#4-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
+| 5 | [Faster long histories](#5-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
+| 6 | [Deep research](#6-deep-research) | Being built | A kept report from several sources, published as a page. |
+| 7 | [Several people editing one page](#7-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
+| 8 | [iPad like the desktop](#8-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
+| 9 | [Skills and connected tools](#9-skills-and-connected-tools) | Next | Search apps and skills together. |
+| 10 | [On the phone](#10-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
+| 11 | [More for calls and meetings](#11-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
+| 12 | [Send an approved draft later](#12-send-an-approved-draft-later) | Later | A bot can suggest the time; only you schedule the send. |
+| 13 | [Several accounts in one window](#13-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
+| 14 | [Custom roles for organizations](#14-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
 ## Shipping now
 
@@ -98,46 +98,18 @@ State: Shipping now.
 A pull request is open or the work is in progress. A line already merged is
 marked Shipping now.
 
-### 4. Quick bar
-
-State: Being built.
-
-| Line | State |
-|---|---|
-| Point at something in another app, an element or a selected text, and ask a bot about it (first steps merged: [#7749](https://github.com/pulsatrixtechnologies/sagax/pull/7749), [#7774](https://github.com/pulsatrixtechnologies/sagax/pull/7774), [#7796](https://github.com/pulsatrixtechnologies/sagax/pull/7796), [#7776](https://github.com/pulsatrixtechnologies/sagax/pull/7776)). | Being built |
-
-### 5. Skills and connected tools
-
-State: Being built.
-
-| Line | State |
-|---|---|
-| Show a project's details in the record window of a connected tool ([#6322](https://github.com/pulsatrixtechnologies/sagax/pull/6322)). | Being built |
-| Search apps and skills together. | Next |
-| Write and edit skills from the phone. | Later |
-
-### 6. One Memory for all your bots
+### 4. One Memory for all your bots
 
 State: Being built.
 
 | Line | State |
 |---|---|
 | The Memory fills in the background from the sources you connect, and removing a source removes its facts. | Being built |
-| A turn leans on your Memory and says what it leaned on ([#7862](https://github.com/pulsatrixtechnologies/sagax/pull/7862)). | Being built |
-| Open a record in the side panel and correct a fact once, for every bot ([#7865](https://github.com/pulsatrixtechnologies/sagax/pull/7865)). | Being built |
 | Bring your preferences and context in from another assistant. | Next |
 | Keep what a document, a page or a site says as a reference, and remove it later. | Later |
 | Choose which memories to share, with a person, a team or the organization. | Later |
 
-### 7. Phone calls in each bot's own voice
-
-State: Being built.
-
-| Line | State |
-|---|---|
-| A call on a bot's phone line follows the voice provider and the voice set for that bot ([#7857](https://github.com/pulsatrixtechnologies/sagax/pull/7857)). | Being built |
-
-### 8. Faster long histories
+### 5. Faster long histories
 
 State: Being built.
 
@@ -148,7 +120,7 @@ State: Being built.
 | The conversation column loads page by page as you scroll. | Later |
 | A recovery page appears when the app cannot read its conversations at startup. | Later |
 
-### 9. Deep research
+### 6. Deep research
 
 State: Being built.
 
@@ -158,26 +130,16 @@ State: Being built.
 | A research run resumes by itself after a restart, from the sources it already kept. | Being built |
 | One card in the conversation follows the run and stops it. | Later |
 
-### 10. Several people editing one page
+### 7. Several people editing one page
 
 State: Being built.
 
 | Line | State |
 |---|---|
-| A page keeps one live document beside its versions ([#7848](https://github.com/pulsatrixtechnologies/sagax/pull/7848)). | Being built |
 | Several people write in the same page at the same time, each caret with its name, on the desktop, the web and the phone. | Being built |
 | From Share, add a person who may write with you. | Later |
 
-### 11. Send an approved draft later
-
-State: Being built.
-
-| Line | State |
-|---|---|
-| Approve an email or a message to a connected app for one send, at the time you choose, and cancel before it leaves ([#7849](https://github.com/pulsatrixtechnologies/sagax/pull/7849)). | Being built |
-| A bot can suggest the time; only you schedule the send. | Later |
-
-### 12. iPad like the desktop
+### 8. iPad like the desktop
 
 State: Being built.
 
@@ -191,7 +153,16 @@ State: Being built.
 
 Decided, not started.
 
-### 13. On the phone
+### 9. Skills and connected tools
+
+State: Next.
+
+| Line | State |
+|---|---|
+| Search apps and skills together. | Next |
+| Write and edit skills from the phone. | Later |
+
+### 10. On the phone
 
 State: Next. For iPhone and iPad, and for Android where the line says so.
 
@@ -212,7 +183,7 @@ State: Next. For iPhone and iPad, and for Android where the line says so.
 | Set a monthly spending cap from the phone. | Later |
 | Send a photo with numbered notes, and write a long draft full screen. | Later |
 
-### 14. More for calls and meetings
+### 11. More for calls and meetings
 
 State: Next.
 
@@ -229,7 +200,15 @@ State: Next.
 
 Planned. Each waits for a design choice before any code.
 
-### 15. Several accounts in one window
+### 12. Send an approved draft later
+
+State: Later.
+
+| Line | State |
+|---|---|
+| A bot can suggest the time; only you schedule the send. | Later |
+
+### 13. Several accounts in one window
 
 State: Later.
 
@@ -239,7 +218,7 @@ State: Later.
 | A count beside an account that needs you, and a notification that opens the right account. | Later |
 | A call stays on the line while you switch accounts. | Later |
 
-### 16. Custom roles for organizations
+### 14. Custom roles for organizations
 
 State: Later. This is part of Sagax Business, the organization console.
 
@@ -265,6 +244,18 @@ update.
 | [0.8.206](docs/releases/0.8.206.md) | 2026-12-14 | The quick bar on Mac, Memory you can review and correct, and settings on six pages, gathering the pre-releases since 0.8.201. |
 | [0.8.205](docs/releases/0.8.205.md) | 2026-12-14 | The quick bar on Mac, Memory records you can read and correct, and replies that appear as the bot writes. |
 | [0.8.204](docs/releases/0.8.204.md) | 2026-12-12 | Listen to a reply and follow the words on screen, inspect tool calls, and answer questions right in the chat. |
+
+Lines whose pull requests are already in release 0.8.211. They have left the themes in progress.
+
+| Line | State |
+|---|---|
+| Point at something in another app, an element or a selected text, and ask a bot about it ([#7749](https://github.com/pulsatrixtechnologies/sagax/pull/7749), [#7774](https://github.com/pulsatrixtechnologies/sagax/pull/7774), [#7796](https://github.com/pulsatrixtechnologies/sagax/pull/7796), [#7776](https://github.com/pulsatrixtechnologies/sagax/pull/7776), [#7977](https://github.com/pulsatrixtechnologies/sagax/pull/7977)). | Shipped |
+| Show a project's details in the record window of a connected tool ([#6322](https://github.com/pulsatrixtechnologies/sagax/pull/6322)). | Shipped |
+| A turn leans on your Memory and says what it leaned on ([#7862](https://github.com/pulsatrixtechnologies/sagax/pull/7862)). | Shipped |
+| Open a record in the side panel and correct a fact once, for every bot ([#7865](https://github.com/pulsatrixtechnologies/sagax/pull/7865)). | Shipped |
+| A call on a bot's phone line follows the voice provider and the voice set for that bot ([#7857](https://github.com/pulsatrixtechnologies/sagax/pull/7857)). | Shipped |
+| A page keeps one live document beside its versions ([#7848](https://github.com/pulsatrixtechnologies/sagax/pull/7848)). | Shipped |
+| Approve an email or a message to a connected app for one send, at the time you choose, and cancel before it leaves ([#7849](https://github.com/pulsatrixtechnologies/sagax/pull/7849)). | Shipped |
 
 ## How this page is kept current
 

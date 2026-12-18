@@ -10,14 +10,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
-import { BRAND_BUBBLE_VARS, BUBBLE_MIN_CONTRAST, BUBBLE_WELL_DEPTH, SCOPED_BUBBLE_VARS, accentInk, botBubbleVars, bubbleDrift, brandBubbleVars, bubbleColors, isNeutralAccent, userBubble, whiteInkFill, type BubbleColors } from "./bubble-colors";
+import { BRAND_BUBBLE_VARS, BUBBLE_MIN_CONTRAST, BUBBLE_WELL_DEPTH, SCOPED_BUBBLE_VARS, accentInk, botBubble, botBubbleVars, bubbleDrift, brandBubbleVars, bubbleColors, isNeutralAccent, userBubble, whiteInkFill, type BubbleColors } from "./bubble-colors";
 import { contrastRatio, mixSrgb } from "./color-contrast";
 import { MASCOT_COLOR_HEX } from "../../shared/mascot-colors";
 import { contrastHex, parseHex, type Scheme } from "./switch-colors";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; colors: BubbleColors; userTo: string };
+type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; ownBot?: string; colors: BubbleColors; userTo: string };
 let contexts: Context[];
 let generated: string;
 let css: string;
@@ -147,6 +147,13 @@ describe("bubble colours", () => {
       // lighter than a dark page, darker than a light one
       expect(c.scheme === "dark" ? contrastHex(bot, "#ffffff") < contrastHex(c.app, "#ffffff") : contrastHex(bot, "#ffffff") > contrastHex(c.app, "#ffffff"), c.id).toBe(true);
     }
+  });
+
+  // A family of the interface presets (D-20261217-022) wears its app's own grey for the bot
+  // (--skin-bot-bubble in its block); every other skin keeps the grey cut from its page.
+  it("cuts the bot's grey from the page, unless the skin's own block sets it", () => {
+    for (const c of contexts) expect(shipped(c.selector).bot, c.id).toBe(c.ownBot ?? botBubble(c.app, c.scheme));
+    expect(contexts.some((c) => c.ownBot)).toBe(true);
   });
 
   it("keeps the page's text readable on the accent-tinted bot bubble, in every skin, for any accent (the 14% in src/styles.css)", () => {

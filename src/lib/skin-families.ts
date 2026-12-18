@@ -34,7 +34,7 @@ export type SkinScheme = "light" | "dark";
 /** What the person picked: one scheme, or Auto (follow the system). */
 export type SkinModeChoice = SkinScheme | "auto";
 
-export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "retro98"] as const;
+export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "reference", "retro98"] as const;
 export type SkinFamilyId = (typeof SKIN_FAMILY_IDS)[number];
 
 /** The colours laid over the Pulsatrix, Studio and Atelier families. */
@@ -142,6 +142,8 @@ export const SKIN_FAMILIES: readonly SkinFamily[] = [
   // app, in its own sheet (src/styles/skins/<id>.css), one light and one dark
   // skin, no colour variant. Claude: the Mac app's neutral greys (D-20261217-025).
   { id: "claude", name: "Claude", variants: [{ id: "basic", light: "claude-light", dark: "claude-dark", group: "color" }] },
+  // The reference design (Grok Bot): the Sand greys of the installed app, the system font.
+  { id: "reference", name: "Grok Bot", variants: [{ id: "basic", light: "reference-light", dark: "reference-dark", group: "color" }] },
   // Bevelled late-90s windows and classic scrollbars; each later edition of
   // Windows lays its own chrome over the same skin.
   {
@@ -239,6 +241,8 @@ export const SKIN_SCHEMES: Record<SkinId, SkinScheme> = {
   meadow: "light",
   "claude-light": "light",
   "claude-dark": "dark",
+  "reference-light": "light",
+  "reference-dark": "dark",
 };
 
 /**

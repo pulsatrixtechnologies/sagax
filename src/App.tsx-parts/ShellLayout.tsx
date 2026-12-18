@@ -26,6 +26,7 @@ import { InboxTrayHost } from "@/components/approvals/InboxTrayHost";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
+import { ProjectsView } from "@/components/projects/ProjectsPage";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
 import { AchievementToaster } from "@/components/achievements/AchievementToaster";
 import { canOpenPersonalHere, LaunchOpenPersonal } from "@/components/ConnectionNotice";
@@ -66,6 +67,8 @@ function GroupSurface({ id, children }: { id: string; children: (group: Group) =
 /** Shell chrome and main column: sidebar, conversation surfaces, panels, modals. */
 export function ShellLayout(shell: ShellNavigation) {
   const showThreads = useShowThreads();
+  // The Projects page or a project's page (M-20261216-012), a full page like Published pages
+  const mainIsProjects = shell.state.activeView === "projects";
   // the left column of the layout the person wears (src/lib/interface-layout.ts)
   const { left } = useInterfaceLayout();
   const {
@@ -162,7 +165,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsProjects && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
@@ -182,6 +185,8 @@ export function ShellLayout(shell: ShellNavigation) {
         <CodePage />
       ) : mainIsPages && !mainIsApps ? (
         <PublishedPagesPage />
+      ) : mainIsProjects && !mainIsApps ? (
+        <ProjectsView />
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */

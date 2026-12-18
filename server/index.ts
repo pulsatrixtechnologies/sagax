@@ -1576,6 +1576,7 @@ import { createOrgLibraryRoutes } from "./routes/org-library.ts";
 // #1388 wave 0b: empty import anchors for the index split. Each slice worker
 // replaces only its own line with `import { createXRoutes } from "./routes/x.ts"`.
 import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
+import { projectStartPlace, turnProject } from "./projects/project-turn.ts";
 import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
@@ -1613,6 +1614,7 @@ import { createSearchRoutes } from "./routes/search.ts";
 import { createGroupsHttpRoutes } from "./routes/groups-http.ts";
 import { createGroupOrderRoutes } from "./routes/group-order.ts";
 import { createBotsCoreRoutes } from "./routes/bots-core.ts";
+import { isProjectPerson } from "./routes/bots-core-projects.ts";
 import { createLocalComputerRoutes } from "./routes/local-computer.ts";
 import { createComputersRoutes } from "./routes/computers.ts";
 import { createBotsContentRoutes } from "./routes/bots-content.ts";
@@ -11341,7 +11343,7 @@ export function browserEngineSummary(): { kind: "engine" | "unavailable"; reason
 /** Where an Auto turn of this thread wants to start: the workspace it was
  * opened with (start_thread), else its temporary agent's (create_agent). */
 function autoWorkspaceWanted(bot: BotRecord, threadId: string): AutoComputerTarget | null {
-  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? parseAutoComputerTarget(bot.temporary?.workspace);
+  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? projectStartPlace(turnProject(bot, threadId, () => effectiveBotOwner(bot))) ?? parseAutoComputerTarget(bot.temporary?.workspace);
 }
 
 /** The place this thread last showed: its last Workspace line, or the bot's
@@ -26003,7 +26005,9 @@ ROUTES.push(createBotWorkspaceRoutes({
   mayEdit: (auth, botId) => {
     const bot = store.bot(botId);
     return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
-  }
+  },
+  // projects/ only for the project person, as the project's own routes
+  projectPerson: (botId) => isProjectPerson({ scopedThreadViewer, localPrincipalId, effectiveBotOwner }, store.bot(botId) ?? {})
 }));
 // The persona editor's Rules section as rule sets (server/routes/bot-rules.ts,
 // server/rules/rule-sets.ts): the Soul edit's gate, like the Files category.
@@ -33184,7 +33188,7 @@ const orgBotsDeps: BotsDeps = {
   },
   // The canonical bot zip (server/bots/bot-zip.ts), for "Copy to another server".
   exportZip: (botId, options, viewerPrincipalId) => {
-    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId));
+    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId), botZipAccess.projectsAsPerson(botId, viewerPrincipalId));
     return { filename: plan.filename, bytes: plan.bytes, write: (sink) => writeBotZip(plan, sink) };
   },
   importZip: async (request, input) => {
@@ -33372,6 +33376,7 @@ ROUTES.push(createBotZipRoutes({
   stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
   mayExport: botZipAccess.mayExport,
   reads: botZipAccess.reads,
+  projects: botZipAccess.projects,
   importer: (auth) => {
     const principalId = creatingBotOwnerId(auth);
     if (auth.kind === "session" && !principalId) return null;

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { personalizeEntry } from "./personalize-preferences";
 
 export const SHOW_THREADS_KEY = "omb-show-threads";
 
@@ -79,6 +80,12 @@ export function setShowThreads(enabled: boolean): void {
  * recall_topic (server/streams/single-stream.ts). Read at send time, never cached. */
 export function singleStreamTurnField(): { singleStream: boolean } {
   return { singleStream: !showThreads() };
+}
+
+/** D-20261216-058 B: with one conversation, a project's conversation opens
+ * on its own, beside the stream, while the Projects switch is on. */
+export function projectConversationsOpen(): boolean {
+  return personalizeEntry("projects").choice.get() === "on";
 }
 
 /** The person's own choice in Settings > Appearance, whatever the mode. */

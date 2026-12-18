@@ -532,10 +532,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks$/ },
   { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
-  // Only the bot's owner or an admin organizes its folders. Conversation folders
-  // belong to both people in a direct chat (group-folders.ts). Rooms have none.
+  // Only the bot's owner or an admin organizes its folders, a project's content its person only (group-folders.ts: both people of a direct chat).
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+$/ },
+  { methods: ["GET", "PUT", "POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+\/(?:content|instructions|files)$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["PATCH"], path: /^\/api\/groups\/[\w-]+$/ }, // display fields only: see clientGroupPatchViolation

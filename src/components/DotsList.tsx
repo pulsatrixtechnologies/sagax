@@ -9,6 +9,7 @@
 import { useState } from "react";
 import { APP_NAME } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { layOutPlaces, openPlace } from "@/lib/places";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { useStoreSelector } from "@/state/store-selector";
@@ -20,6 +21,11 @@ import { SidebarPlaces } from "./SidebarPlaces";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
 import { useRelativeNow } from "./SidebarThreadRow";
 import { useUiCustomize } from "./ui-customize";
+
+/** Whether the layout's left column is the rail (the shared components read it here, one import line of their own). */
+export function useRailLayout(): boolean {
+  return useInterfaceLayout().left === "rail";
+}
 
 /** The places of the rail layout, as the person ordered and hid them in the Customize zone `places`. */
 export function useRailPlaces() {

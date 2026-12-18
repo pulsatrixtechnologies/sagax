@@ -28,7 +28,7 @@ import { ChatHeaderBar } from "@/components/ChatHeaderBar";
 import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
-import { DOTS_BAR_BUTTON, DotsBarActions, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -210,12 +210,11 @@ export function ChatViewHeader({
 
   const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = {
-    botPanel: botPanelButton,
-    exportMenu,
-    liveCall,
-    tasks,
-  };
+  const controlById: Record<string, ReactNode> = threadHead
+    // Dots (lot D5b): the profile is its panel button; no task picker in its bar
+    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
+    : { botPanel: botPanelButton, exportMenu, liveCall, tasks };
+  const controls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
@@ -280,10 +279,10 @@ export function ChatViewHeader({
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
           {/* M-20261211-006: during a call the call bar owns the header, so
               the share pill waits until the call ends. */}
-          {threadHead ? <>{liveCall}<DotsBarActions bot={bot} menu={exportMenu} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} /></> : <>
+          {threadHead ? <DotsBarActions bot={bot} controls={controls} /> : <>
           {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
-          {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
+          {controls}
           </>}
         </div>
       </ChatHeaderBar>}

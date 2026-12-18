@@ -2,8 +2,9 @@
 // M-20261217-036, #8353), as the thread of Dots in ChatGPT: the dot at the
 // head of its thread, its name in a small pill under its mascot, inside the
 // top bar so it never covers the thread's first line; at the bar's right end
-// "…" (the conversation's own menu), Call (the voice conversation), the
-// profile (the bot's panel) and the side pane (the bot's screen, ⌘⇧B); an
+// "…" (the conversation's own menu) and the profile (the bot's panel) in the
+// header zone's order, then Call (the voice conversation) and the side pane
+// (the bot's screen, ⌘⇧B); an
 // empty conversation meets the bot, its large mascot over its name and
 // description (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
@@ -44,17 +45,27 @@ export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen
   );
 }
 
-export function DotsBarActions({ bot, menu, panelOpen, onTogglePanel }: { bot: Bot; menu: ReactNode; panelOpen: boolean; onTogglePanel: () => void }) {
-  const screenOpen = useScreenPanelOpen();
+/** The profile (the bot's panel), the header zone's `botPanel` under Dots. */
+export function DotsProfileButton({ panelOpen, onTogglePanel }: { panelOpen: boolean; onTogglePanel: () => void }) {
   const profile = t(panelOpen ? "chat.closePanel" : "chat.openPanel");
+  return (
+    <button type="button" data-chat-bot-panel="" aria-expanded={panelOpen} aria-label={profile} title={profile} onClick={onTogglePanel} className={cn(DOTS_BAR_BUTTON, panelOpen && "bg-circle-hover text-ink")}>
+      <UserRound size={18} strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+}
+
+/** The bar's right end: the header zone's controls ("…", a call in
+ * progress, the profile), in the zone's order and as the person hid them
+ * in Customize (D-20261127-004, ChatViewHeader's wrapControl), then Call
+ * and the side pane, which are the layout's own. */
+export function DotsBarActions({ bot, controls }: { bot: Bot; controls: ReactNode }) {
+  const screenOpen = useScreenPanelOpen();
   const screen = t(screenOpen ? "screenPanel.close" : "shortcuts.item.toggleScreenPanel");
   return (
     <div data-dots-bar="" className="flex items-center gap-1">
-      {menu}
+      {controls}
       <span className={DOTS_CALL_DRESS}><CallButton bot={bot} /></span>
-      <button type="button" data-chat-bot-panel="" aria-expanded={panelOpen} aria-label={profile} title={profile} onClick={onTogglePanel} className={cn(DOTS_BAR_BUTTON, panelOpen && "bg-circle-hover text-ink")}>
-        <UserRound size={18} strokeWidth={1.75} aria-hidden="true" />
-      </button>
       <button type="button" data-dots-screen-pane="" aria-pressed={screenOpen} aria-label={screen} title={screen} onClick={toggleScreenPanel} className={cn(DOTS_BAR_BUTTON, screenOpen && "bg-circle-hover text-ink")}>
         <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
       </button>

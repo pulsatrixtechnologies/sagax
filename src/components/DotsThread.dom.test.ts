@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 // Interface presets, lot D5b (M-20261217-036, #8353): the Dots layout's
 // conversation. The top bar draws the dot at the head of its thread (inside
-// the bar, so it never covers the thread's first line) and "…", Call, the
-// profile and the side pane; the composer keeps the mic, the call being in
-// the bar; an empty conversation meets the bot. The default layout keeps its
-// pill and its controls.
+// the bar, so it never covers the thread's first line) and "…", the profile,
+// Call and the side pane; the composer keeps the mic, the call being in the
+// bar; an empty conversation meets the bot. The default layout keeps its
+// pill and its controls. What the person hid or moved in Customize's
+// conversation header zone holds under Dots too (D-20261127-004).
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +27,8 @@ const { ComposerVoiceButton } = await import("./ComposerVoiceButton");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { isScreenPanelOpen, setScreenPanelOpen } = await import("@/lib/screen-panel");
 const { setLocale } = await import("@/lib/i18n");
+const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+const { hideInZone } = await import("@/lib/ui-layout/draft");
 setLocale("en");
 
 const bot = {
@@ -65,10 +68,15 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
 });
 
 describe("the Dots layout's conversation", () => {
-  it("the bar draws the dot at the head of its thread, inside the bar, then …, Call, the profile and the side pane", () => {
+  // Lot D5b review (#8358): the profile and "…" are the header zone's
+  // botPanel and exportMenu, so they come in the zone's order (its default:
+  // the panel first) and wear the zone's ids, which the Customize mode moves
+  // and hides; Call and the side pane are the layout's own, at the end.
+  it("the bar draws the dot at the head of its thread, inside the bar, then the profile and … in the header zone's order, Call and the side pane", () => {
     interfaceLayoutChoice.set("dots");
     header();
     const head = $("[data-dots-thread-head]")!;
@@ -78,7 +86,23 @@ describe("the Dots layout's conversation", () => {
     const bar = $("[data-dots-bar]")!;
     // Call is the bot's own call button (its label says what a call needs here)
     expect([...bar.querySelectorAll<HTMLElement>("button")].map((button) => button.dataset.callTarget ? `call ${button.dataset.callTarget}` : button.getAttribute("aria-label")))
-      .toEqual(["More options", "call iris", "Open the bot panel", "Bot’s screen"]);
+      .toEqual(["Open the bot panel", "More options", "call iris", "Bot’s screen"]);
+    expect([...bar.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["botPanel", "exportMenu", "liveCall"]);
+  });
+
+  it("a control the person hid in the header zone stays hidden under Dots, a moved one keeps its place (D-20261127-004)", () => {
+    interfaceLayoutChoice.set("dots");
+    setUiLayout(hideInZone(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"), "conversationHeader", "botPanel"));
+    header();
+    expect($("[data-dots-bar] [data-conversation-menu]")).toBeNull();
+    expect($("[data-dots-bar] [data-chat-bot-panel]")).toBeNull();
+    expect($("[data-dots-bar] [data-dots-screen-pane]")).not.toBeNull();
+    act(() => root.render(createElement("div")));
+    resetUiLayoutStoreForTests();
+    const layout = getUiLayout();
+    setUiLayout({ ...layout, zones: { ...layout.zones, conversationHeader: { order: ["title", "exportMenu", "liveCall", "botPanel", "tasks"], hidden: [] } } });
+    header();
+    expect([...$("[data-dots-bar]")!.querySelectorAll<HTMLElement>('[data-ui-zone="conversationHeader"]')].map((item) => item.dataset.uiMovable)).toEqual(["exportMenu", "liveCall", "botPanel"]);
   });
 
   it("the profile opens the bot's panel, the pane the bot's screen", () => {

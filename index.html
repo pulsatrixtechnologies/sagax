@@ -13,9 +13,9 @@
     <title>Sagax</title>
     <script>
       (function () {
-        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow"];
+        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark"];
         // Auto (src/lib/skin-families.ts): a variant's light and dark skins.
-        var PAIRS = {"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"]};
+        var PAIRS = {"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"],"claude-light":["claude-light","claude-dark"],"claude-dark":["claude-light","claude-dark"],"reference-light":["reference-light","reference-dark"],"reference-dark":["reference-light","reference-dark"]};
         // A skin no variant lists any more: its base skin and colour (LEGACY_SKINS).
         var LEGACY = {"graphite":["midnight","blue"],"linen":["daylight","blue"],"dusk":["midnight","pink"],"meadow":["daylight","green"],"lagoon":["atelier","blue"]};
         // The tints (colours, Windows editions) each base skin can wear.

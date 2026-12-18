@@ -7,6 +7,7 @@ import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { MAUS_COLORS, agentStateForBot, stateForBot } from "@/lib/mascot";
 import { botBubbleVars } from "@/lib/bubble-colors";
+import { useOwnUserBubble } from "@/lib/color-scheme";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { peerLine } from "@/lib/peer-message";
 import { showWorkingDots } from "@/lib/turn-tail";
@@ -234,8 +235,10 @@ export function useChatViewPresence({
     />
   );
   // My bubble (and its inline editor) in the bot's colour, whatever the
-  // skin's accent (src/lib/bubble-colors.ts, botBubbleVars).
-  const bubbleStyle = botBubbleVars(MAUS_COLORS[bot.color]) as CSSProperties;
+  // skin's accent (src/lib/bubble-colors.ts, botBubbleVars), unless the skin
+  // keeps it in its own grey (the Claude family).
+  const ownBubble = useOwnUserBubble();
+  const bubbleStyle = botBubbleVars(MAUS_COLORS[bot.color], ownBubble) as CSSProperties;
   // #2149: a window over this chat (coding, a bot-to-bot or routine
   // conversation) toggles the same panel from its pill, ends above this
   // composer, and closes when the person sends here.

@@ -20,6 +20,10 @@ const SKIN_CHROME = Object.freeze({
   daylight: Object.freeze({ color: "#fcfcfc", symbolColor: "#575757" }),
   retro98: Object.freeze({ color: "#ffffff", symbolColor: "#3c3c3c" }),
   meadow: Object.freeze({ color: "#ffffff", symbolColor: "#4d5a52" }),
+  "claude-light": Object.freeze({ color: "#ffffff", symbolColor: "#5e5e5e" }),
+  "claude-dark": Object.freeze({ color: "#191919", symbolColor: "#a1a1a1" }),
+  "reference-light": Object.freeze({ color: "#fcfcfc", symbolColor: "#575757" }),
+  "reference-dark": Object.freeze({ color: "#121212", symbolColor: "#a8a8a8" }),
 });
 
 const DEFAULT_SKIN = "midnight";

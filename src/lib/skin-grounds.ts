@@ -139,5 +139,51 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#e9eeea",
       "#e7ece8"
     ]
+  },
+  "claude-light": {
+    "scheme": "light",
+    "app": "#ffffff",
+    "ink": "#0b0b0b",
+    "surfaces": [
+      "#ffffff",
+      "#f9f9f9",
+      "#f3f3f3",
+      "#fafafa"
+    ]
+  },
+  "claude-dark": {
+    "scheme": "dark",
+    "app": "#191919",
+    "ink": "#f0f0f0",
+    "surfaces": [
+      "#191919",
+      "#151515",
+      "#202020",
+      "#303030",
+      "#242424"
+    ]
+  },
+  "reference-light": {
+    "scheme": "light",
+    "app": "#fcfcfc",
+    "ink": "#1c1c1c",
+    "surfaces": [
+      "#fcfcfc",
+      "#f5f5f5",
+      "#eeeeee",
+      "#ffffff",
+      "#f4f4f4"
+    ]
+  },
+  "reference-dark": {
+    "scheme": "dark",
+    "app": "#121212",
+    "ink": "#f5f5f5",
+    "surfaces": [
+      "#121212",
+      "#161616",
+      "#1f1f1f",
+      "#1b1b1b"
+    ]
   }
 };

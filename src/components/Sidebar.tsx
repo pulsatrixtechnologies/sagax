@@ -1,6 +1,5 @@
 import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
-import { useThreadPrefetch, type ThreadPrefetchIntent } from "@/state/thread-prefetch";
 import {
   memo,
   useEffect,
@@ -64,7 +63,6 @@ import { viewerMayDeleteGroup, viewerOwnsGroup } from "@/lib/group-owner";
 import { canLeaveGroup } from "@/lib/group-leave";
 import { viewerActorId } from "@/lib/viewer";
 import { showBotArchive, showBotDelete, showBotRename, showServerSectionMove } from "@/lib/bot-capabilities";
-import { llmThreadTitlesEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
 
 import { SidebarMascotAvatar, SidebarMascotProvider, useSidebarMascotState } from "./SidebarMascotAvatar";
@@ -76,6 +74,7 @@ import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON, SIDEBAR_RAIL_BARE_BUTTON } from "@/
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
+import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
 import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
@@ -158,7 +157,6 @@ import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
-import { openSideThread } from "@/lib/side-thread";
 import { moveRailFocus } from "@/lib/sidebar-rail";
 import { readableError } from "@/lib/plain-error";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
@@ -1509,9 +1507,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   bot: Bot; selected: boolean; density?: SidebarDensity; query?: string; hidden?: boolean;
 }) {
   const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
   const pendingQueued = useStoreSelector((current) => current.pendingQueued);
-  const generatedTitles = useStoreSelector((current) => llmThreadTitlesEnabled(current.config));
   // The person's own conversations (shared/background-threads.ts): a
   // routine run, a hand-off, a thread a bot opened or an AI client's never
   // shows here; the selected one stays reachable. "Show background" lists them.
@@ -1535,35 +1531,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   const advanced = useAdvancedMode();
   const [folderDialog, setFolderDialog] = useState(false);
   const confidentialByDefault = useStoreSelector((current) => current.config?.confidentialThreadsByDefault === true);
-  // One set of row actions per bot, so memoized rows skip the list's renders;
-  // they read the bot as it is when used.
-  const latest = useRef(bot);
-  latest.current = bot;
-  const botId = bot.id;
-  const prefetch = useThreadPrefetch();
-  const actions = useMemo(() => {
-    type Row = { threadId: string };
-    const patch = (task: Row, change: Extract<Parameters<typeof dispatch>[0], { type: "updateTask" }>["patch"]) => dispatch({ type: "updateTask", botId, threadId: task.threadId, patch: change });
-    return {
-      onPrefetch: prefetch ? (task: Row, intent: ThreadPrefetchIntent) => {
-        if (intent === "hover") prefetch.hover(task.threadId);
-        else if (intent === "leave") prefetch.leave(task.threadId);
-        else prefetch.focus(task.threadId);
-      } : undefined,
-      onSelect: (task: Row) => navigate(() => { if (task.threadId !== latest.current.threadId) dispatch({ type: "switchTask", botId, threadId: task.threadId }); else dispatch({ type: "select", id: botId }); }),
-      onRename: (task: Row, title: string) => dispatch({ type: "renameTask", botId, threadId: task.threadId, title }),
-      onRegenerateTitle: generatedTitles ? (task: Row, onSettled: (ok: boolean) => void) => dispatch({ type: "regenerateTaskTitle", botId, threadId: task.threadId, onSettled }) : undefined,
-      onDelete: (task: Row) => dispatch({ type: "deleteTask", botId, threadId: task.threadId }),
-      onMove: (task: Row, projectId: string | null) => patch(task, { projectId }),
-      onArchive: (task: Row, archivedAt: number | null) => patch(task, { archivedAt }),
-      onPin: (task: Row, pinned: boolean) => patch(task, { pinned }),
-      onSnooze: (task: Row, snoozedUntil: number | null) => patch(task, { snoozedUntil }),
-      onLink: (task: Row, link: string | null) => patch(task, { link }),
-      // Open beside is a threads-shown way in; one conversation has no side column (#2081).
-      onOpenAside: showThreads ? (task: Row) => openSideThread({ botId, threadId: task.threadId }) : undefined,
-      onMakeConfidential: (task: Row) => dispatch({ type: "makeTaskConfidential", botId, threadId: task.threadId }),
-    };
-  }, [botId, dispatch, generatedTitles, prefetch]);
+  const actions = useBotThreadRowActions(bot);
   const bulkActions = useBulkThreadActions();
   const bulkOwner: BulkThreadOwner = { kind: "bot", id: bot.id, tasks: botListedThreads(bot) };
   const bulk = {

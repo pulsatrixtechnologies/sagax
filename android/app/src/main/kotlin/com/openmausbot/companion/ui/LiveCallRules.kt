@@ -45,7 +45,7 @@ data class LiveVoiceOption(val id: String, val label: String)
  */
 object LiveCallRules {
     const val NEEDS_KEY_MESSAGE = "Set up Live calls on your computer first."
-    const val MIC_DENIED_MESSAGE = "Live calls need Microphone access. Enable it in Settings → MausBot."
+    const val MIC_DENIED_MESSAGE = "Live calls need Microphone access. Enable it in Settings → Sagax."
     const val AUDIO_FAILED_MESSAGE = "Could not connect the call audio."
     /** The answer went in, but the audio never connected in `LiveCallManager.MEDIA_CONNECT_TIMEOUT_MS` (the desktop's `call.live.droppedNoAudio`). */
     const val AUDIO_TIMEOUT_MESSAGE = "Call dropped: the audio could not connect."

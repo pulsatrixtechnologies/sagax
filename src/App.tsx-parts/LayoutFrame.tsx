@@ -5,13 +5,14 @@
 // conversation to the width of Duet's, in the middle of the window (a page
 // that needs the width, and a split view, keep the whole window);
 // `under: "tabs"` puts Conversation, Tasks and Library under it
-// (LayoutTabBar.tsx, lot D4b, #8349), the conversation kept mounted while
-// another view shows. Every other layout gets the main column back untouched: the default window draws
+// (LayoutTabBar.tsx, lot D4b, #8349; TasksView.tsx, lot D4c, #8350), the
+// conversation kept mounted while another view shows. Every other layout gets the main column back untouched: the default window draws
 // exactly as before.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LayoutLibraryView, LayoutTabBar, type LayoutTab } from "@/components/LayoutTabBar";
 import { RoundsHeader } from "@/components/RoundsHeader";
 import { RoundsSlotsContext } from "@/components/rounds-slot";
+import { TasksView } from "@/components/TasksView";
 import { cn } from "@/lib/cn";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useOpenPrimaryBotAtLaunch } from "@/lib/primary-bot-launch";
@@ -19,7 +20,7 @@ import { isSplit, useSplitLayout } from "@/lib/split-view";
 import { useStoreSelector } from "@/state/store-selector";
 
 /** The views the tab bar offers, the conversation first. */
-const LAYOUT_TABS: readonly LayoutTab[] = ["chat", "library"];
+const LAYOUT_TABS: readonly LayoutTab[] = ["chat", "tasks", "library"];
 
 export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = false, children }: {
   /** The open conversation's bot (none in a room). */
@@ -62,6 +63,8 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, fullWidth = fal
         <RoundsSlotsContext value={slots}>
           {tabs ? <div data-layout-tab-panel="chat" className={cn("relative flex min-h-0 flex-1 flex-col", tab !== "chat" && "hidden")}>{children}</div> : children}
         </RoundsSlotsContext>
+        {/* a row of Tasks opens its conversation, even the one already selected: the conversation shows again */}
+        {tabs && tab === "tasks" && <TasksView onOpen={() => setTab("chat")} />}
         {tabs && tab === "library" && <LayoutLibraryView />}
       </div>
       {tabs && <LayoutTabBar tabs={LAYOUT_TABS} tab={tab} onTab={setTab} />}

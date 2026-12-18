@@ -42,6 +42,16 @@ import {
 import type { EffectivePlace } from "@/lib/place";
 import { openScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 
+/** The header's zone as the window shows it: the Customize mode's draft
+ * while it is open, else the saved layout (D-20261127-004). The header and
+ * the page's pane, which holds the panel button in Claude's layout (lot
+ * D3c), read it here. */
+export function useConversationHeaderZone() {
+  const uiCustomize = useUiCustomize();
+  const storedLayout = useUiLayout();
+  return uiCustomize.active ? uiCustomize.draft.zones.conversationHeader : storedLayout.zones.conversationHeader;
+}
+
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
   side,
@@ -67,6 +77,7 @@ export function ChatViewHeader({
   dataItem,
   place,
   liveTools,
+  panelInPane = false,
 }: {
   side?: SideChat;
   bot: Bot;
@@ -94,6 +105,8 @@ export function ChatViewHeader({
   dataItem: unknown;
   place: EffectivePlace;
   liveTools: ReadonlySet<string>;
+  /** The open page's pane draws the bot panel's button (Claude's layout, lot D3c). */
+  panelInPane?: boolean;
 }) {
   const bots = useStoreSelector((current) => current.bots);
   const onCallId = useOnCall();
@@ -141,10 +154,7 @@ export function ChatViewHeader({
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
   const uiCustomize = useUiCustomize();
-  const storedLayout = useUiLayout();
-  const headerZone = uiCustomize.active
-    ? uiCustomize.draft.zones.conversationHeader
-    : storedLayout.zones.conversationHeader;
+  const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
   // there, "…" holds the share pill and Watch, unless the zone hides it (D-20261127-004)
@@ -237,7 +247,8 @@ export function ChatViewHeader({
   const controlById: Record<string, ReactNode> = threadHead
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
-    : { botPanel: roundsOnTop ? null : botPanelButton, exportMenu, liveCall, tasks };
+    // the open page's pane holds it (Claude's layout, lot D3c)
+    : { botPanel: panelInPane || roundsOnTop ? null : botPanelButton, exportMenu, liveCall, tasks };
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so

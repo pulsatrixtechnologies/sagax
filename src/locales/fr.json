@@ -15703,6 +15703,8 @@
   "pages.selection.tag": "Texte sélectionné",
   "pages.selection.placeholder": "Pose ta question sur ce passage",
   "pages.selection.composer": "Demander à {name} à propos du texte sélectionné",
+  "pages.canvas.ask": "Demander à {name}",
+  "pages.canvas.pointer": "Sélectionner",
   "pages.selection.cite": "Citer dans le message",
   "pages.selection.citeStrip": "Citation de {title}",
   "pages.selection.clearCite": "Retirer le passage cité",

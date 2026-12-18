@@ -199,6 +199,8 @@ export function ComposerEditor({
   // the layout's box (lot D3b): one line under Claude's, its own words in a 1:1 conversation
   const look = useInterfaceLayout().composer;
   const inline = look.row === "inline";
+  // the empty box's words of the layout the person wears (null: the bot's name)
+  const layoutWords = useInterfaceLayout().composer.placeholder;
   return (
     <div className="relative">
       {above}
@@ -308,6 +310,7 @@ export function ComposerEditor({
         botName: bot?.name ?? "",
         botTitle: bot?.title,
         layout: look.placeholder,
+        layoutWords,
       })}
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"

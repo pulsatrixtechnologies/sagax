@@ -103,8 +103,8 @@ describe("pinned bots by the layout's pinnedAs", () => {
   });
 
   it("grid: every pinned bot a tile, as today", async () => {
-    // `pinnedAs` is the bots sidebar's: the Claude layout's left is its places column (lot D3a), where Pinned lists the bots as rows, not that sidebar
-    for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => INTERFACE_LAYOUTS[layout].pinnedAs === "grid" && INTERFACE_LAYOUTS[layout].left !== "places")) {
+    // `pinnedAs` is the bots sidebar's: the Dots layout's left is its rail and its list (lot D5a) and the Claude layout's is its places column (lot D3a), where Pinned lists the bots as rows; neither draws that sidebar
+    for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => INTERFACE_LAYOUTS[layout].pinnedAs === "grid" && INTERFACE_LAYOUTS[layout].left !== "rail" && INTERFACE_LAYOUTS[layout].left !== "places")) {
       interfaceLayoutChoice.set(id);
       await draw();
       expect(tiles(), id).toEqual(["NimbusRight hand", "PixelCalendar", "QuillMinutes"]);

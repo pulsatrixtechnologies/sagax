@@ -1,0 +1,192 @@
+/* ── Dots, a theme of the interface presets (M-20261217-036) ──────────────
+   The look of ChatGPT with Dots in the published captures: a white page, grey
+   bubbles with very round corners, the system font, a two-line message box
+   with a fine ring and a soft shadow; the dark skin is pure black, as on the
+   phone. Your bubble and Send take your bot's colour, as Dots gives them the
+   dot's: the rule Sagax already has (botBubbleVars), so this skin keeps no
+   bubble of its own for you, and Send wears that bubble's fill (the last
+   rule). The dot's grey bubble is the app's (--skin-bot-bubble), not cut from
+   the page. A value nudged for contrast says so. */
+
+[data-skin="dots-light"] {
+  --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: light;
+  --mascot-shadow-color: rgba(0, 0, 0, 0.3);
+  --mascot-shadow-wide: rgba(0, 0, 0, 0.14);
+  --color-app: #ffffff;            /* the thread */
+  --color-panel: #fafafa;          /* the sidebar */
+  --color-raised: #ffffff;
+  --color-raised-hover: #eeeeee;   /* the selected row */
+  --circle-fill: #ffffff;
+  --color-composer: #ffffff;
+  --color-composer-ring: #e3e3e3;
+  --color-card: #f3f3f3;           /* cards, the bubbles' grey */
+  --color-menu: #ffffff;
+  --color-popover-border: #828282;
+  --color-inset: #f8f8f8;  /* one step over a bubble */
+  --color-control: #e3e3e3;  /* the mic button's well, one step under a hovered row */
+  --color-hairline: #d0d0d0;       /* the divider's #ededed is 1.18:1, nudged to 1.5:1 */
+  --color-sidebar: #fafafa;
+  --color-sidebar-ink: #0d0d0d;
+  --color-sidebar-ink-secondary: #555553;
+  --color-sidebar-hover: #0d0d0d0a;
+  --color-sidebar-selected: #eeeeee;
+  --color-sidebar-hairline: #cdcdcd;  /* the divider, nudged to 1.5:1 */
+  --sidebar-mark-on-dark: none;
+  --sidebar-mark-on-light: inline-block;
+  --color-ink: #0d0d0d;            /* the darkest pixel is #000 */
+  --color-ink-secondary: #555553;  /* "New messages", 7.5:1 */
+  --color-ink-tertiary: #555553;  /* the timestamps' #787878 is 3.1:1 on a selected row: kept at secondary */
+  --color-accent: #0d0d0d;         /* the black buttons (Save, Take over) */
+  --color-unread: #0369cd;         /* the sidebar's unread dot */
+  --color-primary-badge: #c2410c;
+  --color-accent-border: #48484b;
+  --color-accent-text: #0452a0;  /* the unread blue #0369cd is 3.5:1 as text on a tinted row, deepened */
+  --color-focus: #0369cd;
+  --color-accent-ink: #ffffff;
+  --color-bubble-user: #0d0d0d;
+  --color-bubble-user-ink: #ffffff;
+  --skin-bot-bubble: #f3f3f3;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
+  --color-success: #1a6943;
+  --color-danger: #af2834;
+  --color-danger-ink: #ffffff;
+  --color-success-ink: #ffffff;
+  --color-warning: #825400;
+  /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 85%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 70%, var(--color-ink));
+  --color-scrollbar: #c4c4c4;
+  --color-maus-line: #555553;
+  --app-glow: none;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 12px;
+  --radius-xl: 24px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #00884e; --identity-blue: #2573e4; --identity-red: #d63f47; --identity-orange: #b65f15;
+  --identity-purple: #8057C8; --identity-cyan: #0b819b; --identity-pink: #d3397d; --identity-yellow: #93721b;
+  --identity-teal: #018577; --identity-coral: #db3a20; --identity-white: #767676; --identity-black: #1D1E22;
+  --identity-brown: #8B5E3C; --identity-amber: #a26b09; --identity-grey: #707783; --identity-blush: #e22851;
+  --identity-peach: #c85111; --identity-butter: #927212; --identity-pistachio: #618029; --identity-mint: #2c8657;
+  --identity-aqua: #2a837f; --identity-sky: #1b78d1; --identity-periwinkle: #5f6ae3; --identity-lavender: #8c5bde;
+  --identity-lilac: #b646c3; --identity-wine: #7A1F3A; --identity-rust: #8E3A1E; --identity-olive: #5F5E1F;
+  --identity-forest: #1E5B3B; --identity-petrol: #0F5560; --identity-navy: #1E3A70; --identity-midnight: #1B2448;
+  --identity-indigo: #3A2F8F; --identity-plum: #5B2A6A; --identity-berry: #7B1F5E; --identity-scarlet: #ed002d;
+  --identity-blaze: #ce4c00; --identity-citrus: #857700; --identity-lime: #568300; --identity-volt: #00893c;
+  --identity-laser: #008294; --identity-electric: #2e6bff; --identity-ultraviolet: #8A3BFF; --identity-magenta: #d10fcb;
+  --identity-hotpink: #e60079; --identity-silver: #6b7789; --identity-graphite: #4B4F58; --identity-sand: #92713b;
+  --identity-taupe: #837467; --identity-bronze: #a16a36; --identity-copper: #b65e37; --identity-brass: #8f7329;
+  --identity-ink: #0A0A0C; --identity-tomato: #e42b21; --identity-tangerine: #b5600c; --identity-honey: #9a6f0b;
+  --identity-jade: #218659; --identity-turquoise: #218570; --identity-cobalt: #1175e0; --identity-violet: #8655f6;
+  --identity-rose: #d8259b; --identity-ash: #767676; --identity-cream: #827653;
+}
+
+[data-skin="dots-dark"] {
+  --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: dark;
+  --color-app: #000000;
+  --color-panel: #0b0b0b;
+  --color-raised: #212121;
+  --color-raised-hover: #2a2a2a;
+  --circle-fill: #212121;
+  --color-composer: #171717;
+  --color-composer-ring: #2a2a2a;
+  --color-card: #212121;           /* cards, the bubbles' grey */
+  --color-menu: #212121;
+  --color-popover-border: #7a7a7a;
+  --color-inset: #171717;
+  --color-control: #333333;        /* the app's #2a2a2a is the hover's (1:1 on it), a step lighter */
+  --color-hairline: #333333;
+  --color-sidebar: #000000;
+  --color-sidebar-ink: #ffffff;
+  --color-sidebar-ink-secondary: #9a9a9a;
+  --color-sidebar-hover: #ffffff0f;
+  --color-sidebar-selected: #212121; /* the selected row */
+  --color-sidebar-hairline: #303030; /* the app's #262626 is 1.39:1 on the black sidebar, nudged to 1.5:1 */
+  --sidebar-mark-on-dark: inline-block;
+  --sidebar-mark-on-light: none;
+  --color-ink: #ffffff;
+  --color-ink-secondary: #9a9a9a;  /* the timestamps' #5f5f5f is 3.3:1, nudged to 4.5:1 on a hovered row */
+  --color-ink-tertiary: #9a9a9a;
+  --color-accent: #ffffff;
+  --color-unread: #f7cd56;         /* the yellow of the activity dots */
+  --color-primary-badge: #f7cd56;
+  --color-accent-border: #dbdbdb;
+  --color-accent-text: #7cc4ff;
+  --color-focus: #ffffff;
+  --color-accent-ink: #000000;
+  --color-bubble-user: #ffffff;
+  --color-bubble-user-ink: #000000;
+  --skin-bot-bubble: #212121;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
+  --color-success: #00ba69;
+  --color-danger: #ff7170;         /* the app's #ff6463 is 4.49:1 on its own tint (an error card), lightened to 4.5:1 */
+  --color-danger-ink: #000000;
+  --color-success-ink: #000000;
+  --color-warning: #e28600;
+  /* trend bars: success a step into the bubble grey, failed toward the ink, apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 60%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 40%, var(--color-ink));
+  --color-scrollbar: #3a3a3a;
+  --color-maus-line: #ffffff;
+  --app-glow: none;
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 12px;
+  --radius-xl: 24px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #009957; --identity-blue: #377FE6; --identity-red: #D94B52; --identity-orange: #E78531;
+  --identity-purple: #865fca; --identity-cyan: #0EA5C6; --identity-pink: #D84F8B; --identity-yellow: #D8A729;
+  --identity-teal: #01A492; --identity-coral: #E5634E; --identity-white: #F4F4F4; --identity-black: #707483;
+  --identity-brown: #9c6943; --identity-amber: #F2A51A; --identity-grey: #8E949E; --identity-blush: #F3A5B6;
+  --identity-peach: #F6B897; --identity-butter: #F1D88B; --identity-pistachio: #C5DE98; --identity-mint: #98DDB9;
+  --identity-aqua: #92DCD8; --identity-sky: #9CC8F2; --identity-periwinkle: #AEB4F1; --identity-lavender: #C3AAEE;
+  --identity-lilac: #DDA9E3; --identity-wine: #ce3e68; --identity-rust: #c45029; --identity-olive: #797827;
+  --identity-forest: #2b8455; --identity-petrol: #178090; --identity-navy: #4272cc; --identity-midnight: #5b70c2;
+  --identity-indigo: #7267cd; --identity-plum: #a353bb; --identity-berry: #cc339c; --identity-scarlet: #FF2D55;
+  --identity-blaze: #FF6A13; --identity-citrus: #FFE81F; --identity-lime: #B6FF2E; --identity-volt: #2BFF88;
+  --identity-laser: #1FE5FF; --identity-electric: #2F6BFF; --identity-ultraviolet: #9046ff; --identity-magenta: #F13BEB;
+  --identity-hotpink: #FF3FA4; --identity-silver: #BFC5CD; --identity-graphite: #6f7582; --identity-sand: #D9C4A1;
+  --identity-taupe: #8C7B6E; --identity-bronze: #A86F38; --identity-copper: #C2643A; --identity-brass: #C7A13D;
+  --identity-ink: #737389; --identity-tomato: #E8483F; --identity-tangerine: #F08A24; --identity-honey: #F0B429;
+  --identity-jade: #3ECF8E; --identity-turquoise: #2FBFA0; --identity-cobalt: #3B93F0; --identity-violet: #8B5CF6;
+  --identity-rose: #E152B0; --identity-ash: #A3A3A3; --identity-cream: #F1EFE9;
+}
+
+/* Grey bubbles with very round corners, 16 px on 24 px. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) [data-chat-bubble] {
+  font-size: 16px;
+  line-height: 24px;
+  border-radius: 22px;
+  padding: 10px 18px;
+}
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) [data-chat-bubble] :is(.chat-md, .chat-text) {
+  line-height: 24px;
+}
+
+/* The two-line message box: a fine ring and a soft shadow; the bot's pill
+   without its frame, a round on a soft shadow. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) [data-composer-box] {
+  border-radius: 24px;
+  box-shadow: 0 0 0 1px var(--color-composer-ring), 0 4px 16px rgb(0 0 0 / 0.04);
+}
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) [data-chat-header-center] > * {
+  background: var(--circle-fill);
+  border-radius: 9999px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+}
+
+/* The app's lighter line icons. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) svg.lucide {
+  stroke-width: 1.75;
+}
+
+/* Send in the dot's colour: the composer tones its call to action with the
+   bot's colour by an inline --cta-fill (voice-cta.ts); this gives it the
+   person's bubble fill instead, which botBubbleVars sets on the conversation
+   from the same colour, so Send and your bubble are one colour, as in Dots.
+   A quiet (queued) Send and an ending call carry no tone and keep their look. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"] {
+  background: var(--color-bubble-user);
+  color: var(--color-bubble-user-ink);
+}
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
+  background: color-mix(in srgb, var(--color-bubble-user) 88%, #000);
+}

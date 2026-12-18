@@ -72,6 +72,8 @@ export interface BotZipRouteDeps {
   /** Whether the person who asks may read a thread of this bot: the verdict
    * of the transcript routes, which decides the conversations their export holds. */
   reads(auth: RequestAuth, botId: string): ThreadReads;
+  /** Whether the person who asks is the bot's project person: anyone else's export has no project (M-20261216-012). */
+  projects(auth: RequestAuth, botId: string): boolean;
   importer(auth: RequestAuth): BotZipImporter | null;
   audit(auth: RequestAuth, row: BotZipAuditRow): void;
   /** After an import: tell the clients about the new bot. */
@@ -132,7 +134,7 @@ export function createBotZipRoutes(deps: BotZipRouteDeps): RouteHandler {
       const options: BotZipExportOptions = { conversations: flag(url.searchParams.get("conversations")), sharing: flag(url.searchParams.get("sharing")) };
       let plan;
       try {
-        plan = planBotZip(deps.host, bot.id, options, deps.reads(auth, bot.id));
+        plan = planBotZip(deps.host, bot.id, options, deps.reads(auth, bot.id), deps.projects(auth, bot.id));
         if (plan.bytes > BOT_ZIP_MAX_BYTES) throw new BotZipError("This bot is larger than 512 MB. Export it without conversations, or remove large files from its folder.", "too_large", 413);
       } catch (error) {
         return fail(error, json, res);

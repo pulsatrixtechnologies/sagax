@@ -64,7 +64,9 @@ export const PERSONALIZE_PREFERENCES: PersonalizeEntry[] = [
     choice: localChoice("sagax.projects.v1", ["on", "off"] as const, "off"),
     group: "sidebar",
     available: () => true,
-    wired: false,
+    // the last lot (P10, #8195): the sidebar section, the pages, the header
+    // and the one-conversation exception all work, so the row shows
+    wired: true,
   },
   {
     id: "sidePanelLibrary",

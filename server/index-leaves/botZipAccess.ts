@@ -32,5 +32,20 @@ export function createBotZipAccess(getHost: () => Host): any {
   function readsAsPerson(botId: string, principalId: string): (threadId: string) => boolean {
     return principalId?.trim() ? readsAs(botId, principalId) : () => false;
   }
-  return { mayExport, reads, readsAsPerson };
+  /** A project (projects/<id>/ and its folder) goes only in its person's
+   * export, the bot's owner's (M-20261216-012, bots-core-projects.ts
+   * isProjectPerson); an admin's or a manager's export has none. */
+  function projectsAs(botId: string, viewerId: string | undefined): boolean {
+    const host = getHost();
+    const bot = host.store.bot(botId);
+    const person = (viewerId ?? host.localPrincipalId() ?? "").trim().toLowerCase();
+    return Boolean(bot) && Boolean(person) && person === host.effectiveBotOwner(bot).trim().toLowerCase();
+  }
+  function projects(_auth: RequestAuth, botId: string): boolean {
+    return projectsAs(botId, getHost().scopedThreadViewer());
+  }
+  function projectsAsPerson(botId: string, principalId: string): boolean {
+    return Boolean(principalId?.trim()) && projectsAs(botId, principalId);
+  }
+  return { mayExport, reads, readsAsPerson, projects, projectsAsPerson };
 }

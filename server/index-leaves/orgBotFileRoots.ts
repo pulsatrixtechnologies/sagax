@@ -2,7 +2,10 @@
 /** orgBotFileRoots (#1388). Pure move from server/index.ts. */
 import { join, relative, sep, isAbsolute } from "node:path";
 import { existsSync, realpathSync } from "node:fs";
+import { inProjectsFolder, PROJECTS_DIR } from "../projects/project-content.ts";
 export type Host = Record<string, any>;
+
+const PROJECTS_HIDDEN: ReadonlySet<string> = new Set([PROJECTS_DIR]);
 
 /** #4921: a confidential conversation of the viewer's own (the member API,
  * their Library): theirs to see. An admin's view (no viewer) never is. */
@@ -27,9 +30,23 @@ function orgBotFileRoots(bot: BotRecord, viewerId?: string) {
     .filter((threadId) => !ownConfidential(host, threadId, viewerId)));
   const shown = viewerId === undefined ? null : new Set([bot.threadId, ...host.store.tasks(bot.id).map((task) => task.threadId)]
     .filter((threadId) => typeof threadId === "string" && threadId !== "" && !confidential.has(threadId) && host.botThreadReadable(bot, threadId, viewerId, "thread.read")));
+  // A project's folder (projects/<id>/) is its person's own, the bot owner's
+  // (M-20261216-012): out of an admin's view and anyone else's, as in Files
+  const projectsShown = viewerId !== undefined && Boolean(viewerId.trim()) && viewerId.trim().toLowerCase() === host.effectiveBotOwner(bot).trim().toLowerCase();
+  const projectsOut = projectsShown ? {} : { hidden: PROJECTS_HIDDEN };
   const folder = (id: "workspace" | "tasks", dir: string): BotFileRoot => existsSync(dir)
-    ? { id, kind: "folder", dir, ...(id === "tasks" && confidential.size ? { hidden: confidential } : {}), ...(id === "tasks" && shown ? { shown } : {}) }
+    ? { id, kind: "folder", dir, ...(id === "workspace" ? projectsOut : {}), ...(id === "tasks" && confidential.size ? { hidden: confidential } : {}), ...(id === "tasks" && shown ? { shown } : {}) }
     : { id, kind: "unavailable", reason: "not_created" };
+  /** The working folder seen through the workspace: the workspace itself
+   * leaves projects/ out, a folder under projects/ is not browsed. */
+  const withoutProjects = (root: BotFileRoot): BotFileRoot => {
+    if (projectsShown || root.kind !== "folder") return root;
+    let workspace: string, dir: string;
+    // as the disk spells them: the workspace named in another case is the workspace
+    try { [workspace, dir] = [realpathSync.native(workspaceDir(bot.id)), realpathSync.native(root.dir)]; } catch { return root; }
+    if (workspace === dir) return { ...root, ...projectsOut };
+    return inProjectsFolder(workspace, dir) ? { id: "project", kind: "unavailable", reason: "outside_bot_folders" } : root;
+  };
   /** The member view (#4627): a working folder is browsed only when its real
    * path (symlinks resolved) is inside this bot's own folders. Under the
    * conversation folders, the same `shown` and confidential rules apply: the
@@ -64,7 +81,7 @@ function orgBotFileRoots(bot: BotRecord, viewerId?: string) {
       ? { id: "project", kind: "unavailable", reason: "not_created" }
       : !host.insideDataDir(bot.cwd)
         ? { id: "project", kind: "unavailable", reason: "outside_server_data" }
-        : viewerId === undefined ? { id: "project", kind: "folder", dir: bot.cwd } : memberProject(bot.cwd);
+        : withoutProjects(viewerId === undefined ? { id: "project", kind: "folder", dir: bot.cwd } : memberProject(bot.cwd));
   return [
     folder("workspace", workspaceDir(bot.id)),
     folder("tasks", join(TASK_WORKSPACES_DIR, bot.id)),

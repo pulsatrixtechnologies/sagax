@@ -254,5 +254,11 @@
       "https://OPEN(?:MAUS)(?:BOT)\\.COM\\./"
     ],
     "reason": "An all-caps token of this length in these two files is the environment prefix or the blocked host the program still matches, including a case-folding check. The same token in a sentence is refused."
+  },
+  {
+    "term": "grok-bot",
+    "files": "^(?:dist/assets/[^/]+\\.js|dist-server/src/locales/(?:en|fr)\\.json)$",
+    "context": "Inspired by Grok Bot:|Inspir(?:é|\\\\xE9|\\\\u00e9) de Grok Bot :|name: ?[\"'`]Grok Bot[\"'`]",
+    "reason": "The theme of the interface presets that follows the product (the owner shows the apps' names, D-20261217-019): the skin family's label and its tagline (src/lib/skin-families.ts, src/lib/skins.ts, settings.skin.family.reference.tagline). Its skin ids stay neutral (reference-light, reference-dark)."
   }
 ]

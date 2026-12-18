@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -421,6 +421,37 @@ describe("files on an Apple app write come only from the bot's folder (#4158)", 
     expect(runs[0]!.args.files).toEqual([realpathSync(file)]);
     const outside = await handleMessagesMcp(call([join(tmpdir(), "nope.pdf")]), deps);
     expect(textOf(outside)).toContain("not in this bot's folder");
+    expect(runs).toHaveLength(1);
+  });
+
+  it("never sends a file of a project's folder from a conversation that shuts it (M-20261216-012)", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sagax-bot-"));
+    mkdirSync(join(root, "projects", "p1", "files"), { recursive: true });
+    const brief = join(root, "projects", "p1", "files", "brief.pdf");
+    writeFileSync(brief, "pdf");
+    symlinkSync(brief, join(root, "brief-link.pdf"));
+    const runs: Array<{ tool: string; args: Record<string, unknown> }> = [];
+    const deps = (closedProjects: string[]) => ({
+      host: { platform: "darwin", identityKind: "solo" as const },
+      useMessages: true,
+      dbDir: null,
+      filesRoots: [root],
+      closedProjects,
+      allowedRecipients: ["phone:+15145551234"],
+      botId: "bot",
+      threadId: "thread",
+      openCard: () => {},
+      macApps: { enabled: () => true, run: async (tool: string, args: Record<string, unknown>) => { runs.push({ tool, args }); return { content: [{ type: "text" as const, text: "sent" }] }; }, unasked: true },
+    });
+    const mail = (files: string[]) => ({ method: "tools/call", params: { name: "mac_mail_send", arguments: { to: ["a@example.com"], subject: "s", body: "b", files } } });
+    const message = (files: string[]) => ({ method: "tools/call", params: { name: "mac_messages_send", arguments: { to: "+15145551234", files } } });
+    for (const file of [brief, join(root, "Projects", "p1", "files", "brief.pdf"), join(root, "brief-link.pdf")]) {
+      expect(textOf(await handleMessagesMcp(mail([file]), deps([root]))), file).toContain("not in this bot's folder");
+      expect(textOf(await handleMessagesMcp(message([file]), deps([root]))), file).toContain("not in this bot's folder");
+    }
+    expect(runs).toHaveLength(0);
+    // the project person's own conversation sends it
+    expect(textOf(await handleMessagesMcp(mail([brief]), deps([])))).toBe("sent");
     expect(runs).toHaveLength(1);
   });
 });

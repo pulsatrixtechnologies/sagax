@@ -115,7 +115,7 @@ function askPrefixRead<Config>(deps: OpenAIChatSendTurnDeps<Config>, turn: SendT
   const messages = deps.messagesFor({ ...first, text: "", transcript: [], mentionTurn: false }, apiKey, true);
   const request = messages.at(-1)!;
   if (!request.content) request.content = PREFIX_READ_USER;
-  prefixWarm.ask({ model: turn.model || options.models().default, key: apiKey, effort: turn.effort, tools, messages, sharedHead: sharedPromptHead(turn) });
+  prefixWarm.ask({ model: turn.model || options.models().default, key: apiKey, conversation: turn.threadId, effort: turn.effort, tools, messages, sharedHead: sharedPromptHead(turn) });
 }
 
 /** One OpenAI-compatible chat-completions turn (tools, steers, model fallback). */
@@ -355,6 +355,11 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
   }
   ctx.deps.turnEnded?.({ request, rounds: messages.slice(messages.indexOf(request) + 1), model, ok, ...(cachedInput !== undefined ? { cachedInput } : {}), ...(costUsd !== null ? { costUsd } : {}) });
   if (active.get(turn.threadId) === turnEntry) active.delete(turn.threadId);
+  // After a turn that answered (M-20261217-007): ask the read of the bot's stable prefix in the background. Not
+  // every conversation warms by typing (a phone, a watch, a routine, an API starts one cold), and the server keeps
+  // no point at the place such a conversation diverges from what this turn read: it reads that part again. The read
+  // asked here leaves it. Never awaited; a turn that starts drops it, as any read (openai-chat-prefix-warm.ts).
+  if (ok) askPrefixRead(ctx.deps, turn, ctx.apiKey);
   emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: costUsd,
     ...(hasUsage && (options.includeUsageInCompleted || seenCalls.size) ? {
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },

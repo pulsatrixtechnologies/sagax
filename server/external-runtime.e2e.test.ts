@@ -288,8 +288,11 @@ describe("a bot's external runtime", () => {
     try {
       await client.rpc("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "fixture", version: "1" } });
       const tools = await client.rpc("tools/list");
+      // #2954 gave make_image to every engine, beside make_video
+      // (server/drivers/agents-catalog.ts, catalogTools), so the bridge
+      // lists it too; the list is otherwise the same.
       expect(tools.tools.map((tool: { name: string }) => tool.name).sort()).toEqual([
-        "ask_bot", "assignment_status", "check_delegation", "coordinate_bots", "delegate_bot", "list_bots", "make_video", "wait_delegation",
+        "ask_bot", "assignment_status", "check_delegation", "coordinate_bots", "delegate_bot", "list_bots", "make_image", "make_video", "wait_delegation",
       ]);
       const roster = await client.rpc("tools/call", { name: "list_bots", arguments: {} });
       expect(roster.content[0].text).toContain("MCP teammate");

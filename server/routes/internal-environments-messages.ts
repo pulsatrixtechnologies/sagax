@@ -9,6 +9,15 @@ import type { MacAppId, MacAppToolResult } from "../../electron/mac-apps.mjs";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import type { InternalEnvironmentsDeps } from "./internal-environments-handlers.ts";
+import type { ClosedProjectsDeps } from "../projects/project-paths.ts";
+
+// A Messages or Mail send leaves out a project's folder where the
+// conversation's verdict shuts it (M-20261216-012): that dep joins the
+// environments deps here, which keeps internal-environments-handlers.ts at
+// its size pin.
+declare module "./internal-environments-handlers.ts" {
+  interface InternalEnvironmentsDeps extends ClosedProjectsDeps {}
+}
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
 
@@ -59,6 +68,8 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
       ? join(homedir(), "Library", "Messages")
       : null,
     filesRoots: [deps.workspaceDir(sender.id), saveDir],
+    // a project's folder stays its person's (M-20261216-012)
+    closedProjects: deps.closedProjectsForThread(sender.id, capability.threadId, [capability.desktopPrincipalId]),
     saveDir,
     allowedRecipients: sender.allowedRecipients,
     grantsAllowed: deps.standingGrantsAllowed(),

@@ -21,6 +21,7 @@ import { createBotsCorePrimaryRoutes } from "./bots-core-primary.ts";
 import { createBotsCoreSoulRoutes } from "./bots-core-soul.ts";
 import { createBotsCoreCardsRoutes } from "./bots-core-cards.ts";
 import { createBotsCoreProjectsRoutes } from "./bots-core-projects.ts";
+import { createBotsCoreProjectContentRoutes } from "./bots-core-project-content.ts";
 import { createBotsCoreTasksRoutes } from "./bots-core-tasks.ts";
 import { createBotsCoreTaskPatchRoutes } from "./bots-core-task-patch.ts";
 import { createBotsCoreTaskDeleteRoutes } from "./bots-core-task-delete.ts";
@@ -39,6 +40,7 @@ export function createBotsCoreRoutes(deps: BotsCoreRouteDeps): RouteHandler {
     createBotsCoreSoulRoutes(deps),
     createBotsCoreCardsRoutes(deps),
     createBotsCoreProjectsRoutes(deps),
+    createBotsCoreProjectContentRoutes(deps),
     createBotsCoreTasksRoutes(deps),
     createBotsCoreTaskPatchRoutes(deps),
     createBotsCoreTaskDeleteRoutes(deps),

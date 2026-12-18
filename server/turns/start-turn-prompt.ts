@@ -21,6 +21,8 @@ import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-su
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { appMentionPrompt } from "../../shared/app-mentions.ts";
 import type { TurnState } from "./start-turn-state.ts";
+import { projectFilesPrompt, projectSystemPrompt } from "../projects/project-prompt.ts";
+import { turnProject } from "../projects/project-turn.ts";
 
 function fitCompactPrompt(state: TurnState): void {
   // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
@@ -287,10 +289,12 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "stream", label: "Earlier topics", text: state.streamPart?.text ?? "" },
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
+      { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
       { id: "memory", label: "Memory", text: memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
+      { id: "project-files", label: "Project files", text: projectFilesPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot)), { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none", staging: state.placedText?.staging?.target ?? null }) },
       // liveBot was captured before awaited setup work; an assignment PUT
       // in that window must still reach this turn's prompt.
       { id: "skills", label: "Skills index", text: skillsPrompt?.text ?? "" },

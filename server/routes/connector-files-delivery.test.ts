@@ -93,6 +93,7 @@ async function attach(capability: Capability, path: string) {
     attachmentVm: async () => undefined,
     personDirectTurn: () => true,
     messageFileRoots: () => [join(DATA_ROOT, "bot-folder")],
+    closedProjectsForThread: () => [],
     dataDir: () => process.env.SAGAX_DATA_DIR!,
     isActive: () => true,
     isPerspicax: () => true,

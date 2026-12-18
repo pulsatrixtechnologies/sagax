@@ -18,26 +18,25 @@
 import { AppWindow, Code2, MessageSquare, PanelLeft } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { activeLocale, t } from "@/lib/i18n";
+import { t } from "@/lib/i18n";
 import { openPage, useOpenPage } from "@/lib/open-page";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
-import { navigate } from "@/lib/view-transitions";
 import { useWebPanels } from "@/lib/web-panel-preferences";
-import type { Bot } from "@/state/store";
+import type { Bot, Group } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { PlacesList } from "./PlacesList";
-import { RecentThreadRow, RecentThreads } from "./RecentThreads";
+import { OwnerThreadRow, RecentThreads } from "./RecentThreads";
 import { sectionLabel } from "./Sidebar.tsx-parts/helpers";
 import type { SidebarPinnedRows } from "./Sidebar.tsx-parts/SidebarTightRow";
-import { attentionJumpAction, crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
+import { crossBotPinnedThreads, type AttentionThread } from "./SidebarBotActivity";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { SidebarPlaces } from "./SidebarPlaces";
 import type { SidebarMenuItem } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarSectionHeader } from "./SidebarSectionHeader";
-import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
+import { useRelativeNow } from "./SidebarThreadRow";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 
 /** The sidebar's own fold state, the one its sections use. */
@@ -140,36 +139,21 @@ function PlacesPinned({ bots, renderBot, fold }: { bots: Bot[]; renderBot: (bot:
         <div role="group" aria-label={name} className="flex flex-col gap-0.5">
           {bots.map((bot) => <div key={bot.id}>{renderBot(bot)}</div>)}
           <SidebarPlaces places={pages} divider={false} />
-          {threads.map((entry) => <PinnedThread key={`${entry.kind}:${entry.task.threadId}`} entry={entry} bots={allBots} now={now} />)}
+          {threads.map((entry) => <PinnedThread key={`${entry.kind}:${entry.task.threadId}`} entry={entry} bots={allBots} groups={groups} now={now} />)}
         </div>
       )}
     </section>
   );
 }
 
-/** A pinned thread: a bot's is its recents row; a room's is its room's own row, with the room's actions. */
-function PinnedThread({ entry, bots, now }: { entry: AttentionThread; bots: Bot[]; now: number }) {
-  const dispatch = useStoreDispatch();
+/** A pinned thread: its recents row, a bot's or a room's or a colleague's, with its own list's actions. */
+function PinnedThread({ entry, bots, groups, now }: { entry: AttentionThread; bots: Bot[]; groups: Group[]; now: number }) {
   const current = useStoreSelector((state) => {
     if (state.activeView !== "chat") return false;
     if (entry.kind === "bot") return state.selectedId === entry.botId && state.bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId;
     return state.selectedId === entry.groupId && state.groups.find((group) => group.id === entry.groupId)?.threadId === entry.task.threadId;
   });
-  if (entry.kind === "bot") {
-    const bot = bots.find((candidate) => candidate.id === entry.botId);
-    return bot ? <RecentThreadRow bot={bot} task={entry.task} current={current} now={now} /> : null;
-  }
-  const { groupId } = entry;
-  return (
-    // the room's row stands on its own here, as a bot's does (no tree indent)
-    <div className="[&_[data-sidebar-thread-row]]:pl-2.5">
-      <SidebarThreadRow task={entry.task} ownerId={groupId} current={current} now={stampClock(threadRecency(entry.task), now)} locale={activeLocale()}
-        onSelect={() => navigate(() => dispatch(attentionJumpAction(entry)))}
-        onRename={(task, title) => dispatch({ type: "renameGroupTask", groupId, threadId: task.threadId, title })}
-        onDelete={(task) => dispatch({ type: "deleteGroupTask", groupId, threadId: task.threadId })}
-        onPin={(task, pinned) => dispatch({ type: "pinGroupTask", groupId, threadId: task.threadId, pinned, title: task.title })} />
-    </div>
-  );
+  return <OwnerThreadRow entry={entry} bots={bots} groups={groups} current={current} now={now} />;
 }
 
 /** The foot's row: the account menu with the name, an update in progress, the Inbox bell. */

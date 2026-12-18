@@ -55,7 +55,6 @@ import {
   type BotProject,
   type FolderOwnerKind,
   type Group,
-  type GroupTaskUpdatePatch,
   type Message,
 } from "@/state/store";
 
@@ -75,6 +74,7 @@ import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosu
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
 import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
+import { usePersonThreadRowActions, useRoomThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowActions";
 import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
@@ -156,11 +156,10 @@ import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
-import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
+import { closedActivityLeftover, roomThreadRows, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
 import { moveRailFocus } from "@/lib/sidebar-rail";
 import { readableError } from "@/lib/plain-error";
-import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 
 import {
   COMPOSE_DISMISS,
@@ -462,38 +461,19 @@ function useRevealedThreadRow(reveal: AppState["revealThread"], currentThreadId:
 }
 
 export function GroupThreadList({ group, selected, density = "comfortable", query = "" }: { group: Group; selected: boolean; density?: SidebarDensity; query?: string }) {
-  const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({
     bots: peerBots(current),
     revealThread: current.revealThread,
   }), (a, b) => equalRows(a.bots, b.bots) && Object.is(a.revealThread, b.revealThread));
   const now = useRelativeNow();
   const [showAll, setShowAll] = useState(false);
-  const tasks = (group.tasks ?? [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt }]).map((task) => {
-    const speakerId = roomThreadSpeakerId(group, task.threadId);
-    const waiting = Boolean(speakerId) && state.bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
-    return {
-      ...task, busy: roomThreadWorking(group, task.threadId), unread: task.threadId === group.threadId && group.unread,
-      activity: waiting ? "waiting-on-you" as const : undefined,
-    };
-  });
+  const tasks = roomThreadRows(group, state.bots);
   const hideSettled = useHideSettledThreads();
   const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll, undefined, hideSettled));
   const listCount = hideSettled ? tasks.filter((task) => keepWhenHidingSettled(task, group.threadId)).length : tasks.length;
   useRevealedThreadRow(state.revealThread, selected ? group.threadId : null);
-  // One set of row actions per room; they read the room as it is when used.
-  const latest = useRef(group);
-  latest.current = group;
-  const groupId = group.id;
-  const actions = useMemo(() => ({
-    onSelect: (task: { threadId: string }) => navigate(() => {
-      if (task.threadId !== latest.current.threadId) dispatch({ type: "switchGroupTask", groupId, threadId: task.threadId });
-      else dispatch({ type: "select", id: groupId });
-    }),
-    onRename: (task: { threadId: string }, title: string) => dispatch({ type: "renameGroupTask", groupId, threadId: task.threadId, title }),
-    onDelete: (task: { threadId: string }) => dispatch({ type: "deleteGroupTask", groupId, threadId: task.threadId }),
-    onPin: (task: { threadId: string; title: string }, pinned: boolean) => dispatch({ type: "pinGroupTask", groupId, threadId: task.threadId, pinned, title: task.title }),
-  }), [groupId, dispatch]);
+  // One set of row actions per room, the ones its rows have in every list.
+  const actions = useRoomThreadRowActions(group);
   const locale = activeLocale();
   return <div className="mb-2 space-y-0.5" role="group" aria-label={t("task.namedList", { name: group.name })}>
     {visible.map((task) => <VirtualRow key={task.threadId} rowKey={`thread:${density}:${task.threadId}`} initiallyShown eager={task.threadId === group.threadId} estimate={SIDEBAR_THREAD_ROW_ESTIMATE}>
@@ -1577,25 +1557,7 @@ export function PersonThreadList({ group, name, selected, density = "comfortable
   const dispatch = useStoreDispatch();
 
   const tasks = personPickerThreads(group);
-  const latest = useRef(group);
-  latest.current = group;
-  const groupId = group.id;
-  const actions = useMemo(() => {
-    type Row = { threadId: string };
-    const patch = (task: Row, change: GroupTaskUpdatePatch) => dispatch({ type: "updateGroupTask", groupId, threadId: task.threadId, patch: change });
-    return {
-      onSelect: (task: Row) => navigate(() => { if (task.threadId !== latest.current.threadId) dispatch({ type: "switchGroupTask", groupId, threadId: task.threadId }); else dispatch({ type: "select", id: groupId }); }),
-      onRename: (task: Row, title: string) => dispatch({ type: "renameGroupTask", groupId, threadId: task.threadId, title }),
-      onDelete: (task: Row) => dispatch({ type: "deleteGroupTask", groupId, threadId: task.threadId }),
-      onMove: (task: Row, projectId: string | null) => patch(task, { projectId }),
-      onArchive: (task: Row, archivedAt: number | null) => patch(task, { archivedAt }),
-      onPin: (task: Row, pinned: boolean) => patch(task, { pinned }),
-      onSnooze: (task: Row, snoozedUntil: number | null) => patch(task, { snoozedUntil }),
-      // Close and reopen go through the thread's own patch (the server's
-      // `closed` field, #8082); onSettled keeps the menu row turning.
-      onClosed: (task: Row, closed: boolean, onSettled: (ok: boolean) => void) => dispatch({ type: "updateGroupTask", groupId, threadId: task.threadId, patch: { closed }, onSettled }),
-    };
-  }, [groupId, dispatch]);
+  const actions = usePersonThreadRowActions(group);
   return (
     <ThreadTree ownerId={group.id} ownerName={name} owner="group" folderOwner={group} openThreadId={group.threadId} tasks={tasks} projects={group.projects ?? []}
       selected={selected} density={density} query={query} hidden={hidden} actions={actions}

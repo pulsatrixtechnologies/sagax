@@ -7,8 +7,9 @@
  * Captured by scripts/capture/interface-layouts.mjs. Every name is synthetic.
  *
  * ?layout=sagax|claude|grok|duet|dots (default sagax)
- * &screen=chat|home (home: the selected bot and the Primary Bot hold no
- * message, so the layout's welcome is drawn) &lang=fr|en (default fr)
+ * &screen=chat|home (chat: one page in the conversation; home: the selected
+ * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
+ * &lang=fr|en (default fr)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -19,6 +20,7 @@ import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
+import { openPagePanel } from "../lib/open-page";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
@@ -40,11 +42,25 @@ try {
   // a private window: the page still draws the sagax layout
 }
 
+const pageId = "galleryPage01";
+const pageTitle = fr ? "Rapport du mois" : "Monthly report";
+const at = Date.UTC(2026, 10, 1, 13, 0);
+const pageSummary = () => ({
+  id: pageId, title: pageTitle, status: "published", access: "private", expiresAt: null, currentVersion: 1,
+  botId: "atlas", threadId: "t-atlas", createdAt: at, updatedAt: at, expired: false, comments: 0,
+  versions: [{ n: 1, kind: "html", title: pageTitle, createdAt: at, state: "published", bytes: 1200, botId: "atlas" }],
+});
+document.cookie = `sagax-gallery-lang=${fr ? "fr" : "en"}; path=/; SameSite=Lax`;
 const realFetch = window.fetch.bind(window);
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
+  if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
+  const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);
+  if (version) return reply({ version: { n: Number(version[1]), kind: "html", title: pageTitle, state: "published", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
+  if (/^\/api\/pages\/[^/]+$/.test(url.pathname)) return reply({ page: pageSummary() });
+  if (url.pathname.includes("/annotations") || url.pathname.includes("/comments")) return reply({ annotations: [], comments: [] });
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -60,9 +76,8 @@ class SilentEventSource {
 }
 (window as unknown as { EventSource: unknown }).EventSource = SilentEventSource;
 
-const at = Date.UTC(2026, 10, 1, 13, 0);
-const line = (id: string, role: Message["role"], text: string, minute: number, parentId?: string): Message =>
-  ({ id, role, kind: "text", text, at: at + minute * 60_000, parentId }) as Message;
+const line = (id: string, role: Message["role"], text: string, minute: number, parentId?: string, extra: Partial<Message> = {}): Message =>
+  ({ id, role, kind: "text", text, at: at + minute * 60_000, parentId, ...extra }) as Message;
 const bot = (id: string, name: string, extra: Partial<Bot>, last: string, minute: number): Bot => ({
   id, threadId: `t-${id}`, name, title: "", description: "", notifications: true, color: "green", unread: false,
   modelSelection: { instanceId: "gallery", model: "m" },
@@ -70,10 +85,19 @@ const bot = (id: string, name: string, extra: Partial<Bot>, last: string, minute
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at + minute * 60_000 }],
   ...extra,
 } as Bot);
-const conversation: Message[] = Array.from({ length: 3 }, (_, i) => [
-  line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
-  line(`b${i}`, "bot", fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
-]).flat();
+const conversation: Message[] = [
+  ...Array.from({ length: 3 }, (_, i) => [
+    line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
+    line(`b${i}`, "bot", fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
+  ]).flat(),
+  // one page, so the file card is in the conversation and Claude can open its right pane
+  line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
+];
+// Claude opens a page beside the conversation: the card is already in the
+// thread, and the pane is the open page. The other layouts keep the card only.
+if (screen === "chat" && layout.page.opens === "beside") {
+  openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
+}
 // home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).

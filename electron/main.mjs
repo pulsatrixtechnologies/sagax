@@ -4823,6 +4823,8 @@ const quickBar = createQuickBar({
     relaunch: relaunchAfterDesktopRemoteChange, icon: APP_ICON, pick: createPointing({ ...quickBarPage, desktopCapturer, systemPreferences }) }),
   nativeImage, menuChanged: () => { if (!usageTray.isShown()) refreshApplicationMenu(); },
   platform: process.platform, Menu, globalShortcut, focusMain: focusShell, ...quickBarPage,
+  // A bot of the menu bar item opens the app on that bot, as its shortcut does.
+  openBot: botId => { focusShell(); mainPage()?.send("desktop:open-bot", { botId }); },
   usage: openUsageDetail, quit: () => app.quit(), log: line => slog(line),
 });
 function botHotkeyConfig() {

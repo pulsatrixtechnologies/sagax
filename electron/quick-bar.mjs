@@ -17,7 +17,7 @@ export function barPlace(area) {
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
-  nativeImage, permissions, menuChanged, page, focusMain, url, preload, session, quit, usage, log }) {
+  nativeImage, permissions, menuChanged, page, focusMain, openBot, url, preload, session, quit, usage, log }) {
   const mac = platform === "darwin";
   let panel, owner, roster, card;
   let resume = permissions?.resume;
@@ -66,13 +66,9 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       panel.setBounds(next);
     }
   }
-  function toggle(botId, initial) {
+  function toggle(initial) {
     if (!mac || !roster || !page()) return;
-    if (panel) {
-      if (view?.voice?.call) return fold(botId ? false : !folded);
-      if (!botId) return close();
-      close();
-    }
+    if (panel) return view?.voice?.call ? fold(!folded) : close();
     const source = page();
     owner = source;
     const { x, y, width } = barPlace(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
@@ -113,7 +109,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       win.focus();
     });
     win.webContents.once("did-finish-load", () => {
-      if (panel === win && source === page()) source.send("quick:action", { kind: "start", botId });
+      if (panel === win && source === page()) source.send("quick:action", { kind: "start" });
     });
     void win.loadURL(url()).catch(reset);
   }
@@ -129,7 +125,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         fold(false);
         card.act("guide");
         panel.focus();
-      } else toggle(undefined, "before");
+      } else toggle("before");
     });
     ipcMain.on("quick:snapshot", (event, data) => {
       if (!current(event, owner)) return;
@@ -189,9 +185,11 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       syncKey(enabled);
       if (resume && roster && page()) {
         resume = false;
-        toggle(undefined, "resume");
+        toggle("resume");
       }
     },
+    // The menu of the menu bar item: the bar with its key, the bots, the app, Settings, then Quit. A bot's row
+    // reads "Name · Role" as the page wrote it and opens the app on that bot. The keys are shown, never taken here.
     click(tray) {
       if (!roster) return usage();
       const { labels, bots, scope } = roster;
@@ -200,17 +198,17 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
       tray.popUpContextMenu(Menu.buildFromTemplate([
         { ...entry(), accelerator: key.accelerator || undefined, registerAccelerator: false, click: here(() => toggle()) },
         { type: "separator" },
-        { label: labels.heading, enabled: false },
         ...bots.map(bot => ({
-          label: String(bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.unread ? " ●" : ""),
+          label: String(bot.label ?? bot.name).replace(/\s+/g, " ").trim().slice(0, 60) + (bot.unread ? " ●" : ""),
           icon: typeof bot.icon === "string" && bot.icon.startsWith("data:image/png;base64,")
             ? nativeImage.createFromDataURL(bot.icon).resize({ width: 18, height: 18 }) : undefined,
-          click: here(() => toggle(bot.id)),
+          click: here(() => openBot(bot.id)),
         })),
         { type: "separator" },
         { label: labels.app, click: here(focusMain) },
-        { label: labels.usage, click: here(usage) },
-        { label: labels.settings, click: here(() => { focusMain(); target.send("app:open-settings"); }) },
+        { label: labels.settings + "…", accelerator: "CmdOrCtrl+,", registerAccelerator: false,
+          click: here(() => { focusMain(); target.send("app:open-settings"); }) },
+        { type: "separator" },
         { label: labels.quit, click: quit },
       ]));
     },

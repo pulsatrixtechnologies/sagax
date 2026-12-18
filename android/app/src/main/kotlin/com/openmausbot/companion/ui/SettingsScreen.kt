@@ -674,7 +674,7 @@ private fun localizedActivityCaption(detail: ActivityDetail): String = when (det
     ActivityDetail.HIDDEN -> stringResource(R.string.mobile_activity_hidden_caption)
 }
 
-private const val ADDRESS_CLIP_LABEL = "OpenMausMobile computer address"
+private const val ADDRESS_CLIP_LABEL = "Sagax computer address"
 
 /** Long enough for "Copied" to be read, short enough not to linger (iOS `:363-367`). */
 private const val COPIED_LABEL_MILLIS = 2_000L

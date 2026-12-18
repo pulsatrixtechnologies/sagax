@@ -15,7 +15,7 @@
 import { botReplyBubbles } from "./bot-reply-bubbles";
 import { conversationHeaderChoice, setConversationHeader, type ConversationHeader } from "./conversation-header";
 import { followUpSuggestions } from "./follow-up-preference";
-import { interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
 import { carryMode, defaultVariant, findFamily, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
@@ -49,7 +49,7 @@ export interface InterfacePreset {
   threads: "one" | null;
   /** The bots sidebar's density, or null where the layout draws the left side. */
   density: SidebarDensity | null;
-  /** The primary bot in the sidebar, or null where the layout draws it. */
+  /** The primary bot in the bots sidebar (Dots: a row, compared only where that sidebar is drawn), or null where the layout draws it. */
   primary: "tile" | "row" | null;
   /** The bot panel's sections: back at the default order ("default"), or Computer then Tasks (Dots). */
   panelOrder: "default" | "computer-first";
@@ -85,7 +85,7 @@ export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePres
     id: "dots", layout: "dots", theme: "dots",
     header: null, bubbles: "on", followUps: "off",
     composerSuggestions: "off", lightModelMenu: "off", projects: "on", sidePanelLibrary: "off",
-    model: "plus", threads: null, density: null, primary: null, panelOrder: "computer-first",
+    model: "plus", threads: null, density: null, primary: "row", panelOrder: "computer-first",
   },
 };
 
@@ -107,6 +107,9 @@ function panelOrderAtDefault(draft: UiLayoutV1): boolean {
   const expected = BOT_PANEL_SECTION_IDS.filter((entry) => !zone.hidden.includes(entry)).join("|");
   return zone.order.filter((entry) => (BOT_PANEL_SECTION_IDS as readonly string[]).includes(entry)).join("|") === expected;
 }
+
+/** Dots' head of the panel: Computer then Tasks, without the ones the person hid (they stay hidden). */
+const computerFirst = (draft: UiLayoutV1): string[] => ["computer", "taskList"].filter((entry) => !draft.zones.botPanelSections.hidden.includes(entry));
 
 function restorePanelOrder(draft: UiLayoutV1): UiLayoutV1 {
   if (panelOrderAtDefault(draft)) return draft;
@@ -139,12 +142,8 @@ export function applyInterfacePreset(id: InterfacePresetId): void {
   // (lot D3b, D-20261217-024), so "under" restores it as "bar" does.
   if (preset.model === "plus") draft = hideInZone(draft, "composerBar", "model");
   else draft = restoreInZone(draft, "composerBar", "model");
-  if (preset.panelOrder === "computer-first") {
-    draft = moveInZone(draft, "botPanelSections", "computer", 0);
-    draft = moveInZone(draft, "botPanelSections", "taskList", 1);
-  } else {
-    draft = restorePanelOrder(draft);
-  }
+  if (preset.panelOrder !== "computer-first") draft = restorePanelOrder(draft);
+  else for (const [index, entry] of computerFirst(draft).entries()) draft = moveInZone(draft, "botPanelSections", entry, index);
   if (draft !== start) setUiLayout(draft);
   if (preset.threads) chooseThreadsView(preset.threads === "one" ? "hidden" : "sidebar");
   if (preset.density) setSidebarDensity(preset.density);
@@ -185,10 +184,10 @@ function worns(preset: InterfacePreset): boolean {
   if (preset.model === "plus" ? !modelHidden : modelHidden) return false;
   if (preset.threads && threadsMode() !== "one") return false;
   if (preset.density && loadSidebarDensity() !== preset.density) return false;
-  if (preset.primary && primaryBotStyle.get() !== preset.primary) return false;
+  if (preset.primary && INTERFACE_LAYOUTS[preset.layout].left === "bots" && primaryBotStyle.get() !== preset.primary) return false;
   if (preset.panelOrder === "computer-first") {
     const order = layout.zones.botPanelSections.order;
-    if (order[0] !== "computer" || order[1] !== "taskList") return false;
+    if (computerFirst(layout).some((entry, index) => order[index] !== entry)) return false;
   } else if (!panelOrderAtDefault(layout)) return false;
   return true;
 }

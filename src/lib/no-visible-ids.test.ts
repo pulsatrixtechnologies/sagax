@@ -399,4 +399,26 @@ describe("no UUID on screen", () => {
     expect(text).toContain("Laptop");
     expect(text).toContain("Cloud");
   });
+  it("the duet layout's Tasks view names each bot, conversation and routine by its words, never an id (#8350)", async () => {
+    const { TasksView } = await import("@/components/TasksView");
+    const { BotEditorStore, initialState } = await import("@/state/store");
+    setLocale("en");
+    const now = Date.now();
+    const done = "7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    const bot = { id: BOT_ID, threadId: THREAD_ID, name: "Ada", title: "", description: "", color: "green", notifications: true, unread: false,
+      modelSelection: { instanceId: ENGINE_ID, model: "m" }, messages: [], tasks: [
+        { threadId: THREAD_ID, title: "Weekly tickets", createdAt: now - 7_200_000, updatedAt: now - 3_600_000, activity: "working" },
+        { threadId: done, title: "December invoices", createdAt: now - 7_200_000, updatedAt: now - 3_600_000 },
+      ] } as unknown as Bot;
+    const routine = { id: THREAD_ID, botId: BOT_ID, name: "Morning brief", enabled: true, nextRunAt: now + 3_600_000, schedule: { type: "cron", expression: "0 8 * * *" } };
+    const value = {
+      state: { ...initialState, connected: true, hydrated: true, selectedId: BOT_ID, config: { profile: { name: "Sample Person" } }, bots: [bot], routines: [routine] },
+      dispatch: () => {}, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+    };
+    const text = visibleText(createElement(BotEditorStore, { value: value as never, children: createElement(TasksView, { onOpen: () => {} }) }));
+    expectNoUuid(text);
+    expect(text).toContain("Weekly tickets");
+    expect(text).toContain("Morning brief");
+    expect(text).toContain("December invoices");
+  });
 });

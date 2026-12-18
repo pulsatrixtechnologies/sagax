@@ -11,6 +11,7 @@ import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import type { Bot, Task } from "@/state/store";
+import type { ThreadListChoice } from "../../shared/background-threads";
 import { useStoreSelector } from "@/state/store-selector";
 import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
 import { recentThreadsByDay } from "./SidebarBotActivity";
@@ -21,12 +22,18 @@ function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & {
   return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }
 
+/** The person's thread list choices the recents follow (recentThreadsByDay):
+ * the list here and the duet layout's Tasks history (TasksView.tsx). */
+export function useRecentThreadChoice(): ThreadListChoice {
+  return { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
+}
+
 export function RecentThreads() {
   const bots = useStoreSelector((current) => current.bots);
   const queued = useStoreSelector((current) => current.pendingQueued);
   const selectedId = useStoreSelector((current) => current.selectedId);
   const activeView = useStoreSelector((current) => current.activeView);
-  const choice = { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
+  const choice = useRecentThreadChoice();
   const now = useRelativeNow();
   const days = recentThreadsByDay(bots, queued, choice);
   if (days.length === 0) return null;

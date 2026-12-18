@@ -4,7 +4,8 @@
 // conversation stays mounted while another view shows; Library is the main
 // bot's own (the panel's LibraryTab) with the way to My apps; opening a
 // conversation or another screen brings the conversation back. The other
-// layouts draw no tab bar.
+// layouts draw no tab bar. Lot D4c (#8350): Tasks sits between them and
+// shows the Tasks view; a row it opens brings the conversation back.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,6 +19,9 @@ vi.mock("@/state/store", async (importOriginal) => ({
 }));
 vi.mock("@/components/bot-settings/LibraryTab", () => ({
   LibraryTab: ({ bot }: { bot: Bot }) => createElement("div", { "data-test-library": bot.id }),
+}));
+vi.mock("@/components/TasksView", () => ({
+  TasksView: ({ onOpen }: { onOpen: () => void }) => createElement("button", { type: "button", "data-test-tasks": "", onClick: onOpen }),
 }));
 
 const { LayoutFrame } = await import("./LayoutFrame");
@@ -87,6 +91,21 @@ describe("the tab bar under the column (under: tabs)", () => {
     expect(dispatched).toContainEqual({ type: "showPublishedPages" });
   });
 
+  it("Tasks sits between the conversation and Library and keeps the conversation mounted", async () => {
+    interfaceLayoutChoice.set("duet");
+    await draw();
+    expect([...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].map((button) => button.dataset.layoutTab)).toEqual(["chat", "tasks", "library"]);
+    await act(async () => { tab(1).click(); });
+    expect(tab(1).getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector("[data-test-tasks]")).not.toBeNull();
+    expect(chatPanel().className).toContain("hidden");
+    // a row the view opens (even the bot already selected) brings the conversation back
+    await act(async () => { container.querySelector<HTMLButtonElement>("[data-test-tasks]")!.click(); });
+    expect(tab(0).getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector("[data-test-tasks]")).toBeNull();
+    expect(chatPanel().className).not.toContain("hidden");
+  });
+
   it("opening another conversation brings the conversation's tab back", async () => {
     interfaceLayoutChoice.set("duet");
     await draw();
@@ -102,6 +121,7 @@ describe("the tab bar under the column (under: tabs)", () => {
       interfaceLayoutChoice.set(id);
       await draw();
       expect(container.querySelector("[data-layout-tabs]"), id).toBeNull();
+      expect(container.querySelector('[data-layout-tab="tasks"]'), id).toBeNull();
     }
   });
 });

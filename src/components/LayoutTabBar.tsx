@@ -67,10 +67,7 @@ export function LayoutTabBar({ tabs, tab, onTab }: { tabs: readonly LayoutTab[];
  * conversation's bot), the panel's own tab, with the way to My apps. */
 export function LayoutLibraryView() {
   const dispatch = useStoreDispatch();
-  const bot = useStoreSelector((state) => {
-    const viewer = viewerActorId(state.config);
-    return state.bots.find((candidate) => isViewersPrimaryBot(candidate, viewer)) ?? state.bots.find((candidate) => candidate.id === state.selectedId);
-  });
+  const bot = useLayoutMainBot();
   return (
     <div data-layout-library="" role="tabpanel" className="min-h-0 w-full flex-1 overflow-y-auto px-6 pb-6 pt-2">
       <div className="mb-3 flex items-center gap-3 px-1">
@@ -83,4 +80,13 @@ export function LayoutLibraryView() {
       {bot && <LibraryTab bot={bot} />}
     </div>
   );
+}
+
+/** The main bot of the tab bar's views: the person's Primary Bot, else the
+ * conversation's bot (Library, and the Tasks view's suggestion). */
+export function useLayoutMainBot() {
+  return useStoreSelector((state) => {
+    const viewer = viewerActorId(state.config);
+    return state.bots.find((candidate) => isViewersPrimaryBot(candidate, viewer)) ?? state.bots.find((candidate) => candidate.id === state.selectedId);
+  });
 }

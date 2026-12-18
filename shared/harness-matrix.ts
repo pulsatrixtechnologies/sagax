@@ -103,10 +103,11 @@ export const HARNESS_TOOL_NAME: Readonly<Record<string, string>> = {
   minimaxCodeAgent: "MiniMax Code",
   qoderAgent: "Qoder",
   commandCodeAgent: "Command Code",
+  devinAgent: "Devin",
 };
 
-// Two names a person reads on the vendor's own site that are not engines of
-// their own here yet (#5700; their cards are #5792, D-20261115-055 kept both).
+// One name a person reads on the vendor's own site that is not an engine of
+// its own here yet (#5700; its card is #5792, D-20261115-055 kept both).
 // Written in this table, next to the names it shows, so nobody hunts for an
 // entry that does not exist:
 // - OMP rides `piAgent`. An OMP install is one pi instance whose `config.cli`
@@ -114,13 +115,8 @@ export const HARNESS_TOOL_NAME: Readonly<Record<string, string>> = {
 //   the pi driver already speaks omp's own RPC frames (its 1 MiB chunking,
 //   server/drivers/pi.ts) and omp's usage-limit wording
 //   (server/drivers/engine-errors.ts). The row in the picker is pi.
-// - Devin rides `customAcp`. `devin acp` speaks ACP (initialize checked on
-//   devin 3000.15.14, docs/verification/named-engines.md), so it runs through
-//   the generic "Any ACP agent" recipe (docs/custom-engines.md) with
-//   `config.cli` set to `devin acp`, as every ACP CLI without an entry does.
-//   Its entry (npm `devin`, the app's install path, its sign-in check) is
-//   #5792. The names of D-20261115-055 that have one: vibeAgent, kiroAgent,
-//   commandCodeAgent.
+// The names of D-20261115-055 that have an entry: vibeAgent, kiroAgent,
+// commandCodeAgent, devinAgent.
 // The engines that own their models (clineAgent, copilotAgent, deepseekAgent)
 // have no rows below either, and run on their own engine through the
 // "its own engine only" answer of connectionInUse.

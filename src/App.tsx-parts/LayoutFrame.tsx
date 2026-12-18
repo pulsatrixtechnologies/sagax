@@ -2,14 +2,21 @@
 // lot D4a of M-20261217-036, #8348). The `rounds` top (Claude Duet) puts its three
 // round buttons (RoundsHeader.tsx) over the column and opens the person's
 // Primary Bot at launch, Duet's one thread; a `centered` column holds the
-// conversation to the width of Duet's, in the middle of the window. Every
-// other layout gets the main column back untouched: the default window draws
+// conversation to the width of Duet's, in the middle of the window;
+// `under: "tabs"` puts Conversation, Tasks and Library under it
+// (LayoutTabBar.tsx, lot D4b, #8349), the conversation kept mounted while
+// another view shows. Every other layout gets the main column back untouched: the default window draws
 // exactly as before.
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LayoutLibraryView, LayoutTabBar, type LayoutTab } from "@/components/LayoutTabBar";
 import { RoundsHeader } from "@/components/RoundsHeader";
 import { cn } from "@/lib/cn";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useOpenPrimaryBotAtLaunch } from "@/lib/primary-bot-launch";
+import { useStoreSelector } from "@/state/store-selector";
+
+/** The views the tab bar offers, the conversation first. */
+const LAYOUT_TABS: readonly LayoutTab[] = ["chat", "library"];
 
 export function LayoutFrame({ botId, botListOpen, onOpenBotList, children }: {
   /** The open conversation's bot (none in a room). */
@@ -18,10 +25,16 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, children }: {
   onOpenBotList: () => void;
   children: ReactNode;
 }) {
-  const { top, column } = useInterfaceLayout();
+  const { top, column, under } = useInterfaceLayout();
   const rounds = top === "rounds";
+  const tabs = under === "tabs";
+  const [tab, setTab] = useState<LayoutTab>("chat");
+  // a conversation opened (the drawer, a link) or another screen brings the conversation's tab back
+  const selectedId = useStoreSelector((state) => state.selectedId);
+  const activeView = useStoreSelector((state) => state.activeView);
+  useEffect(() => setTab("chat"), [selectedId, activeView]);
   useOpenPrimaryBotAtLaunch(rounds);
-  if (!rounds && column === "full") return children;
+  if (!rounds && column === "full" && !tabs) return children;
   return (
     <div data-layout-frame="" className="relative flex min-h-0 w-full flex-1 flex-col items-center bg-app">
       {/* the window moves by the whole top row; the rounds sit over the column */}
@@ -34,8 +47,10 @@ export function LayoutFrame({ botId, botListOpen, onOpenBotList, children }: {
       )}
       {/* under the rounds, the title bar's band (Pulsatrix Light's navy strip) is theirs */}
       <div data-layout-column={column} className={cn("relative flex min-h-0 w-full flex-1 flex-col", column === "centered" && "max-w-[760px]", rounds && "[&_.content-topbar-strip]:hidden")}>
-        {children}
+        {tabs ? <div data-layout-tab-panel="chat" className={cn("relative flex min-h-0 flex-1 flex-col", tab !== "chat" && "hidden")}>{children}</div> : children}
+        {tabs && tab === "library" && <LayoutLibraryView />}
       </div>
+      {tabs && <LayoutTabBar tabs={LAYOUT_TABS} tab={tab} onTab={setTab} />}
     </div>
   );
 }

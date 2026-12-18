@@ -2287,6 +2287,11 @@ Rules that hold at every width:
   header pill does, the account menu sits on the initials. The header bar is
   not drawn there, except during a call with that bot. The window opens the
   person's own Primary Bot once; the empty box says "Message".
+- The tabs under the box (interface layouts, Claude Duet, #8349): a layout
+  with `under: "tabs"` draws Conversation, Tasks and Library under the column
+  (`LayoutTabBar.tsx`, 420px, 52px tabs); the conversation stays mounted under
+  another tab, and opening a conversation brings it back. Library is the main
+  bot's panel Library with the way to My apps.
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.

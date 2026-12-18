@@ -1,0 +1,113 @@
+// @vitest-environment happy-dom
+// Interface layouts, lot D6 (M-20261217-036, #8351): the bots sidebar's
+// pinned bots by the layout's `pinnedAs`. `rows` (the grok layout, as the
+// reference app draws it): the Primary Bot keeps its tile, the other pinned bots are
+// rows under the Pinned heading, as the tight list draws them. `grid` (every
+// other layout, Sagax first): every pinned bot a tile, as today.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Action, AppState, Bot } from "@/state/store";
+
+vi.mock("./DesktopCapabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./DesktopCapabilities")>(),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
+  useCaptionChrome: () => ({}),
+}));
+vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const { AppSidebar } = await import("./AppSidebar");
+const { BotEditorStore, initialState, reducer } = await import("@/state/store");
+const { setLocale } = await import("@/lib/i18n");
+const { setSidebarDensity } = await import("@/lib/sidebar-preferences");
+const { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUTS, interfaceLayoutChoice } = await import("@/lib/interface-layout");
+setLocale("en");
+
+const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({
+  id, threadId: `t-${id}`, name, title: "", description: "", color: "green", notifications: true, unread: false, section: "Ops",
+  modelSelection: { instanceId: "test", model: "m" },
+  messages: [{ id: `m-${id}`, role: "bot", kind: "text", text: `Last words of ${name}.`, at: 1 }],
+  tasks: [{ threadId: `t-${id}`, title: "General", createdAt: 1 }],
+  ...extra,
+} as Bot);
+
+let state: AppState;
+let root: Root;
+let host: HTMLDivElement;
+const sidebar = createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: () => {} });
+const commands = { flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+
+function dispatch(action: Action) {
+  try { state = reducer(state, action); } catch { /* an action the test store does not hold */ }
+}
+async function draw() {
+  const value = { state, dispatch, ...commands };
+  await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: sidebar })); });
+}
+
+const tiles = () => [...host.querySelectorAll<HTMLElement>("[data-sidebar-tile-labels]")].map((labels) => labels.textContent);
+const pinnedRows = () => host.querySelector<HTMLElement>("[data-sidebar-pinned-rows]");
+const pinnedRowIds = () => [...(pinnedRows()?.querySelectorAll<HTMLElement>('[data-sidebar-bot-row][role="button"]') ?? [])].map((node) => node.dataset.sidebarBotRow);
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", () => new Promise(() => {}));
+  try { localStorage.clear(); } catch { /* none */ }
+  setSidebarDensity("comfortable");
+  state = {
+    ...initialState, hydrated: true, selectedId: "ada", activeView: "chat",
+    bots: [
+      bot("nimbus", "Nimbus", { title: "Right hand", pinned: true, chiefOfStaff: true }),
+      bot("pixel", "Pixel", { title: "Calendar", pinned: true }),
+      bot("quill", "Quill", { title: "Minutes", pinned: true }),
+      bot("ada", "Ada", { title: "Writing" }),
+    ],
+    groups: [], sections: ["Ops"],
+  } as AppState;
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  interfaceLayoutChoice.set("sagax");
+  setSidebarDensity("comfortable");
+  vi.unstubAllGlobals();
+});
+
+describe("pinned bots by the layout's pinnedAs", () => {
+  it("rows: the Primary Bot keeps its tile, the other pinned bots are rows under Pinned", async () => {
+    interfaceLayoutChoice.set("grok");
+    await draw();
+    expect(tiles()).toEqual(["NimbusRight hand"]);
+    expect(pinnedRows()!.querySelector("[data-sidebar-section-header]")!.textContent).toContain("Pinned");
+    expect(pinnedRowIds()).toEqual(["pixel", "quill"]);
+  });
+
+  it("rows with no Primary Bot pinned: every pinned bot is a row, no tile", async () => {
+    interfaceLayoutChoice.set("grok");
+    state = { ...state, bots: state.bots.map((entry) => ({ ...entry, chiefOfStaff: false })) };
+    await draw();
+    expect(tiles()).toEqual([]);
+    expect(pinnedRowIds()).toEqual(["nimbus", "pixel", "quill"]);
+  });
+
+  it("the rail (icons) keeps its column of pinned pictures under every layout", async () => {
+    interfaceLayoutChoice.set("grok");
+    setSidebarDensity("icons");
+    await draw();
+    expect(pinnedRows()).toBeNull();
+  });
+
+  it("grid: every pinned bot a tile, as today", async () => {
+    for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => INTERFACE_LAYOUTS[layout].pinnedAs === "grid")) {
+      interfaceLayoutChoice.set(id);
+      await draw();
+      expect(tiles(), id).toEqual(["NimbusRight hand", "PixelCalendar", "QuillMinutes"]);
+      expect(pinnedRows(), id).toBeNull();
+    }
+  });
+});

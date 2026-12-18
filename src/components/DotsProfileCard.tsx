@@ -12,6 +12,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } fro
 import { cn } from "@/lib/cn";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
@@ -30,6 +31,11 @@ const PILL = "flex h-9 min-w-0 flex-1 items-center justify-center gap-2 rounded-
 const CALL_DRESS = "[&>div]:contents [&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The parts at the card's measure: their own headings in the card's small grey, their cards flat. */
 const PART_DRESS = "[&_h2]:text-[13px] [&_h3]:text-[13px] [&_[data-settings-row]]:px-0";
+
+/** The layout's panel is the profile card (BotSettingsDialog reads it here, one import line of its own). */
+export function useDotsProfileCard(): boolean {
+  return useInterfaceLayout().panel === "card";
+}
 
 export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   bot: Bot;

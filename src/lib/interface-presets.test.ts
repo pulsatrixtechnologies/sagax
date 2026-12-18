@@ -178,6 +178,12 @@ describe("wornInterfacePreset", () => {
     expect(wornInterfacePreset()).toBe("dots");
   });
 
+  it.each([["computer", "taskList"], ["taskList", "computer"]])("wears Dots with %s hidden: %s leads, the primary bot written as a row", (hid, lead) => {
+    setUiLayout(hideInZone(getUiLayout(), "botPanelSections", hid));
+    applyInterfacePreset("dots");
+    expect([getUiLayout().zones.botPanelSections.hidden, getUiLayout().zones.botPanelSections.order[0], primaryBotStyle.get(), wornInterfacePreset()]).toEqual([[hid], lead, "row", "dots"]);
+  });
+
   it("wears B when every preset follows every other (A then B)", () => {
     for (const b of INTERFACE_PRESET_IDS) {
       for (const a of INTERFACE_PRESET_IDS) {

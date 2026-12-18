@@ -14,7 +14,6 @@ OMP is the name that stays on a generic path.
 | Command Code | engine entry | `commandCode` | `commandCodeAgent` | `npm install -g command-code`, run by the app itself when npm is on PATH |
 | OMP | no card yet (#5792): it is pi with `config.cli: "omp"` | `pi` | `piAgent` | npm `@oh-my-pi/pi-coding-agent` (needs Bun); documented in [custom engines](../custom-engines.md) |
 | Devin | engine entry (#5792) | `devin` | `devinAgent` | `npm install -g devin`, run by the app itself when npm is on PATH; sign in with `devin auth login` |
-| OMP | no card yet (#5792): it is pi with `config.cli: "omp"` | `pi` | `piAgent` | npm `@oh-my-pi/pi-coding-agent` (needs Bun); documented in [custom engines](../custom-engines.md) |
 
 All four entries are `access: "custom"`: each CLI keeps its own sign-in and its
 own model list, so no Sagax provider key pays for a turn. Each is a provider of
@@ -56,7 +55,7 @@ Each CLI was run with an empty `HOME` and no account:
 | --- | --- | --- | --- |
 | Kiro CLI | `kiro-cli whoami --format json` | `{"account":null}`, exit 1 | with `KIRO_API_KEY` set: `{"accountType":"ApiKey","email":null}`, exit 0 |
 | Command Code | `cmd status --json` | `{"authenticated":false,"version":"1.93.5"}`, exit 1 | with `COMMAND_CODE_API_KEY` set: `{"authenticated":true,...}`, exit 0, and `cmd status` names `Source: $COMMAND_CODE_API_KEY` |
-| Devin | `devin auth status` | `Not logged in.`, exit 0 (the exit code alone is not the answer) | with `DEVIN_API_KEY` set, or after `devin auth login` |
+| Devin | `devin auth status` | `Not logged in.`, exit 0 (the exit code alone is not the answer) | after `devin auth login` |
 
 Settings reads Kiro's, Command Code's and Devin's CLI status through
 `server/drivers/acp/cli-sign-in.ts`. Vibe checks for a nonblank
@@ -68,12 +67,16 @@ or probe an OS keyring. Solo turns continue to use the CLI's own sign-in.
 
 ACP drivers keep only their allowlisted provider credentials. The CLI probe,
 Claude Code and Codex also strip foreign provider keys, including
-`KIRO_API_KEY`, `COMMAND_CODE_API_KEY` and `DEVIN_API_KEY`.
+`KIRO_API_KEY`, `COMMAND_CODE_API_KEY` and `WINDSURF_API_KEY`.
 
 When scoped access is supplied, the four drivers use the payer's isolated
-home. They require a key from the resolved payer and only use an instance key
-for an authorized organization key plan (M-20261128-333). The chat and
-text-only readers resolve the sign-in notes through the language catalogs.
+home (on Windows, its own `%APPDATA%`, the way Devin keeps its credentials
+there). Vibe, Kiro and Command Code require a key from the resolved payer and
+only use an instance key for an authorized organization key plan
+(M-20261128-333); Devin requires no key at all, since its sign-in is the CLI's
+own login and no Sagax key pays for a turn, so its scoped turn runs the CLI in
+the payer's empty home and the sign-in check probes the CLI there. The chat
+and text-only readers resolve the sign-in notes through the language catalogs.
 
 ## What was not verified
 
@@ -102,9 +105,10 @@ qualified on, spawns the argv that command implies (empty for `vibe-acp`,
 `["acp"]` for Kiro, Command Code and Devin), keeps its own credential name on the child,
 settles a turn with canonical events, and reports `available` with a working CLI.
 The tests cover signed-out status (for Devin, both ways: the signed-out CLI
-answers `Not logged in.` with exit 0), the isolated payer homes and refusal when
-a scoped turn has no authorized key; Devin's also covers the steer as a second
-`session/prompt`, refused when the agent does not flag `midTurnPrompts`. The
+answers `Not logged in.` with exit 0), the isolated payer homes, refusal when a
+Kiro or Command Code scoped turn has no authorized key, Devin's host-key and
+`%APPDATA%` isolation, and the steer as a second `session/prompt`, refused when
+the agent does not flag `midTurnPrompts`. The
 Claude Code and Codex tests check that
 foreign credentials stay out of their turn environments. The engine matrix guard
 (`server/engines/engines-self-check.test.ts`) is what forces the

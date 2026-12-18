@@ -541,6 +541,7 @@ const dumpEnv = Object.fromEntries(
     "MY_AGENT_TOKEN",
     "VENICE_API_KEY",
     "GEMINI_HOME",
+    "APPDATA",
     "AGY_ACP_FORCE_FILE_STORAGE",
     "ANTIGRAVITY_HARNESS_PATH",
     "AGY_ACP_DEFAULT_MODEL",
@@ -554,7 +555,7 @@ const dumpEnv = Object.fromEntries(
     // the engines of #5700, whose login stays the CLI's
     "KIRO_API_KEY",
     "COMMAND_CODE_API_KEY",
-    "DEVIN_API_KEY",
+    "WINDSURF_API_KEY",
     "VIBE_HOME",
     "SAGAX_ANTHROPIC_API_KEY",
     "SAGAX_ACP_BACKGROUND_TEXT",

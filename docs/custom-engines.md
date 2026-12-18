@@ -180,7 +180,7 @@ server" instead of "Not installed"):
 - **Devin** (`devinAgent`): it ships on npm, so an app that has npm on PATH
   installs it itself (`npm install -g devin`), the way it installs Command
   Code. Its sign-in is `devin auth login`, read back with `devin auth status`
-  (which exits 0 even signed out), or `DEVIN_API_KEY`. Its package publishes no
+  (which exits 0 even signed out). Its package publishes no
   open-source licence, so the public image does not carry it. Qualified on
   2026-11-30 ([verification](verification/named-engines.md)).
 - **mmx-cli**: the MiniMax engine calls the API with a key; the CLI is only

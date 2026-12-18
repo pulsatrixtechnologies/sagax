@@ -17,7 +17,11 @@
 // status is `devin auth status`, which prints "Not logged in." and exits 0 even
 // signed out, so the sign-out is read from the text (cli-sign-in.ts), never
 // from the exit code alone. Its credentials live in
-// ~/.local/share/devin/credentials.toml. Its model list is the CLI's own.
+// ~/.local/share/devin/credentials.toml (on Windows, under %APPDATA%); its
+// model list is the CLI's own. The only key the CLI is documented to read for
+// `devin acp` is WINDSURF_API_KEY, so that is the one a scoped turn may
+// carry (and it is stripped from every other engine, provider-credential-env);
+// no other variable is a Devin sign-in.
 //
 // The package publishes no open-source licence ("SEE LICENSE IN
 // https://cognition.ai/terms-of-service"), so the public server image never
@@ -64,8 +68,8 @@ const support: AcpSupport = {
     signInCommand: "devin auth login",
   },
   spawnArgs: () => ["acp"],
-  credentialEnv: ["DEVIN_API_KEY"],
-  ...namedEngineAccess("DEVIN_API_KEY"),
+  credentialEnv: ["WINDSURF_API_KEY"],
+  ...namedEngineAccess("WINDSURF_API_KEY"),
   pickAuthMethod: () => null,
   // `devin-browser` is a browser sign-in the person does once; a turn runs on
   // the login the CLI already holds.
@@ -83,10 +87,11 @@ const support: AcpSupport = {
   buildPromptText: (turn) => (turn.system ? `${turn.system}\n\n${turn.text}` : turn.text),
 };
 
-/** Signed in: a DEVIN_API_KEY, or `devin auth status` does not say
- * "Not logged in." (its signed-out answer, which it gives with exit 0). */
+/** Signed in: `devin auth status` does not say "Not logged in." (its signed-out
+ * answer, which it gives with exit 0). The CLI's own login is the only sign-in:
+ * `devin acp` is documented to read WINDSURF_API_KEY, but a signed-out CLI with
+ * that key is still read from the CLI, which is the one that answers. */
 export function devinSignedIn(env: Record<string, string | undefined>, cli: string | undefined, run?: Parameters<typeof cliSignedIn>[3]): Promise<boolean> {
-  if (env.DEVIN_API_KEY?.trim()) return Promise.resolve(true);
   return cliSignedIn(cli || "devin", ["auth", "status"], env, run);
 }
 

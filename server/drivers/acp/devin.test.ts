@@ -70,7 +70,7 @@ describe("Devin engine (#5792)", () => {
     const dump = join(scratch, "launch.json");
     instance = await DevinAgentDriver.create({
       instanceId: "devin-engine-test", displayName: "Devin", enabled: true,
-      environment: { DEVIN_API_KEY: "devin-fixture-key", FAKE_ACP_DUMP: dump },
+      environment: { FAKE_ACP_DUMP: dump },
       config: { cli: FAKE_CLI, fullAuto: false },
     });
     recorder = recordEvents(instance.adapter);
@@ -80,7 +80,6 @@ describe("Devin engine (#5792)", () => {
 
     const launch = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; env: Record<string, string | undefined> };
     expect(launch.argv).toEqual(["acp"]);
-    expect(launch.env.DEVIN_API_KEY).toBe("devin-fixture-key");
   });
 
   it("is available with a working CLI, and reads its sign-in from the CLI itself", async () => {
@@ -114,57 +113,134 @@ describe("Devin engine (#5792)", () => {
     expect(calls[1]![0], "an unset CLI path is the vendor's binary").toBe("devin");
     // a probe that fails, times out or exits non-zero is not signed in
     expect(await devinSignedIn({}, "devin", answer(1, ""))).toBe(false);
-    // a key the CLI reads is a sign-in already, with no process to start
-    expect(await devinSignedIn({ DEVIN_API_KEY: "devin-fixture-key" }, "devin", answer(1, ""))).toBe(true);
-    expect(calls).toHaveLength(3);
+    // the CLI's login is the only sign-in: a key the CLI does not read for
+    // `devin acp` never shows a signed-out CLI as signed in.
+    expect(await devinSignedIn({ WINDSURF_API_KEY: "devin-fixture-key" }, "devin", answer(0, "Not logged in.\n"))).toBe(false);
+    expect(calls).toHaveLength(4);
   });
 
-  it("keeps DEVIN_API_KEY to Devin: another engine never inherits it", async () => {
-    expect(PROVIDER_CREDENTIAL_ENV).toContain("DEVIN_API_KEY");
-    vi.stubEnv("DEVIN_API_KEY", "devin-operator-key");
+  it("strips WINDSURF_API_KEY from every engine: a host key never reaches a Devin turn, another engine's, or the sign-in check", async () => {
+    expect(PROVIDER_CREDENTIAL_ENV).toContain("WINDSURF_API_KEY");
+    vi.stubEnv("WINDSURF_API_KEY", "host-windsurf-key");
     try {
-      const dump = join(scratch, "other-engine.json");
+      // Devin itself: the sign-in check runs the CLI with its own environment,
+      // and the scoped turn carries no host key into the payer's home.
+      const dump = join(scratch, "devin-host-key.json");
+      instance = await DevinAgentDriver.create({
+        instanceId: "devin-host-key", displayName: "Devin", enabled: true,
+        environment: { HOME: join(scratch, "service"), XDG_DATA_HOME: join(scratch, "service-data"), FAKE_ACP_DUMP: dump },
+        config: { cli: FAKE_CLI, fullAuto: false },
+      });
+      recorder = recordEvents(instance.adapter);
+      const memberHome = join(scratch, "member");
+      const { turnId } = await instance.adapter.sendTurn({
+        threadId: "devin-host-key-chat", text: "hi",
+        access: { via: "speaker-key", identity: "speaker-key:member", engineHome: memberHome },
+      });
+      // The key-gate refusal happens before any spawn: the turn is refused
+      // with the login note and the CLI never starts for it.
+      expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: false, stopReason: "auth_required" });
+      const { DEVIN_LOGIN_NOTE } = await import("./devin.ts");
+      expect(recorder.events).toContainEqual(expect.objectContaining({ turnId, type: "runtime.error", setup: true, message: DEVIN_LOGIN_NOTE }));
+      // The sign-in check is a real CLI run: the dump it writes carries the
+      // home it probed (the instance's own, not the payer's), and the host's
+      // key was not carried into it.
+      expect(existsSync(dump), "the sign-in check ran the CLI").toBe(true);
+      const refusedLaunch = JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> };
+      expect(refusedLaunch.env.HOME, "the sign-in check runs in the instance's home").toBe(join(scratch, "service"));
+      expect(refusedLaunch.env.WINDSURF_API_KEY, "the host's key is not on the sign-in check").toBeUndefined();
+      await instance.dispose();
+      const probeDump = join(scratch, "devin-host-key-probe.json");
+      instance = await DevinAgentDriver.create({
+        instanceId: "devin-host-key-probe", displayName: "Devin", enabled: true,
+        environment: { HOME: join(scratch, "service"), FAKE_ACP_STATUS_TEXT: "Not logged in.", FAKE_ACP_DUMP: probeDump },
+        config: { cli: FAKE_CLI, fullAuto: false },
+      });
+      expect(await instance.snapshot()).toMatchObject({ state: "available", authenticated: false });
+      // The sign-in check is a real CLI run: its dump shows the home it
+      // probed and that the host's key was not carried into it.
+      const probeLaunch = JSON.parse(readFileSync(probeDump, "utf8")) as { env: Record<string, string | undefined> };
+      expect(probeLaunch.env.HOME, "the sign-in probe runs in the home it was given").toBe(join(scratch, "service"));
+      expect(probeLaunch.env.WINDSURF_API_KEY, "the host's key is not on the sign-in probe").toBeUndefined();
+
+      // another engine's child env: stripped like every other provider key.
+      const otherDump = join(scratch, "other-engine.json");
       const { KiroAgentDriver } = await import("./kiro.ts");
       instance = await KiroAgentDriver.create({
         instanceId: "devin-key-other-engine", displayName: "Kiro CLI", enabled: true,
-        environment: { FAKE_ACP_DUMP: dump }, config: { cli: FAKE_CLI, fullAuto: false },
+        environment: { FAKE_ACP_DUMP: otherDump }, config: { cli: FAKE_CLI, fullAuto: false },
       });
       recorder = recordEvents(instance.adapter);
-      const { turnId } = await instance.adapter.sendTurn({ threadId: "devin-key-chat", text: "hi" });
-      await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId);
-      const launch = JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> };
-      expect(launch.env.DEVIN_API_KEY).toBeUndefined();
+      const other = await instance.adapter.sendTurn({ threadId: "devin-key-chat", text: "hi" });
+      await recorder.until((event) => event.type === "turn.completed" && event.turnId === other.turnId);
+      const otherLaunch = JSON.parse(readFileSync(otherDump, "utf8")) as { env: Record<string, string | undefined> };
+      expect(otherLaunch.env.WINDSURF_API_KEY).toBeUndefined();
     } finally {
       vi.unstubAllEnvs();
     }
   });
 
-  it("uses the approved payer key and an isolated CLI home on organization turns", async () => {
+  it("runs a scoped turn on the payer's own CLI login, never the host's key or the server's", async () => {
     const dump = join(scratch, "launch-org.json");
     instance = await DevinAgentDriver.create({
       instanceId: "devin-engine-org", displayName: "Devin", enabled: true,
-      environment: { DEVIN_API_KEY: "instance-key", HOME: join(scratch, "service"), XDG_DATA_HOME: join(scratch, "service-data"), FAKE_ACP_DUMP: dump },
+      environment: { HOME: join(scratch, "service"), XDG_DATA_HOME: join(scratch, "service-data"), FAKE_ACP_DUMP: dump },
       config: { cli: FAKE_CLI, fullAuto: false },
     });
     recorder = recordEvents(instance.adapter);
     const memberHome = join(scratch, "member");
     const member = await instance.adapter.sendTurn({
       threadId: "member-chat", text: "hi",
-      access: { via: "speaker-key", identity: "speaker-key:member", engineHome: memberHome, environment: { DEVIN_API_KEY: "member-key" } },
+      access: { via: "speaker-key", identity: "speaker-key:member", engineHome: memberHome },
     });
-    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === member.turnId)).toMatchObject({ ok: true });
-    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: memberHome, XDG_DATA_HOME: join(memberHome, "data"), DEVIN_API_KEY: "member-key" });
-
-    const noKey = { via: "speaker-key" as const, identity: "speaker-key:missing", engineHome: memberHome };
-    const refused = await instance.adapter.sendTurn({ threadId: "refused-chat", text: "hi", access: noKey });
-    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === refused.turnId)).toMatchObject({ ok: false, stopReason: "auth_required" });
+    // No key refuses the turn: a scoped turn must bring an authorized key
+    // (acpAuthenticationReady), so the login note is the answer.
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === member.turnId)).toMatchObject({ ok: false, stopReason: "auth_required" });
     const { DEVIN_LOGIN_NOTE } = await import("./devin.ts");
-    expect(recorder.events).toContainEqual(expect.objectContaining({ turnId: refused.turnId, type: "runtime.error", setup: true, message: DEVIN_LOGIN_NOTE }));
+    expect(recorder.events).toContainEqual(expect.objectContaining({ turnId: member.turnId, type: "runtime.error", setup: true, message: DEVIN_LOGIN_NOTE }));
+    // The sign-in check is a real CLI run: its dump carries the home it
+    // probed (the instance's own), and the next turn's dump replaces it.
+    expect(existsSync(dump), "the sign-in check ran the CLI").toBe(true);
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: join(scratch, "service") });
+
+    // The payer's key, when the server holds one for them, rides the turn and
+    // the CLI runs in the payer's home.
+    const withKey = await instance.adapter.sendTurn({
+      threadId: "member-key-chat", text: "hi",
+      access: { via: "speaker-key", identity: "speaker-key:member", engineHome: join(scratch, "member-key"), environment: { WINDSURF_API_KEY: "member-key" } },
+    });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === withKey.turnId)).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: join(scratch, "member-key"), XDG_DATA_HOME: join(scratch, "member-key", "data") });
 
     const orgHome = join(scratch, "org");
-    const org = await instance.adapter.sendTurn({ threadId: "org-chat", text: "hi", access: { via: "org-key", identity: "org-key", engineHome: orgHome } });
+    const org = await instance.adapter.sendTurn({ threadId: "org-chat", text: "hi", access: { via: "org-key", identity: "org-key", engineHome: orgHome, environment: { WINDSURF_API_KEY: "org-key" } } });
     expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === org.turnId)).toMatchObject({ ok: true });
-    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: orgHome, DEVIN_API_KEY: "instance-key" });
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: orgHome, XDG_DATA_HOME: join(orgHome, "data") });
+  });
+
+  it("isolates the CLI login on Windows: a scoped turn gets the payer's %APPDATA%, not the host's", async () => {
+    const dump = join(scratch, "launch-appdata.json");
+    const hostAppData = join(scratch, "host-appdata");
+    instance = await DevinAgentDriver.create({
+      instanceId: "devin-engine-appdata", displayName: "Devin", enabled: true,
+      environment: { HOME: join(scratch, "service"), APPDATA: hostAppData, FAKE_ACP_DUMP: dump },
+      config: { cli: FAKE_CLI, fullAuto: false },
+    });
+    recorder = recordEvents(instance.adapter);
+    const memberKey = join(scratch, "member");
+    const member = await instance.adapter.sendTurn({
+      threadId: "appdata-chat", text: "hi",
+      access: { via: "speaker-key", identity: "speaker-key:member", engineHome: memberKey, environment: { WINDSURF_API_KEY: "member-key" } },
+    });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === member.turnId)).toMatchObject({ ok: true });
+    // The host's %APPDATA% is not on the turn: the payer's is.
+    expect(JSON.parse(readFileSync(dump, "utf8")).env.APPDATA).not.toBe(hostAppData);
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: memberKey, APPDATA: join(memberKey, "AppData", "Roaming") });
+
+    const orgHome = join(scratch, "org");
+    const org = await instance.adapter.sendTurn({ threadId: "appdata-org", text: "hi", access: { via: "org-key", identity: "org-key", engineHome: orgHome, environment: { WINDSURF_API_KEY: "org-key" } } });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === org.turnId)).toMatchObject({ ok: true });
+    expect(JSON.parse(readFileSync(dump, "utf8")).env).toMatchObject({ HOME: orgHome, APPDATA: join(orgHome, "AppData", "Roaming") });
   });
 });
 
@@ -245,7 +321,7 @@ describe("Devin steering (#5792)", () => {
     writeFileSync(gate(), "finish");
     expect(await recorder!.until((event) => event.turnId === turnId && event.type === "turn.completed")).toMatchObject({ ok: true });
     const replies = recorder!.events
-      .flatMap((event) => event.turnId === turnId && event.type === "item.completed" && event.itemType === "assistant_text" ? [String(event.text)] : []);
+      .flatMap((event) => event.turnId === turnId && event.itemType === "assistant_text" && event.type === "item.completed" ? [String(event.text)] : []);
     // the steer joined the turn: its text is in what the echo answers.
     expect(replies.join("\n")).toContain("Use pytest, not unittest.");
   });

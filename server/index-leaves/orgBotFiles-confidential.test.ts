@@ -5,7 +5,7 @@
 // (no viewer) and any other person still see nothing of it.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createOrgBotAttachments } from "./orgBotAttachments.ts";
@@ -87,6 +87,11 @@ describe("a project's folder in the bot's files (M-20261216-012)", () => {
     const workspace = h.workspaceDir("b1");
     expect(rootOf("project", undefined, workspace).hidden?.has("projects")).toBe(true);
     expect(rootOf("project", "pr_bob", workspace).hidden).toBeUndefined();
+    // the same folder named in another case (a disk that ignores case opens
+    // it, the JS realpath keeps that spelling): still the workspace, so
+    // projects/ stays out (on a disk that keeps case, it is not there)
+    const otherCase = rootOf("project", undefined, join(dirname(dirname(workspace)), "WORKSPACES", "B1"));
+    expect(otherCase.kind !== "folder" || otherCase.hidden?.has("projects")).toBe(true);
     // a working folder inside a project's folder: never browsed by anyone else
     mkdirSync(join(workspace, "projects", "p1"), { recursive: true });
     expect(rootOf("project", undefined, join(workspace, "projects", "p1"))).toMatchObject({ kind: "unavailable", reason: "outside_bot_folders" });

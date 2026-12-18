@@ -12,6 +12,7 @@ import { readAtRestSync } from "../encryption/content-at-rest.ts";
 import { RULES_MAX_BYTES, RULES_MAX_LINES } from "../rules/rule-sets.ts";
 import { memoryLineCount, workspaceDir } from "../workspace/workspace.ts";
 import { WorkspacePathError } from "../workspace/workspace-files.ts";
+import { PROJECTS_DIR, isProjectsPath, mayReadProjects } from "./project-paths.ts";
 import {
   WORKSPACE_UPLOAD_MAX_BYTES,
   deleteWorkspaceEntry,
@@ -20,7 +21,9 @@ import {
   type WorkspaceManageResult,
 } from "../workspace/workspace-manage.ts";
 
-export const PROJECTS_DIR = "projects";
+// The path rules are a leaf (no workspace imports), so the file readers that
+// apply them (server/messages/message-file.ts) stay light.
+export { PROJECTS_DIR, inProjectsFolder, isProjectsPath, mayReadProjects } from "./project-paths.ts";
 /** The instructions load every turn of the project, so they keep a rule
  * set's budget (server/rules/rule-sets.ts): longer text is cut with a note. */
 export const PROJECT_INSTRUCTIONS_MAX_BYTES = RULES_MAX_BYTES;
@@ -148,22 +151,11 @@ export function removeProjectContent(botId: string, projectId: string): void {
   deleteWorkspaceEntry(botId, projectFolderPath(projectId), { recursive: true });
 }
 
-/** Whether a workspace path is projects/ or under it, whatever its case: a
- * disk that ignores case opens Projects/ as projects/, and APFS folds the
- * long s too (`projectſ/` opens projects/), which NFKC turns into "s". */
-export function isProjectsPath(path: string): boolean {
-  const shown = path.trim().replace(/^\.\/+/, "").normalize("NFKC").toLowerCase();
-  return shown === PROJECTS_DIR || shown.startsWith(`${PROJECTS_DIR}/`);
-}
-
 /** workspace_read of projects/: the project person's own turn in their own
- * thread only (the bot's owner). Every reader named (the turn's person, the
- * thread's person) must be them; anyone else gets "no such file", never the
- * text, as for a personal skill (server/skills/private-skill-read.ts). */
+ * thread only (the bot's owner, mayReadProjects); anyone else gets "no such
+ * file", never the text, as for a personal skill
+ * (server/skills/private-skill-read.ts). */
 export function authorizeProjectRead(path: string, readers: ReadonlyArray<string | undefined>, projectPerson: string): void {
-  if (!isProjectsPath(path)) return;
-  const person = projectPerson.trim().toLowerCase();
-  const named = readers.map((reader) => reader?.trim().toLowerCase() ?? "").filter(Boolean);
-  if (person && named.length && named.every((reader) => reader === person)) return;
+  if (!isProjectsPath(path) || mayReadProjects(readers, projectPerson)) return;
   throw new WorkspacePathError(`no such file: ${path}`, 404);
 }

@@ -17,7 +17,7 @@ import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActio
 import { recentThreadsByDay } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & { queued: boolean }; current: boolean; now: number }) {
+export function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & { queued: boolean }; current: boolean; now: number }) {
   const actions = useBotThreadRowActions(bot);
   return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }
@@ -28,14 +28,20 @@ export function useRecentThreadChoice(): ThreadListChoice {
   return { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
 }
 
-export function RecentThreads() {
+/** The recents by day, read with the person's list choices (the Dots list's fold counts them too). */
+export function useRecentDays() {
   const bots = useStoreSelector((current) => current.bots);
   const queued = useStoreSelector((current) => current.pendingQueued);
+  const choice = useRecentThreadChoice();
+  return recentThreadsByDay(bots, queued, choice);
+}
+
+export function RecentThreads() {
+  const bots = useStoreSelector((current) => current.bots);
   const selectedId = useStoreSelector((current) => current.selectedId);
   const activeView = useStoreSelector((current) => current.activeView);
-  const choice = useRecentThreadChoice();
   const now = useRelativeNow();
-  const days = recentThreadsByDay(bots, queued, choice);
+  const days = useRecentDays();
   if (days.length === 0) return null;
   const today = localDay(Date.now());
   return (

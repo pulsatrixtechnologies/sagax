@@ -24,6 +24,18 @@ import { preview } from "./preview";
 import { orgViewerId } from "./useSidebarSections";
 import { sidebarListedBots, sidebarListedGroups } from "./sidebarListedBots";
 
+/** The account menu's Archived bots row while there are any: the sidebar's
+ * foot and a layout's rail (IconRail, lot D5a) pass the same row. */
+export function archivedAccountPlaces(archivedBots: Bot[], remoteClient: boolean, onShow: () => void): SidebarMenuItem[] {
+  return !remoteClient && archivedBots.length > 0 ? [{
+    key: "archived",
+    label: t("sidebar.archived.title"),
+    icon: <Archive size={18} />,
+    trailing: <span className="text-[11.5px] text-ink-secondary">{archivedBots.length}</span>,
+    onSelect: onShow,
+  }] : [];
+}
+
 /** Derived sidebar roster: pinned tiles, section ids, account places. */
 export function useSidebarRoster({
   state,
@@ -142,13 +154,7 @@ export function useSidebarRoster({
   // nothing else. Archived bots, when there are any, join Achievements
   // in the account menu; Browse bots is in Connect apps' header
   // (2026-10-16).
-  const accountPlaces: SidebarMenuItem[] = !remoteClient && archivedBots.length > 0 ? [{
-    key: "archived",
-    label: t("sidebar.archived.title"),
-    icon: <Archive size={18} />,
-    trailing: <span className="text-[11.5px] text-ink-secondary">{archivedBots.length}</span>,
-    onSelect: onShowArchived,
-  }] : [];
+  const accountPlaces = archivedAccountPlaces(archivedBots, remoteClient, onShowArchived);
 
   return {
     q,

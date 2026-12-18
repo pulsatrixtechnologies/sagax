@@ -31,6 +31,7 @@ const DIALOG_FRAME_ALLOW = new Set([
   "components/settings/VaultDialog.tsx", // the Vault's item, import and export windows (#4094)
   "components/PageManageDialog.tsx", // a page's Manage window on the published pages page (owner, M-20261206-024)
   "components/record-window/RecordSheet.tsx", // a record window's note sheet, inside that window, never over the app (owner, M-20261129-033, #5759)
+  "components/projects/NewProjectDialog.tsx", // a project's new/edit/place window: a form window, not a decision (owner, D-20261216-055, #8367)
 ]);
 
 /** Production files that may call useModalDialog. */
@@ -46,6 +47,7 @@ const USE_MODAL_DIALOG_ALLOW = new Set([
   "components/bot-profile/BotPageModal.tsx", // the bot page's modals, as the reference app (owner, #4470)
   "components/PageManageDialog.tsx", // a page's Manage window on the published pages page (owner, M-20261206-024)
   "components/routines/ScopedRoutinePanel.tsx", // the docked routine panel, Escape as the bot panel: a panel, no decision in it (#6839)
+  "components/projects/NewProjectDialog.tsx", // a project's new/edit/place window: a form window, not a decision (owner, D-20261216-055, #8367)
 ]);
 
 /** Files that may mention window.confirm only in comments (or this guard). */

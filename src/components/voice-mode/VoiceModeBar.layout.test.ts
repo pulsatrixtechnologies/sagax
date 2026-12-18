@@ -258,7 +258,9 @@ describe("where the bar lives", () => {
     expect(dock).not.toContain("pointer-events-none absolute");
     const header = readFileSync(new URL("../ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LiveCall bot={bot} />");
-    expect(header).toContain("{hideName ? null : chatHeader}");
+    // #8302: the name now renders through ProjectConversationTitle ("Nimbus ›"),
+    // still gated by hideName, so the bar takes the header center as before.
+    expect(header).toContain("{hideName ? null : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}");
     expect(header).toContain("<CallReducedPill bot={bot} />");
     expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });

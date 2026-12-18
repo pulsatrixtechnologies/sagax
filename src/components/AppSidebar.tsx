@@ -11,8 +11,10 @@
 import { useEffect, useRef } from "react";
 import { Menu } from "lucide-react";
 import { t } from "@/lib/i18n";
-import { useSidebarViewport } from "@/lib/sidebar-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
+import { IconRail } from "./IconRail";
 import { Sidebar } from "./Sidebar";
 
 export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onCompose }: {
@@ -23,6 +25,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
 }) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const viewport = useSidebarViewport();
+  // the Dots layout (lot D5a): the icon rail, its list beside it on a wide
+  // window unless the person folded it; a phone keeps today's drawer
+  const savedDensity = useSidebarDensity();
+  const rail = useInterfaceLayout().left === "rail" && viewport !== "phone";
+  const listShown = !rail || (viewport === "wide" && savedDensity !== "icons");
   // A drawer left open while the window widens past a phone would keep its
   // scrim's state (and the native views it hides) with nothing to close.
   useEffect(() => {
@@ -55,7 +62,8 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
           className="absolute inset-0 z-30 bg-black/50 drawer:hidden"
         />
       )}
-      <Sidebar
+      {rail && <IconRail onCompose={onCompose} listShown={listShown} />}
+      {listShown && <Sidebar
         open={drawerOpen}
         composeOpen={composeOpen}
         onCompose={onCompose}
@@ -63,7 +71,7 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
           onDrawerOpenChange(false);
           menuButtonRef.current?.focus();
         }}
-      />
+      />}
     </>
   );
 }

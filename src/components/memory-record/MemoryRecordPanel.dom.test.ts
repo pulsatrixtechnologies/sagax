@@ -55,9 +55,9 @@ beforeEach(() => {
   });
 });
 
-async function renderPanel() {
+async function renderPanel(factMark?: string) {
   await act(async () => {
-    root.render(createElement(MemoryRecordPanel, { recordId: "people/ada-example" }));
+    root.render(createElement(MemoryRecordPanel, { recordId: "people/ada-example", ...(factMark ? { factMark } : {}) }));
   });
 }
 
@@ -108,4 +108,20 @@ it("still sends the mark of a fact the record marked", async () => {
   await act(async () => { host.querySelector<HTMLButtonElement>("[data-record-save]")!.click(); });
   expect(posts[0]).toMatchObject({ id: "people/ada-example", mark: "a1f3", text: NEW });
   expect(posts[0]!.previous).toBeUndefined();
+});
+
+// #8324: a chip under a reply opens the record at the fact that reply used.
+it("opens at the fact it was asked for, and with nothing open when that fact is gone", async () => {
+  record = { ...record, facts: [{ ...handWritten(FIRST), mark: "a1f3" }, { ...handWritten(SECOND), mark: "b2c4" }] };
+  await renderPanel("b2c4");
+  expect(openText()).toBe(SECOND);
+  expect(host.querySelectorAll("[data-record-sentence]")).toHaveLength(1);
+
+  // erased since the reply: the record opens, every sentence a closed line
+  act(() => root.unmount());
+  root = createRoot(host);
+  record = { ...record, facts: [{ ...handWritten(FIRST), mark: "a1f3" }, { ...handWritten(SECOND), mark: "b2c4", struck: true }] };
+  await renderPanel("b2c4");
+  expect(host.querySelector("[data-record-open]")).toBeNull();
+  expect(host.textContent).toContain(FIRST);
 });

@@ -3,7 +3,7 @@
 // one conversation expiring in the same pass leave one line with the count.
 import { mkdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -57,9 +57,9 @@ const expiryLines = (store: Store, threadId: string) =>
 describe("the expiry note (#3522)", () => {
   let bot: BotRecord;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     closeMessageDb();
-    await removeTempDir(DATA_DIR);
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
     const store = new Store(selection);
     bot = store.patchBot(store.createBot().id, { name: "Ada" })!;
@@ -67,7 +67,7 @@ describe("the expiry note (#3522)", () => {
 
   afterEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   /** A fresh process, as at the first start after an upgrade. */

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "./testing/temp-dirs.ts";
 
 import { DATA_DIR } from "./config.ts";
 import type { ModelSelection } from "./contracts.ts";
@@ -20,12 +20,12 @@ const selection = (): ModelSelection => ({ instanceId: "claude", model: "fake-mo
 describe("bot-to-bot channel context", () => {
   beforeEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    discardTempDir(DATA_DIR);
   });
 
   afterEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("keeps a new DM in the sender's semantic section", () => {

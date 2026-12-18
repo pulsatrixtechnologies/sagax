@@ -7,9 +7,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
-
-import { acquireDataDirLease } from "./data-dir-lease.ts";
+import { acquireDataDirLease, closeHeldDirectoryLocks } from "./data-dir-lease.ts";
+import { recordTempDir } from "./testing/temp-dirs.ts";
 
 const MODULE_URL = pathToFileURL(join(process.cwd(), "server", "data-dir-lease.ts")).href;
 const dirs: string[] = [];
@@ -51,7 +50,11 @@ async function expectCleanExit(worker: ReturnType<typeof leaseWorker>): Promise<
 }
 
 afterEach(() => {
-  return Promise.all(dirs.splice(0).map((dir) => removeTempDir(dir)));
+  // A refused release leaves its lock connection open. Close it before the
+  // shared setup removes the directory: Windows will not remove a folder
+  // that contains an open database.
+  closeHeldDirectoryLocks();
+  for (const dir of dirs.splice(0)) recordTempDir(dir);
 });
 
 describe("Sagax data-directory lease", () => {
@@ -109,6 +112,9 @@ describe("Sagax data-directory lease", () => {
 
     expect(() => lease.release()).toThrow(/will not release.*another process/i);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(replacement);
+    // release() threw before it dropped the directory lock. The connection
+    // stays open for the life of this process unless it is closed here.
+    closeHeldDirectoryLocks();
   });
 
   it("allows only one live child process to own a shared directory", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { recordTempDir } from "../testing/temp-dirs.ts";
 
 import { STOPPED_TURN_NAME } from "../../shared/client-cancel.ts";
 import { DATA_DIR } from "../config.ts";
@@ -53,7 +53,7 @@ function fixture() {
 describe("a conversation shown working with nothing running for it (server/host/idle-threads.ts, #3300)", () => {
   afterEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("is freed by the person's Stop, though no turn ever started there, and says so in the chat", async () => {

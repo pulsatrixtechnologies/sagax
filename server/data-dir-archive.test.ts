@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { recordTempDir } from "./testing/temp-dirs.ts";
 
 import { botRegistry, REGISTRY_DB, registrySnapshot } from "./bots/bot-registry.ts";
 import { REGISTRY_MARKER_TEXT, REGISTRY_VERSION } from "./bots/bot-registry-fence.ts";
@@ -27,7 +27,7 @@ function archiveOfReleases205To207(data: string, out: string): void {
 describe("sagax backup and restore --verify", () => {
   const dirs: string[] = [];
   afterEach(() => {
-    return Promise.all(dirs.splice(0).map((dir) => removeTempDir(dir)));
+    for (const dir of dirs.splice(0)) recordTempDir(dir);
   });
 
   it("copies sealed bytes, leaves the clear key out, and does not write without --apply", async () => {
@@ -94,7 +94,9 @@ describe("sagax backup and restore --verify", () => {
     await createDataArchive(data, archive);
     registry.close();
     expect(restoreDataArchive(archive, data, true)).toMatchObject({ ok: true, applied: true });
-    expect(JSON.parse(botRegistry(file).read())).toEqual(grown);
+    const grownRegistry = botRegistry(file);
+    expect(JSON.parse(grownRegistry.read())).toEqual(grown);
+    grownRegistry.close();
     expect(registrySnapshot(data)).toEqual(grown);
     const paths = archivedPaths(archive);
     expect(paths).toContain("bots.json");
@@ -143,12 +145,16 @@ describe("sagax backup and restore --verify", () => {
     expect(restoreDataArchive(archive, dest, true)).toMatchObject({ ok: true, applied: true });
     const file = join(dest, "bots.json");
     const rows = [{ id: "fern", tasks: [{ threadId: "bud" }, { threadId: "after-import" }] }, { id: "mint" }, { id: "ivy" }];
-    expect(JSON.parse(botRegistry(file).read())).toEqual(rows);
+    const restoredRegistry = botRegistry(file);
+    expect(JSON.parse(restoredRegistry.read())).toEqual(rows);
+    restoredRegistry.close();
     expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
     expect(registrySnapshot(dest)).toEqual(rows);
     const byHand = [{ id: "oak" }];
     writeFileSync(file, JSON.stringify(byHand));
-    expect(JSON.parse(botRegistry(file).read())).toEqual(byHand);
+    const byHandRegistry = botRegistry(file);
+    expect(JSON.parse(byHandRegistry.read())).toEqual(byHand);
+    byHandRegistry.close();
   });
 
   it("restores an archive of 0.8.205 to 0.8.207 that holds the index without bots.json over a folder that still holds a list, with every row (#8007)", () => {
@@ -172,7 +178,9 @@ describe("sagax backup and restore --verify", () => {
     const file = join(dest, "bots.json");
     writeFileSync(file, JSON.stringify([{ id: "pine" }]));
     expect(restoreDataArchive(archive, dest, true)).toMatchObject({ ok: true, applied: true });
-    expect(JSON.parse(botRegistry(file).read())).toEqual([{ id: "oak" }]);
+    const oakRegistry = botRegistry(file);
+    expect(JSON.parse(oakRegistry.read())).toEqual([{ id: "oak" }]);
+    oakRegistry.close();
     expect(readFileSync(file, "utf8")).toBe(REGISTRY_MARKER_TEXT);
   });
 });

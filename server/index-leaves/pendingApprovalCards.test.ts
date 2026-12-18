@@ -8,7 +8,7 @@ import { savedRoster } from "../testing/saved-roster.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -84,7 +84,8 @@ interface Fixture { host: Record<string, any>; threads: string[] }
  * threads at `openAt` also hold the open cards. */
 async function fixture(opts: { bots: number; tasks: number; rooms: number; roomTasks: number; perThread: number; openAt: (index: number) => boolean }): Promise<Fixture> {
   messageDb.closeMessageDb();
-  await removeTempDir(DATA_DIR);
+  flushOwnedFilesSync();
+  discardTempDir(DATA_DIR);
   mkdirSync(DATA_DIR, { recursive: true });
   let store = new Store(selection);
   const botIds: string[] = [];
@@ -141,11 +142,12 @@ const keyOf = (entry: Entry) => `${entry.bot.id}|${entry.threadId}|${entry.messa
 describe("the open approval cards are read from the index of open request cards (#3662)", () => {
   beforeEach(() => {
     messageDb.closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
   });
   afterEach(() => {
     messageDb.closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("gives the same cards, in the same order, as reading every transcript", async () => {

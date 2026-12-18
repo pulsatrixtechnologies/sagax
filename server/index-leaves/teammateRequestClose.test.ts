@@ -6,7 +6,7 @@
 // person, Mira of another.
 import { mkdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -22,14 +22,14 @@ const NOW = Date.now();
 const REQUEST = "Kiro, can you restart the import thread so the seven blocks land there?";
 
 describe("closing the teammate requests left waiting on the person (M-20261211-008)", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     closeMessageDb();
-    await removeTempDir(DATA_DIR);
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
   });
   afterEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("closes the two rows of one request (2 of the fixture's 4 open rows), tells the work once, keeps the rest", () => {

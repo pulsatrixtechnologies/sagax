@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "./testing/temp-dirs.ts";
 
 // Spied, not replaced: every call reaches the real filesystem, and a test counts the renames a save costs.
 vi.mock("node:fs", { spy: true });
@@ -28,9 +28,14 @@ const bots = () => JSON.stringify(registrySnapshot(DATA_DIR));
 const transactions = () => vi.mocked(fs.accessSync).mock.calls.filter(([path]) => basename(String(path)) === REGISTRY_DB).length;
 
 describe("bot registry saves", () => {
-  afterEach(flushOwnedFilesSync);
-  beforeEach(async () => {
-    await removeTempDir(DATA_DIR);
+  afterEach(() => {
+    flushOwnedFilesSync();
+    // The shared setup closes this module's registry, then removes the
+    // directory once. A handle left open makes that removal fail.
+    recordTempDir(DATA_DIR);
+  });
+  beforeEach(() => {
+    discardTempDir(DATA_DIR);
     vi.mocked(fs.renameSync).mockClear();
   });
 
@@ -102,7 +107,7 @@ describe("bot registry saves", () => {
 describe("routines.json saves", () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "omb-routine-writes-")); });
-  afterEach(() => removeTempDir(dir));
+  afterEach(() => { recordTempDir(dir); });
 
   const event = (threadId: string, rest: Record<string, unknown>) =>
     ({ eventId: `e-${Math.random()}`, provider: "claudeAgent", threadId, turnId: "turn-1", createdAt: new Date().toISOString(), ...rest }) as unknown as RuntimeEvent;

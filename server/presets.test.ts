@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { closeImportedStores, recordTempDir } from "./testing/temp-dirs.ts";
 
 import type { NewBotDefaults } from "./bots/new-bot-defaults.ts";
 import type { BotRecord } from "./store.ts";
@@ -16,6 +16,10 @@ let home: string;
 /** A real Store, skill store and memory in a throwaway home, the importer,
  * and a preset store on a file in that home. */
 async function installation() {
+  // The previous graph's database is still open until it is closed. Resetting
+  // first would leave that connection behind, and Windows would not remove
+  // its directory.
+  await closeImportedStores();
   home = mkdtempSync(join(tmpdir(), "omb-presets-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
@@ -67,10 +71,12 @@ async function installation() {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("./messages/message-db.ts");
-  closeMessageDb();
+  // Closes the same module instance installation imported, registry included.
+  // The shared setup then removes the directory once. A handle left open
+  // makes that removal fail.
+  await closeImportedStores();
   vi.unstubAllEnvs();
-  await removeTempDir(home);
+  recordTempDir(home);
 });
 
 describe("preset store", () => {

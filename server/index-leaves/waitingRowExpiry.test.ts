@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -47,9 +47,9 @@ describe("the waiting cards' age expiry (#3517)", () => {
   let bot: BotRecord;
   const threads: string[] = [];
 
-  beforeEach(async () => {
+  beforeEach(() => {
     closeMessageDb();
-    await removeTempDir(DATA_DIR);
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
     store = new Store(selection);
     bot = store.patchBot(store.createBot().id, { name: "Ada" })!;
@@ -68,7 +68,7 @@ describe("the waiting cards' age expiry (#3517)", () => {
 
   afterEach(() => {
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   /** A fresh process: nothing in the thread cache. */

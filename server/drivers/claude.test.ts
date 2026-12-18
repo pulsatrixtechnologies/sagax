@@ -869,8 +869,8 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await instance.adapter.sendTurn({ threadId: "t-release", text: "", keepWarm: true, warmOnly: true });
     await expect.poll(() => launchLines(launches).length, { timeout: 5_000 }).toBe(1);
     const pid = launchLines(launches)[0]!.pid;
-    instance.adapter.releaseWarmSession?.("t-release");
-    await expect.poll(() => processAlive(pid), { timeout: 5_000 }).toBe(false);
+    await instance.adapter.releaseWarmSession?.("t-release");
+    expect(processAlive(pid)).toBe(false);
     const running = await instance.adapter.sendTurn({ threadId: "t-running", text: "hello", keepWarm: true });
     await expect.poll(() => launchLines(launches).length, { timeout: 5_000 }).toBe(2);
     const runningPid = launchLines(launches)[1]!.pid;

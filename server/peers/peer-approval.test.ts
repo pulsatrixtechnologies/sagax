@@ -3,7 +3,7 @@
 // and the composer stays disabled behind it — so a gate that works
 // perfectly can still make a thread unusable. These tests pin the settle.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { recordTempDir } from "../testing/temp-dirs.ts";
 
 import { DATA_DIR } from "../config.ts";
 import type { ModelSelection } from "../contracts.ts";
@@ -45,7 +45,8 @@ describe("peer approval card lifecycle", () => {
     cancelPeerApprovalsFor(from.id);
     vi.useRealTimers();
     closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    // The shared setup closes the registry, then removes this directory once.
+    recordTempDir(DATA_DIR);
   });
 
   it("reaches a bot on the sender's allowed recipients with no card (parité 1C)", async () => {

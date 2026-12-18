@@ -641,8 +641,11 @@ export interface ProviderAdapter {
    * that tracks no process leaves this out (server/turns/turn-watchdog.ts). */
   enginePid?(threadId: ThreadId): number | undefined;
   /** Close an idle warm process on this thread. A process whose turn is
-   * already running is left alone. */
-  releaseWarmSession?(threadId: ThreadId): void;
+   * already running is left alone. The promise, when one is returned, resolves
+   * once that process has exited. Deleting a bot awaits it, so the workspace
+   * is not removed while the process still has that directory as its working
+   * directory. */
+  releaseWarmSession?(threadId: ThreadId): void | Promise<void>;
   /** Drop what is kept in memory of what the thread's turns sent: it was deleted or its sessions are forgotten ("thread"), or one of its messages was removed ("message"). */
   forgetThread?(threadId: ThreadId, gone: "thread" | "message"): void;
   /** Once the prefix reads asked by `cachePrime` warms are over, how the last ended: `read`, `not-read` (failed, or a turn took its place) or `unwanted` (the server keeps no prefix). Only an engine on a model server of this network has it (drivers/openai-chat-prefix-warm.ts). */ prefixRead?(): Promise<"read" | "not-read" | "unwanted">;

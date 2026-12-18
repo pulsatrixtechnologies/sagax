@@ -8,6 +8,7 @@ import { perBotLocalVmTarget, containerComputerStatus, containerComputerAction }
 import * as vps from "../computer/vps-computer.ts";
 import { vpsSshAlias, localVmMode } from "../config.ts";
 import { finishBotResourceDeletion } from "../bots/bot-deletion-resources.ts";
+import { releaseWarmSessionsBeforeErase } from "./releaseWarmSessionsBeforeErase.ts";
 import { cancelPeerApprovalsFor } from "../peers/peer-approval.ts";
 import { existsSync } from "node:fs";
 import { rm as removeDirectory } from "node:fs/promises";
@@ -165,6 +166,10 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           // check is revalidated after its body arrives and must fail closed.
           for (const task of host.store.tasks(bot.id)) host.revokeInternalCapabilitiesForThread(task.threadId);
           await host.interruptAllDirectThreads(bot.id);
+          // A room turn's working directory is this bot's workspace, and the
+          // warm process stays there. Windows will not remove that directory
+          // while the process is alive, so wait until it has exited.
+          await releaseWarmSessionsBeforeErase(host, bot);
           // Deletion removes the thread before a late turn.completed can fold
           // staged provider images into a message, so dispose them here.
           for (const task of host.store.tasks(bot.id)) {

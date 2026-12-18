@@ -10,7 +10,7 @@ import { savedRoster } from "../testing/saved-roster.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { waitingItemsFrom } from "../../shared/waiting-items.ts";
 import { approvalTypeOf } from "../approvals/approval-type.ts";
@@ -77,7 +77,8 @@ interface Fixture {
  * open items. */
 async function fixture(bots: number, topics: number, perConversation: number): Promise<Fixture> {
   messageDb.closeMessageDb();
-  await removeTempDir(DATA_DIR);
+  flushOwnedFilesSync();
+  discardTempDir(DATA_DIR);
   mkdirSync(DATA_DIR, { recursive: true });
   let store = new Store(selection);
   for (let b = 0; b < bots; b++) store.createTask(store.patchBot(store.createBot().id, { name: `Bot ${b}` })!.id, "Topic", false);
@@ -154,7 +155,7 @@ const kinds = (host: Record<string, any>) => waitingItemsFrom(host.inboxPending(
 describe("what waits for a person reads only what is open (#3542)", () => {
   afterEach(() => {
     messageDb.closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("lists the five open items of a long history without reading a settled row", async () => {
@@ -189,14 +190,15 @@ describe("what waits for a person reads only what is open (#3542)", () => {
 });
 
 describe("Today through the store's reads keeps its rules (#3542)", () => {
-  beforeEach(async () => {
+  beforeEach(() => {
     messageDb.closeMessageDb();
-    await removeTempDir(DATA_DIR);
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
     mkdirSync(DATA_DIR, { recursive: true });
   });
   afterEach(() => {
     messageDb.closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("drops a card the person answered in words, here or in the thread it asked from, and a card whose ask closed", async () => {
@@ -224,7 +226,7 @@ describe("Today through the store's reads keeps its rules (#3542)", () => {
 describe("lot S1: a surface bot's cards and rows are never on Today", () => {
   afterEach(() => {
     messageDb.closeMessageDb();
-    return removeTempDir(DATA_DIR);
+    recordTempDir(DATA_DIR);
   });
 
   it("leaves out every card and row of a surface bot, its owner's view included", async () => {
@@ -299,6 +301,7 @@ it("keeps an addressed approval and an answerable team card in the recipient's i
     expect(list()).not.toEqual(expect.arrayContaining([expect.objectContaining({ requestId: "req-perm" })]));
   } finally {
     messageDb.closeMessageDb();
-    await removeTempDir(DATA_DIR);
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
   }
 });

@@ -11,7 +11,7 @@ import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { SessionRegistry } from "./auth/sessions.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { removeTempDir } from "./testing/cleanup.ts";
+import { recordTempDir } from "./testing/temp-dirs.ts";
 import {
   applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
@@ -132,7 +132,7 @@ function olderReleaseManifest(manifest: any): any {
   const { parts: _parts, ...rest } = manifest;
   return rest;
 }
-afterEach(() => Promise.all(scratch.splice(0).map((root) => removeTempDir(root))));
+afterEach(() => { for (const root of scratch.splice(0)) recordTempDir(root); });
 
 describe("encrypted full workspace backups", () => {
   it("round-trips WAL conversations, binary files, drafts and IDs; preserves destination identity and connections", async () => {
@@ -395,7 +395,9 @@ describe("encrypted full workspace backups", () => {
     expect(result).toMatchObject({ restored: true, id: staged.id });
     expect(existsSync(join(target, REGISTRY_DB))).toBe(false);
     expect(existsSync(join(result.safetyCopyPath!, "data", REGISTRY_DB))).toBe(true);
-    const restored = JSON.parse(botRegistry(join(target, "bots.json")).read());
+    const restoredRegistry = botRegistry(join(target, "bots.json"));
+    const restored = JSON.parse(restoredRegistry.read());
+    restoredRegistry.close();
     expect(restored.map((bot: { id: string; tasks: Array<{ threadId: string }> }) => [bot.id, bot.tasks.map((task) => task.threadId)])).toEqual([["fern", ["bud", "after-import"]]]);
   });
 

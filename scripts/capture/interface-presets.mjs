@@ -2,7 +2,11 @@
 /**
  * Headless screenshots of the presets screen (src/gallery/interface-presets.html):
  * worn, custom, and the confirmation, in light and dark, English and French.
- * System Chrome, headless: no window opens. Usage:
+ * System Chrome, headless: no window opens.
+ * Reference set: docs/screenshots/interface-presets (cited here so the #1386
+ * docs-media guard keeps the PNGs on the product branch). Comparison images
+ * that place a third-party screen under the capture are not part of this set.
+ * Usage:
  *   node scripts/capture/interface-presets.mjs [--out DIR] [--port N]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chrome> to point at the system browser)
  */
@@ -17,7 +21,7 @@ const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
   return index >= 0 ? process.argv[index + 1] : fallback;
 };
-const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "interface-presets")));
+const outDir = resolve(arg("--out", join(root, "docs/screenshots/interface-presets")));
 const port = Number(arg("--port", "5471"));
 if (port === 5173) throw new Error("port 5173 is never used");
 

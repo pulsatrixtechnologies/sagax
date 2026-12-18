@@ -84,7 +84,8 @@ suite("selecting a thread opens it at its latest message, without a jump (#8325)
     await page.goto(ui.previewUrl, { waitUntil: "load" });
     await page.waitForSelector("textarea", { timeout: 30_000 });
     await page.waitForSelector(`[data-sidebar-thread-row="${first}"]`, { timeout: 30_000 });
-    await page.waitForTimeout(1_500);
+    // the open thread's rows, so the first selection's newest() is never empty
+    await page.waitForSelector("[data-transcript-viewport] [data-mid]", { timeout: 30_000 });
     // the achievement toasts are not the subject
     for (let tries = 0; tries < 6; tries++) {
       const closed = await page.evaluate(() => {
@@ -93,7 +94,7 @@ suite("selecting a thread opens it at its latest message, without a jump (#8325)
         return Boolean(close);
       });
       if (!closed) break;
-      await page.waitForTimeout(300);
+      await page.waitForFunction(() => document.querySelector(".achievement-toast-close") === null, undefined, { timeout: 30_000 });
     }
     // Every painted frame. A ResizeObserver made in the frame's animation
     // callback is told last, after the transcript's own observers have put
@@ -160,7 +161,13 @@ suite("selecting a thread opens it at its latest message, without a jump (#8325)
       const last = [...document.querySelectorAll("[data-transcript-viewport] [data-mid]")].at(-1)?.getAttribute("data-mid");
       return Boolean(last) && last !== was;
     }, before, { timeout: 30_000 });
-    await page.waitForTimeout(1_500);
+    // thirty painted frames of the new thread, so the count holds at any frame rate
+    await page.waitForFunction((was) => {
+      const frames = (window as unknown as { __painted?: { frames: { last: string }[] } }).__painted?.frames;
+      if (!frames) return false;
+      const from = frames.findIndex((frame) => frame.last !== "" && frame.last !== was);
+      return from >= 0 && frames.length - from >= 30;
+    }, before, { timeout: 30_000 });
     await capture?.();
     const frames = await painted();
     const from = frames.findIndex((frame) => frame.last !== "" && frame.last !== before);

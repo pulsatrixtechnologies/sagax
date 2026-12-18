@@ -18,10 +18,12 @@
 // signed out, so the sign-out is read from the text (cli-sign-in.ts), never
 // from the exit code alone. Its credentials live in
 // ~/.local/share/devin/credentials.toml (on Windows, under %APPDATA%); its
-// model list is the CLI's own. The only key the CLI is documented to read for
-// `devin acp` is WINDSURF_API_KEY, so that is the one a scoped turn may
-// carry (and it is stripped from every other engine, provider-credential-env);
-// no other variable is a Devin sign-in.
+// model list is the CLI's own. The 3000.15.14 package's own docs (checked
+// 2026-12-18): `devin acp` reads WINDSURF_API_KEY, else the credentials
+// stored by `devin auth login`, so that is the one variable a scoped turn
+// may carry (and it is stripped from every other engine,
+// provider-credential-env); the DEVIN_API_KEY the partner-build installer
+// reads is not a CLI sign-in.
 //
 // The package publishes no open-source licence ("SEE LICENSE IN
 // https://cognition.ai/terms-of-service"), so the public server image never
@@ -88,9 +90,9 @@ const support: AcpSupport = {
 };
 
 /** Signed in: `devin auth status` does not say "Not logged in." (its signed-out
- * answer, which it gives with exit 0). The CLI's own login is the only sign-in:
- * `devin acp` is documented to read WINDSURF_API_KEY, but a signed-out CLI with
- * that key is still read from the CLI, which is the one that answers. */
+ * answer, which it gives with exit 0). The CLI's login is the only sign-in: a
+ * key never flips a signed-out CLI to signed in, so the status is always read
+ * from the CLI that answers. */
 export function devinSignedIn(env: Record<string, string | undefined>, cli: string | undefined, run?: Parameters<typeof cliSignedIn>[3]): Promise<boolean> {
   return cliSignedIn(cli || "devin", ["auth", "status"], env, run);
 }

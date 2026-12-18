@@ -73,9 +73,10 @@ When scoped access is supplied, the four drivers use the payer's isolated
 home (on Windows, its own `%APPDATA%`, the way Devin keeps its credentials
 there). Vibe, Kiro and Command Code require a key from the resolved payer and
 only use an instance key for an authorized organization key plan
-(M-20261128-333); Devin requires no key at all, since its sign-in is the CLI's
-own login and no Sagax key pays for a turn, so its scoped turn runs the CLI in
-the payer's empty home and the sign-in check probes the CLI there. The chat
+(M-20261128-333). Devin carries the same: its scoped turn runs the CLI in the
+payer's home on the payer's `WINDSURF_API_KEY` (the only key `devin acp` reads,
+the 3000.15.14 package's own docs), and its sign-in answer comes from the CLI's
+own login, never from a key; no Sagax key pays for a turn. The chat
 and text-only readers resolve the sign-in notes through the language catalogs.
 
 ## What was not verified

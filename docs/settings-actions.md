@@ -401,6 +401,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.projects` | simple |
 | Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
 | Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
+| Interface layout (the window's arrangement alone: sagax, claude, grok, duet, dots; the theme stays the worn one) | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
+| Apply an interface preset by its id (sagax: today's window, claude, grok, duet, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfacePreset` | simple |
 
 ### Notifications et confidentialité
 

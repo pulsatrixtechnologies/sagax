@@ -58,7 +58,7 @@ function RealField({ value }: { value: string }) {
     <MentionTextarea
       inputRef={ref}
       peers={[]}
-      wrapperClassName="@max-[30rem]/composer:order-first @max-[30rem]/composer:basis-full"
+      wrapperClassName="order-first basis-full"
       readOnly
       rows={1}
       value={value}
@@ -83,7 +83,7 @@ function After() {
   );
   return (
     <div className={PILL}>
-      <div data-composer-row className="flex items-end gap-1 @max-[30rem]/composer:flex-wrap">
+      <div data-composer-row className="flex flex-wrap items-end gap-1">
         <div className="composer-band flex flex-wrap items-center gap-2">
           <ComposerPlusMenu
             initialOpen={state === "menu"}
@@ -94,7 +94,7 @@ function After() {
           />
         </div>
         <RealField value={typedText} />
-        <div data-composer-actions className="composer-band flex items-center gap-1 @max-[30rem]/composer:ml-auto">
+        <div data-composer-actions className="composer-band flex items-center gap-1 ml-auto">
           <ComposerMicButton onClick={() => {}} hidden={dictating} shortcut="⌘D" />
           {dictating ? (
             <DictationChip seconds={seconds} levels={[0.25, 0.6, 0.95, 0.5, 0.35]} processing={false} onStop={() => {}} onCancel={() => {}} onSend={() => {}} sendTone={tone} />

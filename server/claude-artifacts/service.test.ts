@@ -6,6 +6,7 @@ import {
   artifactReadHtml,
   htmlToPlainText,
   normalizeCommentThreads,
+  readClaudeArtifactPage,
   summarizeClaudeArtifact,
   threadWantsClaude,
   type PersonArtifactCall,
@@ -62,6 +63,30 @@ describe("summarizeClaudeArtifact", () => {
   it("throws an unavailable error when the person has no Claude login", async () => {
     const call: PersonArtifactCall = async () => ({ ok: false, unavailable: "not_signed_in" });
     await expect(summarizeClaudeArtifact(call, "p-1", URL_A)).rejects.toMatchObject({ unavailable: "not_signed_in" });
+  });
+});
+
+describe("readClaudeArtifactPage", () => {
+  it("passes the read's own output cap and maps a cut stream to a typed refusal", async () => {
+    const seen: unknown[] = [];
+    const call: PersonArtifactCall = async (_principalId, _tool, _input, page) => { seen.push(page); return { ok: false, tooLarge: true }; };
+    expect(await readClaudeArtifactPage(call, "p-1", URL_A, { outputCap: 4_000_000 })).toEqual({ url: URL_A, refused: "too_large" });
+    expect(seen).toEqual([{ outputCap: 4_000_000 }]);
+  });
+
+  it("refuses a read whose prose says the HTML is not whole", async () => {
+    const call: PersonArtifactCall = async () => ({ ok: true, result: { read: { title: "Big" }, owned: true }, text: "too large; a truncated head follows:\n<head>" });
+    expect(await readClaudeArtifactPage(call, "p-1", URL_A)).toEqual({ url: URL_A, refused: "incomplete" });
+  });
+
+  it("serves a whole tagged page and sends no page options", async () => {
+    const seen: unknown[] = [];
+    const call: PersonArtifactCall = async (_principalId, _tool, _input, page) => {
+      seen.push(page);
+      return { ok: true, result: { read: { title: "Plan" }, owned: true }, text: "<x-html><p>Body</p></x-html>" };
+    };
+    expect(await readClaudeArtifactPage(call, "p-1", URL_A)).toEqual({ url: URL_A, title: "Plan", owned: true, html: "<p>Body</p>" });
+    expect(seen).toEqual([undefined]);
   });
 });
 

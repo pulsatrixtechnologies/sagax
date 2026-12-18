@@ -131,7 +131,9 @@ export function ownerKeyCodexArgs(): string[] {
 export function codexAccessLaunch(env: Record<string, string | undefined>, access: TurnAccessInput | undefined): { ownerKey: boolean } {
   if (!access) return { ownerKey: false };
   // a person's subscription, or a computer's model whose payer's sign-in expired [D-20261210-021]
+  // or who never signed in, so the folder may not be there yet [M-20261215-007]
   if ((access.via === "subscription" || access.via === "server") && access.codexHome) {
+    if (access.via === "server") mkdirSync(access.codexHome, { recursive: true, mode: 0o700 });
     env.CODEX_HOME = access.codexHome;
     return { ownerKey: false };
   }

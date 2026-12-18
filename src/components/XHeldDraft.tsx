@@ -6,6 +6,7 @@
 import { api, type Message } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { heldXDraft, xDraftKey } from "../../shared/x-post";
+import { DENIED_BY_THE_USER, DENIED_BY_THE_USER_WORDS } from "../../shared/refused-call-notes";
 import { XDraftCard } from "./XPostCards";
 
 /** The draft a held call carries, when it is an X post the person answers here. */
@@ -33,7 +34,7 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
       threadId,
       requestId,
       behavior,
-      ...(behavior === "deny" ? { message: denyMessage ?? "Denied by the user." } : {}),
+      ...(behavior === "deny" ? { message: denyMessage ?? DENIED_BY_THE_USER } : {}),
       settle: { answered: behavior },
       resumes: true,
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
@@ -49,7 +50,7 @@ export function XHeldDraft({ message, threadId, requestId, onDecided, onDecideFa
         onPost: (text, edited) => {
           if (!edited) return decide("allow");
           // the held call carries the old text: post the edited draft, then refuse the held call
-          decide("deny", "Denied by the user: they edited the post and are sending you the new text.", () => {
+          decide("deny", `${DENIED_BY_THE_USER_WORDS}: they edited the post and are sending you the new text.`, () => {
             void api(`/api/threads/${encodeURIComponent(threadId)}/x-posts/post`, {
               method: "POST",
               body: JSON.stringify({ botId: message.from?.botId, messageId: message.id, draftKey: xDraftKey(draft.text), draft: { text } }),

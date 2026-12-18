@@ -4,8 +4,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   CLASS_TIER,
+  DECISION_MODEL_NOTE,
+  DECISION_MODEL_SIGNAL,
   TIER_TABLE,
   attachmentsInText,
+  autoModelRecord,
   bareModelId,
   classifyTask,
   concrete,
@@ -20,6 +23,7 @@ import {
   pickVoiceModel,
   pickWorkerModel,
   tierOfModel,
+  wordsToClassify,
   type AutoEngine,
   type CatalogFacts,
   type CatalogLookup,
@@ -164,6 +168,44 @@ describe("classifyTask", () => {
     ["scripture", "a passage of scripture"],
   ] as const)("never reads script inside another word: %s", (_name, text) => {
     expect(classifyTask({ text }).taskClass).not.toBe("coding");
+  });
+
+  // #6679: the script words also sent everyday sentences to code
+  it.each([
+    ["the script of a meeting", "Can you send me the script of the meeting?"],
+    ["a script for a talk", "I need the script for my talk tomorrow."],
+    ["le script d'une réunion", "Envoie-moi le script de la réunion de ce matin."],
+    ["a person named like a shell", "Tell Bash I'll be late for lunch."],
+    ["a person named like a shell, in French", "Dis à Bash que je serai en retard."],
+    ["the script of a speech", "Can you read the script of my speech before tonight?"],
+    ["le script d'une vidéo", "Relis le script d'une vidéo que je tourne demain."],
+    ["le script d'une présentation", "Envoie-moi le script pour ma présentation de lundi."],
+    ["no script asked, for + a thing", "Can you book a slot for the meeting room"],
+    ["no script asked, for + files", "Send me the link for the video files"],
+    ["no script asked, agenda for tasks", "the agenda for the meeting tasks"],
+    ["no script asked, in French, pour + a thing", "réserve la salle pour la réunion de demain"],
+  ] as const)("reads the script words in their everyday sense as everyday words: %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).not.toBe("coding");
+  });
+
+  // #6679: only the text of a meeting, a talk or a video is not code; a
+  // script for anything else (a server, a migration, a backup) still is (D-20261207-037)
+  it.each([
+    ["a script for a server, in French", "Écris-moi un script pour mon serveur"],
+    ["a script for a migration, in French", "Fais un script pour la migration"],
+    ["a script for a migration", "I need a script for the migration of the database"],
+    ["a script for a backup", "Write a script for the backup of my server"],
+    ["a script of the deploy", "Write the script of the deploy for staging"],
+    ["un script de la sauvegarde", "Écris le script de la sauvegarde de mes fichiers"],
+    // a text noun used as a modifier before another noun is code, and only
+    // when the word script comes right before of/for/de/pour (#6679)
+    ["a script for the presentation layer", "Write a script for the presentation layer"],
+    ["a script for the video encoding pipeline", "a script for the video encoding pipeline"],
+    ["a script for the meeting room booking API", "a script for the meeting room booking API"],
+    ["a script de la file d'attente", "Écris un script de la file d'attente des courriels"],
+    ["un script pour les fichiers vidéo", "Envoie-moi un script pour les fichiers vidéo du dossier partagé"],
+  ] as const)("reads a script for anything but a text as code: %s", (_name, text) => {
+    expect(classifyTask({ text }).taskClass).toBe("coding");
   });
 
   it("lets the bot's role break a tie", () => {
@@ -705,5 +747,81 @@ describe("Google's Pro is the top model, not a variant", () => {
     const other: AutoEngine = { ...claude, models: { default: "claude-opus-5-5", options: [{ id: "claude-opus-5-5", label: "Claude Opus 5.5" }, { id: "claude-opus-5-5-pro", label: "Pro" }] } };
     const cat: CatalogLookup = (d, id) => (bareModelId(id) === "claude-opus-5-5-pro" ? { ...FACTS["claude-opus-5-5"]!, name: "Pro" } : catalog(d, id));
     expect(modelForTier(other, "top", cat)?.id).toBe("claude-opus-5-5");
+  });
+});
+
+describe("a class the decision model read (#8129)", () => {
+  const request = { base: claudeBase, engines: [claude, codex, grok], catalog };
+  const greeting = "hello there";
+  const image = 'What is wrong here? <attached-image path="/a/shot.png" name="shot.png" />';
+
+  it("stands in for the keyword scores, with its own signal", () => {
+    expect(classifyTask({ text: greeting }).taskClass).toBe("quick");
+    expect(classifyTask({ text: greeting, decidedClass: "reasoning" })).toEqual({ taskClass: "reasoning", signals: [DECISION_MODEL_SIGNAL], decided: true });
+    // the keywords say coding; the decision model's reading is followed
+    expect(classifyTask({ text: "Refactor the parser and fix the failing test", decidedClass: "quick" }).taskClass).toBe("quick");
+  });
+
+  it("never replaces a fact: an attached image stays vision, a very large request stays large context", () => {
+    expect(classifyTask({ text: image, decidedClass: "quick" })).toEqual({ taskClass: "vision", signals: ["image attachment (1)"], pictures: true });
+    expect(classifyTask({ text: "x ".repeat(40_000), decidedClass: "quick" }).taskClass).toBe("large-context");
+    expect(classifyTask({ text: "read these", attachments: [{ kind: "file", name: "a.bin", bytes: 500 * 1024 }], decidedClass: "quick" }).taskClass).toBe("large-context");
+  });
+
+  it("leaves the keywords in charge without a reading, or with one that is no class", () => {
+    const text = "Refactor the parser and fix the failing test";
+    expect(classifyTask({ text })).toEqual(classifyTask({ text, decidedClass: undefined }));
+    expect(classifyTask({ text, decidedClass: "poetry" as never }).taskClass).toBe("coding");
+    expect(classifyTask({ text, decidedClass: "large-context" }).taskClass).toBe("coding");
+    expect(classifyTask({ text }).decided).toBeUndefined();
+  });
+
+  it("says which requests have words to ask about", () => {
+    expect(wordsToClassify({ text: "  hello there  " })).toBe("hello there");
+    expect(wordsToClassify({ text: image })).toBeNull();
+    expect(wordsToClassify({ text: "x ".repeat(40_000) })).toBeNull();
+    expect(wordsToClassify({ text: "   " })).toBeNull();
+    expect(wordsToClassify({ text: 'see <attached-file path="/a/notes.txt" name="notes.txt" />' })).toBe("see");
+  });
+
+  it("moves the person's own turn to the tier of the class read, and the sentence says who read it", () => {
+    const byWords = pickOrchestrationModel(request, { text: greeting });
+    expect(byWords.tier).toBe("fast");
+    expect(byWords.classifiedBy).toBeUndefined();
+    expect(explainPick(byWords)).not.toContain(DECISION_MODEL_NOTE);
+    const decided = pickOrchestrationModel(request, { text: greeting, decidedClass: "reasoning" });
+    expect(decided).toMatchObject({ tier: "top", taskClass: "reasoning", classifiedBy: "decider" });
+    expect(decided.selection).toMatchObject({ instanceId: "claude", model: "claude-fable-5-1" });
+    expect(explainPick(decided)).toBe(`${explainPick({ ...decided, classifiedBy: undefined })} ${DECISION_MODEL_NOTE}`);
+    // the task's record keeps it, so the renderer can say it in the person's language
+    expect(autoModelRecord(decided, 1).classifiedBy).toBe("decider");
+    expect(autoModelRecord(byWords, 1)).not.toHaveProperty("classifiedBy");
+    const quick = pickOrchestrationModel(request, { text: "Design the architecture for the new billing flow and weigh the trade-offs.", decidedClass: "quick" });
+    expect(quick).toMatchObject({ tier: "fast", taskClass: "quick", classifiedBy: "decider" });
+  });
+
+  it("moves handed-out work the same way, the bot's fast model included", () => {
+    const text = "Plan the migration strategy and weigh the trade-offs";
+    expect(pickWorkerModel({ ...request, task: { text } }).taskClass).toBe("reasoning");
+    const decided = pickWorkerModel({ ...request, task: { text, decidedClass: "coding" } });
+    expect(decided).toMatchObject({ role: "worker", taskClass: "coding", tier: "coding", classifiedBy: "decider" });
+    expect(explainPick(decided)).toContain("(coding)");
+    expect(explainPick(decided).endsWith(DECISION_MODEL_NOTE)).toBe(true);
+    const fastLocal: AutoEngine = {
+      instanceId: "ollama", driverKind: "ollama", displayName: "Ollama", via: "server",
+      fast: { id: "local-fast", label: "Local Fast" },
+      models: { default: "local-small", options: [{ id: "local-fast", label: "Local Fast", custom: true }] },
+    };
+    const fast = pickWorkerModel({
+      base: { ...claudeBase, fast: { instanceId: "ollama", model: "local-fast" } }, engines: [claude, fastLocal], catalog,
+      task: { text, decidedClass: "quick" },
+    });
+    expect(fast).toMatchObject({ reason: "fast", taskClass: "quick", classifiedBy: "decider" });
+  });
+
+  it("keeps an image turn on a model that reads images whatever was read", () => {
+    const pick = pickOrchestrationModel(request, { text: image, decidedClass: "quick" });
+    expect(pick).toMatchObject({ tier: "vision", taskClass: "vision" });
+    expect(pick.classifiedBy).toBeUndefined();
   });
 });

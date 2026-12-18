@@ -5,7 +5,6 @@
 
 import { UNATTENDED_HOST_SCOPES, type UnattendedHostScope } from "../../shared/remote-unattended-host.ts";
 import { HOST_CODE_TOOL } from "./remote-unattended-hosts.ts";
-import { hostInstallCommands } from "../../shared/remote-host-install.ts";
 import type { RemoteSupportContext } from "./remote-support-local.ts";
 
 /** Said as is when the person asks where the host package is: the honest
@@ -13,8 +12,6 @@ import type { RemoteSupportContext } from "./remote-support-local.ts";
 export const HOST_PACKAGE_NOTE = "The host program is sagax-remote-access (repo pulsatrixtechnologies/sagax-remote-access). Signed host builds for macOS and Linux are not published yet (sagax-remote-access#7), the enroll link does not download it yet (perspicax#1321), and the installed service serves sessions only once SAGAX_UNATTENDED_ACCESS=1 is on (sagax-remote-access#8). Say so in one sentence; do not search this computer for an installer.";
 
 type Post = (tool: string, args: Record<string, unknown>) => Promise<{ status: number; body: Record<string, unknown> }>;
-
-export { hostInstallCommands };
 
 function answerObject(text: unknown): Record<string, unknown> | null {
   if (typeof text !== "string") return null;
@@ -52,6 +49,17 @@ export async function hostCodeCall(input: {
   if (!code) return { text: "Perspicax did not return an install code.", isError: true };
   const answeredOrg = typeof answer.org === "string" && answer.org.trim() ? answer.org.trim().slice(0, 128) : org;
   const answeredScope = (UNATTENDED_HOST_SCOPES as readonly string[]).includes(String(answer.scope)) ? answer.scope as UnattendedHostScope : scope;
+  // [M-20261215-018] The paste lines are Perspicax's, copied whole and passed
+  // through (null where the server holds no build for that system); Sagax
+  // never rebuilds a line of its own.
+  const commands = answer.install_commands;
+  const installCommands = commands && typeof commands === "object"
+    ? {
+        macos: typeof (commands as { unix?: unknown }).unix === "string" ? (commands as { unix: string }).unix : null,
+        linux: typeof (commands as { unix?: unknown }).unix === "string" ? (commands as { unix: string }).unix : null,
+        windows: typeof (commands as { windows?: unknown }).windows === "string" ? (commands as { windows: string }).windows : null,
+      }
+    : { macos: null, linux: null, windows: null };
   return {
     text: JSON.stringify({
       code,
@@ -59,7 +67,7 @@ export async function hostCodeCall(input: {
       org: answeredOrg,
       scope: answeredScope,
       ...(typeof answer.expires_at === "string" ? { expires_at: answer.expires_at } : {}),
-      install_commands: hostInstallCommands({ org: answeredOrg, code, scope: answeredScope, recordedBy: input.local?.technicianName ?? "" }),
+      install_commands: installCommands,
       next: "Give the person the line for the target OS in a code fence (or run it yourself when you have a shell on that computer). The code is single use and expires. Once it ran, call remote_support_hosts: the new computer shows as enrolled. Then remote_support_open with its host_id. A Linux server without a desktop enrolls as shell-only.",
       host_package: HOST_PACKAGE_NOTE,
     }),

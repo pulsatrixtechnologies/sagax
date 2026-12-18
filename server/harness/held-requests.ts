@@ -12,6 +12,7 @@
 // declined (source "timeout", so its card reads Expired), and a held id this
 // process does not know (an answer after a restart) is "unavailable".
 import { harnessAnswerSource, newId, type RequestOutcome, type RuntimeEvent } from "../contracts.ts";
+import { HELD_REQUEST_EXPIRED } from "../../shared/refused-call-notes.ts";
 
 /** Every held request id starts with this, so the respond wrapper can tell
  * a held id from an engine's own without a lookup. */
@@ -21,7 +22,7 @@ export function isHeldRequestId(requestId: string): boolean {
   return requestId.startsWith(HELD_REQUEST_PREFIX);
 }
 
-export const HELD_REQUEST_EXPIRED = "Nobody answered this approval before the turn ended, so it was declined.";
+export { HELD_REQUEST_EXPIRED };
 
 export interface HeldRequestInput {
   threadId: string;

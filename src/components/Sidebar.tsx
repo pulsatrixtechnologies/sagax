@@ -1,6 +1,5 @@
 import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
-import { useThreadPrefetch, type ThreadPrefetchIntent } from "@/state/thread-prefetch";
 import {
   memo,
   useEffect,
@@ -64,7 +63,6 @@ import { viewerMayDeleteGroup, viewerOwnsGroup } from "@/lib/group-owner";
 import { canLeaveGroup } from "@/lib/group-leave";
 import { viewerActorId } from "@/lib/viewer";
 import { showBotArchive, showBotDelete, showBotRename, showServerSectionMove } from "@/lib/bot-capabilities";
-import { llmThreadTitlesEnabled } from "@/lib/feature-flags";
 import { useAdvancedMode } from "@/lib/interface-mode";
 
 import { SidebarMascotAvatar, SidebarMascotProvider, useSidebarMascotState } from "./SidebarMascotAvatar";
@@ -76,6 +74,7 @@ import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON, SIDEBAR_RAIL_BARE_BUTTON } from "@/
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
+import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
 import { activeLocale, t } from "@/lib/i18n";
 import { copyText } from "@/lib/copy-text";
 import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
@@ -92,7 +91,6 @@ import { backgroundThreads, isListedBotThread, listedRows, nextThreadListMode, p
 import { hideFromSidebar } from "@/lib/sidebar-hidden";
 import { PersonAvatar } from "./MessageAuthor";
 import { useGroupPicture } from "@/hooks/use-group-picture";
-import { SidebarSharerBadge } from "./SidebarSharerBadge";
 import { botSharer } from "@/lib/bot-sharer";
 import { botShareState, sameBotShareState } from "@/lib/bot-share-state";
 import { BotShareIcon, botShareLabel } from "@/components/BotShareIcon";
@@ -103,6 +101,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { WorkingDots } from "./WorkingIndicator";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { StatusDot } from "./StatusDot";
+import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
 import { nextRename } from "@/lib/rename";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
@@ -149,6 +148,7 @@ import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
+import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
@@ -158,7 +158,6 @@ import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
-import { openSideThread } from "@/lib/side-thread";
 import { moveRailFocus } from "@/lib/sidebar-rail";
 import { readableError } from "@/lib/plain-error";
 import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
@@ -187,6 +186,8 @@ import { useSidebarSectionDnD } from "./Sidebar.tsx-parts/useSidebarSectionDnD";
 import { useSidebarBotActions } from "./Sidebar.tsx-parts/useSidebarBotActions";
 import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
+import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
@@ -205,6 +206,7 @@ import {
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
 import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
+import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
 
 export type { MenuState, BotConfirmKind };
 export { parseItemDrag, currentArchivableBot, botConfirmCopy, roomDeleteCopy, sidebarListedBots, TeamMenuItems, MoveToTeamList };
@@ -1461,6 +1463,7 @@ function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, task
                 })();
               }} />
           </div>
+          <ProjectFolderPlaceLine folder={project} bot={owner === "bot" ? folderOwner : undefined} className="-mt-1 pl-[52px] pr-2" />
           {open && <div role="group" aria-label={t("task.namedList", { name: project.name })}
             onDragOver={(event) => { acceptThreadDrop(event, project.id); }}
             onDrop={(event) => { dropThreadOn(event, project.id); }}>
@@ -1507,9 +1510,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   bot: Bot; selected: boolean; density?: SidebarDensity; query?: string; hidden?: boolean;
 }) {
   const dispatch = useStoreDispatch();
-  const showThreads = useShowThreads();
   const pendingQueued = useStoreSelector((current) => current.pendingQueued);
-  const generatedTitles = useStoreSelector((current) => llmThreadTitlesEnabled(current.config));
   // The person's own conversations (shared/background-threads.ts): a
   // routine run, a hand-off, a thread a bot opened or an AI client's never
   // shows here; the selected one stays reachable. "Show background" lists them.
@@ -1533,35 +1534,7 @@ export function BotThreadList({ bot, selected, density = "comfortable", query = 
   const advanced = useAdvancedMode();
   const [folderDialog, setFolderDialog] = useState(false);
   const confidentialByDefault = useStoreSelector((current) => current.config?.confidentialThreadsByDefault === true);
-  // One set of row actions per bot, so memoized rows skip the list's renders;
-  // they read the bot as it is when used.
-  const latest = useRef(bot);
-  latest.current = bot;
-  const botId = bot.id;
-  const prefetch = useThreadPrefetch();
-  const actions = useMemo(() => {
-    type Row = { threadId: string };
-    const patch = (task: Row, change: Extract<Parameters<typeof dispatch>[0], { type: "updateTask" }>["patch"]) => dispatch({ type: "updateTask", botId, threadId: task.threadId, patch: change });
-    return {
-      onPrefetch: prefetch ? (task: Row, intent: ThreadPrefetchIntent) => {
-        if (intent === "hover") prefetch.hover(task.threadId);
-        else if (intent === "leave") prefetch.leave(task.threadId);
-        else prefetch.focus(task.threadId);
-      } : undefined,
-      onSelect: (task: Row) => navigate(() => { if (task.threadId !== latest.current.threadId) dispatch({ type: "switchTask", botId, threadId: task.threadId }); else dispatch({ type: "select", id: botId }); }),
-      onRename: (task: Row, title: string) => dispatch({ type: "renameTask", botId, threadId: task.threadId, title }),
-      onRegenerateTitle: generatedTitles ? (task: Row, onSettled: (ok: boolean) => void) => dispatch({ type: "regenerateTaskTitle", botId, threadId: task.threadId, onSettled }) : undefined,
-      onDelete: (task: Row) => dispatch({ type: "deleteTask", botId, threadId: task.threadId }),
-      onMove: (task: Row, projectId: string | null) => patch(task, { projectId }),
-      onArchive: (task: Row, archivedAt: number | null) => patch(task, { archivedAt }),
-      onPin: (task: Row, pinned: boolean) => patch(task, { pinned }),
-      onSnooze: (task: Row, snoozedUntil: number | null) => patch(task, { snoozedUntil }),
-      onLink: (task: Row, link: string | null) => patch(task, { link }),
-      // Open beside is a threads-shown way in; one conversation has no side column (#2081).
-      onOpenAside: showThreads ? (task: Row) => openSideThread({ botId, threadId: task.threadId }) : undefined,
-      onMakeConfidential: (task: Row) => dispatch({ type: "makeTaskConfidential", botId, threadId: task.threadId }),
-    };
-  }, [botId, dispatch, generatedTitles, prefetch]);
+  const actions = useBotThreadRowActions(bot);
   const bulkActions = useBulkThreadActions();
   const bulkOwner: BulkThreadOwner = { kind: "bot", id: bot.id, tasks: botListedThreads(bot) };
   const bulk = {
@@ -1621,6 +1594,9 @@ export function PersonThreadList({ group, name, selected, density = "comfortable
       onArchive: (task: Row, archivedAt: number | null) => patch(task, { archivedAt }),
       onPin: (task: Row, pinned: boolean) => patch(task, { pinned }),
       onSnooze: (task: Row, snoozedUntil: number | null) => patch(task, { snoozedUntil }),
+      // Close and reopen go through the thread's own patch (the server's
+      // `closed` field, #8082); onSettled keeps the menu row turning.
+      onClosed: (task: Row, closed: boolean, onSettled: (ok: boolean) => void) => dispatch({ type: "updateGroupTask", groupId, threadId: task.threadId, patch: { closed }, onSettled }),
     };
   }, [groupId, dispatch]);
   return (
@@ -1741,7 +1717,6 @@ export function BotListItem({
   // #2615: the viewer's own bot that reaches someone else, marked after its
   // name ("Shared with others", or "Partially shared" through a group).
   const share = useStoreSelector((current) => botShareState(bot, current.groups, orgViewerId({ config })), sameBotShareState);
-  const activityDotPosition = "absolute -bottom-0.5 -left-0.5";
   const dotSize = iconOnly ? "size-3" : tight ? TIGHT_DOT : "size-2.5";
   // the tight list (#7338): the state at the end of the line, the last message in the row's bubble
   const tightState = tightRowState(tight, { deleting, working: lineWorking, waiting, teammate: teammateWait, queued });
@@ -1755,28 +1730,11 @@ export function BotListItem({
           avatar and makes the row taller than before the presence dot. */}
       {/* #5404: the drawing stops 1px short of the name (the gap: 10px comfortable, 8px compact); a
           live mascot's ribbons (done, working) swing wider than its body and crossed the first letters */}
-      <span data-sidebar-row-avatar className={cn("relative flex shrink-0", tight && TIGHT_AVATAR_SLOT)} style={iconOnly ? undefined : { clipPath: `inset(-100% ${comfortable ? -9 : -7}px)` }} title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}>
-        <SidebarMascotAvatar
-          botId={bot.id}
-          bot={bot}
-          primary={primary}
-          primaryRingClassName="ring-sidebar"
-          {...mascotState}
-          size={avatarSize}
-          motion={mascotMotion?.kind ?? "none"}
-          motionKey={mascotMotion?.nonce ?? 0}
-          animated={mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing)}
-        />
-        {/* status dot (StatusDot, the same one a person's presence wears):
-            green while the bot is working, ringed in the row's ground so it
-            reads on both a photo and the mascot. Also the only activity
-            signal in icons-only density, where the text is hidden. */}
-        {working && <StatusDot tone="success" testId="working-dot" className={activityDotPosition} sizeClassName={dotSize} />}
-        {waiting && <StatusDot tone="warning" testId="waiting-dot" role="status" label={t("sidebar.preview.waiting")} className={activityDotPosition} sizeClassName={dotSize} />}
-        {sharer && !primary && <SidebarSharerBadge sharer={sharer} avatarSize={avatarSize} />}
-        {teammateWait && <StatusDot tone="accent" testId="teammate-wait-dot" role="status" label={teammateWaitLine(bot)} className={activityDotPosition} sizeClassName={dotSize} />}
-        {!teammateWait && !waiting && !working && queued && <StatusDot tone="queued" testId="queued-dot" role="status" label={t("task.queued")} className={activityDotPosition} sizeClassName={dotSize} />}
-      </span>
+      <SidebarBotRowAvatar bot={bot} primary={primary} size={avatarSize} iconOnly={iconOnly} dotSize={dotSize} sharer={sharer}
+        slotClassName={tight ? TIGHT_AVATAR_SLOT : undefined} style={iconOnly ? undefined : { clipPath: `inset(-100% ${comfortable ? -9 : -7}px)` }}
+        title={iconOnly || tight ? undefined : [bot.name, title].filter(Boolean).join("\n")}
+        mascot={{ ...mascotState, motion: mascotMotion?.kind ?? "none", motionKey: mascotMotion?.nonce ?? 0, animated: mascotRowAnimated(bot, pendingQueued, mascotMotion?.kind, noticing) }}
+        signals={{ working, waiting, teammateWait, teammateLabel: teammateWait ? teammateWaitLine(bot) : "", queued }} />
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">
@@ -2263,7 +2221,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const { capabilities } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
   const width = useSidebarWidth({ sidebarRef });
-  const { density, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
+  const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
+  // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
+  const railList = useRailLayout() && viewport !== "phone";
+  const density = railList ? "tight" : ownDensity;
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });
   const actions = useSidebarBotActions({ state, dispatch, showThreads, open, onClose, remoteClient });
@@ -2286,6 +2247,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
     onShowArchived: () => dispatch({ type: "showArchivedBots" }),
   });
   const primaryAsRow = usePrimaryBotAsRow();
+  // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
+  // the Primary Bot's tile and draws the other pinned bots as rows; the rail
+  // and the tight list keep their own.
+  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2387,11 +2352,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
       </UiMovable>
     );
   };
-  const headById: Record<string, ReactNode> = {
-    collapse: collapseButton,
-    search: searchButton,
-    new: newButton,
-  };
+  const headById: Record<string, ReactNode> = { collapse: collapseButton, search: searchButton, new: newButton };
   const headButtons = (
     <>
       {sidebarHeadOrder(sidebarZone).map((id) => wrapHead(id, headById[id] ?? null))}
@@ -2435,6 +2396,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         "max-drawer:absolute max-drawer:inset-y-0 max-drawer:left-0 max-drawer:z-40",
         "max-drawer:transition-transform max-drawer:duration-ui",
         open ? "max-drawer:translate-x-0" : "max-drawer:-translate-x-full",
+        railList && DOTS_LIST_DRESS,
       )}
     >
       {/* The head: the round search button that opens the command palette
@@ -2447,7 +2409,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
       <div data-sidebar-head className="window-drag shrink-0">
-        {(macInset || browser) && (density === "icons" || showLogo) && (
+        {!railList && (macInset || browser) && (density === "icons" || showLogo) && (
           <div className={cn("flex h-9 items-center", density === "icons" ? "justify-center" : "px-4")} aria-hidden={browser ? true : undefined}>
             {browser && (
               <div className="flex items-center gap-2 max-drawer:hidden" data-sidebar-window-dots="">
@@ -2458,7 +2420,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             )}
           </div>
         )}
-        {density === "icons" ? (
+        {railList ? <DotsListHead onCompose={() => onCompose?.()} /> : density === "icons" ? (
           // M-20261130-140: the rail holds no control at its top; bare New
           // and apps sit in the foot. Search stays on the wide head.
           <div className="h-2" aria-hidden="true" />
@@ -2515,7 +2477,21 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           // box and only carries the tiles' id, so a right click between the
           // tiles holds them and not the whole sidebar (M-20261129-029).
           <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-            {density === "tight" ? (
+            {pinnedRows ? (
+              <SidebarPinnedTileRows
+                pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
+                density={density}
+                state={state}
+                viewerId={roster.viewerId}
+                showThreads={showThreads}
+                dispatch={dispatch}
+                setMenu={actions.setMenu}
+                renameBotId={actions.renameBotId}
+                onRenameStarted={() => actions.setRenameBotId(null)}
+                fold={dnd}
+                renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />}
+              />
+            ) : density === "tight" ? (
               // the tight list has no tiles: the pinned bots are its first lines (#7338)
               <SidebarPinnedRows bots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots} fold={dnd}
                 renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} />
@@ -2532,6 +2508,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             />}
           </UiMovable>
         ) : null}
+        <SidebarProjects density={density} onNavigate={open ? onClose : undefined} />
         <SidebarSectionList
           density={density}
           quietRows={quietRows}
@@ -2567,6 +2544,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           renderBot={(props) => <VirtualBotListItem {...props} onConversationOpen={open ? onClose : undefined} />}
           renderGroup={(props) => <VirtualGroupListItem {...props} />}
         />
+        {railList && <DotsListFolds />}
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
       <p className="sr-only" aria-live="polite" aria-atomic="true">
@@ -2637,7 +2615,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           // then the Connect apps button, then the update button while an
           // update downloads or waits. Both tiles take their height from
           // --foot-tile-h on the row (styles.css).
-          <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
+          railList ? null : <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
         )}
       </div>
 

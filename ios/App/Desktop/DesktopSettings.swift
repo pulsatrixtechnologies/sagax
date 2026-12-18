@@ -77,7 +77,11 @@ final class DesktopSettingsModel: ObservableObject {
                 notePersonal(false)
                 return nil
             }
-            let message = error.localizedDescription
+            // A decision model nobody announces now is known by the server's
+            // code and said in the person's language, as on the web.
+            let message = error is DeciderSourceGone
+                ? AppStrings.localized("This decision model is not announced right now. Pick another source.")
+                : error.localizedDescription
             self.error = message
             return message
         }

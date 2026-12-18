@@ -46,6 +46,7 @@ import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "./schem
 import { isPersonalBrowserProfileId } from "../shared/person-settings.ts";
 import { browserEgressConfigSchema, type BrowserEgressConfig } from "./browser/egress/policy.ts";
 import { currentEnvName, defaultDataDir } from "../electron/legacy-names.mjs";
+import { DATA_FORMAT_FILE, dataFormatRefusal, stampDataFormat } from "../electron/data-format.mjs";
 
 const optionalText = z.string().optional();
 const SSH_ALIAS = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
@@ -666,7 +667,12 @@ const appConfigSchema = z.object({
    * authorization log's retention. */
   decider: z.object({
     enabled: z.boolean().optional(),
-    provider: z.enum(["jev", "off"]).optional(),
+    provider: z.enum(["jev", "local", "off"]).optional(),
+    /** #8129: with `provider: "local"`, the announced decision model that
+     * was picked: its provider in the provider list, its announced name and,
+     * for a computer's server, that server's stable id (`endpoint`). Never
+     * an address: that comes from the announced sources. */
+    source: z.object({ id: z.string().trim().min(1).max(200), model: z.string().trim().min(1).max(200), endpoint: z.string().trim().min(1).max(64).optional() }).optional(),
     key: optionalText,
     baseUrl: z
       .string()
@@ -674,7 +680,7 @@ const appConfigSchema = z.object({
       .max(2048)
       .refine((value) => !value || /^https?:\/\//i.test(value), "the decision model address must start with http:// or https://")
       .optional(),
-    jobs: z.object({ roomRouting: z.boolean().optional() }).optional(),
+    jobs: z.object({ roomRouting: z.boolean().optional(), taskClass: z.boolean().optional() }).optional(),
   }).optional(),
   /** Live calls use the OpenAI provider. `voice` is a built-in voice name. */
   live: z.object({
@@ -918,7 +924,7 @@ export interface AppConfig extends HelperConfig {
   opencodeGo?: { apiKey?: string; providerKeys?: Record<string, string> };
   tts?: { key?: string; fishKey?: string; xaiKey?: string; voice?: string; provider?: "elevenlabs" | "fish" | "system" | "chatterbox" | "xai"; baseUrl?: string; model?: string; fishModel?: FishTtsModel };
   /** The decision model; see the schema above and server/decider. */
-  decider?: { enabled?: boolean; provider?: "jev" | "off"; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean } };
+  decider?: { enabled?: boolean; provider?: "jev" | "local" | "off"; source?: { id: string; model: string; endpoint?: string }; key?: string; baseUrl?: string; jobs?: { roomRouting?: boolean; taskClass?: boolean } };
   imageGen?: ImageGenerationConfig;
   live?: { voice?: string; readTypedReplies?: boolean; idleMinutes?: number };
   profile?: { name?: string; email?: string; aboutMe?: string; avatarUrl?: string };
@@ -1364,11 +1370,22 @@ export function ensureDirs() {
       /* cross-device or busy — fall through to a fresh dir */
     }
   }
+  // The folder's mark (electron/data-format.mjs, #5898): a folder a newer
+  // release marked is refused here, left as it is, before anything in it is
+  // created, repaired or migrated.
+  const refusal = dataFormatRefusal(DATA_DIR);
+  if (refusal) throw new Error(refusal);
   for (const dir of [DATA_DIR, EVENTS_DIR, NATIVE_DIR]) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     // #5258: on Windows, mode bits are meaningless; lock each data folder to
     // the owner, SYSTEM and Administrators, inheritance off (ensureOwnerOnlyDataDir).
     ensureOwnerOnlyDataDir(dir);
+  }
+  // Written atomically, never through a symlink; a mark that cannot be
+  // written is logged, and the start goes on with the folder unmarked.
+  const unwritten = stampDataFormat(DATA_DIR, writeFileAtomic);
+  if (unwritten) {
+    console.error(`[config] could not write the data folder's mark (${join(DATA_DIR, DATA_FORMAT_FILE)}): ${unwritten instanceof Error ? unwritten.message : String(unwritten)}. The folder stays unmarked.`);
   }
   migrateLegacyFeatureFlags();
   migrateLegacyNewBotEffort();

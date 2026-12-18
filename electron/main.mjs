@@ -35,6 +35,7 @@ import { CREDENTIAL_PATCH } from "./credential-patch.mjs";
 import { createDesktopCrashRecorder } from "./desktop-crash-log.mjs";
 import { buildLogBundle, logBundleFileName, sanitizeRendererLines } from "./log-bundle.mjs";
 import { installOpenAtLogin, quietLoginHidesFirstWindow } from "./open-at-login.mjs";
+import { createWindowlessLaunch, installWindowReopen } from "./windowless-launch.mjs";
 import { settingsFileMenuActions } from "./settings-file-menu.mjs";
 import { foldGrokVoiceCredential, grokVoiceFoldLog, migrateWorkspaceCredentials, workspaceCredentialEnv } from "./workspace-credentials.mjs";
 import { flushSessionCookies } from "./session-persistence.mjs";
@@ -124,7 +125,8 @@ import { createComputerSharing, validateSharedFolders } from "./computer-sharing
 import { createDesktopBridge, sweepBotTmpRoot } from "./desktop-bridge.mjs";
 import { MAC_APP_IDS, macAppEnabled, macAppOfTool, macAppsStatus, macAppsStatusLive, requestMacAppAutomation, runMacAppCall, testMacApp, writeMacAppSettings } from "./mac-apps.mjs";
 import { applyAppIcon, createAppIconStore, devBundleHasSystemIcon, parseAppIconRequest, windowIconImage } from "./app-icon.mjs";
-import { WINDOWS_APP_USER_MODEL_ID, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { WINDOWS_APP_USER_MODEL_ID, createWindowsAppLaunchers, shortcutFolders, updateShortcutIcons } from "./windows-shortcuts.mjs";
+import { applicationsDirectory as linuxApplicationsDirectory, createLinuxAppLaunchers } from "./linux-app-launchers.mjs";
 import { createProxyCredentialStore, createProxyCredentials, proxyPasswordAnswerScript, proxyPasswordPage } from "./proxy-credentials.mjs";
 import { createLocalModelKeyStore } from "./local-model-keys.mjs";
 import { createLocalVm } from "./local-vm.mjs";
@@ -1060,6 +1062,7 @@ const DESKTOP_CRASH_LOG = path.join(LOG_DIR, "desktop-crashes.log");
 const DESKTOP_CRASH_LOG_MAX_BYTES = 512 * 1024;
 let desktopLog = null;
 let desktopShutdownStarted = false;
+const windowlessLaunch = createWindowlessLaunch(); // #6555
 import {
   companionAdvertisedHostedUrl,
   companionEnabledAtRest,
@@ -2544,7 +2547,7 @@ ipcMain.on("desktop:notify-withdraw", (event, withdrawKey) => {
 // The app switches by loading the chosen server's own UI (electron/menu.mjs).
 // Only {id, name, origin} is stored here; the session credential is the
 // HttpOnly cookie /pair set for that origin, kept by Chromium's cookie jar.
-const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
+const { LOCAL_ID, activeEnvironment, activeRemote, allowedOrigins, bootEnvironmentDir, bundledOrigin, parseEnvironments, parseHostedWorkspaceLink, readHostedWorkspaceLink, serializeEnvironments, serverModeEnvironment, startupEnvironmentDir, withActive, withEnvironment, withLocalEnvironment, lookupServerAtAddress, withMicrophone, withOrganizationUpgrade, withServerName, withServerMode, withoutEnvironment, withoutServerMode, workspaceMenuTemplate, workspaceNavigationAllowed, workspaceSenderAllowed, workspaceSummary, workspaceWindowTitle } = environmentsModule;
 let environmentsState = { environments: [], activeId: LOCAL_ID };
 let computerSharing;
 const sharingPrompts = new Set();
@@ -3458,10 +3461,8 @@ async function addServerFromClipboard() {
 
 async function connectHostedWorkspace(input, name) {
   requireNotServerMode();
-  const link = parseHostedWorkspaceLink(input);
-  if (!link) {
-    throw new Error("Enter an HTTPS server address or a full pairing link. Keep the pairing code after #, not in the URL query.");
-  }
+  const { link, problem } = readHostedWorkspaceLink(input);
+  if (!link) throw new Error(problem);
   const host = new URL(link.origin).host;
   const { response } = await dialog.showMessageBox({
     type: "question",
@@ -3867,7 +3868,8 @@ let firstWindowPending = true;
  */
 function createWindow({ deferNavigation = false } = {}) {
   // wasOpenedAtLogin lasts for the process. Even a deferred first window consumes the launch.
-  const quietLogin = firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
+  // The windowless helper's window is the person's: shown, with its Dock icon (#6555).
+  const quietLogin = !windowlessLaunch.windowOpens() && firstWindowPending && !deferNavigation && quietLoginHidesFirstWindow(app, app.getPath("userData"));
   firstWindowPending = false;
   const waitsForSkinSync = process.platform === "win32";
   const hiddenForPageLink = mainHiddenForPageLink;
@@ -4581,8 +4583,10 @@ ipcMain.handle("app-icon:set", desktopUiOnly("app-icon:set", (_event, request) =
   showAppIcon(saved);
   return { platform: process.platform, id: saved?.id ?? null, updatedAt: saved?.updatedAt ?? null };
 }));
-// Install an app on this computer (#6601): a macOS launcher (electron/app-launchers.mjs).
+// Install an app on this computer: a macOS launcher (#6601, electron/app-launchers.mjs), a Windows Start menu shortcut (#6604, electron/windows-shortcuts.mjs), a Linux .desktop entry (#6605, electron/linux-app-launchers.mjs).
 if (process.platform === "darwin") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createAppLaunchers({ dir: appLauncherDirectory(), iconPngs: () => [512, 1024].map((size) => ({ size, png: nativeImage.createFromPath(APP_ICON).resize({ width: size, height: size }).toPNG() })) }) });
+if (process.platform === "win32") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createWindowsAppLaunchers({ shell, appData: app.getPath("appData"), exePath: process.execPath, iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => savedAppIcon()?.ico ?? null }) });
+if (process.platform === "linux") registerAppLauncherIpc({ ipcMain, guard: localOnly, showMain: revealForLink, launchers: createLinuxAppLaunchers({ dir: linuxApplicationsDirectory(), iconDir: path.join(app.getPath("userData"), "installed-app-icons"), appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON).resize({ width: 512, height: 512 }).toPNG(), wmClass: app.getName() }) });
 ipcMain.handle("app-icon:reset", desktopUiOnly("app-icon:reset", () => {
   appIconStore().clear();
   showAppIcon(null);
@@ -5584,6 +5588,10 @@ ipcMain.handle("environments:pick-dir", localWorkspaceOnly("environments:pick-di
 ipcMain.handle("environments:add-from-link", localWorkspaceOnly("environments:add-from-link", (_event, link, name) => {
   return connectHostedWorkspace(link, typeof name === "string" ? name : undefined);
 }));
+// While the address is typed, the connect form asks this one public question
+// (environments.cjs lookupServerAtAddress): one state, never a throw.
+ipcMain.handle("environments:lookup-address", localWorkspaceOnly("environments:lookup-address", (_event, address) =>
+  lookupServerAtAddress(typeof address === "string" ? address : "")));
 ipcMain.handle("environments:forget", localWorkspaceOnly("environments:forget", (_event, id, purge) => forgetEnvironment(typeof id === "string" ? id : "", purge === true)));
 
 // A cloud page can ask for the native chooser, not choose a destination or
@@ -5851,6 +5859,7 @@ app.whenReady().then(async () => {
   const customAppIcon = savedAppIcon();
   if (customAppIcon) { try { showAppIcon(customAppIcon); } catch (error) { console.warn("[app-icon] restore failed", error); } }
   else if (process.platform === "darwin" && !app.isPackaged && !devBundleHasSystemIcon()) app.dock.setIcon(APP_ICON);
+  windowlessLaunch.arm({ app, userDataDir: app.getPath("userData") });
   startupPhase("reading saved credentials");
   secureCredentials = await loadSecureCredentials();
   // The AssemblyAI key only fed the removed Teach a skill recorder, and its
@@ -6079,7 +6088,8 @@ app.whenReady().then(async () => {
   // A cold-start action owns its first navigation. Starting the default load
   // first would let the action abort that unawaited navigation immediately.
   const deliveredOrganizationEntry = await deliverOrganizationEntry();
-  if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
+  if (!windowlessLaunch.bootOpensWindow()) slog("windowless helper launch: no window at boot (#6555)");
+  else if (!restoredOrganizationEntry && !deliveredOrganizationEntry && (!mainWindow || mainWindow.isDestroyed())) createWindow();
   void upgradeSavedOrganizationServers().catch((error) => slog(`organization server upgrade failed: ${error?.message ?? error}`));
   startupPhase("workspace window created");
   // Reconcile incomplete setup and resume interrupted sign-out only after the
@@ -6091,19 +6101,9 @@ app.whenReady().then(async () => {
   if (!PERF_BENCH) startUpdater();
   refreshApplicationMenu();
   applyUsageTray();
-  openWindowForLink = () => {
-    if (!mainWindow || mainWindow.isDestroyed()) createWindow();
-  };
-  app.on("activate", () => {
-    // the window the red button hid (macOS) comes back as it was
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.show();
-      mainWindow.focus();
-      return;
-    }
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // the window the red button hid (macOS) comes back as it was, on a link or
+  // on activate: the Dock icon, or the app opened again (windowless-launch.mjs)
+  openWindowForLink = installWindowReopen({ app, mainWindow: () => mainWindow, allWindows: () => BrowserWindow.getAllWindows(), createWindow });
 }).finally(() => allWindowsClosedQuit.settleStartup());
 
 // The startup splash is the only window while boot runs; its recovery

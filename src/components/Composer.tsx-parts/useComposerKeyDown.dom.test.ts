@@ -67,3 +67,36 @@ it.each([
   // a Tab that is not for a suggestion never even asks for one
   if (text.trim() || Object.keys(modifiers).length) expect(sendSuggestion).not.toHaveBeenCalled();
 });
+
+// M-20261216-012, lot L2b (D-20261216-036): with the message-box suggestion
+// on, Escape hides the shown suggestion instead of stopping a turn; a box
+// that offers none keeps Escape's old behaviour.
+it.each([
+  ["a shown suggestion while the bot works", true, true],
+  ["no suggestion shown", false, false],
+] as const)("Escape with %s", (_case, offers, taken) => {
+  const field = document.createElement("textarea");
+  const dismissSuggestion = vi.fn(() => offers);
+  const interruptTurn = vi.fn();
+  const handler = useComposerKeyDown({
+    draftId: "escape-key", sendKey: "enter", setCaret: vi.fn(), editText: vi.fn(),
+    commandPickerOpen: false, mentionPickerOpen: false, commandCandidates: [], candidates: [],
+    highlight: 0, setHighlight: vi.fn(), pickCommand: vi.fn(), pickMention: vi.fn(),
+    slash: null, mention: null, setDismissedSlashAt: vi.fn(), setDismissedAt: vi.fn(),
+    recording: false, busy: true, locked: false, interruptTurn,
+    canSteer: false, steerAgainUntilRef: { current: 0 }, pendingCount: 0, steerQueued: vi.fn(),
+    send: vi.fn(), dictation: { stop: vi.fn() }, micHold: { current: null },
+    pressMic: vi.fn(), toggleMic: vi.fn(), parsesGoal: false, acceptsPinnedAnswer: false,
+    dismissSuggestion,
+  });
+  const preventDefault = vi.fn();
+  handler({ key: "Escape", nativeEvent: new KeyboardEvent("keydown", { key: "Escape" }),
+    currentTarget: field, preventDefault } as unknown as Parameters<typeof handler>[0]);
+  expect(dismissSuggestion).toHaveBeenCalledTimes(1);
+  // both paths consume the key: the suggestion hides, or the turn stops
+  expect(preventDefault).toHaveBeenCalledTimes(1);
+  // a shown suggestion hides instead of stopping the turn; otherwise Escape
+  // keeps its old job
+  if (taken) expect(interruptTurn).not.toHaveBeenCalled();
+  else expect(interruptTurn).toHaveBeenCalled();
+});

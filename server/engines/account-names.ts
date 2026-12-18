@@ -33,6 +33,9 @@ export interface AccountNames {
   removed(person: string | null | undefined, instanceId: string): boolean;
   /** Takes the account off the person's own list (its name goes with it). */
   remove(person: string, instanceId: string): void;
+  /** M-20261215-004: puts a removed account back on the person's own list
+   * (they signed in to it again, or picked it in Add a provider). */
+  restore(person: string, instanceId: string): void;
 }
 
 type Stored = Record<string, Record<string, string>>;
@@ -98,6 +101,18 @@ export function createAccountNames(dataDir: string): AccountNames {
         removedData = next;
       }
       if (names.get(person, instanceId)) names.set(person, instanceId, "");
+    },
+    restore(person, instanceId) {
+      const all = readRemoved();
+      const key = personKey(person);
+      const own = Array.isArray(all[key]) ? all[key] : [];
+      if (!own.includes(instanceId)) return;
+      const left = own.filter((id) => id !== instanceId);
+      const next = { ...all };
+      if (left.length) next[key] = left;
+      else delete next[key];
+      writeFileAtomic(removedFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+      removedData = next;
     },
   };
   return names;

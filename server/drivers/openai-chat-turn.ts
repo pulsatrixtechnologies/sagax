@@ -46,6 +46,7 @@ import { turnTrace } from "../turns/turn-trace.ts";
 import { chatToolsFingerprint, chatToolsTurnLimit, withWarmTokens, type WarmToolSessions } from "./openai-chat-tools-warm.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { PREFIX_READ_USER, sharedPromptHead, type PrefixWarm } from "./openai-chat-prefix-warm.ts";
+import { PERMISSION_DENIED_NOT_EXECUTED } from "../../shared/refused-call-notes.ts";
 
 const UNREADABLE_CALL = "[Sagax: your last tool call could not be read, so nothing ran. Call the tool again using only the tools you were given, with valid JSON arguments.]";
 const LOCAL_CORRECTIVE_ROUNDS = 2;
@@ -114,7 +115,7 @@ function askPrefixRead<Config>(deps: OpenAIChatSendTurnDeps<Config>, turn: SendT
   const messages = deps.messagesFor({ ...first, text: "", transcript: [], mentionTurn: false }, apiKey, true);
   const request = messages.at(-1)!;
   if (!request.content) request.content = PREFIX_READ_USER;
-  prefixWarm.ask({ model: turn.model || options.models().default, key: apiKey, effort: turn.effort, tools, messages, sharedHead: sharedPromptHead(turn) });
+  prefixWarm.ask({ model: turn.model || options.models().default, key: apiKey, conversation: turn.threadId, effort: turn.effort, tools, messages, sharedHead: sharedPromptHead(turn) });
 }
 
 /** One OpenAI-compatible chat-completions turn (tools, steers, model fallback). */
@@ -354,6 +355,11 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
   }
   ctx.deps.turnEnded?.({ request, rounds: messages.slice(messages.indexOf(request) + 1), model, ok, ...(cachedInput !== undefined ? { cachedInput } : {}), ...(costUsd !== null ? { costUsd } : {}) });
   if (active.get(turn.threadId) === turnEntry) active.delete(turn.threadId);
+  // After a turn that answered (M-20261217-007): ask the read of the bot's stable prefix in the background. Not
+  // every conversation warms by typing (a phone, a watch, a routine, an API starts one cold), and the server keeps
+  // no point at the place such a conversation diverges from what this turn read: it reads that part again. The read
+  // asked here leaves it. Never awaited; a turn that starts drops it, as any read (openai-chat-prefix-warm.ts).
+  if (ok) askPrefixRead(ctx.deps, turn, ctx.apiKey);
   emit({ ...base(turn.threadId, turnId), type: "turn.completed", ok, stopReason, cost: costUsd,
     ...(hasUsage && (options.includeUsageInCompleted || seenCalls.size) ? {
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
@@ -778,7 +784,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // facts (that skipped those holds). Reads with ask:false
             // still run without a card.
             // A phone call's turn asks for Messages too: its reads are the person's (voice/call-line-check.ts).
-            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool) : undefined;
+            // the call's id rides on the ask, so the card pairs with this row
+            // by id, never by position (D-20261215-013)
+            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id) : undefined;
             const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
@@ -790,7 +798,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               // gets the same approval decision as any call of that tool
               result = await tools.execute(call.function.name, args as Record<string, unknown>, abort.signal, async (renamed) => {
                 const renamedPreview = renamed.input === args ? inputPreview : preview(renamed.input);
-                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool) : undefined;
+                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id) : undefined;
                 abort.signal.throwIfAborted();
                 if (again?.allowed === false) { denials.push(renamed.title); gateRefused = gateRefusal(again.source); }
                 return again?.allowed ?? true;
@@ -810,7 +818,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             } else {
               denials.push(shown.title);
               gateRefused = gateRefusal(asked?.source);
-              result = { ok: false, text: "Permission denied or expired; the tool was not executed." };
+              result = { ok: false, text: PERMISSION_DENIED_NOT_EXECUTED };
             }
           }
         } catch (error) {
@@ -946,6 +954,8 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
         ...base(turn.threadId, turnId), type: "request.opened", requestType: "permission",
         requestId: ask.id, tool: ask.tool, summary: ask.summary, allowSession: ask.grant !== undefined,
         ...(ask.mcpTool ? { mcpTool: ask.mcpTool } : {}),
+        // the call row this permission card holds (D-20261215-013)
+        ...(ask.heldItemId ? { heldItemId: ask.heldItemId } : {}),
       }),
       resolved: (ask, allowed, source) => emit({
         ...base(turn.threadId, turnId), type: "request.resolved", requestId: ask.id,

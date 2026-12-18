@@ -115,7 +115,7 @@ export const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/message
 /** The media paths of D-20261129-059: the person's images and voice by
  * their own computer. Keep in step with LOCAL_MEDIA_PATHS in
  * electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
-export const LOCAL_MEDIA_HTTP_PATHS = ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices", "/audio/voices"] as const;
+export const LOCAL_MEDIA_HTTP_PATHS = ["/images/generations", "/audio/speech", "/audio/transcriptions", "/voices", "/audio/voices", "/systemone"] as const;
 /** What any result may weigh, read before the job it answers is known. */
 export const DESKTOP_RESULT_BYTES = 4_000_000;
 /** A local model's result: a 12 MB image or an 8 MB spoken answer in base64. */
@@ -908,7 +908,7 @@ export class DesktopBridges {
     return new Promise((resolve, reject) => {
       const id = randomUUID();
       const job: Job = { id, operation, active, sent: false, resolve, reject, progress: typeof onProgress === "function" ? onProgress : undefined, chat: typeof onProgress === "object" ? onProgress : undefined, progressCount: 0, cancel: () => {} };
-      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
+      job.cancel = armDesktopDeadline({ timeoutMs, sent: () => job.sent, watching: () => bridge.jobs.has(job.id) && (bridge.polls > 0 || bridge.jobs.size > 1), onNotTaken: () => this.finish(bridge, job, this.accessOf(bridge.person, bridge.registration.name) === "never" ? failure(DESKTOP_BRIDGE_MESSAGES.never, 403, "access_never") : failure("Your computer did not take this action. It looks offline. Nothing ran.", 409, "not_taken")), onUnknown: () => this.finish(bridge, job, failure(unknown)) });
       bridge.jobs.set(id, job); bridge.wake?.();
     });
   }

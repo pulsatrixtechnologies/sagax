@@ -14,6 +14,9 @@
 // console decides its version, so an update of it answers failed with that
 // reason.
 
+// #6409: the action a plugin version's update needs from the person.
+import { pluginActionCardKey, pluginIdOfItemKey, type PluginAction } from "../../shared/plugin-action.ts";
+
 export type UpdateKind = "plugin" | "skill" | "connector";
 export type UpdateScope = "me" | "bot" | "installation" | "organization";
 
@@ -57,6 +60,11 @@ export interface UpdateResult {
   to?: string;
   updateNotes?: string;
   error?: string;
+  /** #6409: the action the new version needs from the person, when the
+   * plugin declared one for it (its one card is raised after the update). */
+  actionRequired?: PluginAction;
+  /** #6409: the version `actionRequired` was read with (the update's `to`). */
+  actionVersion?: string;
 }
 
 /** Who asks: the signed-in person, whether they manage this installation
@@ -76,7 +84,7 @@ export interface UpdateProvider {
   check(): Promise<boolean>;
   /** Update one item through the existing install path; throws with a
    * readable reason, and then the old version stays installed. */
-  update(person: UpdatePerson, item: UpdateItem): Promise<{ to?: string; notes?: string } | void>;
+  update(person: UpdatePerson, item: UpdateItem): Promise<{ to?: string; notes?: string; /** #6409: the action the version this update lands on needs from the person */ action?: PluginAction } | void>;
   /** The least time between two checks of this kind (default STALE_AFTER_MS). */
   checkEvery?: number;
 }
@@ -315,6 +323,12 @@ export interface CapabilityUpdatesOptions {
    * finds a newer version (the catalog moved): no question and no banner; the
    * item's page says it in its history. Off when absent. */
   autoUpdate?: { kinds: readonly UpdateKind[] };
+  /** #6409 (D-20261206-008): a plugin update that needs a gesture from the
+   * person (its `actionRequired`, read at the update) is raised as the one
+   * card after it lands, once per person and per plugin version. The card
+   * surface is given by the wiring (server/index.ts). Off when absent.
+   * `key`: the updated item's key; `version`: the version it landed on. */
+  actionCards?: (person: UpdatePerson, raised: ReadonlyArray<{ key: string; version: string; action: PluginAction }>) => void;
   log?: (line: string) => void;
 }
 
@@ -334,6 +348,11 @@ export class CapabilityUpdates {
   /** `person key version` already tried by the automatic update: a failure is
    * not tried again until the source has a newer version. */
   private readonly autoTried = new Set<string>();
+  /** #6409: `person plugin@version` the action-required card was raised for: once
+   * per person and per plugin version. In memory only: a card that is already
+   * there (answered, put away or still open) holds its own state, and the
+   * item card path never raises the same card twice. */
+  private readonly actionAsked = new Set<string>();
   private readonly history: UpdateHistoryStore;
 
   constructor(options: CapabilityUpdatesOptions) {
@@ -429,6 +448,8 @@ export class CapabilityUpdates {
     const people = new Map<string, UpdatePerson>();
     for (const person of this.options.people?.() ?? []) people.set(person.id, person);
     for (const person of this.seen.values()) people.set(person.id, person);
+    /** #6409: the actions this pass's updates landed here need, not yet raised. */
+    const raised: Array<{ key: string; version: string; action: PluginAction }> = [];
     for (const person of people.values()) {
       let items: UpdateItem[];
       try {
@@ -441,9 +462,13 @@ export class CapabilityUpdates {
         if (this.autoTried.has(tried)) continue;
         this.autoTried.add(tried);
         const result = await this.updateOne(person, item);
-        if (result.status === "updated") done += 1;
-        else if (result.status === "failed") this.log(`[capability-updates] automatic update of ${item.name} failed, the old version stays: ${result.error ?? ""}`);
+        if (result.status === "updated") {
+          done += 1;
+          if (result.actionRequired && result.actionVersion) raised.push({ key: item.key, version: result.actionVersion, action: result.actionRequired });
+        } else if (result.status === "failed") this.log(`[capability-updates] automatic update of ${item.name} failed, the old version stays: ${result.error ?? ""}`);
       }
+      this.raiseActionCards(person, raised);
+      raised.length = 0;
     }
     return done;
   }
@@ -485,6 +510,8 @@ export class CapabilityUpdates {
       ? items.filter((item) => item.updateAvailable && item.canUpdate).map((item) => ({ key: item.key, item }))
       : [...new Set(request.keys ?? [])].map((key) => ({ key, item: byKey.get(key) }));
     const results: UpdateResult[] = [];
+    /** #6409: the actions the updates landed here need, not yet raised. */
+    const raised: Array<{ key: string; version: string; action: PluginAction }> = [];
     for (const { key, item } of chosen) {
       if (!item) {
         results.push({ key, kind: kindOfKey(key), name: key.split(":").slice(3).join(":") || key, status: "failed", error: "Not one of your installed items: get the list again." });
@@ -497,8 +524,11 @@ export class CapabilityUpdates {
         running = this.updateOne(person, item).finally(() => this.inflight.delete(flight));
         this.inflight.set(flight, running);
       }
-      results.push(await running);
+      const result = await running;
+      if (result.status === "updated" && result.actionRequired && result.actionVersion) raised.push({ key, version: result.actionVersion, action: result.actionRequired });
+      results.push(result);
     }
+    this.raiseActionCards(person, raised);
     const count = (await this.items(person)).filter((row) => row.updateAvailable && row.canUpdate).length;
     if (results.length) await this.notifyPeople({ id: person.id, manager: person.manager });
     return { results, count };
@@ -518,10 +548,27 @@ export class CapabilityUpdates {
       const notes = shortNotes(done?.notes) ?? item.updateNotes;
       // one line per person and item, whatever the number of bots that hold it
       this.history.record(person.id, { kind: item.kind, name: item.name, at: this.now(), ...(item.installedVersion ? { from: item.installedVersion } : {}), ...(to ? { to } : {}) });
-      return { ...base, status: "updated", ...(to ? { to } : {}), ...(notes ? { updateNotes: notes } : {}) };
+      return { ...base, status: "updated", ...(to ? { to } : {}), ...(notes ? { updateNotes: notes } : {}), ...(done?.action ? { actionRequired: done.action, actionVersion: to } : {}) };
     } catch (error) {
       return { ...base, status: "failed", error: `${reason(error)} The installed version still works.` };
     }
+  }
+
+  /** #6409 (D-20261206-008): raise the one action card for each plugin the
+   * updates landed here need one for, once per person and per plugin
+   * version (`person plugin@version`): a second update of the same version of
+   * another of their items raises nothing new. The card itself (its surface,
+   * its per-person dismissal) belongs to the wiring (server/index.ts). */
+  private raiseActionCards(person: UpdatePerson, raised: ReadonlyArray<{ key: string; version: string; action: PluginAction }>): void {
+    if (!raised.length || !this.options.actionCards) return;
+    const fresh: Array<{ key: string; version: string; action: PluginAction }> = [];
+    for (const entry of raised) {
+      const asked = `${person.id}\u0000${pluginActionCardKey(pluginIdOfItemKey(entry.key), entry.version)}`;
+      if (this.actionAsked.has(asked)) continue;
+      this.actionAsked.add(asked);
+      fresh.push(entry);
+    }
+    if (fresh.length) this.options.actionCards(person, fresh);
   }
 
   /** The periodic check: first past FIRST_CHECK_DELAY_MS, then every

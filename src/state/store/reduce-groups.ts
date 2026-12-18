@@ -113,6 +113,13 @@ export function reduceGroups(state: AppState, action: Action, _reduce: ReduceFn)
                     if (action.patch.pinned) next.pinned = true;
                     else delete next.pinned;
                   }
+                  if ("closed" in action.patch) {
+                    // Optimistic, like the other fields: the server answers
+                    // with the real closedBy (its own name, #8082) and the
+                    // room's next frame replaces this one.
+                    if (action.patch.closed) next.closedBy = { botId: "", name: state.config?.profile?.name ?? "", at: Date.now() };
+                    else delete next.closedBy;
+                  }
                   return next;
                 }),
               }

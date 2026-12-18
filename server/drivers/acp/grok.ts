@@ -17,6 +17,7 @@ import { isolateGrokMcp } from "./grok-mcp-isolation.ts";
 import { resolveCli } from "../../procs.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import type { DeviceSignIn, DeviceSignInState } from "../device-auth.ts";
+import { grokQuietEnv } from "./grok-quiet-env.ts";
 import { decodeInjectId, hostApiKey, localHost, makeEngineConfigPrivate, mergeLocalInject, writePrivateEngineConfig } from "../local-inject.ts";
 import { createAcpDriver, type AccountErrorCode, type AcpQuestionRequest, type AcpSupport } from "./core.ts";
 import { parseModelEffortFacts } from "../../../shared/model-capabilities.ts";
@@ -32,6 +33,7 @@ import { turnActiveProfileFor } from "../../turns/turn-active-profile.ts";
 import { grokGatewayOnTurn } from "../../connectors/turn-plan.ts";
 import { narrowsNativeTools } from "../../../shared/tool-scope.ts";
 import { grokToolScopeProfile, grokInheritedProfile } from "./grok-tool-scope.ts";
+import { grokPinsModelInProfile, grokStableHeadSessionParams, grokStableSessionCwd } from "./grok-stable-head.ts";
 import { turnTrace } from "../../turns/turn-trace.ts";
 import { grokMcpServerWaiting, grokMcpWaitClock, grokMountedServer } from "./grok-mcp-wait-parts.ts";
 export { grokHome } from "./grok-home.ts";
@@ -542,8 +544,7 @@ function runGrokSignedIn<T>(
  * reads it), or null. No prompt is sent; the process is killed after.
  * Measured on grok 1.0.70: about one second for 488 gateway tools. */
 export async function probeGrokReach(cli: string, env: Record<string, string | undefined>): Promise<unknown> {
-  // both variables, as an own-account turn sets them (grokCloudConnectorEnv):
-  // the gateway one alone brings no managed server since 2026-10-30
+  // Both variables, as an own-account turn sets them (grokCloudConnectorEnv): the gateway one alone brings no managed server since 2026-10-30.
   const probeEnv: Record<string, string | undefined> = { ...env, GROK_AGENT: "grok-build", ...grokCloudConnectorEnv(undefined, true), SAGAX_GROK_REACH_PROBE: "1" };
   delete probeEnv.XAI_API_KEY;
   return runGrokSignedIn<unknown>(cli, probeEnv, "reach", REACH_PROBE_TIMEOUT_MS, async (send, home, settled) => {
@@ -810,9 +811,8 @@ export function grokApplyAccess(
   instanceEnvironment: Record<string, string> | undefined,
 ): void {
   if (access.engineHome) {
-    // GROK_HOME wins over $HOME/.grok. Set it inside the person's directory
-    // so a server-level GROK_HOME cannot serve this turn. The login file
-    // stays at <home>/.grok/auth.json (device-login credentialFile).
+    // GROK_HOME wins over $HOME/.grok. Set it inside the person's directory so a server-level GROK_HOME cannot serve this turn.
+    // The login file stays at <home>/.grok/auth.json (device-login credentialFile).
     const grokHome = join(access.engineHome, ".grok");
     mkdirSync(grokHome, { recursive: true, mode: 0o700 });
     try {
@@ -837,11 +837,6 @@ export function grokPickAuthMethod(methods: Array<{ id?: string }>, env?: Record
   const subscription = ["cached_token", "grok.com"].find((id) => methods.some((m) => m.id === id));
   if (subscription) return subscription;
   return env?.XAI_API_KEY?.trim() ? "xai.api_key" : null;
-}
-
-/** Turns whose session profile names the model, so set_model is never sent. */
-function grokPinsModelInProfile(turn: { withholdHostTools?: boolean; toolScope?: unknown }): boolean {
-  return turn.withholdHostTools === true || narrowsNativeTools(turn.toolScope);
 }
 
 /** Adopt a loaded or live Grok session only when it already runs this turn's model.
@@ -910,9 +905,8 @@ export const GROK_ASK_USER_QUESTION: AcpQuestionRequest = {
     const raw = (params as { questions?: unknown } | null)?.questions;
     // Refused whole: answering only the first ones would read the rest as accepted.
     if (!Array.isArray(raw) || raw.length > MAX_QUESTIONS) return null;
-    // The entry index is the protocol id, so each card question maps back
-    // to the exact text Grok keys its answers by. Grok serializes the flag
-    // as `multiSelect`; its model-facing name `multi_select` is read too.
+    // The entry index is the protocol id, so each card question maps back to the exact text Grok keys its answers by.
+    // Grok serializes the flag as `multiSelect`; its model-facing name `multi_select` is read too.
     const parsed = parseProtocolAskQuestions(raw.map((entry, index) =>
       entry && typeof entry === "object"
         ? { ...entry, id: String(index), multiSelect: entry.multiSelect === true || entry.multi_select === true }
@@ -1066,6 +1060,8 @@ const support: AcpSupport = {
     ];
   },
 
+  stableSessionCwd: grokStableSessionCwd(),
+
   toolScopeSessionParams: (turn, init, hasMcp, { config, env, cwd }) => {
     // These turns pin the model in the profile and never send set_model, so
     // a launch campaign would silently replace every pick (see
@@ -1078,6 +1074,8 @@ const support: AcpSupport = {
       const profile = grokOrgAgentProfile(turn.toolScope, hasMcp);
       return { _meta: { agentProfile: turn.model ? { ...profile, model: ensureGrokInjectSlug(turn.model, env) } : profile } };
     }
+    const stableHead = grokStableHeadSessionParams(turn, env, ensureGrokInjectSlug);
+    if (stableHead) return stableHead;
     if (!narrowsNativeTools(turn.toolScope)) return {};
     const profile = grokToolScopeProfile(turn.toolScope, init, grokInheritedProfile(config.cli, env, cwd), hasMcp);
     // Establish on the selected model. Changing harnesses after session/new
@@ -1189,7 +1187,9 @@ const support: AcpSupport = {
     const own = new Set(Object.keys(instanceEnvironment).map((key) => key.toUpperCase()));
     if (!own.has("GROK_AGENT")) delete env.GROK_AGENT;
   },
-  applyTurnEnv: (env, { toolScope, withholdHostTools, accountConnectors }) => {
+  applyTurnEnv: (env, { toolScope, withholdHostTools, accountConnectors, requestedModel }) => {
+    // On a computer's model, Grok's title and dashboard-line calls go quiet for this turn's child (grokQuietEnv).
+    Object.assign(env, grokQuietEnv(requestedModel));
     // #2747: the bot's CLI gets only the MCP servers Sagax mounts on
     // session/new, never the person's own connectors (config.toml, project
     // .grok and .mcp.json, ~/.claude.json, ~/.cursor/mcp.json, plugins).

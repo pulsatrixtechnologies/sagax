@@ -4,6 +4,7 @@ import { ProviderAccountsError, type ProviderAccountOwner, type ProviderAccounts
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { providerCatalog, vendorsForKeyUse, type CatalogBotsLink, type CatalogInstance, type ProviderCatalog } from "../../shared/provider-catalog.ts";
 import type { AnnouncedModels } from "../../shared/local-model-engines.ts";
+import type { OllamaProbe } from "../../shared/ollama-probe.ts";
 import { azureOpenAIEndpoint } from "../../shared/azure-openai.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -94,6 +95,10 @@ export interface ProviderCatalogDeps {
   /** #5742: what this caller's own computer announces besides chat, null
    * while it is not connected (DesktopLocalModels.announced). */
   computer?(auth: RequestAuth): AnnouncedModels | null;
+  /** D-20261215-026, LOT A: what the same existing computer model probes say
+   * of Ollama on the caller's computer (DesktopLocalModels.ollama). Null: no
+   * Ollama address, and no Ollama entry in the list. */
+  ollama?(auth: RequestAuth): OllamaProbe | null;
   /** #5742: the voice's grant (VoiceModeDeps.orgMeansForMembers): the
    * organization's means serve a member beyond chat. */
   orgMeansForMembers?(): boolean;
@@ -124,6 +129,7 @@ export async function providerCatalogFor(catalog: ProviderCatalogDeps, accounts:
     keys: view?.keys.map((key) => key.provider) ?? [],
     installationKeys: catalog.installationKeys?.(auth) ?? [],
     computer: catalog.computer?.(auth) ?? null,
+    ollama: catalog.ollama?.(auth) ?? null,
     orgMeansForMembers: catalog.orgMeansForMembers?.() === true,
     turns: catalog.turns?.(auth),
   });

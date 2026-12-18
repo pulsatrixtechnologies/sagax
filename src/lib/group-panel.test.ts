@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Group } from "@/state/store";
 import type { Routine } from "@/lib/routines";
-import { GROUP_PANEL_HIDDEN_TABS, groupLeadBotId, groupRoutines, groupSuggestions, groupThreadIds, leadResponder, showsRoomPlan, visibleGroupPanelTabs } from "./group-panel";
+import { GROUP_PANEL_HIDDEN_TABS, groupLeadBotId, groupRoutines, groupSuggestions, groupThreadIds, leadResponder, roomLeadBotId, roomLeadLeft, showsRoomPlan, visibleGroupPanelTabs } from "./group-panel";
 
 const members = [{ id: "osprey" }, { id: "wren" }];
 const room = (defaultResponder: Group["defaultResponder"]) => ({ defaultResponder }) as Pick<Group, "defaultResponder">;
@@ -55,6 +55,30 @@ describe("group lead", () => {
     expect(leadResponder(room({ kind: "auto" }), members, "wren")).toEqual({ kind: "auto", fallbackBotId: "wren" });
     expect(leadResponder(room({ kind: "member", botId: "osprey" }), members, "wren")).toEqual({ kind: "member", botId: "wren" });
     expect(leadResponder(room({ kind: "mentions" }), members, "wren")).toEqual({ kind: "member", botId: "wren" });
+  });
+
+  it("reads the recorded lead when it is still a member, else the responder's lead", () => {
+    const lead = (recorded?: string) => ({ leadBotId: recorded }) as Pick<Group, "leadBotId">;
+    // A room the person set to "everyone" still names its lead: the record
+    // wins over the responder, which no longer carries one.
+    expect(roomLeadBotId({ ...lead("wren"), defaultResponder: { kind: "everyone" } }, members)).toBe("wren");
+    // A lead who left the room is not shown as one any more.
+    const gone = [{ id: "wren" }, { id: "sparrow" }];
+    expect(roomLeadBotId({ ...lead("osprey"), defaultResponder: { kind: "everyone" } }, gone)).toBeUndefined();
+    // A room with no record falls back to the responder's lead (older rooms).
+    expect(roomLeadBotId({ ...lead(undefined), defaultResponder: { kind: "member", botId: "wren" } }, members)).toBe("wren");
+    expect(roomLeadBotId({ ...lead(undefined), defaultResponder: { kind: "auto", fallbackBotId: "wren" } }, members)).toBe("wren");
+    // A lead who left: the bot the routing now answers through is shown.
+    expect(roomLeadBotId({ ...lead("osprey"), defaultResponder: { kind: "member", botId: "wren" } }, gone)).toBe("wren");
+  });
+
+  it("flags a room only when its recorded or routed lead left (#5898)", () => {
+    const room = (leadBotId: string | undefined, memberIds: string[]) => ({ leadBotId, memberIds }) as Pick<Group, "leadBotId" | "memberIds">;
+    expect(roomLeadLeft(room("osprey", ["wren"]))).toBe(true);
+    expect(roomLeadLeft(room("osprey", ["osprey", "wren"]))).toBe(false);
+    // A room from before the record (everyone or mentions) never had one to lose.
+    expect(roomLeadLeft(room(undefined, ["osprey", "wren"]))).toBe(false);
+    expect(roomLeadLeft(room(undefined, []))).toBe(false);
   });
 });
 

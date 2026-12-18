@@ -13,6 +13,7 @@ import { PreSendRefusals } from "./engines/presend-refusals.ts";
 import { PerspicaxReachability, gatewayProbe, observedFetch } from "./perspicax/perspicax-reachability.ts";
 import { createConnectorStatusRoutes } from "./routes/connector-status.ts";
 import { preSendRefusalKind, isCodexAmbientMcpRefusal } from "../shared/presend-refusal.ts";
+import { CONNECTOR_CALL_EXPIRED } from "../shared/refused-call-notes.ts";
 import { ambientRefusalFor, clearAmbientRefusal, fixAmbientMcp } from "./drivers/codex/ambient-mcp.ts";
 import { classifyRoutineFailure as readinessFailureClass } from "./routines/routine-recovery.ts";
 import { canUseMcpServer, narrowToolScope, parseToolScope, toolScopeWidens } from "../shared/tool-scope.ts";
@@ -25,9 +26,8 @@ import { createBotAvatarGenerateRoutes } from "./routes/bot-avatar-generate.ts";
 import { createBotObservabilityRoutes } from "./routes/bot-observability.ts";
 import { createFleetRoutes } from "./routes/fleet.ts";
 import { createBotSecretCardRoutes } from "./routes/bot-secret-cards.ts";
-import { createCustomSecretVault,
-  isCustomSecret,
-  SECRET_VALUE_MAX_BYTES} from "./host/custom-secrets.ts";
+import { createCustomSecretVault } from "./host/custom-secrets.ts";
+import { createSaveCustomSecret } from "./host/save-custom-secret.ts";
 import { createBotsMutateRoutes } from "./routes/bots-mutate.ts";
 // Sagax server — the harness host. Clients hold no transports
 // The React app dispatches typed commands over HTTP and
@@ -163,7 +163,8 @@ import { markDeadThreadChip } from "./threads/dead-thread-chips.ts";
 import { credentialIsConfigured, PRODUCT_KEY_TARGET } from "../shared/credential-request.ts";
 import { VAULT_LOGIN_TARGET, ONE_PASSWORD_WAITING } from "../shared/credential-vault.ts";
 import { HOST_COMPUTER_RESOURCE, HOST_CONTROL_NOTICE } from "../shared/host-control.ts";
-import { CredentialVault, fillResolverFor, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
+import { fillResolverFor } from "./vault/fill-resolver.ts";
+import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./vault/credential-vault.ts";
 import { cliWalletIssuer } from "./wallet-issuer.ts";
 import { forwardOutbound, loadOutboundFeatures, outboundFeatures, type OutboundFeatures, type OutboundLayerHooks } from "./outbound-features.ts";
 import { followUpNote, OrderFollowUps } from "./order-follow-ups.ts";
@@ -562,6 +563,7 @@ import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextIn
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
 import { addDisabledMcpServer, MAX_MCP_SERVERS, isRemoteMcpServer, listMcpServers, mcpServerNameError, parseMcpServerMutation, parseStoredMcpServer, type StoredMcpServer } from "./mcp/mcp-registry.ts";
+import { mcpServersRefusal } from "./mcp/mcp-server-cap.ts";
 import { withDisabledTools } from "./mcp/mcp-tool-filter.ts";
 import { createMcpToolNameRoutes } from "./routes/mcp-tool-names.ts";
 import { createMcpServerRenameRoutes } from "./routes/mcp-server-rename.ts";
@@ -665,7 +667,7 @@ import { cleanDisabledModels, cleanFavoriteModels, modelOffer, type ModelSwitche
 import { createModelToolTests } from "./routes/model-tool-tests.ts";
 import { createModelSwitchRoutes } from "./routes/model-switches.ts";
 import { computerEngineMoveText, removedComputerInstanceIds, writeComputerEngineMoveLines } from "./computer/computer-engine-removal.ts";
-import { dismissStalePeerCards, peerApprovalFailure, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
+import { dismissStalePeerCards, requestPeerApproval, type ApprovalBus } from "./peers/peer-approval.ts";
 import { peerDeliveryReceipt, receiptName } from "./peers/peer-delivery.ts";
 import { botParticipant, newestOf, personParticipant } from "./messages/read-receipts.ts";
 import { CONSENT_RULE, escapeNotes, OUTSIDE, peerLineText, peerProvenanceNote, requestWorkOrigin, workOrigin, type WorkOrigin } from "./peers/peer-provenance.ts";
@@ -682,7 +684,7 @@ import { toolWorkingStep } from "./working-step.ts";
 import { autoRecallLogLine, turnStartLogLine } from "./turns/turn-log.ts";
 import { CONFIDENTIAL_INCIDENT_TEXT, CONFIDENTIAL_PEER_REFUSED, ConfidentialMemoryPasses, confidentialBrowserSession } from "./threads/confidential-threads.ts";
 import { makeCapContinuationSubscriber } from "./turns/turn-continuation.ts";
-import { TurnStops, outwardActions, stoppedTurnOutcome } from "./turns/turn-outcome.ts";
+import { TurnStops, outwardActions, stoppedTurnOutcome, turnFailureCause as turnFailureCauseOf } from "./turns/turn-outcome.ts";
 import { buildRecoveryText, buildTurnContext, engineIsFresh, replaysNatively } from "./turns/turn-context.ts";
 import { ReplayBuffer } from "./streams/sse-replay.ts";
 import { Handoffs, handedStateUsable, isContextMessage, recordHanded, renderUnseen, sessionStart, unseenMessages, withUnseenMessages } from "./context/delta-context.ts";
@@ -894,7 +896,6 @@ import { readToolRuns } from "./activity/activity.ts";
 import { COMPACT_VOLATILE_SECTIONS, compactVolatileOrder, parseLocalPromptMode, usesCompactPrompt, usesStablePrompt } from "./context/compact-prompt.ts";
 import { journalWire, type JournalRow } from "./action-journal.ts";
 import { type JournalPayload } from "../shared/action-journal.ts";
-import { OutboundCounts } from "./outbound-counts.ts";
 import { OutboundRequestService } from "./outbound-requests.ts";
 import { isOutboundTool, normalizeOutboundPolicy } from "../shared/outbound.ts";
 import { normalizeAllowedRecipients, normalizePhone, sendRecipientsAllowed } from "../shared/allowed-recipients.ts";
@@ -1025,7 +1026,7 @@ import { createElevenLabsVoice } from "./tts/elevenlabs-voice.ts";
 import { createFishVoice } from "./tts/fish-voice.ts";
 import { createInstalledVoices } from "./tts/installed-voice.ts";
 import { systemVoicesAvailable } from "./tts/system-voices.ts";
-import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
+import { ClaudeAiConnectorInventory, connectorPrincipalFor, createHarnessConnectorRoutes, keyRunsTurns, runClaudeCli, type ClaudeAiTurnInput } from "./harness-connectors.ts";
 import { claudeAiConnectorsOwn, createConnectorPlanForTurn } from "./connectors/turn-plan.ts";
 import { forgetTurnReach,
   registerReachProvider, turnPersonFor } from "./turns/turn-reach.ts";
@@ -1210,6 +1211,7 @@ import { OrgCapabilities, type OrgCapabilityMount, type OrgCapabilityView } from
 import { FileUpdateHistory } from "./capabilities/update-history.ts";
 import { CAPABILITY_UPDATES_FRAME, CHECK_INTERVAL_MS, CapabilityUpdates, type UpdatePerson } from "./capabilities/capability-updates.ts";
 import { connectorUpdateProvider, pluginUpdateProvider, skillUpdateProvider, type InstalledConnectorRecord, type InstalledPluginRecord, type InstalledSkillRecord } from "./capabilities/capability-update-providers.ts";
+import { createPluginActionRaiser } from "./plugins/plugin-action-wiring.ts";
 import { createCapabilityUpdatesRoutes } from "./routes/capability-updates.ts";
 import { readableName } from "../shared/readable-name.ts";
 import { notePluginFolderChanged, pluginFolderDigests } from "./sandbox/sandbox-plugin-digests.ts";
@@ -1450,7 +1452,7 @@ import { OidcRelyingParty } from "./auth/oidc-rp.ts";
 import { createOrgMemberRoutes, livePaths, MEMBER_NEW_THREAD_SEND_TTL_MS, ORG_MEMBER_ASSERTION_ACTORS, ownChatStatus, queuedSendWillStart, type MemberPerson, type ThreadStatus } from "./org/org-member-routes.ts";
 import { createOrgLinkRoutes, DirectoryRefreshScheduler } from "./org/org-link-routes.ts";
 import { internalAgentApiTool } from "./routes/agent-api-internal.ts";
-import { isInternalVoiceCallEnd } from "./routes/voice-call-internal.ts";
+import { isInternalVoiceCallChatPost, isInternalVoiceCallEnd } from "./routes/voice-call-internal.ts";
 import { activeCount as temporaryActiveCount, archiveMark, capInstructions, defaultIdleHours, isSurfaceBot, mayDelete as mayDeleteTemporary, profileSections, quotaKey as temporaryQuotaKey, TEMP_AGENT_QUOTA, TEMP_AGENT_SWEEP_MS, temporaryOwner, type TemporaryAgent, type TemporaryCreator } from "./temporary-agents.ts";
 import { createTemporaryAgentRoutes } from "./routes/temporary-agents.ts";
 import { botCreationOffered } from "./bots/bot-creation.ts";
@@ -1574,6 +1576,7 @@ import { createOrgLibraryRoutes } from "./routes/org-library.ts";
 // #1388 wave 0b: empty import anchors for the index split. Each slice worker
 // replaces only its own line with `import { createXRoutes } from "./routes/x.ts"`.
 import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
+import { projectStartPlace, turnProject } from "./projects/project-turn.ts";
 import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
@@ -1611,6 +1614,7 @@ import { createSearchRoutes } from "./routes/search.ts";
 import { createGroupsHttpRoutes } from "./routes/groups-http.ts";
 import { createGroupOrderRoutes } from "./routes/group-order.ts";
 import { createBotsCoreRoutes } from "./routes/bots-core.ts";
+import { isProjectPerson } from "./routes/bots-core-projects.ts";
 import { createLocalComputerRoutes } from "./routes/local-computer.ts";
 import { createComputersRoutes } from "./routes/computers.ts";
 import { createBotsContentRoutes } from "./routes/bots-content.ts";
@@ -1897,7 +1901,7 @@ import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabil
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
-import { createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
+import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
 import { createMessagesIntegration } from "./index-leaves/messagesIntegration.ts";
 import { createNoteTurnsCutByShutdown } from "./index-leaves/noteTurnsCutByShutdown.ts";
 import { createNotify } from "./index-leaves/notify.ts";
@@ -2531,7 +2535,6 @@ bindLeafHost({
   get scrubSurfaceThreadDecisions() { return scrubSurfaceThreadDecisions; },
   get forgetNewThreadReceipts() { return forgetNewThreadReceipts; },
   get appendProblem() { return appendProblem; },
-  get peerApprovalFailure() { return peerApprovalFailure; },
   get CONFIDENTIAL_INCIDENT_TEXT() { return CONFIDENTIAL_INCIDENT_TEXT; },
   get ORG_ALWAYS_ALLOW_OFF() { return ORG_ALWAYS_ALLOW_OFF; },
   get signInAllowList() { return signInAllowList; },
@@ -2915,6 +2918,7 @@ bindLeafHost({
   get mcpViewer() { return mcpViewer; },
   get sharedMcpPersonalRefusal() { return sharedMcpPersonalRefusal; },
   get mcpPolicyRefusal() { return mcpPolicyRefusal; },
+  get mcpServersRefusal() { return mcpServersRefusal; },
   get mcpServerBody() { return mcpServerBody; },
   get mcpServersAsPerson() { return mcpServersAsPerson; },
   get refreshMcpOAuth() { return refreshMcpOAuth; },
@@ -3358,7 +3362,6 @@ bindLeafHost({
   get OrgLibrary() { return OrgLibrary; },
   get OrgSettingOwnedElsewhere() { return OrgSettingOwnedElsewhere; },
   get OrgTeams() { return OrgTeams; },
-  get OutboundCounts() { return OutboundCounts; },
   get OutboundRequestService() { return OutboundRequestService; },
   get OwnerApprovalStore() { return OwnerApprovalStore; },
   get OwnerIdentityStore() { return OwnerIdentityStore; },
@@ -5151,6 +5154,7 @@ bindLeafHost({
   get isInterBotThread() { return isInterBotThread; },
   get isInterimSignInRoute() { return isInterimSignInRoute; },
   get isInternalVoiceCallEnd() { return isInternalVoiceCallEnd; },
+  get isInternalVoiceCallChatPost() { return isInternalVoiceCallChatPost; },
   get isLocalModelId() { return isLocalModelId; },
   get isLoginDriver() { return isLoginDriver; },
   get isLoopbackHost() { return isLoopbackHost; },
@@ -7101,7 +7105,6 @@ bindLeafHost({
   get validateModelProposal() { return validateModelProposal; },
   get teamMemory() { return teamMemory; },
   get outboundRequests() { return outboundRequests; },
-  get outboundCounts() { return outboundCounts; },
   get settleTeamMemoryCards() { return settleTeamMemoryCards; },
   get resolveAndSendTrust() { return resolveAndSendTrust; },
   get profileRequests() { return profileRequests; },
@@ -7152,6 +7155,7 @@ bindLeafHost({
   get _deliverCalendarCallImpl() { return _deliverCalendarCallImpl; },
   get resolveReplyTarget() { return resolveReplyTarget; },
   get messageFileRootsForThread() { return messageFileRootsForThread; },
+  get closedProjectsForThread() { return closedProjectsForThread; },
   get threadFileRefForId() { return threadFileRefForId; },
   get threadFileRefForPath() { return threadFileRefForPath; },
   get attachmentVmForTurn() { return attachmentVmForTurn; },
@@ -7671,6 +7675,7 @@ bindLeafHost({
   get drainQueuedSendsNow() { return drainQueuedSendsNow; },
   get noteHeldSkip() { return noteHeldSkip; },
   get roomHeld() { return roomHeld; },
+  get roomWriterOwns() { return roomWriterOwns; },
   get runtimeHoldsRoot() { return runtimeHoldsRoot; },
   get runtimeRootWaiting() { return runtimeRootWaiting; },
   get strictRuleOwnerName() { return strictRuleOwnerName; }, get recordLinksInReply() { return recordLinksInReply; },
@@ -8301,6 +8306,12 @@ const drainQueuedChannelSends = createDrainQueuedChannelSends(getLeafHost);
 const ensureCalendarCallRoom = createEnsureCalendarCallRoom(getLeafHost);
 const resolveReplyTarget = createResolveReplyTarget(getLeafHost);
 const messageFileRootsForThread = createMessageFileRootsForThread(getLeafHost);
+/** M-20261216-012: a project's folder of a bot's workspace, shut in a
+ * conversation that reaches anyone but the bot's person (chat links,
+ * attach_file, send_prompt files, claude_artifact files, page sources,
+ * workspace_read). */
+const closedProjectsForThread = createClosedProjectsForThread(getLeafHost);
+const conversationPeople = createConversationPeople(getLeafHost);
 const threadFileRefForId = createThreadFileRefForId(getLeafHost);
 const threadFileRefForPath = createThreadFileRefForPath(getLeafHost);
 const attachmentVmForTurn = createAttachmentVmForTurn(getLeafHost);
@@ -8633,7 +8644,12 @@ function saveOrgAllowGrokBridge(allowed: boolean, actor: AdminActor): void {
 // (the words and the hold record are server/room-holds.ts). These keep the names
 // the routes, the turn host and the leaf tables bind, with this process's store.
 const setRoomHold = (groupId: string, botId: string, held: boolean) => holdsSetRoomHold(store, groupId, botId, held, interruptHeldMember);
-const applyRoomHoldsFromMessage = (groupId: string, text: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember);
+/** The writer of a room line owns these members: its sender, else the operator here (department tags, Refs #5722). */
+const roomWriterOwns = (senderId?: string) => (member: { id: string }) => {
+  const bot = store.bot(member.id);
+  return Boolean(bot) && effectiveBotOwner(bot!).trim().toLowerCase() === (senderId ?? localPrincipalId()).trim().toLowerCase();
+};
+const applyRoomHoldsFromMessage = (groupId: string, text: string, senderId?: string) => holdsApplyFromMessage(store, groupId, text, interruptHeldMember, roomWriterOwns(senderId));
 const heldReplayFor = (groupId: string, threadId: string, botId: string, userName: string, roomContext: string) => holdsReplayFor(store, groupId, threadId, botId, userName, roomContext);
 const clearHeldReplay = (groupId: string, botId: string, messageIds: readonly string[]) => holdsClearReplay(store, groupId, botId, messageIds);
 const noteHeldSkip = (groupId: string, threadId: string, bot: BotRecord, messageId: string | undefined) => holdsNoteSkip(store, groupId, threadId, bot, messageId);
@@ -11334,7 +11350,7 @@ export function browserEngineSummary(): { kind: "engine" | "unavailable"; reason
 /** Where an Auto turn of this thread wants to start: the workspace it was
  * opened with (start_thread), else its temporary agent's (create_agent). */
 function autoWorkspaceWanted(bot: BotRecord, threadId: string): AutoComputerTarget | null {
-  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? parseAutoComputerTarget(bot.temporary?.workspace);
+  return parseAutoComputerTarget(store.taskByThread(bot.id, threadId)?.autoWorkspace) ?? projectStartPlace(turnProject(bot, threadId, () => effectiveBotOwner(bot))) ?? parseAutoComputerTarget(bot.temporary?.workspace);
 }
 
 /** The place this thread last showed: its last Workspace line, or the bot's
@@ -16311,15 +16327,10 @@ const lastReply = new Map<string, string>();
 const turnReplyRepeats = new TurnReplyRepeats();
 /** Dated reads from a connected app during the current turn. */
 const appPiecesByThread = new Map<string, AppPiece[]>();
-/** Why a settled turn failed, for the person's incident and the bot's work
- * log: the turn's own last error as TurnStops holds it ("This Claude account
- * has reached its weekly limit, which resets …"), else the provider's stop
- * token, which alone says little ("stop_sequence", "quota"). Undefined for a
- * turn that did not fail. Requesters read the whole account
- * (stoppedTurnText). */
+/** Why a settled turn failed (server/turns/turn-outcome.ts). Requesters
+ * read the whole account (stoppedTurnText). */
 function turnFailureCause(event: { threadId: string; turnId?: string; ok: boolean; stopReason?: string | null }): string | undefined {
-  if (event.ok) return undefined;
-  return turnStops.read(event.threadId, event.turnId)?.error ?? (event.stopReason?.trim() || undefined);
+  return turnFailureCauseOf(turnStops, event);
 }
 
 // Usage limits
@@ -21698,6 +21709,8 @@ const waitsBoot = createWaitsBootstrap({
   wrote: markTaskContextExternallyUpdated,
   notify,
   enqueue: (input) => routines!.enqueueWebhook(input),
+  // #8290: the follow-up is the turn of the person whose chat booked it, not the bot owner's
+  runAs: (botId, threadId) => privateThreads() ? store.taskByThread(botId, threadId)?.ownerPrincipalId : undefined,
   cloudHome: false
 });
 const botWaits = waitsBoot.waits;
@@ -22296,7 +22309,6 @@ const validateModelProposal = (selection: ModelSelection, current?: BotRecord): 
 };
 const teamMemory = new TeamMemory(join(DATA_DIR, "team-memory.json"));
 const outboundRequests = new OutboundRequestService();
-const outboundCounts = new OutboundCounts(join(DATA_DIR, "outbound-counts.json"));
 
 /** The team-memory page settled an entry (Accept, an edit, Delete): every
  * open card that proposed it closes with that outcome and its answerer, in
@@ -22925,7 +22937,9 @@ function threadFileRefsFor(threadId: string): ThreadFileRef[] {
 
 function libraryThreadFiles(threadId: string, auth: RequestAuth) {
   const files = visibleThreadFileRefs(threadFileRefsFor(threadId), (botId) => botFileGrant(botId, auth, threadId));
-  return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)));
+  return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref), {
+    closedProjects: ref.botId ? closedProjectsForThread(ref.botId, threadId, [actorPrincipalId(auth)]) : [],
+  }));
 }
 
 /** The roots one listed file may be read from: the private attachment store
@@ -23066,32 +23080,29 @@ const customSecretVault = createCustomSecretVault({
   threadExists: (threadId) => Boolean(store.botByThread(threadId) || store.groupByThread(threadId)),
   onChange: (listener) => { store.onChange((change) => listener(change)); },
 });
-function saveCustomSecret(botId: string, threadId: string, messageId: string, raw: unknown): { status: number; body: Record<string, unknown> } {
-  const message = secretMessage(botId, threadId, messageId);
-  if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
-  const secret = message.secret;
-  if (!isCustomSecret(secret)) return { status: 400, body: { error: "this card saves a key in Settings" } };
-  if (phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, message.id, secret.requestKey))) {
-    return { status: 409, body: { error: "this secret is currently being saved from a phone" } };
-  }
-  if (secret.dismissed) return { status: 409, body: { error: "this request was declined" } };
-  if (secret.superseded) return { status: 409, body: { error: "this request was replaced by a newer one" } };
-  if (secret.provided || secret.savedAt !== undefined) return { status: 409, body: { error: "this secret was already saved" } };
-  const value = typeof raw === "string" ? raw.trim() : "";
-  if (!value || Buffer.byteLength(value) > SECRET_VALUE_MAX_BYTES) {
-    return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };
-  }
-  try {
+// Whose vault a card save writes into: the person answering the card
+// (credentialVaultPrincipal, the way the login card does), and only when it
+// is also the turn's vault (the speaker, or a routine's payer): saveCustomSecret
+// keeps the value there for the asking bot, else keeps only the card's delivery.
+const saveCustomSecret = createSaveCustomSecret({
+  secretMessage,
+  phoneSubmissionInFlight: (threadId, messageId, requestKey) => phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, messageId, requestKey)),
+  turnPrincipal: (threadId) => vaultPrincipalForThread(threadId),
+  answeringPrincipal: (auth) => credentialVaultPrincipal(auth),
+  savedValue: ({ principal, itemId, botId, threadId }) => credentialVault.cardValue(principal, itemId, botId, threadId),
+  // 2026-12-16 (D-20261216-006): a card save is granted to the bot for good.
+  keepInVault: ({ principal, botId, threadId, label, value }) => {
+    credentialVault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });
+  },
+  keepCardSecret: ({ botId, threadId, messageId, secret, value }) => {
     const home = { host: workspaceDir(botId), shown: workspaceDir(botId) };
-    customSecretVault.storeCustom({ botId, threadId }, message.id, secret, value, home);
-    store.patchMessage(threadId, message.id, { secret: { ...secret, savedAt: Date.now() } });
-  } catch (error) {
-    console.warn(`secret card: could not keep a secret: ${error instanceof Error ? error.message : String(error)}`);
-    return { status: 500, body: { error: "The secret could not be kept safely. Nothing was saved." } };
-  }
-  if (!resumeSecretCard(botId, threadId, message.id, "provided")) return { status: 409, body: { error: "this credential request is no longer available" } };
-  return { status: 200, body: currentSecretState(botId, threadId, message.id) ?? { provided: true, resumed: false } };
-}
+    customSecretVault.storeCustom({ botId, threadId }, messageId, secret, value, home);
+    store.patchMessage(threadId, messageId, { secret: { ...secret, savedAt: Date.now() } });
+  },
+  resumeSecretCard,
+  currentSecretState,
+  warn: (message) => console.warn(message),
+});
 
 type SecretResumeEntry = {
   botId: string;
@@ -24040,6 +24051,7 @@ const artifactRefresher = createArtifactRefresher({
     },
     toolDisabled: (server, tool) => Boolean(mcpDisabledTools(cfg)[server]?.includes(tool)),
     workspaceRead: (botId, path) => readWorkspaceText(botId, path).text,
+    threadPeople: (_botId, threadId) => conversationPeople(threadId),
     ...(IDENTITY.kind === "perspicax" ? { dispatchKpi: ({ artifact, args }) => runDispatchKpiSource(artifact, args) } : {}),
     vm: {
       state: async (botId) => {
@@ -24193,6 +24205,10 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     vault: credentialVault,
     principalForThread: vaultPrincipalForThread,
     readOnePassword: (threadId) => onePasswordReaderFor(threadId),
+    // #4980 lot 3 (D-20261216-006): the delivery a card gives, for a secret the
+    // vault hands back to a bot that asks it by the name it was saved under.
+    give: ({ botId, threadId, key, label, value, delivery }) =>
+      customSecretVault.storeByName({ botId, threadId }, key, label, value, delivery, { host: workspaceDir(botId), shown: workspaceDir(botId) }),
     botOwner: (botId) => {
       if (IDENTITY.kind !== "perspicax") return null;
       const bot = store.bot(botId);
@@ -24455,7 +24471,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     call: (principalId, tool, input, page) => personClaudeArtifactCall(principalId, tool, input, page),
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId ?? (IDENTITY.kind === "solo" ? localPrincipalId() : undefined),
-    workspaceFile: (botId, file) => claudeArtifactWorkspaceFile(botId, file)
+    workspaceFile: (botId, file, threadId) => claudeArtifactWorkspaceFile(botId, file, threadId)
   }),
   // save_artifact, update_artifact, list_artifacts, delete_artifact (server/routes/artifacts.ts)
   createArtifactInternalRoutes({
@@ -24669,6 +24685,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     setReplyNotify: (threadId, alert, fyi) => { if (alert) silentReplyThreads.delete(threadId); else silentReplyThreads.add(threadId); if (fyi) fyiReplyThreads.add(threadId); else fyiReplyThreads.delete(threadId); },
     roomFeedsBot,
     turnSpeaker: (threadId) => turnSpeakerPrincipals.get(threadId),
+    threadPeople: (_botId, threadId) => conversationPeople(threadId),
     localPrincipalId,
     skillsLibraryEnabled: () => skillsLibraryEnabled(cfg),
     personalSkillInputs,
@@ -24875,6 +24892,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     bindImessageMessage,
     keptCardRule: (bot, threadId, candidate) => keptCardRule(bot as unknown as BotRecord, threadId, candidate),
     workspaceDir,
+    closedProjectsForThread: (botId, threadId, readers) => closedProjectsForThread(botId, threadId, [...readers, turnSpeakerPrincipals.get(threadId)]),
     taskWorkspacesDir: () => TASK_WORKSPACES_DIR,
     sharedComputerPrincipal: (capability) => sharedComputerPrincipal(capability as InternalCapability),
     userComputerSpeaking: (principal, capability) => userComputerSpeaking(principal, capability),
@@ -24921,6 +24939,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     attachmentVm: (capability) => attachmentVmForTurn(capability as InternalCapability) as unknown as Promise<import("./routes/internal-sessions.ts").InternalSessionsVm | undefined>,
     personDirectTurn: (bot, threadId) => personDirectTurn(bot as unknown as BotRecord, threadId),
     messageFileRoots: (botId, threadId) => messageFileRootsForThread(botId, threadId),
+    closedProjectsForThread: (botId, threadId, readers) => closedProjectsForThread(botId, threadId, readers),
     personPlaceFile: (capability, path, maxBytes) => personPlaces.readFromPersonPlace(capability, path, maxBytes),
     dataDir: () => DATA_DIR,
     isActive: (capability) => internalCapabilityIsActive(capability as InternalCapability),
@@ -25999,7 +26018,9 @@ ROUTES.push(createBotWorkspaceRoutes({
   mayEdit: (auth, botId) => {
     const bot = store.bot(botId);
     return Boolean(bot) && ownerOrAdminOf(auth, bot!) && !callerBotsReadOnly(auth);
-  }
+  },
+  // projects/ only for the project person, as the project's own routes
+  projectPerson: (botId) => isProjectPerson({ scopedThreadViewer, localPrincipalId, effectiveBotOwner }, store.bot(botId) ?? {})
 }));
 // The persona editor's Rules section as rule sets (server/routes/bot-rules.ts,
 // server/rules/rule-sets.ts): the Soul edit's gate, like the Files category.
@@ -27323,6 +27344,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: the action the offered version needs, read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   };
@@ -27341,6 +27364,8 @@ async function pluginUpdateRecords(person: UpdatePerson): Promise<InstalledPlugi
         updateAvailable: plugin.updateAvailable === true,
         ...(plugin.updateNotes ? { notes: plugin.updateNotes } : {}),
         ...(plugin.availableVersion ? { offeredRevision: plugin.availableVersion } : {}),
+        // #6409: read at the update
+        ...(plugin.requiresAction ? { actionDeclaration: plugin.requiresAction } : {}),
       });
     }
   }
@@ -27474,6 +27499,9 @@ const capabilityUpdates = new CapabilityUpdates({
   // the bots' owners, as their own GET sees them (an admin manages this
   // installation's items); the people who read their list are known too
   people: () => updatePeople().map((person) => ({ id: person, manager: IDENTITY.kind !== "perspicax" || principalIsOrgAdmin(person) })),
+  // #6409 (D-20261206-008): a plugin update that needs a gesture raises the
+  // one action card in the person's conversation (#4233 keyed item card path)
+  actionCards: createPluginActionRaiser({ records: pluginUpdateRecords, ownBots: updateOwnBots, threadFor: conversationOrStart, syncCards: syncItemCardsIn }),
   // a plugin the catalog moved on is updated by itself (#475 side of the host); no banner, the item page keeps the history
   autoUpdate: { kinds: ["plugin"] },
   history: new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json")),
@@ -27515,12 +27543,14 @@ ROUTES.push(createPluginRoutes({
       if (mcpConfigBusy) return { status: 409, body: { error: "MCP servers are already being updated." } };
       mcpConfigBusy = true;
       try {
-        if (Object.keys(current).length >= MAX_MCP_SERVERS) return { status: 400, body: { error: `You can add at most ${MAX_MCP_SERVERS} MCP servers.`, code: "too_many" } };
         name = pluginServerName(listing, new Set(Object.keys(current)));
         // On at once: a server that still needs its sign-in is never mounted
         // for a turn (engineMcpServers), so nothing runs before it is ready.
         const parsed = parseMcpServerMutation(name, { type: listing.transport, url: listing.url, enabled: true });
         if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
+        // The one limit check (server/mcp/mcp-server-cap.ts).
+        const room = mcpServersRefusal(current, [{ server: parsed.server }]);
+        if (room) return { status: room.status, body: { error: room.error, code: "too_many" } };
         const refusal = mcpPolicyRefusal(name, parsed.server);
         if (refusal) return { status: 403, body: { error: refusal, code: "managed_policy" } };
         persistMcpServers({ ...current, [name]: parsed.server });
@@ -29936,7 +29966,7 @@ if (IDENTITY.kind === "perspicax" && engineLogins) {
     cfg,
     serverEngineAllowedFor,
     engineNotAvailableReason,
-    engineNameForPerson, accountNames,
+    engineNameForPerson, accountNames, orgEngineHidden,
     // 2026-11-18: the person's bots on an account move before it goes
     accountMoves: accountMovesHost(),
     // #4435: the entry of a person's own account, removed with it
@@ -32105,6 +32135,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   principalId: claudeArtifactPrincipal,
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
+  tracked: claudeArtifactTracked(),
   copy: async (auth, botId, threadId, url, destination) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
@@ -32189,7 +32220,6 @@ function noteConnectorReauth(threadId: string, toolName: string, output: string 
 /** #3348: a call_connector waits for the person at most this long, like a
  * safety hold; then it is declined and its card reads Expired. */
 const CONNECTOR_CALL_WAIT_MS = 9 * 60_000;
-const CONNECTOR_CALL_EXPIRED = "Nobody answered this connector call within nine minutes, so it was declined.";
 
 /** #3348: the held request of one call_connector, on the turn running the
  * thread (a direct turn or a room turn), decided by the same pipeline as an
@@ -32285,6 +32315,7 @@ ROUTES.push(createHarnessConnectorRoutes({
   claudeAccountFor: claudeAccountForPrincipal,
   inventory: claudeAiInventory,
   registry: connectorRegistry,
+  keyServes: (principalId, provider) => IDENTITY.kind === "perspicax" && keyRunsTurns(orgOfferedEngines(registry.entries(), principalId).map((entry) => myEngineAccess?.(principalId, entry) ?? { driver: "", myTurns: "none" }), provider),
   onSignedOut: (principalId, instanceId) => { void signInRecheck?.refused(principalId, "claudeAgent", "primary", instanceId); }
 }));
 
@@ -33170,7 +33201,7 @@ const orgBotsDeps: BotsDeps = {
   },
   // The canonical bot zip (server/bots/bot-zip.ts), for "Copy to another server".
   exportZip: (botId, options, viewerPrincipalId) => {
-    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId));
+    const plan = planBotZip(botZipHost, botId, options, botZipAccess.readsAsPerson(botId, viewerPrincipalId), botZipAccess.projectsAsPerson(botId, viewerPrincipalId));
     return { filename: plan.filename, bytes: plan.bytes, write: (sink) => writeBotZip(plan, sink) };
   },
   importZip: async (request, input) => {
@@ -33358,6 +33389,7 @@ ROUTES.push(createBotZipRoutes({
   stagingDir: join(DATA_DIR, "tmp", "bot-imports"),
   mayExport: botZipAccess.mayExport,
   reads: botZipAccess.reads,
+  projects: botZipAccess.projects,
   importer: (auth) => {
     const principalId = creatingBotOwnerId(auth);
     if (auth.kind === "session" && !principalId) return null;
@@ -35540,11 +35572,12 @@ ROUTES.push(createRemoteControlRoutes({
   principalId: terminalPrincipalId,
   live: (auth) => auth.kind === "loopback" || (auth.kind === "session" && sessions.isLive(auth.session.id)),
   openControl: (input) => {
-    // The notice on the end user's screen names who is in control.
+    // The notice on the end user's screen names who is in control. The request
+    // is passed as-is: the service sets input.onDrop to count dropped frames.
     const person = isPrincipalId(input.principalId) ? principals.byId(input.principalId) : undefined;
     const org = process.env.SAGAX_ORG_NAME?.trim() || "Pulsatrix";
-    const technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
-    return remoteSessions.openControl({ ...input, ...(technician ? { technician } : {}) });
+    input.technician = [personDisplayName(person) || "", org].filter(Boolean).join(", ").slice(0, 80);
+    return remoteSessions.openControl(input);
   },
   upgrade: (req) => desktopViewer.upgradeOf(req)
 }));
@@ -36295,6 +36328,7 @@ ROUTES.push(createThreadsHttpRoutes({
   messagePage,
   turnWorkplacePrincipal: (threadId) => turnWorkplaces.get(threadId)?.decision.principal ?? undefined,
   messageFileRootsForThread,
+  closedProjectsForThread,
   threadFileRefForPath,
   threadFileRefsFor,
   threadFileRoots,
@@ -36562,6 +36596,7 @@ ROUTES.push(createBotsCoreRoutes({
   callerBotsReadOnly,
   orgFullAccessRefusalFor,
   localPrincipalId,
+  personComputers: (person) => desktopBridges.devices(person ?? null).map((device) => ({ key: device.key, online: device.online })),
   sharedWorkspaceFullAccessEnabled,
   approvalModeStepUpGate,
   ruleManager,
@@ -37240,7 +37275,7 @@ ROUTES.push(createBotAvatarGenerateRoutes({
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));
-ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner, outboundCounts }));
+ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner }));
 ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
 ROUTES.push(createBotSecretCardRoutes({
   getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,

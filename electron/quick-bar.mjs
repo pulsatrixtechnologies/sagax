@@ -4,6 +4,16 @@ import { clampToDisplays } from "./retro-assistant-window.mjs";
 import { createCaptureHotkey } from "./screen-capture-hotkey.mjs";
 
 const shortcut = "Alt+Space";
+// The Quick bar's window: the compact bar at its widest (440 at 112.5 %, so 495) in a frame of 24 on each side,
+// with what hangs under it (D-20261217-018).
+const BAR_WIDTH = 544;
+
+/** Where the Quick bar opens on a screen's work area (D-20261217-017): centred, a quarter down, as the
+ * large bar did. The point layer draws the bar there too, never in a corner. */
+export function barPlace(area) {
+  const width = Math.min(BAR_WIDTH, area.width);
+  return { x: area.x + Math.round((area.width - width) / 2), y: area.y + Math.floor(area.height * 0.24), width };
+}
 
 // One panel per visible account. Only its page has the store and can send.
 export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain, globalShortcut,
@@ -65,11 +75,9 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     }
     const source = page();
     owner = source;
-    const area = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
-    const width = Math.min(728, area.width);
-    const y = area.y + Math.floor(area.height * 0.24);
+    const { x, y, width } = barPlace(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea);
     const win = new BrowserWindow({
-      x: area.x + Math.round((area.width - width) / 2), y, width, height: 112,
+      x, y, width, height: 112,
       show: false, frame: false, transparent: true, hasShadow: false, resizable: false,
       focusable: true, fullscreenable: false, skipTaskbar: true, alwaysOnTop: true, acceptFirstMouse: true,
       webPreferences: { preload, session: session() ?? undefined, sandbox: true, contextIsolation: true, nodeIntegration: false },
@@ -145,7 +153,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
         const area = screen.getDisplayMatching(bounds).workArea;
         const floating = action.card === true;
         const height = Math.max(112, Math.min(Math.ceil(action.height), area.height));
-        const width = Math.min(floating ? 488 : 728, area.width);
+        const width = Math.min(floating ? 488 : BAR_WIDTH, area.width);
         // What shows under a moved bar hangs from where the bar is; an unmoved one keeps its centre places.
         const spot = place ?? { x: area.x + area.width / 2,
           y: area.y + (floating ? area.height - height - 30 : Math.floor(area.height * 0.24)) };

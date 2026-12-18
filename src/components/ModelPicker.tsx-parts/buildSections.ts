@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n";
 import { orgEngineState, payerOrder } from "@/lib/model-payers";
 import type { MyEngine } from "@/lib/perspicax-org";
 import { favoriteKey } from "@/lib/model-favorites";
-import { catalogModelId, engineRuns, modelUsable, signInRequired } from "@/lib/model-health";
+import { catalogModelId, engineRuns, keptForComputerModels, modelUsable, signInRequired } from "@/lib/model-health";
 import { effortLabel } from "@/lib/effort-label";
 import { formatTokens } from "@/lib/usage";
 import { effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort } from "../../../shared/model-capabilities";
@@ -221,7 +221,8 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   // The menu lists every engine the bot can use: its own first, then the
   // others the server allows. An engine to install or blocked by a policy
   // stays out; on an organization server an engine nothing pays for yet
-  // stays out too, unless it is the bot's.
+  // stays out too, unless it is the bot's or it runs models of the person's
+  // own computer, kept for those alone [M-20261215-007].
   const menuInstances = [
     ...selectable.filter((instance) => instance.instanceId === selection.instanceId),
     ...selectable.filter((instance) => instance.instanceId !== selection.instanceId),
@@ -229,7 +230,7 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
     if (instance.policy || needsCli(instance)) return false;
     if (!orgMode || instance.instanceId === selection.instanceId) return true;
     const engine = myEngines?.find((candidate) => candidate.instanceId === instance.instanceId);
-    return !engine || orgEngineState(engine) === "connected";
+    return !engine || orgEngineState(engine) === "connected" || keptForComputerModels(instance, health);
   });
   // The bot's own engine when it cannot run (not installed, blocked): the
   // composer's menu still shows the model in use, with its warning.
@@ -415,8 +416,9 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
         key: pool.ref.id,
         label: pool.ref.label,
         // every account behind it waits for a sign-in: the person's own
-        // verdict, the one Providers says (M-20261129-085)
-        note: pool.instances.every((instance) => signInRequired(instance, health)) ? t("model.signInRequired") : undefined,
+        // verdict, the one Providers says (M-20261129-085); this computer's
+        // models need none [M-20261215-007]
+        note: pool.ref.kind !== "computer" && pool.instances.every((instance) => signInRequired(instance, health)) ? t("model.signInRequired") : undefined,
         ...(accounts ? { accounts } : {}),
         rows: [...pool.models.entries()].map(([modelId, pooled]) => {
           const candidates = withAccounts(pool, modelId, pooled, accountId);

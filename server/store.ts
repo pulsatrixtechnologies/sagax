@@ -39,6 +39,7 @@ import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
 import * as mdb from "./messages/message-db.ts";
+import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
 import { sameStoredSpeaker, storedTurnSpeaker } from "./turns/thread-speakers.ts";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
@@ -61,7 +62,7 @@ import type { TaskParallelOf } from "../shared/parallel-tasks.ts";
 import { reorderInPlace } from "../shared/bot-order.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../shared/team-setup.ts";
 import type { GroupGoalRunCardData } from "../shared/group-goal-run.ts";
-import { isMentionBoundary, isMentionNameContinuation } from "../shared/mention-boundary.ts";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt, withDepartmentMembers } from "../shared/mention-boundary.ts";
 import type { HandedState } from "./context/delta-context.ts";
 import type { PartPair, RoomPart } from "./packages/package-parts.ts";
 import type { BotHost } from "./turns/turn-route.ts";
@@ -394,6 +395,7 @@ export type StoreChange =
   | { type: "groups.order" };
 
 import { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage } from "./store-titles.ts";
+import { followRoomLead, roomLeadBefore, roomRetargets } from "./rooms/room-lead.ts";
 export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titleFromLlm } from "./store-titles.ts";
 
 /** BotRecord fields no client may see, plus the two the projection
@@ -471,28 +473,48 @@ export function mentionedBots<T extends { name: string; hidden?: boolean }>(text
   return found;
 }
 
+/** Every room member one of `everyoneTagAt` reads as a whole tag addresses
+ * (Refs #5722): @everyone and its equivalent @all fan a room message out to
+ * every member, wherever the text comes from. */
+export function taggedEveryoneMembers<T extends { hidden?: boolean }>(text: string, members: readonly T[]): T[] {
+  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
+    if (everyoneTagAt(text, at) !== undefined) return members.filter((member) => !member.hidden);
+  }
+  return [];
+}
+
 export { normalizeGroupDefaultResponder };
 
-/** Resolve the bots invoked by a human room message. Explicit targets win;
- * otherwise the room policy chooses one member, everyone, or nobody. */
+/** Which room members the writer of a line owns: only their own team answers
+ * a department tag (withDepartmentMembers). Without one, no team does. */
+export type RoomWriterOwns<T = { id: string }> = (member: T) => boolean;
+const NO_WRITER = () => false;
+
+/** The visible members a room line names: the bots it tags by name, then
+ * the writer's own department it tags (Refs #5722). roomResponders and the
+ * stop / resume reader (rooms/room-member-holds.ts) read this one list. */
+export function mentionedRoomMembers<T extends { id: string; name: string; hidden?: boolean }>(
+  text: string,
+  members: readonly T[],
+  writerOwns: RoomWriterOwns<T> = NO_WRITER,
+): T[] {
+  const available = members.filter((member) => !member.hidden);
+  return withDepartmentMembers(text, available, mentionedBots(text, available), writerOwns);
+}
+
+/** Resolve the bots invoked by a human room message. An @everyone / @all tag
+ * wins first; else explicit mentions of bots or of the writer's own
+ * department; else the room policy chooses one member, everyone, or nobody. */
 export function roomResponders<T extends { id: string; name: string; hidden?: boolean }>(
   text: string,
   members: T[],
   defaultResponder: GroupDefaultResponder,
+  writerOwns: RoomWriterOwns<T> = NO_WRITER,
 ): T[] {
   const available = members.filter((member) => !member.hidden);
-  const everyone = "everyone";
-  for (let at = text.indexOf("@"); at !== -1; at = text.indexOf("@", at + 1)) {
-    const candidate = text.slice(at + 1, at + 1 + everyone.length);
-    if (
-      isMentionBoundary(text, at) &&
-      candidate.toLocaleLowerCase() === everyone &&
-      !isMentionNameContinuation(text.slice(at + 1 + everyone.length))
-    ) {
-      return available;
-    }
-  }
-  const mentioned = mentionedBots(text, available);
+  const tagged = taggedEveryoneMembers(text, available);
+  if (tagged.length) return tagged;
+  const mentioned = mentionedRoomMembers(text, available, writerOwns);
   if (mentioned.length) return mentioned;
   if (defaultResponder.kind === "everyone") return available;
   if (defaultResponder.kind === "member") {
@@ -1775,6 +1797,7 @@ export class Store {
     setup?: {
       bulletin?: string;
       defaultResponder?: GroupDefaultResponder;
+      leadBotId?: string; // the room's lead when it opens with one (shared/room-lead.ts)
     },
     humanIds?: string[],
     /** A direct conversation between two people (server/people/people-dms.ts),
@@ -1798,6 +1821,7 @@ export class Store {
       defaultResponder: dm
         ? { kind: "mentions" }
         : normalizeGroupDefaultResponder(setup?.defaultResponder, memberIds, false),
+      ...(setup?.leadBotId ? { leadBotId: setup.leadBotId } : {}),
       bulletin: setup?.bulletin ?? "",
       unread: false,
       createdAt,
@@ -1834,7 +1858,7 @@ export class Store {
     );
   }
 
-patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages">>): GroupRecord | null {
+patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "memberIds" | "humanIds" | "defaultResponder" | "bulletin" | "unread" | "lastReadMessageId" | "pinned" | "busyBotId" | "cwd" | "pinnedMessageId" | "section" | "sectionId" | "setupCompletedAt" | "setupSkippedAt" | "audienceFloor" | "installedPackage" | "createdBy" | "peopleDm" | "unreadFor" | "memoryEnabled" | "turnTimeoutMinutes" | "tasks" | "mentionAll" | "botPayers" | "archivedAt" | "holds" | "heldMessages" | "leadBotId">>): GroupRecord | null {
     const group = this.group(id);
     if (!group) return null;
     if (Object.prototype.hasOwnProperty.call(patch, "humanIds")) {
@@ -1853,6 +1877,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Name it before applying the patch, even if no activity stamp advanced.
     if (!group.dm && group.tasks === undefined) this.saveNames.noteGroupId(group.threadId);
     if ("tasks" in patch) forgetOwners(this);
+    const leadBefore = roomLeadBefore(group);
     Object.assign(group, patch);
     // The group's elapsed readout counts the busy member's turn from the
     // claim time — the group-side twin of a task's turnStartedAt. Derived,
@@ -1875,6 +1900,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       group.memberIds,
       Boolean(group.dm),
     );
+    followRoomLead(leadBefore, group, patch); // #5898: server/rooms/room-lead.ts
     // A member who left the room takes its hold and held messages with it.
     if (Object.prototype.hasOwnProperty.call(patch, "memberIds")) pruneRoomHolds(group);
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
@@ -2036,15 +2062,15 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   }
 
   /** A thread's organization state, the same fields a bot thread takes:
-   * archive, snooze, folder and pin. `undefined` clears a field. A folder
-   * must be one of this group's. */
-  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
+   * archive, close, snooze, folder and pin. `undefined` clears a field. A
+   * folder must be one of this group's. */
+  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
     const group = this.group(groupId);
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
-    for (const field of ["archivedAt", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
+    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];
@@ -3202,6 +3228,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (!selected) return null;
     const owner = this.botOwnerKey(selected);
     const changed: BotRecord[] = [];
+    const retired: string[] = [];
     for (const bot of this.bots) {
       if (this.botOwnerKey(bot) !== owner) continue;
       const next = bot.id === id;
@@ -3211,18 +3238,22 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
         // A person's main contact must stay reachable in the sidebar.
         bot.hidden = false;
       } else {
+        retired.push(bot.id);
         bot.chiefOfStaff = false;
         delete bot.managedSections;
       }
       changed.push(bot);
     }
     if (changed.length) this.saveBots();
+    // #5898: the person's rooms the retired one still leads follow it (server/rooms/room-lead.ts).
+    for (const room of roomRetargets(this.groups, retired, id, owner, (botId) => { const bot = this.bot(botId); return bot ? this.botOwnerKey(bot) : undefined; })) this.patchGroup(room.id, room.patch);
     for (const bot of changed) this.emit({ type: "bot", botId: bot.id });
     return changed;
   }
 
   /** Step this bot down from Primary Bot. The role is not handed to anyone
-   * else. Managed teams belonged to the role, so they go with it. */
+   * else, and the rooms it leads keep it as their lead while it is in them.
+   * Managed teams belonged to the role, so they go with it. */
   clearPrimaryBot(id: string): BotRecord[] | null {
     const selected = this.bot(id);
     if (!selected) return null;
@@ -3677,7 +3708,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return true;
   }
 
-  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean } = {}): string | null {
+  pinTaskCwd(botId: string, threadId: string, fallbackCwd?: string, opts: { none?: boolean; privateOnly?: boolean; projectFolder?: string } = {}): string | null {
     const bot = this.bot(botId);
     const task = bot ? this.taskByThread(botId, threadId) : undefined;
     if (!bot || !task) return null;
@@ -3706,7 +3737,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (task.cwd !== undefined) return task.cwd;
-    const cwd = Object.keys(task.resumeCursors).length === 0 ? (bot.cwd ?? fallbackCwd ?? null) : null;
+    const cwd = Object.keys(task.resumeCursors).length === 0 ? (opts.projectFolder ?? bot.cwd ?? fallbackCwd ?? null) : null; // a project's folder first (server/projects/project-turn.ts)
     this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
     this.emit({ type: "bot", botId });
     return cwd;
@@ -3778,13 +3809,14 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return project;
   }
 
-  private patchOwnerFolder(owner: { botId: string } | { groupId: string }, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  private patchOwnerFolder(owner: { botId: string } | { groupId: string }, projectId: string, patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch }): BotProjectRecord | null {
     const found = this.folderOwner(owner);
     const project = this.ownerFolder(owner, projectId);
     if (!found || !project || (patch.name !== undefined && !patch.name.trim()) || (patch.emoji != null && !isProjectEmoji(patch.emoji))) return null;
     if (patch.name !== undefined) project.name = patch.name.trim().slice(0, 80);
     if (patch.emoji === null) delete project.emoji;
     else if (patch.emoji !== undefined) project.emoji = patch.emoji;
+    if (patch.project !== undefined) applyProjectPatch(patch.project, project);
     found.commit();
     return project;
   }
@@ -3809,7 +3841,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const kind = "botId" in owner ? "bot" as const : "group" as const;
     const tasksBefore = kind === "bot" ? this.saveNames.botTaskDigest(tasks) : this.saveNames.groupTaskDigest(tasks);
     for (const task of tasks ?? []) {
-      if (task.projectId === projectId) delete task.projectId;
+      if (task.projectId === projectId) { delete task.projectId; delete (task as { inProject?: true }).inProject; }
     }
     if (kind === "bot") this.saveNames.noteBotTasks(tasksBefore, tasks);
     else this.saveNames.noteGroupTasks(tasksBefore, tasks);
@@ -3825,7 +3857,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return this.createOwnerFolder({ botId }, name, emoji);
   }
 
-  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null }): BotProjectRecord | null {
+  patchProject(botId: string, projectId: string, patch: { name?: string; emoji?: string | null; project?: FolderProjectPatch }): BotProjectRecord | null {
     return this.patchOwnerFolder({ botId }, projectId, patch);
   }
 
@@ -3947,6 +3979,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
           Object.assign(task, { [key]: structuredClone(patch[key]) });
         }
       }
+      if (Object.hasOwn(patch, "projectId")) { if (bot.projects?.find((folder) => folder.id === patch.projectId)?.project) task.inProject = true; else delete task.inProject; } // a project's conversation leaves the one conversation (D-20261216-058 B)
       if (follows) {
         delete task.approvalMode;
         delete task.autoApprove;
@@ -4216,7 +4249,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       // Only a new task can receive an explicit working folder. The HTTP
       // caller validates it; subsequent turns use the existing pin unchanged.
       ...(cwd !== undefined ? { cwd } : {}),
-      ...(projectId ? { projectId } : {}),
+      ...(projectId ? { projectId, ...(bot.projects?.find((folder) => folder.id === projectId)?.project ? { inProject: true as const } : {}) } : {}),
       ...(openedBy ? { openedBy: structuredClone(openedBy) } : {}),
       // Set with the task, never after: a thread is never briefly someone else's.
       ...(ownerPrincipalId?.trim() ? { ownerPrincipalId: ownerPrincipalId.trim().toLowerCase() } : {}),

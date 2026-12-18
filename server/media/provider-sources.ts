@@ -22,6 +22,13 @@ export interface MediaProviderSource {
    * words while a person speaks, the voice while the text is written), the
    * preferred first. Absent: one recording, or one sentence, per request. */
   streams?: readonly LocalModelStream[];
+  /** The name of the server that announces the model, when it has one of
+   * its own (a server the person named on their computer). */
+  server?: string;
+  /** A computer's source: the stable id of the server that announces the
+   * model (the local model proxy's host id), the same on every route to it.
+   * Never an address. */
+  endpoint?: string;
 }
 
 /** Holders whose key is a grant not issued yet. */
@@ -60,13 +67,20 @@ export interface MediaSourceOptions {
   /** When it aborts, a declared speech server that has not answered yet is
    * left out; every other source is kept. */
   signal?: AbortSignal;
+  /** One source per model a server announces for the use, in its order,
+   * instead of its first model only: a menu that names each model. */
+  everyModel?: boolean;
+  /** #8129: a source for the whole installation, asked for nobody in
+   * particular (the decision model). In an organization only its own
+   * servers count: no member's computer, no member's own server. */
+  installation?: boolean;
 }
 
 interface MediaSourceDeps {
   organization: boolean;
   instances(person: string | null, use: MediaUse): readonly CatalogInstance[];
-  computer(person: string | null): Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string }>;
-  server(id: string): Pick<ProviderInstance, "mediaEndpoint"> | null;
+  computer(person: string | null): Array<{ baseUrl: string; uses: AnnouncedModels; desktopId?: string; label?: string; hostId?: string }>;
+  server(id: string): Pick<ProviderInstance, "mediaEndpoint"> & { models?: { uses?: AnnouncedModels } } | null;
   orgMeansForMembers(): boolean;
   ownSpeechServers?(person: string | null): readonly OwnModelServer[];
 }
@@ -94,10 +108,13 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
     return sources.filter((source) => source !== undefined);
   }
 
-  return async (person: string | null, use: MediaUse, context?: DeviceAskContext, options: MediaSourceOptions = {}): Promise<MediaProviderSource[]> => {
-    if (deps.organization && !person) return [];
+  /** The sources the one provider list offers for a use. No network. */
+  function announced(person: string | null, use: MediaUse, context?: DeviceAskContext, options: MediaSourceOptions = {}): MediaProviderSource[] {
+    if (deps.organization && !person && !options.installation) return [];
     const instances = deps.instances(person, use);
-    const computers = deps.computer(person).filter((endpoint) => endpoint.uses[use]?.length);
+    // An organization's installation source is never a member's computer.
+    const computers = deps.organization && !person ? [] : deps.computer(person).filter((endpoint) => endpoint.uses[use]?.length);
+    const models = (ids: readonly string[] | undefined) => (options.everyModel ? ids ?? [] : (ids ?? []).slice(0, 1));
     const catalog = providerCatalog({
       instances, place: deps.organization ? "organization" : "solo",
       orgMeansForMembers: deps.orgMeansForMembers(),
@@ -107,18 +124,29 @@ export function createMediaSourcesFor(deps: MediaSourceDeps) {
     for (const provider of providersFor(catalog, use)) {
       if (provider.kind === "computer" && computers.length) {
         for (const endpoint of computers) {
-          const source: MediaProviderSource = { id: provider.id, label: provider.label, baseUrl: endpoint.baseUrl, model: endpoint.uses[use]![0]!, payer: "computer" };
-          sources.push(options.list ? source : lazyKey(source, () => withDesktopModelPerson(person, desktopModelApiKey, endpoint.desktopId, context, MEDIA_GRANT_MS)));
+          for (const model of models(endpoint.uses[use])) {
+            const source: MediaProviderSource = { id: provider.id, label: provider.label, baseUrl: endpoint.baseUrl, model, payer: "computer", ...(endpoint.label ? { server: endpoint.label } : {}), ...(endpoint.hostId ? { endpoint: endpoint.hostId } : {}) };
+            sources.push(options.list ? source : lazyKey(source, () => withDesktopModelPerson(person, desktopModelApiKey, endpoint.desktopId, context, MEDIA_GRANT_MS)));
+          }
         }
       } else if (provider.kind === "server") {
         for (const connection of provider.connections) {
           if (connection.state !== "connected" || !connection.uses?.includes(use) || !connection.instanceId || !connection.payer) continue;
-          const endpoint = deps.server(connection.instanceId)?.mediaEndpoint?.(use);
-          if (endpoint) sources.push({ ...endpoint, id: provider.id, label: provider.label, payer: connection.payer });
+          const server = deps.server(connection.instanceId);
+          const endpoint = server?.mediaEndpoint?.(use);
+          if (!endpoint) continue;
+          const named = options.everyModel ? server?.models?.uses?.[use] ?? [endpoint.model] : [endpoint.model];
+          for (const model of named) sources.push({ ...endpoint, model, id: provider.id, label: provider.label, payer: connection.payer });
         }
       }
     }
-    if (use === "speech") sources.push(...await ownSpeechSources(person, options));
+    return sources;
+  }
+
+  const sourcesFor = async (person: string | null, use: MediaUse, context?: DeviceAskContext, options: MediaSourceOptions = {}): Promise<MediaProviderSource[]> => {
+    const sources = announced(person, use, context, options);
+    if (use === "speech" && (!deps.organization || person)) sources.push(...await ownSpeechSources(person, options));
     return sources;
   };
+  return Object.assign(sourcesFor, { announced });
 }

@@ -57,7 +57,9 @@ import { firstAudioNotice, providerFallbackNotice, streamedTranscriptNotice, upl
 import { openHttpSpeechStream } from "../tts/http-speech-stream.ts";
 import { voiceFullDuplexEnabled } from "./voice-call-duplex.ts";
 import {
+  cleanSttBackup,
   cleanSttChoice,
+  cleanTtsBackup,
   cleanTtsChoice,
   decodeProviderVoices,
   cleanProviderVoices,
@@ -1032,8 +1034,11 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
   const localCall = url.searchParams.get("localCall") === "1"
     && (action === "stream" || action === "speech" || action === "transcribe" || action === "listen") && isCatalogVoiceProvider(picked);
   if (localCall) {
-    if (roleOf === "tts") ttsKeys = ttsKeys.filter((candidate) => candidateProvider(candidate) === picked);
-    else sttKeys = sttKeys.filter((candidate) => candidateProvider(candidate) === picked);
+    // no other provider takes a local call over, except the backup the person chose (D-20261215-007)
+    const backup = roleOf === "tts" ? choice.ttsBackup : choice.sttBackup;
+    const kept = (candidate: VoiceKeyCandidate) => candidateProvider(candidate) === picked || (backup !== undefined && candidateProvider(candidate) === backup);
+    if (roleOf === "tts") ttsKeys = ttsKeys.filter(kept);
+    else sttKeys = sttKeys.filter(kept);
   }
   const keys = roleOf === "stt" ? sttKeys : ttsKeys;
   const readAloud = (body as Record<string, unknown> | null)?.readAloud === true;
@@ -1352,6 +1357,9 @@ export function requestedChoice(action: string, url: URL, body: Record<string, u
   const saved = effectiveVoiceChoice(preference === undefined || preference === null ? {} : cleanVoiceModeSettings(preference), botId || undefined);
   const tts = cleanTtsChoice(read("tts"));
   const stt = cleanSttChoice(read("stt"));
+  // D-20261215-007: a request names its backup, else the person's synced one holds
+  const ttsBackup = read("ttsBackup") !== undefined ? cleanTtsBackup(read("ttsBackup")) : saved.ttsBackup;
+  const sttBackup = read("sttBackup") !== undefined ? cleanSttBackup(read("sttBackup")) : saved.sttBackup;
   const rawVoices = read("voices");
   const voices: ProviderVoices = {
     ...saved.voices,
@@ -1367,5 +1375,11 @@ export function requestedChoice(action: string, url: URL, body: Record<string, u
     // "" is the provider's default voice (xAI's Not set)
     delete voices.xai;
   }
-  return { tts: tts ?? saved.tts, stt: stt ?? saved.stt, voices, ...(badVoice ? { badVoice: true as const } : {}) };
+  const chosen = { tts: tts ?? saved.tts, stt: stt ?? saved.stt };
+  return {
+    ...chosen,
+    ...(ttsBackup && ttsBackup !== chosen.tts ? { ttsBackup } : {}),
+    ...(sttBackup && sttBackup !== chosen.stt ? { sttBackup } : {}),
+    voices, ...(badVoice ? { badVoice: true as const } : {}),
+  };
 }

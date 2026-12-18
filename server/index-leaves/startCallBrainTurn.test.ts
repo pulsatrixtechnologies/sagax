@@ -231,6 +231,41 @@ describe("startCallBrainTurn", () => {
     expect(t.errors).toEqual([]);
   });
 
+  // [M-20261216-004]: the call starts before the local model is up and its
+  // server refuses the connection; the call looped on it, line after line
+  it("never speaks a refused connection, says the one line once and does not ask the local model again", async () => {
+    fake.options.refuseConnection = true;
+    const t = setup();
+    const receipt = await t.say("how's the week looking");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the engine's words are never the bot's: the one short line, in the call's language
+    const line = "My local model is not answering, so I am using my usual model.";
+    expect(t.streamed()).toBe(line);
+    expect(t.replies().map((row) => row.text)).toEqual([line]);
+    expect(t.replies()[0]).toMatchObject({ requestMessageId: receipt!.message.id });
+    // the usual model takes the line on the fast tier
+    expect(t.host.startTurn.mock.calls[0][2]).toMatchObject({ callBrainFallback: true });
+    // the second line of the same call does not ask the local model again,
+    // and says nothing more about it
+    await t.say("and Tuesday");
+    expect(fake.requests).toHaveLength(1);
+    expect(t.host.startTurn).toHaveBeenCalledTimes(2);
+    expect(t.streamed()).toBe(line);
+    expect(t.replies().map((row) => row.text)).toEqual([line]);
+    expect(t.errors).toEqual([]);
+  });
+
+  it("says that one line in the call's language, once, when the local model refused (fr)", async () => {
+    fake.options.refuseConnection = true;
+    const t = setup();
+    await t.say("comment va la semaine", { language: "fr" });
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.streamed()).toBe("Mon modèle local ne répond pas, j'utilise mon modèle habituel.");
+    await t.say("et mardi", { language: "fr" });
+    expect(t.streamed()).toBe("Mon modèle local ne répond pas, j'utilise mon modèle habituel.");
+    expect(t.errors).toEqual([]);
+  });
+
   it("keeps the effort the person chose for the bot (D-20261206-113)", async () => {
     const t = setup({}, { modelSelection: { instanceId: "claude", model: "big", auto: true, effort: "medium" } });
     await t.say("how's the week looking");
@@ -259,6 +294,118 @@ describe("startCallBrainTurn", () => {
     expect(t.host.markTaskContextExternallyUpdated).toHaveBeenCalledWith(t.bot, t.threadId, false);
     await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
     expect(t.errors).toEqual([]);
+  });
+
+  // #6679: the person heard "I'm looking", then nothing
+  type UsualTurn = (opts: { userMessage: { id: string }; onDispatchError?: (message: string) => void; onTurnSettled?: () => void }) => unknown;
+  it.each<[string, UsualTurn]>([
+    ["fails", () => { throw new Error("the engine is down"); }],
+    // as the real startTurn refuses a turn (server/turns/start-turn-prepare-admit.ts:
+    // a usage limit, an engine the organization refuses, the owner's model offline):
+    // its notice through onDispatchError, the turn settled, the person's message returned
+    ["is refused (a usage limit)", (opts) => {
+      opts.onDispatchError?.("Nimbus reached its usage limit.");
+      opts.onTurnSettled?.();
+      return opts.userMessage;
+    }],
+    ["starts no turn", () => undefined],
+  ])("says one short line on the call when the usual model %s after the hand-off", async (_name, usual) => {
+    fake.options.reply = () => "[look] Je regarde ton agenda.";
+    const t = setup();
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => usual(opts));
+    const receipt = await t.say("qu'est-ce que j'ai à mon agenda cet après-midi");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies().map((row) => row.text)).toEqual(["Je regarde ton agenda.", "Ça n’a pas fonctionné. Tu peux réessayer."]);
+    expect(t.replies()[1]).toMatchObject({ requestMessageId: receipt!.message.id });
+    // spoken through the same frames, after the sentence
+    expect(t.streamed()).toBe("Je regarde ton agenda. Ça n’a pas fonctionné. Tu peux réessayer.");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  // #6679: the model promised to look without writing the mark: nothing
+  // followed the promise
+  it("hands the line over when the model promises to look without the mark", async () => {
+    // as a made-up result would follow it: only the promise is said and kept
+    fake.options.reply = () => "Let me look at your calendar. You are free all afternoon.";
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the usual model takes the same line, with its tools, in the same conversation
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message, voiceCall: expect.objectContaining({ callId: CALL }),
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me look at your calendar."]);
+    expect(t.streamed()).toBe("Let me look at your calendar.");
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  // #6679: the person talked over the promise before it ended: the line is
+  // not handed over, and the person hears the promise, then nothing
+  it("hands the line over when the person talks over the promise to look", async () => {
+    fake.options.reply = () => "[look] Let me look at your calendar. You are free all afternoon.";
+    fake.options.pieceMs = 120;
+    const t = setup();
+    const receipt = await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.streamed().length).toBeGreaterThan(0));
+    // the new words cut the answer over its promise: they wait for the hand-off
+    expect(await t.say("no wait, ask about tomorrow instead")).toBeNull();
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.host.startTurn).toHaveBeenCalledWith("b1", "what's on my calendar this afternoon", expect.objectContaining({
+      threadId: t.threadId, userMessage: receipt!.message,
+    }));
+    expect(t.host.startTurn.mock.calls[0][2].callBrainFallback).toBe(false);
+    // the promise sentence said so far is kept (the cut lands as it streams)
+    const kept = String(t.replies()[0]?.text);
+    expect(kept.startsWith("Let")).toBe(true);
+    expect(kept.length).toBeLessThan("Let me look at your calendar.".length);
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.errors).toEqual([]);
+  });
+
+  it("says the short line in the call's language (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => {
+      opts.onDispatchError?.("Nimbus reached its usage limit.");
+      return opts.userMessage;
+    });
+    await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies()[1]!.text).toBe("That didn’t work. You can try again.");
+  });
+
+  it("says nothing more when the usual model's turn is admitted (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => opts.userMessage);
+    await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    await vi.waitFor(() => expect(callBrainTurns.current(t.threadId)).toBeUndefined());
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check your inbox."]);
+    expect(t.streamed()).toBe("Let me check your inbox.");
+  });
+
+  // #6679, D-20261207-036: a new sentence after the mark is made up, never said
+  it("says only the words before the mark when a new sentence follows it, as it streams", async () => {
+    fake.options.reply = () => "Let me check [look] You have two meetings at 3. The first is with Sam.";
+    const t = setup();
+    await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    // the words streamed as they came (the space after "check" with them), nothing of the new sentence
+    expect(t.streamed().trimEnd()).toBe("Let me check");
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check"]);
+  });
+
+  it("says one sentence through a mark inside it, as it streams (#6679)", async () => {
+    fake.options.reply = () => "I'll look [look] at your calendar. You have two meetings at 3.";
+    const t = setup();
+    await t.say("what's on my calendar this afternoon");
+    await vi.waitFor(() => expect(t.host.startTurn).toHaveBeenCalled());
+    expect(t.streamed()).toBe("I'll look at your calendar.");
+    expect(t.replies().map((row) => row.text)).toEqual(["I'll look at your calendar."]);
   });
 
   it("gives the line on after a promise that ends without a stop (D-20261207-036)", async () => {

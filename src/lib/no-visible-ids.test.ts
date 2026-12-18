@@ -152,6 +152,37 @@ describe("no UUID on screen", () => {
     expect(markup).toContain(`title="${TASK_FOLDER}"`);
   });
 
+  it("a project place names the computer or says nowhere, never the device id", async () => {
+    const { projectPlace } = await import("./project-place");
+    const context = { userId: PERSON_ID, placeLabels: {}, desktops: [], currentDesktopId: null };
+    const elsewhere = projectPlace(
+      { projectId: "nimbus" },
+      { computer: "local", host: { kind: "machine" as const, userId: "else", deviceId: THREAD_ID } },
+      context,
+    );
+    expect(elsewhere.kind).toBe("elsewhere");
+    expect(elsewhere.name).toBe(null);
+    expect(elsewhere.folder).toBe(null);
+    const unknown = projectPlace(
+      { projectId: "nimbus", cwd: TASK_FOLDER },
+      { computer: "local" },
+      { ...context, currentDesktopId: THREAD_ID },
+    );
+    expect(unknown.name).toBe(null);
+    expect(unknown.known).toBe(false);
+  });
+
+  it("a project's place line names the place and the folder, never the project, bot or device id (#8195)", async () => {
+    const { projectPlaceWords } = await import("./project-view");
+    const { ProjectPlaceLine } = await import("@/components/projects/ProjectPlaceLine");
+    const folder = { id: THREAD_ID, name: "Nimbus", project: { place: { where: "this_computer" as const, device: THREAD_ID, folder: TASK_FOLDER }, updatedAt: 1 } };
+    const context = { userId: PERSON_ID, placeLabels: {}, desktops: [], currentDesktopId: null };
+    const words = projectPlaceWords(folder, { computer: "local" }, context, "/Users/ann");
+    expect(words.label).toBe(`${t("projects.place.otherComputer")} · ${t("folder.conversation")}`);
+    expectNoUuid(words.label);
+    expectNoUuid(visibleText(createElement(ProjectPlaceLine, { words })));
+  });
+
   it("the This run card shows commands and labels, not step ids", () => {
     const text = visibleText(createElement(VerifyCard, {
       steps: [

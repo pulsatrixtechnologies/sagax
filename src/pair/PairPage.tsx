@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DesktopWorkspaceSwitcher } from "../components/DesktopWorkspaceSwitcher";
+import { serverPairingInputProblem } from "../../shared/pairing-code";
+import { pairingInputProblemText } from "@/lib/pairing-input-text";
 import { t } from "@/lib/i18n";
 import { fetchEnvironmentDescriptor } from "@/lib/environment-descriptor";
 
@@ -227,6 +229,12 @@ export function PairPage({ initialCode: handedCode, initialEmail = null, reason,
     e.preventDefault();
     if (signInCredentialSpent(code.trim())) {
       setError(t("pair.pulsatrix.errorSpent"));
+      return;
+    }
+    // Something else pasted in the box: say what it is, and spend no attempt.
+    const problem = serverPairingInputProblem(code);
+    if (problem && problem !== "incomplete") {
+      setError(pairingInputProblemText(problem));
       return;
     }
     setBusy(true);

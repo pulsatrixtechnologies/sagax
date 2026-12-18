@@ -54,12 +54,21 @@ export function ChannelMembers(props: {
   /** 2026-11-03 (JC): the group's lead (who answers a plain message), shown
    * on its row; with onSetLead, every other row offers "Make lead". */
   leadBotId?: string;
+  /** A room whose lead is no longer in it: a small banner names the loss and
+   * the way to give the room a new lead (absent: no banner). */
+  leadMissing?: boolean;
   onSetLead?: (id: string) => void;
   part?: "all" | "humans" | "bots";
 }) {
   const part = props.part ?? "all";
   return (
     <div className="flex flex-col gap-3">
+      {props.leadMissing && (
+        <p role="note" data-lead-missing="" className="rounded-xl bg-card px-3 py-2 text-[12.5px] leading-4 text-ink-secondary">
+          {t("groupPanel.lead.missing")}
+          {props.onSetLead && ` ${t("groupPanel.lead.missingHint")}`}
+        </p>
+      )}
       {part !== "bots" && (
       <section>
         {part === "all" && <h2 className="px-2 text-[12px] font-semibold text-ink-secondary">Gens</h2>}

@@ -21,6 +21,10 @@
 // person opened it: the local server then starts with the app). Only leaving
 // server mode (Settings > General > Server > Change, or the Server menu)
 // clears it, and that signs out of the server.
+
+const { bareHost, isLoopbackHost, isPrivateNetworkHost } = require("./private-network-host.cjs");
+const { ENVIRONMENT_PATH, LEGACY_ENVIRONMENT_PATH } = require("./legacy-names.mjs");
+
 const LOCAL_ID = "local";
 const MAX_NAME = 60;
 
@@ -62,24 +66,141 @@ function parsePairingLink(input) {
   }
 }
 
-/** The desktop connection form accepts a hostname, HTTPS address or pairing
- * link. Keep codes out of queries/history and refuse unrelated URL paths. */
-function parseHostedWorkspaceLink(input) {
-  if (typeof input !== "string") return null;
-  const text = input.trim();
-  if (!text || /[\s\\]/.test(text)) return null;
+const PAIRING_CODE = /^[A-Z0-9-]{12,16}$/i;
+
+/** What the desktop's connect form was given, read once: `{ link }` (a
+ * pairing link as parsePairingLink returns it) or `{ problem }`, one sentence
+ * that says what is wrong with it. It takes a server address with or without
+ * its scheme, or a pairing link (`/pair#code=...`). https is the default; plain
+ * http is taken on a private network only (isPrivateNetworkHost), where a
+ * server the person runs at home or on a tailnet usually has no certificate,
+ * and an address written without a scheme there is read as http, except a
+ * Tailscale name (`*.ts.net`), which carries one, or an explicit :443. A code
+ * travels in the hash only: a query string reaches server logs (upstream 4763).
+ * A refusal never repeats the input: the clipboard may hold a password. */
+function readHostedWorkspaceLink(input) {
+  const text = typeof input === "string" ? input.trim() : "";
+  if (!text) return { problem: "Enter the server's address or paste its pairing link." };
+  if (/[\s\\]/.test(text)) return { problem: "The address has a space or a backslash in it: paste only the server's address or its pairing link." };
+  if (/^[A-Z0-9]{4}(-?[A-Z0-9]{4}){2}$/.test(text)) {
+    return { problem: "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address." };
+  }
+  const schemed = /^[a-z][a-z0-9+.-]*:\/\//i.test(text);
+  let url;
+  let typed443 = false;
   try {
-    const url = new URL(text.includes("://") ? text : `https://${text}`);
-    const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) return null;
-    if (url.username || url.password || url.search || !["/", "/pair", "/pair/"].includes(url.pathname)) return null;
-    if (!loopback && !url.hostname.includes(".")) return null;
-    const parsed = parsePairingLink(url.href);
-    if (!parsed || (url.hash && (!parsed.code || !/^[A-Z0-9-]{12,16}$/i.test(parsed.code)))) return null;
-    return parsed;
+    url = new URL(schemed ? text : `https://${text}`);
+    // https drops a typed :443 as its default port, and http keeps it: read
+    // that way, an explicit :443 without a scheme stays https on 443 below.
+    typed443 = !schemed && new URL(`http://${text}`).port === "443";
+  } catch {
+    return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return { problem: "The address must start with https:// (or http:// on your own network)." };
+  if (url.username || url.password) return { problem: "Leave the user name and password out of the address: the server signs you in." };
+  if (url.searchParams.has("code")) return { problem: "Keep the pairing code after #, not in the URL query." };
+  if (url.search) return { problem: "The address has a query (?...): paste only the server's address or its pairing link." };
+  if (!["/", "/pair", "/pair/"].includes(url.pathname)) return { problem: "The address has a path after the server's name: paste only the server's address or its /pair link." };
+  const host = bareHost(url.hostname);
+  const loopback = isLoopbackHost(host);
+  const privateHost = isPrivateNetworkHost(url.hostname); // with its trailing dot: "nas." is a public name
+  const oneLabel = !host.includes(".") && !host.includes(":") && !url.hostname.endsWith(".");
+  if (oneLabel && !loopback && !schemed && !url.port && !typed443) {
+    return { problem: "Add the port (like :8799) or http:// before a server name with no dot in it." };
+  }
+  if (oneLabel && !privateHost) return { problem: "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link." };
+  if (!schemed && privateHost && !host.endsWith(".ts.net") && !typed443) url.protocol = "http:";
+  if (url.protocol === "http:" && !privateHost) {
+    return { problem: "http:// works only on your own network (a private address, a .local, .home.arpa or .ts.net name, or a name with no dot). Use https:// for this server." };
+  }
+  if (url.hash && !/(?:^|[#&])code=/.test(url.hash)) return { problem: "The part after # is not a pairing code: paste the whole pairing link the server printed." };
+  const parsed = parsePairingLink(url.href);
+  if (!parsed || (url.hash && (!parsed.code || !PAIRING_CODE.test(parsed.code)))) {
+    return { problem: "The pairing code after #code= is not a pairing code: copy the whole link the server printed again." };
+  }
+  return { link: parsed };
+}
+
+/** The pairing link readHostedWorkspaceLink reads, or null when it refuses. */
+function parseHostedWorkspaceLink(input) {
+  return readHostedWorkspaceLink(input).link ?? null;
+}
+
+// ── the typed-in address, checked while the person types ─────────────────
+//
+// The connect form (Settings > Organization > Connect to a server) asks one
+// public question of the address while it is typed, the same well-known
+// descriptor "Join a Perspicax server" probes, and returns one state the form
+// shows: "invalid" with the one sentence readHostedWorkspaceLink says,
+// "searching" while the request runs, "found" with the server's name and
+// release, or "notFound". No route answers both a name and a release without
+// signing in: the descriptor names the server (label) and carries its release,
+// and an unauthenticated /api/health carries the release but no name, so
+// "found" reads the descriptor; a server whose descriptor is missing
+// (predating it) can still be connected to, so the app does not say
+// "not found" only because the descriptor is absent (a 404 on both paths).
+
+/** The states of a typed-in address: "empty" (nothing yet), "invalid"
+ * ({ problem } from the address read), "searching" (the question is out),
+ * "found" ({ name, version }) or "notFound" (nobody answers Sagax there). */
+
+const LOOKUP_PROBLEM_KEYS = Object.freeze({
+  "The address has a space or a backslash in it: paste only the server's address or its pairing link.": "whitespace",
+  "This is a pairing code alone: paste the whole pairing link the server printed, or the server's address.": "codeOnly",
+  "This is not a server address. Enter one like bots.example.com, 192.168.1.20:8799 or a pairing link.": "notAnAddress",
+  "The address must start with https:// (or http:// on your own network).": "scheme",
+  "Leave the user name and password out of the address: the server signs you in.": "hasCredentials",
+  "Keep the pairing code after #, not in the URL query.": "codeInQuery",
+  "The address has a query (?...): paste only the server's address or its pairing link.": "hasQuery",
+  "The address has a path after the server's name: paste only the server's address or its /pair link.": "hasPath",
+  "Add the port (like :8799) or http:// before a server name with no dot in it.": "oneLabelNoPort",
+  "http:// works only on your own network (a private address, a .local, .home.arpa or .ts.net name, or a name with no dot). Use https:// for this server.": "httpPublic",
+  "The part after # is not a pairing code: paste the whole pairing link the server printed.": "strayHash",
+  "The pairing code after #code= is not a pairing code: copy the whole link the server printed again.": "badCode",
+});
+
+/** The readHostedWorkspaceLink refusal sentence and its locale key, or null
+ * when the address reads; nothing typed reads as the "empty" key. */
+function addressProblemKey(input) {
+  if (!String(input ?? "").trim()) return { key: "empty", problem: null };
+  const { problem } = readHostedWorkspaceLink(input);
+  if (!problem) return null;
+  const key = LOOKUP_PROBLEM_KEYS[problem];
+  return { key: key ?? "notAnAddress", problem };
+}
+
+function shortName(name) {
+  return typeof name === "string" && name.trim() ? name.trim().slice(0, 60) : "";
+}
+
+/** Read one well-known descriptor path: its label (the server's own name)
+ * and release, or null when that path does not exist (404) or is not JSON. */
+async function descriptorAt(origin, path, fetchImpl) {
+  try {
+    const response = await fetchImpl(`${origin}${path}`, { redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(3_000) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("not ok");
+    const descriptor = await response.json();
+    return descriptor && typeof descriptor === "object" ? descriptor : null;
   } catch {
     return null;
   }
+}
+
+/** Ask the server behind an address its name and release while the address is
+ * typed: one state, never a throw. `fetchImpl` is injectable for tests. */
+async function lookupServerAtAddress(input, deps = {}) {
+  const read = addressProblemKey(input);
+  if (read && read.key === "empty") return { state: "empty" };
+  if (read) return { state: "invalid", ...read };
+  const { link } = readHostedWorkspaceLink(input);
+  const fetchImpl = deps.fetch ?? globalThis.fetch;
+  const origin = link.origin;
+  const found = await descriptorAt(origin, ENVIRONMENT_PATH, fetchImpl) ?? await descriptorAt(origin, LEGACY_ENVIRONMENT_PATH, fetchImpl);
+  if (!found) return { state: "notFound" };
+  const version = shortName(found.release) || shortName(found.version);
+  if (!version) return { state: "notFound" }; // not a server that answers Sagax
+  return { state: "found", name: shortName(found.label), version };
 }
 
 const SIGN_IN_CREDENTIAL = /^(?:sgx|omb)_pair_[A-Za-z0-9_-]{43}$/;
@@ -523,11 +644,13 @@ module.exports = {
   parseAuthReturnLink,
   parsePairingLink,
   parseHostedWorkspaceLink,
+  readHostedWorkspaceLink,
   serializeEnvironments,
   startupEnvironmentDir,
   withActive,
   withEnvironment,
   withLocalEnvironment,
+  lookupServerAtAddress,
   withMicrophone,
   withServerName,
   withoutEnvironment,

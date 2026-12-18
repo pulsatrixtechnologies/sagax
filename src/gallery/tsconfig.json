@@ -3,6 +3,6 @@
   "compilerOptions": {
     "noEmit": true
   },
-  "include": [".", "../novnc.d.ts"],
+  "include": [".", "../novnc.d.ts", "../state/store/model-room-task.ts"],
   "exclude": []
 }

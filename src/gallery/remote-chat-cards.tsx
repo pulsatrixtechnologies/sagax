@@ -22,6 +22,12 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "fr");
 const before = params.get("before") === "1";
+// ?latency=direct|relay shows the Connexion row measured (mockup states of
+// the remote session card); without it, the row shows the measure button.
+const latencyParam = params.get("latency");
+const latency: RemoteSessionView["latency"] = latencyParam === "direct" || latencyParam === "relay"
+  ? { path: latencyParam, ms: latencyParam === "direct" ? 12 : 40 }
+  : undefined;
 
 const SCREEN = "<svg xmlns='http://www.w3.org/2000/svg' width='1280' height='800'><rect width='1280' height='800' fill='#1f4e79'/><rect x='0' y='760' width='1280' height='40' fill='#202020'/><rect x='300' y='160' width='680' height='400' rx='8' fill='#f3f3f3'/><text x='640' y='370' fill='#52606d' font-family='sans-serif' font-size='28' text-anchor='middle'>POSTE-02</text></svg>";
 const realFetch = window.fetch.bind(window);
@@ -67,6 +73,7 @@ const view: RemoteSessionView = {
   ram: "32 Go",
   disk: "212 Go libres sur 476 Go",
   inventory: "ready",
+  ...(latency ? { latency } : {}),
   suggestions: [{ id: "rights" }, { id: "cpu" }, { id: "errors" }, { id: "startup" }],
 };
 const base: TerminalEmbed = { sessionId: "live", provider: "tailcat", resourceId: view.id, label: "Session à distance", hostLabel: "POSTE-02", status: "live", openedAt: NOW - 4 * 60_000 };

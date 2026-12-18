@@ -42,7 +42,7 @@ import {
 } from "@/lib/provider-rows";
 import { COMPUTER_PROVIDER_ID } from "../../../shared/model-provider";
 import { PERSONAL_PROVIDER_NAMES } from "../../../shared/provider-accounts";
-import { addedAccount, removableAccount } from "../../../shared/added-account";
+import { addedAccount, removableAccount, removableFromOwnList } from "../../../shared/added-account";
 import { AddAnotherAccount, EngineRow } from "../EnginesSettings";
 import { EngineApiKeyField } from "../EngineApiKeyField";
 import { engineReady } from "../EngineLibrary";
@@ -596,8 +596,9 @@ function accountLead(row: ProviderRow, list: ProviderList): { instanceId: string
 }
 
 /** One account (#4376, #4415): its name (renamed in place), the address and
- * state under it, ONE way in or out (Sign in, Sign out), and Remove while
- * the provider keeps another account (#4426, the first one too). A sign-in
+ * state under it, ONE way in or out (Sign in, Sign out), and Remove: on an
+ * organization server always (M-20261215-005), on a solo one while the
+ * provider keeps another account (#4426, the first one too). A sign-in
  * runs in the row itself: its state takes the button's place, its one step
  * sits under it. */
 function AccountLine({ row, group, list, index, total, open, show }: {
@@ -612,7 +613,9 @@ function AccountLine({ row, group, list, index, total, open, show }: {
   const mine = mineOfRow(row, list);
   // M-20261207-032: the second sign-in (Grok) is named as such, with its own address
   const name = row.slot ? t("engineConnect.account.second") : accountName(row, group, list.instances, index, total);
-  const address = row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
+  // A sign-in the engine made with an API key has no address: the line says
+  // so, and canSignOut offers no Sign out that cannot work.
+  const address = row.onApiKey ? null : row.slot ? mine?.accounts?.find((account) => account.slot === row.slot)?.email?.trim() || null : accountAddress(row, list.instances);
   const state = row.state === "connected" ? t("providers.state.connected") : t(STATE_KEY[row.state]);
   const plan = accountPlan(row, useAccountPlans());
   const { bots, selectedId } = useStoreFields("bots", "selectedId");
@@ -647,7 +650,9 @@ function AccountLine({ row, group, list, index, total, open, show }: {
     .map((other) => other!.instanceId)
     // an account a person added on an organization server is theirs, not the provider's account for everyone (the server leaves it out of its count too)
     .filter((id) => !(orgServer && addedAccount(id, driver)));
-  const removable = row.slot ? Boolean(mine) : Boolean(lead) && (addedAccount(lead!, driver) || removableAccount(lead!, others)) && (list.organization || !list.member);
+  // M-20261215-005: on an organization server the only account of its
+  // provider too, connected or not (it comes back from Add a provider)
+  const removable = row.slot ? Boolean(mine) : Boolean(lead) && (list.organization ? removableFromOwnList(lead!) : (addedAccount(lead!, driver) || removableAccount(lead!, others)) && !list.member);
   const run = (work: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -704,7 +709,8 @@ function AccountLine({ row, group, list, index, total, open, show }: {
           <span className="block text-[12px] leading-4 text-ink-secondary [overflow-wrap:anywhere]" data-provider-account-line={row.id}>
             {address && <><span data-provider-account-address="">{address}</span> · </>}
             <StatusText tone={tone}>{state}</StatusText>
-            {plan && <> · {plan}</>}
+            {row.onApiKey && <> · {t("engines.account.usesApiKey")}</>}
+            {plan && !row.onApiKey && <> · {plan}</>}
           </span>
           {row.state === "connected" && (
             <span className="block text-[12px] leading-4 text-ink-secondary" data-account-balance="">

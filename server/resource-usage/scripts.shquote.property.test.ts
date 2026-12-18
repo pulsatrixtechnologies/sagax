@@ -5,10 +5,31 @@
 // the quote survives, nothing of what followed leaks into a command, and a
 // command placed inside the text never runs.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { shQuote } from "./scripts.ts";
+
+/** The POSIX shell the round trip runs through. Everywhere but Windows it is
+ * /bin/sh. A Windows CI runner has no /bin, and spawning it there fails with
+ * ENOENT before the first case (#8132, #8133, #8134), so on win32 the test
+ * takes the sh.exe that ships with Git, a real POSIX shell: first on PATH,
+ * then beside Git's own exec path. The property is checked against a real
+ * shell on every platform, never skipped. */
+const testShell = (() => {
+  if (process.platform !== "win32") return "/bin/sh";
+  const pathEntry = Object.entries(process.env).find(([key]) => key.toLowerCase() === "path")?.[1] ?? "";
+  for (const directory of pathEntry.split(";")) {
+    const candidate = directory && path.win32.isAbsolute(directory) ? path.win32.join(directory, "sh.exe") : "";
+    if (candidate && existsSync(candidate)) return candidate;
+  }
+  const execPath = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
+  const besideGit = path.win32.resolve(execPath, "..", "..", "bin", "sh.exe");
+  if (existsSync(besideGit)) return besideGit;
+  throw new Error("no POSIX shell for the shQuote round trip: Git's sh.exe is not installed");
+})();
 
 /** Characters that carry meaning in a shell: quotes, expansions, separators
  * and whitespace, plus a few neutral ones so plain text rides along. The
@@ -30,9 +51,13 @@ const shellPaths = fc.oneof(
 );
 
 /** Reads what a real /bin/sh prints for a command line, as the resource
- * sampler builds it: `sh -c 'printf %s <quoted>'`. */
-function shPrints(quoted: string): string {
-  return execFileSync("/bin/sh", ["-c", `printf %s ${quoted}`], { encoding: "utf8", timeout: 5000 });
+ * sampler builds it: `printf %s <quoted>`, optionally followed by more
+ * command-line text. The script goes in on stdin (`sh -s`), never as the
+ * `-c` argument: on Windows the spawn quoting between Node and Git's sh.exe
+ * is lossy for backslash runs (a `\\` in the text arrives as `\`, #8295),
+ * while stdin carries the bytes through untouched on every platform. */
+function shPrints(quoted: string, suffix = ""): string {
+  return execFileSync(testShell, ["-s"], { input: `printf %s ${quoted}${suffix}\n`, encoding: "utf8", timeout: 5000 });
 }
 
 describe("shQuote round-trips a generated path through a real shell (#6173)", () => {
@@ -97,7 +122,7 @@ describe("shQuote round-trips a generated path through a real shell (#6173)", ()
     // The marker sits outside the quotes shQuote built. If a quote leaked
     // out, the marker would turn into part of a command instead of text.
     fc.assert(fc.property(shellPaths, (text) => {
-      const printed = execFileSync("/bin/sh", ["-c", `printf %s ${shQuote(text)} MARKER`], { encoding: "utf8", timeout: 5000 });
+      const printed = shPrints(shQuote(text), " MARKER");
       expect(printed).toBe(text + "MARKER");
     }), { seed: 6173, numRuns: 300 });
   });

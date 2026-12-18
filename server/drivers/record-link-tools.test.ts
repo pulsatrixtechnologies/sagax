@@ -46,7 +46,7 @@ describe("record links: every catalog tool is classified", () => {
       expect(appToolWordsLeave(name, {}), name).toBe(true);
     }
     for (const name of ["save_artifact", "skill_manage", "memory_update", "workspace_read", "vm_exec", "docs_update",
-      "list_coding_sessions", "read_coding_session_reply"]) {
+      "list_coding_sessions", "read_coding_session_reply", "post_to_chat"]) {
       expect(appToolWordsLeave(name, {}), name).toBe(false);
     }
   });

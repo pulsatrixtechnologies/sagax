@@ -96,6 +96,90 @@ test("hosted workspace input accepts addresses and keeps valid codes only in the
   assert.equal(env.parsePairingLink("https://a.example/pair#code=%"), null);
 });
 
+// Upstream 4763: a server the person runs at home or on a tailnet usually has no
+// certificate, so the connect form takes plain http there, and an address typed
+// without a scheme on such a network is read as http. The open internet stays
+// https only. Neutral names only: this repository is public.
+test("hosted workspace input takes plain http on a private network, https elsewhere", () => {
+  const origins = {
+    "http://192.168.1.20:8799": "http://192.168.1.20:8799",
+    "http://nas:8799": "http://nas:8799",
+    "http://box.tail0abc.ts.net:8799": "http://box.tail0abc.ts.net:8799",
+    "http://100.64.5.6:8799": "http://100.64.5.6:8799",
+    "http://[fd00::12]:8799": "http://[fd00::12]:8799",
+    "192.168.1.20:8799": "http://192.168.1.20:8799",
+    "10.0.0.5": "http://10.0.0.5",
+    "nas.local:8799": "http://nas.local:8799",
+    "nas:8799": "http://nas:8799",
+    "localhost:8799": "http://localhost:8799",
+    "box.tail0abc.ts.net": "https://box.tail0abc.ts.net",
+    "https://192.168.1.20:8443": "https://192.168.1.20:8443",
+    "bots.company.com": "https://bots.company.com",
+  };
+  for (const [address, origin] of Object.entries(origins)) {
+    assert.equal(env.parseHostedWorkspaceLink(address)?.origin, origin, address);
+  }
+  const paired = env.parseHostedWorkspaceLink("http://192.168.1.20:8799/pair#code=ABCD-EFGH-JKLM");
+  assert.equal(paired?.url, "http://192.168.1.20:8799/pair#code=ABCD-EFGH-JKLM");
+  for (const bad of ["http://cloud.example.com", "http://203.0.113.9:8799", "http://8.8.8.8", "nas", "ABCD-EFGH-JKLM", "ABCDEFGHJKLM"]) {
+    assert.equal(env.parseHostedWorkspaceLink(bad), null, bad);
+  }
+});
+
+test("a refused address says what is wrong with it", () => {
+  const problem = (input) => env.readHostedWorkspaceLink(input).problem ?? "";
+  assert.match(problem(""), /Enter the server's address/);
+  assert.match(problem("ABCD-EFGH-JKLM"), /pairing code alone/);
+  assert.match(problem("http://cloud.example.com"), /http:\/\/ works only on your own network.*Use https:\/\//);
+  assert.match(problem("https://a.example/?code=SECRET"), /after #, not in the URL query/);
+  assert.match(problem("https://a.example/?x=1"), /has a query/);
+  assert.match(problem("https://a.example/other"), /has a path after the server's name/);
+  assert.match(problem("https://user:password@a.example"), /user name and password/);
+  assert.match(problem("https://a.example/pair#code=%20"), /not a pairing code/);
+  assert.match(problem("https://a.example/#section"), /after # is not a pairing code/);
+  assert.match(problem("nas"), /Add the port \(like :8799\)/);
+  assert.match(problem("ftp://a.example"), /must start with https:\/\//);
+  assert.match(problem("https://a.example\\@b.example"), /space or a backslash/);
+  assert.equal(env.readHostedWorkspaceLink("https://bots.company.com").problem, undefined);
+});
+
+// A one-label name with a trailing dot ("nas.") is absolute: public DNS answers
+// it, the local search list never fills it in, so it is the open internet.
+test("a one-label name with a trailing dot is not a private network name", () => {
+  for (const bad of ["http://ai.:8799", "http://nas.:8799", "http://nas."]) {
+    assert.equal(env.parseHostedWorkspaceLink(bad), null, bad);
+  }
+  assert.equal(env.parseHostedWorkspaceLink("ai.:8799")?.origin, "https://ai.:8799");
+  assert.equal(env.parseHostedWorkspaceLink("https://ai.")?.origin, "https://ai.");
+});
+
+// An address typed without a scheme with an explicit :443 asks for https: it
+// must not become plain http on port 80.
+test("an address without a scheme on port 443 stays https on 443", () => {
+  for (const [address, origin] of Object.entries({
+    "192.168.1.20:443": "https://192.168.1.20",
+    "nas.local:443": "https://nas.local",
+    "nas:443": "https://nas",
+    "192.168.1.20:443/pair#code=ABCD-EFGH-JKLM": "https://192.168.1.20",
+  })) {
+    assert.equal(env.parseHostedWorkspaceLink(address)?.origin, origin, address);
+  }
+  assert.equal(env.parseHostedWorkspaceLink("http://192.168.1.20:443")?.origin, "http://192.168.1.20:443");
+  assert.equal(env.parseHostedWorkspaceLink("192.168.1.20:80")?.origin, "http://192.168.1.20");
+  assert.equal(env.parseHostedWorkspaceLink("nas:80")?.origin, "http://nas");
+});
+
+// The form shows its sentence in a dialog, and Add Server from Copied Pairing
+// Link reads the clipboard: a copied password read as a name or a path must not
+// come back on screen.
+test("a refusal never repeats what was typed or pasted", () => {
+  for (const input of ["s3cretPassw0rd", "http://s3cretPassw0rd.example.com", "https://a.example/s3cretPassw0rd", "http://203.0.113.9:8799/s3cretPassw0rd"]) {
+    const { problem } = env.readHostedWorkspaceLink(input);
+    assert.ok(problem, input);
+    assert.doesNotMatch(problem, /s3cretPassw0rd|203\.0\.113\.9/i, input);
+  }
+});
+
 test("workspace shell exposes only current identity and rejects subframes and unrelated windows", () => {
   const state = { environments: [{ id: "cloud", name: "Acme", origin: "https://acme.example" }], activeId: "cloud" };
   assert.deepEqual(env.workspaceSummary(state), { local: false, name: "Acme", origin: "https://acme.example" });
@@ -432,4 +516,71 @@ test("a server's own name and announced organization name persist, and an empty 
   // this computer and unknown ids are not renamed
   assert.equal(env.withServerName(state, "local", { label: "X" }), state);
   assert.equal(env.withServerName(state, "nope", { label: "X" }), state);
+});
+
+// ── the typed-in address, looked up while it is typed ──────────────────
+
+function descriptorFetch(descriptor, { firstStatus } = {}) {
+  // a server that answers Sagax must say its release: the bare descriptor
+  // the tests below care about is the label, the release is filled in
+  if (descriptor && typeof descriptor === "object" && descriptor.release === undefined && descriptor.version === undefined) {
+    descriptor = { ...descriptor, release: "0.4.3" };
+  }
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    if (firstStatus && urls.length === 1) return { ok: false, status: firstStatus };
+    return { ok: true, status: 200, json: async () => descriptor };
+  };
+  return { fetch, urls };
+}
+
+test("a typed address that is not a server yet reads as one lookup state", async () => {
+  const asked = descriptorFetch({});
+  const fetch = asked.fetch;
+  assert.deepEqual(await env.lookupServerAtAddress("  ", { fetch }), { state: "empty" });
+  const refused = await env.lookupServerAtAddress("http://bots.example.com", { fetch });
+  assert.equal(refused.state, "invalid");
+  assert.equal(refused.key, "httpPublic");
+  assert.match(refused.problem, /^http:\/\/ works only on your own network/);
+  assert.equal((await env.lookupServerAtAddress("ABCD-EFGH-IJKL", { fetch })).key, "codeOnly");
+  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "whitespace");
+  assert.equal((await env.lookupServerAtAddress("https://bots.example.com", { fetch })).state, "found");
+  // a refused address is never asked of a server; the https one was, once
+  await env.lookupServerAtAddress("http://bots.example.com", { fetch });
+  assert.equal(asked.urls.length, 1);
+  assert.equal(asked.urls[0], "https://bots.example.com/.well-known/sagax/environment");
+});
+
+test("each typed-address refusal the lookup line localizes carries one stable code", async () => {
+  // the component reads these codes through a map of literal locale keys, so
+  // a renamed code would silently fall back to the English sentence
+  const { fetch } = descriptorFetch({});
+  assert.equal((await env.lookupServerAtAddress("  ", { fetch })).state, "empty"); // nothing typed: no line, no code shown
+  assert.equal((await env.lookupServerAtAddress("two words here!", { fetch })).key, "whitespace");
+  assert.equal((await env.lookupServerAtAddress("ABCD-EFGH-IJKL", { fetch })).key, "codeOnly");
+  assert.equal((await env.lookupServerAtAddress("http://[", { fetch })).key, "notAnAddress");
+  assert.equal((await env.lookupServerAtAddress("my server", { fetch })).key, "whitespace");
+});
+
+test("a found server reads as its name and release from the well-known descriptor", async () => {
+  const { fetch, urls } = descriptorFetch({ label: "Nimbus", release: "0.4.3", version: "2026-10-08" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nimbus.example.com", { fetch }), { state: "found", name: "Nimbus", version: "0.4.3" });
+  assert.deepEqual(urls, ["https://nimbus.example.com/.well-known/sagax/environment"]);
+  // a server that predates the descriptor answers it only on the legacy path
+  const legacy = descriptorFetch({ label: "Atlas", release: "0.4.1" }, { firstStatus: 404 });
+  assert.deepEqual(await env.lookupServerAtAddress("atlas.example.test/pair#code=ABCD-EFGH-JKLM", { fetch: legacy.fetch }), { state: "found", name: "Atlas", version: "0.4.1" });
+  assert.equal(legacy.urls[1], "https://atlas.example.test/.well-known/openmausbot/environment");
+  // no name is fine (the form's name field keeps its placeholder); no
+  // version means it does not answer Sagax at all
+  assert.deepEqual(await env.lookupServerAtAddress("https://nimbus.example.com", { fetch: descriptorFetch({ label: "", release: "0.4.3" }).fetch }), { state: "found", name: "", version: "0.4.3" });
+});
+
+test("nobody answering Sagax reads as not found, and a broken answer never throws", async () => {
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: false, status: 404 }) }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => { throw new Error("ECONNREFUSED"); } }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => ({}) }) }), { state: "notFound" });
+  // a JSON body that is not an object, and a server with no release
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => "plain" }) }), { state: "notFound" });
+  assert.deepEqual(await env.lookupServerAtAddress("https://nobody.example.com", { fetch: async () => ({ ok: true, status: 200, json: async () => ({ label: "x" }) }) }), { state: "notFound" });
 });

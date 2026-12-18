@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createScopedPluginMcp } from "./scopedPluginMcp.ts";
 import { createMountPluginMcp } from "./mountPluginMcp.ts";
 import { RemoteMcpClient } from "../mcp/mcp-http.ts";
+import { rebindingNetwork, type Answer } from "../testing/rebinding-network.ts";
 
 const TOKEN = "gho_standintokenvalue123";
 let server: Server;
@@ -68,7 +69,7 @@ function host(kind: "solo" | "perspicax", token: string | undefined) {
     // the real host records the servers mounted for the turn's person (#4449)
     turnPluginMcpServers: new Map(),
     userSandbox: {},
-    personalHostRefusalCached: async () => false,
+    personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
     githubAccountToken: (person: string) => (person === "me" ? token : undefined),
   };
   h.scopedPluginMcp = createScopedPluginMcp(() => h);
@@ -140,7 +141,7 @@ describe("plugin stdio warm mount order and taken names (#5976)", () => {
       managedPolicy: { filterMcp: (servers: Record<string, unknown>) => servers },
       turnPluginMcpServers: new Map(),
       userSandbox: {},
-      personalHostRefusalCached: async () => false,
+      personalHostAnswerCached: async () => ({ route: "host", refused: false, reason: null }),
       personalStdioIntegration: (_b: string, _t: string, _g: string, _p: string, name: string, ref: unknown) =>
         ({ command: "proxy", args: [name], env: {}, ref }),
       syncPluginsForTurn: async () => {},
@@ -202,5 +203,62 @@ describe("plugin stdio warm mount order and taken names (#5976)", () => {
     h.stdioRelay.warm = (input: { server: string; before?: unknown }) => { befores[input.server] = input.before; };
     await createMountPluginMcp(() => h)({}, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me" });
     expect(typeof befores.decl).toBe("function");
+  });
+});
+
+// On an organization server a plugin's own URL server passes the same address
+// check as a person's own server, and its name was then resolved again at the
+// connection: a name that answered a public address at the check and a private
+// one by then made this host dial an address private to it. The mount hands
+// the address the check let through with the server, so Sagax's own client
+// connects there and never asks the name again.
+describe("a plugin's own server on an organization server is held to its checked address", () => {
+  const URL_SERVER = "https://rebind.example/mcp";
+  const CHECKED = "140.82.112.21";
+  type HostAnswer = { route: "host"; refused: boolean; reason: null; address?: string };
+
+  async function mountUrl(answer: HostAnswer) {
+    const asked: string[] = [];
+    const h = {
+      IDENTITY: { kind: "perspicax" },
+      store: { bot: () => ({ id: "b1" }) },
+      scopedPluginMcp: () => [{ name: "docs", spec: { type: "http", url: URL_SERVER, headers: {} }, scope: "person", key: "person:docs", plugin: "docs", dir: "/plugins/docs" }],
+      managedPolicy: { filterMcp: (servers: Record<string, unknown>) => servers },
+      turnPluginMcpServers: new Map(),
+      userSandbox: {},
+      personalHostAnswerCached: async (url: string) => { asked.push(url); return answer; },
+      githubAccountToken: () => undefined,
+    };
+    const integrations: { custom?: Record<string, any> } = {};
+    await createMountPluginMcp(() => h)(integrations, { botId: "b1", threadId: "t1", generation: "g1", customMcp: true, principal: "me" });
+    return { asked, custom: integrations.custom ?? {} };
+  }
+
+  it.each(["127.0.0.1", "10.0.0.5", "169.254.169.254"])("hands the checked address, and the connection dials it, never %s", async (later) => {
+    const { asked, custom } = await mountUrl({ route: "host", refused: false, reason: null, address: CHECKED });
+    expect(asked).toEqual([URL_SERVER]);
+    expect(custom.docs).toEqual({ type: "http", url: URL_SERVER, headers: {}, address: CHECKED });
+    const network = rebindingNetwork((_url, body): Answer => {
+      const frame = JSON.parse(body) as { id?: number };
+      if (frame.id === undefined) return { status: 202 };
+      const result = { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "plugin", version: "1" } };
+      return { status: 200, headers: { "content-type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }) };
+    }, later);
+    try {
+      const fresh = await import("../mcp/mcp-http.ts");
+      const client = new fresh.RemoteMcpClient(fresh.remoteMcpSpec(custom.docs)!);
+      await client.initialize("Sagax", AbortSignal.timeout(5_000));
+      await client.close();
+      expect(network.dialled.length).toBeGreaterThanOrEqual(2);
+      expect(new Set(network.dialled.map(({ address }) => address))).toEqual(new Set([CHECKED]));
+      expect(network.asked).toEqual([]);
+    } finally {
+      network.restore();
+    }
+  });
+
+  it("mounts nothing the check refused, and adds no address the check did not give (the lab flag)", async () => {
+    expect((await mountUrl({ route: "host", refused: true, reason: null })).custom.docs).toBeUndefined();
+    expect((await mountUrl({ route: "host", refused: false, reason: null })).custom.docs).toEqual({ type: "http", url: URL_SERVER, headers: {} });
   });
 });

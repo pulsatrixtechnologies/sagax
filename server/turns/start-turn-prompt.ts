@@ -8,7 +8,7 @@ import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
 import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
-import { compactBotLast, localModelPrompt } from "../context/compact-prompt.ts";
+import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../context/compact-prompt.ts";
 import { compactListedSchemaBytes } from "../context/context-buckets.ts";
 import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
@@ -21,6 +21,8 @@ import { followUpPromptPart, turnPromptMetadata } from "../messages/follow-up-su
 import { followUpCarrier } from "../../shared/summary-choice.ts";
 import { appMentionPrompt } from "../../shared/app-mentions.ts";
 import type { TurnState } from "./start-turn-state.ts";
+import { projectFilesPrompt, projectSystemPrompt } from "../projects/project-prompt.ts";
+import { turnProject } from "../projects/project-turn.ts";
 
 function fitCompactPrompt(state: TurnState): void {
   // #6574: the window the model announces sizes the list before the tools are mounted. When the fixed part (this
@@ -287,10 +289,12 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "stream", label: "Earlier topics", text: state.streamPart?.text ?? "" },
       // RULES.md: listed here, placed right after the soul by buildSystemPrompt
       { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(state.bot.id, { writes: Boolean(state.integrations.agents) }) },
+      { id: "project", label: "Project", text: projectSystemPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) },
       { id: "memory", label: "Memory", text: memoryPromptFor(state.bot, { managedWrites: Boolean(state.integrations.agents), fileTools: state.worksInWorkspace, withholdHostTools: withholdHostToolsFor(state.instance) }) },
       { id: "host-tools", label: "Host tools", text: withholdHostToolsFor(state.instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
       // docs/: an index only, never the documents (server/workspace/workspace-files.ts)
       { id: "docs", label: "Documents index", text: docsIndexPrompt(state.bot.id, { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none" }) },
+      { id: "project-files", label: "Project files", text: projectFilesPrompt(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot)), { tools: state.integrations.agents ? "agents" : state.worksInWorkspace && serverFiles ? "files" : "none", staging: state.placedText?.staging?.target ?? null }) },
       // liveBot was captured before awaited setup work; an assignment PUT
       // in that window must still reach this turn's prompt.
       { id: "skills", label: "Skills index", text: skillsPrompt?.text ?? "" },
@@ -323,8 +327,9 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // prompt for a route. The security policy stays inline.
       if (localRoutes && promptRefs) state.builtPrompt = localStandingRoutes(state.builtPrompt);
       const ordered = state.stablePrompt ? compactVolatileOrder(state.builtPrompt) : state.builtPrompt;
-      // #1276: on a local model a new bot shares the cache of the others
-      state.prompt = wantsCompact && state.instance.driverKind === "piAgent" ? compactBotLast(ordered) : ordered;
+      // #1276, M-20261217-007: on a local model a new bot shares the cache of
+      // the others, on pi first and now on every local compact turn
+      state.prompt = compactBotLastWanted({ compact: wantsCompact, driverKind: state.instance.driverKind, model: state.model }) ? compactBotLast(ordered) : ordered;
     };
     state.promptParts = onDemandPromptParts(state.promptParts, promptRefs, { local: localRoutes });
     publishPrompt();
@@ -351,7 +356,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     // #4527 lot C: an engine with no tool search of its own lists the agents
     // tools but the ones this session leaves out (server/tools/tool-keep-listing.ts);
     // what the turn offers is recorded in the session
-    const listingEngine = { driverKind: state.instance.driverKind, compactPrompt: Boolean(state.compactPrompt) };
+    const listingEngine = { driverKind: state.instance.driverKind, compactPrompt: Boolean(state.compactPrompt), localModel };
     if (state.integrations.agents) state.integrations.agents = withKeptAgentsListing(state.integrations.agents, sessionLeftOut ?? [], listingEngine);
     // Purposes follow the listing this turn mounts. The first pass stays
     // empty so those names do not change what is left out or pinned.

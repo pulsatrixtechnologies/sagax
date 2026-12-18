@@ -149,7 +149,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Avatar picture | Bot editor > Identity > Avatar | `sagax_settings` get, set `bot.avatar` | simple |
 | Color | Bot editor > Look | `sagax_settings` get, set `bot.color` | simple |
 | Mascot skin | Bot editor > Look | `sagax_settings` get, set `bot.skin` | simple |
-| Mascot look | Bot editor > Look | `sagax_settings` get, set `bot.mascot` | simple |
+| Propose a look in chat. Pass the requested picker look (e.g. {character: shiba, skins: {shiba: sesame}} or {shape: gem, material: metal, color: blue}) or {ideas: [look, look, look]}. Only the person applies it on the card. | Bot editor > Look | `sagax_settings` get, set `bot.mascot` | simple |
 | Mascot body | Bot editor > Look | `sagax_settings` get, set `bot.mascotBody` | simple |
 | Mascot expression | Bot editor > Look | `sagax_settings` get, set `bot.mascotExpression` | simple |
 | Voice | Bot editor > Voice | `sagax_settings` get, set `bot.voice` | simple |
@@ -163,12 +163,13 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Model and effort ({instanceId, model, effort}) | Bot editor > Model | `sagax_settings` get, set `bot.model` | simple |
 | Reasoning effort (low, medium, high, ...; keeps the model) | Bot editor > Model > Effort | `sagax_settings` get, set `bot.effort` | simple |
 | Fallback models | Bot editor > Model > Fallback | `sagax_settings` get, set `bot.fallback` | simple |
+| Photo model ({instanceId, model}): a message that carries pictures runs on it; null for the bot's own model | Bot editor > Model > Photos | `sagax_settings` get, set `bot.photoModel` | simple |
 | Runs with: the engine that runs this bot's model (piAgent, opencodeGo, openai-compat, or its own tool's kind such as claudeAgent or codex; null for the provider's default). Only what the provider's connection allows | Bot editor > Model > Runs with | `sagax_settings` get, set `bot.harness` | simple |
 | Context size in tokens (one of the sizes its model offers, such as 200000 or 1000000; null for the default) | Bot editor > Model > Context size | `sagax_settings` get, set `bot.contextWindow` | simple |
 | Compact threads when context reaches this share of the window (0 to 1, e.g. 0.75) or this many tokens; null follows the server | Bot editor > Model > Compact at | `sagax_settings` get, set `bot.compactAt` | simple |
 | Teams the Primary Bot manages (e.g. Built-in) | Bot editor > Permissions > Managed teams | `sagax_settings` get, set `bot.managedSections` | simple |
 | Ask before talking to other bots | Bot editor > Permissions | `sagax_settings` get, set `bot.approvePeerComms` | simple |
-| Send on your behalf ({policy: ask/allow, dailyCap}) | Bot editor > Permissions | `sagax_settings` get, set `bot.outbound` | simple (élargit les droits si allow) |
+| Send on your behalf ({policy: ask/allow}) | Bot editor > Permissions | `sagax_settings` get, set `bot.outbound` | simple (élargit les droits si allow) |
 | Teammates it may reach | Bot editor > Team | `sagax_settings` get, set `bot.peers` | simple (élargit les droits pour le bot qui parle lui-même) |
 | Who sees the bot (everyone, admins, {people}) | Bot editor > Visibility | `sagax_settings` get, set `bot.visibility` | simple; organisation : autrui |
 | Team (sidebar section) | Sidebar, drag the bot; New bot > Team | `sagax_settings` get, set `bot.section` | simple |
@@ -218,6 +219,10 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Delete a shared template and turn its link off (its id) | New bot > Share preset > Share the link > Turn off | `sagax_settings` set `template.remove` | suppression |
 | Lifecycle hooks on the bot computer (never on the server) | Bot editor > Permissions > Lifecycle hooks | `sagax_settings` get, set `bot.lifecycleHooks` | élargit les droits |
 | This bot's own computer order: computers, vm, cloud, or computer:<name>. Absent: it follows your order. | The bot's Workspace | `sagax_settings` get, set `bot.computerOrder` | simple |
+| Its projects (read only: each project's id, name, emoji, description, place and content summary; project.description, project.place and project.instructions change one) | Sidebar > Projects | `sagax_settings` get, set `bot.projects` | simple |
+| A project's description ({project: id, description: up to 300 characters, or null to clear it}) | Project page > Edit | `sagax_settings` get, set `project.description` | simple |
+| Where a project lives ({project: id, place: {where: auto/cloud/this_computer/local_vm, device?: a computer of the person, folder?}}; null follows Auto) | Project page > Place > Change | `sagax_settings` get, set `project.place` | simple |
+| A project's instructions, read every turn of its conversations (get: value {project: id}; set: {project: id, text}, empty text removes them; at most 12,000 bytes) | Project page > Instructions | `sagax_settings` get, set `project.instructions` | simple |
 | Where the bot runs (null: this server; {kind: machine, deviceId}; workers list the machines) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.host` | simple |
 | Machines a bot may run on (read only) | Bot editor > Behaviour > Runs on | `sagax_settings` get, set `bot.workers` | simple |
 | The bot's email address (its local part) | Bot panel > Overview > Email address | `sagax_settings` get, set `bot.inboundMail` | simple |
@@ -391,6 +396,11 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.contextIndicator` | simple |
 | Order of the message bar's movable buttons ({order: plus/model/usage/voice[], left: how many sit left of the text field}) | Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize | `sagax_settings` get, set `appearance.composerBarLayout` | simple |
 | Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons, the bot panel's Activity sections and its gear, share and close buttons) | Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons | `sagax_settings` get, set `appearance.uiLayout` | simple |
+| Open the bot panel on the Library tab and show pages in it (off, the default; on opens the panel on Library and shows pages beside the conversation) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.sidePanelLibrary` | simple |
+| Show follow-up suggestions in the message box (off, the default; on shows the first suggestion in the empty box and Tab or a click puts it in the box without sending) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.composerSuggestions` | simple |
+| Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.projects` | simple |
+| Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
+| Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
 
 ### Notifications et confidentialité
 
@@ -401,6 +411,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Reach me by WhatsApp: connect your own WhatsApp Business number ({ accessToken, phoneNumberId, appSecret?, templateName?, templateLanguage?, businessAccountId? } from your Meta app; the template is checked with Meta), change { templateName?, templateLanguage?, appSecret?, businessAccountId? } or check the template again with { update: true }, prove your number with { link: {} } (a wa.me code), { link: { number } } (the code by your template) then { link: { code } }, or { disconnect: true } | Bot panel > Overview > Reach me > WhatsApp | `sagax_settings` set `notifications.reachMeWhatsApp` | simple |
 | Notification sounds | Settings > General > Notifications | `sagax_settings` get, set `notifications.sounds` | simple |
 | Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip) | Settings > General > Notifications | `sagax_settings` get, set `notifications.soundChoice` | simple |
+| Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it) | Settings > General > Notifications | `sagax_settings` get, set `notifications.soundVolume` | simple |
 | Persistent notifications | Settings > General > Notifications | `sagax_settings` get, set `notifications.persistent` | simple |
 | Dock badge | Settings > General > Notifications | `sagax_settings` get, set `notifications.dockBadge` | simple |
 | Approval chime | Settings > General > Notifications | `sagax_settings` get, set `notifications.approvalChime` | simple |
@@ -418,7 +429,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 |---|---|---|---|
 | What a click on the chat bar's voice button starts (dictation, the default; conversation: the voice conversation) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.composerVoiceMode` | simple |
 | The dictation's language (auto, the default: detected; or a language code such as fr, en) | The chat bar > the voice button's arrow | `sagax_settings` get, set `models.dictationLanguage` | simple |
-| Voice mode (voice, speed, language) | Settings > Providers > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
+| Voice mode (voice, speed, language; tts and stt: who speaks and who hears, auto or one provider such as computer; ttsBackup and sttBackup: the provider tried right after, such as computer; bots: the same per bot) | Settings > Providers > Voice > Voice mode | `sagax_settings` get, set `models.voiceMode` | simple |
 | Fish Audio model | Settings > Providers > Voice | `sagax_settings` get, set `models.fishModel` | simple; organisation : organisation |
 | Image generation | Settings > Providers > Models > Images | `sagax_settings` get, set `models.imageGen` | simple; organisation : organisation |
 | Decision model | Settings > Providers > Models > Decision model | `sagax_settings` get, set `models.decider` | simple; organisation : organisation |

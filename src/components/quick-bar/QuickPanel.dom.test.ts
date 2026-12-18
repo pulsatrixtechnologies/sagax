@@ -6,6 +6,68 @@ import { expect, it, vi } from "vitest";
 import { QuickBar } from "./QuickPanel";
 import type { QuickView } from "./protocol";
 
+it("is the compact bar the point layer draws, its avatar choosing the bot and the answer under it", () => {
+  // D-20261217-018: one Quick bar everywhere. The shortcut's window draws the compact bar (the point layer's
+  // pill, in the same frame), and what the large bar carried hangs under it.
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const input = vi.fn();
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "Research", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
+  try {
+    draw();
+    const place = host.querySelector<HTMLElement>("[data-quick-place]")!;
+    const bar = place.querySelector<HTMLElement>("[data-point-bar]")!;
+    expect(bar.className).toContain("point-bar");
+    expect(host.querySelector("[data-quick-field]")).toBeNull();
+    const field = bar.querySelector<HTMLInputElement>("input.point-field")!;
+    expect(document.activeElement).toBe(field);
+    expect(field.placeholder).toBe("Write a message to Wren · Research");
+    // The avatar is the bot switch: it lists the bots under the bar.
+    flushSync(() => bar.querySelector<HTMLButtonElement>('button[aria-label="Switch bot"]')!.click());
+    const choices = [...host.querySelectorAll<HTMLButtonElement>("[aria-pressed]")];
+    expect(choices.map(choice => choice.textContent)).toEqual(["WrenResearch", "Finch"]);
+    expect(choices[0]!.closest("[data-point-bar]")).toBeNull();
+    flushSync(() => choices[1]!.click());
+    expect(input).toHaveBeenLastCalledWith({ kind: "choose", botId: "b" });
+    view.answer = { busy: false, error: false, waiting: false, lines: [{ id: "1", text: "Welcome", user: false }] };
+    draw();
+    const log = host.querySelector('[role="log"]')!;
+    expect(log.textContent).toContain("Welcome");
+    expect(log.closest("[data-point-bar]")).toBeNull();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
+it("a click in the field closes the bot list, as the large bar's field did", () => {
+  // D-20261217-018: nothing the large bar did is lost. A click in its field closed the avatar's list; the compact
+  // bar's field does the same.
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const view: QuickView = {
+    bots: [{ id: "a", name: "Wren", title: "", color: "green" }, { id: "b", name: "Finch", title: "", color: "blue" }],
+    selected: "a", locale: "en", app: "Sagax",
+  };
+  try {
+    flushSync(() => root.render(createElement(QuickBar, { input: vi.fn(), view })));
+    const finch = () => [...host.querySelectorAll("button")].find(button => button.textContent === "Finch");
+    flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Switch bot"]')!.click());
+    expect(finch()).toBeTruthy();
+    flushSync(() => host.querySelector<HTMLInputElement>("input.point-field")!.click());
+    expect(finch()).toBeUndefined();
+  } finally {
+    root.unmount();
+    host.remove();
+  }
+});
+
 it("takes focus, cycles bots, sends once, shows the answer and returns to the bot", () => {
   const host = document.createElement("div");
   document.body.append(host);
@@ -16,11 +78,9 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
     selected: "a", locale: "en", app: "Sagax",
   };
   const draw = () => flushSync(() => root.render(createElement(QuickBar, { input, view })));
-  const hints = () => {
-    expect([...host.querySelectorAll("kbd")].map(key => key.textContent)).toEqual(["Tab", "Esc"]);
-    expect(host.textContent).toContain("Switch bot");
-    expect(host.textContent).toContain("Close");
-  };
+  // 2026-12-16 (M-20261216-001): the key hints are gone with the pill under the bar, so the check turns
+  // into the one that matters: no key hint is drawn anywhere in the bar.
+  const hints = () => expect(host.querySelector("kbd")).toBeNull();
   try {
     draw();
     hints();
@@ -55,7 +115,7 @@ it("takes focus, cycles bots, sends once, shows the answer and returns to the bo
   }
 });
 
-it("keeps Tab going round every bot when the pick entry is one of its stops", () => {
+it("opens picking at once when the permission allows it, once per opening, and never without it", () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -65,17 +125,19 @@ it("keeps Tab going round every bot when the pick entry is one of its stops", ()
     selected: "b", locale: "en", app: "Sagax",
     permission: { state: "entry", canPick: true, needs: false, relaunch: false, drag: false, failed: false },
   };
-  const tab = (target: Element) => target.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
   try {
+    // The bar is a new page at every opening, so the first draw of an opening sends the pick once.
     flushSync(() => root.render(createElement(QuickBar, { input, view })));
-    const field = host.querySelector("input")!;
-    tab(field);
-    const picker = document.activeElement!;
-    expect(picker.textContent).toContain("Pick from another app");
+    expect(input.mock.calls).toEqual([[{ kind: "permission", action: "pick" }]]);
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
+    expect(input.mock.calls).toHaveLength(1);
+    expect(host.querySelector("kbd")).toBeNull();
+    expect(host.textContent).not.toContain("Pick from another app");
+    // Without the permission nothing is sent: the permission card is the only path.
+    input.mockClear();
+    view.permission = { ...view.permission!, canPick: false };
+    flushSync(() => root.render(createElement(QuickBar, { input, view })));
     expect(input).not.toHaveBeenCalled();
-    tab(picker);
-    expect(input.mock.calls).toEqual([[{ kind: "choose", botId: "a" }]]);
-    expect(document.activeElement).toBe(field);
   } finally {
     root.unmount();
     host.remove();
@@ -115,10 +177,10 @@ it("keeps the draft through permission pages, refusal and retry, with no entry w
       draw({ ...base, state: "entry", canPick: false, needs });
       expect(host.textContent).not.toContain("Pick from another app");
     }
+    // 2026-12-16 (M-20261216-001): the entry button is gone; the first draw that allows picking sends
+    // the pick itself, so the scenario's press is the opening.
     draw({ ...base, state: "entry" });
-    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
-    expect(document.activeElement?.textContent).toContain("Pick from another app");
-    click("Pick from another app", "pick");
+    expect(input).toHaveBeenLastCalledWith({ kind: "permission", action: "pick" });
     draw({ ...base, state: "before" });
     // The guide now explains when a bot can control the Mac, even if picking is available.
     expect(host.textContent).toContain("see your screen and control this Mac when you ask");

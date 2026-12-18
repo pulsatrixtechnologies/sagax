@@ -224,6 +224,12 @@ export interface AcpSupport {
    * context) of the turn's folder is read by an engine that would load it
    * (server/drivers/host-tools.ts withheldWorkspace). */
   withheldWorkspace?(): string;
+  /** M-20261217-009: a driver that keeps one stable prompt head on a
+   * computer's model row can move the turn's session and process to a
+   * stable working folder (one per bot and person; a conversation's own
+   * files stay in the subfolder its first message names). The answer must
+   * be a folder. */
+  stableSessionCwd?(turn: SendTurnInput, cwd: string): string;
   /** Discover and select opaque model variants through ACP config options. */
   modelVariants?: boolean;
   /** Default CLI binary name if the instance config doesn't override it. */

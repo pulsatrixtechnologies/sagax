@@ -28,14 +28,21 @@ export interface PinnedClaudeCallOptions {
   timeoutMs: number;
   /** names the call in a timeout or size error ("<label> timed out") */
   label: string;
+  /** this call's output cap; the shared default otherwise */
+  outputCap?: number;
   spawn?: PinnedClaudeSpawn;
   kill?: (child: PinnedClaudeChild) => unknown;
   /** the child once started, until it closes (a host stops it at shutdown) */
   onChild?: (child: PinnedClaudeChild, running: boolean) => void;
 }
 
+/** One pinned call's outcome. `tooLarge`: this call's output cap fired and
+ * the stream was cut mid-way, so nothing after it can be read. */
+export interface PinnedClaudeCallResult { out: string; error?: string; tooLarge?: true }
+
 /** Run the process to its end. Never throws. */
-export function runPinnedClaudeCall(options: PinnedClaudeCallOptions): Promise<{ out: string; error?: string }> {
+export function runPinnedClaudeCall(options: PinnedClaudeCallOptions): Promise<PinnedClaudeCallResult> {
+  const cap = options.outputCap ?? STDOUT_CAP;
   const spawnChild: PinnedClaudeSpawn = options.spawn
     ?? ((cli, argv, opts) => spawnCli(cli, argv, { stdio: ["pipe", "pipe", "pipe"], env: opts.env, cwd: opts.cwd }));
   const kill = options.kill ?? ((child: PinnedClaudeChild) => killCliTree(child));
@@ -51,11 +58,11 @@ export function runPinnedClaudeCall(options: PinnedClaudeCallOptions): Promise<{
     let out = "";
     let errTail = "";
     let settled = false;
-    const finish = (error?: string) => {
+    const finish = (error?: string, tooLarge?: true) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      resolve({ out, ...(error ? { error } : {}) });
+      resolve({ out, ...(error ? { error } : {}), ...(tooLarge ? { tooLarge: true } : {}) });
     };
     const timer = setTimeout(() => {
       kill(child);
@@ -66,9 +73,9 @@ export function runPinnedClaudeCall(options: PinnedClaudeCallOptions): Promise<{
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk: string) => {
       out += chunk;
-      if (out.length > STDOUT_CAP) {
+      if (out.length > cap) {
         kill(child);
-        finish(`${options.label} output too large`);
+        finish(`${options.label} output too large`, true);
       }
     });
     child.stderr.on("data", (chunk: string) => { errTail = (errTail + chunk).slice(-2_000); });

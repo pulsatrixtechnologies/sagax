@@ -28,9 +28,12 @@ export const ROOM_ROUTING_INSTRUCTIONS = "Which bot in this room should answer `
 export const ROOM_ROUTING_STATE_KEYS = ["room", "humans_in_room", "bots_in_room", "recent_messages", "new_message"] as const;
 
 const NAME_MAX = 80;
-const TITLE_MAX = 120;
+/** Also the bound on the bot title of an Auto request (task-class.ts). */
+export const TITLE_MAX = 120;
 const DESCRIPTION_MAX = 400;
 const LINE_MAX = 500;
+/** The most of a new message, or of an Auto request, that is sent. */
+export const MESSAGE_MAX = 8_000;
 /** The room context window bounds how many lines; this bounds their size,
  * because large irrelevant state makes the classifier worse, not better. */
 const RECENT_BUDGET_CHARS = 6_000;
@@ -57,7 +60,8 @@ export type RoomRoute =
   | { kind: "everyone"; probability: number }
   | { kind: "fallback"; reason: DeciderFailure | "low_confidence" | "no_choice" };
 
-function clip(value: string, max: number): string {
+/** One line, cut at `max` with an ellipsis. */
+export function clip(value: string, max: number): string {
   const flat = value.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 }
@@ -96,7 +100,7 @@ export function roomRoutingRequest(input: RoomRoutingInput) {
     humans_in_room: input.humans.map((human) => clip(human, NAME_MAX)),
     bots_in_room: input.members.map((member) => clip(member.name, NAME_MAX)),
     ...(recent.length ? { recent_messages: recent } : {}),
-    new_message: { from: clip(input.message.from, NAME_MAX), text: input.message.text.trim().slice(0, 8_000) },
+    new_message: { from: clip(input.message.from, NAME_MAX), text: input.message.text.trim().slice(0, MESSAGE_MAX) },
   };
   return { state, question: { instructions: ROOM_ROUTING_INSTRUCTIONS, options } };
 }

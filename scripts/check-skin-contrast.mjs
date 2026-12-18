@@ -23,10 +23,11 @@
 //     points the generic tokens back at the `--color-popover-*` set, which
 //     each skin resolves once at its own root. Measured over the root and
 //     over every band, so a popover reads the same wherever it opens.
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { skinStylesheets } from "./skin-stylesheets.mjs";
 
 
 function declarations(body) {
@@ -512,15 +513,9 @@ if (isMain) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const cssArg = args.indexOf("--css");
-  let css = readFileSync(cssArg >= 0 ? args[cssArg + 1] : join(root, "src/styles.css"), "utf8");
-  // Hibou 98's Windows editions keep their palette blocks beside their chrome
-  // (src/styles/retro-editions/*.css): measured as retro98 tints like the colours.
-  if (cssArg < 0) {
-    // the richer variants' blocks (full colours, duo-tones, moods) sit in their own files
-    for (const name of ["depth", "duo", "ambiance", "texture"]) css += "\n" + readFileSync(join(root, `src/styles/skin-${name}.css`), "utf8");
-    const editions = join(root, "src/styles/retro-editions");
-    for (const file of readdirSync(editions).filter((name) => name.endsWith(".css")).sort()) css += "\n" + readFileSync(join(editions, file), "utf8");
-  }
+  // every skin's stylesheet, as listed once (skin-stylesheets.mjs): the variants,
+  // Hibou 98's Windows editions and the families' own sheets with styles.css
+  const css = cssArg >= 0 ? readFileSync(args[cssArg + 1], "utf8") : skinStylesheets(root);
   const result = checkContrast(css, { verbose: args.includes("--verbose") });
   for (const line of result.lines) console.log(line);
   console.log(result.failed ? `\n${result.failingPairs} pair(s) below target` : "\nall skins clear their targets in every context");

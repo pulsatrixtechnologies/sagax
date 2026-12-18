@@ -10,6 +10,8 @@
  * as server-private. */
 import type { BotWorkRules } from "./bot-work-rules.ts";
 import type { WireTurnTiming } from "./wire-turn-timing.ts";
+import type { RoomLeadRecord } from "./room-lead.ts";
+export type { RoomLeadRecord } from "./room-lead.ts";
 export type { WireTurnTiming } from "./wire-turn-timing.ts";
 import type { Surface } from "./surface.ts";
 import type { SignInRequestCardData } from "./sign-in-request.ts";
@@ -96,8 +98,7 @@ export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscri
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 
-/** A role fact as a banner row (visible roles, 2026-11-05). */
-/** #4451: "organization": an organization approval in an admin's chat. */
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
 export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
@@ -238,8 +239,12 @@ export interface WireTask {
   /** The first message already drove a title attempt for this thread, so a
    * later one does not rename a thread the person may have retitled. */
   titleFromFirstMessage?: true;
-  /** Organizational grouping only; never a directory or provider context. */
+  /** Grouping under a folder; a folder's project may add its place and
+   * content at the turn, but the id is never a directory of its own. */
   projectId?: string;
+  /** Filed in a folder that carries a project: a project's conversation, never
+   * a segment of the one conversation (shared/single-stream.ts, D-20261216-058 B). */
+  inProject?: true;
   /** Detached routine execution, reachable through its visible results card. */
   routineRunId?: string;
   /** An automatic "<routine> · Results" thread (2026-10-22): kept and listed
@@ -374,12 +379,8 @@ export interface CacheKeepWarmStatus {
   stopped?: string;
 }
 
-/** A lightweight organizational label within one bot. */
-export interface BotProject {
-  id: string;
-  name: string;
-  emoji?: string;
-}
+import type { BotProject } from "./wire-projects.ts";
+export type { BotProject, BotProjectContent, BotProjectPlace } from "./wire-projects.ts";
 
 /** Public, package-authored playbooks installed for a bot. Process
  * guidance only — never executable code, credentials, or grants. */
@@ -1260,6 +1261,7 @@ export interface WireMessage extends WaitLineField {
   requestPending?: boolean;
   requestSignInFailure?: string; // Terminal sign-in refusal reported by the composer for this prompt.
   turnTerminal?: boolean; // The last assistant text item from a settled provider turn.
+  chatPost?: boolean; // The call's post_to_chat: a bot's posted text, its own bubble, never a spoken line of the call card.
   followUpSuggestions?: string[]; // Presentation metadata, separate from the reply text.
   /** Records this reply leaned on. Absent when it leaned on none. */
   memoryLean?: MemoryLeanEntry[];
@@ -1473,6 +1475,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   requestId?: string;
   /** permission cards: the tool being requested. */
   tool?: string;
+  heldItemId?: string; // permission cards: the tool.itemId of the call row this card holds (one turn).
   /** why this card is waiting: guard, mode, sandbox or delivery error. */
   held?: string;
   /** Terminal: this proposal went stale while open (revision mismatch or
@@ -1746,6 +1749,8 @@ export interface GroupTask {
   /** When this thread was archived. Absent = unarchived. Same contract as
    * WireTask.archivedAt; a person conversation's threads use it. */
   archivedAt?: number;
+  /** Who closed this finished thread (a person: empty botId), as WireTask.closedBy; its next message reopens it. */
+  closedBy?: TaskClosedBy;
   /** Same contract as WireTask.snoozedUntil: 0 = until new activity (the
    * store clears it on the next message), a future epoch ms = until then. */
   snoozedUntil?: number;
@@ -1771,7 +1776,7 @@ export interface GroupTask {
 
 /** A room as a client may see it: the record plus the computed working
  * flag (publicGroupState). */
-export interface WireGroup extends GroupPicture {
+export interface WireGroup extends GroupPicture, RoomLeadRecord {
   /** Computed from the usage ledger, not stored in groups.json. */
   usage?: GroupThreadUsage | null;
   /** transient: each member's context in the active thread, from its last

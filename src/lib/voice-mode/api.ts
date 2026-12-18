@@ -4,7 +4,7 @@ import { transcriptWords } from "../../../shared/voice-note-words";
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";
@@ -12,12 +12,15 @@ import { activeLocale, t } from "../i18n";
 
 /** What a voice request says about who speaks (2026-10-29): the providers
  * this bot speaks and hears with for this person, and a voice for each.
- * The server falls back on the other providers by itself. */
+ * The backup (D-20261215-007) rides along, else the server keeps the
+ * synced one. The server falls back on the other providers by itself. */
 function voiceBody(botId: string, settings: VoiceModeSettings): Record<string, unknown> {
   const view = voiceSettingsForBot(settings, botId);
   return {
     voice: view.voice, speed: view.speed, language: view.language,
     tts: view.tts,
+    ...(view.ttsBackup ? { ttsBackup: view.ttsBackup } : {}),
+    ...(view.sttBackup ? { sttBackup: view.sttBackup } : {}),
     ...(Object.keys(view.voices).length ? { voices: view.voices } : {}),
   };
 }
@@ -29,6 +32,8 @@ function voiceQuery(botId: string, settings: VoiceModeSettings): Record<string, 
   return {
     tts: view.tts,
     stt: view.stt,
+    ...(view.ttsBackup ? { ttsBackup: view.ttsBackup } : {}),
+    ...(view.sttBackup ? { sttBackup: view.sttBackup } : {}),
     ...(voices ? { voices } : {}),
   };
 }
@@ -225,8 +230,8 @@ export type VoiceModeCheck =
  * the client never guesses availability on its own. */
 export async function checkVoiceMode(botId: string, signal?: AbortSignal): Promise<VoiceModeCheck> {
   try {
-    const { tts, stt } = voiceSettingsForBot(readVoiceModeSettings(), botId);
-    const res = await fetch(`${base(botId)}/status?${new URLSearchParams({ tts, stt })}`, { signal, cache: "no-store" });
+    const { tts, stt, ttsBackup, sttBackup } = voiceSettingsForBot(readVoiceModeSettings(), botId);
+    const res = await fetch(`${base(botId)}/status?${new URLSearchParams({ tts, stt, ...(ttsBackup ? { ttsBackup } : {}), ...(sttBackup ? { sttBackup } : {}) })}`, { signal, cache: "no-store" });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       return { state: "error", error: readableError(body.error ?? `HTTP ${res.status}`), missing: res.status === 404 && !body.error };
@@ -466,8 +471,8 @@ export function voiceTextLocale(): string | undefined {
 }
 
 function sttQuery(language: string, threadId: string | undefined, locale: string | undefined, botId?: string): URLSearchParams {
-  const stt = voiceSettingsForBot(readVoiceModeSettings(), botId).stt;
-  return new URLSearchParams({ language, ...(language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), stt });
+  const { stt, sttBackup } = voiceSettingsForBot(readVoiceModeSettings(), botId);
+  return new URLSearchParams({ language, ...(language === "auto" && locale ? { locale } : {}), ...(threadId ? { threadId } : {}), stt, ...(sttBackup ? { sttBackup } : {}) });
 }
 
 /** `provider`: the transcription provider a call resolved. A computer or a
@@ -629,9 +634,23 @@ export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings,
  * call's transcription and speaks each reply (#6331). */
 export type CallSpeechProvider = Exclude<VoiceTtsProvider, "auto">;
 
+export type LocalCallRoute = { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean; /** the server runs the full-duplex call path */ duplex: boolean };
+
 export type CallVoiceRoute =
-  | { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean; /** the server runs the full-duplex call path */ duplex: boolean }
-  | { kind: "realtime"; localUnavailable: boolean };
+  | LocalCallRoute
+  /** `backup`: the voice the person chose to take the call when the realtime voice refuses it (D-20261215-007) */
+  | { kind: "realtime"; localUnavailable: boolean; backup?: LocalCallRoute };
+
+/** The realtime call's refusals another voice can answer: its credentials
+ * refused it (credits, a key) or it could not be reached. */
+const BACKUP_TAKES = new Set(["realtime_key_refused", "realtime_unreachable", "realtime_not_configured", "spend_cap"]);
+
+/** D-20261215-007: the route a refused realtime call goes on with, once:
+ * the backup the person chose; null when there is none or the refusal is
+ * not the voice's (the microphone, a dropped network). */
+export function callBackupRoute(route: CallVoiceRoute | null, code: string | undefined): LocalCallRoute | null {
+  return route?.kind === "realtime" && route.backup && code && BACKUP_TAKES.has(code) ? route.backup : null;
+}
 
 /** Keep the speech provider the person chose for this bot on the call: a
  * computer, a speech server or one of the hosted voices they have a key for
@@ -643,24 +662,37 @@ export function callVoiceRoute(
   settings = readVoiceModeSettings(),
 ): CallVoiceRoute | null {
   if (!status) return null;
-  const { tts, stt } = voiceSettingsForBot(settings, botId);
+  const { tts, stt, ttsBackup, sttBackup } = voiceSettingsForBot(settings, botId);
   const offered = status.providers?.tts ?? [];
+  const hearing = status.providers?.stt ?? [];
   if (tts !== "auto" && offered.includes(tts)) {
-    const hearing = status.providers!.stt;
     // an OpenAI or ElevenLabs choice speaks with that provider and hears
     // with the selected or resolved transcription provider, xAI by default
     const ear = stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
     if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true, duplex: status.duplex === true };
   }
-  return status.realtime === true ? { kind: "realtime", localUnavailable: !isCatalogVoiceProvider(tts) } : null;
+  // D-20261215-007: the backup speaks the call when the primary cannot, and
+  // hears with its own backup, else itself when it hears too
+  const backupEar = sttBackup && hearing.includes(sttBackup) ? sttBackup
+    : ttsBackup && isVoiceSttProvider(ttsBackup) && hearing.includes(ttsBackup) ? ttsBackup
+      : stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
+  const backup: LocalCallRoute | undefined = ttsBackup && offered.includes(ttsBackup) && backupEar
+    ? { kind: "local", tts: ttsBackup, stt: backupEar, canFallback: false, duplex: status.duplex === true }
+    : undefined;
+  // the server already names the backup first: the primary was refused lately (its credits)
+  if (backup && (status.realtime !== true || status.tts === ttsBackup)) return backup;
+  // the picked source that could not serve is named on the realtime call's pill (#6331)
+  return status.realtime === true ? { kind: "realtime", localUnavailable: isCatalogVoiceProvider(tts), ...(backup ? { backup } : {}) } : null;
 }
 
 /** The person's providers for this bot, or for no bot (Settings > Voice):
  * GET /api/bots/<id>/voice/status or GET /api/voice/status. */
-export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, choice?: { tts: VoiceTtsChoice; stt: VoiceSttChoice }): Promise<VoiceModeStatus> {
+export async function fetchVoiceProviders(botId?: string, signal?: AbortSignal, choice?: { tts: VoiceTtsChoice; stt: VoiceSttChoice; ttsBackup?: VoiceTtsProvider; sttBackup?: VoiceSttProvider }): Promise<VoiceModeStatus> {
   // Include Auto explicitly: the synced server preference may still hold
-  // the provider the person just replaced in this window.
-  const query = choice ? `?${new URLSearchParams(choice)}` : "";
+  // the provider the person just replaced in this window. The backup
+  // (D-20261215-007) rides along, so the status knows which provider is
+  // tried right after.
+  const query = choice ? `?${new URLSearchParams(Object.fromEntries(Object.entries(choice).filter(([, value]) => value !== undefined)))}` : "";
   const res = await fetch(`${botId ? `${base(botId)}/status` : "/api/voice/status"}${query}`, { signal, cache: "no-store" });
   if (!res.ok) throw await failure(res);
   return (await res.json()) as VoiceModeStatus;

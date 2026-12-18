@@ -53,4 +53,18 @@ describe("composerPlaceholder", () => {
     expect(composerPlaceholder({ ...base, attachmentPending: true, busy: true })).toBe(t("composer.placeholder.attaching"));
     expect(composerPlaceholder({ ...base, recording: true, busy: true })).toBe(t("composer.placeholder.listening"));
   });
+
+  // Interface layouts (M-20261217-036, src/lib/interface-layout.ts): a layout
+  // may give the empty box of a 1:1 conversation its own words ("Message" for
+  // the duet layout, "Reply…" for the claude one); the other states keep theirs.
+  it("says the layout's words in a 1:1 conversation, and only there", () => {
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.message" })).toBe("Message");
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.message", busy: true, botTitle: "Ops" })).toBe("Message");
+    expect(composerPlaceholder({ ...base, layoutWords: null })).toBe("Message Scout");
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.message", groupName: "Launch", busy: true })).toBe("Write a message…");
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.message", approval: true })).toBe(t("composer.placeholder.approval"));
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.message", question: true })).toBe(t("composer.placeholder.question"));
+    setLocale("fr");
+    expect(composerPlaceholder({ ...base, layoutWords: "composer.placeholder.reply" })).toBe("Répondre…");
+  });
 });

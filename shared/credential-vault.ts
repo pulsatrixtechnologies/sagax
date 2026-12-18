@@ -105,6 +105,9 @@ export interface VaultItemListing {
   lastUsedBy?: string;
   /** 2026-10-29: lent for one turn from a card, kept in memory only. */
   lent?: true;
+  /** 2026-12-15 (D-20261215-014): the secret was typed on a card of this bot:
+   * the card's label and when it was saved. Metadata only, never the value. */
+  fromCard?: { label: string; savedAt: number };
 }
 
 /** What a vault request card carries (message.secret.vault). */
@@ -199,6 +202,18 @@ export function vaultDomainMatches(domains: readonly string[], pageUrl: string):
     if (domain.startsWith("*.")) return !port && host.endsWith(`.${domain.slice(2)}`);
     return `${host}${port}` === domain;
   });
+}
+
+/** The site of an https page with no user name in its URL, as a binding
+ * names it (normalizeVaultDomain); null for any other page. */
+export function domainOfPage(pageUrl: string): string | null {
+  try {
+    const url = new URL(pageUrl);
+    if (url.username || url.password || url.protocol !== "https:") return null;
+    return normalizeVaultDomain(url.host);
+  } catch {
+    return null;
+  }
 }
 
 /** A page URL a binding would match, for comparing a request with items. */
@@ -372,6 +387,15 @@ export function parseVaultInjection(raw: unknown): VaultApiInjection | string {
     out.basePath = basePath;
   }
   return out;
+}
+
+/** Whether a URL's path is under the injection's base path (/v1 covers /v1
+ * and /v1/..., never /v10). */
+export function underBasePath(injection: VaultApiInjection, url: string): boolean {
+  if (!injection.basePath) return true;
+  let path: string;
+  try { path = new URL(url).pathname; } catch { return false; }
+  return path === injection.basePath || path.startsWith(`${injection.basePath}/`);
 }
 
 /** The header a key lands in, lower case (null for a query parameter). */

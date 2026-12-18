@@ -31,6 +31,17 @@ import { isDesktopHostId } from "../../shared/desktop-local-models.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import { effortForEngine } from "../../shared/ultracode-effort.ts";
 import { VOICE_MODE_LANGUAGES } from "../../shared/voice-mode.ts";
+import { callTurnFailedLine } from "../../shared/api-error-speech.ts";
+import en from "../../src/locales/en.json" with { type: "json" };
+import de from "../../src/locales/de.json" with { type: "json" };
+import es from "../../src/locales/es.json" with { type: "json" };
+import fr from "../../src/locales/fr.json" with { type: "json" };
+import hi from "../../src/locales/hi.json" with { type: "json" };
+import ja from "../../src/locales/ja.json" with { type: "json" };
+import ptBr from "../../src/locales/pt-br.json" with { type: "json" };
+import uk from "../../src/locales/uk.json" with { type: "json" };
+import zhTw from "../../src/locales/zh-tw.json" with { type: "json" };
+import zh from "../../src/locales/zh.json" with { type: "json" };
 import { liveHistoryFrom, liveInitialInput } from "./live-call.ts";
 import { callLanguageClause } from "./call-language.ts";
 import { VOICE_CALL_CONTINUES_NOTE, voiceCallInterruptedNote, type VoiceCallMeta } from "./voice-call-prompt.ts";
@@ -72,10 +83,13 @@ export interface CallBrainEndpoint {
  * rules). The held one while it is still listed; else, in order: a model
  * this computer has loaded, the default model of a model server on this
  * network, then the rest in the order listed. Another computer's model (a
- * desktop row) is never taken here. */
-export function pickCallBrain(engines: readonly AutoEngine[], held?: CallBrainHold): CallBrainHold | undefined {
+ * desktop row) is never taken here. A row whose server refused this call's
+ * connection once ([M-20261216-004]) is out of the call, and comes back
+ * only when the computer's own probe lists it loaded again. */
+export function pickCallBrain(engines: readonly AutoEngine[], held?: CallBrainHold, refused?: CallBrainHold): CallBrainHold | undefined {
   const rows = engines.flatMap((engine) => (engine.unranked ?? [])
     .filter((row) => (row.local || row.localNetwork) && !isDesktopInjectModel(row.id))
+    .filter((row) => !(refused && refused.instanceId === engine.instanceId && refused.model === row.id) || row.loaded === true)
     .map((row) => ({
       hold: { instanceId: engine.instanceId, model: row.id, label: row.label || row.id },
       rank: row.local && row.loaded ? 0 : row.localNetwork && row.id === engine.models.default ? 1 : row.localNetwork ? 2 : 3,
@@ -139,8 +153,26 @@ function languageName(code: string | undefined): string | undefined {
 export const CALL_BRAIN_LOOK_MARK = "[look]";
 /** The mark as the model may write it: spaced, cased or closed. */
 const LOOK_MARK = /\[\s*\/?\s*look\s*\]/gi;
+/** The mark left open at the very end of an answer: the mark all the same. */
+const OPEN_LOOK_MARK = /\[\s*\/?\s*look\s*$/i;
+/** A piece of the mark at the very end ("[", "[lo"): never said. */
+const MARK_PIECE = /\[\s*\/?\s*(?:l(?:o(?:o(?:k)?)?)?)?\s*$/i;
+/** A promise to look in the brain's own words ("you are looking, checking or
+ * reading", as its instruction says them, #6679): a promise written without
+ * the mark is one all the same, and "looking forward" is not one. */
+const LOOK_PROMISE = /\b(?:let me|i['’]ll|i am|i['’]m|let us|let['’]s)\s+(?:look|check|read)(?:ing|s|ed)?\b(?!\s+forward)/i;
+/** The same promise in French, the calls being spoken in the person's
+ * language (#8183): "laisse-moi/je vais/je/attends/un instant" with regarder,
+ * vérifier, lire or chercher, accents as speech recognition leaves them. A
+ * habit ("je regarde souvent"), advice ("devrais vérifier que") and "je vais"
+ * going somewhere else are not promises. */
+const LOOK_PROMISE_FR = /\b(?:laisse(?:-|\s+)moi|je\s+vais|(?:je|attends\s*,?\s*je|un\s+instant\s*,?\s*je))\s+(?:regarder|v[eé]rifier|lire|chercher|regarde|v[eé]rifie|lis|cherche)\b(?!\s+(?:souvent|parfois|rarement|toujours|d['’]habitude|generalement|habituellement))/i;
 /** The end of a sentence: its stop, then a space or the end. */
 const SENTENCE_END = /[.!?\u2026](?=\s|$)/;
+/** Words after a mark inside a sentence that go on with it: a small letter
+ * or the sentence's own stop. A capital, a number or anything else starts a
+ * new sentence (#6679). */
+const GOES_ON = /^[\p{Ll},.;:!?\u2026]/u;
 
 /** The brain's call instruction: the speaking style of the voice test page
  * (D-20261207-028: two sentences, a small reaction first, the tone of a
@@ -157,7 +189,7 @@ export function callBrainInstruction(input: { bot: CallBrainBot; person?: string
     `You are on a live phone call with ${firstName(input.person)}. Their words reach you through speech recognition, and everything you write is read aloud to them.`,
     "- Talk the way a person talks on the phone: a small natural reaction first, a word or two, then the answer. Two short sentences at most, in an easy conversational tone.",
     "- Never end with a follow-up question, an offer of more help or a check-in. Stop once the answer is said. Ask a question only when you cannot answer without it.",
-    `- Never answer from yourself what you would have to read or do: their calendar, email, messages, tickets, files, accounts, the weather or the web, your memory, or any action for them. For such a line write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking ("${CALL_BRAIN_LOOK_MARK} Let me look at your calendar."), and stop there: you get the real data right after. Never say you are looking, checking or reading anything without ${CALL_BRAIN_LOOK_MARK} first, and never claim a result you did not get. Advice, facts, ideas and opinions are yours: answer them.`,
+    `- Never answer from yourself what you would have to read or do: their calendar, email, messages, tickets, files, accounts, the weather or the web, your memory, any action for them, or a request to put content in the chat (lists, rules, steps, code, links, tables, identifiers). For such a line write ${CALL_BRAIN_LOOK_MARK} first, then one short sentence saying you are looking ("${CALL_BRAIN_LOOK_MARK} Let me look at your calendar."), and stop there: you get the real data right after. Never say you are looking, checking or reading anything without ${CALL_BRAIN_LOOK_MARK} first, and never claim a result you did not get. Advice, facts, ideas and opinions are yours: answer them.`,
     "- No markdown, lists, emojis, links, ids or code: none of it can be heard. Say numbers, times and dates the way a person says them aloud.",
     "- Their words may hold transcription mistakes: take the obvious meaning and never comment on it.",
     `- ${callLanguageClause(language)}`,
@@ -222,20 +254,99 @@ export function callBrainRequest(input: {
  * sentence after it; `complete` says that sentence is whole, so the model
  * is stopped there and nothing it writes next (an invented result) is said
  * or kept. While the answer runs, the words from an opening bracket on wait,
- * since they may be the start of the mark. */
+ * since they may be the start of the mark. Wherever the mark falls, it
+ * leaves one clean sentence (#6679): inside a sentence ("I'll look [look]
+ * at that.") the words on both sides of it are that sentence, a new
+ * sentence after it ("Let me check [look] You have...") is never said or
+ * kept (the words before the mark are, and the model stops), and once the
+ * answer is over a mark left open at its end is the mark, a piece of it is
+ * dropped: neither is ever said. A promise to look written without the mark
+ * ("Let me look at your calendar.") is one all the same (#6679): its sentence
+ * is said and handed on, and a result the model made up after it is never
+ * said. */
 export function callBrainSaid(raw: string, done: boolean): { text: string; handOff: boolean; complete: boolean } {
   const hold = (text: string) => {
-    if (done) return text;
+    if (done) {
+      const piece = MARK_PIECE.exec(text);
+      return piece ? text.slice(0, piece.index) : text;
+    }
     const open = text.lastIndexOf("[");
     return open > text.lastIndexOf("]") ? text.slice(0, open) : text;
   };
-  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw);
-  if (!mark) return { text: hold(raw), handOff: false, complete: false };
+  const mark = new RegExp(LOOK_MARK.source, "i").exec(raw) ?? (done ? OPEN_LOOK_MARK.exec(raw) : null);
+  if (!mark) {
+    // #6679: a promise to look without the mark is one all the same: its
+    // sentence is said and the line handed on, and what follows it is a
+    // result the model made up (D-20261207-036), never said. While the
+    // answer runs, an open bracket waits first: the mark may still come.
+    const open = raw.lastIndexOf("[");
+    const promise = !done && open > raw.lastIndexOf("]") ? null : LOOK_PROMISE.exec(raw) ?? LOOK_PROMISE_FR.exec(raw);
+    if (!promise) return { text: hold(raw), handOff: false, complete: false };
+    const stops = [...raw.slice(0, promise.index).matchAll(new RegExp(SENTENCE_END.source, "g"))].at(-1);
+    const sentence = raw.slice((stops?.index ?? -1) + 1).replace(/^\s+/, "");
+    const end = SENTENCE_END.exec(sentence);
+    return end
+      ? { text: sentence.slice(0, end.index + 1), handOff: true, complete: true }
+      : { text: sentence, handOff: true, complete: done };
+  }
   const before = raw.slice(0, mark.index).trim();
-  if (before) return { text: before, handOff: true, complete: true };
+  // the words before the mark end their sentence: that sentence is said
+  if (before && SENTENCE_END.test(before.slice(-1))) return { text: before, handOff: true, complete: true };
   const after = hold(raw.slice(mark.index + mark[0].length).replace(LOOK_MARK, "").trimStart());
-  const end = SENTENCE_END.exec(after);
-  return end ? { text: after.slice(0, end.index + 1), handOff: true, complete: true } : { text: after, handOff: true, complete: done };
+  if (before && !after) {
+    // nothing after the mark yet: while the answer runs, the words before it
+    // (as they streamed) wait to see whether their sentence goes on
+    return done ? { text: before, handOff: true, complete: true } : { text: raw.slice(0, mark.index).trimStart(), handOff: true, complete: false };
+  }
+  // a new sentence after the mark is one the model made up (D-20261207-036):
+  // only the words before the mark are said, and the model is stopped there
+  if (before && !GOES_ON.test(after)) return { text: before, handOff: true, complete: true };
+  // else the sentence goes on after the mark (or starts there)
+  const glue = before && !/^[,.;:!?…]/.test(after) ? " " : "";
+  const sentence = `${before}${glue}${after}`;
+  const end = SENTENCE_END.exec(sentence.slice(before.length));
+  return end ? { text: sentence.slice(0, before.length + end.index + 1), handOff: true, complete: true } : { text: sentence, handOff: true, complete: done };
+}
+
+/** What the call says when the usual model cannot take a line handed to it
+ * (#6679): rather than nothing after "I'm looking", the line the live call
+ * already says for a turn that failed (one constant for both). */
+export function callBrainCannotLine(language: string | undefined): string {
+  return callTurnFailedLine(language);
+}
+
+/** The model server refused the connection itself ([M-20261216-004]): a
+ * fetch that never reached a server (its computer asleep, its model server
+ * not up yet, the model not loaded on it). Any other failure (an HTTP
+ * status the server answered, a stream that stopped) is an ordinary error
+ * and keeps the usual hand-off. */
+const REFUSED_CONNECTION = /ECONNREFUSED|ECONNRESET|ENOTFOUND|EHOSTUNREACH|EAI_AGAIN|fetch failed|socket hang up|connect(?:ion)? (?:timed? ?out|error)/iu;
+
+export function callBrainRefusedConnection(error: unknown): boolean {
+  let text = "";
+  let current: unknown = error;
+  for (let depth = 0; current instanceof Error && depth < 5; depth += 1) {
+    text += ` ${current.message}`;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return REFUSED_CONNECTION.test(text);
+}
+
+/** The one short line the call says, once, when its local model refused the
+ * connection and the bot's usual model takes the line ([M-20261216-004],
+ * D-20261215-007): never the engine's words, one sentence in the call's
+ * language. */
+const HANDOFF_PACKS: Record<string, Record<string, string>> = {
+  en: en as Record<string, string>, de: de as Record<string, string>, es: es as Record<string, string>,
+  fr: fr as Record<string, string>, hi: hi as Record<string, string>, ja: ja as Record<string, string>,
+  "pt-br": ptBr as Record<string, string>, uk: uk as Record<string, string>, "zh-tw": zhTw as Record<string, string>,
+  zh: zh as Record<string, string>,
+};
+
+export function callBrainLocalModelLine(language: string | undefined): string {
+  const lower = language?.toLowerCase();
+  const pack = (lower && (HANDOFF_PACKS[lower] ?? HANDOFF_PACKS[lower.split("-")[0]!])) || en as Record<string, string>;
+  return pack["voiceMode.call.localModelHandoff"] ?? (en as Record<string, string>)["voiceMode.call.localModelHandoff"] ?? "";
 }
 
 const END_OF_CALL = [
@@ -319,8 +430,10 @@ export interface CallBrainFlight {
   state: CallBrainState;
   /** the answer's text so far */
   written: string;
-  /** keeps what a cut answer already said (set by the turn) */
-  onCut?: (written: string) => void;
+  /** keeps what a cut answer already said (set by the turn); with the person's
+   * own words over it (`overWords`) and a promise to look in them, it hands
+   * the line to the usual model and answers "handoff" (#6679) */
+  onCut?: (written: string, overWords?: boolean) => "handoff" | void;
   /** resolves once the answer is over (a fallback: once the usual model took the line) */
   readonly settled: Promise<void>;
   /** the answer is over: it leaves the conversation's record */
@@ -363,15 +476,22 @@ export class CallBrainTurns {
     return this.flights.get(threadId);
   }
 
-  /** The person's next words, or a Stop: the answer in flight ends now. */
-  cut(threadId: string): CallBrainCut {
+  /** The person's next words, or a Stop: the answer in flight ends now.
+   * `overWords`: it is the person's own words cutting it; a promise to look
+   * they talked over still goes to the usual model (#6679). */
+  cut(threadId: string, overWords = false): CallBrainCut {
     const flight = this.flights.get(threadId);
     if (!flight) return "none";
     if (flight.state === "fallback") return "busy";
     const said = flight.state === "speaking";
     flight.state = "cut";
     flight.abort.abort();
-    if (said) flight.onCut?.(flight.written);
+    if (said && flight.onCut?.(flight.written, overWords) === "handoff") {
+      // the usual model takes the line, as it does for a full hand-off: the
+      // flight stays until it has (#6679)
+      flight.state = "fallback";
+      return "busy";
+    }
     flight.end();
     return said ? "cut" : "merged";
   }
@@ -384,6 +504,6 @@ export class CallBrainTurns {
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([flight.settled, new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); })]);
     clearTimeout(timer);
-    return this.flights.get(threadId) === flight && flight.state !== "fallback" ? this.cut(threadId) : "none";
+    return this.flights.get(threadId) === flight && flight.state !== "fallback" ? this.cut(threadId, true) : "none";
   }
 }

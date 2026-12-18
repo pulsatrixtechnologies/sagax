@@ -28,6 +28,7 @@ import { setShowAllHistory, useShowAllHistory } from "@/lib/panel-visibility";
 import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
 import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
+import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeGroup } from "@/lib/personalize-preferences";
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
@@ -744,6 +745,22 @@ export function SidebarPeopleApartRow() {
  * held beside the theme, accent, language, time zone and keyboard rows (on
  * General's card) and the mascots (General > Mascots): font, background
  * effects, app icon, conversations, the sidebar, accessibility. */
+/** M-20261216-012: one group's rows of the four personal switches (src/lib/
+ * personalize-preferences.ts). A row shows only once its entry is wired and
+ * the option can apply here; an impossible option is hidden, never greyed. */
+export function PersonalizeRows({ group, remoteActive }: { group: PersonalizeGroup; remoteActive: boolean }) {
+  const followUps = followUpSuggestions.use() === "on";
+  return (
+    <>
+      {PERSONALIZE_PREFERENCES.filter((entry) => entry.group === group).map((entry) =>
+        personalizeVisible(entry, { followUpsOn: followUps, remoteActive }) ? (
+          <SwitchLine key={entry.id} label={t(entry.titleKey)} checked={entry.choice.use() === "on"} onChange={(on) => entry.choice.set(on ? "on" : "off")} rowId={`personalize.${entry.id}`} />
+        ) : null,
+      )}
+    </>
+  );
+}
+
 export function AppearanceSettings() {
   const state = useStoreFields("config");
   const remoteActive = typeof window !== "undefined" && window.ogb?.remoteClient?.active === true;
@@ -779,6 +796,7 @@ export function AppearanceSettings() {
         <MessageBarLayoutFold />
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
+        <PersonalizeRows group="conversation" remoteActive={remoteActive} />
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <ThreadsViewRow />
         <FreshTopicRow />
@@ -791,6 +809,7 @@ export function AppearanceSettings() {
         <PrimaryBotStyleRow />
         <SwitchLine label={t("settings.accountMenuAbove.title")} ariaLabel={t("settings.accountMenuAbove.show")} checked={menuAbove} onChange={(on) => accountMenuAbove.set(on ? "on" : "off")} rowId="accountMenuAbove" />
         <BotPanelHeadAlignRow />
+        <PersonalizeRows group="sidebar" remoteActive={remoteActive} />
         <SwitchLine label={t("settings.allHistory.title")} ariaLabel={t("settings.allHistory.show")} checked={allHistory} onChange={setShowAllHistory} rowId="allHistory" />
         <SwitchLine label={t("settings.sidebarBotThreads.title")} ariaLabel={t("settings.sidebarBotThreads.show")} checked={botThreads} onChange={(on) => sidebarBotThreads.set(on ? "on" : "off")} rowId="sidebarBotThreads" />
         <SwitchLine label={t("settings.personWorkThreads.title")} ariaLabel={t("settings.personWorkThreads.show")} checked={workThreads} onChange={(on) => personWorkThreads.set(on ? "on" : "off")} rowId="personWorkThreads" />

@@ -1,13 +1,14 @@
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState } from "react";
 import { Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
-import type { BotProject, Task } from "@/state/store";
+import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
 import { threadRefUrl } from "@/lib/thread-refs";
 import { copyText } from "@/lib/copy-text";
 import { openTeamBotFromThread, teamBotSourceAllowed } from "@/lib/teambot-from-thread";
+import { BotAvatar } from "./Avatar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ConfidentialBadge } from "./ConfidentialBanner";
 import { ThreadMenu, nextSixPm, tomorrowNineAm } from "./ThreadMenu";
@@ -122,12 +123,21 @@ const isWaitingOnTeammate = (task: Pick<Task, "waitingForTeammates">): boolean =
 const demandsAttention = (task: Pick<ThreadRowTask, "threadId" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">, activeId: string) =>
   task.threadId === activeId || task.activity === "waiting-on-you" || isWorking(task) || isWaitingOnTeammate(task) || Boolean(task.queued) || Boolean(task.unread);
 
+/** #8100: whether a message landed after the archive. The archive hides the
+ * thread (the open one too) while it is the last thing to happen to it; a
+ * thread with a newer activity is back in the list, open one or not. */
+function archivedOverActivity(task: Pick<ThreadRowTask, "archivedAt" | "updatedAt">): boolean {
+  return (task.updatedAt ?? 0) <= (task.archivedAt ?? 0);
+}
+
 /** A row that stays when the person hides archived and closed threads (#7159).
  * The open thread and a pin stay. A closed thread stays only while it needs
- * the person. An archived thread stays hidden even then, except the open one. */
-export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" | "pinned" | "archivedAt" | "closedBy" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">>(task: T, activeId: string): boolean {
-  if (task.pinned === true || task.threadId === activeId) return true;
-  if (isArchived(task)) return false;
+ * the person. An archived thread stays hidden even then, except the open one
+ * while a message landed after its archive (#8100). */
+export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" | "pinned" | "archivedAt" | "updatedAt" | "closedBy" | "activity" | "busy" | "unread" | "queued" | "waitingForTeammates">>(task: T, activeId: string): boolean {
+  if (task.pinned === true) return true;
+  if (isArchived(task)) return task.threadId === activeId && !archivedOverActivity(task);
+  if (task.threadId === activeId) return true;
   if (task.closedBy) return demandsAttention(task, activeId);
   return true;
 }
@@ -139,7 +149,8 @@ export function keepWhenHidingSettled<T extends Pick<ThreadRowTask, "threadId" |
  * behind — but it is never gone: "show all" and search still list it, a
  * closed thread that becomes busy or unread is back at once, and a pin
  * keeps a closed or archived thread in the list. An archived thread is folded
- * away whatever happens in it, unless it is the open one. With hideSettled,
+ * away whatever happens in it, unless the open one got a message after its
+ * archive (#8100). With hideSettled,
  * show all folds settled threads, and a settled apart row folds too. An open
  * apart row keeps its own six. Search still lists a hidden thread.
  * settledView lists archived and closed threads without changing that default. */
@@ -161,8 +172,10 @@ export function visibleSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
   return orderedThreadList(tasks).filter((task) => {
     if (task.pinned === true) return true;
     // An archived thread stays archived until the person unarchives it, even
-    // when something new lands in it; only the open one is shown.
-    if (isArchived(task)) return task.threadId === activeId;
+    // when something new lands in it; only the open one is shown, and only
+    // while a message has landed after its archive (#8100): an archive set
+    // after the thread's last activity hides it even on screen.
+    if (isArchived(task)) return task.threadId === activeId && !archivedOverActivity(task);
     // The server closes a hand-off once it is answered and a start_thread
     // thread once it finishes: an `apart` row stays a row all the same, within
     // its own six, or the list would only ever show the ones still running.
@@ -241,6 +254,9 @@ type ThreadRowProps = {
   now?: number;
   /** The app language. Rows show catalog strings, so a change re-renders them. */
   locale: string;
+  /** A list across bots (a layout's recents, RecentThreads): the row stands
+   * on its own, not under its bot's row, and ends with that bot's mascot. */
+  ownerBot?: Bot;
   /** The row's actions take the thread they act on, so a list hands every
    * row the same functions and a memoized row skips its list's renders. */
   onSelect: (task: ThreadRowTask) => void;
@@ -253,6 +269,9 @@ type ThreadRowProps = {
   onArchive?: (task: ThreadRowTask, archivedAt: number | null) => void;
   onPin?: (task: ThreadRowTask, pinned: boolean) => void;
   onSnooze?: (task: ThreadRowTask, snoozedUntil: number | null) => void;
+  /** Closes (true) or reopens (false) a finished room thread; onSettled is
+   * called once the server answered, so the menu row can turn (#8082). */
+  onClosed?: (task: ThreadRowTask, closed: boolean, onSettled: (ok: boolean) => void) => void;
   onLink?: (task: ThreadRowTask, link: string | null) => void;
   /** Show the thread beside the main chat: the menu's Open beside, and
    * Option-click (Alt-click) on the row. Bot threads only. */
@@ -280,7 +299,7 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 
 /** One quiet row for bot and group histories. Surface denotes selection;
  * working/waiting/unread remain independent signals, never different cards. */
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, ownerBot, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
   // The thread on screen in the main chat has nothing to open beside it.
   const onOpenAside = current ? undefined : openAside;
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
@@ -337,7 +356,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         onFocus={onPrefetch && !current ? (event) => { if (event.currentTarget.matches(":focus-visible")) onPrefetch(task, "focus"); } : undefined}
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}
         onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
-        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pl-6 pr-1 text-left text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink")}>
+        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot ? "pl-2.5" : "pl-6", "text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink")}>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           {/* dir=auto keeps an Arabic title's start and ellipsizes its end.
               max-w-max keeps flex-auto from pushing a byline off a short English title.
@@ -358,6 +377,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         {updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}
         {task.pinned === true && <Pin size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
+        {ownerBot && <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span>}
         {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[10px] font-medium text-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) ? (task.ultracode ? <span className="size-2 shrink-0 rounded-full ultracode-sidebar-dot animate-status-pulse" aria-label={activityLabel ?? t("chat.activity.working")} /> : <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} />) : task.queued ? <span className="shrink-0 text-[10px] text-sidebar-ink-secondary">{t("task.queued")}</span> : null}
       </span>}
       <button ref={actionRef} type="button" aria-label={t("task.actions", { title: task.title })} aria-expanded={Boolean(menu)}
@@ -372,6 +392,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       ...(onPin ? { onPin: (pinned: boolean) => onPin(task, pinned) } : {}),
       ...(onArchive ? { onArchive: (archivedAt: number | null) => onArchive(task, archivedAt) } : {}),
       ...(onSnooze ? { onSnooze: (until: number | null) => onSnooze(task, until) } : {}),
+      ...(onClosed ? { onClosed: (closed: boolean, onSettled: (ok: boolean) => void) => onClosed(task, closed, onSettled) } : {}),
       ...(onMove ? { onMove: (folderId: string | null) => onMove(task, folderId) } : {}),
       // A failed write leaves the link available to copy again.
       onCopyLink: () => { void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId })); },

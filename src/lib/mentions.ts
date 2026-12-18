@@ -1,6 +1,6 @@
 import { t } from "./i18n";
 import { MAUS_COLORS, type MausColor } from "./mascot";
-import { isMentionBoundary, isMentionNameContinuation } from "../../shared/mention-boundary";
+import { isMentionBoundary, isMentionNameContinuation, everyoneTagAt } from "../../shared/mention-boundary";
 
 /** `person`: a person of the room, not a bot (#1130): the tag is drawn as a
  * chip. `me`: that person is the viewer, so the chip stands out. */
@@ -41,6 +41,8 @@ export type MentionRowDetail =
   | { kind: "person" }
   /** @all, in a room that lets it notify every person in it. */
   | { kind: "all"; count: number }
+  /** The viewer's team in this room (Refs #5722): how many of its bots are here. */
+  | { kind: "team"; count: number }
   /** A connected app this bot may already use. */
   | { kind: "app" };
 
@@ -60,6 +62,10 @@ export function mentionRowDescription(detail: MentionRowDetail): string {
       return detail.count === 1
         ? t("composer.mention.allOne")
         : t("composer.mention.allMany", { count: detail.count });
+    case "team":
+      return detail.count === 1
+        ? t("composer.mention.teamOne")
+        : t("composer.mention.teamMany", { count: detail.count });
     default: {
       const unreachable: never = detail;
       return unreachable;
@@ -75,22 +81,28 @@ export function mentionRanges(text: string, peers: readonly MentionPeer[], every
   const ranges: MentionRange[] = [];
   let at = -1;
   while ((at = text.indexOf("@", at + 1)) !== -1) {
-    if (!isMentionBoundary(text, at)) continue;
     const rest = text.slice(at + 1);
+    // @everyone (or its equivalent @all) is one tag, never a bot's color or
+    // identity (Refs #5722).
+    const everyoneEnd = everyone ? everyoneTagAt(text, at) : undefined;
+    if (everyoneEnd !== undefined) {
+      ranges.push({ start: at, end: everyoneEnd });
+      at = everyoneEnd;
+      continue;
+    }
+    if (!isMentionBoundary(text, at)) continue;
     const peer = candidates.find(({ name }) => rest.slice(0, name.length).toLowerCase() === name.toLowerCase()
       && !isMentionNameContinuation(rest.slice(name.length)));
-    const all = everyone && rest.slice(0, 8).toLowerCase() === "everyone"
-      && !isMentionNameContinuation(rest.slice(8));
-    const length = all ? 8 : peer?.name.length;
+    const length = peer?.name.length;
     if (length === undefined) continue;
     // Only palette values enter CSS. @everyone has no individual bot identity.
-    const color = !all && peer?.color && Object.hasOwn(MAUS_COLORS, peer.color) ? MAUS_COLORS[peer.color] : undefined;
+    const color = peer?.color && Object.hasOwn(MAUS_COLORS, peer.color) ? MAUS_COLORS[peer.color] : undefined;
     ranges.push({
       start: at,
       end: at + length + 1,
       ...(color ? { color } : {}),
-      ...(!all && peer?.person ? { person: true } : {}),
-      ...(!all && peer?.person && peer.me ? { me: true } : {}),
+      ...(peer?.person ? { person: true } : {}),
+      ...(peer?.person && peer.me ? { me: true } : {}),
     });
     at += length;
   }

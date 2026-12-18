@@ -29,6 +29,8 @@ import { createMemberInstanceView } from "../../../server/index-leaves/memberIns
 const fixture = vi.hoisted(() => ({
   org: null as null | { org: { name: string; identity: { kind: "perspicax"; issuer: string } } },
   mine: null as null | MyEngine[],
+  /** M-20261215-004: the accounts the person took off their own list */
+  removed: [] as import("@/lib/perspicax-org").RemovedAccount[],
   config: {} as Record<string, unknown>,
   instances: [] as InstanceInfo[],
   bots: [] as import("@/state/store").Bot[],
@@ -45,6 +47,8 @@ const fixture = vi.hoisted(() => ({
   moves: { moves: [], noEngine: false } as { moves: Array<{ botId: string; name: string; via: string; engine?: string }>; defaultModel?: { via: string; engine?: string }; noEngine: boolean },
   /** #5742: what the server's own list is given beside the fixture's engines and keys */
   computer: null as null | AnnouncedModels,
+  /** D-20261215-026: what the computer's probes saw of Ollama, as the served list is given it */
+  ollama: null as null | { hostIds: string[]; responded: boolean; uses?: AnnouncedModels },
   orgMeansForMembers: false,
   /** #6870: GET /api/plan-usage, the plan report the app already reads */
   plans: { providers: [] } as import("@/lib/plan-usage").PlanUsageReport,
@@ -61,6 +65,7 @@ const servedCatalog = () => {
     installationKeys: Object.keys(voice).filter((vendor) => voice[vendor]),
     turns: (instanceId) => fixture.mine?.find((engine) => engine.instanceId === instanceId)?.myTurns,
     computer: fixture.computer, orgMeansForMembers: fixture.orgMeansForMembers,
+    ollama: fixture.ollama,
   });
 };
 
@@ -119,6 +124,7 @@ vi.mock("@/lib/perspicax-org", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/perspicax-org")>(),
   usePerspicaxOrg: () => fixture.org,
   useMyEngines: () => fixture.mine,
+  removedAccountsOf: () => fixture.removed,
 }));
 vi.mock("@/lib/desktop-local-models", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/desktop-local-models")>(),
@@ -190,6 +196,7 @@ beforeEach(() => {
   resetSettingsCards();
   fixture.org = null;
   fixture.mine = null;
+  fixture.removed = [];
   fixture.config = { viewer: { operator: true, role: "admin" } };
   fixture.instances = [];
   fixture.dispatch = vi.fn();
@@ -202,6 +209,7 @@ beforeEach(() => {
   fixture.contextByProvider = {};
   fixture.moves = { moves: [], noEngine: false };
   fixture.computer = null;
+  fixture.ollama = null;
   fixture.orgMeansForMembers = false;
   fixture.plans = { providers: [] };
   fixture.bots = [];
@@ -564,6 +572,58 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
   });
 });
 
+// D-20261215-026 (mockup A): Ollama as its own line of the list, from the
+// served catalog alone. Each test fails without the change: the line does not
+// exist and the computer's count keeps every model.
+describe("Ollama as its own line of the list (D-20261215-026, mockup A)", () => {
+  const ollamaFixture = () => {
+    fixture.local = { expose: true, share: false, connected: true,
+      endpoints: [{ id: "e-ollama", label: "", baseUrl: "http://127.0.0.1:11434/v1" }, { id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [{ id: "e-ollama", label: "", models: ["llama3", "qwen3", "mistral"] }, { id: "e-lab", label: "", models: ["demo-flash", "demo-fast"] }], probes: [] };
+    fixture.instances = [instance("codex", "codex", "Codex", { models: { default: "", options: [
+      { id: "e-ollama::llama3", label: "llama3", local: true },
+      { id: "e-ollama::qwen3", label: "qwen3", local: true },
+      { id: "e-ollama::mistral", label: "mistral", local: true },
+      { id: "e-lab::demo-flash", label: "demo-flash", local: true },
+      { id: "e-lab::demo-fast", label: "demo-fast", local: true },
+    ] } })];
+  };
+  const row = () => host.querySelector<HTMLElement>('[data-provider="ollama"]');
+  const computerSummary = () => host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent;
+
+  it("answers with its models, and this computer counts its own alone", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("3 models");
+    expect(computerSummary()).toBe("2 models on this computer");
+    expect(row()!.querySelector("[data-provider-action]"), "the first step is the computer's switch on Cet ordinateur").toBeNull();
+  });
+
+  it("is known but not answering when the probe got no answer", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: false };
+    await render();
+    expect(row()!.querySelector("[data-provider-summary]")!.textContent).toBe("Not responding");
+    expect(computerSummary()).toBe("2 models on this computer");
+  });
+
+  it("opens the This computer page from its row, where its address and the computer's switch live", async () => {
+    ollamaFixture();
+    fixture.ollama = { hostIds: ["e-ollama"], responded: true };
+    await render();
+    await click(row()!.querySelector("[data-provider-open]"));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:computer" });
+  });
+
+  it("has no line while the probes know no Ollama address", async () => {
+    ollamaFixture();
+    await render();
+    expect(row()).toBeNull();
+    expect(computerSummary()).toBe("5 models on this computer");
+  });
+});
+
 describe("Add a provider (#4329 B2): one list, then one step", () => {
   it("lists sign-ins, keys and something else in two columns, never one already connected, and searches", async () => {
     fixture.instances = [
@@ -651,6 +711,33 @@ describe("Add a provider (#4329 B2): one list, then one step", () => {
     await click(add.querySelector('[data-add-provider-choice="mistral"]'));
     expect(host.querySelector("[data-add-provider]")!.getAttribute("data-step")).toBe("personalKey");
     expect(host.querySelectorAll("[data-add-provider] input[type=password]")).toHaveLength(1);
+  });
+
+  // M-20261215-004: Claude was gone for good once the person removed the
+  // organization's Claude account from their own list
+  it("offers an account the person removed under Sign in with your account; picking it brings it back and opens its line", async () => {
+    fixture.org = ORG;
+    fixture.config = { viewer: { operator: false, role: "admin" } };
+    fixture.instances = [instance("codex", "codex", "Codex", { access: "subscription" })];
+    fixture.mine = [mine("codex", "codex", "Codex", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })];
+    fixture.removed = [{ instanceId: "claude", driver: "claudeAgent", displayName: "Claude Code" }];
+    fixture.answer = (path, init) => path === "/api/me/engines/claude/restore" && init?.method === "POST" ? { ok: true } : undefined;
+    await render();
+    expect(host.querySelector('[data-provider-open="anthropic"]'), "never back on the list by itself").toBeNull();
+    await click(host.querySelector("[data-add-provider-open]"));
+    const choice = host.querySelector('[data-add-provider-section="signIn"] [data-add-provider-choice="anthropic"]');
+    expect(choice, "offered where the person signs in").not.toBeNull();
+    expect(host.querySelector('[data-add-provider-section="keys"] [data-add-provider-choice="anthropic"]'), "never as a key instead").toBeNull();
+    await click(choice);
+    expect(apiCalls("POST").filter(([path]) => String(path).endsWith("/restore"))).toEqual([["/api/me/engines/claude/restore", "{}"]]);
+    expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "toggleAppSettings", open: true, section: "providers", subPage: "providers.provider:anthropic" });
+  });
+
+  it("offers a removed account even while another account of its provider is connected (pure, M-20261215-004)", () => {
+    const removed = { id: "account:claude", kind: "account", name: "Claude Code", payer: "me", keyWhere: "session", state: "available", instanceIds: ["claude"], brings: [], manage: true, removed: true, provider: "anthropic" };
+    const list = { groups: [{ id: "anthropic" }], toConnect: [removed], instances: [], organization: true, manageKeys: false, accounts: { view: { keys: [], servers: [] } }, piServers: { servers: [] }, local: null };
+    const choices = addChoices(list as never, null);
+    expect(choices.signIn.map((choice) => [choice.id, choice.kind === "signIn" ? choice.row.id : null])).toEqual([["anthropic", "account:claude"]]);
   });
 
   it("offers nothing already connected (pure)", () => {
@@ -784,6 +871,17 @@ describe("One provider's page (#4329 B3)", () => {
     expect(first).not.toContain("Codex");
     // Advanced names the tool
     expect(host.querySelector("[data-provider-page-advanced]")!.textContent).toContain("Codex");
+  });
+
+  it("a Codex sign-in made with an API key is shown as an API key, with no Sign out that cannot work", async () => {
+    fixture.instances = [
+      instance("codex", "codex", "Codex", { access: "subscription", authentication: { method: "device-code" as const, signOut: true }, snapshot: { state: "available", authenticated: true, account: { method: "api-key" } } }),
+    ];
+    await page("openai");
+    const line = host.querySelector<HTMLElement>('[data-provider-line="account:codex"]')!;
+    expect(line).not.toBeNull();
+    expect(line.textContent).toContain("Uses an API key");
+    expect(line.querySelector('[data-provider-action="signOut"]')).toBeNull();
   });
 
   it("removes a second Claude account from its own row, never from Advanced too (#4415)", async () => {
@@ -1438,7 +1536,8 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       const accounts = host.querySelector<HTMLElement>('[data-settings-group="provider-accounts"]')!;
       const rows = accounts.querySelectorAll<HTMLElement>("[data-provider-account]");
       expect(rows).toHaveLength(1);
-      expect([...rows[0]!.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut"]);
+      // one way out (Sign out); M-20261215-005: the only account has its Remove too
+      expect([...rows[0]!.querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut", "remove"]);
       noOldBlocks(accounts);
       vi.mocked(apiMock).mockClear();
       fixture.answer = (path) => path === "/api/me/engines/codex/login/sign-out" ? { ok: true } : undefined;
@@ -1559,14 +1658,23 @@ describe("A provider's accounts: sign in, sign out and remove in the row (#4415)
       expect(posts().some(([path]) => String(path).endsWith("/login/sign-out")), "no sign-out first").toBe(false);
     });
 
-    it("the only account has nothing to remove: its row is where to sign in", async () => {
-      fixture.instances = [instance("claude", "claudeAgent", "Claude Code", { access: "subscription" })];
-      fixture.mine = [mine("claude", "claudeAgent", "Claude Code", { subscription: { supported: true, signedIn: true }, myTurns: "subscription" })];
-      await page("anthropic");
-      expect([...line("account:claude").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signOut"]);
-      fixture.mine = [mine("claude", "claudeAgent", "Claude Code", { subscription: { supported: true, signedIn: false } })];
-      await page("anthropic");
-      expect([...line("account:claude").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual(["signIn"]);
+    // #4426 kept the only account (its row is where to sign in); no decision
+    // carried that limit and M-20261215-005 lifts it on an organization
+    // server: the person takes it off their own list, connected or not, the
+    // engine stays for everyone else and Add a provider offers it back.
+    it("the only account is removed from the person's own list too, connected or not (M-20261215-005)", async () => {
+      for (const signedIn of [true, false]) {
+        fixture.instances = [instance("grok", "grokAgent", "Grok", { access: "subscription" })];
+        fixture.mine = [mine("grok", "grokAgent", "Grok", { subscription: { supported: true, signedIn }, ...(signedIn ? { myTurns: "subscription" as const } : {}) })];
+        fixture.answer = (path, init) => path === "/api/me/engines/grok" && init?.method === "DELETE" ? { ok: true } : undefined;
+        await page("xai");
+        expect([...line("account:grok").querySelectorAll("[data-provider-action]")].map((node) => node.getAttribute("data-provider-action"))).toEqual([signedIn ? "signOut" : "signIn", "remove"]);
+        vi.mocked(apiMock).mockClear();
+        await click(line("account:grok").querySelector<HTMLElement>('[data-provider-action="remove"] button'));
+        expect(dialog(), "one confirmation first").not.toBeNull();
+        await confirmDialog();
+        expect(apiCalls("DELETE").map(([path]) => path)).toEqual(["/api/me/engines/grok"]);
+      }
     });
   });
 

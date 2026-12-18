@@ -50,6 +50,15 @@ describe("group ownership", () => {
     expect(groupPatchOwnerRefusal(group, { avatarUrl: null }, member)).toBeNull();
   });
 
+  it("refuses a recorded lead change by someone who is not the owner", () => {
+    // The lead the retarget acts on belongs to the room's settings.
+    expect(groupPatchOwnerRefusal(group, { leadBotId: "bot_b" }, member)).toMatch(/owner/);
+    expect(groupPatchOwnerRefusal(group, { leadBotId: "bot_b" }, admin)).toMatch(/owner/);
+    expect(groupPatchOwnerRefusal(group, { leadBotId: "bot_b" }, owner)).toBeNull();
+    // An unchanged record (null clearing an absent one) is not a change.
+    expect(groupPatchOwnerRefusal(group, { leadBotId: null }, member)).toBeNull();
+  });
+
   it("lets anyone mark, pin or resend unchanged values", () => {
     expect(groupPatchOwnerRefusal(group, { unread: false, pinnedMessageId: "m1" }, member)).toBeNull();
     expect(groupPatchOwnerRefusal(group, { name: " Ops ", bulletin: "Be brief.", defaultResponder: { kind: "auto" } }, member)).toBeNull();

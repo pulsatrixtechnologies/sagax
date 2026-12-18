@@ -7,13 +7,14 @@ type PickAction = Extract<QuickAction, { kind: "picked" | "pickEnd" | "unpick" }
 const words = (value: unknown) => typeof value === "string" ? value.trim() : "";
 
 // The main process read this in another app: keep only an app's name with a title or a text.
-function held(pick: PickContent): HeldPick | null {
+function held(pick: PickContent, pass: unknown): HeldPick | null {
   const app = words(pick?.app);
   const text = words(pick?.text);
   const title = pick?.kind === "element" ? words(pick.title) : "";
   if (!app || (!text && !title)) return null;
   const id = crypto.randomUUID();
-  return pick.kind === "selection" ? { id, kind: "selection", app, text } : { id, kind: "element", app, title, text };
+  const layer = Number.isInteger(pass) ? { pass: pass as number } : {};
+  return pick.kind === "selection" ? { id, kind: "selection", app, text, ...layer } : { id, kind: "element", app, title, text, ...layer };
 }
 
 /** A pick belongs to the conversation it was made for: one made for another bot, topic or person is dropped. */
@@ -25,16 +26,22 @@ export function holdPicks(session: Session, action: PickAction, viewer: string):
   const { target } = action;
   const here = viewer === session.viewer && target?.viewer === viewer && target.botId === session.botId &&
     target.threadId === session.threadId;
-  const pick = here ? held(action.pick) : null;
-  return pick ? { ...session, note: undefined, picks: [...session.picks ?? [], pick] } : session;
+  const pick = here ? held(action.pick, action.pass) : null;
+  if (!pick) return session;
+  // A plain click in the point layer takes this pick in place of the ones taken earlier in that same layer.
+  const kept = (session.picks ?? []).filter(old => !(action.replace === true && pick.pass !== undefined && old.pass === pick.pass));
+  return { ...session, note: undefined, picks: [...kept, pick] };
 }
+
+/** A title or a text folded onto one line, the way the chip shows it. */
+const folded = (value: string) => value.replace(/\s+/g, " ");
 
 /** The highlighted text when there is one, else the element's title. */
 export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined {
   if (!picks?.length) return;
   return picks.map(pick => {
     const quoted = Boolean(pick.text);
-    return { id: pick.id, app: pick.app, quoted, label: (pick.text || (pick.kind === "element" ? pick.title : "")).replace(/\s+/g, " ") };
+    return { id: pick.id, app: pick.app, quoted, label: folded(pick.text || (pick.kind === "element" ? pick.title : "")) };
   });
 }
 
@@ -42,8 +49,9 @@ export function pickChips(picks: HeldPick[] | undefined): PickChip[] | undefined
 export function withPicks(text: string, picks: HeldPick[] | undefined): string {
   if (!picks?.length) return text;
   const quote = (pick: HeldPick) => {
-    const title = pick.kind === "element" ? pick.title : "";
-    const lines = [`**${pick.app}**` + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
+    // The title is folded like the chip's label, so a blank line inside it never breaks the quotation.
+    const title = pick.kind === "element" ? folded(pick.title) : "";
+    const lines = ["**" + pick.app + "**" + (title ? " · " + title : ""), ...(pick.text ? pick.text.split(/\r?\n/) : [])];
     return lines.map(line => line ? "> " + line : ">").join("\n");
   };
   return picks.map(quote).join("\n\n") + "\n\n" + text;

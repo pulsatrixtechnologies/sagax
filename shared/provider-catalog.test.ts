@@ -266,6 +266,22 @@ describe("what each provider does (uses)", () => {
     expect(providersFor(both, "call").map((provider) => provider.id)).toEqual(["server:lab", "computer"]);
   });
 
+  it("a decision model is a use a server or this computer announces, last in the list, and no vendor's (#8129)", () => {
+    const catalog = providerCatalog({
+      instances: [...base, server(["demo-flash"], { ...announced, decision: ["clef-flash"] })], place: "solo", computer: { decision: ["clef-flash"] },
+    });
+    expect(usesOf(catalog)["server:lab"]).toEqual(["chat", "images", "speech", "transcription", "call", "decision"]);
+    expect(usesOf(catalog).xai).toEqual(all);
+    expect(providersFor(catalog, "decision").map((provider) => provider.id)).toEqual(["server:lab", "computer"]);
+    for (const vendor of Object.values(PROVIDER_USES)) for (const way of Object.values(vendor)) expect(way).not.toContain("decision");
+    // in an organization its own server decides for its members only once it gives its means
+    const org = (given: boolean) => providersFor(providerCatalog({
+      instances: [server([], { decision: ["clef-flash"] }, {})], place: "organization", orgMeansForMembers: given,
+    }), "decision").map((provider) => provider.id);
+    expect(org(false)).toEqual([]);
+    expect(org(true)).toHaveLength(1);
+  });
+
   it("says what a connected computer announces, even with no chat model; a closed one is no provider", () => {
     const withComputer = providerCatalog({ instances: base, place: "organization", computer: announced });
     // D-20261206-089: same reason as the speech server above. Announced speech
@@ -397,5 +413,43 @@ describe("what each provider does (uses)", () => {
     // the member's own ElevenLabs key beside the organization's: two connections, each its payer's
     expect(voice("organization", false, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]]]]]);
     expect(voice("organization", true, ["elevenlabs"])).toEqual([["elevenlabs", [["me", ["speech"]], ["org", ["speech"]]]], ["fish", [["org", ["speech"]]]]]);
+  });
+});
+
+describe("Ollama as a provider of its own (D-20261215-026, LOT A)", () => {
+  // The person's computer: two local servers, one on Ollama's usual port,
+  // one not. The rows enter through the engine that lists them, as before.
+  const instances: CatalogInstance[] = [
+    instance({ instanceId: "claude", driverKind: "claudeAgent", access: "subscription", displayName: "Claude" }),
+    instance({ instanceId: "codex", driverKind: "codex", access: "subscription", displayName: "Codex" }, ["gpt-6"]),
+  ].map((entry) => entry.instanceId === "codex"
+    ? { ...entry, models: { options: [
+        { id: "desk11434::llama3", label: "llama3", local: true },
+        { id: "desk8002::splash", label: "splash", local: true },
+      ] } }
+    : entry);
+
+  it("moves the rows of the Ollama endpoint out of This computer into a provider of its own", () => {
+    const { providers } = providerCatalog({ instances, place: "solo", ollama: { hostIds: ["desk11434"], responded: true, uses: { speech: ["llama3"] } } });
+    const ollama = providers.find((provider) => provider.id === "ollama")!;
+    expect(ollama.label).toBe("Ollama");
+    expect(ollama.models.map((model) => model.id)).toEqual(["desk11434::llama3"]);
+    // what its own models announce, in the list's order
+    expect(ollama.uses).toEqual(["chat", "speech", "call"]);
+    expect(ollama.connections[0]).toMatchObject({ kind: "computer", state: "connected", payer: "computer" });
+    const computer = providers.find((provider) => provider.id === "computer")!;
+    expect(computer.models.map((model) => model.id)).toEqual(["desk8002::splash"]);
+  });
+
+  it("reads an Ollama address that does not answer as unavailable", () => {
+    const ollama = providerCatalog({ instances, place: "solo", ollama: { hostIds: ["desk11434"], responded: false } })
+      .providers.find((provider) => provider.id === "ollama")!;
+    expect(ollama.state).toBe("unavailable");
+  });
+
+  it("lists the entry while no row is known yet, and not at all without the probe's word", () => {
+    const empty = providerCatalog({ instances: [instances[0]!], place: "solo", ollama: { hostIds: ["desk11434"], responded: false } });
+    expect(empty.providers.find((provider) => provider.id === "ollama")).toMatchObject({ models: [] });
+    expect(providerCatalog({ instances, place: "solo" }).providers.some((provider) => provider.id === "ollama")).toBe(false);
   });
 });

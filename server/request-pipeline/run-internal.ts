@@ -538,6 +538,25 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       json(res, 200, { ending: true, callId: ending.callId });
       return true;
     }
+    if (host.isInternalVoiceCallChatPost(method, path)) {
+      // M-20261215-044: the call's post_to_chat. The text lands on the
+      // capability's own thread only (its claimed thread was checked above),
+      // and only while that thread is on a live call: the refusal names the
+      // tool, so a turn that is not a call never sees a partial post.
+      const body = await readInternalBody();
+      const text = body && typeof body.text === "string" ? body.text.trim() : "";
+      const none = "There is no live call on this conversation. Do not call post_to_chat.";
+      if (!text) { json(res, 400, { error: "post_to_chat needs text." }); return true; }
+      if (!host.voiceCalls.active(internalCapability.threadId)) { json(res, 409, { error: none }); return true; }
+      const sender = internalSender;
+      host.store.appendMessage(internalCapability.threadId, {
+        role: "bot", kind: "text", text, chatPost: true,
+        ...(host.store.groupByThread(internalCapability.threadId)
+          ? { from: { botId: sender.id, name: sender.name, color: sender.color } } : {}),
+      });
+      json(res, 200, { posted: true });
+      return true;
+    }
     // ── computer control: proxies read the hold, bots plead for help ──
     json(res, 404, { error: "unknown internal endpoint" });
     return true;

@@ -113,7 +113,11 @@ describe("the screen's state and words", () => {
     expect(remoteScreenState(outside, { shot: null, missed: true, paused: false })).toBe("error");
     expect(remoteScreenProblem(outside, true)).toBe(t("remoteSession.inventory.no-tunnel"));
     expect(remoteScreenProblem({ ...view, inventory: "no-answer" }, true)).toBe("Le poste ne répond pas. Sagax réessaie.");
-    expect(remoteScreenProblem({ ...view, os: "macos", screenDenied: true }, true)).toContain("enregistrement de l'écran");
+    // D-20261206-089: the denied line was the long macOS paragraph; mockup B
+    // (D-20261216-019) shortened it to the blocking fact, the fix moved to the
+    // button, and a Wayland-only computer gets its own read-only line.
+    expect(remoteScreenProblem({ ...view, os: "macos", screenDenied: true }, true)).toBe(t("remoteSession.screenDenied"));
+    expect(remoteScreenProblem({ ...view, os: "linux", screenReadOnly: true }, true)).toBe(t("remoteSession.screenReadOnly"));
     expect(remoteScreenProblem(view, true)).toBe(t("remoteSession.screenFailed"));
     expect(remoteScreenProblem({ ...view, inventory: "pending" }, true)).toBeUndefined();
   });
@@ -169,6 +173,35 @@ describe("the chat screen card", () => {
     expect(document.body.textContent).not.toContain("n/a");
   });
 
+  it("says what blocks a denied Mac screen and opens the settings pane (mockup B)", async () => {
+    screenOk = false;
+    const open = vi.fn(async () => undefined);
+    (window as unknown as { ogb?: { permOpenSettings: typeof open } }).ogb = { permOpenSettings: open };
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "macos", screenDenied: true } })));
+    await flush();
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
+    expect($("[data-computer-screen]")!.textContent).toContain(t("remoteSession.screenDenied"));
+    expect($("[data-screen-hint]")!.textContent).toBe(t("remoteSession.screenDeniedHint"));
+    const settings = button(t("remoteSession.openMacSettings"));
+    expect(settings).toBeDefined();
+    await act(async () => { settings!.click(); });
+    expect(open).toHaveBeenCalledWith("screen");
+    (window as unknown as { ogb?: unknown }).ogb = undefined;
+  });
+
+  it("shows Read only with Retry on a Wayland-only computer (mockup B)", async () => {
+    screenOk = false;
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...view, os: "linux", screenReadOnly: true } })));
+    await flush();
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("error");
+    expect($("[data-power=custom]")!.textContent).toContain(t("remoteSession.readOnlyState"));
+    expect(document.body.textContent).toContain(t("remoteSession.screenReadOnlyHint"));
+    const before = requests.filter((request) => request.url.endsWith("/screen")).length;
+    await act(async () => { button(t("remoteSession.retry"))!.click(); });
+    await flush();
+    expect(requests.filter((request) => request.url.endsWith("/screen")).length).toBeGreaterThan(before);
+  });
+
   it("pauses and resumes the live picture", async () => {
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view })));
     await flush();
@@ -215,7 +248,8 @@ describe("Take control: the bot computer's window over the live control socket",
     const socket = FakeSocket.last!;
     expect(socket.url).toBe(`ws://${window.location.host}/api/bots/wren/remote-sessions/${view.id}/control`);
     await act(async () => { socket.open(); });
-    expect(socket.sent).toEqual([JSON.stringify({ t: "grant", on: true })]);
+    // the v4 handshake goes out first, then the grant
+    expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
 
     await click("[data-takeover-control='release']");
@@ -226,6 +260,28 @@ describe("Take control: the bot computer's window over the live control socket",
     await click("[data-takeover-close]");
     expect($("[data-sandbox-takeover]")).toBeNull();
     expect(socket.closed).toBe(true);
+  });
+
+  it("fills the window's bar once the caps announce the pieces", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view })));
+    await flush();
+    await click("[data-take-control]");
+    const toolbar = $("[data-remote-toolbar]")!;
+    expect(toolbar).not.toBeNull();
+    // no caps yet: only the Fit / Actual size toggle stays in the bar
+    expect(toolbar.querySelector("[data-remote-view-toggle]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).toBeNull();
+    expect(toolbar.querySelector("[data-remote-clipboard-chip]")).toBeNull();
+    expect(toolbar.querySelector("[data-remote-sound-button]")).toBeNull();
+
+    const socket = FakeSocket.last!;
+    await act(async () => {
+      socket.open();
+      socket.onmessage?.({ data: JSON.stringify({ t: "caps", caps: ["typed", "screens", "clip", "audio"] }) });
+    });
+    expect(toolbar.querySelector("[data-remote-screen-picker]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-clipboard-chip]")).not.toBeNull();
+    expect(toolbar.querySelector("[data-remote-sound-button]")).not.toBeNull();
   });
 });
 

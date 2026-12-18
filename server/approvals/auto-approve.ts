@@ -16,7 +16,7 @@
 import { bareMcpToolName } from "../../shared/mcp-tool-name.ts";
 import { supportsApprovalMode, type ApprovalMode } from "../../shared/approval-mode.ts";
 import { outboundMailNeedsDraftCard } from "../../shared/email-draft-send.ts";
-import { isOutboundTool } from "../../shared/outbound.ts";
+import { isOutboundTool, type OutboundPolicy } from "../../shared/outbound.ts";
 import type { ProviderAdapter, RequestOutcome } from "../contracts.ts";
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { fullAccessDecision } from "./full-access-gate.ts";
@@ -144,6 +144,22 @@ export function isSagaxPeerSend(name: string | undefined): boolean {
   return Boolean(match && SAGAX_PEER_SENDS.has(match[1]!));
 }
 
+/** #8065 [D-20261215-006]: whether this turn may use the bot's own "Send
+ * without asking" (bot.outbound, shared/outbound.ts). Ask every time, or no
+ * choice saved, never does. Isolation between people stands: never in a
+ * turn another person drives (a guest, a botmail), never for a call bound
+ * for another person's place, never on an admin's card. #8087
+ * [D-20261215-019]: it also answers only a turn of the bot's person in
+ * their own environment (origin "owner"): a turn another member opened the
+ * bot to (grants, Direct) or a hop from another member's bot (origin
+ * "other") keeps its card, the outbound-guard or the draft card. */
+export function botSendsWithoutAsking(
+  outbound: Pick<OutboundPolicy, "policy"> | undefined,
+  turn: { strictCard: boolean; guestDriven: boolean; foreignDestination: boolean; origin: "owner" | "other" },
+): boolean {
+  return outbound?.policy === "allow" && turn.origin === "owner" && !turn.strictCard && !turn.guestDriven && !turn.foreignDestination;
+}
+
 function bareToolName(tool: string): string {
   return bareMcpToolName(tool).toLowerCase();
 }
@@ -224,6 +240,9 @@ export type AutoVerdictSource =
   /** 2026-10-21 (parité 1C): a message send whose every recipient is on the
    * bot's allowed recipients (shared/allowed-recipients.ts). */
   | "allowed-recipient"
+  /** #8065 [D-20261215-006]: the bot's "Send on your behalf" is "Send
+   * without asking": its own send went with no card. */
+  | "send-without-asking"
   | "reach-me"
   /** 2026-10-30: a read of the person's own engine account connector (their
    * grok.com Outlook, Teams, calendar...), at any level. */
@@ -338,6 +357,14 @@ export function autoVerdict(
      * and the person's own rules, never for a sandbox widening, a call a
      * security key protects, or while standing grants are off. */
     recipientsAllowed?: boolean;
+    /** #8065 [D-20261215-006]: the bot's "Send on your behalf" is "Send
+     * without asking" and this turn may use it (botSendsWithoutAsking).
+     * Answers an outward call (a mail, a message, every call the outbound
+     * guard holds) after the safety hold, the organization's Refuse and Ask
+     * first rules and the person's own deny and ask rules; never a sandbox
+     * widening, a class protected by a security key, or while standing
+     * grants are off. */
+    sendWithoutAsking?: boolean;
     /** 2026-10-26 "Me joindre": the one call of a "Reach me (Teams)" run
      * the person chose as their channel (server/reach-me/teams.ts
      * answersConnectorCall): the send of the card's message to their own
@@ -398,13 +425,14 @@ export function autoVerdict(
   // "Toujours permettre" off, no standing grant answers (a saved Allow rule
   // of a gate, a saved command, an allow rule in the person's words); each
   // call is approved on its card.
-  if (context && !standingGrantsAllowed({ ownSandbox: context.ownSandbox === true }) && (context.ruleAllowed || context.providerToolAllowed || context.commandAllowed || context.customRule?.behavior === "allow" || context.recipientsAllowed)) {
+  if (context && !standingGrantsAllowed({ ownSandbox: context.ownSandbox === true }) && (context.ruleAllowed || context.providerToolAllowed || context.commandAllowed || context.customRule?.behavior === "allow" || context.recipientsAllowed || context.sendWithoutAsking)) {
     context = {
       ...context,
       ruleAllowed: false,
       providerToolAllowed: false,
       commandAllowed: false,
       recipientsAllowed: false,
+      sendWithoutAsking: false,
       ...(context.customRule?.behavior === "allow" ? { customRule: undefined } : {}),
     };
   }
@@ -440,6 +468,13 @@ export function autoVerdict(
   // class the person protects with a security key.
   if (context?.recipientsAllowed && !context.requiresExplicitApproval && !(context.stepUpRequired?.length)) {
     return { approve: `approved ${tool} (allowed recipients)`, source: "allowed-recipient" };
+  }
+  // #8065 [D-20261215-006]: "Send without asking" is the person's yes to
+  // every send of this bot, ahead of time: it answers the outbound guard,
+  // an unrequested mail's draft card and a gate card alike, after the rules
+  // read above (an organization's Refuse and Ask first come first).
+  if (context?.sendWithoutAsking && outward && !context.requiresExplicitApproval && !(context.stepUpRequired?.length)) {
+    return { approve: `approved ${tool} (send without asking)`, source: "send-without-asking" };
   }
   if (context?.reachMeSelf && !context.requiresExplicitApproval && !(context.stepUpRequired?.length)) {
     return { approve: `approved ${tool} (Reach me: your own Teams chat)`, source: "reach-me" };

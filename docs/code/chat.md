@@ -32,6 +32,32 @@ now means the section of that title in one of the files of `docs/code/`.
   transcript notice only when the caller leaves the refusal unhandled. Tests:
   `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
 
+## Projects: a project's pages and conversations (2026-12-17, #8195)
+
+The Projects personalization (M-20261216-012, off by default, row in Settings >
+Appearance > Sidebar) gives projects like the reference design: a folder of a
+bot's threads that carries a project (`project` on the folder record,
+`shared/wire-projects.ts`). While the switch is on:
+
+- the sidebar shows a Projects section under the pinned tiles, one row per
+  project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
+  D-20261216-053, D-20261216-037), and the thread tree and the thread picker put
+  the same line under a project folder;
+- the Projects page (activeView `projects`, action `showProjects`) is a grid of
+  cards; New project is one window with the place as a radio list; a project's
+  page has "Start a conversation" and its conversations on the left, the Place,
+  Instructions and Files cards on the right (D-20261216-054 to D-20261216-056);
+- a project's conversation shows "Nimbus ›" before its title in the header, a
+  click back to the project's page (D-20261216-057);
+- with one conversation (threads off), a project's conversation is its own: the
+  thread carries `inProject`, so `shared/single-stream.ts` never counts it as a
+  segment (routine reports, peers and AI clients never land there) and
+  `openBotThread` opens it on its own (D-20261216-058 B); with the switch off it
+  is reached only in thread mode or by turning the switch back on.
+
+What the turn receives and where it starts: `docs/bot-workspace.md` (the
+`project` and `project-files` parts) and `docs/code/computers.md`.
+
 ## Cards a bot writes: one question per control (#4490, 2026-11-16)
 
 - `shared/card-rules.ts` reads every card a bot asks: ask_choice (`shared/options-card.ts`
@@ -984,11 +1010,31 @@ sent only once. A later send hides the previous choices.
 - The send is built in one place, `followUpSend` (`src/lib/follow-up-composer.tsx`):
   the fields the message box sends for plain text, with its own send id, and
   chat mode in a room. The chat view, the room view and the gallery use it.
+- One rule decides where suggestions apply, `followUpUnavailable`
+  (`src/lib/follow-up-composer.tsx`): working, read-only or a preview, and a
+  send queued behind each block. The conversation, the room and, next, the
+  empty message box ask it, so the three never drift (M-20261216-012, off by
+  default). `followUpBoxChoices` gives the message box the newest finished
+  reply's choices, three at most and none after the person's own message;
+  `stepFollowUp` steps through them and stops at the ends.
 - Tab in the empty message box sends the first shown choice, exactly as a
   click on it does (`sendFirstFollowUp`, called by `useComposerKeyDown`). With
   text or a file in the box, a modifier held, or no choice shown, Tab moves
   focus as before. The keyboard shortcuts sheet lists it, and the group of
   chips says it to a screen reader.
+- With the personal "Show follow-up suggestions in the message box" switch
+  (M-20261216-012, lot L2b, off by default) on, the chips leave the
+  conversation and the empty message box shows the first suggestion in grey
+  with a 1/N counter and the arrows. Tab, or a click, puts it in the box as
+  the person's draft with the caret at the end, never sends (Enter sends;
+  D-20261216-035, D-20261216-036). A typed letter hides it, emptying the box
+  brings it back, Escape hides it for that reply in memory only.
+  `ComposerSuggestion` (`src/components/Composer.tsx-parts/`) draws it and
+  registers the fill and the hide for the keydown handler; the conversation,
+  the room and the box read the one switch through the personalize registry
+  (`src/lib/personalize-preferences.ts`). Off, the chips and the Tab that
+  sends stay exactly as they were. Gallery:
+  `src/gallery/composer-suggestions.html`.
 - A send says whether its words left the message box (`fromMessageBox` on
   the `send` action). Cancelling a message that has not left yet puts the
   words back in the box only then; a cancelled suggestion is just removed and

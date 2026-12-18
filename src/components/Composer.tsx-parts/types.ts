@@ -1,8 +1,9 @@
 import type { Bot, Group, Message } from "@/state/store";
 import type { RoomMentionPerson } from "@/lib/person-mentions";
+import type { RoomTeam } from "@/lib/room-teams";
 import type { ComposerSendSnapshot } from "@/lib/drafts";
 
-export type MentionChoice = { id: string; name: string; bot?: Bot; person?: RoomMentionPerson; all?: true; app?: { slug: string } };
+export type MentionChoice = { id: string; name: string; bot?: Bot; person?: RoomMentionPerson; all?: true; app?: { slug: string }; team?: RoomTeam };
 
 export interface ComposerDraftSnapshot extends ComposerSendSnapshot {
   reply: Message | null;
@@ -34,4 +35,7 @@ export type ComposerProps = {
   /** #2013: send the conversation's last message again (the composer
    * line's Try again and Fix after an engine refused the turn). */
   onRetryLast?: () => void;
+  /** The thread's messages and whether follow-ups cannot apply where they
+   * would show, for the message-box suggestion (M-20261216-012, lot L2b). */
+  suggestions?: { messages: readonly Message[]; unavailable: boolean };
 };

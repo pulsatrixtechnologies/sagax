@@ -9,6 +9,7 @@ import type { TerminalEmbed } from "../../../shared/terminal-resources";
 import { TerminalChatEmbed } from "../terminal/TerminalChatEmbed";
 import { RemoteSessionActions, remoteFileNotice } from "./RemoteSessionActions";
 import { RemoteSessionCard, remoteSuggestionText } from "./RemoteSessionCard";
+import { remoteStatsDuration, remoteStatsRate, remoteStatsRows, remoteStatsSummary } from "./RemoteSessionFacts";
 import { remoteClosePhase, RemoteSessionsPanel, RemoteSessionsSection, runRemoteSessionClose, takeRemoteControl } from "./RemoteSessionsSection";
 
 const ADDRESS = "tcABCDEFGHJKMNPQRSTUVWXYZ234567890abcd";
@@ -54,6 +55,28 @@ describe("remote session card", () => {
     expect(html).not.toContain(view.id);
   });
 
+  it("keeps a connection row among the facts: the measurement, or a measure button", () => {
+    const card = (overrides: Partial<RemoteSessionView>) => renderToStaticMarkup(createElement(
+      StoreProvider,
+      null,
+      createElement(RemoteSessionCard, { botId: "wren", threadId: "thread-1", view: { ...view, ...overrides } }),
+    ));
+    const unmeasured = card({});
+    expect(unmeasured).toContain('data-remote-field="connection"');
+    expect(unmeasured).toContain(t("remoteSession.field.connection"));
+    expect(unmeasured).toContain(t("remoteSession.connection.unmeasured"));
+    expect(unmeasured).toContain('data-remote-measure=""');
+    const direct = card({ latency: { path: "direct", ms: 12 } });
+    expect(direct).toContain('data-remote-latency="direct"');
+    expect(direct).toContain(t("remoteSession.connection.direct", { ms: "12" }));
+    expect(direct).not.toContain('data-remote-measure=""');
+    const relayed = card({ latency: { path: "relay", ms: 40 } });
+    expect(relayed).toContain('data-remote-latency="relay"');
+    expect(relayed).toContain(t("remoteSession.connection.relay", { ms: "40" }));
+    // a session that ended has nothing to measure
+    expect(card({ state: "ended", suggestions: [] })).not.toContain('data-remote-field="connection"');
+  });
+
   it("folds the machine details until the person opens them", () => {
     const html = renderToStaticMarkup(createElement(
       StoreProvider,
@@ -72,6 +95,28 @@ describe("remote session card", () => {
     }
   });
 
+  it("folds the screen statistics like the computer details, with the fps and the throughput folded", () => {
+    const html = renderToStaticMarkup(createElement(
+      StoreProvider,
+      null,
+      createElement(RemoteSessionCard, { botId: "wren", threadId: "thread-1", view: { ...view, stats: { frames: 720, bytes: 73400320, fps: 6, drops: 3, consents: 1, durationMs: 120_000 } } }),
+    ));
+    expect(html).toContain(t("remoteSession.stats"));
+    expect(html).toContain('data-remote-stats-toggle=""');
+    expect(html).toContain('data-remote-stats-summary=""');
+    expect(html).toContain(remoteStatsSummary({ frames: 720, bytes: 73400320, fps: 6, drops: 3, consents: 1, durationMs: 120_000 }));
+    // the six numbers wait behind the fold
+    expect(html).not.toContain('data-remote-stats=""');
+    expect(html).not.toContain(t("remoteSession.field.drops"));
+    // a session whose screen never streamed gets no fold at all
+    const quiet = renderToStaticMarkup(createElement(
+      StoreProvider,
+      null,
+      createElement(RemoteSessionCard, { botId: "wren", threadId: "thread-1", view }),
+    ));
+    expect(quiet).not.toContain('data-remote-stats-toggle=""');
+  });
+
   it("keeps a closed session visible and drops the hints", () => {
     const html = renderToStaticMarkup(createElement(
       StoreProvider,
@@ -81,6 +126,27 @@ describe("remote session card", () => {
     expect(html).toContain(t("remoteSession.closed"));
     expect(html).not.toContain("data-remote-hint");
     expect(html).not.toContain(ADDRESS);
+  });
+});
+
+describe("remote session statistics fold", () => {
+  const stats = { frames: 720, bytes: 73400320, fps: 6, drops: 3, consents: 1, durationMs: 120_000 };
+
+  it("lists the six numbers of the mockup, in order, with the fps and the throughput readable", () => {
+    const rows = remoteStatsRows(stats);
+    expect(rows.map((row) => row.id)).toEqual(["frames", "bandwidth", "fps", "drops", "consents", "duration"]);
+    expect(rows[0]!.value).toBe("720");
+    expect(rows[1]!.value).toBe(remoteStatsRate(stats));
+    expect(rows[2]!.value).toBe("6,0");
+    expect(rows[5]!.value).toBe("2 min");
+    expect(remoteStatsSummary(stats)).toBe(`6,0 ips · ${remoteStatsRate(stats)}`);
+  });
+
+  it("formats the rate and the duration plainly", () => {
+    expect(remoteStatsRate(stats)).toBe("597 Ko/s");
+    expect(remoteStatsRate({ ...stats, durationMs: 1_000, bytes: 5 * 1024 * 1024 })).toBe("5,0 Mo/s");
+    expect(remoteStatsDuration(45_000)).toBe("45 s");
+    expect(remoteStatsDuration(7_500_000)).toBe("2 h 05 min");
   });
 });
 

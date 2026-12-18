@@ -12,7 +12,7 @@ import { bakedStill, loadAllBakedStills } from "./shape-stills";
 import { composeAffine, motionNumbers, type Affine } from "./shape-volume";
 import { ShapeMascot, type ShapeMascotProps } from "./ShapeMascot";
 
-const clock = vi.hoisted(() => ({ draw: (_time: number, _pointer: null) => {} }));
+const clock = vi.hoisted(() => ({ draw: (_time: number, _pointer: null): unknown => undefined }));
 vi.mock("open-bot-avatar/dom", async (original) => ({
   ...await original<typeof import("open-bot-avatar/dom")>(),
   subscribeFrames(subscriber: typeof clock) {
@@ -41,7 +41,7 @@ afterEach(() => {
 
 function tick(time: number) {
   now = time;
-  clock.draw(time, null);
+  return clock.draw(time, null);
 }
 
 async function draw(props: Partial<ShapeMascotProps>, yaw = 0) {
@@ -189,5 +189,52 @@ describe("live node reuse", () => {
     expect(svg.classList.contains("w-[84%]")).toBe(true);
     expect(eyes()).toHaveLength(2);
     expect(body().getAttribute("transform")).toBeTruthy();
+  });
+});
+
+// #7154. A small live mascot (the sidebar's) handed the engine's clock a wait
+// in seconds, which kept the clock waking on every display frame to see
+// whether it was due: the page rendered frames that drew nothing. It now
+// rests on the clock between its frames; one timer wakes it when they are due.
+describe("small live mascot cadence", () => {
+  it("lets the clock rest between its frames and draws thirty times a second", async () => {
+    await draw({ size: 44, alive: true });
+    const svg = () => body().closest("svg")!.innerHTML;
+    expect(tick(1)).toBe(false);
+    const drawn = svg();
+    // a display frame before the next one is due: no drawing, and the clock may sleep
+    expect(tick(1 + 1 / 120)).toBe(false);
+    expect(svg()).toBe(drawn);
+    expect(tick(1 + 1 / 60)).toBe(false);
+    expect(svg()).toBe(drawn);
+    // due again
+    expect(tick(1 + 2 / 60)).toBe(false);
+    expect(svg()).not.toBe(drawn);
+  });
+
+  it("keeps the large mascot on every display frame", async () => {
+    await draw({ size: 160 });
+    expect(tick(1)).toBe(true);
+    expect(tick(1 + 1 / 60)).toBe(true);
+  });
+
+  it("draws nothing and arms no wake while the page is hidden", async () => {
+    await draw({ size: 44, alive: true });
+    expect(tick(1)).toBe(false);
+    const svg = () => body().closest("svg")!.innerHTML;
+    const drawn = svg();
+    const timers = vi.spyOn(window, "setTimeout");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    try {
+      // due again, and still nothing: no drawing, and no timer to wake the clock
+      for (let frame = 1; frame <= 6; frame++) expect(tick(1 + frame / 30)).toBe(false);
+      expect(svg()).toBe(drawn);
+      expect(timers).not.toHaveBeenCalled();
+    } finally {
+      delete (document as { hidden?: boolean }).hidden;
+    }
+    // shown again: the next frame draws
+    expect(tick(1 + 7 / 30)).toBe(false);
+    expect(svg()).not.toBe(drawn);
   });
 });

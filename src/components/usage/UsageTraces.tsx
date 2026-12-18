@@ -9,7 +9,7 @@
 // team plumbing. Human labels throughout; the bot and thread ids ride a Copy
 // button only, never shown as a UUID. Privacy: counters, time and
 // cost only, never a prompt, a message or a secret.
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { ChevronRight, Copy } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
@@ -31,6 +31,11 @@ import {
   type UsageTraceSort,
   type UsageTraceSortKey,
 } from "@/lib/usage-trace";
+import type { StepNameOf } from "@/lib/step-label";
+import { useStoreOptional, type AppState } from "@/state/store";
+import { useSourceSelector } from "@/state/store-selector";
+import { StoreSourceContext, type StoreSource } from "@/state/store-source";
+import { botNames } from "../ToolActivity";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SettingsPager } from "../SettingsPager";
 
@@ -67,7 +72,24 @@ function CostLabel({ job }: { job: UsageJobTrace }) {
   );
 }
 
-function JobRow({ job }: { job: UsageJobTrace }) {
+const selectBots = (state: AppState) => state.bots;
+
+/** The person's bots, read through the store's published source, so the
+ * screen re-renders only when the bots change, never on every dispatch of
+ * the store. Outside every store (the gallery page, a static render) there
+ * are none, and each row keeps the name it was booked under. */
+function useBotsIfAny(): AppState["bots"] | undefined {
+  const source = useContext(StoreSourceContext);
+  // A tree has a store or it does not for the life of the component, so the
+  // hooks called below stay the same from one render to the next.
+  if (source) return useSourceSelector(source as StoreSource<AppState, unknown>, selectBots);
+  return useStoreOptional()?.state.bots;
+}
+
+/** Usage rows keep the name a bot had when they were booked; a bot that is
+ * still the person's shows under its current name (the id-to-name reader of
+ * the step labels, read once above and handed down). */
+function JobRow({ job, nameOf }: { job: UsageJobTrace; nameOf?: StepNameOf }) {
   const [open, setOpen] = useState(false);
   const fresh = freshInput(job);
   return (
@@ -81,7 +103,7 @@ function JobRow({ job }: { job: UsageJobTrace }) {
         >
           <ChevronRight className={cn("size-3.5 shrink-0 text-ink-secondary transition-transform", open && "rotate-90")} aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[13px] text-ink">{job.botName}</span>
+            <span className="block truncate text-[13px] text-ink">{nameOf?.(job.botId) ?? job.botName}</span>
             <span className="block truncate text-[11px] text-ink-secondary">
               {t("usage.trace.turns", { count: String(job.turns) })}
             </span>
@@ -181,6 +203,9 @@ export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: str
   const [pageSize, setPageSize] = useState<number>(TRACE_DEFAULT_PAGE_SIZE);
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<UsageTraceSort>({ key: "recent", dir: "desc" });
+  // The person's bots, read once through a narrow selector (useBotsIfAny): a
+  // row shows its bot under the bot's current name.
+  const nameOf = botNames(useBotsIfAny());
   useEffect(() => { setOffset(0); }, [load, pageSize]);
   useEffect(() => {
     let alive = true;
@@ -233,7 +258,7 @@ export function UsageTraces({ load = fetchTraces }: { load?: (range: { from: str
               <span className="w-6 shrink-0" aria-hidden />
             </div>
             <div>
-              {jobs.map((job) => <JobRow key={job.jobId} job={job} />)}
+              {jobs.map((job) => <JobRow key={job.jobId} job={job} nameOf={nameOf} />)}
             </div>
             {list.truncated && (
               <p className="px-3 py-2 text-[11px] text-ink-secondary">{t("usage.trace.truncated", { count: String(totalJobs) })}</p>

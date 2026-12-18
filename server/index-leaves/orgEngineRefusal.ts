@@ -9,7 +9,8 @@ function orgEngineRefusal(bot: BotRecord, instance: { instanceId: string; driver
   const { resolveEngineAccess } = host;
 
   if (host.IDENTITY.kind !== "perspicax") return null;
-  const plan = resolveEngineAccess(host.orgEngineInput(bot, instance, speaker));
+  const input = host.orgEngineInput(bot, instance, speaker);
+  const plan = resolveEngineAccess(input);
   if (plan.ok) return null;
   const refusal = host.orgRefusalOf(plan, speaker);
   // #1422: a pi model on a local host needs no key of the person who pays.
@@ -18,8 +19,9 @@ function orgEngineRefusal(bot: BotRecord, instance: { instanceId: string; driver
   // Policy refusals still hold.
   if (host.piLocalKeyRefusalLifted(refusal.cause, { driverKind: host.registry.get(instance.instanceId)?.driverKind, model })) return null;
   // [D-20261210-021] a model of a computer uses no account of its engine: an
-  // expired sign-in does not hold it (its turn: orgTurnAccess, localRowAccess)
-  if (localRowRefusalLifted(refusal.cause, model)) return null;
+  // expired sign-in does not hold it (its turn: orgTurnAccess, localRowAccess);
+  // [M-20261215-007] nor does no account at all, for the person's own computer
+  if (localRowRefusalLifted(refusal.cause, model, { ...input.instance, orgEngineAllowed: input.orgEngineAllowed }, plan.payerPrincipalId)) return null;
   return refusal;
 
 }

@@ -18,8 +18,10 @@ import { writeFileAtomic } from "../atomic.ts";
 export type Scope = "admin" | "client";
 export const SCOPES: readonly Scope[] = ["admin", "client"];
 
-export const PAIRING_CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-export const PAIRING_CODE_LENGTH = 12;
+// The code itself (alphabet, length, normalizing, the reader of what was
+// typed) is shared/pairing-code.ts, the one rule the companion also follows.
+import { generatePairingCode, normalizePairingCode, readPairingInput } from "../../shared/pairing-code.ts";
+export { formatPairingCode, generatePairingCode, normalizePairingCode, PAIRING_CODE_ALPHABET, PAIRING_CODE_LENGTH } from "../../shared/pairing-code.ts";
 export const PAIRING_CODE_TTL_MS = 5 * 60_000;
 /** Open pairing windows live in memory only (a code or sign-in credential is
  * a bearer secret; only its hash is kept, and never on disk). A restart drops
@@ -220,7 +222,29 @@ export interface PublicPairing {
 
 export type ExchangeResult =
   | { ok: true; token: string; session: PublicSession }
-  | { ok: false; status: 401 | 403 | 429; error: string; code?: "server_restarted" };
+  | { ok: false; status: 401 | 403 | 429; error: string; code?: ExchangeRefusalCode; retryAt?: number };
+
+/** Why an exchange was refused, when the reason has a name the client shows
+ * in the person's language: the server restarted, this device is locked until
+ * `retryAt`, or the box held another kind of input (shared/pairing-code.ts). */
+export type ExchangeRefusalCode =
+  | "server_restarted"
+  | "pairing_locked"
+  | "pairing_input_email_code"
+  | "pairing_input_six_digits"
+  | "pairing_input_script_key";
+
+/** The wrong kinds of input the refusal names, in plain words. */
+const WRONG_INPUT: Record<"email_code" | "six_digits" | "script_key", { code: ExchangeRefusalCode; error: string }> = {
+  email_code: { code: "pairing_input_email_code", error: "this is the code from a sign-in email, not a pairing code; type the 12-character code shown on the server, or sign in with your email" },
+  six_digits: { code: "pairing_input_six_digits", error: "six digits is a computer's phone pairing code; a server's pairing code has 12 letters and digits" },
+  script_key: { code: "pairing_input_script_key", error: "this is a key for scripts, not a pairing code; keep it secret and type the 12-character code shown on the server" },
+};
+
+/** A lock's end as a clock time anyone can read, whatever their zone. */
+export function lockEndsAt(retryAt: number): string {
+  return `${new Date(retryAt).toISOString().slice(11, 16)} UTC`;
+}
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -234,20 +258,6 @@ function sameDigest(a: string, b: string): boolean {
   const left = Buffer.from(a, "hex");
   const right = Buffer.from(b, "hex");
   return left.length === right.length && timingSafeEqual(left, right);
-}
-
-/** 12 symbols, rejection-sampled so every symbol is equally likely. */
-export function generatePairingCode(): string {
-  const limit = Math.floor(256 / PAIRING_CODE_ALPHABET.length) * PAIRING_CODE_ALPHABET.length;
-  let code = "";
-  while (code.length < PAIRING_CODE_LENGTH) {
-    for (const byte of randomBytes(PAIRING_CODE_LENGTH)) {
-      if (byte >= limit) continue;
-      code += PAIRING_CODE_ALPHABET[byte % PAIRING_CODE_ALPHABET.length];
-      if (code.length === PAIRING_CODE_LENGTH) break;
-    }
-  }
-  return code;
 }
 
 /** The prefix that tells the two encodings apart on the wire. A credential is
@@ -266,20 +276,6 @@ export function generatePairingCredential(): string {
 
 export function isPairingCredential(value: string): boolean {
   return value.startsWith(PAIRING_CREDENTIAL_PREFIX) || value.startsWith(NEXT_PAIRING_CREDENTIAL_PREFIX);
-}
-
-/** Accept what a human typed: dashes, spaces, lowercase, lookalikes. */
-export function normalizePairingCode(input: string): string {
-  return input
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, "")
-    .replace(/0/g, "O")
-    .replace(/1/g, "I");
-}
-
-/** XXXX-XXXX-XXXX, easier to read out loud. */
-export function formatPairingCode(code: string): string {
-  return code.match(/.{1,4}/g)?.join("-") ?? code;
 }
 
 function publicSession(record: SessionRecord): PublicSession {
@@ -674,13 +670,21 @@ export class SessionRegistry {
     if (replay) return replay.result;
     const lock = this.lockState(input.source);
     if (lock.locked) {
+      // This device's address only: the person's account, their sessions and
+      // every other device keep working, and the open codes stay valid.
       const seconds = Math.ceil(lock.retryAfterMs / 1000);
-      return { ok: false, status: 429, error: `too many failed pairing attempts from your address; try again in ${seconds}s` };
+      const retryAt = now + lock.retryAfterMs;
+      return { ok: false, status: 429, code: "pairing_locked", retryAt, error: `too many failed pairing attempts from your address; try again in ${seconds}s (at ${lockEndsAt(retryAt)})` };
     }
     const index = this.pairings.findIndex((p) => (p.browser === true) === browser &&
       (sameDigest(p.credentialHash, presented) || (!p.browser && sameDigest(p.codeHash, presented))));
     if (index < 0) {
       this.recordFailure(input.source);
+      // Something else pasted in the box: say what it is rather than "wrong".
+      const read = readPairingInput(input.code);
+      if (read.kind === "email_code" || read.kind === "six_digits" || read.kind === "script_key") {
+        return { ok: false, status: 401, ...WRONG_INPUT[read.kind] };
+      }
       if (now - this.startedAt < PAIRING_RESTART_HINT_MS) {
         return { ok: false, status: 401, code: "server_restarted", error: "pairing code is wrong or has expired, or this server restarted since it was made (a restart drops open codes); create a new one on the server" };
       }

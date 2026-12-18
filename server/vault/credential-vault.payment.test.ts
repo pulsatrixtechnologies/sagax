@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { vaultHandle } from "../../shared/credential-vault.ts";
 import { inAppDigitalPurchaseRefusal, luhnOk, parsePurchaseCall, parseReceiptCall, purchaseCardText } from "../../shared/payment-vault.ts";
-import { fillResolverFor } from "./credential-vault.ts";
+import { fillResolverFor } from "./fill-resolver.ts";
 import { CredentialVault, LOCAL_VAULT_PRINCIPAL } from "./credential-vault.ts";
 import type { VaultKeySource } from "../mcp/mcp-oauth.ts";
 

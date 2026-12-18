@@ -22,6 +22,9 @@ import { consumeRemoteExecApproval, remoteCommandReadOnly } from "../remote-supp
 
 const LIST = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions$/;
 const ONE = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})(?:\/(close|focus|shell|upload|download|screen|os))?$/;
+// The latency ping is POST only and stays out of ONE so the tool policy
+// table classifies it apart from the session GETs.
+const LATENCY = /^\/api\/bots\/([\w-]{1,80})\/remote-sessions\/([a-f0-9]{12})\/latency$/;
 const UPLOAD_JSON_MAX = 12_000_000;
 
 const publishBody = z.object({
@@ -94,6 +97,18 @@ export function createRemoteSessionRoutes(deps: {
   principalId(auth: RequestAuth): string | undefined;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody: readJson }) => {
+    // The card's measure button (POST only): its own pattern, outside ONE, so
+    // it keeps its own policy row; it is answered before ONE's paths decline.
+    const latency = method === "POST" ? LATENCY.exec(path) : null;
+    if (latency) {
+      const latencyPrincipal = deps.principalId(auth);
+      if (!latencyPrincipal) return json(res, 401, { error: "Sign in to use a remote session." });
+      // one bounded tailcat ping for the card's measure button
+      const measured = await deps.sessions.measureLatency(latencyPrincipal, latency[1]!, latency[2]!);
+      if (!measured) return json(res, 404, { error: "That remote session is not open." });
+      return json(res, 200, { session: measured });
+    }
+
     const list = LIST.exec(path);
     const one = ONE.exec(path);
     if (!list && !one) return PASS;
@@ -251,6 +266,8 @@ export function createRemoteSessionInternalRoutes(deps: {
         hostLabel: host,
         code: published.view.code,
         reachable: published.reachable,
+        // the session's screen statistics, numbers only (plan 4b)
+        ...(published.view.stats ? { stats: published.view.stats } : {}),
       });
     } catch (error) {
       const status = (error as { status?: number }).status;

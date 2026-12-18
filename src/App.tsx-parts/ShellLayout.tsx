@@ -26,6 +26,7 @@ import { InboxTrayHost } from "@/components/approvals/InboxTrayHost";
 import { WindowCaptionButtons } from "@/components/WindowCaptionButtons";
 import { WindowDragStrip } from "@/components/DesktopCapabilities";
 import { OrgEngineNotice } from "@/components/OrgEngineSetup";
+import { ProjectsView } from "@/components/projects/ProjectsPage";
 import { RetroAssistantHost } from "@/components/RetroAssistantHost";
 import { AchievementToaster } from "@/components/achievements/AchievementToaster";
 import { canOpenPersonalHere, LaunchOpenPersonal } from "@/components/ConnectionNotice";
@@ -40,6 +41,7 @@ import { RetroBootSlot, RetroChromeSlot } from "@/components/RetroChromeHost";
 import { UsageTrayDetailHost } from "@/components/UsageTrayDetail";
 import { t } from "@/lib/i18n";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { viewerBotsReadOnly, viewerCanCreateBots } from "@/lib/viewer";
 import { isProfilePage } from "@/lib/profile-views";
 import { botsReadOnlyText } from "@/lib/permissions";
@@ -50,6 +52,7 @@ import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPa
 import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
 import { useFailedSendKeep } from "@/lib/use-failed-send-keep";
 import type { ShellNavigation } from "./useShellNavigation";
+import { LayoutFrame } from "./LayoutFrame";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
   const bot = useStoreSelector((current) => current.bots.find((candidate) => candidate.id === id));
@@ -64,6 +67,10 @@ function GroupSurface({ id, children }: { id: string; children: (group: Group) =
 /** Shell chrome and main column: sidebar, conversation surfaces, panels, modals. */
 export function ShellLayout(shell: ShellNavigation) {
   const showThreads = useShowThreads();
+  // The Projects page or a project's page (M-20261216-012), a full page like Published pages
+  const mainIsProjects = shell.state.activeView === "projects";
+  // the left column of the layout the person wears (src/lib/interface-layout.ts)
+  const { left } = useInterfaceLayout();
   const {
     dispatch,
     state,
@@ -141,23 +148,31 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The one bottom-left card at a time (only the star is left in Sagax). */}
       {/* Hibou 98 only: title bar, menus and toolbar (renders nothing otherwise) */}
       <RetroChromeSlot slot="top" onNewBot={() => setComposeOpen((open) => !open)} />
-      <div className="app-shell-row relative flex min-h-0 flex-1">
+      <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={left}>
       {/* the drawer on a phone, the icons rail up to 768px, then the
-          person's own sidebar (AppSidebar.tsx) */}
+          person's own sidebar (AppSidebar.tsx). Every layout's left slot
+          draws it until its own column lands: the places (lot D3a), the
+          drawer at every width (D4a), the rail (D5a). */}
       <AppSidebar
         drawerOpen={drawerOpen}
         onDrawerOpenChange={setDrawerOpen}
         composeOpen={composeOpen}
         onCompose={toggleCompose}
+        drawerAtEveryWidth={left === "drawer"}
       />
       <div className="relative flex min-w-0 flex-1">
       <div className="contents" data-library-background="" inert={libraryPage !== null}>
       <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
       {/* nothing answers this person on an organization server: say so above
           the conversation, with the way back to the first-run step */}
-      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
+      {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsProjects && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
+      {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
+          column under Claude Duet's, the pages that need the width keeping
+          the whole window; every other layout, untouched. */}
+      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
+        fullWidth={profileFillsMain || (!(composeOpen && (group || bot)) && (myProfileFillsMain || mainIsCode || mainIsPages || mainIsApps || Boolean(!remoteClient && localVmWorkspaceBotId)))}>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
         // (#2136); X or Escape goes back to the bot's chat.
@@ -170,6 +185,8 @@ export function ShellLayout(shell: ShellNavigation) {
         <CodePage />
       ) : mainIsPages && !mainIsApps ? (
         <PublishedPagesPage />
+      ) : mainIsProjects && !mainIsApps ? (
+        <ProjectsView />
       ) : mainIsApps ? (
         /* Capabilities centred modal (decided exception like Settings).
            Over the wizard when Tools opens it: botWizard stays set. */
@@ -225,6 +242,7 @@ export function ShellLayout(shell: ShellNavigation) {
         </main>
         )
       )} />
+      </LayoutFrame>
       {composeOpen && <ComposeToPicker key={composeGroup ? "group" : "browse"} startInGroup={composeGroup} onClose={() => setComposeOpen(false)} />}
       </div>
       {/* A bot thread opened beside the main chat (Open beside, or

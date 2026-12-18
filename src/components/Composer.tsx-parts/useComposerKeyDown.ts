@@ -47,6 +47,7 @@ export function useComposerKeyDown({
   parsesGoal,
   acceptsPinnedAnswer,
   sendSuggestion,
+  dismissSuggestion,
 }: {
   commandPickerOpen: boolean;
   mentionPickerOpen: boolean;
@@ -84,8 +85,13 @@ export function useComposerKeyDown({
   parsesGoal: boolean;
   acceptsPinnedAnswer: boolean;
   /** Sends the first follow-up choice shown under the latest reply, as a
-   * click on it does; false when none is shown (D-20261214-002). */
+   * click on it does; false when none is shown (D-20261214-002). With the
+   * message-box suggestion on (M-20261216-012) this fills the box instead
+   * of sending (D-20261216-036). */
   sendSuggestion?: () => boolean;
+  /** Hides the shown message-box suggestion for this reply; false when the
+   * box shows none, so Escape keeps its other jobs (M-20261216-012). */
+  dismissSuggestion?: () => boolean;
 }) {
   return (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // The shell does not re-render on a plain key, so the draft is whatever
@@ -148,6 +154,13 @@ export function useComposerKeyDown({
     if (onClearReply && escapeCancelsReply(e.nativeEvent, { replying: Boolean(replyTo), recording })) {
       e.preventDefault();
       onClearReply();
+      return;
+    }
+    // Escape in the box with a shown message-box suggestion (M-20261216-012,
+    // D-20261216-036): hide it for this reply. A box that shows none keeps
+    // Escape's other jobs below.
+    if (e.key === "Escape" && dismissSuggestion?.()) {
+      e.preventDefault();
       return;
     }
     const liveHas = composerHasEffectiveContent(

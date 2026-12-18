@@ -1,3 +1,6 @@
+/** The lease record's file name in a data directory; its lock file adds `.lock`. */
+export declare const LEASE_NAME: string;
+
 export interface DataDirLease {
   readonly ownerPid: number;
   readonly delegated: boolean;

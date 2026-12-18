@@ -78,6 +78,7 @@ export function ComposerShell({
   aboutPage,
   waitingOverlay,
   onRetryLast,
+  suggestion,
 }: {
   session: AnyProps;
   acceptsPinnedAnswer: boolean;
@@ -97,6 +98,8 @@ export function ComposerShell({
   aboutPage?: string;
   waitingOverlay?: HTMLDivElement | null;
   onRetryLast?: () => void;
+  /** The message-box suggestion drawn over the empty field (M-20261216-012). */
+  suggestion?: import("react").ReactNode;
 }) {
   const { bot, locked, dispatch, storeBots, config, remoteClient, threadId,
     sendState, sendBlock, busy, canSteer, composerTask,
@@ -171,6 +174,7 @@ export function ComposerShell({
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
   const slots = composerBarSlots(layout, placement);
+  const plusOnTrailing = slots.right.includes("plus");
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
@@ -201,6 +205,7 @@ export function ComposerShell({
       goalModeOn={goalModeOn}
       leaveGoalMode={leaveGoalMode}
       attachmentPending={attachmentPending}
+      trailing={plusOnTrailing}
     />
   );
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
@@ -231,7 +236,6 @@ export function ComposerShell({
     );
   };
   const leading = slots.left.map(renderLeadingItem);
-  const plusOnTrailing = slots.right.includes("plus");
   const aboveMeter = showMeter && placement === "above" ? (
     <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
@@ -398,6 +402,7 @@ export function ComposerShell({
             composerAria={composerAria}
             leading={leading}
             above={aboveMeter}
+            suggestion={suggestion}
             below={!customize.customizing ? belowRow ?? undefined : undefined}
           >
             <ComposerActionBar

@@ -15,7 +15,7 @@ export type PersonArtifactCall = (
   principalId: string,
   tool: ClaudeArtifactTool,
   input: Record<string, unknown>,
-  page?: { html?: string; file?: string },
+  page?: { html?: string; file?: string; outputCap?: number },
 ) => Promise<PersonArtifactResult>;
 
 export type ArtifactSummary =
@@ -76,6 +76,14 @@ export function artifactReadHtml(text: string): string {
   return preamble ? text.slice(preamble.index + preamble[0].length) : text;
 }
 
+/** True when the CLI's read text says the HTML is not whole: a truncated
+ * head follows, or the page was not returned inline (only a file, saved to
+ * disk). A closed `<...-html>` tag is a whole page whatever the prose says. */
+export function artifactReadIncomplete(text: string): boolean {
+  if (/<[a-z][\w-]*-html\b[^>]*>[\s\S]*<\/[a-z][\w-]*-html\s*>/i.test(text)) return false;
+  return /\btruncat/i.test(text) || /not returned inline/i.test(text) || /saved to (?:the |a )?disk/i.test(text);
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 }
@@ -134,6 +142,7 @@ export function threadWantsClaude(thread: ArtifactCommentThread): boolean {
 
 function failure(result: PersonArtifactResult): never {
   if ("unavailable" in result) throw new ArtifactCallError(result.unavailable, result.unavailable);
+  if ("tooLarge" in result) throw new ArtifactCallError("output too large");
   if ("error" in result) throw new ArtifactCallError(result.error);
   throw new ArtifactCallError("blocked");
 }
@@ -164,6 +173,35 @@ export async function summarizeClaudeArtifact(call: PersonArtifactCall, principa
     ...(updatedAt ? { updatedAt } : {}),
     ...(summary ? { summary } : {}),
   };
+}
+
+/** What the page route answers: the raw HTML, the other account's refusal,
+ * or a typed refusal when the read is too large or not whole. */
+export type ArtifactPage =
+  | { url: string; title: string; owned: boolean; html: string }
+  | { url: string; blocked: "other_account"; account?: string }
+  | { url: string; refused: "too_large" | "incomplete" };
+
+/** The page HTML, read through the person's own Claude account. `outputCap`
+ * narrows this one read's output cap so the refusal is decided while the
+ * stream is read, before the shared cap answers a plain failure. */
+export async function readClaudeArtifactPage(
+  call: PersonArtifactCall,
+  principalId: string,
+  url: string,
+  options?: { outputCap?: number },
+): Promise<ArtifactPage> {
+  const read = await call(
+    principalId, "Artifact", { action: "read", url },
+    options?.outputCap !== undefined ? { outputCap: options.outputCap } : undefined,
+  );
+  if (!read.ok && "blocked" in read) return { url, blocked: "other_account", ...(read.account ? { account: read.account } : {}) };
+  if (!read.ok && "tooLarge" in read) return { url, refused: "too_large" };
+  if (!read.ok) failure(read);
+  const structured = record(read.result);
+  const title = str(record(structured?.read)?.title) ?? "Page";
+  if (artifactReadIncomplete(read.text)) return { url, refused: "incomplete" };
+  return { url, title: title.slice(0, 200), owned: typeof structured?.owned === "boolean" ? structured.owned : true, html: artifactReadHtml(read.text) };
 }
 
 export async function listClaudeArtifactComments(call: PersonArtifactCall, principalId: string, url: string): Promise<ArtifactCommentThread[]> {

@@ -218,7 +218,7 @@ describe("the composer and its popovers share the menu family's edge", () => {
   it("every composer popover keeps the account menu's 4px gap above the capsule", () => {
     expect(COMPOSER_POPOVER_GAP).toBe(4);
     expect(COMPOSER_POPOVER_RISE).toBe(COMPOSER_POPOVER_GAP + COMPOSER_ANCHOR_INSET);
-    for (const file of ["src/components/ComposerControls.tsx", "src/components/ModelPicker.tsx", "src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx"]) {
+    for (const file of ["src/components/ModelPicker.tsx", "src/components/ModelPicker.tsx-parts/ModelPickerMenu.tsx"]) {
       const text = readFileSync(file, "utf8");
       expect(text).toContain("COMPOSER_POPOVER_RISE_CLASS");
       expect(text).not.toMatch(/bottom-full[^"]*\bmb-(?:1\.5|2)\b/);
@@ -227,6 +227,8 @@ describe("the composer and its popovers share the menu family's edge", () => {
       expect(readFileSync(file, "utf8")).toContain("COMPOSER_LIST_RISE_CLASS");
     }
     expect(readFileSync("src/components/ApprovalModeSelector.tsx", "utf8")).toContain("gap={COMPOSER_POPOVER_RISE}");
+    // #8289: the + menu is placed by AnchoredPopover, the same rise as a gap
+    expect(readFileSync("src/components/ComposerControls.tsx", "utf8")).toContain("gap={COMPOSER_POPOVER_RISE}");
     expect(readFileSync("src/components/MemePicker.tsx", "utf8")).toContain("gap: COMPOSER_POPOVER_RISE");
   });
   it("the + menu's rows are the menu rows", () => {

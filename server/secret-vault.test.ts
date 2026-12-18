@@ -149,6 +149,22 @@ posix("secret files", () => {
     expect(vault.savedFor("card-1")).toBeNull();
   });
 
+  it("takes a by-name file in the same sweep as its mask when its day is up", () => {
+    const vault = new SecretVault(clock);
+    const saved = vault.saveByName(ATLAS, "given-abc123", "Notion key", "sk_named_canary", "file", home());
+    const file = join(root, "workspaces", "atlas", SECRET_FOLDER, "thread-1", "given-abc123");
+    expect(saved).toEqual({ file });
+    expect(vault.scrub("sk_named_canary")).not.toContain("sk_named_canary");
+    now += SECRET_FILE_TTL_MS - 1;
+    vault.sweep([join(root, "workspaces", "atlas")], () => null, () => true);
+    expect(existsSync(file)).toBe(true);
+    now += 1;
+    vault.sweep([join(root, "workspaces", "atlas")], () => null, () => true);
+    // The file and the mask go together: no window where it stays readable.
+    expect(existsSync(file)).toBe(false);
+    expect(vault.scrub("sk_named_canary")).toBe("sk_named_canary");
+  });
+
   it("removes a link planted in the secrets folder without following it", () => {
     const vault = new SecretVault(clock);
     const keep = join(root, "keep");

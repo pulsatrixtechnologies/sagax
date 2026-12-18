@@ -345,7 +345,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/artifacts\/art_[\w-]+\/refresh$/ },
   // claude.ai artifacts (server/routes/claude-artifacts.ts, #2018): every
   // call runs through the session person's own Claude account
-  { methods: ["GET"], path: /^\/api\/claude-artifacts\/(?:summary|comments)$/ },
+  { methods: ["GET"], path: /^\/api\/claude-artifacts\/(?:summary|comments|page|tracked)$/ },
   { methods: ["POST"], path: /^\/api\/claude-artifacts\/(?:comments\/(?:reply|resolve)|copy)$/ },
   // Share as Template: a single-bot package without secrets (owner or admin).
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/export$/ },
@@ -532,10 +532,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/queue\/[\w-]+\/steer$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/tasks$/ },
   { methods: ["POST", "PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/tasks\/[\w-]+$/ },
-  // Only the bot's owner or an admin organizes its folders. Conversation folders
-  // belong to both people in a direct chat (group-folders.ts). Rooms have none.
+  // Only the bot's owner or an admin organizes its folders, a project's content its person only (group-folders.ts: both people of a direct chat).
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+$/ },
+  { methods: ["GET", "PUT", "POST", "DELETE"], path: /^\/api\/bots\/[\w-]+\/projects\/[\w-]+\/(?:content|instructions|files)$/ },
   { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/projects$/ },
   { methods: ["PATCH", "DELETE"], path: /^\/api\/groups\/[\w-]+\/projects\/[\w-]+$/ },
   { methods: ["PATCH"], path: /^\/api\/groups\/[\w-]+$/ }, // display fields only: see clientGroupPatchViolation
@@ -813,6 +813,9 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // #4376, #4415: the person names one of their accounts, or takes one off their own list.
   { methods: ["PUT"], path: /^\/api\/me\/engines\/[\w.-]+\/name$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/engines\/[\w.-]+$/, feature: "orgDirectory" },
+  // M-20261215-004: the person puts an account they took off their own list
+  // back on it (Add a provider), their own write like the DELETE above.
+  { methods: ["POST"], path: /^\/api\/me\/engines\/[\w.-]+\/restore$/, feature: "orgDirectory" },
   // #4918: where each of the person's own bots on that account goes if they
   // remove it or sign out of it
   { methods: ["GET"], path: /^\/api\/me\/engines\/[\w.-]+\/moves$/, feature: "orgDirectory" },
@@ -898,15 +901,15 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/hangup$/ },
   { methods: ["POST"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/takeover$/ },
   { methods: ["GET"], path: /^\/api\/me\/phone-calls\/call_[a-f0-9]{16}\/recording$/ },
-  // Their own enrolled computers as bot computers (server/routes/host-computers.ts:
-  // that person's hosts on bots they own), what bots may do on one, and the
-  // remote support sessions of their conversations (remote-sessions.ts,
-  // remote-control.ts, remote-session-files.ts: the session's person only).
+  // Their own enrolled computers as bot computers (host-computers.ts: that person's hosts on bots
+  // they own), what bots may do on one, and the remote support sessions of their conversations
+  // (remote-sessions.ts with its POST-only latency ping, remote-control.ts, remote-session-files.ts).
   { methods: ["GET"], path: /^\/api\/host-computers$/ },
   { methods: ["PATCH"], path: /^\/api\/host-computers\/h_[0-9a-f]{32}$/ },
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/latency$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },

@@ -9,7 +9,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A rule is one or two lines, under its domain, ending with its date and issue: `(2026-11-10, #3292)`.
 - No journal: no dated section, no fix log, no "what changed". The PR and the issue keep the history.
 - Replace superseded rules in place. Keep rules consistent.
-- `scripts/testing/agents-md.guard.test.ts` fails a PR that makes this file grow past its ceiling, adds a dated heading or adds a paragraph that is not a short rule.
+- `scripts/testing/agents-md.guard.test.ts` holds this file to these rules and to its size ceiling.
 
 ## Precedence
 
@@ -53,7 +53,11 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Design
 
-- Keep the avatar when a step fails is a personal Appearance switch, off by default. When on, the sidebar keeps the avatar with a separate alert badge on desktop, web and native iOS (2026-12-03, #5964).
+- Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires src/lib/personalize-preferences.ts `projectPlaces` -> `projects`.
+- A layout (`src/lib/interface-layout.ts`) dresses and places existing components, never copies one (2026-12-17, #8296).
+- The Dots layout's left column is the icon rail (`IconRail.tsx`) beside the sidebar's own list in its tight lines (`DotsList.tsx`); a phone keeps the drawer (2026-12-17, #8343).
+- Under the Dots layout the dot heads its thread inside the top bar, never over the thread's first line, and Call is in that bar, so the box keeps the mic alone (2026-12-17, #8353).
+- Under the Dots layout the bot's panel is the profile card (`DotsProfileCard.tsx`, `panel: "card"`), built from the panel's own parts; a reading never goes to it, a page keeps its window (2026-12-17, #8359).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
@@ -64,7 +68,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - At phone width the chip folds into the + menu's Model row; the iPhone draws no chip, its + sheet holds that row (2026-12-02, D-20261202-012).
 - Personal login fields and the Connect apps catalog follow their desktop order on iPhone and iPad. Catalog kinds and the Yours or Discover views each get one control (2026-12-02, #6014).
 - Build is no mode: the server never picks it and no menu offers it; a stored or sent Build is Auto, never an error (2026-11-26, #5398).
-- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399).
+- The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout `sagax.uiLayout.v1`: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it (`ExpertAvatar` / `ExpertAvatarView`, the bot unchanged) in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (2026-11-27, M-20261127-178, #5487).
@@ -121,7 +125,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A caller waiting on a thread (a run_with_engine part such as a routine's verification step) waits for the turn the usage-limit failover carried to the next engine, and is told which engine ran it and which refused; it ends with the refusal only when no engine took the work on (2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
-- A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back. A report at 100 % is read again by the server every 5 minutes (2026-11-26, #5403).
+- A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
 - A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).
@@ -150,7 +154,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests in `SagaxAppTests` (see `docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
 - Apple Watch cards: the watch draws what a bot or the phone fills, in a stack in front of the kept bot's hub, in that bot's accent. An unknown template still shows its title (2026-12-08, #6826).
-- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`). Typing dots cover the push-to-talk wait.
+- Apple Watch inbox: swipe or Later browses the cards; Reply opens the full card (`docs/code/voice.md`).
 - An in-person meeting on the watch shows a red pill while it listens, and ends in the online notetaker's notes kept in the bot's memory; only the audio source differs (2026-11-20, #5130).
 
 ## People, groups and peers

@@ -45,6 +45,7 @@ import { MORNING_LINE_KIND, URGENT_LADDER, dueStep, hasNextStep, ladderFor, morn
 import { ROUTINE_PROBLEM_KEY_PREFIX } from "../routines/routine-problem-card.ts";
 import { CONFIDENTIAL_NOTICE_BODY } from "../threads/confidential-threads.ts";
 import { serverTimeZone } from "../proactive/background-brief.ts";
+import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes.ts";
 
 /** An open card, as the reach-me message names it. */
 export interface ReachCard {
@@ -604,7 +605,7 @@ export class ReachMe {
         const decision = readReachDecision(split.rest);
         if (!decision) return { handled: true, outcome: "unclear" };
         if (decision === "allow" && card.needsKey) return refuse("needs_key", "allow needs the person's security key");
-        body = decision === "allow" ? { behavior: "allow" } : { behavior: "deny", message: "Denied by the user." };
+        body = decision === "allow" ? { behavior: "allow" } : { behavior: "deny", message: DENIED_BY_THE_USER };
         done = decision === "allow" ? "allowed" : "denied";
       }
       const answer = await this.deps.respond(person, card, body, inbound.channel);

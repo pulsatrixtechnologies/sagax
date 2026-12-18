@@ -7,6 +7,9 @@
 // composer's own mic button and the bot's call button. What cannot be is
 // absent: no mode choice where a conversation cannot start (a group), no
 // language under the Mac's own dictation (it follows the system's).
+// A layout whose composer reads `voice: "split"` (src/lib/interface-layout.ts,
+// lot V of M-20261217-036) draws the two side by side instead: the mic with
+// its arrow (the microphone and the language), then the voice conversation.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AudioLines, Check, ChevronDown, Mic } from "lucide-react";
 
@@ -15,6 +18,7 @@ import { cn } from "@/lib/cn";
 import { DICTATION_BARS, dictationLevels } from "@/lib/composer-dictation";
 import { dictationLanguageOptions, setComposerVoiceMode, setDictationLanguage, shownVoiceMode, useComposerVoiceMode, useDictationLanguage, type ComposerVoiceMode } from "@/lib/composer-voice";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { LevelMeter } from "./ComposerControls";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import { openMicrophone } from "./useComposerDictation";
@@ -44,7 +48,7 @@ function useMicrophoneLevels(open: boolean, input: string | undefined): number[]
   return levels;
 }
 
-export function ComposerVoiceButton({ dictation, conversation, engine, hidden = false }: {
+export function ComposerVoiceButton({ dictation, conversation: offered, engine, hidden = false }: {
   /** The mic: dictation into the field (ComposerMicButton). */
   dictation: ReactNode;
   /** The waves: the voice conversation with this bot (CallButton). Absent
@@ -55,8 +59,12 @@ export function ComposerVoiceButton({ dictation, conversation, engine, hidden = 
   /** Folded away while the dictation or voice note pill shows. */
   hidden?: boolean;
 }) {
+  // a layout that calls from its top bar (Dots, lot D5b) keeps the mic here: the call is drawn once
+  const conversation = useInterfaceLayout().composer.voice === "bar" ? undefined : offered;
   const kept = useComposerVoiceMode();
   const mode = shownVoiceMode(kept, { conversation: Boolean(conversation) });
+  // both buttons only where a conversation can start
+  const split = useInterfaceLayout().composer.voice === "split" && Boolean(conversation);
   const language = useDictationLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -88,31 +96,34 @@ export function ComposerVoiceButton({ dictation, conversation, engine, hidden = 
     ...mic.inputs.map((input, index) => ({ id: input.id, label: input.label || t("settings.microphone.unnamed", { number: index + 1 }) })),
     ...(mic.selected && !listed && mic.loaded ? [{ id: mic.selected, label: t("settings.microphone.missing") }] : []),
   ];
+  const menuToggle = (
+    <button
+      type="button"
+      data-composer-voice-menu-toggle=""
+      aria-haspopup="menu"
+      aria-expanded={open}
+      aria-label={t("composer.voice.menu")}
+      title={t("composer.voice.menu")}
+      onClick={() => setOpen((value) => !value)}
+      className="flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full pr-1 text-[var(--composer-control-ink)] outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+    >
+      <ChevronDown size={12} strokeWidth={2.25} aria-hidden="true" />
+    </button>
+  );
   return (
-    <span ref={rootRef} data-composer-voice-button="" data-mode={mode} className="relative flex h-7 shrink-0 items-center rounded-full bg-[var(--composer-control-fill)]">
-      {mode === "conversation" ? conversation : dictation}
-      <button
-        type="button"
-        data-composer-voice-menu-toggle=""
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t("composer.voice.menu")}
-        title={t("composer.voice.menu")}
-        onClick={() => setOpen((value) => !value)}
-        className="flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full pr-1 text-[var(--composer-control-ink)] outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <ChevronDown size={12} strokeWidth={2.25} aria-hidden="true" />
-      </button>
+    <span ref={rootRef} data-composer-voice-button="" data-mode={split ? undefined : mode} data-voice-split={split ? "" : undefined} className={cn("relative flex h-7 shrink-0 items-center", split ? "gap-1.5" : "rounded-full bg-[var(--composer-control-fill)]")}>
+      {split ? <span className="flex h-7 items-center rounded-full bg-[var(--composer-control-fill)]">{dictation}{menuToggle}</span> : <>{mode === "conversation" ? conversation : dictation}{menuToggle}</>}
+      {split && conversation}
       {open && (
         <div role="menu" aria-label={t("composer.voice.menu")} data-composer-voice-menu="" className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute bottom-full right-0 z-40 mb-3.5")}>
-          {conversation && modes.map(([key, label, glyph]) => (
+          {conversation && !split && modes.map(([key, label, glyph]) => (
             <button key={key} type="button" role="menuitemradio" aria-checked={mode === key} data-voice-mode-row={key} onClick={() => choose(key)} className={menuRow()}>
               <MenuGlyph>{glyph}</MenuGlyph>
               <span className="min-w-0 flex-1 truncate">{label}</span>
               {mode === key && <Check size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
             </button>
           ))}
-          {conversation && <MenuDivider />}
+          {conversation && !split && <MenuDivider />}
           <div data-voice-microphone="" className="flex items-center justify-between gap-3 px-2 pb-0.5 pt-1 text-[12px] leading-4 text-ink-secondary">
             <span>{t("settings.microphone.title")}</span>
             <LevelMeter levels={levels} />

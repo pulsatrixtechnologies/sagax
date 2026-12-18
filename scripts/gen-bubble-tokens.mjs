@@ -5,7 +5,8 @@
 // the contrast script's own parser, so nothing is copied by hand): the
 // person's own bubble in the accent with white text (the hue a step deeper
 // where white would not read at 4.5:1; a neutral accent keeps the button's
-// ink), the well its inner surfaces mix toward, the bot's in a neutral grey.
+// ink), the well its inner surfaces mix toward, the bot's in a neutral grey
+// (or the one a skin's own block sets, `--skin-bot-bubble`).
 //
 //   pnpm gen:bubble          # rewrite the stylesheet after a palette change
 //
@@ -15,7 +16,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { skinIds, skinTokens } from "./check-skin-contrast.mjs";
 import { stylesheets } from "./gen-switch-tokens.mjs";
-import { bubbleColors, bubbleDrift, isNeutralAccent, roomBubbleColors } from "../src/lib/bubble-colors.ts";
+import { botBubble, bubbleColors, bubbleDrift, bubbleWell, isNeutralAccent, keepsOwnUserBubble, roomBubbleColors } from "../src/lib/bubble-colors.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const BUBBLE_CSS = join(ROOT, "src/styles/skin-bubble.css");
@@ -26,6 +27,17 @@ function luminance(hex) {
 }
 
 const OPAQUE = /^#[0-9a-f]{6}$/i;
+
+/** A property set in a skin's own block, never read from the generic block every skin inherits. */
+const ownToken = (css, skin, name) => new RegExp(`(?:^|\\n)\\[data-skin="${skin}"\\]\\s*\\{[^}]*${name}:\\s*([^;]+);`).exec(css)?.[1].trim();
+/** A skin whose block keeps the person's bubble in its own grey (`--skin-user-bubble: own`, bubble-colors.ts). */
+const ownBubble = (css, skin) => keepsOwnUserBubble(ownToken(css, skin, "--skin-user-bubble"));
+/** The bot's bubble a skin's block sets itself (`--skin-bot-bubble: #rrggbb`, a family of the interface
+ * presets wearing its app's grey), in place of the grey cut from its page (botBubble); else undefined. */
+const ownBotBubble = (css, skin) => {
+  const hex = ownToken(css, skin, "--skin-bot-bubble")?.toLowerCase();
+  return OPAQUE.test(hex ?? "") ? hex : undefined;
+};
 
 /** One context per skin block: its selector, the scheme, the page and ink and the bubbles. */
 export function bubbleContexts(css = stylesheets()) {
@@ -41,11 +53,16 @@ export function bubbleContexts(css = stylesheets()) {
     const accentTo = pick("--accent-to", undefined);
     const scheme = luminance(app) < 0.2 ? "dark" : "light";
     const [skin, tint, full] = id.split("+");
+    const own = ownBubble(css, skin);
     // `[data-skin]` is named twice: one step of specificity over the skin blocks
     // of styles.css, which come after this file's import and would win a tie.
     const selector = `[data-skin="${skin}"][data-skin="${skin}"]` + (tint ? `[data-skin-tint="${tint}"]` : "") + (full ? `[data-skin-depth="full"]` : "");
-    const colors = bubbleColors({ accent, app, scheme, buttonInk });
-    return { id, selector, scheme, app, ink, accent, accentTo, buttonInk, colors, userTo: bubbleDrift(colors.user, colors.userInk, accentTo) };
+    const user = pick("--color-bubble-user", app);
+    const userInk = pick("--color-bubble-user-ink", ink);
+    const ownBot = ownBotBubble(css, skin);
+    const cut = own ? { user, userInk, userWell: bubbleWell(user, userInk), bot: botBubble(app, scheme) } : bubbleColors({ accent, app, scheme, buttonInk });
+    const colors = ownBot ? { ...cut, bot: ownBot } : cut;
+    return { id, selector, scheme, app, ink, accent, accentTo, buttonInk, own, ownBot, colors, userTo: bubbleDrift(colors.user, colors.userInk, accentTo) };
   });
 }
 
@@ -70,7 +87,8 @@ export function bubbleStylesheet(css = stylesheets()) {
   const light = contexts.find((c) => c.id === "pulsatrix-light") ?? fallback;
   const brandOf = { dark: fallback?.accent ?? "#2e6cf3", light: light?.accent ?? "#2e6cf3" };
   const brandInkOf = { dark: fallback?.buttonInk, light: light?.buttonInk };
-  const neutralSkins = new Set(contexts.filter((c) => isNeutralAccent(c.accent)).map((c) => c.id.split("+")[0]));
+  // a skin that keeps its own bubble keeps it in a room too
+  const neutralSkins = new Set(contexts.filter((c) => isNeutralAccent(c.accent) && !c.own).map((c) => c.id.split("+")[0]));
   const room = ({ id, selector, scheme, accent, accentTo, buttonInk }) => {
     const c = roomBubbleColors({ accent, brand: brandOf[scheme], buttonInk, brandInk: brandInkOf[scheme] });
     const brand = !id.startsWith("retro98");

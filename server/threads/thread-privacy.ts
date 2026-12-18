@@ -199,6 +199,11 @@ export function narrowBotForViewer<T extends Record<string, unknown>>(
   },
 ): T {
   const teamCleared = withoutForeignTeamFields(bot, input.viewerId, input.botOwnerPrincipalId);
+  // A project folder belongs to the bot's person (M-20261216-012): another
+  // person's copy keeps the plain folders, never the project sub-object.
+  const projects = Array.isArray(teamCleared.projects) ? (teamCleared.projects as Array<Record<string, unknown>>) : undefined;
+  const shownProjects = projects && input.viewerId.trim().toLowerCase() !== input.botOwnerPrincipalId.trim().toLowerCase() && projects.some((entry) => entry && entry.project !== undefined)
+    ? projects.filter((entry) => !entry?.project) : projects;
   const tasks = Array.isArray(teamCleared.tasks) ? (teamCleared.tasks as ThreadRecord[]) : undefined;
   const shownTasks = tasks ? ownThreads(tasks, input.viewerId, input.botOwnerPrincipalId) : undefined;
   const threadId = typeof teamCleared.threadId === "string" ? teamCleared.threadId : undefined;
@@ -212,8 +217,9 @@ export function narrowBotForViewer<T extends Record<string, unknown>>(
   const main = typeof teamCleared.mainThreadId === "string" ? teamCleared.mainThreadId : undefined;
   const viewerMain = shownTasks ? viewerConversation(shownTasks) : (main === input.mine ? main : undefined);
   const mainHidden = main !== viewerMain;
-  if (threadIsMine && !mainHidden && (!tasks || shownTasks!.length === tasks.length)) return teamCleared;
+  if (threadIsMine && !mainHidden && (!tasks || shownTasks!.length === tasks.length) && shownProjects === projects) return teamCleared;
   const out: Record<string, unknown> = { ...teamCleared };
+  if (shownProjects !== projects) out.projects = shownProjects;
   if (mainHidden) {
     if (viewerMain !== undefined) out.mainThreadId = viewerMain;
     else delete out.mainThreadId;

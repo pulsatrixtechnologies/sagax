@@ -25,7 +25,7 @@ import { useUpdaterState } from "@/lib/updater";
 import { openUpdatePrompt, requestUpdateCheck } from "@/lib/update-prompt";
 import { retryLiveEventsNow } from "@/lib/live-events";
 import { hostedMember } from "@/lib/onboarding";
-import { isRoutineProblemRun } from "@/lib/routines";
+import { routineNewsRuns, type RoutineRun } from "@/lib/routines";
 import { t } from "@/lib/i18n";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { canOpenPersonalHere, connectionNoticeText, openPersonal } from "../ConnectionNotice";
@@ -46,6 +46,12 @@ const LOST_ACCESS_CAUSE = {
   signed_out: "inbox.lostAccess.signedOut", plan_access: "inbox.lostAccess.planAccess", key_refused: "inbox.lostAccess.keyRefused",
 } as const;
 
+/** [M-20261216-008] The fix notice's runs: the same routine's runs in the
+ * same state (acknowledged or not) are the same selection. */
+const sameFailureRuns = (a: readonly RoutineRun[], b: readonly RoutineRun[]) =>
+  a.length === b.length && a.every((run, index) => run.id === b[index]!.id && run.routineId === b[index]!.routineId
+    && run.status === b[index]!.status && run.seenAt === b[index]!.seenAt);
+
 function useNoticeSource(): InboxNotice[] {
   const dispatch = useStoreDispatch();
   const viewer = useContext(WelcomeViewerContext);
@@ -53,8 +59,11 @@ function useNoticeSource(): InboxNotice[] {
   const limits = useEngineLimits();
   const engines = useMyEngines();
   const update = useUpdaterState();
-  const failures = useStoreSelector((state) => state.routineRuns
-    .filter((run) => isRoutineProblemRun(run) && !run.seenAt).map((run) => run.id).sort(), (a, b) => a.length === b.length && a.every((id, index) => id === b[index]));
+  // [M-20261216-008] the notice counts routines with news, not runs: a
+  // routine the person acknowledged (seenAt on the server, from this notice's
+  // close or the logs' marking) stays quiet through repeated failures; a
+  // different routine, or one that succeeded since and failed again, is news.
+  const failures = useStoreSelector((state) => routineNewsRuns(state.routineRuns), sameFailureRuns);
   const connection = useConnectionNotice();
   const lostAccess = useLostEngineAccess();
   const release = useWhatsNewNotice();
@@ -72,12 +81,24 @@ function useNoticeSource(): InboxNotice[] {
         : retry ? { label: t("chat.retry"), run: retryLiveEventsNow } : undefined });
   }
   const persist = (id: string) => () => { dismissNotice(id); hide(id); };
-  const failuresId = `routines:${failures.join(",")}`;
+  const failuresId = `routines:${failures.map((run) => run.id).sort().join(",")}`;
   if (failures.length && !noticeDismissed(failuresId)) {
     const id = failuresId;
-    notices.push({ id, family: "fix", title: t(failures.length === 1 ? "myProfile.routines.failedOne" : "myProfile.routines.failed", { count: failures.length }),
+    // [M-20261216-008] closing acknowledges those runs for the person
+    // everywhere: the existing per-run mark-seen route stamps them seen on the
+    // server, so the notice is gone on every device; the local patch carries
+    // the acknowledgment until the server's frames arrive, so a repeated
+    // failure of an acknowledged routine stays quiet.
+    const routines = new Set(failures.map((run) => run.routineId)).size;
+    notices.push({ id, family: "fix", title: t(routines === 1 ? "inbox.routines.problemsOne" : "inbox.routines.problems", { count: routines }),
       action: { label: t("routines.logs"), run: () => dispatch({ type: "showRoutines", section: "logs", runStatus: "problems" }) },
-      dismiss: persist(id) });
+      dismiss: () => {
+        for (const run of failures) {
+          dispatch({ type: "markRoutineRunSeen", runId: run.id });
+          dispatch({ type: "routineRunPatched", run: { ...run, seenAt: Date.now() } });
+        }
+        dismissNotice(id); hide(id);
+      } });
   }
   for (const engine of engines ?? []) {
     if (engine.sharesSignInWith || (engine.myTurns !== "expired" && !engine.subscription?.expired

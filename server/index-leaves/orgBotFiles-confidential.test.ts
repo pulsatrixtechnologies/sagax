@@ -33,6 +33,7 @@ function host() {
     TASK_WORKSPACES_DIR: join(home, "tasks"),
     workspaceDir: (id: string) => join(home, "workspaces", id),
     insideDataDir: () => true,
+    effectiveBotOwner: () => "pr_bob",
     store: { tasks: () => TASKS, messagesFor: (threadId: string) => [{ threadId }] },
     // the private threads rule: each person reads their own conversations
     botThreadReadable: (_bot: unknown, threadId: string, viewerId: string) => threadId === "t-main" || threadId.startsWith(viewerId === "pr_bob" ? "t-bob" : "t-ann"),
@@ -71,5 +72,25 @@ describe("a person's own confidential conversations in their Library (#4921)", (
     expect(await ids("pr_bob")).toEqual(["t-bob-secret.pdf", "t-bob.pdf", "t-main.pdf"]);
     expect(await ids("pr_ann")).toEqual(["t-ann-secret.pdf", "t-main.pdf"]);
     expect(await ids(undefined)).toEqual(["t-bob.pdf", "t-main.pdf"]);
+  });
+});
+
+describe("a project's folder in the bot's files (M-20261216-012)", () => {
+  it("projects/ is out of the workspace for an admin and anyone but the bot's person, and a working folder under it is not browsed", () => {
+    const h = host();
+    const roots = createOrgBotFileRoots(() => h);
+    const rootOf = (id: string, viewer?: string, cwd?: string) => roots({ ...BOT, ...(cwd ? { cwd } : {}) }, viewer).find((root: { id: string }) => root.id === id);
+    expect(rootOf("workspace", undefined).hidden?.has("projects")).toBe(true);
+    expect(rootOf("workspace", "pr_ann").hidden?.has("projects")).toBe(true);
+    expect(rootOf("workspace", "pr_bob").hidden).toBeUndefined();
+    // the bot's working folder is its workspace: the same rule
+    const workspace = h.workspaceDir("b1");
+    expect(rootOf("project", undefined, workspace).hidden?.has("projects")).toBe(true);
+    expect(rootOf("project", "pr_bob", workspace).hidden).toBeUndefined();
+    // a working folder inside a project's folder: never browsed by anyone else
+    mkdirSync(join(workspace, "projects", "p1"), { recursive: true });
+    expect(rootOf("project", undefined, join(workspace, "projects", "p1"))).toMatchObject({ kind: "unavailable", reason: "outside_bot_folders" });
+    expect(rootOf("project", "pr_ann", join(workspace, "projects", "p1"))).toMatchObject({ kind: "unavailable" });
+    expect(rootOf("project", "pr_bob", join(workspace, "projects", "p1"))).toMatchObject({ kind: "folder" });
   });
 });

@@ -4,6 +4,7 @@
  * Never imports server/index.ts.
  */
 import { validateBotCwd } from "../bots/bot-cwd.ts";
+import { removeProjectContent } from "../projects/project-content.ts";
 import { parseFolderBody, parseFolderOrder } from "../threads/thread-folders.ts";
 
 import { BOT_FIELD_PERMISSIONS, permissionRefusal } from "../../shared/permissions.ts";
@@ -13,6 +14,15 @@ import { PASS, type RouteHandler } from "./table.ts";
 
 /** A folder without the `project` sub-object: the plain label. */
 const hasProject = (folder: { project?: unknown } | undefined | null): boolean => Boolean(folder && folder.project !== undefined);
+
+/** A project belongs to its person (M-20261216-012): on an organization
+ * server only the bot's person accepts a `project` key and touches a folder
+ * that carries one, its instructions and its files. Solo: the operator is
+ * the person. */
+export function isProjectPerson(deps: Pick<BotsCoreRouteDeps, "scopedThreadViewer" | "localPrincipalId" | "effectiveBotOwner">, bot: { ownerUserId?: unknown }): boolean {
+  const person = (deps.scopedThreadViewer() ?? deps.localPrincipalId()).trim().toLowerCase();
+  return person === deps.effectiveBotOwner(bot).trim().toLowerCase();
+}
 
 export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
@@ -25,7 +35,6 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
       callerCan,
       memberFolderRefusal,
       memberFolderPrincipal,
-      effectiveBotOwner,
       scopedThreadViewer,
       localPrincipalId,
       personComputers,
@@ -33,13 +42,7 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
     const IDENTITY = deps.identity;
     let m: RegExpMatchArray | null = null;
 
-    /** A project belongs to its person (M-20261216-012): on an organization
-     * server only the bot's person accepts a `project` key and touches a
-     * folder that carries one. Solo: the operator is the person. */
-    const projectPerson = (bot: { ownerUserId?: unknown }) => {
-      const person = (scopedThreadViewer() ?? localPrincipalId()).trim().toLowerCase();
-      return person === effectiveBotOwner(bot).trim().toLowerCase();
-    };
+    const projectPerson = (bot: { ownerUserId?: unknown }) => isProjectPerson(deps, bot);
     /** The record a viewer other than the person may be shown: the folder
      * without its project sub-object, never its description or place. */
     const shownFor = <T extends { project?: unknown }>(record: T, mine: boolean): T => {
@@ -90,6 +93,8 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
         return json(res, 404, { error: "no such folder" });
       }
       if (method === "DELETE") {
+        // Its instructions and files go with it; its conversations stay.
+        if (hasProject(target as { project?: unknown } | undefined)) removeProjectContent(bot.id, m[2]!);
         const updated = store.deleteProject(bot.id, m[2]!);
         return json(res, 200, { bot: projectBotTranscript(publicBot(updated!), viewerForApproval(auth)) });
       }
@@ -105,7 +110,9 @@ export function createBotsCoreProjectsRoutes(deps: BotsCoreRouteDeps): RouteHand
         if (!auth.scopes.includes("admin") && !(IDENTITY.kind === "perspicax" && callerCan(auth, folderPermission))) {
           return json(res, 403, { error: "Choosing a working folder needs the right to choose your bots' working folder.", ...(IDENTITY.kind === "perspicax" ? permissionRefusal(folderPermission) : {}) });
         }
-        if (place.where === "cloud") {
+        // A solo server is the computer: This computer without a device is
+        // a folder of this server, checked like the cloud's.
+        if (place.where === "cloud" || (place.where === "this_computer" && !place.device && IDENTITY.kind !== "perspicax")) {
           // Cloud runs on the server: the member's own server folders only,
           // the refusal never skipped, and the resolved path is stored.
           const checked = validateBotCwd(place.folder);

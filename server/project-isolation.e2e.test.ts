@@ -12,6 +12,10 @@
 //         rule as the routes, and never names a hidden project folder
 //   PI-4  the route wiring: another person's thread is refused into a
 //         project on create and on move, and accepted into a plain folder
+//   PI-5  a project's instructions and files: absent to another person on
+//         every content route and in the bot's Files (tree and download),
+//         and workspace_read of projects/ answers the project person's
+//         turn only
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -267,5 +271,53 @@ posixOnly("Project folders stay the person's own on an organization server", () 
     const plainMove = await api("PATCH", `/api/bots/${botId}/tasks/${bobThread.threadId}`, bob, { projectId: readingId });
     expect(plainMove.status, plainMove.text).toBe(200);
     expect(plainMove.body.task.projectId).toBe(readingId);
+  });
+
+  it("PI-5: a project's instructions and files are its person's own", async () => {
+    const saved = await api("PUT", `/api/bots/${botId}/projects/${nimbusId}/instructions`, alice, { text: "# Nimbus\n- Answer in French." });
+    expect(saved.status, saved.text).toBe(200);
+    expect(saved.body.project.project.instructions.bytes).toBe(28);
+    const upload = await fetch(`${BASE}/api/bots/${botId}/projects/${nimbusId}/files?name=brief.md`, { method: "POST", headers: { cookie: alice.cookie, "content-type": "application/octet-stream" }, body: "Nimbus brief" });
+    expect(upload.status).toBe(201);
+    const content = await api("GET", `/api/bots/${botId}/projects/${nimbusId}/content`, alice);
+    expect(content.body.files.map((file: any) => file.name)).toEqual(["brief.md"]);
+    expect(content.body.instructions.text).toContain("Answer in French");
+
+    // to anyone else the project is absent, whatever the route
+    const dave = await signIn(DAVE);
+    expect((await api("GET", `/api/bots/${botId}/projects/${nimbusId}/content`, dave)).status).toBe(404);
+    expect((await api("PUT", `/api/bots/${botId}/projects/${nimbusId}/instructions`, dave, { text: "x" })).status).toBe(404);
+    expect((await api("DELETE", `/api/bots/${botId}/projects/${nimbusId}/files?name=brief.md`, dave)).status).toBe(404);
+    const davesCopy = (await api("GET", "/api/bots?messages=0", dave)).body.bots.find((bot: any) => bot.id === botId);
+    expect(JSON.stringify(davesCopy.projects)).not.toContain("instructions");
+    // nor in the bot's Files, which an admin or an edit grant opens: not listed, never served
+    const davesFiles = await api("GET", `/api/bots/${botId}/workspace`, dave);
+    expect(davesFiles.status, davesFiles.text).toBe(200);
+    expect(davesFiles.body.entries.map((entry: any) => entry.path).filter((shown: string) => shown.startsWith("projects"))).toEqual([]);
+    const download = (file: string) => `/api/bots/${botId}/workspace/download?path=${encodeURIComponent(file)}`;
+    for (const file of [`projects/${nimbusId}/INSTRUCTIONS.md`, `projects/${nimbusId}/files/brief.md`]) {
+      const served = await api("GET", download(file), dave);
+      expect(served.status, file).toBe(404);
+      expect(served.text).not.toMatch(/Answer in French|Nimbus brief/);
+    }
+    // the person still finds them there
+    const alicesFiles = await api("GET", `/api/bots/${botId}/workspace`, alice);
+    expect(alicesFiles.body.entries.map((entry: any) => entry.path)).toContain(`projects/${nimbusId}/INSTRUCTIONS.md`);
+    expect((await api("GET", download(`projects/${nimbusId}/files/brief.md`), alice)).text).toBe("Nimbus brief");
+
+    // workspace_read of projects/: the person's own thread reads it, another person's thread gets nothing
+    const bob = await signIn(BOB);
+    const bobThread = (await api("GET", "/api/bots?messages=0", bob)).body.bots.find((bot: any) => bot.id === botId).tasks[0].threadId;
+    const path = `/api/internal/workspace/read?path=${encodeURIComponent(`projects/${nimbusId}/INSTRUCTIONS.md`)}`;
+    const bobRead = await api("GET", path, undefined, undefined, await mintedToken(botId, bobThread));
+    expect(bobRead.body).toMatchObject({ exists: false });
+    expect(bobRead.text).not.toContain("Answer in French");
+    // nor a page made from that file in his thread (propose_page path, the same rule)
+    const bobPage = await api("POST", "/api/internal/options-card", undefined, { tool: "propose_page", title: "Notes", kind: "markdown", path: `projects/${nimbusId}/INSTRUCTIONS.md` }, await mintedToken(botId, bobThread));
+    expect(bobPage.status, bobPage.text).toBe(404);
+    expect(bobPage.text).not.toContain("Answer in French");
+    const aliceBot = (await api("GET", "/api/bots?messages=0", alice)).body.bots.find((bot: any) => bot.id === botId);
+    const aliceRead = await api("GET", path, undefined, undefined, await mintedToken(botId, aliceBot.threadId));
+    expect(aliceRead.body.text).toContain("Answer in French");
   });
 });

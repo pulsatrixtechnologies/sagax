@@ -44,6 +44,7 @@ import { mixHex, MOVE_TIMING, ShapeEngine, stillFrame as restFrame, isShapeMove,
 import { loadBakedStill, useBakedStill } from "./shape-stills";
 import { shapeSkinLayers, type ShapeSkinBase, type ShapeSkinLayers } from "./skin-fx/shape-skins";
 import { useAliveSeat } from "./shape-alive";
+import { createSmallCadence } from "./shape-small-cadence";
 import { EquipFx, MoveFx } from "./skin-fx/SkinFx";
 import { fxDetail, fxPalette, useEquipBurst, useFxVisibility, useMoveBurst, useReducedMotion, useReplayMove, type FxDetail, type FxMoveRequest } from "./skin-fx/skin-fx";
 
@@ -343,6 +344,15 @@ export function liveStateFrame(definition: AvatarDefinition, options: Parameters
 
 const seconds = () => (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000;
 
+/** The small live mascots' shared frames (shape-small-cadence.ts, #7154): the clock rests between them. */
+const smallCadence = createSmallCadence(SMALL_FRAME_S, 0.002, {
+  now: seconds,
+  // resting mounts (stills, off screen) answer this tick at once and rest again
+  wake: requestFrame,
+  setTimer: (run, ms) => setTimeout(run, ms),
+  clearTimer: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+});
+
 /* --------------------------------------------------------------- live */
 
 interface LiveInput {
@@ -402,14 +412,24 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
       started = true;
       requestFrame();
     }, 0);
+    // a small mascot at rest draws on the small mascots' shared frames (smallCadence); a move, a React draw or a large one draws now
+    const atSmallPace = () => {
+      const input = latest.current;
+      return input.size < SMALL_LIVE && !input.reduced && moves === null && !(input.move && input.move.key !== lastKey) && rendered.current === seenRender;
+    };
     const unsubscribe = subscribeFrames({
       measure: () => {
-        rect = started && visible && latest.current.followPointer && !latest.current.holdGaze ? el.getBoundingClientRect() : null;
+        const waits = atSmallPace() && smallCadence.waits(seconds());
+        rect = started && visible && !waits && latest.current.followPointer && !latest.current.holdGaze ? el.getBoundingClientRect() : null;
       },
       draw: (time, pointer) => {
         if (!started || !visible || document.hidden) return false;
         const input = latest.current;
         const now = seconds();
+        if (atSmallPace() && !smallCadence.draws(time, now)) {
+          smallCadence.rest();
+          return false;
+        }
         if (input.move && input.move.key !== lastKey) {
           lastKey = input.move.key;
           const state = { shape: input.moveShape, expression: "neutral" as const, color: input.color };
@@ -475,7 +495,11 @@ function useLiveShape(host: React.RefObject<HTMLSpanElement | null>, refs: DrawR
         else if (move?.hasAttribute("transform")) move.removeAttribute("transform");
         // reduced motion (a stage only): frames while the look or a change still eases, then the loop rests until the pointer or the view moves
         if (reduced) return step.moving;
-        return input.size < SMALL_LIVE && !playing ? SMALL_FRAME_S : true;
+        if (input.size >= SMALL_LIVE || playing) return true;
+        // a small one rests on the clock until the small mascots' next frame
+        smallCadence.drew(now);
+        smallCadence.rest();
+        return false;
       },
     });
     return () => {

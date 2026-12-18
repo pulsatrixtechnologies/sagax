@@ -38,7 +38,8 @@ const tileNames = () => [...container.querySelectorAll("[data-preset-tile]")].ma
 const checkOn = () => container.querySelector("[data-preset-tile][data-preset-worn]")?.getAttribute("data-preset-tile");
 const customBadge = () => container.querySelector("[data-presets-custom]");
 const PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
-const presetKey = (id: (typeof PRESET_IDS)[number]) => `settings.presets.${id}` as keyof typeof en;
+type PresetNameKey = `settings.presets.${(typeof PRESET_IDS)[number]}`;
+const presetKey = (id: (typeof PRESET_IDS)[number]): PresetNameKey => `settings.presets.${id}`;
 const PRESET_NAMES = PRESET_IDS.map((id) => en[presetKey(id)]);
 
 describe("the presets screen", () => {

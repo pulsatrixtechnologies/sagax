@@ -312,9 +312,9 @@ and waits for a design choice. No date is promised.
 | [Several people editing one page](ROADMAP.md#9-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
 | [Send an approved draft later](ROADMAP.md#10-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
 | [iPad like the desktop](ROADMAP.md#11-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| [On the phone](ROADMAP.md#12-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| [More for calls and meetings](ROADMAP.md#13-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| [Interface layouts](ROADMAP.md#14-interface-layouts) | Next | The window wears one of five layouts, and each new layout brings its own theme. |
+| [Interface layouts](ROADMAP.md#12-interface-layouts) | Being built | The window wears one of five layouts, and each new layout brings its own theme. |
+| [On the phone](ROADMAP.md#13-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
+| [More for calls and meetings](ROADMAP.md#14-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
 | [Several accounts in one window](ROADMAP.md#15-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
 | [Custom roles for organizations](ROADMAP.md#16-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 

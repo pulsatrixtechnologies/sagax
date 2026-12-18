@@ -49,9 +49,9 @@ No date is promised here. A date appears only when a release note states it.
 | 9 | [Several people editing one page](#9-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
 | 10 | [Send an approved draft later](#10-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
 | 11 | [iPad like the desktop](#11-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| 12 | [On the phone](#12-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| 13 | [More for calls and meetings](#13-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| 14 | [Interface layouts](#14-interface-layouts) | Next | The window wears one of five layouts, and each new layout brings its own theme. |
+| 12 | [Interface layouts](#12-interface-layouts) | Being built | The window wears one of five layouts, and each new layout brings its own theme. |
+| 13 | [On the phone](#13-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
+| 14 | [More for calls and meetings](#14-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
 | 15 | [Several accounts in one window](#15-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
 | 16 | [Custom roles for organizations](#16-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
@@ -175,11 +175,24 @@ State: Being built.
 | The transcript, the cards and Settings. | Being built |
 | The bot profile, routines, approvals and code tasks, the team and plugins, Memory and the Library, rooms, records, the page editor, calls, windows and the keyboard. | Next |
 
+### 12. Interface layouts
+
+State: Being built.
+
+| Line | State |
+|---|---|
+| The window wears one of five layouts: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
+| Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
+| A preset table applies a layout, its theme and the appearance settings that layout lists ([#8396](https://github.com/pulsatrixtechnologies/sagax/pull/8396)). | Shipping now |
+| The presets screen in Settings > Customize wears that layout and its theme together ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Being built |
+| A gallery of the layouts ([#8412](https://github.com/pulsatrixtechnologies/sagax/pull/8412)). | Being built |
+| The phone wears its own theme. | Next |
+
 ## Next
 
 Decided, not started.
 
-### 12. On the phone
+### 13. On the phone
 
 State: Next. For iPhone and iPad, and for Android where the line says so.
 
@@ -200,7 +213,7 @@ State: Next. For iPhone and iPad, and for Android where the line says so.
 | Set a monthly spending cap from the phone. | Later |
 | Send a photo with numbered notes, and write a long draft full screen. | Later |
 
-### 13. More for calls and meetings
+### 14. More for calls and meetings
 
 State: Next.
 
@@ -212,18 +225,6 @@ State: Next.
 | A temporary caller number for a call, then a number of your own, verified. | Later |
 | Rules for a meeting: trust before a bot speaks in a large or outside meeting, and instructions kept for one meeting. | Later |
 | Export a meeting's transcript, or delete its notes for good. | Later |
-
-### 14. Interface layouts
-
-State: Next.
-
-| Line | State |
-|---|---|
-| The window wears one of five layouts: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
-| Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
-| A preset table and its screen in Settings > Customize, to wear a layout and its theme together. | Next |
-| A gallery of the layouts. | Next |
-| The phone wears its own theme. | Next |
 
 ## Later
 

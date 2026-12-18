@@ -19,8 +19,7 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
-import { useInterfaceLayout } from "@/lib/interface-layout";
-import { INLINE_BOX } from "./composer-layout";
+import { INLINE_BOX, useComposerBox } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -196,11 +195,8 @@ export function ComposerEditor({
   void setMyChromeRecord; void myChromeTaught; void setMyChromeTaught; void learnAvailable;
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
-  // the layout's box (lot D3b): one line under Claude's, its own words in a 1:1 conversation
-  const look = useInterfaceLayout().composer;
-  const inline = look.row === "inline";
-  // the empty box's words of the layout the person wears (null: the bot's name)
-  const layoutWords = useInterfaceLayout().composer.placeholder;
+  // the layout's box (lots D3b, D3d): one line under Claude's, its own words in a 1:1 conversation, its home's
+  const { inline, words } = useComposerBox(bot);
   return (
     <div className="relative">
       {above}
@@ -309,8 +305,7 @@ export function ComposerEditor({
         groupHint: () => groupComposerHint(group!, members ?? [], { jevOn: jevRoomRoutingOn(config) }),
         botName: bot?.name ?? "",
         botTitle: bot?.title,
-        layout: look.placeholder,
-        layoutWords,
+        layout: words,
       })}
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"

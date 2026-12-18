@@ -5,8 +5,9 @@ import { roomThreadSpeakerId, roomThreadWorking } from "@/lib/room-threads";
 import { t } from "@/lib/i18n";
 import { taskHiddenFromSidebar } from "@/lib/bot-unread";
 import { localDay } from "@/lib/transcript-derivations";
+import { personPickerThreads } from "@/lib/person-threads";
 import { personThreads, type ThreadListChoice } from "../../shared/background-threads";
-import { isArchived, isSettledThread, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
 
 /** A closed thread whose activity flag was never cleared (#5011). A thread
  * picked back up is busy, so that one still counts. */
@@ -47,15 +48,12 @@ export function threadsWhenTreeHidden(bot: Bot, queued: Record<string, unknown[]
   return orderedThreadList([...attention, ...pinned]);
 }
 
-/** The room-level twin of sidebarBotActivityTasks: each of a room's threads
- * with its own working state and speaker (they run side by side), and the
- * room's unread on its open thread, exactly as GroupThreadList's own sidebar
- * rows derive them (Sidebar.tsx); keep the two derivations in sync. A
- * bot⇄bot DM channel mirrors the other side's own thread, so it is never
- * attention here on its own account. */
-export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Record<string, unknown[]>): Array<Task & { queued: boolean }> {
-  if (group.dm) return [];
-  const tasks = (group.tasks ?? [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt }]).map((task) => {
+/** A room's threads as its sidebar rows read them: each with its own
+ * working state and speaker (they run side by side), and the room's unread
+ * on its open thread. GroupThreadList, the attention list and the recents
+ * all read this one derivation. */
+export function roomThreadRows(group: Group, bots: readonly Bot[]) {
+  return (group.tasks ?? [{ threadId: group.threadId, title: group.name, createdAt: group.createdAt }]).map((task) => {
     const speakerId = roomThreadSpeakerId(group, task.threadId);
     const waiting = Boolean(speakerId) && bots.find((bot) => bot.id === speakerId)?.activity === "waiting-on-you";
     return {
@@ -63,7 +61,15 @@ export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Rec
       activity: waiting ? "waiting-on-you" as const : undefined,
     };
   });
-  return tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }))
+}
+
+/** The room-level twin of sidebarBotActivityTasks: a room's threads
+ * (roomThreadRows) that need the person. A bot⇄bot DM channel mirrors the
+ * other side's own thread, so it is never attention here on its own
+ * account. */
+export function sidebarGroupActivityTasks(group: Group, bots: Bot[], queued: Record<string, unknown[]>): Array<Task & { queued: boolean }> {
+  if (group.dm) return [];
+  return roomThreadRows(group, bots).map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }))
     .filter((task) => task.activity === "waiting-on-you" || task.busy || task.queued || task.unread);
 }
 
@@ -190,23 +196,34 @@ export function crossBotPinnedThreads(bots: Bot[], groups: Group[], queued: Reco
 export interface RecentDay {
   day: number;
   at: number;
-  entries: Array<Extract<AttentionThread, { kind: "bot" }>>;
+  entries: AttentionThread[];
 }
 
-/** Every visible bot's own conversations, newest first, grouped by the
- * person's local day: a layout's recents (Claude's column, interface presets
- * lot D3a). The same threads the bot's own list shows (personThreads, the
- * person's list choices): no routine run or results thread, nothing
- * archived, and no thread a bot closed while the person hides settled
- * threads (#7159). Pinned threads are Pinned's (crossBotPinnedThreads), and a
- * hidden bot is left out as everywhere across bots. */
-export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}): RecentDay[] {
-  const flat = bots
-    .filter((bot) => !bot.hidden)
-    .flatMap((bot) => personThreads(bot.tasks ?? [], undefined, choice)
-      .filter((task) => task.pinned !== true && task.routineResults !== true && !(choice.hideSettled ? isSettledThread(task) : isArchived(task)))
-      .map((task) => ({ kind: "bot" as const, botId: bot.id, botName: bot.name, task: { ...task, queued: Boolean(queued[task.threadId]?.length) } })))
-    .sort((a, b) => threadRecency(b.task) - threadRecency(a.task));
+/** Every visible bot's own conversations and every room's and colleague's
+ * conversation, newest first, grouped by the person's local day: a layout's
+ * recents (Claude's column, interface presets lot D3a, where they are the
+ * only list of conversations, #8352). The same threads each one's own list
+ * shows by default (personThreads and the person's list choices for a bot,
+ * roomThreadRows for a room, personPickerThreads for a colleague, then
+ * visibleSidebarThreads), without its six-row cap: no routine run or
+ * results thread, nothing archived, and a thread a bot closed or a paused
+ * one only while it needs the person (#7159, #8339). Pinned threads are
+ * Pinned's (crossBotPinnedThreads); a hidden bot and a bot⇄bot channel (the
+ * mirror of a bot's own thread) are left out, as in the attention list. */
+export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}, groups: Group[] = []): RecentDay[] {
+  const shown = (tasks: Task[], openThreadId: string) => visibleSidebarThreads(tasks.map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) })), openThreadId, "", [], false, undefined, choice.hideSettled === true, false, Infinity)
+    .filter((task) => task.pinned !== true && !isArchived(task));
+  const flat: AttentionThread[] = [
+    ...bots
+      .filter((bot) => !bot.hidden)
+      .flatMap((bot) => shown(personThreads(bot.tasks ?? [], undefined, choice), bot.threadId)
+        .filter((task) => task.routineResults !== true)
+        .map((task) => ({ kind: "bot" as const, botId: bot.id, botName: bot.name, task }))),
+    ...groups
+      .filter((group) => !group.dm)
+      .flatMap((group) => shown(group.peopleDm ? personPickerThreads(group) : roomThreadRows(group, bots), group.threadId)
+        .map((task) => ({ kind: "group" as const, groupId: group.id, groupName: group.name, groupThreadId: group.threadId, task }))),
+  ].sort((a, b) => threadRecency(b.task) - threadRecency(a.task));
   const days: RecentDay[] = [];
   for (const entry of flat) {
     const at = threadRecency(entry.task);

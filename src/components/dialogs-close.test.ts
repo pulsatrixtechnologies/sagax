@@ -48,6 +48,10 @@ const ESCAPE_HOST: Record<string, string> = {
   // the assistant's dialog: useRetroAssistantActivity closes menu, dialog then
   // balloon on Escape (split out of RetroAssistant.tsx, #1383)
   "components/retro-assistant/RetroAssistantChrome.tsx": "components/retro-assistant/useRetroAssistantActivity.ts",
+  // the Dots profile card (interface presets, lot D5c, #8359): it is the
+  // bot's panel, drawn by its host BotSettingsDialog, whose own keydown
+  // closes the panel on Escape (DotsProfileCard.dom.test.ts holds it)
+  "components/DotsProfileCard.tsx": "components/BotSettingsDialog.tsx",
 };
 
 const posix = (path: string) => relative(ROOT, path).split(sep).join("/");

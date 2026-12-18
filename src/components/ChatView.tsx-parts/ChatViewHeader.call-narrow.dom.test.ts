@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { endCall, startCall } from "@/lib/call";
-import { resetCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { resetCallBarFolded, setCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { resetCallBarColumnPx, setCallBarColumnPx } from "@/lib/voice-mode/call-bar-fit";
 import { writeCallSettings } from "@/lib/voice-mode/call-settings";
 import { publishLiveCall, type CallControls } from "@/lib/voice-mode/live-call-store";
@@ -116,6 +117,7 @@ afterEach(() => {
   resetCallBarFolded();
   resetCallBarColumnPx();
   writeCallSettings({ input: "auto" });
+  interfaceLayoutChoice.set("sagax");
   vi.restoreAllMocks();
 });
 
@@ -157,5 +159,62 @@ describe("a narrow column with push-to-talk", () => {
     expect(dock.querySelector("[data-voice-bar]")).toBeNull();
     expect(dock.querySelector("[data-voice-call-dock]")!.className).toContain("h-4");
     expect(host!.querySelectorAll("[data-voice-bar]")).toHaveLength(1);
+  });
+});
+
+describe("the breadcrumb title during a call", () => {
+  it("shows the breadcrumb when nobody is on a call", async () => {
+    interfaceLayoutChoice.set("claude");
+    await render();
+    const header = host!.querySelector("[data-test-header]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")!.textContent).toContain("Nova");
+    expect(header.querySelector("[data-voice-bar]")).toBeNull();
+    expect(header.querySelector("[data-call-reduced]")).toBeNull();
+    expect(header.querySelector("[data-chat-header-bar]")!.hasAttribute("data-call-bar-place")).toBe(false);
+  });
+
+  it("puts the bar in the header center and draws no call in the dock", async () => {
+    interfaceLayoutChoice.set("claude");
+    publish();
+    await render();
+    const header = host!.querySelector("[data-test-header]")!;
+    const dock = host!.querySelector("[data-test-dock]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")).toBeNull();
+    expect(header.querySelector("[data-bot-header-pill]")).toBeNull();
+    expect(header.querySelector("[data-chat-header-bar]")!.getAttribute("data-call-bar-place")).toBe("header");
+    expect(header.querySelector("[data-voice-bar]")).not.toBeNull();
+    expect(header.querySelector("[data-voice-end]")).not.toBeNull();
+    expect(header.querySelector("[data-call-reduced]")).toBeNull();
+    expect(dock.querySelector("[data-voice-bar]")).toBeNull();
+    expect(dock.querySelector("[data-voice-call-flow]")).toBeNull();
+    expect(dock.querySelector("[data-voice-call-dock]")!.className).toContain("h-4");
+    expect(host!.querySelectorAll("[data-voice-bar]")).toHaveLength(1);
+  });
+
+  it("brings the breadcrumb back when the call is reduced", async () => {
+    interfaceLayoutChoice.set("claude");
+    publish();
+    setCallBarFolded(true);
+    await render();
+    const header = host!.querySelector("[data-test-header]")!;
+    const dock = host!.querySelector("[data-test-dock]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")!.textContent).toContain("Nova");
+    expect(header.querySelector("[data-voice-bar]")).toBeNull();
+    expect(header.querySelector("[data-call-reduced]")).not.toBeNull();
+    expect(dock.querySelector("[data-voice-bar]")).toBeNull();
+    expect(dock.querySelector("[data-voice-call-dock]")).toBeNull();
+  });
+
+  it("brings the breadcrumb back when the call ends", async () => {
+    interfaceLayoutChoice.set("claude");
+    publish();
+    endCall(bot.id);
+    publishLiveCall(null);
+    await render();
+    const header = host!.querySelector("[data-test-header]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")!.textContent).toContain("Nova");
+    expect(header.querySelector("[data-voice-bar]")).toBeNull();
+    expect(header.querySelector("[data-call-reduced]")).toBeNull();
+    expect(header.querySelector("[data-chat-header-bar]")!.hasAttribute("data-call-bar-place")).toBe(false);
   });
 });

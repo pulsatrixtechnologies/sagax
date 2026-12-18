@@ -220,6 +220,17 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   (36 px sous 640 px). Tab dans le compositeur vide envoie la première. Un
   nouvel envoi retire les pastilles. Réglages > Apparence > Conversation donne
   le choix de les afficher.
+- Fiches de la Mémoire utilisées (#7861, #8324) : sous la réponse d'un tour qui
+  s'est appuyé sur des fiches de la personne (nommées dans son message, ou lues
+  par le bot pendant le tour), une pastille de 32 px par fiche : son nom et un
+  chevron. Elles restent sous cette réponse, jamais sous la suivante. Le groupe
+  se nomme « Mémoire utilisée pour cette réponse » ; l'infobulle de chaque
+  pastille dit ce qu'elle est. Un clic ouvre la fiche dans le panneau de droite
+  (celui d'une personne), à la phrase utilisée. Les fiches sont celles de la
+  personne du bot : pour quelqu'un d'autre (un salon), le nom reste un texte
+  dans son contour, sans chevron ni clic. Galerie
+  `src/gallery/reply-memory-refs.html`, captures
+  `node scripts/capture/reply-memory-refs.mjs`.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu

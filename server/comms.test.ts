@@ -303,6 +303,11 @@ describe("routine comms on the job runtime", () => {
     const defaults = owner.modelSelection;
     // Primary Bot creation keeps its existing owner-routine path. Only the
     // additional non-Primary creation path has the own-person-request rule.
+    // Pixel is created at run time, so the plan cannot name its id: the
+    // `*` plan gives the unplanned operator a reply of its own. The default
+    // reply would quote the bot's UUID, and cleanReplyStyle strips a bare
+    // UUID from a reply on purpose (QA house style, #2588). [D-20261206-089]
+    f.plan["*"] = { reply: "Reviewed the new onboarding flow" };
     f.plan[owner.id] = {
       steps: [
         { tool: "create_bot", arguments: { name: "Pixel", role: "Product designer", instructions: "Design and review the user experience." } },
@@ -321,7 +326,7 @@ describe("routine comms on the job runtime", () => {
     expect((operator! as any).chiefOfStaff).toBeFalsy();
     expect((await f.messages(run.threadId)).some((message: any) => message.card?.title?.includes("Apply setup"))).toBe(false);
     await finishRun(f, run);
-    await oneDelivery(f, owner, operator!, run.threadId, `Result from ${operator!.id}`);
+    await oneDelivery(f, owner, operator!, run.threadId, "Reviewed the new onboarding flow");
     expect(children(f, operator!)[0].brief).toBe("Review the new onboarding flow.");
   }), 90_000);
 

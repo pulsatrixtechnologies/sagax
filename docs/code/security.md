@@ -680,3 +680,24 @@ working folder under it not browsed; `firstLevelOut` matches without case);
 a bot zip exported by anyone but the person (`planBotZip` `projects`, from
 `botZipAccess`): no `projects/` file and no folder that carries a project.
 
+A file of the folder read for a conversation follows that conversation's
+verdict, `closedProjectsForThread` (server/index-leaves/messageFileRootsForThread.ts,
+beside the roots it shuts it in): the bot's workspace is shut unless everyone
+the conversation reaches (`conversationPeople`: a bot thread's person, a room's
+people, owner, creator and the persons of its bots) and every reader named (the
+turn's person, the person opening a link) is the bot's person (`mayReadProjects`,
+the rule of `authorizeProjectRead`). The path test on disk is one predicate,
+`inProjectsFolder` (server/projects/project-paths.ts, re-exported by
+project-content.ts): a realpath under `<workspace>/projects`, whatever its case,
+so a link that leads there counts too. It holds for chat links, folder listings,
+the Files tab and a file by id (`closedProjects` in server/messages/message-file.ts
+`refusal()`, from server/routes/threads-http.ts), the Library listing,
+`attach_file` (roots, a file saved this turn, any readable file:
+server/bots/bot-attachment.ts), the files of `send_prompt` (ask_bot,
+delegate_bot: server/index-leaves/agentApiSourceFile.ts), `claude_artifact`
+`file`, Messages and Mail sends (server/imessage/imessage-mcp.ts), a page's
+`workspace_read` source (the conversation's people named) and `workspace_read`
+and `propose_page` `path` in a room. Anyone else gets "not found", never the
+bytes. Tests: PI-5, `server/messages/message-file.test.ts`,
+`server/index-leaves/messageFileRootsForThread.test.ts`.
+

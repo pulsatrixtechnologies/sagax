@@ -151,8 +151,9 @@ export function createClaudeArtifactInternalRoutes(deps: {
   ownsThread(botId: string, threadId: string): boolean;
   /** Who is speaking in this conversation: whose Claude account is used. */
   speaker(threadId: string): string | undefined;
-  /** An absolute path inside the bot's workspace, or null. */
-  workspaceFile(botId: string, file: string): string | null;
+  /** An absolute path inside the bot's workspace, or null: none of a
+   * project's folder this conversation shuts (M-20261216-012). */
+  workspaceFile(botId: string, file: string, threadId: string): string | null;
 }): InternalRouteHandler {
   return async ({ res, path, method, json, capability, readBody }) => {
     if (path !== "/api/internal/claude-artifact") return PASS;
@@ -168,7 +169,7 @@ export function createClaudeArtifactInternalRoutes(deps: {
     if (html !== undefined && file !== undefined) return json(res, 400, { error: "html or file, not both." });
     let staged: string | undefined;
     if (file !== undefined) {
-      const resolved = deps.workspaceFile(capability.botId, file);
+      const resolved = deps.workspaceFile(capability.botId, file, capability.threadId);
       if (!resolved) return json(res, 400, { error: "file: a file inside your workspace." });
       staged = resolved;
     }

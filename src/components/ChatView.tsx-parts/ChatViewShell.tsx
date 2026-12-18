@@ -14,6 +14,10 @@ import { useChatColumnClass } from "@/lib/chat-bubble-width";
 import { transcriptEndPad } from "@/lib/composer-dock";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
+import { PANE_RIGHT_CHAT } from "../PageTabParts";
+import { GREETING_HOST } from "./GreetingHome";
+import { GreetingHomeProvider } from "@/lib/greeting-home";
+import { useShellLayout } from "./useShellLayout";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
@@ -111,7 +115,10 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
+  const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
+  const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
+<GreetingHomeProvider value={greetingHost}>
 <PinnedHoldContext value={pinnedHold}>
 <ThreadLinkContext value={threadLink}>
     <ChatWindowProvider value={chatWindow}>
@@ -123,9 +130,11 @@ export function ChatViewShell(m: Record<string, any>) {
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}
       data-page-cover={pageCover ? "" : undefined}
+      data-greeting-host={greetingHost ? "" : undefined}
       style={bubbleStyle}
       className={cn(
         "app-glow relative isolate flex h-full min-w-0 flex-1 bg-app",
+        greetingHost && GREETING_HOST,
         // Host-width beside/cover (not viewport md:): split panes stay correct.
         pageBeside ? "flex-row" : "flex-col",
       )}
@@ -137,7 +146,7 @@ export function ChatViewShell(m: Record<string, any>) {
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.
           "relative isolate flex min-h-0 min-w-0 flex-1 flex-col",
-          pageBeside && "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge",
+          pageBeside && (layoutPage.side === "right" ? PANE_RIGHT_CHAT : "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge"),
         )}
       >
       <ChatViewHeader
@@ -155,6 +164,7 @@ export function ChatViewShell(m: Record<string, any>) {
         panelOpen={panelOpen}
         pillPanelOpen={pillPanelOpen}
         onTogglePanel={togglePanelFromPill}
+        panelInPane={paneHoldsPanel}
         showInspector={showInspector}
         advanced={advanced}
         remoteClient={remoteClient}
@@ -245,7 +255,7 @@ export function ChatViewShell(m: Record<string, any>) {
           ) : hiddenCount > 0 || bot.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          {windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn) && <EmptyChat bot={bot} />}
+          {emptyShown && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
@@ -432,6 +442,7 @@ export function ChatViewShell(m: Record<string, any>) {
           lastUserMessage={lastUserMessage}
           lastUserMessageHasAttachments={lastUserMessageHasAttachments}
           setEditingId={setEditingId}
+          {...(panePanel ? { panel: { open: pillPanelOpen, onToggle: togglePanelFromPill } } : {})}
         />
       )}
     </Root>
@@ -445,5 +456,6 @@ export function ChatViewShell(m: Record<string, any>) {
     </ChatWindowProvider>
     </ThreadLinkContext>
 </PinnedHoldContext>
+</GreetingHomeProvider>
   );
 }

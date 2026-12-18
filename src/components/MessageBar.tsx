@@ -56,7 +56,8 @@ export function MessageBar({
       data-open={open ? "true" : undefined}
       className={cn(
         "relative flex shrink-0 select-none gap-0.5 pb-0.5",
-        beneath ? "mt-1 flex-row items-center self-start" : "flex-col self-end",
+        // its own line under the message (a layout's last reply, lot D3b)
+        beneath ? "mt-1 basis-full flex-row items-center self-start" : "flex-col self-end",
         !beneath && (mirrored ? "items-end" : "items-start"),
         open || visible
           ? "opacity-100"

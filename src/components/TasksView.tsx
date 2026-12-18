@@ -96,7 +96,7 @@ export function TasksView({ onOpen }: { onOpen: () => void }) {
   });
   const history = recentThreadsByDay(state.bots, state.pendingQueued, choice)
     .flatMap((day) => day.entries)
-    .filter((entry) => entry.task.activity !== "waiting-on-you" && !attentionHasRunningWork([entry]) && !isUntouchedThread(entry.task, botOf(entry.botId)) && unlisted(entry))
+    .filter((entry) => entry.task.activity !== "waiting-on-you" && !attentionHasRunningWork([entry]) && !isUntouchedThread(entry.task, entry.kind === "bot" ? botOf(entry.botId) : undefined) && unlisted(entry))
     .map((entry): Row => ({
       key: `done:${entry.task.threadId}`, tone: "done", icon: Check, title: entry.task.title, ...owner(entry),
       when: threadUpdatedLabel(threadRecency(entry.task), now), threadId: entry.task.threadId, open: jump(entry),

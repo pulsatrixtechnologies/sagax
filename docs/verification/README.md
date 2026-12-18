@@ -80,7 +80,7 @@ Use only mapped, tested commands:
 - [Codex browser routing and native search](codex-browser-routing.md)
 - [Codex helper event isolation](codex-helpers.md)
 - [Qwen model route selection](qwen-models.md)
-- [Named engines: Mistral Vibe, Kiro CLI, Command Code](named-engines.md)
+- [Named engines: Mistral Vibe, Kiro CLI, Command Code, Devin](named-engines.md)
 - [Team backups](team-backups.md)
 - [Sharing a whole team](team-sharing.md)
 - [The organization library](org-library.md)

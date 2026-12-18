@@ -5,6 +5,7 @@
 // it in place, Settings > Appearance > Bot panel layout edits it directly.
 import type { ReactNode } from "react";
 
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useBotPanelSectionVisibility } from "@/lib/panel-visibility";
 import { botPanelButtonOrder, botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
@@ -26,14 +27,15 @@ function useZone(zoneId: ZoneId) {
   return { zone: ui.active ? ui.draft.zones[zoneId] : stored.zones[zoneId] };
 }
 
-/** The Activity tab's sections, top to bottom in the person's order. */
-export function BotPanelSections({ offered }: { offered: Offered<BotPanelSectionId> }) {
+/** The Activity tab's sections, top to bottom in the person's order; the
+ * Dots profile card draws its own through this too, `className` its measure. */
+export function BotPanelSections({ offered, className }: { offered: Offered<BotPanelSectionId>; className?: string }) {
   const { zone } = useZone("botPanelSections");
   const zoneProps = useUiZoneProps("botPanelSections");
   const visibility = useBotPanelSectionVisibility();
   const ids = botPanelSectionOrder(zone).filter((id) => offered[id] !== undefined);
   return (
-    <div data-bot-panel-sections="" {...zoneProps} className="flex flex-col gap-5 px-4 pb-6 max-lg:px-2">
+    <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (
         <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
           list={ids} visibility={visibility[id]}>

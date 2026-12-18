@@ -51,6 +51,7 @@ import { botsReadOnlyText } from "@/lib/permissions";
 import { RemoteSessionsSection } from "./remote-session/RemoteSessionsSection";
 import { PanelPageHostProvider } from "./bot-settings/PanelPage";
 import { PanelPageReader } from "./bot-settings/PanelPageReader";
+import { DotsProfileCard, useDotsProfileCard } from "./DotsProfileCard";
 import { SIDE_READING_WIDTH_CLASS, useSideReading } from "@/lib/side-reading";
 import { registerBotPanelHost } from "@/lib/open-page";
 import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLayout";
@@ -89,6 +90,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   overlay?: boolean;
 }) {
   const advanced = useAdvancedMode();
+  // Dots (lot D5c, DotsProfileCard.tsx): the panel is the bot's floating profile card
+  const card = useDotsProfileCard();
   const entrance = useDockedPanelEntrance("bot-panel");
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
@@ -273,6 +276,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const showCompact = compact;
 
+  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={computerShown ? { onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace } : null} /></>;
   return (
     <>
       <PanelPageHostProvider value={panelHost}>

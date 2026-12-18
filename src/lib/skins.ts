@@ -38,6 +38,8 @@ export const SKINS: readonly Skin[] = [
   { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
   { id: "duet-light", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
   { id: "duet-dark", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
+  { id: "dots-light", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
+  { id: "dots-dark", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
 ];
 
 /** The skins the picker shows: every public one, plus the secret ones this device unlocked. */

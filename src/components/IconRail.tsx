@@ -7,7 +7,6 @@
 import { Ellipsis, House, PanelLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openPlace, type Place, type PlaceView } from "@/lib/places";
-import { toggleSidebarCollapsed, useSidebarViewport } from "@/lib/sidebar-preferences";
 import { ownProfileShown } from "@/state/store/reduce-profile";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -24,12 +23,13 @@ import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
 
 /** The rail is this wide; the window's lights fit in it. */
-const ICON_RAIL_WIDTH = 68;
+export const ICON_RAIL_WIDTH = 68;
 
-export function IconRail({ onCompose, listShown }: { onCompose: () => void; listShown: boolean }) {
+/** `onToggleList` shows or folds the list beside the rail (AppSidebar: the
+ * person's fold on a wide window, over the conversation on a medium one). */
+export function IconRail({ onCompose, listShown, onToggleList }: { onCompose: () => void; listShown: boolean; onToggleList: () => void }) {
   const dispatch = useStoreDispatch();
   const handlers = usePlaceHandlers(onCompose);
-  const viewport = useSidebarViewport();
   const browser = useDesktopCapabilities().capabilities.host.label === "Browser";
   const view = useStoreSelector((state): PlaceView => ({ activeView: state.activeView, ownProfile: ownProfileShown(state) }), shallowEqual);
   const unread = useStoreSelector((state) => state.bots.some((bot) => !bot.hidden && bot.unread) || state.groups.some((group) => group.unread));
@@ -40,7 +40,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
   const capabilities = list.find((place) => place.id === "capabilities");
   const home: SidebarPlace = {
     key: "home", label: t("palette.group.conversations"), icon: House, active: listShown && view.activeView === "chat",
-    onSelect: () => { dispatch({ type: "showChat" }); if (!listShown && viewport === "wide") toggleSidebarCollapsed(); },
+    onSelect: () => { dispatch({ type: "showChat" }); if (!listShown) onToggleList(); },
   };
   const rows = [home, ...list.filter((place) => !LIST_HEAD_PLACES.includes(place.id) && place !== capabilities).map((place): SidebarPlace => ({
     key: place.id, label: t(place.label), icon: place.icon, active: place.active?.(view) ?? false, onSelect: open(place),
@@ -53,13 +53,11 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
         <span aria-hidden="true" className="flex shrink-0 items-center gap-2 pl-4" style={{ width: ICON_RAIL_WIDTH }}>
           {browser && ["bg-[#ff5f57]", "bg-[#febc2e]", "bg-[#28c840]"].map((tone) => <span key={tone} className={`size-3 rounded-full ${tone}`} />)}
         </span>
-        {viewport === "wide" && (
-          <span className="window-no-drag">
-            <FootRoundButton bare data-icon-rail-toggle="" aria-expanded={listShown} aria-label={t(listShown ? "sidebar.collapse" : "sidebar.expand")} title={t(listShown ? "sidebar.collapse" : "sidebar.expand")} onClick={() => toggleSidebarCollapsed()}>
-              <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />
-            </FootRoundButton>
-          </span>
-        )}
+        <span className="window-no-drag">
+          <FootRoundButton bare data-icon-rail-toggle="" aria-expanded={listShown} aria-label={t(listShown ? "sidebar.collapse" : "sidebar.expand")} title={t(listShown ? "sidebar.collapse" : "sidebar.expand")} onClick={onToggleList}>
+            <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+          </FootRoundButton>
+        </span>
       </div>
       <nav aria-label={t("ui.customize.zone.places")} className="flex w-full flex-col items-center gap-1.5">
         <SidebarPlaces places={rows} iconOnly divider={false}

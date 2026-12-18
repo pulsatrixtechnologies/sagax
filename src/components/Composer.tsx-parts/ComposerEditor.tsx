@@ -19,6 +19,7 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -194,6 +195,8 @@ export function ComposerEditor({
   void setMyChromeRecord; void myChromeTaught; void setMyChromeTaught; void learnAvailable;
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
+  // the empty box's words of the layout the person wears (null: the bot's name)
+  const layoutWords = useInterfaceLayout().composer.placeholder;
   return (
     <div className="relative">
       {above}
@@ -300,6 +303,7 @@ export function ComposerEditor({
         groupHint: () => groupComposerHint(group!, members ?? [], { jevOn: jevRoomRoutingOn(config) }),
         botName: bot?.name ?? "",
         botTitle: bot?.title,
+        layoutWords,
       })}
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"

@@ -140,7 +140,8 @@ describe("bubble colours", () => {
     for (const c of contexts) {
       const bot = shipped(c.selector).bot;
       const [r, g, b] = parseHex(bot)!;
-      expect(Math.max(r, g, b) - Math.min(r, g, b), `${c.id} ${bot}`).toBeLessThanOrEqual(1);
+      // a family's own bubble (--skin-bot-bubble) is its app's grey, which may be warm (Claude Duet's #ededeb)
+      if (!c.ownBot) expect(Math.max(r, g, b) - Math.min(r, g, b), `${c.id} ${bot}`).toBeLessThanOrEqual(1);
       expect(bot.toLowerCase(), c.id).not.toBe(c.app.toLowerCase());
       const ratio = contrastHex(c.ink, bot);
       expect(ratio, `${c.id}: ink ${c.ink} on ${bot}`).toBeGreaterThanOrEqual(BUBBLE_MIN_CONTRAST);

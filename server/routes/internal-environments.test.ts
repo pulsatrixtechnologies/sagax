@@ -110,6 +110,7 @@ function baseDeps(over: Partial<InternalEnvironmentsDeps> = {}): InternalEnviron
     appendMessage: () => ({ id: "msg-1" }),
     bindImessageMessage: () => undefined,
     workspaceDir: () => "/tmp/ws",
+    closedProjectsForThread: () => [],
     taskWorkspacesDir: () => "/tmp/tasks",
     sharedComputerPrincipal: () => "pr_local",
     userComputerSpeaking: () => ({ speaker: { origin: "person", principalId: "pr_local" }, context: {} }),

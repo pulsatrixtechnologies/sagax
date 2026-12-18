@@ -139,12 +139,12 @@ describe("/api/claude-artifacts (the person's routes)", () => {
 });
 
 describe("POST /api/internal/claude-artifact (the bot's tool)", () => {
-  function internal(opts: { call: PersonArtifactCall; owns?: boolean; file?: string | null }) {
+  function internal(opts: { call: PersonArtifactCall; owns?: boolean; file?: string | null; asked?: unknown[] }) {
     const route = createClaudeArtifactInternalRoutes({
       call: opts.call,
       ownsThread: () => opts.owns ?? true,
       speaker: () => "p-1",
-      workspaceFile: () => opts.file ?? null,
+      workspaceFile: (...args) => { opts.asked?.push(args); return opts.file ?? null; },
     });
     return async (body: unknown) => {
       const sent: Sent[] = [];
@@ -164,6 +164,10 @@ describe("POST /api/internal/claude-artifact (the bot's tool)", () => {
     expect(await internal({ call: ok })({ tool: "Artifact", input: { action: "publish", file_path: "/etc/passwd" } })).toMatchObject({ status: 400 });
     expect(await internal({ call: ok })({ tool: "Artifact", input: {}, html: "<p/>", file: "a.html" })).toMatchObject({ status: 400 });
     expect(await internal({ call: ok, file: null })({ tool: "Artifact", input: {}, file: "../x.html" })).toMatchObject({ status: 400 });
+    // the file is looked up for this conversation, whose verdict may shut a project's folder (M-20261216-012)
+    const asked: unknown[] = [];
+    expect(await internal({ call: ok, file: null, asked })({ tool: "Artifact", input: {}, file: "projects/p1/files/brief.html" })).toMatchObject({ status: 400 });
+    expect(asked).toEqual([["bot-1", "projects/p1/files/brief.html", "t1"]]);
     expect(await internal({ call: ok })({ tool: "Bash", input: {} })).toMatchObject({ status: 400 });
   });
 

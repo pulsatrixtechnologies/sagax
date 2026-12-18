@@ -24,6 +24,8 @@ const SKIN_CHROME = Object.freeze({
   "claude-dark": Object.freeze({ color: "#191919", symbolColor: "#a1a1a1" }),
   "reference-light": Object.freeze({ color: "#fcfcfc", symbolColor: "#575757" }),
   "reference-dark": Object.freeze({ color: "#121212", symbolColor: "#a8a8a8" }),
+  "duet-light": Object.freeze({ color: "#f9f9f7", symbolColor: "#55544f" }),
+  "duet-dark": Object.freeze({ color: "#1f1e1d", symbolColor: "#c2c0b6" }),
 });
 
 const DEFAULT_SKIN = "midnight";

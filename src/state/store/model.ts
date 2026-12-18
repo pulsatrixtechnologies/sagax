@@ -42,7 +42,7 @@ import { placeUnreadDivider, unreadDividerFor, type UnreadDivider } from "@/lib/
 import type { ComputerStart } from "@/lib/computer-start";
 import { focusNotificationCard, type FocusMessageAction } from "./card-navigation";
 import { type NotificationTarget } from "@/lib/notify";
-import { singleStreamTurnField } from "@/lib/thread-preferences";
+import { projectConversationsOpen, singleStreamTurnField } from "@/lib/thread-preferences";
 import { isEarlierSegment, isStreamSegment, opensBesideConversation, streamHomeThread, streamUnreadReadWith } from "@/lib/single-stream";
 import { freshTopicLanding, noteNewChatTopic, onScreenBot } from "@/lib/fresh-topic";
 import { type BotRole } from "@/lib/bot-roles";
@@ -361,6 +361,7 @@ export interface Task {
   /** An AI client's hidden conversation (#291): the server lists it only
    * while it is the open thread; never a dot, a preview or typing dots. */
   hidden?: true;
+  inProject?: true; // a project's conversation (WireTask.inProject): never a stream segment, D-20261216-058
   /** A person wrote here from an app (WireTask.personWrote): a thread a bot
    * opened is theirs too (shared/background-threads.ts). */
   personWrote?: true;
@@ -736,7 +737,7 @@ export interface BotProject {
   emoji?: string;
 }
 
-export type ProjectUpdatePatch = { name?: string; emoji?: string | null };
+export type ProjectUpdatePatch = { name?: string; emoji?: string | null; project?: { description?: string | null; place?: { where: string; device?: string; folder?: string } | null } };
 /** Who owns a set of thread folders: a bot (the default) or a group. */
 export type FolderOwnerKind = "bot" | "group";
 /** The organization fields of a person conversation's thread; null clears. */
@@ -1301,7 +1302,8 @@ export interface AppState {
   /** The person's sidebar hidden keys (src/lib/sidebar-hidden.ts): a
    * restored or fallback selection never lands on one of them. */
   sidebarHiddenKeys: ReadonlySet<string>;
-  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots";
+  activeView: "chat" | "team-map" | "routines" | "code" | "remote-sessions" | "achievements" | "pages" | "apps" | "memory" | "profile" | "browse-bots" | "projects";
+  projectsFocus: { botId: string; projectId: string } | null; // the project page open in activeView "projects" (src/components/projects/ProjectsPage.tsx)
   /** My profile's view (#6129, #6476, src/lib/profile-views.ts): kept by every Tools page action, drawn in the profile's frame. */
   profileView: ProfileViewState;
   /** Staged solo-Sagax copy for the org-import window. */
@@ -1637,6 +1639,7 @@ export type Action =
   /** The Code section: the list, or one run when `runId` is set. */
   | { type: "showCode"; runId?: string }
   | { type: "showRemoteSessions" | "showPublishedPages" }
+  | { type: "showProjects"; botId?: string; projectId?: string } // the Projects page, or one project's page
   /** The Achievements page, on `category` when a link names one. */
   | { type: "showAchievements"; category?: AchievementsCategory; achievementId?: string }
   /** Archived bots centred window (restored after UX lot 5). */
@@ -1933,7 +1936,7 @@ interface NotificationThreadOwner {
   mainThreadId?: string;
   /** The fields the single stream reads (src/lib/single-stream.ts) ride along
    * when the caller has them; a room's tasks need only their ids. */
-  tasks?: Array<{ threadId: string; createdAt?: number; routineRunId?: unknown; routineResults?: unknown; hidden?: unknown; confidential?: unknown; openedBy?: unknown; parallelOf?: unknown;
+  tasks?: Array<{ threadId: string; createdAt?: number; routineRunId?: unknown; routineResults?: unknown; hidden?: unknown; confidential?: unknown; openedBy?: unknown; parallelOf?: unknown; inProject?: unknown;
     /** What a return reads (src/lib/fresh-topic.ts). */
     updatedAt?: number; busy?: boolean; activity?: string; unread?: boolean; waitingForTeammates?: boolean }>;
 }
@@ -2278,6 +2281,8 @@ export function openBotThread(
     // conversation either. What it holds for the person reaches the
     // conversation on its own (a parallel task's question under its card, a
     // run's report, an attention card), so the conversation is shown.
+    // D-20261216-058 B: a project's conversation opens on its own; the one conversation stays as it is
+    if (task?.inProject && projectConversationsOpen()) { dispatch({ type: "select", id: bot.id }); dispatch({ type: "switchTask", botId: bot.id, threadId }); return; }
     if (threadId !== bot.threadId && opensBesideStream(bot, threadId)) {
       openBot(dispatch, bot, false, { landing: false });
       return;
@@ -2574,6 +2579,7 @@ export const initialState: AppState = {
   selectedId: "",
   sidebarHiddenKeys: new Set<string>(),
   activeView: "chat",
+  projectsFocus: null,
   profileView: INITIAL_PROFILE_VIEW,
   orgImportStaged: null,
   orgImportOpen: false,

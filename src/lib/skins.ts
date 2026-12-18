@@ -34,6 +34,8 @@ export const SKINS: readonly Skin[] = [
   { id: "meadow", name: "Meadow", tagline: "Fresh white with a calm green." },
   { id: "claude-light", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
   { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
+  { id: "reference-light", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
+  { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
 ];
 
 /** The skins the picker shows: every public one, plus the secret ones this device unlocked. */

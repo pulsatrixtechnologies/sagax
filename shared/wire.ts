@@ -242,6 +242,9 @@ export interface WireTask {
   /** Grouping under a folder; a folder's project may add its place and
    * content at the turn, but the id is never a directory of its own. */
   projectId?: string;
+  /** Filed in a folder that carries a project: a project's conversation, never
+   * a segment of the one conversation (shared/single-stream.ts, D-20261216-058 B). */
+  inProject?: true;
   /** Detached routine execution, reachable through its visible results card. */
   routineRunId?: string;
   /** An automatic "<routine> · Results" thread (2026-10-22): kept and listed

@@ -51,9 +51,13 @@ const shellPaths = fc.oneof(
 );
 
 /** Reads what a real /bin/sh prints for a command line, as the resource
- * sampler builds it: `sh -c 'printf %s <quoted>'`. */
-function shPrints(quoted: string): string {
-  return execFileSync(testShell, ["-c", `printf %s ${quoted}`], { encoding: "utf8", timeout: 5000 });
+ * sampler builds it: `printf %s <quoted>`, optionally followed by more
+ * command-line text. The script goes in on stdin (`sh -s`), never as the
+ * `-c` argument: on Windows the spawn quoting between Node and Git's sh.exe
+ * is lossy for backslash runs (a `\\` in the text arrives as `\`, #8295),
+ * while stdin carries the bytes through untouched on every platform. */
+function shPrints(quoted: string, suffix = ""): string {
+  return execFileSync(testShell, ["-s"], { input: `printf %s ${quoted}${suffix}\n`, encoding: "utf8", timeout: 5000 });
 }
 
 describe("shQuote round-trips a generated path through a real shell (#6173)", () => {
@@ -118,7 +122,7 @@ describe("shQuote round-trips a generated path through a real shell (#6173)", ()
     // The marker sits outside the quotes shQuote built. If a quote leaked
     // out, the marker would turn into part of a command instead of text.
     fc.assert(fc.property(shellPaths, (text) => {
-      const printed = execFileSync(testShell, ["-c", `printf %s ${shQuote(text)} MARKER`], { encoding: "utf8", timeout: 5000 });
+      const printed = shPrints(shQuote(text), " MARKER");
       expect(printed).toBe(text + "MARKER");
     }), { seed: 6173, numRuns: 300 });
   });

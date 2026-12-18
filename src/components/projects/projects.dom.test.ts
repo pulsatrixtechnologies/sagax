@@ -1,0 +1,320 @@
+// @vitest-environment happy-dom
+// Projects (M-20261216-012), the interface lots, on the real store:
+//   P6  the sidebar's Projects section (D-20261216-053 A) and the grey place
+//       line (D-20261216-037), nothing at all while the switch is off;
+//   P7  the Projects page (D-20261216-054 A) and New project
+//       (D-20261216-055 A): the person's own bots only, impossible places hidden;
+//   P8  a project's page (D-20261216-056 A): its own conversations only, and
+//       starting one makes a thread in the project, never a stream topic;
+//   P9  the Instructions and Files cards: saved by the project's routes,
+//       the budget said and enforced;
+//   P10 a project's conversation (D-20261216-057 A, D-20261216-058 B): its
+//       header says "Nimbus ›", it opens on its own with one conversation,
+//       and the thread menu says "Move to a project".
+import { act, createElement, useEffect } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { Action, Bot } from "@/state/store";
+import { setLocale } from "@/lib/i18n";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let hostLabel = "Sagax";
+vi.mock("../DesktopCapabilities", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../DesktopCapabilities")>(),
+  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other", label: hostLabel, homeDir: "/Users/ada" }, localComputer: { available: false, reasonCode: "cua-driver-unavailable", message: "" } }, ready: true }),
+}));
+
+class FixtureEventSource {
+  onopen: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  constructor(readonly url: string) {}
+  close() {}
+  addEventListener() {}
+  removeEventListener() {}
+}
+
+const NIMBUS = { id: "p-nimbus", name: "Nimbus", emoji: "🌀", project: { description: "The client site", place: { where: "this_computer" as const, folder: "/Users/ada/projets/nimbus" }, instructions: { bytes: 28, updatedAt: 5 }, files: 1, updatedAt: 5 } };
+const bot = (id: string, name: string, extra: Partial<Bot> = {}): Bot => ({
+  id, threadId: `t-${id}`, name, title: "", description: "", notifications: true, color: "green", unread: false,
+  modelSelection: { instanceId: "fake", model: "test" }, messages: [],
+  tasks: [{ threadId: `t-${id}`, title: "Général", createdAt: 1, updatedAt: 1 }],
+  ...extra,
+} as Bot);
+const nimbusBot = () => bot("b-nimbus", "Atlas", {
+  projects: [NIMBUS, { id: "f-plain", name: "Reading" }] as unknown as Bot["projects"],
+  tasks: [
+    { threadId: "t-b-nimbus", title: "Général", createdAt: 1, updatedAt: 1 },
+    { threadId: "t-mockups", title: "Home page mockups", createdAt: 2, updatedAt: Date.now() - 2 * 3_600_000, projectId: "p-nimbus", inProject: true },
+    { threadId: "t-plain", title: "A reading list", createdAt: 3, updatedAt: 3, projectId: "f-plain" },
+  ] as Bot["tasks"],
+});
+const othersBot = () => bot("b-alex", "Iris", { ownerUserId: "alex", projects: [{ id: "p-other", name: "Atlas plans", project: { updatedAt: 1 } }] as unknown as Bot["projects"] });
+
+const calls: Array<{ method: string; path: string; body: unknown }> = [];
+let instructions = "# Nimbus\n- Answer in French.";
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+const answer = (method: string, path: string, body: unknown): Response => {
+  if (path === "/api/bots/b-nimbus/projects/p-nimbus/content") {
+    return json({ instructions: { text: instructions, bytes: new TextEncoder().encode(instructions).length, lines: 2, maxBytes: 12_000, maxLines: 100, over: false }, files: [{ name: "brief.pdf", path: "projects/p-nimbus/files/brief.pdf", bytes: 2048, modifiedAt: 1 }], fileMaxBytes: 1e8 });
+  }
+  if (path === "/api/bots/b-nimbus/projects/p-nimbus/instructions" && method === "PUT") {
+    instructions = (body as { text: string }).text;
+    return json({ instructions: { text: instructions, bytes: instructions.length, lines: 1, maxBytes: 12_000, maxLines: 100, over: false }, project: NIMBUS });
+  }
+  if (path === "/api/bots/b-nimbus/projects/p-nimbus/files" && method === "POST") return json({ project: NIMBUS }, 201);
+  if (path === "/api/bots/b-nimbus/tasks" && method === "POST") return json({ task: { threadId: "t-new" } }, 201);
+  if (path === "/api/bots/b-nimbus/projects" && method === "POST") return json({ project: { id: "p-new", name: (body as { name: string }).name } }, 201);
+  if (path === "/api/bots/b-nimbus/projects/p-new" && method === "PATCH") return json({ project: { id: "p-new", name: "Atlas plans", project: { updatedAt: 9 } } });
+  return json({ error: "not in this fixture" }, 404);
+};
+
+const { StoreProvider, useStore } = await import("@/state/store");
+const { openBotThread } = await import("@/state/store/model");
+const { reduceViews } = await import("@/state/store/reduce-views");
+const { SidebarProjects } = await import("./SidebarProjects");
+const { ProjectsView } = await import("./ProjectsPage");
+const { ProjectFolderPlaceLine } = await import("./ProjectPlaceLine");
+const { ProjectConversationTitle } = await import("./ProjectConversationTitle");
+const { ThreadMenuItems } = await import("../ThreadMenu");
+const { personalizeEntry, personalizeVisible } = await import("@/lib/personalize-preferences");
+
+let send: ((action: Action) => void) | null = null;
+function Shell({ bots, open }: { bots: Bot[]; open?: (dispatch: (action: Action) => void) => void }) {
+  const { state, dispatch } = useStore();
+  send = dispatch as (action: Action) => void;
+  useEffect(() => {
+    (dispatch as (action: Action) => void)({ type: "hydrate", bots, groups: [], sections: [], computerControl: {} } as never);
+    if (open) open(send!);
+  }, []);
+  const nimbus = state.bots.find((candidate) => candidate.id === "b-nimbus");
+  return createElement("div", null,
+    createElement(SidebarProjects, { density: "comfortable" }),
+    nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[0], bot: nimbus }) : null,
+    nimbus ? createElement(ProjectFolderPlaceLine, { folder: nimbus.projects?.[1], bot: nimbus }) : null,
+    nimbus ? createElement(ProjectConversationTitle, { bot: nimbus, children: createElement("span", { "data-plain-title": "" }, nimbus.name) }) : null,
+    state.activeView === "projects" ? createElement(ProjectsView) : null);
+}
+
+let host: HTMLDivElement;
+let root: Root;
+const settle = async () => { for (let i = 0; i < 12; i += 1) await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); }); };
+const click = async (element: Element | null) => { expect(element).toBeTruthy(); await act(async () => { (element as HTMLElement).click(); }); await settle(); };
+const type = async (element: Element | null, value: string) => {
+  const field = element as HTMLInputElement | HTMLTextAreaElement;
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value")!.set!;
+  await act(async () => { setter.call(field, value); field.dispatchEvent(new Event("input", { bubbles: true })); });
+  await settle();
+};
+const render = async (bots: Bot[] = [nimbusBot(), othersBot()], open?: (dispatch: (action: Action) => void) => void) => {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => { root.render(createElement(StoreProvider, null, createElement(Shell, { bots, open }))); });
+  await settle();
+};
+
+beforeAll(() => {
+  setLocale("en");
+  vi.stubGlobal("EventSource", FixtureEventSource);
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
+    const method = init?.method ?? "GET";
+    const body = typeof init?.body === "string" ? JSON.parse(init.body) : init?.body ?? null;
+    calls.push({ method, path: url.pathname + url.search, body });
+    return answer(method, url.pathname, body);
+  });
+  if (!("scrollIntoView" in Element.prototype)) Object.defineProperty(Element.prototype, "scrollIntoView", { configurable: true, value: () => {} });
+});
+beforeEach(() => { localStorage.clear(); calls.length = 0; hostLabel = "Sagax"; instructions = "# Nimbus\n- Answer in French."; });
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  document.body.innerHTML = "";
+  send = null;
+});
+
+describe("Projects off (the default): nothing changes", () => {
+  it("draws no Projects section, no place line and the header it always had", async () => {
+    await render();
+    expect(host.querySelector("[data-sidebar-projects]")).toBeNull();
+    expect(host.querySelector("[data-folder-place]")).toBeNull();
+    expect(host.querySelector("[data-project-place-line]")).toBeNull();
+    expect(host.querySelector("[data-plain-title]")).toBeTruthy();
+    expect(host.querySelector("[data-project-crumb]")).toBeNull();
+  });
+});
+
+describe("P6: the sidebar's Projects section and the grey place line", () => {
+  beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
+
+  it("lists the person's own projects with where they live, then New project and All projects", async () => {
+    await render();
+    const section = host.querySelector("[data-sidebar-projects]")!;
+    expect(section).toBeTruthy();
+    const rows = [...section.querySelectorAll("[data-sidebar-project-row]")];
+    // a plain folder is no project; another person's bot never lists its projects
+    expect(rows.map((row) => row.getAttribute("data-sidebar-project-row"))).toEqual(["p-nimbus"]);
+    expect(rows[0]!.textContent).toContain("Nimbus");
+    expect(rows[0]!.querySelector("[data-project-place-line]")!.textContent).toBe("This computer · ~/projets/nimbus");
+    expect(rows[0]!.querySelector("[data-project-place-line]")!.getAttribute("title")).toContain("/Users/ada/projets/nimbus");
+    expect(section.querySelector("[data-sidebar-projects-new]")!.textContent).toBe("New project");
+    expect(section.querySelector("[data-sidebar-projects-all]")!.textContent).toBe("All projects");
+    // no id on screen
+    expect(section.textContent).not.toMatch(/p-nimbus|b-nimbus/);
+  });
+
+  it("puts the grey line under a project folder of the thread tree, never under a plain folder", async () => {
+    await render();
+    expect([...host.querySelectorAll("[data-folder-place]")].map((line) => line.getAttribute("data-folder-place"))).toEqual(["p-nimbus"]);
+  });
+
+  it("an Auto project says the bot picks", async () => {
+    const auto = nimbusBot();
+    auto.projects = [{ ...NIMBUS, project: { ...NIMBUS.project, place: { where: "auto" } } }] as unknown as Bot["projects"];
+    await render([auto]);
+    expect(host.querySelector("[data-sidebar-project-row] [data-project-place-line]")!.textContent).toBe("Auto · the bot picks");
+  });
+});
+
+describe("P7: the Projects page and New project", () => {
+  beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
+
+  it("All projects opens a grid of cards with the bot, the place and the activity", async () => {
+    await render();
+    await click(host.querySelector("[data-sidebar-projects-all]"));
+    const card = host.querySelector('[data-project-card="p-nimbus"]')!;
+    expect(card).toBeTruthy();
+    expect(card.textContent).toContain("The client site");
+    expect(card.textContent).toContain("Atlas");
+    expect(card.querySelector("[data-project-place-line]")!.textContent).toBe("This computer · ~/projets/nimbus");
+    expect(card.querySelector("[data-project-card-activity]")!.textContent).toMatch(/^1 conversation · /);
+    expect(host.querySelectorAll("[data-project-card]")).toHaveLength(1);
+  });
+
+  it("the store opens the page, or one project's page", () => {
+    const state = { activeView: "chat", projectsFocus: null } as never;
+    expect(reduceViews(state, { type: "showProjects" }, (s) => s)).toMatchObject({ activeView: "projects", projectsFocus: null });
+    expect(reduceViews(state, { type: "showProjects", botId: "b-nimbus", projectId: "p-nimbus" }, (s) => s)).toMatchObject({ activeView: "projects", projectsFocus: { botId: "b-nimbus", projectId: "p-nimbus" } });
+  });
+
+  it("New project offers the person's own bots only, makes the folder, then its project on Auto", async () => {
+    await render();
+    await click(host.querySelector("[data-sidebar-projects-new]"));
+    const dialog = document.querySelector('[data-project-dialog="new"]')!;
+    expect(dialog).toBeTruthy();
+    expect([...dialog.querySelectorAll("[data-project-bot-field] option")].map((option) => option.textContent)).toEqual(["Atlas"]);
+    expect(dialog.querySelector('[data-project-place-option="auto"] input')).toHaveProperty("checked", true);
+    expect(dialog.querySelector("[data-project-folder-field]")).toBeNull();
+    await type(dialog.querySelector("[data-project-name-field]"), "Atlas plans");
+    await click(dialog.querySelector("[data-project-dialog-submit]"));
+    expect(calls.find((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/projects")?.body).toEqual({ name: "Atlas plans" });
+    expect(calls.find((call) => call.method === "PATCH" && call.path === "/api/bots/b-nimbus/projects/p-new")?.body).toEqual({ project: { description: null, place: { where: "auto" } } });
+  });
+
+  it("hides This computer in a browser, never greys it", async () => {
+    hostLabel = "Browser";
+    await render();
+    await click(host.querySelector("[data-sidebar-projects-new]"));
+    const options = [...document.querySelectorAll("[data-project-place-option]")].map((option) => option.getAttribute("data-project-place-option"));
+    expect(options).toContain("auto");
+    expect(options).not.toContain("this");
+    hostLabel = "Sagax";
+  });
+});
+
+describe("P8 and P9: a project's page", () => {
+  beforeEach(() => localStorage.setItem("sagax.projects.v1", "on"));
+  const open = (dispatch: (action: Action) => void) => dispatch({ type: "showProjects", botId: "b-nimbus", projectId: "p-nimbus" });
+
+  it("lists its own conversations and starts a new one in the project, never as a topic of the stream", async () => {
+    await render(undefined, open);
+    const page = host.querySelector('[data-project-page="p-nimbus"]')!;
+    expect(page).toBeTruthy();
+    expect([...page.querySelectorAll("[data-project-conversation]")].map((row) => row.getAttribute("data-project-conversation"))).toEqual(["t-mockups"]);
+    await type(page.querySelector("[data-project-start] input"), "Draft the home page copy");
+    await act(async () => { (page.querySelector("[data-project-start]") as HTMLFormElement).requestSubmit(); });
+    await settle();
+    expect(calls.find((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/tasks")?.body).toEqual({ projectId: "p-nimbus", title: "Draft the home page copy", stream: false });
+    // the first message goes to the project's new thread, then that thread opens
+    expect(calls.find((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/messages")?.body).toMatchObject({ text: "Draft the home page copy", threadId: "t-new" });
+  });
+
+  it("edits the instructions in place, with their size against the budget, and refuses past it", async () => {
+    await render(undefined, open);
+    const card = host.querySelector('[data-project-card-section="instructions"]')!;
+    expect(card.querySelector("[data-project-instructions-preview]")!.textContent).toContain("Answer in French");
+    expect(card.querySelector("[data-project-instructions-size]")!.textContent).toBe("28 B / 11.7 KB");
+    await click(card.querySelector("[data-project-instructions-edit]"));
+    await type(card.querySelector("[data-project-instructions-editor]"), "x".repeat(12_001));
+    expect(card.querySelector("[data-project-instructions-over]")).toBeTruthy();
+    expect(card.querySelector("[data-project-instructions-save]")).toHaveProperty("disabled", true);
+    await type(card.querySelector("[data-project-instructions-editor]"), "Answer in Quebec French.");
+    await click(card.querySelector("[data-project-instructions-save]"));
+    expect(calls.find((call) => call.method === "PUT")?.body).toEqual({ text: "Answer in Quebec French." });
+  });
+
+  it("lists the files, adds one by the project's route and keeps a drop zone", async () => {
+    await render(undefined, open);
+    const card = host.querySelector('[data-project-card-section="files"]')!;
+    expect([...card.querySelectorAll("[data-project-file]")].map((row) => row.getAttribute("data-project-file"))).toEqual(["brief.pdf"]);
+    expect(card.querySelector("[data-project-files-drop]")).toBeTruthy();
+    const input = card.querySelector('input[type="file"]') as HTMLInputElement;
+    Object.defineProperty(input, "files", { configurable: true, value: [new File(["notes"], "notes.md")] });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await settle();
+    expect(calls.some((call) => call.method === "POST" && call.path === "/api/bots/b-nimbus/projects/p-nimbus/files?name=notes.md")).toBe(true);
+  });
+});
+
+describe("P10: a project's conversation", () => {
+  it("its header says Nimbus ›, and a click goes back to the project's page", async () => {
+    localStorage.setItem("sagax.projects.v1", "on");
+    const inProject = nimbusBot();
+    inProject.threadId = "t-mockups";
+    await render([inProject]);
+    const crumb = host.querySelector('[data-project-crumb="p-nimbus"]')!;
+    expect(crumb).toBeTruthy();
+    expect(host.querySelector("[data-project-conversation-title]")!.textContent).toBe("🌀NimbusHome page mockups");
+    expect(crumb.getAttribute("title")).toContain("This computer");
+    await click(crumb);
+    expect(host.querySelector('[data-project-page="p-nimbus"]')).toBeTruthy();
+  });
+
+  it("opens on its own with one conversation while Projects is on; the stream stays put when off", () => {
+    const actions: Action[] = [];
+    const target = nimbusBot();
+    openBotThread((action) => actions.push(action), target, "t-mockups", false);
+    // off: the bot's one conversation opens, never the project's thread
+    expect(actions.some((action) => action.type === "switchTask" && action.threadId === "t-mockups")).toBe(false);
+    localStorage.setItem("sagax.projects.v1", "on");
+    actions.length = 0;
+    openBotThread((action) => actions.push(action), target, "t-mockups", false);
+    expect(actions).toEqual([{ type: "select", id: "b-nimbus" }, { type: "switchTask", botId: "b-nimbus", threadId: "t-mockups" }]);
+  });
+
+  it("the thread menu says Move to a project while Projects is on", async () => {
+    const menu = (page: "main" | "move") => createElement(ThreadMenuItems, {
+      task: { threadId: "t-plain", title: "A reading list", projectId: "f-plain" }, actions: { onRename() {}, onDelete() {}, onMove() {} } as never,
+      folders: [{ id: "f-plain", name: "Reading" }], page, onPage() {}, onClose() {}, regenerating: false, onRegenerate() {}, closing: false, onCloseThread() {},
+    });
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => { root.render(menu("main")); });
+    expect(host.textContent).toContain("Move to folder");
+    localStorage.setItem("sagax.projects.v1", "on");
+    await act(async () => { root.render(menu("move")); });
+    expect(host.textContent).toContain("Move to a project");
+    expect(host.querySelector("[data-thread-menu-project-help]")).toBeTruthy();
+  });
+
+  it("the switch's row shows in Settings now that every lot is wired", () => {
+    const entry = personalizeEntry("projects");
+    expect(entry.wired).toBe(true);
+    expect(personalizeVisible(entry, { followUpsOn: false, remoteActive: false })).toBe(true);
+  });
+});

@@ -33,8 +33,8 @@ export interface InterfaceLayout {
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
-    /** One voice button with its menu, or dictation and the voice conversation side by side. */
-    voice: "menu" | "split";
+    /** One voice button with its menu, or dictation and the voice conversation side by side; `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
+    voice: "menu" | "split" | "bar";
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), or only in the + menu. */
     model: "bar" | "under" | "plus";
     /** The one-line note under the box, on the left. */
@@ -119,7 +119,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "dots",
     left: "rail",
     top: "threadHead",
-    composer: { ...SAGAX.composer, voice: "split", model: "plus" },
+    composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
     panel: "card",
     empty: "meet",
   },

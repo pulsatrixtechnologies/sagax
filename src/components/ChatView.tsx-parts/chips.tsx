@@ -29,6 +29,9 @@ import { WatchAlertExits, watchAlertOf } from "../WatchAlertExits";
 import { useChatRows } from "./types";
 import { routineResultFolded } from "@/lib/routine-result-stack";
 import { autoPausedRoutineToResume } from "@/lib/transient-notice";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { DOTS_MEET_DRESS, DotsMeetFace } from "../DotsThread";
+import { cn } from "@/lib/cn";
 
 export function PeerLabel({ peer, autoModel }: { peer: PeerLine; autoModel?: Message["autoModel"] }) {
   "use memo";
@@ -230,8 +233,11 @@ export function RoutineRunRow({ message, botId, threadId, onResume, widget, widg
 export function EmptyChat({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
+  // Dots (lot D5b): a new bot's first screen, its large mascot over its name and description
+  const meet = useInterfaceLayout().empty === "meet";
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
+    <div data-dots-meet={meet ? "" : undefined} className={cn("flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center", meet && DOTS_MEET_DRESS)}>
+      {meet && <DotsMeetFace bot={bot} />}
       {/* No mascot here: the header already shows the bot (2026-10-16).
           Simple mode renames in the bot's settings only. */}
       {!advanced ? <div className="text-[17px] font-semibold text-ink">{bot.name}</div> : <RenameTitle

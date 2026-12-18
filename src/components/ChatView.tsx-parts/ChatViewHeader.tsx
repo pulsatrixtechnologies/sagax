@@ -34,6 +34,8 @@ import {
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsThreadHead } from "../DotsThread";
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -116,6 +118,8 @@ export function ChatViewHeader({
     return () => observer.disconnect();
   }, [side]);
   const conversationHeader = useConversationHeader();
+  // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
+  const threadHead = useInterfaceLayout().top === "threadHead";
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
@@ -178,6 +182,7 @@ export function ChatViewHeader({
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
+      {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
     />
   ) : null;
 
@@ -221,7 +226,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : chatHeader}
+          {hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : chatHeader}
         </UiMovable>
       );
 
@@ -270,9 +275,11 @@ export function ChatViewHeader({
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
           {/* M-20261211-006: during a call the call bar owns the header, so
               the share pill waits until the call ends. */}
+          {threadHead ? <>{liveCall}<DotsBarActions bot={bot} menu={exportMenu} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} /></> : <>
           {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
+          </>}
         </div>
       </ChatHeaderBar>}
     </>

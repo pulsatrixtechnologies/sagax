@@ -6,9 +6,8 @@
 // and a tile click asks first. Applying writes through applyInterfacePreset,
 // which never touches what a bot does. The Layout row under the tiles takes
 // the layout alone.
-import { useState } from "react";
 import { Check } from "lucide-react";
-import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, wornInterfacePreset, type InterfacePresetId } from "@/lib/interface-presets";
+import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, useWornInterfacePreset, wornInterfacePreset, type InterfacePresetId } from "@/lib/interface-presets";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { defaultVariant, findFamily, placeOfSkin, variantSkin } from "@/lib/skin-families";
 import { readSkin, readSkinTint, type SkinId } from "@/lib/skins";
@@ -121,12 +120,11 @@ const presetName = (id: InterfacePresetId) => t(`settings.presets.${id}`);
 /** Settings > Appearance > Presets: the five tiles, the check, Custom, and
  * the Layout row under them. */
 export function InterfacePresets() {
-  const [, setVersion] = useState(0);
-  const worn = wornInterfacePreset();
+  const worn = useWornInterfacePreset();
   const confirm = useConfirm();
   const layout = interfaceLayoutChoice.use();
   const apply = (id: InterfacePresetId) => {
-    const run = () => { applyInterfacePreset(id); setVersion((version) => version + 1); };
+    const run = () => { applyInterfacePreset(id); };
     if (wornInterfacePreset() !== "customized") { run(); return; }
     void confirm({
       title: t("settings.presets.confirmTitle"),

@@ -69,15 +69,15 @@ describe("the presets screen", () => {
   });
 
   it("shows Custom once a setting moved, with no check on any tile", () => {
-    setConversationHeader("title");
-    render();
+    act(() => { setConversationHeader("title"); });
+    expect(wornInterfacePreset()).toBe("customized");
     expect(customBadge()).not.toBeNull();
     expect(checkOn()).toBeUndefined();
   });
 
   it("asks before replacing custom settings, and applies only on confirm", async () => {
-    setConversationHeader("title");
-    render();
+    act(() => { setConversationHeader("title"); });
+    expect(customBadge(), "the screen follows the setting while it stays open").not.toBeNull();
     act(() => { (container.querySelector('[data-preset-tile="grok"]') as HTMLButtonElement).click(); });
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog, "the question comes first").not.toBeNull();

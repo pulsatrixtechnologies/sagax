@@ -7,9 +7,9 @@
  * Captured by scripts/capture/interface-layouts.mjs. Every name is synthetic.
  *
  * ?layout=sagax|claude|grok|duet|dots (default sagax)
- * &screen=chat|home (home: the selected bot's conversation is empty, the
- * layout's welcome) &lang=fr|en (default fr) &skin=<id> (daylight for light,
- * pulsatrix for dark, as the capture script sends) */
+ * &screen=chat|home (home: the selected bot and the Primary Bot hold no
+ * message, so the layout's welcome is drawn) &lang=fr|en (default fr)
+ * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -74,11 +74,15 @@ const conversation: Message[] = Array.from({ length: 3 }, (_, i) => [
   line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
   line(`b${i}`, "bot", fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
 ]).flat();
-// home: every conversation empty, the layout's welcome answers instead
+// home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
+// no message at all. One message with an empty text is still a bubble, and the
+// welcome is drawn only when the conversation holds none (ChatViewShell).
+const noMessage = { messages: [] as Message[], activeLeafId: undefined };
 const team: Bot[] = [
-  bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
+  { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
+    ...(screen === "home" ? noMessage : {}) },
   { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: "pink", mascotBody: "circle", section: "My team" }, "", 8),
-    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : {}) } as Bot,
+    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];

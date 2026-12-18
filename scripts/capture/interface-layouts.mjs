@@ -55,8 +55,28 @@ async function waitForServer(url, ms = 120_000) {
 /** What the page says about the window it drew, read in the browser. */
 function readWindow() {
   const row = document.querySelector("[data-interface-layouts-gallery]");
+  const bubble = Boolean(document.querySelector("[data-chat-bubble], [data-retro-role]"));
+  const log = document.querySelector("[role='log']");
+  // the layout's welcome: Claude's greeting, Dots' first screen, or the empty
+  // conversation of the others. A message, even one with no text, is a bubble.
+  const welcome = Boolean(
+    document.querySelector("[data-greeting-home], [data-dots-meet]")
+    || (!bubble && log?.querySelector(".justify-center")),
+  );
+  const box = document.querySelector("[data-composer-box]");
+  const card = document.querySelector("[data-page-card]");
   return {
     gallery: row?.getAttribute("data-interface-layouts-gallery") ?? null,
+    welcome,
+    bubble,
+    places: Boolean(document.querySelector("[data-places-titlebar]")),
+    title: document.querySelector("[data-chat-breadcrumb]")?.textContent?.replace(/\s+/g, " ").trim() || null,
+    inlineBox: Boolean(box?.hasAttribute("data-composer-inline")),
+    modelUnder: Boolean(document.querySelector("[data-composer-under-model]")),
+    note: Boolean(document.querySelector("[data-composer-note]")),
+    pageCard: card ? (card.getAttribute("data-page-card-look") || "preview") : null,
+    pagePane: document.querySelector("[data-page-panel]")?.getAttribute("data-page-surface-mode") ?? null,
+    profile: document.body.innerText.includes("Example User"),
     left: document.querySelector("[data-layout-left]")?.getAttribute("data-layout-left") ?? null,
     skin: document.documentElement.dataset.skin ?? null,
     rounds: Boolean(document.querySelector("[data-layout-frame]")),

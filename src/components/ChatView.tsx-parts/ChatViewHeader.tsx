@@ -1,4 +1,6 @@
 import { PanelRight } from "lucide-react";
+import { Settings as PanelGear } from "lucide-react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -153,6 +155,9 @@ export function ChatViewHeader({
     );
   };
 
+  // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
+  // reference's header draws it; the same button, action and label.
+  const panelGear = useInterfaceLayout().panelIcon === "gear";
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
@@ -163,7 +168,7 @@ export function ChatViewHeader({
       title={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
       className={cn(CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
-      <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
+      {panelGear ? <PanelGear size={18} strokeWidth={1.75} aria-hidden="true" /> : <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   ) : null;
 

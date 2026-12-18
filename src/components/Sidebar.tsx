@@ -185,6 +185,8 @@ import { useSidebarSectionDnD } from "./Sidebar.tsx-parts/useSidebarSectionDnD";
 import { useSidebarBotActions } from "./Sidebar.tsx-parts/useSidebarBotActions";
 import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
+import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
@@ -2239,6 +2241,10 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
     onShowArchived: () => dispatch({ type: "showArchivedBots" }),
   });
   const primaryAsRow = usePrimaryBotAsRow();
+  // The layout's pinned bots (lot D6, #8351): `rows` (the grok layout) keeps
+  // the Primary Bot's tile and draws the other pinned bots as rows; the rail
+  // and the tight list keep their own.
+  const pinnedRows = useInterfaceLayout().pinnedAs === "rows" && density !== "icons" && density !== "tight";
   const primaryRow = primaryAsRow && density !== "icons"
     ? roster.pinnedBots.find((bot) => isViewersPrimaryBot(bot, roster.viewerId)) ?? null
     : null;
@@ -2468,7 +2474,21 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           // box and only carries the tiles' id, so a right click between the
           // tiles holds them and not the whole sidebar (M-20261129-029).
           <UiMovable zoneId="sidebar" id="pinnedTiles" label={t("ui.customize.item.pinnedTiles")} className="block w-full">
-            {density === "tight" ? (
+            {pinnedRows ? (
+              <SidebarPinnedTileRows
+                pinnedBots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots}
+                density={density}
+                state={state}
+                viewerId={roster.viewerId}
+                showThreads={showThreads}
+                dispatch={dispatch}
+                setMenu={actions.setMenu}
+                renameBotId={actions.renameBotId}
+                onRenameStarted={() => actions.setRenameBotId(null)}
+                fold={dnd}
+                renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />}
+              />
+            ) : density === "tight" ? (
               // the tight list has no tiles: the pinned bots are its first lines (#7338)
               <SidebarPinnedRows bots={primaryRow ? roster.pinnedBots.filter((bot) => bot.id !== primaryRow.id) : roster.pinnedBots} fold={dnd}
                 renderBot={(bot) => <VirtualBotListItem bot={bot} density={density} quiet={quietRows} query={roster.q} onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} />

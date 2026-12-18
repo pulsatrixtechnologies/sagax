@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useShowInspectorButton } from "@/lib/inspector-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { currentTaskBot, type Bot, type Message } from "@/state/store";
@@ -109,7 +110,10 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
   const pageChatWide = usePageChatHostWide(pageHostRef);
   // Measured HTML Pages default to stage (full page + docked composer). Beside
   // is a deliberate Sagax richer control (Grok canvas chat-pane analogue).
-  const [pageChatSurface, setPageChatSurface] = useState<PageChatSurface>(PAGE_CHAT_SURFACE_DEFAULT);
+  // The layout may open a page beside the conversation (Claude's, lot D3c).
+  const pageOpens = useInterfaceLayout().page.opens;
+  const [pageChatSurface, setPageChatSurface] = useState<PageChatSurface>(pageOpens);
+  useEffect(() => setPageChatSurface(pageOpens), [pageOpens]);
   // A page open in this conversation (src/lib/open-page.ts, lot 5):
   // default stage covers the mounted chat with a docked floating composer
   // (measured Grok HTML/file path). Optional beside keeps a side transcript

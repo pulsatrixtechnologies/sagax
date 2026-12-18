@@ -62,6 +62,7 @@ export function ChatViewHeader({
   dataItem,
   place,
   liveTools,
+  panelInPane = false,
 }: {
   side?: SideChat;
   bot: Bot;
@@ -89,6 +90,8 @@ export function ChatViewHeader({
   dataItem: unknown;
   place: EffectivePlace;
   liveTools: ReadonlySet<string>;
+  /** The open page's pane draws the bot panel's button (Claude's layout, lot D3c). */
+  panelInPane?: boolean;
 }) {
   const bots = useStoreSelector((current) => current.bots);
   const onCallId = useOnCall();
@@ -157,7 +160,7 @@ export function ChatViewHeader({
     );
   };
 
-  const botPanelButton = !remoteClient ? (
+  const botPanelButton = !remoteClient && !panelInPane ? (
     <button
       type="button"
       data-chat-bot-panel

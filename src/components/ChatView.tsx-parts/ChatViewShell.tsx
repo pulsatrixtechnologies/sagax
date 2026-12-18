@@ -13,6 +13,8 @@ import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { useChatColumnClass } from "@/lib/chat-bubble-width";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { PANE_RIGHT_CHAT } from "../PageTabParts";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
@@ -103,6 +105,10 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
+  // Claude's layout (lot D3c): the page on the right, the bot panel's button at its top right
+  const layoutPage = useInterfaceLayout().page;
+  const paneRight = layoutPage.side === "right";
+  const paneHoldsPanel = pageBeside && Boolean(openPage) && layoutPage.header === "tab" && !remoteClient;
   return (
 <PinnedHoldContext value={pinnedHold}>
 <ThreadLinkContext value={threadLink}>
@@ -129,7 +135,7 @@ export function ChatViewShell(m: Record<string, any>) {
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.
           "relative isolate flex min-h-0 min-w-0 flex-1 flex-col",
-          pageBeside && "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge",
+          pageBeside && (paneRight ? PANE_RIGHT_CHAT : "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge"),
         )}
       >
       <ChatViewHeader
@@ -147,6 +153,7 @@ export function ChatViewShell(m: Record<string, any>) {
         panelOpen={panelOpen}
         pillPanelOpen={pillPanelOpen}
         onTogglePanel={togglePanelFromPill}
+        panelInPane={paneHoldsPanel}
         showInspector={showInspector}
         advanced={advanced}
         remoteClient={remoteClient}
@@ -422,6 +429,7 @@ export function ChatViewShell(m: Record<string, any>) {
           lastUserMessage={lastUserMessage}
           lastUserMessageHasAttachments={lastUserMessageHasAttachments}
           setEditingId={setEditingId}
+          {...(paneHoldsPanel ? { panel: { open: pillPanelOpen, onToggle: togglePanelFromPill } } : {})}
         />
       )}
     </Root>

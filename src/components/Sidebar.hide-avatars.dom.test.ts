@@ -71,6 +71,14 @@ beforeEach(() => {
       bot("quill", "Quill", { title: "Minutes", busy: true, activity: "waiting-on-you", waitingOn: { threadId: "t-quill", messageId: "m-quill", text: "send the minutes?" } as Bot["waitingOn"] }),
       bot("gitto", "Gitto", { title: "Git", messages: [{ id: "m-gitto", role: "bot", kind: "activity", text: "", at: 1, tool: { name: "Bash", ok: false } }] as unknown as Bot["messages"] }),
       bot("vex", "Vex", { title: "Watcher", mascotExpression: "alerting" }),
+      bot("dahlia", "Dahlia", {
+        title: "Branches", activeLeafId: "m-dahlia-reply",
+        messages: [
+          { id: "m-dahlia-root", role: "user", kind: "text", text: "Go.", at: 1 },
+          { id: "m-dahlia-reply", parentId: "m-dahlia-root", role: "bot", kind: "text", text: "Done, cleanly.", at: 2 },
+          { id: "m-dahlia-failed", parentId: "m-dahlia-root", role: "bot", kind: "activity", text: "", at: 3, tool: { name: "Bash", ok: false } },
+        ] as unknown as Bot["messages"],
+      }),
     ],
     groups: [], sections: ["Ops"],
   } as AppState;
@@ -130,6 +138,21 @@ describe("Hide bot avatars in the sidebar", () => {
     expect(dotSlot("vex")).not.toBeNull();
     expect(dotSlot("vex")!.querySelector("[data-sidebar-step-failed]")).toBeNull();
     expect(dotSlot("vex")!.children.length).toBe(0);
+  });
+
+  it("on: the failed signal reads the visible branch only: a failure on a branch the row is not showing carries no mark, and the same bot shows it once that branch is the one on screen", async () => {
+    await draw("comfortable", true);
+    // Dahlia has two branches under the root: the shown one (activeLeafId)
+    // ends on a normal reply, the other ends on a failed step. The row's
+    // signals read the visible branch, so the slot stays empty.
+    expect(dotSlot("dahlia")).not.toBeNull();
+    expect(dotSlot("dahlia")!.querySelector("[data-sidebar-step-failed]")).toBeNull();
+    expect(dotSlot("dahlia")!.children.length).toBe(0);
+    // with the failed branch as the one on screen, the mark appears: one
+    // rule, the same visible branch the row's preview reads
+    state = { ...state, bots: state.bots.map((b) => (b.id === "dahlia" ? { ...b, activeLeafId: "m-dahlia-failed" } : b)) };
+    await draw("comfortable", true);
+    expect(dotSlot("dahlia")!.querySelector("[data-sidebar-step-failed]")).not.toBeNull();
   });
 
   it("on, the collapsed rail keeps the avatars: it draws nothing else", async () => {

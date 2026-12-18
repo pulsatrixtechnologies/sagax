@@ -9,11 +9,9 @@
 import { CircleAlert } from "lucide-react";
 import type { ComponentProps, CSSProperties } from "react";
 
-import { botShowsUnread } from "@/lib/bot-unread";
 import type { BotSharer } from "@/lib/bot-sharer";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { lastVisibleStepFailed } from "@/lib/mascot";
 import { personalizeEntry } from "@/lib/personalize-preferences";
 import type { Bot } from "@/state/store";
 
@@ -31,6 +29,9 @@ export interface BotRowSignals {
   /** The teammate line ("Waiting on Ada"), the dot's name. */
   teammateLabel: string;
   queued: boolean;
+  /** The row's own failed-step signal, read from the visible branch
+   * (useVisibleMessages) the rest of the row uses, never the face. */
+  failed: boolean;
 }
 
 type MascotProps = ComponentProps<typeof SidebarMascotAvatar>;
@@ -50,13 +51,14 @@ export function SidebarBotRowAvatar({ bot, primary, mascot, size, iconOnly, slot
   sharer: BotSharer | null | undefined;
 }) {
   const hidden = hideAvatars.use() === "on" && !iconOnly;
-  const { working, waiting, teammateWait, teammateLabel, queued } = signals;
+  const { working, waiting, teammateWait, teammateLabel, queued, failed: failedStep } = signals;
   if (hidden) {
     // the corner's signals, laid in the row beside the name instead
-    // the bot's real state only: a failed step, never the face. A pinned
-    // "alerting" expression is not a failure, and the row does not read the
-    // face (keepAvatarOnFailure is about the picture, not the signal)
-    const failed = !working && !waiting && !teammateWait && !queued && lastVisibleStepFailed(bot.messages, botShowsUnread(bot));
+    // the bot's real state only: a failed step on the visible branch, never
+    // the face. A pinned "alerting" expression is not a failure (keepAvatar-
+    // OnFailure is about the picture, not the signal), and the row reads the
+    // same visible branch as its preview, not every branch (signals.failed)
+    const failed = !working && !waiting && !teammateWait && !queued && failedStep;
     // in the row, no ring to cut it from a picture: the whole disc shows
     const inline = { ringClassName: "border-transparent", sizeClassName: "size-2" };
     return (

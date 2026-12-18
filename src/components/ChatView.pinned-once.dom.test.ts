@@ -483,6 +483,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
   /** Where each card of the thread starts, before any scroll. */
   let tops: Record<string, number>;
   let toast: HTMLElement | null;
+  /** How tall the log is: 800 px ends with the pane, more runs past its end. */
+  let logHeight: number;
 
   const viewport = () => host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
   const strip = () => host.querySelector<HTMLElement>("[data-composer-waiting-overlay]")!;
@@ -501,6 +503,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
     resizes = [];
     tops = { a1: 400, a2: 500 };
     toast = null;
+    logHeight = 800;
     vi.stubGlobal("ResizeObserver", class {
       private readonly entry: { callback: () => void; targets: Element[] };
       constructor(callback: () => void) { this.entry = { callback, targets: [] }; resizes.push(this.entry); }
@@ -512,7 +515,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
     // strip right above it and 300 px tall while it holds a card, the thread's
     // cards 80 px tall, moved by the pane's scroll.
     const rectOf = function (this: HTMLElement) {
-      if (this.matches("[data-approval-column]")) return new DOMRect(0, 0, 1200, 800);
+      if (this.matches("[data-approval-column], [data-transcript-viewport]")) return new DOMRect(0, 0, 1200, 800);
+      if (this.matches('[role="log"]')) return new DOMRect(0, -viewport().scrollTop, 1200, logHeight);
       if (this.matches("[data-composer-waiting-overlay]")) return held() ? new DOMRect(0, DOCK_TOP - STRIP, 400, STRIP) : new DOMRect(0, DOCK_TOP, 400, 0);
       const card = this.closest<HTMLElement>(inThread);
       if (!card) return new DOMRect(0, 0, 0, 0);
@@ -588,21 +592,14 @@ describe("the floating strip and the cards that wait in the thread", () => {
   });
 
   it("leaves a reader who scrolled away where they are", async () => {
+    // the log runs 400 px past the pane: its end is not on screen
+    logHeight = 1_200;
     tops = { a1: -400, a2: 500 };
     await render([person, approval(), second()]);
     await stripResized();
     await stripResized();
-    const pane = viewport();
-    const moved = pane.scrollTop;
-    expect(moved).toBeGreaterThan(0);
-    // an upward gesture: the reader reads back, the pane no longer follows the end
-    Object.defineProperties(pane, { scrollHeight: { configurable: true, value: 2_000 }, clientHeight: { configurable: true, value: 800 } });
-    await act(async () => { pane.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true })); });
-    tops = { a1: -400, a2: 500 + moved };
-    await scrollFrame();
-    await stripResized();
     // the card under the strip is answered from the strip, as before; the pane stays put
     expect(heldIds()).toEqual(["a1", "a2"]);
-    expect(pane.scrollTop).toBe(moved);
+    expect(viewport().scrollTop).toBe(0);
   });
 });

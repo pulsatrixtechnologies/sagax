@@ -124,7 +124,7 @@ export function GroupRoomTranscriptPane({
   const [pinnedHold] = useState(createPinnedHold);
   const waitingOverlay = useComposerWaitingOverlay();
   // #8393: a card that waits in the thread is never left under the strip
-  useWaitingCardsClear(scrollRef, following, waitingOverlay);
+  useWaitingCardsClear(scrollRef, waitingOverlay);
   const queued = useStoreSelector((state) => Boolean(state.pendingQueued[group.threadId]?.length));
   // One verdict for the room and its message box (M-20261216-012): the chips
   // under the reply and the suggestion in the empty box read the same
@@ -136,7 +136,6 @@ export function GroupRoomTranscriptPane({
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        data-follows-end={following ? "" : undefined}
         style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDockPad} + ${waitingOverlay.height}px)` }}
         className="h-full overflow-x-hidden overflow-y-auto px-4 [overflow-anchor:none]"
         {...scrollHandlers}

@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { BOTTOM_FOLLOW_THRESHOLD } from "@/lib/bottom-follow";
 import type { Message } from "@/state/store";
 
 const blocked = '[inert], [aria-hidden="true"], [hidden]';
@@ -6,8 +7,7 @@ const column = "[data-approval-column]";
 const layer = "[data-approval-layer]";
 const rescue = "[data-approval-rescue]";
 const strip = "[data-composer-waiting-overlay]";
-/** A transcript pane while its reader follows the end (ChatViewShell, GroupRoomTranscriptPane). */
-const followed = "[data-follows-end]";
+const pane = "[data-transcript-viewport]";
 const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
 
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
@@ -48,13 +48,23 @@ function hit(element: HTMLElement) {
   const x = left + width / 2;
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
-  // The strip floats over the end of the transcript (#7035). For a reader who
-  // follows that end it is no cover: it would take every card it floats over,
-  // then keep them, being the one thing over them (#8393). The pane moves the
-  // card clear instead (useWaitingCardsClear). A reader who scrolled away
-  // keeps the strip as a cover: nothing moves their pane.
-  const yields = Boolean(element.closest(followed));
+  // The strip floats over the end of the transcript (#7035). For a reader at
+  // that end it is no cover: it would take every card it floats over, then
+  // keep them, being the one thing over them (#8393). The pane moves the card
+  // clear instead (useWaitingCardsClear). A reader who scrolled away keeps
+  // the strip as a cover: nothing moves their pane.
+  const viewport = element.closest<HTMLElement>(pane);
+  const yields = Boolean(viewport && restsAtEnd(viewport));
   return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue) && !(yields && candidate.closest(strip))) ?? null;
+}
+
+/** The pane shows the end of its conversation: it rests there, or it has
+ * moved into the room kept after the log for the floating strip. Read from
+ * the layout, never from the follow flag: a clamp can switch that flag off
+ * while the reader has not moved. */
+export function restsAtEnd(viewport: HTMLElement) {
+  const log = viewport.querySelector<HTMLElement>('[role="log"]');
+  return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
 /** Probe the real controls at their laid-out positions. The inactive set

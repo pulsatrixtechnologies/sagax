@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Interface layouts, lot D6 (M-20261217-036, #8351): the header button that
 // opens the bot panel wears the layout's `panelIcon`. The grok layout's is
-// the gear, as Grok Bot's header draws it; every other layout keeps the panel
+// the gear, as the reference app's header draws it; every other layout keeps the panel
 // icon. Same button, same action, same label.
 import { act, createElement, type Dispatch } from "react";
 import { createRoot, type Root } from "react-dom/client";

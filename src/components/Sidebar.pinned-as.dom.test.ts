@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Interface layouts, lot D6 (M-20261217-036, #8351): the bots sidebar's
-// pinned bots by the layout's `pinnedAs`. `rows` (the grok layout, as Grok
-// Bot draws it): the Primary Bot keeps its tile, the other pinned bots are
+// pinned bots by the layout's `pinnedAs`. `rows` (the grok layout, as the
+// reference app draws it): the Primary Bot keeps its tile, the other pinned bots are
 // rows under the Pinned heading, as the tight list draws them. `grid` (every
 // other layout, Sagax first): every pinned bot a tile, as today.
 import { act, createElement } from "react";

@@ -42,6 +42,18 @@ describe("artifact sources: what runs with nobody there", () => {
     expect(calls).toEqual(["read stats.json", "read stats.json"]);
   });
 
+  it("reads a project's folder for a page of the project person only (M-20261216-012)", async () => {
+    const { run, calls } = deps({ bot: () => ({ id: "bot-a", computer: "vm", ownerPrincipalId: "pr_ada" }) });
+    const page = (ownerPrincipalId?: string, path = "projects/p1/INSTRUCTIONS.md") => ({ ...artifact({ kind: "tool", tool: "workspace_read", args: { path } }), ...(ownerPrincipalId ? { ownerPrincipalId } : {}) });
+    expect(await run(page("pr_ada"), signal)).toMatchObject({ ok: true });
+    expect(await run(page(), signal)).toMatchObject({ ok: true });
+    // a page saved in another person's conversation of the bot, whatever the case of the folder
+    expect(await run(page("pr_bob"), signal)).toMatchObject({ ok: false, error: expect.stringContaining("no such file") });
+    expect(await run(page("pr_bob", "Projects/p1/files/brief.md"), signal)).toMatchObject({ ok: false });
+    expect(await run(page("pr_bob", "docs/notes.md"), signal)).toMatchObject({ ok: true });
+    expect(calls).toEqual(["read projects/p1/INSTRUCTIONS.md", "read projects/p1/INSTRUCTIONS.md", "read docs/notes.md"]);
+  });
+
 
   it("runs a Perspicax read tool, bare or behind its bridge, in the owner's name", async () => {
     const { run, calls } = deps();

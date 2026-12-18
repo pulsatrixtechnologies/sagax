@@ -1,4 +1,6 @@
 import { PanelRight } from "lucide-react";
+import { Settings as PanelGear } from "lucide-react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -23,9 +25,10 @@ import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
-import { DOTS_BAR_BUTTON, DotsBarActions, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -156,6 +159,9 @@ export function ChatViewHeader({
     );
   };
 
+  // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
+  // reference's header draws it; the same button, action and label.
+  const panelGear = useInterfaceLayout().panelIcon === "gear";
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
@@ -166,7 +172,7 @@ export function ChatViewHeader({
       title={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
       className={cn(CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
-      <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
+      {panelGear ? <PanelGear size={18} strokeWidth={1.75} aria-hidden="true" /> : <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   ) : null;
 
@@ -204,12 +210,11 @@ export function ChatViewHeader({
 
   const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = {
-    botPanel: botPanelButton,
-    exportMenu,
-    liveCall,
-    tasks,
-  };
+  const controlById: Record<string, ReactNode> = threadHead
+    // Dots (lot D5b): the profile is its panel button; no task picker in its bar
+    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
+    : { botPanel: botPanelButton, exportMenu, liveCall, tasks };
+  const controls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
@@ -225,7 +230,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : chatHeader}
+          {hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
@@ -274,10 +279,10 @@ export function ChatViewHeader({
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
           {/* M-20261211-006: during a call the call bar owns the header, so
               the share pill waits until the call ends. */}
-          {threadHead ? <>{liveCall}<DotsBarActions bot={bot} menu={exportMenu} panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} /></> : <>
+          {threadHead ? <DotsBarActions bot={bot} controls={controls} /> : <>
           {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
-          {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
+          {controls}
           </>}
         </div>
       </ChatHeaderBar>}

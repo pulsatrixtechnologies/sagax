@@ -38,6 +38,7 @@ import { ThreadMenu, type ThreadMenuActions } from "./ThreadMenu";
 import { ConfidentialBadge } from "./ConfidentialBanner";
 import { newThreadChoices } from "@/lib/confidential-thread";
 import { readableError } from "@/lib/plain-error";
+import { ProjectFolderPlaceLine } from "./projects/ProjectPlaceLine";
 
 /** Click-to-switch used to close this menu immediately, which unmounted the
  * row before a double-click (or right-click) could start a rename. Linger
@@ -198,6 +199,7 @@ function ConversationTaskPicker({
   onPin,
   threadActions,
   folderActions,
+  folderBot,
   background,
   settledTasks,
   initialOpen = false,
@@ -231,6 +233,9 @@ function ConversationTaskPicker({
   threadActions?: PickerThreadActions;
   /** Folder header actions: rename in place, mark read, move up/down. */
   folderActions?: PickerFolderActions;
+  /** The folders' bot: a folder that carries a project shows where it lives
+   * under its header while Projects is on (D-20261216-037). */
+  folderBot?: object;
   /** Opens on mount (tests render the open popover this way). */
   initialOpen?: boolean;
 }) {
@@ -461,6 +466,7 @@ function ConversationTaskPicker({
                     onEdit={() => setRenamingFolder(heading.id)} onMove={(direction, onSaved) => folderActions.onMove(heading.id, direction, onSaved)}
                     onMarkRead={(onSaved) => folderActions.onMarkRead(heading.id, onSaved)} />}
                 </div> : null}
+                {folders?.length && heading?.id ? <ProjectFolderPlaceLine folder={heading} bot={folderBot} tone="popover" className="-mt-0.5 px-3" /> : null}
                 <VirtualRow rowKey={`picker:${task.threadId}`} estimate={PICKER_ROW_ESTIMATE} initiallyShown={index < PICKER_FIRST_ROWS}
                   eager={active || renaming === task.threadId || rowMenu?.threadId === task.threadId} heldAttributes={{ "data-sidebar-thread-row": task.threadId }}>
                 <div
@@ -759,6 +765,7 @@ export function TaskPicker({ bot, initialOpen = false }: { bot: Bot; initialOpen
       background={botPickerBackground(bot, listChoice)}
       busy={false}
       folders={bot.projects ?? []}
+      folderBot={bot}
       newButton={(close) => <div className="mt-1 border-t border-popover-hairline">
         {newThreadChoices(config?.confidentialThreadsByDefault === true).map((kind) =>
           <NewThreadButton key={kind.label} bot={bot} kind={kind} onCreated={close} className="w-full rounded-none" />)}

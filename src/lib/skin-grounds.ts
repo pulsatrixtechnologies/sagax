@@ -162,5 +162,28 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#303030",
       "#242424"
     ]
+  },
+  "reference-light": {
+    "scheme": "light",
+    "app": "#fcfcfc",
+    "ink": "#1c1c1c",
+    "surfaces": [
+      "#fcfcfc",
+      "#f5f5f5",
+      "#eeeeee",
+      "#ffffff",
+      "#f4f4f4"
+    ]
+  },
+  "reference-dark": {
+    "scheme": "dark",
+    "app": "#121212",
+    "ink": "#f5f5f5",
+    "surfaces": [
+      "#121212",
+      "#161616",
+      "#1f1f1f",
+      "#1b1b1b"
+    ]
   }
 };

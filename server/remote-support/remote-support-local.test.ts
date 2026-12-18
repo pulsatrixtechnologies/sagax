@@ -426,8 +426,13 @@ describe("remote support on this computer", () => {
     expect(guide?.text).toContain("new key for this session only");
     expect(open?.description).toContain("session-only key");
     expect(open?.inputSchema.properties.scope).toMatchObject({ enum: ["full-control", "view-only", "shell-only"] });
-    expect(open?.inputSchema.properties.call_ref).toMatchObject({ type: "string", maxLength: 80, description: "Optional reference of the phone call or ticket that records the person's consent" });
-    expect(open?.description).toMatch(/do not .*download tailcat/i);
+    // #4523 put the tool list back under its ceiling by saying each rule
+    // once, in fewer words: call_ref's text became "the call or ticket that
+    // records the person's consent", and the tailcat rule joined the
+    // nodekey sentence as "never ask for ..., or download tailcat". The
+    // checks keep the same field, cap and rule, in the words the bot reads.
+    expect(open?.inputSchema.properties.call_ref).toMatchObject({ type: "string", maxLength: 80, description: "the call or ticket that records the person's consent" });
+    expect(open?.description).toMatch(/never ask for .*download tailcat/i);
     expect(guide?.text).toContain("Do not download tailcat");
     expect(guide?.text).toContain("donne-moi le lien");
     expect(guide?.text).not.toMatch(/[–—]/);

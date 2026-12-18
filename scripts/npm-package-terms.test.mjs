@@ -103,6 +103,16 @@ describe("npm package term scan", () => {
     expect(blocked("grokbot-bundle/v1 then Grok Bot")).toEqual(["grok-bot"]);
   });
 
+  it("allows the label and tagline of the interface presets' theme named after the product, in the renderer and the locales only (D-20261217-019)", () => {
+    expect(blocked('{id:"reference-light",name:"Grok Bot",tagline:"Inspired by Grok Bot: the Sand greys"}', "dist/assets/index-abc.js")).toEqual([]);
+    expect(blocked('{id:"reference",name:"Grok Bot",variants:[]}', "dist/assets/SkinPicker-abc.js")).toEqual([]);
+    expect(blocked('"settings.skin.family.reference.tagline": "Inspired by Grok Bot: the Sand greys"', "dist-server/src/locales/en.json")).toEqual([]);
+    expect(blocked('"settings.skin.family.reference.tagline": "Inspir\\xE9 de Grok Bot : les gris Sand"', "dist/assets/fr-abc.js")).toEqual([]);
+    expect(blocked('"settings.skin.family.reference.tagline": "Inspiré de Grok Bot : les gris Sand"', "dist-server/src/locales/fr.json")).toEqual([]);
+    expect(blocked('name:"Grok Bot"', "dist-server/index.js")).toEqual(["grok-bot"]);
+    expect(blocked("a theme like Grok Bot", "dist/assets/index-abc.js")).toEqual(["grok-bot"]);
+  });
+
   it("allows the importer's own name for the product only in the importer's files and phrases", () => {
     expect(blocked('throw new GrokImportError("That is not a Grok Bot export.")', "dist-server/shared/grok-import.js")).toEqual([]);
     expect(blocked('const agentKey = slug(name, 60) || "grok-bot";', "dist-server/shared/grok-import.js")).toEqual([]);

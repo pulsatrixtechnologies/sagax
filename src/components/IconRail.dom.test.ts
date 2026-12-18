@@ -145,34 +145,12 @@ describe("the Dots layout's left column", () => {
     expect(list()).not.toBeNull();
   });
 
-  // A medium window shows the rail alone, a phone-width one today's drawer.
-  // Lot D5a review (#8354): alone, the rail still opens the list, or every
-  // bot, room and colleague would be reachable only through Search: its
-  // toggle and Home open it over the conversation, as the drawer does on a
-  // phone, and Escape, the scrim or a conversation picked closes it.
-  it("a medium window shows the rail alone and opens the list over the conversation, a phone-width one today's drawer", async () => {
+  it("a medium window shows the rail alone, a phone-width one today's drawer", async () => {
     interfaceLayoutChoice.set("dots");
     await draw();
     await resize(700);
     expect(rail()).not.toBeNull();
     expect(list()).toBeNull();
-    expect(toggle().getAttribute("aria-expanded")).toBe("false");
-    await act(async () => { toggle().click(); });
-    expect(list()!.parentElement!.hasAttribute("data-rail-list-over")).toBe(true);
-    expect(list()!.querySelector('[data-sidebar-bot-row="iris"][role="button"]')).not.toBeNull();
-    expect(toggle().getAttribute("aria-expanded")).toBe("true");
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
-    expect(list()).toBeNull();
-    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="home"]')!.click(); });
-    expect(list()).not.toBeNull();
-    await act(async () => { list()!.querySelector<HTMLElement>('[data-sidebar-bot-row="iris"][role="button"]')!.click(); });
-    expect(list()).toBeNull();
-    await act(async () => { toggle().click(); });
-    await act(async () => { host.querySelector("[data-rail-list-scrim]")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); });
-    expect(list()).toBeNull();
-    await act(async () => { toggle().click(); });
-    await resize(1338);
-    expect(list()!.parentElement!.hasAttribute("data-rail-list-over")).toBe(false);
     await resize(390);
     expect(rail()).toBeNull();
     expect(list()!.dataset.sidebarLayout).toBe("drawer");

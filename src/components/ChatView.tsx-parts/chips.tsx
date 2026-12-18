@@ -15,6 +15,7 @@ import { ThreadChip } from "../ThreadChip";
 import { SendReceiptRow } from "../SendReceiptRow";
 import { answerPersonRequest, cardPlace, InputRequestCard, skipPersonRequest } from "../InputRequestCard";
 import { RenameTitle } from "../RenameTitle";
+import { DotsMeetFace, dotsMeetClass, useDotsMeet } from "../DotsThread";
 import { delegateModelLabel } from "../DelegationList";
 import { RoutineRunCard } from "../RoutineRunCard";
 import { MessageBoundary } from "../MessageBoundary";
@@ -230,8 +231,11 @@ export function RoutineRunRow({ message, botId, threadId, onResume, widget, widg
 export function EmptyChat({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
+  // Dots (lot D5b): a new bot's first screen, its large mascot over its name and description
+  const meet = useDotsMeet();
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
+    <div data-dots-meet={meet ? "" : undefined} className={dotsMeetClass("flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center", meet)}>
+      {meet && <DotsMeetFace bot={bot} />}
       {/* No mascot here: the header already shows the bot (2026-10-16).
           Simple mode renames in the bot's settings only. */}
       {!advanced ? <div className="text-[17px] font-semibold text-ink">{bot.name}</div> : <RenameTitle

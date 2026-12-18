@@ -103,7 +103,8 @@ describe("pinned bots by the layout's pinnedAs", () => {
   });
 
   it("grid: every pinned bot a tile, as today", async () => {
-    for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => INTERFACE_LAYOUTS[layout].pinnedAs === "grid")) {
+    // `pinnedAs` is the bots sidebar's: the Dots layout's left is its rail and its list (lot D5a), not that sidebar
+    for (const id of INTERFACE_LAYOUT_IDS.filter((layout) => INTERFACE_LAYOUTS[layout].pinnedAs === "grid" && INTERFACE_LAYOUTS[layout].left !== "rail")) {
       interfaceLayoutChoice.set(id);
       await draw();
       expect(tiles(), id).toEqual(["NimbusRight hand", "PixelCalendar", "QuillMinutes"]);

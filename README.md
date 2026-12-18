@@ -303,16 +303,16 @@ and waits for a design choice. No date is promised.
 |---|---|---|
 | [Apple Watch](ROADMAP.md#1-apple-watch) | Shipping now | Read conversations, dictate a reply and answer cards from the watch. |
 | [Chat and pages](ROADMAP.md#2-chat-and-pages) | Shipping now | Projects show where each project lives, and a personal switch hides bot avatars in the sidebar. |
-| [Quick bar](ROADMAP.md#3-quick-bar) | Being built | Point at something in another app and ask a bot about it. |
-| [Skills and connected tools](ROADMAP.md#4-skills-and-connected-tools) | Being built | Show a project's details in the record window of a connected tool. |
-| [One Memory for all your bots](ROADMAP.md#5-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
-| [Phone calls in each bot's own voice](ROADMAP.md#6-phone-calls-in-each-bots-own-voice) | Being built | A call on a bot's phone line speaks with the voice set for that bot. |
-| [Faster long histories](ROADMAP.md#7-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
-| [Deep research](ROADMAP.md#8-deep-research) | Being built | A kept report from several sources, published as a page. |
-| [Several people editing one page](ROADMAP.md#9-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
-| [Send an approved draft later](ROADMAP.md#10-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
-| [iPad like the desktop](ROADMAP.md#11-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| [Interface layouts](ROADMAP.md#12-interface-layouts) | Being built | Five layouts and their themes are defined; the screen that wears one is in progress. |
+| [Interface layouts](ROADMAP.md#3-interface-layouts) | Shipping now | Five layouts, each with its theme, and a Presets group in Settings that applies one in a click. |
+| [Quick bar](ROADMAP.md#4-quick-bar) | Being built | Point at something in another app and ask a bot about it. |
+| [Skills and connected tools](ROADMAP.md#5-skills-and-connected-tools) | Being built | Show a project's details in the record window of a connected tool. |
+| [One Memory for all your bots](ROADMAP.md#6-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
+| [Phone calls in each bot's own voice](ROADMAP.md#7-phone-calls-in-each-bots-own-voice) | Being built | A call on a bot's phone line speaks with the voice set for that bot. |
+| [Faster long histories](ROADMAP.md#8-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
+| [Deep research](ROADMAP.md#9-deep-research) | Being built | A kept report from several sources, published as a page. |
+| [Several people editing one page](ROADMAP.md#10-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
+| [Send an approved draft later](ROADMAP.md#11-send-an-approved-draft-later) | Being built | Approve an email or a message once, for the time you choose. |
+| [iPad like the desktop](ROADMAP.md#12-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
 | [On the phone](ROADMAP.md#13-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
 | [More for calls and meetings](ROADMAP.md#14-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
 | [Several accounts in one window](ROADMAP.md#15-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |

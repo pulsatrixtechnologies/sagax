@@ -294,16 +294,16 @@ Aucune date n'est promise.
 |---|---|---|
 | [Apple Watch](ROADMAP.md#1-apple-watch) | Offert sous peu | Lire ses conversations, dicter une réponse et répondre aux cartes depuis la montre. |
 | [Conversation et pages](ROADMAP.md#2-chat-and-pages) | Offert sous peu | Les projets montrent où chacun vit, et un interrupteur personnel masque les avatars des bots dans la barre latérale. |
-| [Barre rapide](ROADMAP.md#3-quick-bar) | En chantier | Pointer quelque chose dans une autre app et le demander à un bot. |
-| [Compétences et outils connectés](ROADMAP.md#4-skills-and-connected-tools) | En chantier | Montrer le détail d'un projet dans la fenêtre de fiche d'un outil connecté. |
-| [Une seule mémoire pour tous vos bots](ROADMAP.md#5-one-memory-for-all-your-bots) | En chantier | Ce que vos bots savent, gardé en fiches lisibles avec leurs sources. |
-| [Des appels avec la voix de chaque bot](ROADMAP.md#6-phone-calls-in-each-bots-own-voice) | En chantier | Un appel sur la ligne d'un bot parle avec la voix réglée pour ce bot. |
-| [Des historiques longs plus rapides](ROADMAP.md#7-faster-long-histories) | En chantier | Les conversations passent dans une base de données, pour qu'un long historique s'ouvre vite. |
-| [Recherche approfondie](ROADMAP.md#8-deep-research) | En chantier | Un rapport gardé, tiré de plusieurs sources, publié comme une page. |
-| [Écrire une page à plusieurs](ROADMAP.md#9-several-people-editing-one-page) | En chantier | Plusieurs personnes écrivent dans la même page en même temps. |
-| [Envoyer plus tard un brouillon approuvé](ROADMAP.md#10-send-an-approved-draft-later) | En chantier | Approuver un courriel ou un message une fois, pour l'heure de votre choix. |
-| [L'iPad comme le bureau](ROADMAP.md#11-ipad-like-the-desktop) | En chantier | L'app iPad prend la disposition et les écrans de l'app de bureau. |
-| [Dispositions de l'interface](ROADMAP.md#12-interface-layouts) | En chantier | Cinq dispositions et leurs thèmes sont définis; l'écran qui en porte une est en cours. |
+| [Dispositions de l'interface](ROADMAP.md#3-interface-layouts) | Offert sous peu | Cinq dispositions, chacune avec son thème, et un groupe Préréglages dans les réglages qui en applique une en un clic. |
+| [Barre rapide](ROADMAP.md#4-quick-bar) | En chantier | Pointer quelque chose dans une autre app et le demander à un bot. |
+| [Compétences et outils connectés](ROADMAP.md#5-skills-and-connected-tools) | En chantier | Montrer le détail d'un projet dans la fenêtre de fiche d'un outil connecté. |
+| [Une seule mémoire pour tous vos bots](ROADMAP.md#6-one-memory-for-all-your-bots) | En chantier | Ce que vos bots savent, gardé en fiches lisibles avec leurs sources. |
+| [Des appels avec la voix de chaque bot](ROADMAP.md#7-phone-calls-in-each-bots-own-voice) | En chantier | Un appel sur la ligne d'un bot parle avec la voix réglée pour ce bot. |
+| [Des historiques longs plus rapides](ROADMAP.md#8-faster-long-histories) | En chantier | Les conversations passent dans une base de données, pour qu'un long historique s'ouvre vite. |
+| [Recherche approfondie](ROADMAP.md#9-deep-research) | En chantier | Un rapport gardé, tiré de plusieurs sources, publié comme une page. |
+| [Écrire une page à plusieurs](ROADMAP.md#10-several-people-editing-one-page) | En chantier | Plusieurs personnes écrivent dans la même page en même temps. |
+| [Envoyer plus tard un brouillon approuvé](ROADMAP.md#11-send-an-approved-draft-later) | En chantier | Approuver un courriel ou un message une fois, pour l'heure de votre choix. |
+| [L'iPad comme le bureau](ROADMAP.md#12-ipad-like-the-desktop) | En chantier | L'app iPad prend la disposition et les écrans de l'app de bureau. |
 | [Sur le téléphone](ROADMAP.md#13-on-the-phone) | À venir | Numériser, photos, et actions sur ce qu'un message contient, sur iPhone et Android. |
 | [Plus pour les appels et les réunions](ROADMAP.md#14-more-for-calls-and-meetings) | À venir | Répondre à un bot pendant qu'il est au téléphone; d'autres services de réunion. |
 | [Plusieurs comptes dans une fenêtre](ROADMAP.md#15-several-accounts-in-one-window) | Plus tard | Passer d'un compte, d'une organisation ou d'un profil local à l'autre sur place. |

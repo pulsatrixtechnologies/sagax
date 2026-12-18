@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
+import { removeTempDir } from "./testing/cleanup.ts";
 
 import { botRegistry, REGISTRY_DB, registrySnapshot } from "./bots/bot-registry.ts";
 import { REGISTRY_MARKER_TEXT, REGISTRY_VERSION } from "./bots/bot-registry-fence.ts";
@@ -26,7 +27,7 @@ function archiveOfReleases205To207(data: string, out: string): void {
 describe("sagax backup and restore --verify", () => {
   const dirs: string[] = [];
   afterEach(() => {
-    for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+    return Promise.all(dirs.splice(0).map((dir) => removeTempDir(dir)));
   });
 
   it("copies sealed bytes, leaves the clear key out, and does not write without --apply", async () => {

@@ -48,7 +48,7 @@ describe("conversation header: centred pill or title at the top left (#4536)", (
 
   it("the conversation draws the look the person chose: the bar's alignment and the pill's fill follow the choice", () => {
     const header = readFileSync(new URL("../components/ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
-    expect(header).toMatch(/align=\{conversationHeader === "title" \? "start" : "center"\}/);
+    expect(header).toMatch(/align=\{breadcrumb \|\| conversationHeader === "title" \? "start" : "center"\}/);
     const presence = readFileSync(new URL("../components/ChatView.tsx-parts/useChatViewPresence.tsx", import.meta.url), "utf8");
     expect(presence).toMatch(/plain=\{conversationHeader === "title"\}/);
   });

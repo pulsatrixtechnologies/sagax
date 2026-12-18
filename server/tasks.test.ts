@@ -4,10 +4,11 @@
 // transcript AND its own provider session. If resume cursors leaked
 // between tasks, a "fresh" task would silently resume the previous
 // conversation, which is the exact thing tasks exist to prevent.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./testing/cleanup.ts";
 
 let home: string;
 
@@ -26,7 +27,7 @@ afterEach(async () => {
   const { closeMessageDb } = await import("./messages/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true });
+  await removeTempDir(home);
 });
 
 describe("tasks", () => {

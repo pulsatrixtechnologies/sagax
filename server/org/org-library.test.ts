@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "../testing/cleanup.ts";
 
 import { canonicalJson, parsePackageDocument } from "../../shared/package-format.ts";
 
@@ -148,7 +149,7 @@ afterEach(async () => {
   closeMessageDb();
   vi.unstubAllEnvs();
   vi.useRealTimers();
-  for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
+  await Promise.all(homes.splice(0).map((dir) => removeTempDir(dir)));
 });
 
 describe("the catalog", () => {

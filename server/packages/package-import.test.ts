@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "../testing/cleanup.ts";
 
 import type { PackageDocument } from "../../shared/package-format.ts";
 
@@ -59,7 +60,7 @@ afterEach(async () => {
   const { closeMessageDb } = await import("../messages/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true });
+  await removeTempDir(home);
 });
 
 describe("importing a whole team", () => {

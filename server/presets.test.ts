@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./testing/cleanup.ts";
 
 import type { NewBotDefaults } from "./bots/new-bot-defaults.ts";
 import type { BotRecord } from "./store.ts";
@@ -69,7 +70,7 @@ afterEach(async () => {
   const { closeMessageDb } = await import("./messages/message-db.ts");
   closeMessageDb();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true });
+  await removeTempDir(home);
 });
 
 describe("preset store", () => {

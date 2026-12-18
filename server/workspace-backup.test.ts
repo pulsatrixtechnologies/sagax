@@ -11,6 +11,7 @@ import { openRuntimeStore } from "./runtime/store.ts";
 import type { Assignment } from "./runtime/types.ts";
 import { SessionRegistry } from "./auth/sessions.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./testing/cleanup.ts";
 import {
   applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
@@ -131,7 +132,7 @@ function olderReleaseManifest(manifest: any): any {
   const { parts: _parts, ...rest } = manifest;
   return rest;
 }
-afterEach(() => { for (const root of scratch.splice(0)) rmSync(root, { recursive: true, force: true }); });
+afterEach(() => Promise.all(scratch.splice(0).map((root) => removeTempDir(root))));
 
 describe("encrypted full workspace backups", () => {
   it("round-trips WAL conversations, binary files, drafts and IDs; preserves destination identity and connections", async () => {

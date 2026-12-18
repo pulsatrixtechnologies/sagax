@@ -1,10 +1,11 @@
 // Whole-file saves of bots.json and routines.json: fewer writes. routines.json holds, at every point the server yields to
 // the event loop (where a crash or an exit can land), what one write per change would have left; bots.json's bookkeeping
 // lands in one deferred write off the event loop (#3663), and a change of access at once, on the loop.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { removeTempDir } from "./testing/cleanup.ts";
 
 // Spied, not replaced: every call reaches the real filesystem, and a test counts the renames a save costs.
 vi.mock("node:fs", { spy: true });
@@ -28,8 +29,8 @@ const transactions = () => vi.mocked(fs.accessSync).mock.calls.filter(([path]) =
 
 describe("bot registry saves", () => {
   afterEach(flushOwnedFilesSync);
-  beforeEach(() => {
-    rmSync(DATA_DIR, { recursive: true, force: true });
+  beforeEach(async () => {
+    await removeTempDir(DATA_DIR);
     vi.mocked(fs.renameSync).mockClear();
   });
 
@@ -101,7 +102,7 @@ describe("bot registry saves", () => {
 describe("routines.json saves", () => {
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "omb-routine-writes-")); });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => removeTempDir(dir));
 
   const event = (threadId: string, rest: Record<string, unknown>) =>
     ({ eventId: `e-${Math.random()}`, provider: "claudeAgent", threadId, turnId: "turn-1", createdAt: new Date().toISOString(), ...rest }) as unknown as RuntimeEvent;

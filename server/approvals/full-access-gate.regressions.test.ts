@@ -1,7 +1,7 @@
 // Every card that came back under Full access, as a test that fails the day
 // it comes back again (#1065, #1819, #1905; 2026-11-02). Each case is the
 // live incident, reduced to the surface that showed the card.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -116,7 +116,7 @@ describe("#1905: a harness approval card for send_to_bot under Full access", () 
     for (const level of ["ask", "auto", "custom"] as const) expect(peerContactCardRequired(true, level), level).toBe(true);
     expect(peerContactCardRequired(true, "full")).toBe(false);
     // and its card stands until the person answers: the contact does not go on its own
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    await removeTempDir(DATA_DIR);
     const store = new Store(() => ({ instanceId: "claude", model: "fake-model" }));
     const from = store.patchBot(store.createBot().id, { name: "Asker", approvePeerComms: true })!;
     const target = store.patchBot(store.createBot().id, { name: "Verifier" })!;
@@ -133,7 +133,7 @@ describe("#1905: a harness approval card for send_to_bot under Full access", () 
     } finally {
       cancelPeerApprovalsFor(from.id);
       closeMessageDb();
-      rmSync(DATA_DIR, { recursive: true, force: true });
+      await removeTempDir(DATA_DIR);
     }
     // a real send to a third party: the safer path once, then a held card
     // (the live sequence) ...
@@ -400,7 +400,7 @@ describe("#1819: an invented may-I card under Full access", () => {
 
 describe("#1819 audit: the level a conversation runs at follows the bot's Full access", () => {
   const selection = (): ModelSelection => ({ instanceId: "claude", model: "default" });
-  beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
+  beforeEach(() => removeTempDir(DATA_DIR));
 
   it("setting the bot to Full ends the conversation's older Approve for me exception", () => {
     const store = new Store(selection);

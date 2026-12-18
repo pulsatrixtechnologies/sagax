@@ -29,7 +29,8 @@ describe("iPad account menu follows the Mac's order", () => {
 
   it("the Mac declares the same keys in the same order (its foot is built just above the groups)", () => {
     const groups = mac.slice(mac.indexOf("const groups: SidebarMenuItem[][]"));
-    const top = indexes(groups, ["usage", "my-profile", "pages", "settings", "help"], (key) => `key: "${key}"`);
+    const top = indexes(groups, ["usage", "my-profile", "pages", "settings", "help"], (key) =>
+      key === "my-profile" || key === "pages" ? `id === "${key}"` : `key: "${key}"`);
     expect(top.every((index) => index >= 0)).toBe(true);
     expect([...top].sort((a, b) => a - b)).toEqual(top);
     const foot = indexes(mac, ["switch-account", "sign-out"], (key) => `key: "${key}"`);

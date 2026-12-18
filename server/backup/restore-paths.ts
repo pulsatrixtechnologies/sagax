@@ -1,5 +1,10 @@
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, posix } from "node:path";
 import { record } from "./workspace-backup-policy.ts";
+
+/** Join with `/`. `path.join` on Windows rewrites a POSIX working folder to backslashes. */
+function restoredJoin(root: string, suffix: string): string {
+  return posix.join(root.replaceAll("\\", "/").replace(/\/$/, ""), suffix);
+}
 
 export function validRelative(path: string): boolean {
   return !!path && path.length <= 4096 && !isAbsolute(path) && !/[\\\0:]/.test(path) &&
@@ -31,7 +36,7 @@ export function rebasePath(value: string, source: string, destination: string): 
   const data = relativeSuffix(path, root);
   if (data !== undefined) {
     if (!data) return destination;
-    return validRelative(data) ? join(destination, data) : value;
+    return validRelative(data) ? restoredJoin(destination, data) : value;
   }
   const homes = movedHome(root, destination);
   if (!homes) return value;
@@ -39,7 +44,7 @@ export function rebasePath(value: string, source: string, destination: string): 
   if (suffix === undefined) return value;
   // Working folders are not archive entries. A Unix directory may be named con.
   if (suffix && (suffix.includes("\0") || suffix.split("/").some(part => !part || part === "." || part === ".."))) return value;
-  return join(homes[1], suffix);
+  return restoredJoin(homes[1], suffix);
 }
 
 const PATH_KEYS = new Set(["cwd", "pinnedCwd", "workspace", "configDir", "profileDirectory", "agentDir", "dataDir", "home", "cli", "path", "filePath", "localPath"]);

@@ -24,6 +24,7 @@ import { PERSPICAX_READ_ONLY_TOOLS } from "../drivers/acp/grok-read-only-tools.t
 import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { RemoteMcpClient } from "../mcp/mcp-http.ts";
 import { DISPATCH_KPI_TOOL } from "./dispatch-kpi.ts";
+import { authorizeProjectRead } from "../projects/project-content.ts";
 import { parseToolId } from "../../shared/approval-describe.ts";
 import type { Artifact } from "../../shared/artifacts.ts";
 import type { ToolAnswer } from "./artifact-source-types.ts";
@@ -175,6 +176,8 @@ export function createArtifactSourceRunner(deps: ArtifactSourceDeps): (artifact:
       const path = typeof source.args.path === "string" ? source.args.path : "";
       if (!path.trim()) return { ok: false, error: "workspace_read needs args.path, a file of your workspace." };
       try {
+        // projects/ only for a page of the project person, the bot's owner (M-20261216-012), as workspace_read
+        authorizeProjectRead(path, [artifact.ownerPrincipalId ?? bot.ownerPrincipalId], bot.ownerPrincipalId ?? "");
         return { ok: true, value: commandValue(deps.workspaceRead(bot.id, path)) };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : "The file could not be read." };

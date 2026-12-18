@@ -498,6 +498,23 @@ that named one never works on another.
   a bot can work on, and the Apple apps of each computer rather than of the
   person.
 
+## Where a project's conversation starts (2026-12-17, M-20261216-012)
+
+A project (the Projects personalization) carries a place: Auto, the cloud, This
+computer (one of the person's computers, by its key) or the Local VM, and a folder
+(`shared/wire-projects.ts`). `server/projects/project-turn.ts` reads it for the
+project person's own threads only, through the one start rule:
+
+- the place is what the thread was opened with (`autoWorkspaceWanted`, read by
+  `shared/turn-start.ts` under Auto only): Auto stays Auto and the bot can still move;
+- the folder pins at the first turn (`store.pinTaskCwd`, `projectFolder`) when it
+  lives on this server: a cloud place, or This computer on a solo server (no device);
+  a conversation that already ran keeps its folder;
+- the computer is the turn's machine when the person's words name none
+  (`projectComputerKey`, after `namedComputerIn`): their words win;
+- the project's binary files are copied where the tools run, at the first tool
+  call, by the attachments' staging (`server/projects/project-files-staging.ts`).
+
 ## A downloaded file lands in the person's place, never on the server (2026-11-20, #5138)
 
 Decision M-20261120-008. A bot downloaded a ticket's spreadsheet with the

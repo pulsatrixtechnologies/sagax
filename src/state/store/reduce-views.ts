@@ -86,6 +86,18 @@ export function reduceViews(state: AppState, action: Action, _reduce: ReduceFn):
         triggersOpen: false,
         memoryManagerOpen: false,
       };
+    // The Projects page, or one project's page (M-20261216-012,
+    // src/components/projects/ProjectsPage.tsx): a full page like Published pages.
+    case "showProjects":
+      return {
+        ...state,
+        activeView: "projects",
+        ...closedRightPanels,
+        projectsFocus: action.botId && action.projectId ? { botId: action.botId, projectId: action.projectId } : null,
+        pluginsOpen: false,
+        triggersOpen: false,
+        memoryManagerOpen: false,
+      };
     case "showAchievements":
       return {
         ...state,

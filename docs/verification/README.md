@@ -153,6 +153,10 @@ The [bot panel opening captures](bot-panel-library-first.md) shoot the bot
 panel opening on the Library tab headlessly, both skins and both languages,
 beside the chosen mockup.
 
+The [Projects captures](projects-place-and-pages.md) shoot the sidebar with the
+switch off (today's, unchanged) and on, the Projects page, New project, a
+project's page with its Instructions and Files cards, and a project's
+conversation header, headlessly, both skins and both languages.
 The [side panel reader captures](side-panel-reader.md) shoot, with the
 side-panel switch on, a page and a live claude.ai artifact read in the bot
 panel, the Library's claude.ai group and a failure state, before and after,

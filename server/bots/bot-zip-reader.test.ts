@@ -87,9 +87,9 @@ function world() {
 }
 
 /** The zip as a person receives it: written, read back, every entry's name and bytes. */
-async function zipOf(host: BotZipHost, botId: string, reads?: ThreadReads) {
+async function zipOf(host: BotZipHost, botId: string, reads?: ThreadReads, projects?: boolean) {
   const chunks: Buffer[] = [];
-  await writeBotZip(planBotZip(host, botId, { conversations: true, sharing: false }, reads), (chunk) => { chunks.push(chunk); });
+  await writeBotZip(planBotZip(host, botId, { conversations: true, sharing: false }, reads, projects), (chunk) => { chunks.push(chunk); });
   const dir = mkdtempSync(join(tmpdir(), "sagax-zip-reader-"));
   dirs.push(dir);
   const file = join(dir, "shared.sagaxbot.zip");
@@ -179,5 +179,25 @@ describe("what goes with a conversation", () => {
     expect(exportedTasks(tasks, reads).map((task) => task.threadId)).toEqual(["t-own"]);
     const skip = stagedForOthers(tasks, reads);
     expect(["inbox/ada/shared.csv", "inbox/ada/own.md", "inbox/beck/theirs.md", "MEMORY.md", "inbox"].map(skip)).toEqual([false, false, true, false, false]);
+  });
+});
+
+describe("a project goes only in its person's export (M-20261216-012)", () => {
+  it("its instructions, files and folder record leave with the owner's export, never with a manager's or an administrator's", async () => {
+    const w = world();
+    const folder = w.store.createProject(w.bot.id, "Nimbus")!;
+    w.store.patchProject(w.bot.id, folder.id, { project: { description: "the private plans of Nimbus" } });
+    const plain = w.store.createProject(w.bot.id, "Plain label")!;
+    mkdirSync(join(workspaceDir(w.bot.id), "projects", folder.id, "files"), { recursive: true });
+    writeFileSync(join(workspaceDir(w.bot.id), "projects", folder.id, "INSTRUCTIONS.md"), "Answer about the Nimbus launch\n");
+    writeFileSync(join(workspaceDir(w.bot.id), "projects", folder.id, "files", "brief.md"), "Nimbus brief\n");
+    const theirs = await zipOf(w.host, w.bot.id, w.readsAs(MEMBER), false);
+    expect(theirs.names.filter((name) => name.toLowerCase().startsWith("workspace/projects"))).toEqual([]);
+    for (const word of ["Nimbus launch", "Nimbus brief", "private plans of Nimbus", folder.id]) expect(theirs.text, word).not.toContain(word);
+    expect(theirs.text).toContain(plain.id);
+    expect(theirs.names).toContain("workspace/MEMORY.md");
+    const owners = await zipOf(w.host, w.bot.id, w.readsAs(OWNER), true);
+    expect(owners.names).toEqual(expect.arrayContaining([`workspace/projects/${folder.id}/INSTRUCTIONS.md`, `workspace/projects/${folder.id}/files/brief.md`]));
+    expect(owners.text).toContain("private plans of Nimbus");
   });
 });

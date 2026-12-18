@@ -160,7 +160,7 @@ export function ChatViewHeader({
     );
   };
 
-  const botPanelButton = !remoteClient && !panelInPane ? (
+  const botPanelButton = !remoteClient ? (
     <button
       type="button"
       data-chat-bot-panel
@@ -210,7 +210,8 @@ export function ChatViewHeader({
   const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = {
-    botPanel: botPanelButton,
+    // the open page's pane holds it (Claude's layout, lot D3c)
+    botPanel: panelInPane ? null : botPanelButton,
     exportMenu,
     liveCall,
     tasks,

@@ -10,6 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2, XCircle } from "lucide-react";
 
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { relativeTime } from "@/lib/memory";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { PILL, SettingsGroup, SettingsIntro, SettingsTextRow, SwitchRow } from "./SettingsPrimitives";
@@ -147,6 +149,10 @@ export function pageCardState(page: Pick<PublishedPageSummary, "status" | "curre
  * page. When the bot appends v2 while a v1 card stays mounted, the summary
  * reloads and the label / open intention flip to Updated below → latest.
  * Deliberate opens of a non-superseded card version stay on that version. */
+/** A layout's file card (Claude's, lot D3b of M-20261217-036): the glyph,
+ * the title and the state on the conversation's width, no preview. */
+const FILE_CARD = "max-w-full rounded-xl border-transparent shadow-none hover:shadow-none";
+
 export function PagePublishCard({ message, threadLatestVersion }: { message: Message; threadLatestVersion?: number }) {
   const ref = message.pagePublish!;
   const [page, setPage] = useState<PublishedPageSummary | null>(null);
@@ -157,6 +163,7 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
   // no preview to draw: a neutral line in its place, never a spinner forever
   const [noPreview, setNoPreview] = useState(false);
   const cardRef = useRef<HTMLElement>(null);
+  const file = useInterfaceLayout().pageCard === "file";
   const look = useWidgetTheme(cardRef);
   const theme = look.scheme;
   const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
@@ -222,9 +229,9 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
           : t(`pages.card.${status}`, { n: String(ref.version) })}`
         : "";
   return (
-    <article ref={cardRef} data-page-card={ref.pageId} data-page-card-version={ref.version} aria-label={t("pages.cardAria", { title })}
-      className="group relative my-2 w-full max-w-[420px] overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-sm transition-shadow hover:shadow-md">
-      <div data-page-thumb data-morph-image="" aria-hidden="true" className="relative h-[200px] overflow-hidden bg-app">
+    <article ref={cardRef} data-page-card={ref.pageId} data-page-card-version={ref.version} data-page-card-look={file ? "file" : undefined} aria-label={t("pages.cardAria", { title })}
+      className={cn("group relative my-2 w-full max-w-[420px] overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-sm transition-shadow hover:shadow-md", file && FILE_CARD)}>
+      {file ? null : <div data-page-thumb data-morph-image="" aria-hidden="true" className="relative h-[200px] overflow-hidden bg-app">
         {src ? (
           <PageFrame src={src} theme={theme} thumbnail className="pointer-events-none absolute left-0 top-0 h-[400px] w-[200%] origin-top-left scale-50" />
         ) : unavailable ? (
@@ -233,8 +240,8 @@ export function PagePublishCard({ message, threadLatestVersion }: { message: Mes
           <div className="flex h-full items-center justify-center"><Loader2 size={14} className="animate-spin text-ink-secondary" /></div>
         )}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-card" />
-      </div>
-      <footer className="flex items-center gap-2.5 px-3 pb-3 pt-1">
+      </div>}
+      <footer className={cn("flex items-center gap-2.5 px-3 pb-3 pt-1", file && "py-3")}>
         <PageGlyph size={28} className="rounded-lg" />
         <span className="min-w-0 flex-1">
           <span data-morph-title="" className="block truncate text-[13.5px] font-medium text-ink">{title}</span>

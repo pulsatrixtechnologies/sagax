@@ -305,6 +305,26 @@ describe("a page's own window: its header keeps clear of the system's buttons an
     expect(host.lastElementChild!.querySelector("button[aria-label='Close']")).not.toBeNull();
   });
 
+  it("in the Claude layout too, the tab keeps that room (interface presets, lot D3c)", async () => {
+    // the layout's pane draws the head as a tab; in its own window it stays
+    // the window's row, with the room of the system's buttons
+    const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+    interfaceLayoutChoice.set("claude");
+    try {
+      const mac = await surface("darwin");
+      expect(mac.dataset.pageHeaderLook).toBe("tab");
+      expect(mac.className).toContain("ps-20");
+      expect(mac.className).toContain("border-b");
+      act(() => root!.unmount());
+      root = createRoot(host);
+      const windows = await surface("win32");
+      expect(windows.dataset.pageHeaderLook).toBe("tab");
+      expect(windows.className).toContain("pe-[140px]");
+    } finally {
+      (await import("@/lib/interface-layout")).interfaceLayoutChoice.set("sagax");
+    }
+  });
+
   it("the bar is a row above the app: the window's drag region and the app's frame never overlap", async () => {
     for (const platform of ["darwin", "win32"] as const) {
       const header = await surface(platform);

@@ -182,6 +182,8 @@ export function ProviderMark({ driverKind, size, className }: IconProps & { driv
       return <ProviderMonogram label="Qoder" size={size} className={className} />;
     case "commandCodeAgent":
       return <ProviderMonogram label="Command Code" size={size} className={className} />;
+    case "devinAgent":
+      return <ProviderMonogram label="Devin" size={size} className={className} />;
     default:
       // #2080: a provider with no mark of its own gets its type's generic
       // glyph, never a letter ("o" for an Azure Foundry or a personal

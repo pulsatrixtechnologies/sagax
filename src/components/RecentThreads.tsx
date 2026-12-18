@@ -1,25 +1,65 @@
 // A layout's recents (interface presets, lot D2 of M-20261217-036): every
-// bot's conversations by day, newest first, as Claude's column lists its
-// chats (lot D3a). The list is recentThreadsByDay (SidebarBotActivity.tsx,
-// beside the pinned threads it leaves to Pinned); each row is the sidebar's
-// own thread row with its bot's actions and mascot. View all opens the
-// palette, whose empty search starts with the recents.
+// bot's, room's and colleague's conversations by day, newest first, as
+// Claude's column lists its chats (lot D3a, #8352). The list is
+// recentThreadsByDay (SidebarBotActivity.tsx, beside the pinned threads it
+// leaves to Pinned); each row is the sidebar's own thread row with its
+// owner's actions (useBotThreadRowActions, useGroupThreadRowActions) and
+// face. View all opens the palette, whose empty search starts with the
+// recents.
+import { useMemo } from "react";
 import { activeLocale, t } from "@/lib/i18n";
 import { openCommandPalette } from "@/lib/command-palette-open";
+import { groupMemberBots } from "@/lib/group-members";
 import { useHideSettledThreads } from "@/lib/hide-settled-threads";
+import { peopleDmPeer } from "@/lib/people-dm";
+import { useOrgPeople } from "@/lib/perspicax-org";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
-import type { Bot, Task } from "@/state/store";
+import { viewerActorId } from "@/lib/viewer";
+import type { Bot, Group, Task } from "@/state/store";
 import type { ThreadListChoice } from "../../shared/background-threads";
-import { useStoreSelector } from "@/state/store-selector";
+import { shallowEqual, useStoreSelector } from "@/state/store-selector";
+import { GroupAvatarStack } from "./GroupPanel";
+import { PersonAvatar } from "./MessageAuthor";
 import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
-import { recentThreadsByDay } from "./SidebarBotActivity";
+import { useGroupThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowActions";
+import { recentThreadsByDay, type AttentionThread } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-export function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & { queued: boolean }; current: boolean; now: number }) {
+type Row = { task: Task & { queued: boolean }; current: boolean; now: number };
+
+export function RecentThreadRow({ bot, task, current, now }: Row & { bot: Bot }) {
   const actions = useBotThreadRowActions(bot);
   return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+}
+
+/** A room's or a colleague's thread: its own list's row, ending with the
+ * room's faces or the colleague's avatar where a bot's ends with its mascot. */
+function RecentGroupThreadRow({ group, task, current, now }: Row & { group: Group }) {
+  const actions = useGroupThreadRowActions(group);
+  const members = useStoreSelector((state) => groupMemberBots(group, state.bots), shallowEqual);
+  const viewer = useStoreSelector((state) => viewerActorId(state.config));
+  const peer = peopleDmPeer(group, viewer, useOrgPeople());
+  const name = peer?.name ?? group.name;
+  const peerAvatar = peer?.avatarUrl;
+  const peerInitials = peer?.initials;
+  const mark = useMemo(() => (
+    <span data-thread-owner={group.id} title={name} className="flex shrink-0">
+      {peerInitials !== undefined ? <PersonAvatar avatarUrl={peerAvatar} initials={peerInitials} size={18} /> : <GroupAvatarStack members={members} size={18} picture={group.avatarUrl} />}
+    </span>
+  ), [group.id, group.avatarUrl, name, peerAvatar, peerInitials, members]);
+  return <SidebarThreadRow task={task} ownerId={group.id} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+}
+
+/** One thread across owners at its owner's own row (the recents, Pinned). */
+export function OwnerThreadRow({ entry, bots, groups, current, now }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
+  if (entry.kind === "bot") {
+    const bot = bots.find((candidate) => candidate.id === entry.botId);
+    return bot ? <RecentThreadRow bot={bot} task={entry.task} current={current} now={now} /> : null;
+  }
+  const group = groups.find((candidate) => candidate.id === entry.groupId);
+  return group ? <RecentGroupThreadRow group={group} task={entry.task} current={current} now={now} /> : null;
 }
 
 /** The person's thread list choices the recents follow (recentThreadsByDay):
@@ -31,13 +71,15 @@ export function useRecentThreadChoice(): ThreadListChoice {
 /** The recents by day, read with the person's list choices (the Dots list's fold counts them too). */
 export function useRecentDays() {
   const bots = useStoreSelector((current) => current.bots);
+  const groups = useStoreSelector((current) => current.groups);
   const queued = useStoreSelector((current) => current.pendingQueued);
   const choice = useRecentThreadChoice();
-  return recentThreadsByDay(bots, queued, choice);
+  return recentThreadsByDay(bots, queued, choice, groups);
 }
 
 export function RecentThreads() {
   const bots = useStoreSelector((current) => current.bots);
+  const groups = useStoreSelector((current) => current.groups);
   const selectedId = useStoreSelector((current) => current.selectedId);
   const activeView = useStoreSelector((current) => current.activeView);
   const now = useRelativeNow();
@@ -50,9 +92,10 @@ export function RecentThreads() {
         <div key={day.day} role="group" aria-label={dayLabel(day.at, today)} className="flex flex-col">
           <div data-recent-day-label="" className="mt-3 flex h-7 items-center px-2.5 text-[12px] text-sidebar-ink-secondary">{dayLabel(day.at, today)}</div>
           {day.entries.map((entry) => {
-            const bot = bots.find((candidate) => candidate.id === entry.botId)!;
-            const current = activeView === "chat" && selectedId === bot.id && bot.threadId === entry.task.threadId;
-            return <RecentThreadRow key={`${entry.botId}:${entry.task.threadId}`} bot={bot} task={entry.task} current={current} now={now} />;
+            const ownerId = entry.kind === "bot" ? entry.botId : entry.groupId;
+            const owner = entry.kind === "bot" ? bots.find((bot) => bot.id === ownerId) : groups.find((group) => group.id === ownerId);
+            const current = activeView === "chat" && selectedId === ownerId && owner?.threadId === entry.task.threadId;
+            return <OwnerThreadRow key={`${ownerId}:${entry.task.threadId}`} entry={entry} bots={bots} groups={groups} current={current} now={now} />;
           })}
         </div>
       ))}

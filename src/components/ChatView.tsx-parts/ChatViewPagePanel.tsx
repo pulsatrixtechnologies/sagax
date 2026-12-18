@@ -10,7 +10,9 @@ import { closePagePanel, renameOpenPage } from "@/lib/open-page";
 import { withPageContext } from "@/lib/composer-attachments";
 import { keepReadPlace } from "@/lib/kept-read-place";
 import type { PageContextRef } from "../../../shared/data-context";
-import { PAGE_CHAT_SURFACE_DEFAULT, type PageChatSurface } from "@/lib/page-chat-layout";
+import type { PageChatSurface } from "@/lib/page-chat-layout";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import type { PagePanelToggle } from "../PageTabParts";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { agentStateForBot, stateForBot } from "@/lib/mascot";
@@ -57,6 +59,7 @@ export function ChatViewPagePanel({
   lastUserMessage,
   lastUserMessageHasAttachments,
   setEditingId,
+  panel,
 }: {
   bot: Bot;
   profile: Bot;
@@ -87,11 +90,14 @@ export function ChatViewPagePanel({
   lastUserMessage: Message | undefined;
   lastUserMessageHasAttachments: boolean;
   setEditingId: (id: string | null) => void;
+  /** The bot panel, drawn at the pane's top right where the layout's page head is a tab (lot D3c). */
+  panel?: PagePanelToggle;
 }) {
+  const pageOpens = useInterfaceLayout().page.opens;
   const waitingOverlay = useComposerWaitingOverlay();
   const approvalSlot = useApprovalLayer(pageCover ? 40 : 0);
   const onClose = () => {
-    setPageChatSurface(PAGE_CHAT_SURFACE_DEFAULT);
+    setPageChatSurface(pageOpens);
     if (openPage.onReturn) openPage.onReturn();
     else closePagePanel(openPage.pageId);
   };
@@ -187,6 +193,7 @@ export function ChatViewPagePanel({
         // The docked composer sits at the page's foot, on its ground with a
         // bot chat's bottom fade. Both frames keep the last row clear of it.
         footer={footer}
+        panel={panel}
       />
     </div>
   );

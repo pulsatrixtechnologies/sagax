@@ -48,7 +48,7 @@ function useMicrophoneLevels(open: boolean, input: string | undefined): number[]
   return levels;
 }
 
-export function ComposerVoiceButton({ dictation, conversation, engine, hidden = false }: {
+export function ComposerVoiceButton({ dictation, conversation: offered, engine, hidden = false }: {
   /** The mic: dictation into the field (ComposerMicButton). */
   dictation: ReactNode;
   /** The waves: the voice conversation with this bot (CallButton). Absent
@@ -59,6 +59,8 @@ export function ComposerVoiceButton({ dictation, conversation, engine, hidden = 
   /** Folded away while the dictation or voice note pill shows. */
   hidden?: boolean;
 }) {
+  // a layout that calls from its top bar (Dots, lot D5b) keeps the mic here: the call is drawn once
+  const conversation = useInterfaceLayout().composer.voice === "bar" ? undefined : offered;
   const kept = useComposerVoiceMode();
   const mode = shownVoiceMode(kept, { conversation: Boolean(conversation) });
   // both buttons only where a conversation can start

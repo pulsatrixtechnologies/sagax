@@ -21,6 +21,10 @@ export interface ComposerPlaceholderInput {
   /** The layout's words for an empty 1:1 box (src/lib/interface-layout.ts,
    * `composer.placeholder`): "Reply…" under Claude's. */
   layout?: LocaleKey | null;
+  /** The layout's own words for the empty box of a 1:1 conversation
+   * (src/lib/interface-layout.ts `composer.placeholder`): "Message" under
+   * the duet layout. Null or absent keeps "Message <name> · <role>". */
+  layoutWords?: LocaleKey | null;
 }
 
 /** What the empty composer says. A 1:1 chat names its bot and its role, idle
@@ -37,6 +41,7 @@ export function composerPlaceholder(input: ComposerPlaceholderInput): string {
   if (input.attachmentPending) return t("composer.placeholder.attaching");
   if (input.recording) return t("composer.placeholder.listening");
   if (input.question) return t("composer.placeholder.question");
+  if (input.groupName === undefined && input.layoutWords) return t(input.layoutWords);
   if (input.groupName === undefined) return input.layout ? t(input.layout) : botPlaceholder(input.botName, input.botTitle);
   if (input.busy) return t("composer.placeholder.write");
   return input.goalMode

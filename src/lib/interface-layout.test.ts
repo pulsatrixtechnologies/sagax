@@ -120,7 +120,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "dots",
       left: "rail",
       top: "threadHead",
-      composer: { ...SAGAX.composer, voice: "split", model: "plus" },
+      // lot D5b (#8353): Dots calls from its top bar, so its box keeps the mic alone (the call drawn once)
+      composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
       panel: "card",
       empty: "meet",
     });

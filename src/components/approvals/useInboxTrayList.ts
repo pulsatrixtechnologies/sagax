@@ -162,6 +162,15 @@ export function inboxSkipAction(entry: InboxApproval): { type: "skipCard"; threa
   return null;
 }
 
+/** The store's own count of conversations waiting on the person: a change
+ * there reloads the list at once instead of waiting for the next poll
+ * (useInbox's `signal`; the tray and the duet layout's Tasks view). */
+export function inboxWaitingSignal(bots: readonly Bot[]): string {
+  return bots
+    .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))
+    .sort().join(",");
+}
+
 export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
   const state = useStoreFields("bots", "groups", "routineRuns", "selectedId");
   const dispatch = useStoreDispatch();
@@ -177,11 +186,7 @@ export function useInboxTrayList(request: InboxTrayOpen): InboxTrayList {
     if (request.key) setSelected(request.key);
   }, [request]);
 
-  // The store's own count of conversations waiting on the person: a change
-  // there reloads the list at once instead of waiting for the next poll.
-  const signal = useMemo(() => state.bots
-    .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))
-    .sort().join(","), [state.bots]);
+  const signal = useMemo(() => inboxWaitingSignal(state.bots), [state.bots]);
   const viewingIgnored = filters.scope === "ignored";
   const notices = useInboxNotices();
   const { data, error, refresh, arrived } = useInbox(filters.tab === "history", signal, filters.tab === "pending");

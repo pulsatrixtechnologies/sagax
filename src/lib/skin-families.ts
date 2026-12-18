@@ -34,7 +34,7 @@ export type SkinScheme = "light" | "dark";
 /** What the person picked: one scheme, or Auto (follow the system). */
 export type SkinModeChoice = SkinScheme | "auto";
 
-export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "reference", "duet", "retro98"] as const;
+export const SKIN_FAMILY_IDS = ["pulsatrix", "studio", "atelier", "claude", "reference", "duet", "dots", "retro98"] as const;
 export type SkinFamilyId = (typeof SKIN_FAMILY_IDS)[number];
 
 /** The colours laid over the Pulsatrix, Studio and Atelier families. */
@@ -146,6 +146,8 @@ export const SKIN_FAMILIES: readonly SkinFamily[] = [
   { id: "reference", name: "Grok Bot", variants: [{ id: "basic", light: "reference-light", dark: "reference-dark", group: "color" }] },
   // Claude Duet: one airy thread, round bubbles and buttons, the free face.
   { id: "duet", name: "Claude Duet", variants: [{ id: "basic", light: "duet-light", dark: "duet-dark", group: "color" }] },
+  // Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour.
+  { id: "dots", name: "Dots", variants: [{ id: "basic", light: "dots-light", dark: "dots-dark", group: "color" }] },
   // Bevelled late-90s windows and classic scrollbars; each later edition of
   // Windows lays its own chrome over the same skin.
   {
@@ -247,6 +249,8 @@ export const SKIN_SCHEMES: Record<SkinId, SkinScheme> = {
   "reference-dark": "dark",
   "duet-light": "light",
   "duet-dark": "dark",
+  "dots-light": "light",
+  "dots-dark": "dark",
 };
 
 /**

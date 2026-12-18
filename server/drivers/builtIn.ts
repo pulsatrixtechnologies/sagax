@@ -22,6 +22,7 @@ import { CopilotAgentDriver } from "./acp/copilot.ts";
 import { VibeAgentDriver } from "./acp/vibe.ts";
 import { KiroAgentDriver } from "./acp/kiro.ts";
 import { CommandCodeAgentDriver } from "./acp/commandcode.ts";
+import { DevinAgentDriver } from "./acp/devin.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 import { PiDriver } from "./pi.ts";
 import { MistralDriver } from "./mistral.ts";
@@ -47,6 +48,7 @@ export const BUILT_IN_DRIVERS: readonly AnyProviderDriver[] = [
   VibeAgentDriver,
   KiroAgentDriver,
   CommandCodeAgentDriver,
+  DevinAgentDriver,
   MinimaxCodeAgentDriver,
   QoderAgentDriver,
   CustomAcpDriver,

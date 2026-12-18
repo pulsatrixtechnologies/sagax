@@ -66,7 +66,9 @@ function changeWhen(row: ChangeRow): string {
   return row.actor === "person" ? `${when}, ${t("memoryManager.record.byYou")}` : when;
 }
 
-export function MemoryRecordPanel({ recordId }: { recordId: string }) {
+/** `factMark`: the fact to open the record at (a chip under a reply). A
+ * fact since erased or corrected away opens the record with nothing open. */
+export function MemoryRecordPanel({ recordId, factMark }: { recordId: string; factMark?: string | null }) {
   const dispatch = useStoreDispatch();
   const panel = useDockedPanelWidth(RECORD_PANEL_BOUNDS);
   const asideRef = useRef<HTMLElement | null>(null);
@@ -93,10 +95,20 @@ export function MemoryRecordPanel({ recordId }: { recordId: string }) {
     setEditing(false);
     setToast(null);
     void api<{ record: ApiRecord }>(`/api/me/memory-records/record?id=${encodeURIComponent(recordId)}`)
-      .then((body) => { if (live) setRecord(body.record); })
+      .then((body) => {
+        if (!live) return;
+        setRecord(body.record);
+        if (factMark && body.record.facts.some((fact) => !fact.struck && fact.mark === factMark)) setOpenKey(factMark);
+      })
       .catch(() => { if (live) setMissing(true); });
     return () => { live = false; };
-  }, [recordId]);
+  }, [recordId, factMark]);
+
+  // a record opened at a fact shows that fact, even far down a long record
+  const openedAt = Boolean(factMark) && openKey === factMark;
+  useEffect(() => {
+    if (openedAt) asideRef.current?.querySelector("[data-record-open]")?.scrollIntoView?.({ block: "nearest" });
+  }, [openedAt]);
 
   const close = () => dispatch({ type: "openMemoryRecord", id: null });
 

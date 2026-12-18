@@ -6235,6 +6235,12 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --bot-panel-card: var(--color-card);
   --bot-panel-pill-border: var(--color-hairline);
 }
+/* A memory record's panel reads the same surface: without it the panel had
+   no background, and in a narrow window, where it covers the conversation,
+   the conversation showed through it (#8324). */
+[data-memory-record-panel] {
+  --bot-panel-bg: var(--color-app);
+}
 [data-skin="pulsatrix"] [data-person-panel],
 [data-skin="pulsatrix"] [data-panel-bot] {
   --bot-panel-bg: #161616;

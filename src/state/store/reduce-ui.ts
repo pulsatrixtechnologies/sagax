@@ -16,8 +16,10 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
     case "openMemoryRecord": {
       const id = action.id?.trim() || null;
       if (!id) return state.memoryRecordId === null ? state : { ...state, memoryRecordId: null };
-      if (state.memoryRecordId === id && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.activityOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
-      return { ...state, memoryRecordId: id, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
+      // the fact a chip under a reply points at; any other open names none
+      const mark = action.mark?.trim() || null;
+      if (state.memoryRecordId === id && state.memoryRecordMark === mark && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.activityOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
+      return { ...state, memoryRecordId: id, memoryRecordMark: mark, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
     }
     case "openPersonPanel": {
       const personId = action.personId?.trim() || null;

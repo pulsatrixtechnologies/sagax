@@ -1854,7 +1854,7 @@ export type Action =
   | { type: "openCodingChat"; target: import("../../lib/coding-chat").CodingChatTarget }
   | { type: "closeCodingChat" }
   | { type: "openPersonPanel"; personId: string | null }
-  | { type: "openMemoryRecord"; id: string | null }
+  | { type: "openMemoryRecord"; id: string | null; mark?: string }
   /** Open an artifact in the shared right docked panel, or null to close it. */
   | { type: "openArtifactPanel"; panel: AppState["artifactPanel"] }
   /** Open a bot's panel on Details with one activity item shown
@@ -2601,6 +2601,7 @@ export const initialState: AppState = {
   panelOwner: null,
   personPanelId: null,
   memoryRecordId: null,
+  memoryRecordMark: null,
   artifactPanel: null,
   pluginsOpen: false,
   pluginsSurface: "apps",

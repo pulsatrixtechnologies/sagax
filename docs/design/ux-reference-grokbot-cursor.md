@@ -220,6 +220,17 @@ d'apps, puis une capsule de recherche large. Rien d'autre à l'écran.
   (36 px sous 640 px). Tab dans le compositeur vide envoie la première. Un
   nouvel envoi retire les pastilles. Réglages > Apparence > Conversation donne
   le choix de les afficher.
+- Fiches de la Mémoire utilisées (#7861, #8324) : sous la réponse d'un tour qui
+  s'est appuyé sur des fiches de la personne (nommées dans son message, ou lues
+  par le bot pendant le tour), une pastille de 32 px par fiche : son nom et un
+  chevron. Elles restent sous cette réponse, jamais sous la suivante. Le groupe
+  se nomme « Mémoire utilisée pour cette réponse » ; l'infobulle de chaque
+  pastille dit ce qu'elle est. Un clic ouvre la fiche dans le panneau de droite
+  (celui d'une personne), à la phrase utilisée. Les fiches sont celles de la
+  personne du bot : pour quelqu'un d'autre (un salon), le nom reste un texte
+  dans son contour, sans chevron ni clic. Galerie
+  `src/gallery/reply-memory-refs.html`, captures
+  `node scripts/capture/reply-memory-refs.mjs`.
 - Compositeur : une capsule flottante, détachée du bas, largeur de la colonne. À gauche
   un bouton +, au centre « Message » suivi du nom du bot, à droite le micro (dictée)
   puis un bouton rond plein à la couleur du bot (mode voix). Le + ouvre un petit menu
@@ -2293,6 +2304,11 @@ Rules that hold at every width:
   "…", with Share and Watch, right); the bar stays during a call with that
   bot. Pages that need the width, and a split view, keep the whole window.
   The window opens the person's own Primary Bot once; the box says "Message".
+- The tabs under the box (interface layouts, Claude Duet, #8349): a layout
+  with `under: "tabs"` draws Conversation, Tasks and Library under the column
+  (`LayoutTabBar.tsx`, 420px, 52px tabs); the conversation stays mounted under
+  another tab, and opening a conversation brings it back. Library is the main
+  bot's panel Library with the way to My apps.
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.

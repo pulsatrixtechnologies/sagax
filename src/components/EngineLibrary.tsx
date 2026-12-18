@@ -22,6 +22,7 @@ const providers: Record<string, string> = {
   hermesAgent: "Nous Research", clineAgent: "Cline", copilotAgent: "GitHub", piAgent: "pi.dev", mistral: "Mistral AI", cerebras: "Cerebras", groq: "Groq", meta: "Meta", museCode: "Meta", deepseekAgent: "DeepSeek", vibeAgent: "Mistral AI", kiroAgent: "Kiro (AWS)", minimaxCodeAgent: "MiniMax Code",
   qoderAgent: "Qoder",
   commandCodeAgent: "Command Code",
+  devinAgent: "Devin",
 };
 
 /** One disclosure, not a second settings dialog. Keep its children mounted so

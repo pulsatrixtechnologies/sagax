@@ -163,6 +163,28 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#242424"
     ]
   },
+  "dots-light": {
+    "scheme": "light",
+    "app": "#ffffff",
+    "ink": "#0d0d0d",
+    "surfaces": [
+      "#ffffff",
+      "#fafafa",
+      "#f3f3f3",
+      "#f8f8f8"
+    ]
+  },
+  "dots-dark": {
+    "scheme": "dark",
+    "app": "#000000",
+    "ink": "#ffffff",
+    "surfaces": [
+      "#000000",
+      "#0b0b0b",
+      "#212121",
+      "#171717"
+    ]
+  },
   "duet-light": {
     "scheme": "light",
     "app": "#f9f9f7",

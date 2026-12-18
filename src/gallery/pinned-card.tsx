@@ -1,16 +1,14 @@
 /** Isolated gallery for headless screenshots of the card pinned over the
  * composer with what the bot waits on (#3214). Not shipped in the app.
- * ?lang=<code>&skin=<id>&case=question|fix-before|fix-after|two|collapsed|approval|approval-only|two-approvals|org-approval|read|write|room-skill|routine-before|routine-after|room-keyed|room-keyed-other|room-answered|fixes-before|fixes-after|timesheet|timesheet-closed|fix-closed|fix-answered&width=1440|390&cardw=980|640|390 (the card's own width)
+ * ?lang=<code>&skin=<id>&case=question|fix-before|fix-after|two|collapsed|approval|approval-only|org-approval|read|write|room-skill|routine-before|routine-after|room-keyed|room-keyed-other|room-answered|fixes-before|fixes-after|timesheet|timesheet-closed|fix-closed|fix-answered&width=1440|390&cardw=980|640|390 (the card's own width)
  * form cases (#4585): form-time|form-long|form-kinds|form-checklist|form-time-answered
  * #4910: form-wizard (3 questions, 3 follow-ups hung under their answer) | form-wizard-old (the same card with no `when`)
  * A short transcript above (a bubble, the original question card), then the
  * pinned card and a composer-like box, the way the chat stacks them.
  * Every answer is recorded in window.__decisions. */
-import { StrictMode, useEffect, useRef } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { ComposerPendingStrip } from "../components/Composer.tsx-parts/ComposerPendingStrip";
-import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../components/Composer.tsx-parts/ComposerWaitingOverlay";
-import { transcriptEndPad, useComposerDockPad } from "../lib/composer-dock";
 import { usePinnedWaiting } from "../components/Composer.tsx-parts/PinnedWaitingCard";
 import type { ServedWaitingItem } from "../../shared/waiting-items";
 import { answerWithNote, parseAskChoiceInput } from "../../shared/options-card";
@@ -81,23 +79,6 @@ const approvalMessage = {
   },
 } as unknown as Message;
 const approval: Pending = { message: approvalMessage, requestId: "req-ap1", tool: "mcp__sagax-environment__run_command", detail: COMMAND, threadId: "thread-main" };
-
-// Two asks of the same bot wait in the same conversation (the reported
-// thread: two emails to send, both unanswered).
-const SEND = fr ? "Un courriel à l'équipe du centre de services, avec le lien de la page." : "An email to the service desk team, with the link to the page.";
-const mailMessage = (id: string, at: number, to: string): Message => ({
-  id, role: "bot", kind: "options", at, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
-  card: {
-    requestId: `req-${id}`, tool: "mcp__example__send_mail", mcpTool: "mcp__example__send_mail",
-    title: fr ? "Envoyer un courriel dans Mail" : "Send an email in Mail", subtitle: SEND,
-    toolInput: JSON.stringify({ to, body: SEND }), options: ["Allow", "Deny"],
-  },
-} as unknown as Message);
-const mailFirst = mailMessage("mail1", 6, "team@example.com");
-const mailSecond = mailMessage("mail2", 7, "team@example.com");
-const mailApprovals: Pending[] = [mailFirst, mailSecond].map((message) => ({
-  message, requestId: message.card!.requestId!, tool: "mcp__example__send_mail", detail: SEND, threadId: "thread-main",
-}));
 
 // #3414: a background turn's read and write (a proactive wake, its card
 // asked from the bot's own background conversation)
@@ -292,7 +273,6 @@ const formAnswered = { ...formTime, id: "fta", card: { ...formTime.card!, answer
 const cases: Record<string, { approvals: Pending[]; questions: Message[]; collapsed?: boolean; room?: boolean; inline?: Message; org?: boolean }> = {
   investigation: { approvals: [], questions: [investigated] },
   "approval-only": { approvals: [approval], questions: [] },
-  "two-approvals": { approvals: mailApprovals, questions: [] },
   "org-approval": { approvals: [orgApproval], questions: [], org: true },
   "timesheet-closed": { approvals: [], questions: [], inline: timesheetClosed },
   "fix-closed": { approvals: [], questions: [], inline: fixClosed },
@@ -335,40 +315,10 @@ function Gallery() {
     botId: message.from?.botId ?? "bot-orla", botName: message.from?.name ?? "", threadId: which.startsWith("fixes") ? "thread-earlier" : "thread-main", messageId: message.id, at: message.at, ageMs: 0,
     title: "", text: "", options: [], answerWith: "text" as const, freeText: true, skippable: true as const, message,
   })).sort((a, b) => a.at - b.at);
-  // ?inline=1: the production composer (useComposerSession): approvals live
-  // on ApprovalReminder's inline cards over the box, not inside the pin
-  const pinned = usePinnedWaiting(items, "thread-main", [], chosen.approvals, params.get("inline") === "1");
+  const pinned = usePinnedWaiting(items, "thread-main", [], chosen.approvals);
   const { setCollapsed } = pinned;
   useEffect(() => { if (chosen.collapsed) setCollapsed(true); }, [setCollapsed]);
   const narrow = width < 600;
-  // The production geometry (ChatViewShell): a scrolling transcript under a
-  // composer dock pinned to the bottom, the waiting strip floating above
-  // the box (ComposerWaitingOverlay), so an in-thread card near the bottom
-  // sits under the dock's overlay exactly as in the app.
-  const waitingOverlay = useComposerWaitingOverlay();
-  const dockRef = useRef<HTMLDivElement>(null);
-  const composerDock = useComposerDockPad(dockRef);
-  if (which === "two-approvals" && params.get("inline") === "1") {
-    return (
-      <div data-shot="chat" className="relative flex flex-col overflow-hidden bg-canvas text-ink" style={{ width, height: 640 }}>
-        <div data-approval-column="" className="flex flex-1 flex-col justify-end gap-3 overflow-y-auto px-6 pt-6" style={{ paddingBottom: params.get("pad") === "0" ? transcriptEndPad(composerDock.height) : transcriptEndPad(composerDock.height, waitingOverlay.height) }}>
-          <Bubble>{fr ? "Orla : j'ai préparé la migration, il reste une décision avant de lancer." : "Orla: the migration is ready, one decision is left before I start."}</Bubble>
-          <div className={`${CHAT_BUBBLE_WIDTH_CLASS.fit} flex flex-col gap-3`}>
-            {mailApprovals.map((pending) => <ApprovalCard key={pending.message.id} threadId="thread-main" bot={{ name: bot.name }} message={pending.message} />)}
-          </div>
-        </div>
-        <div data-composer-dock="" className="pointer-events-none absolute inset-x-0 bottom-0 z-[3]">
-          <div ref={dockRef} className="pointer-events-auto relative mx-auto w-full max-w-[760px] px-6 pb-6">
-            <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />
-            <ComposerPendingStrip bot={bot} pinned={pinned} threadId="thread-main" storeBots={[bot]} approvalBotFor={() => bot} onCancelTurn={() => window.__decisions.push({ type: "cancelTurn" })} overlay={waitingOverlay.target} />
-            <div className="rounded-2xl border border-hairline bg-card px-4 py-3 text-[14px] text-ink-secondary">
-              {t("composer.placeholder.approval")}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
   return (
     <div data-shot="chat" className="flex flex-col bg-canvas text-ink" style={{ width, minHeight: narrow ? 640 : 560 }}>
       <div className={`mx-auto flex w-full flex-1 flex-col justify-end gap-3 ${narrow ? "px-3 pt-4" : cardw ? "px-6 pt-6" : "max-w-[760px] px-6 pt-6"}`}>
@@ -377,10 +327,6 @@ function Gallery() {
           <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><RelayProvenance message={orgMessage} bots={[bot]} self={bot} /><ApprovalCard threadId="example" bot={{ name: bot.name }} message={orgMessage} /></div>
         ) : which === "approval-only" ? (
           <div className={CHAT_BUBBLE_WIDTH_CLASS.fit}><ApprovalCard threadId="example" bot={{ name: bot.name }} message={approvalMessage} /></div>
-        ) : which === "two-approvals" ? (
-          <div className={`${CHAT_BUBBLE_WIDTH_CLASS.fit} flex flex-col gap-3`}>
-            {mailApprovals.map((pending) => <ApprovalCard key={pending.message.id} threadId="thread-main" bot={{ name: bot.name }} message={pending.message} />)}
-          </div>
         ) : <div className={cardw ? "" : CHAT_BUBBLE_WIDTH_CLASS.fit} style={cardw ? { width: cardw } : undefined}><QuestionCard threadId="thread-main" bot={chosen.room ? { id: quasar.id, name: quasar.name } : { id: bot.id, name: bot.name }} message={chosen.inline ?? q1} /></div>}
         {chosen.questions.length > 1 && !chosen.inline && <Bubble>{fr ? "Orla : et pour la suite de la semaine, trois projets attendent." : "Orla: and for the rest of the week, three projects wait."}</Bubble>}
         <div className="h-16" />

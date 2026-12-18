@@ -159,6 +159,12 @@ export function useBottomFollowResize(
   followingRef: RefObject<boolean>,
   observeKey: string | null,
   smoothRef?: RefObject<boolean>,
+  /** The waiting strip's spacer, the view's last scroll child: it grows when
+   * the composer starts floating a card WITHOUT resizing the transcript
+   * (#7035). Observed too, so the room it reserves still brings a following
+   * reader to the new bottom; unobserved, the last card stayed under the
+   * strip while the room sat below the fold. */
+  spacerRef?: RefObject<HTMLElement | null>,
 ): void {
   useLayoutEffect(() => {
     const scroller = scrollRef.current;
@@ -177,11 +183,12 @@ export function useBottomFollowResize(
     });
     // Dock padding is part of the scroll height but outside the content box.
     observer.observe(transcript, { box: "border-box" });
+    if (spacerRef?.current) observer.observe(spacerRef.current, { box: "border-box" });
     // the pane's own box: its height changes when something around it shows
     observer.observe(scroller);
     return () => {
       observer.disconnect();
       haltBottomChase(scroller);
     };
-  }, [followingRef, observeKey, scrollRef, smoothRef, transcriptRef]);
+  }, [followingRef, observeKey, scrollRef, smoothRef, spacerRef, transcriptRef]);
 }

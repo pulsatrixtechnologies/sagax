@@ -137,6 +137,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
     scrollRef,
     transcriptRef,
     topSentinelRef,
+    endSpacerRef,
     transcriptKey,
     following,
     windowedMessages,
@@ -326,6 +327,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
         scrollRef={scrollRef}
         transcriptRef={transcriptRef}
         topSentinelRef={topSentinelRef}
+        endSpacerRef={endSpacerRef}
         scrollHandlers={scrollHandlers}
         composerDockPad={composerDock.pad}
         olderPending={olderPending}

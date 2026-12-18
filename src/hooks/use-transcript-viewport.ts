@@ -86,6 +86,10 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const scrollRef = useRef<HTMLDivElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
+  /** The waiting strip's spacer, the view's last scroll child (#7035): the
+   * view attaches it after the log so its growth is followed like the
+   * transcript's, never added to the log's own pad. */
+  const endSpacerRef = useRef<HTMLDivElement>(null);
 
   // Scroll pinning: follow the bottom while the user hasn't scrolled away.
   // Follow breaks ONLY on an upward user gesture (wheel/touch/scrollbar/
@@ -161,7 +165,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     const el = scrollRef.current;
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
-  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef);
+  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, endSpacerRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -430,6 +434,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     scrollRef,
     transcriptRef,
     topSentinelRef,
+    endSpacerRef,
     transcriptKey,
     following: follow,
     /** Read outside render (an observer callback): whether the pane follows the bottom. */

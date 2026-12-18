@@ -48,6 +48,7 @@ export function GroupRoomTranscriptPane({
   scrollRef,
   transcriptRef,
   topSentinelRef,
+  endSpacerRef,
   scrollHandlers,
   composerDockPad,
   olderPending,
@@ -90,6 +91,7 @@ export function GroupRoomTranscriptPane({
   scrollRef: RefObject<HTMLDivElement | null>;
   transcriptRef: RefObject<HTMLDivElement | null>;
   topSentinelRef: RefObject<HTMLDivElement | null>;
+  endSpacerRef: RefObject<HTMLDivElement | null>;
   scrollHandlers: Record<string, unknown>;
   composerDockPad: string;
   olderPending: boolean;
@@ -227,7 +229,7 @@ export function GroupRoomTranscriptPane({
           )}
           </ConversationGalleryProvider>
         </div>
-        <div aria-hidden style={{ height: waitingOverlay.height }} />
+        <div ref={endSpacerRef} aria-hidden style={{ height: waitingOverlay.height }} />
       </div>
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />

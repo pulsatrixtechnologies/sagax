@@ -58,7 +58,7 @@ export function ChatViewShell(m: Record<string, any>) {
     autoPauseSettled, resumeAutoPaused,
     headerDragProps, headerNoDragStyle, controlsShiftStyle, macInset, browser, panelOpen, pillPanelOpen, togglePanelFromPill, dataItem,
     messages, lookups, seenRow, recordedRun, canSaveRun, setRunDismissed, firstRunStep,
-    scrollRef, transcriptRef, topSentinelRef, transcriptKey, following, followRef,
+    scrollRef, transcriptRef, topSentinelRef, endSpacerRef, transcriptKey, following, followRef,
     windowedMessages, hiddenCount, laterCount, olderPending, showLater, jumpToLatest, scrollHandlers,
     runCardOpen, lastBotTextId, unreadDivider,
     mentionPeers, rows, place, liveTools, liveTurns, busy,
@@ -78,10 +78,12 @@ export function ChatViewShell(m: Record<string, any>) {
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
   const dockClearance = composerDock.height + waitingOverlay.height;
-  // The transcript leaves room for the composer AND the waiting strip it
-  // floats over it, so a card at the bottom of the conversation (two
-  // approvals waiting at once included) sits above the strip, never under
-  // it, covered by it.
+  // The viewport's scroll padding reserves the composer AND the strip it
+  // floats over, so a jump lands clear of both. The ROOM under the cards is
+  // reserved once, by the spacer after the log (#7035) and followed by
+  // useBottomFollowResize through endSpacerRef; the log's own pad stays the
+  // dock's alone, or the strip's height is reserved twice and a gap as tall
+  // as the strip opens under the cards, one card included.
   const transcriptPad = transcriptEndPad(composerDock.height, waitingOverlay.height);
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
@@ -207,7 +209,7 @@ export function ChatViewShell(m: Record<string, any>) {
           inert={preview ? true : undefined}
           aria-busy={preview ? true : undefined}
           className={cn(chatColumnClassName, "pt-14")}
-          style={{ paddingBottom: transcriptPad }}
+          style={{ paddingBottom: composerDock.pad }}
           role="log"
           // off: a polite log re-reads every tick and chip while the bot
           // works; TranscriptAnnouncer below speaks once when it is done
@@ -294,8 +296,10 @@ export function ChatViewShell(m: Record<string, any>) {
           )}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
-        {/* The card adds scroll room without resizing the observed transcript. */}
-        <div aria-hidden style={{ height: waitingOverlay.height }} />
+        {/* The card adds scroll room without resizing the observed transcript;
+            the viewport hook observes this spacer, so its growth still brings
+            a following reader to the end. */}
+        <div ref={endSpacerRef} aria-hidden style={{ height: waitingOverlay.height }} />
       </div>
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />

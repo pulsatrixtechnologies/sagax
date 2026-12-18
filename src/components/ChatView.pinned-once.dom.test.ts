@@ -474,16 +474,21 @@ describe("two approvals waiting in one conversation clear the floating strip", (
     card: { title: "Send an email", subtitle: "team@example.com", options: ["Allow", "Deny"], requestId: "req-a2", tool: "mcp__example__send_mail", toolInput: JSON.stringify({ to: "team@example.com" }) },
   } as unknown as Message);
 
-  it("keeps every waiting card above the strip the composer floats over the transcript", async () => {
+  it("reserves the strip's height once, in the spacer, and floats the last card above it", async () => {
     const messages = [person, approval(), second()];
     await render(messages);
     // both asks wait: the strip floats over the transcript while they do
     expect(host.querySelectorAll("[role=\"log\"] [data-inline-approval]")).toHaveLength(2);
-    // the transcript leaves the room of the composer AND of the floating
-    // strip, so the last cards sit above it, readable and answerable
     const log = host.querySelector<HTMLElement>('[role="log"]')!;
-    expect(log.style.paddingBottom).toContain("120px");
     const viewport = host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
+    // The log's pad stays the dock's alone: the strip's room is the spacer's,
+    // reserved once (#7035). Padding on top of the spacer reserved it twice
+    // and left a gap as tall as the strip under the cards, one card included.
+    expect(log.style.paddingBottom).toBe("calc(64px + 0.75rem)");
+    const spacer = Array.from(viewport.children).find((child) => child instanceof HTMLElement && child.style.height && child.hasAttribute("aria-hidden")) as HTMLElement | undefined;
+    expect(spacer?.style.height).toBe("120px");
+    // the viewport's scroll padding keeps the strip's height: it positions a
+    // jump, it does not add to the spacer
     expect(viewport.style.scrollPaddingBottom).toContain("120px");
   });
 });

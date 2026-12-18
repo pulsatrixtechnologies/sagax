@@ -126,38 +126,6 @@
     },
     {
       "file": "server/comms.test.ts",
-      "test": "routine comms on the job runtime > lets a section Chief create a safe operator and coordinate its work on the runtime",
-      "platforms": [
-        "macos-latest",
-        "ubuntu-latest",
-        "windows-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/comms.test.ts",
-      "test": "routine comms on the job runtime > replays the conversation when an engine cannot load its session before the result resumes it",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/comms.test.ts",
-      "test": "routine comms on the job runtime > reports a delegated turn cut by provider reload as interrupted rather than silently completed",
-      "platforms": [
-        "macos-latest"
-      ],
-      "owner": "unassigned",
-      "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
-      "since": "2026-11-11"
-    },
-    {
-      "file": "server/comms.test.ts",
       "test": "routine comms on the job runtime > returns a teammate's 64-step cap to its requester without an unattended Continue thread",
       "platforms": [
         "macos-latest"

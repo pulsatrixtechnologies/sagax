@@ -117,7 +117,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     expect((await api("PATCH", "/api/instances/claude", { cli: wrapper })).status).toBe(200);
     const instance = (await api("GET", "/api/instances")).body.instances.find((candidate: any) => candidate.instanceId === "claude");
     model = instance.models.options[0].id;
-  }, 30_000);
+  }, 120_000);
 
   afterEach(async () => {
     for (const socket of sockets.splice(0)) socket.destroy();

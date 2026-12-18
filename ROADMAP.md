@@ -79,7 +79,7 @@ State: Shipping now.
 | Line | State |
 |---|---|
 | Projects show where each project lives, with its own pages, instructions and files ([#8302](https://github.com/pulsatrixtechnologies/sagax/pull/8302)). | Shipping now |
-| A personal switch in the sidebar hides bot avatars, names and roles only ([#8319](https://github.com/pulsatrixtechnologies/sagax/pull/8319)). | Shipping now |
+| A personal switch hides bot avatars in the sidebar and keeps each bot's name and role ([#8319](https://github.com/pulsatrixtechnologies/sagax/pull/8319)). | Shipping now |
 
 ## Being built
 
@@ -184,9 +184,8 @@ State: Being built.
 | Five layouts are defined: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
 | Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
 | A preset table applies a layout, its theme and the appearance settings that layout lists ([#8396](https://github.com/pulsatrixtechnologies/sagax/pull/8396)). | Shipping now |
-| The presets screen in Settings > Customize wears that layout and its theme together ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Being built |
+| The presets screen in Settings > Appearance > Customize wears that layout and its theme together ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Being built |
 | A gallery of the layouts ([#8412](https://github.com/pulsatrixtechnologies/sagax/pull/8412)). | Being built |
-| The phone wears its own theme. | Next |
 
 ## Next
 

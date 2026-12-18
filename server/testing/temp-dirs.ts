@@ -2,9 +2,11 @@
 //
 // A file's own afterEach runs before the setup file closes the store. Removing
 // the directory there fails on Windows while bot-registry.db is still open.
-// The test records the directory. The setup file closes every store, then
-// removes each recorded directory once. One attempt: a handle that is still
-// open makes the removal fail, and nothing retries it.
+// The test records the directory. The setup file closes the stores it
+// imported, then removes each recorded directory once. One attempt: a handle
+// that is still open makes the removal fail, and nothing retries it. A test
+// that reset its modules holds other store instances than the setup file's:
+// it calls closeImportedStores before it records its directory.
 import { rmSync } from "node:fs";
 
 const RECORDED = Symbol.for("sagax.recordedTempDirs");
@@ -43,7 +45,10 @@ export function releaseRecordedTempDirs(): void {
 /**
  * Close the message database and the registry of whichever module instance is
  * in the cache now. A test that called `vi.resetModules()` holds a different
- * instance from the one the setup file imported. A DOM test never opens them.
+ * instance from the one the setup file imported, so it calls this itself, in
+ * its own afterEach, before it records its directory. The shared setup never
+ * calls it: importing from a hook would load the server under that test's
+ * mocks. A DOM test never opens them.
  */
 export async function closeImportedStores(): Promise<void> {
   if ("window" in globalThis) return;

@@ -114,18 +114,6 @@ describe("conversation header: centred pill or title at the top left (#4536)", (
     expect(conversationHeaderChoice.get()).toBe("pill");
   });
 
-  // The bar also aligns left when a breadcrumb is showing, so the align
-  // expression is the breadcrumb or the title choice. The rendered test below
-  // draws that; this keeps the source line that matches ChatViewHeader.
-  // import.meta.dirname: this file runs in happy-dom, whose URL is not a file
-  // URL, so readFileSync rejects new URL(..., import.meta.url).
-  it("the header source aligns left for a breadcrumb or a title, and the title drops the pill fill", () => {
-    const header = readFileSync(join(import.meta.dirname, "../components/ChatView.tsx-parts/ChatViewHeader.tsx"), "utf8");
-    expect(header).toMatch(/align=\{breadcrumb \|\| conversationHeader === "title" \? "start" : "center"\}/);
-    const presence = readFileSync(join(import.meta.dirname, "../components/ChatView.tsx-parts/useChatViewPresence.tsx"), "utf8");
-    expect(presence).toMatch(/plain=\{conversationHeader === "title"\}/);
-  });
-
   it("the conversation draws the look the person chose: the bar's alignment and the pill's fill follow the choice", async () => {
     // Drawn, not read from source: a breadcrumb top also sits at the left,
     // so the align expression is no longer the choice alone (#8439).

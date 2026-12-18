@@ -82,7 +82,7 @@ interface Fixture { host: Record<string, any>; threads: string[] }
 /** A fresh server over `bots` bots of `tasks` tasks each and `rooms` rooms
  * of `roomTasks` tasks each, `perThread` rows in each conversation; the
  * threads at `openAt` also hold the open cards. */
-async function fixture(opts: { bots: number; tasks: number; rooms: number; roomTasks: number; perThread: number; openAt: (index: number) => boolean }): Promise<Fixture> {
+function fixture(opts: { bots: number; tasks: number; rooms: number; roomTasks: number; perThread: number; openAt: (index: number) => boolean }): Fixture {
   messageDb.closeMessageDb();
   flushOwnedFilesSync();
   discardTempDir(DATA_DIR);
@@ -150,11 +150,11 @@ describe("the open approval cards are read from the index of open request cards 
     recordTempDir(DATA_DIR);
   });
 
-  it("gives the same cards, in the same order, as reading every transcript", async () => {
+  it("gives the same cards, in the same order, as reading every transcript", () => {
     // open cards in every other conversation, bots' tasks and rooms' too;
     // the room threads come after the bots', so the rows' order in the
     // database is not the listing's
-    const { host, threads } = await fixture({ bots: 3, tasks: 3, rooms: 2, roomTasks: 2, perThread: 30, openAt: (index) => index % 2 === 1 });
+    const { host, threads } = fixture({ bots: 3, tasks: 3, rooms: 2, roomTasks: 2, perThread: 30, openAt: (index) => index % 2 === 1 });
     const listed = (host.pendingApprovalCards() as Entry[]).map(keyOf);
     const walked = walkedApprovalCards(host).map(keyOf);
     expect(listed).toEqual(walked);
@@ -168,9 +168,9 @@ describe("the open approval cards are read from the index of open request cards 
     expect(listed.some((key) => roomThreads.has(key.split("|")[1]))).toBe(true);
   });
 
-  it("decodes a few rows per open card, not the history: 200 conversations of 500 messages", async () => {
+  it("decodes a few rows per open card, not the history: 200 conversations of 500 messages", () => {
     // three open cards in three conversations
-    const { host, threads: conversations } = await fixture({ bots: 20, tasks: 10, rooms: 0, roomTasks: 0, perThread: 500, openAt: () => false });
+    const { host, threads: conversations } = fixture({ bots: 20, tasks: 10, rooms: 0, roomTasks: 0, perThread: 500, openAt: () => false });
     expect(conversations).toHaveLength(200);
     for (const [n, threadId] of [conversations[5], conversations[77], conversations[190]].entries()) {
       messageDb.insertMessage(threadId!, option(`open-${n}`, T0 + 1e9 + n, { requestId: `open-req-${n}`, requestType: "permission", tool: "Bash" }));

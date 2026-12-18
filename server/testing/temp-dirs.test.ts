@@ -29,17 +29,19 @@ describe("recorded temp directories", () => {
     // shared setup closes the handle, then removes the directory once.
   });
 
-  it("the shared setup closes stores before it removes recorded directories", () => {
+  it("the shared setup closes its own stores before it removes recorded directories, and imports nothing", () => {
     const setup = readFileSync(new URL("./setup.ts", import.meta.url), "utf8");
-    const body = setup.slice(setup.indexOf("aroundEach"));
+    const start = setup.indexOf("aroundEach(");
+    const body = setup.slice(start, setup.indexOf("\n});", start));
     const closeAt = body.indexOf("closeMessageDb()");
     const flushAt = body.indexOf("flushOwnedFilesSync()");
-    const importedAt = body.indexOf("await closeImportedStores()");
     const releaseAt = body.indexOf("releaseRecordedTempDirs()");
     expect(closeAt).toBeGreaterThanOrEqual(0);
     expect(flushAt).toBeGreaterThan(closeAt);
-    expect(importedAt).toBeGreaterThan(flushAt);
-    expect(releaseAt).toBeGreaterThan(importedAt);
+    expect(releaseAt).toBeGreaterThan(flushAt);
+    // An import inside the hook runs after a test's vi.resetModules() and
+    // loads the server under that test's mocks.
+    expect(body).not.toMatch(/import\(|closeImportedStores/);
   });
 });
 

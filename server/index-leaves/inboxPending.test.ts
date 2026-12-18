@@ -75,7 +75,7 @@ interface Fixture {
 /** A fresh server process over a history of `bots` bots with `topics`
  * conversations each, `perConversation` settled rows in each, and the five
  * open items. */
-async function fixture(bots: number, topics: number, perConversation: number): Promise<Fixture> {
+function fixture(bots: number, topics: number, perConversation: number): Fixture {
   messageDb.closeMessageDb();
   flushOwnedFilesSync();
   discardTempDir(DATA_DIR);
@@ -158,9 +158,9 @@ describe("what waits for a person reads only what is open (#3542)", () => {
     recordTempDir(DATA_DIR);
   });
 
-  it("lists the five open items of a long history without reading a settled row", async () => {
+  it("lists the five open items of a long history without reading a settled row", () => {
     // 20 bots, 200 conversations, 50,000 rows, 5 open items of five kinds
-    const { host, rowsRead, resetReads } = await fixture(20, 10, 250);
+    const { host, rowsRead, resetReads } = fixture(20, 10, 250);
     resetReads();
     expect(kinds(host)).toEqual(["approval:open-perm", "proposal:open-offer", "question:open-q", "request:open-input", "request:open-needs"]);
     // the five open rows, and one indexed look per question in words and
@@ -168,19 +168,19 @@ describe("what waits for a person reads only what is open (#3542)", () => {
     expect(rowsRead()).toBeLessThan(20);
   });
 
-  it("costs the same for 5 conversations or 5,000", async () => {
-    const small = await fixture(1, 5, 8);
+  it("costs the same for 5 conversations or 5,000", () => {
+    const small = fixture(1, 5, 8);
     small.resetReads();
     const few = kinds(small.host);
     const smallReads = small.rowsRead();
-    const large = await fixture(20, 250, 8);
+    const large = fixture(20, 250, 8);
     large.resetReads();
     expect(kinds(large.host)).toEqual(few);
     expect(large.rowsRead()).toBe(smallReads);
   });
 
-  it("gives Today the same rows as reading every transcript", async () => {
-    const { host } = await fixture(4, 5, 40);
+  it("gives Today the same rows as reading every transcript", () => {
+    const { host } = fixture(4, 5, 40);
     const deps = todayDepsFor(host, AUTH, VIEWER);
     const indexed = todayRows(deps);
     const { open: _open, ...transcripts } = deps;
@@ -201,8 +201,8 @@ describe("Today through the store's reads keeps its rules (#3542)", () => {
     recordTempDir(DATA_DIR);
   });
 
-  it("drops a card the person answered in words, here or in the thread it asked from, and a card whose ask closed", async () => {
-    const { host } = await fixture(1, 5, 0);
+  it("drops a card the person answered in words, here or in the thread it asked from, and a card whose ask closed", () => {
+    const { host } = fixture(1, 5, 0);
     const store: Store = host.store;
     const [conv, other] = store.tasks(store.bots[0]!.id).filter((task) => task.title?.startsWith("Topic ")).map((task) => task.threadId);
     const attention = (id: string, at: number, threadId: string, kind = "human") => ({ id, at, role: "bot", kind: "text", text: "t", attention: { kind, botId: "b", botName: "Bot", threadId, items: [{ text: "q" }], sourceMessageId: id } }) as unknown as Message;
@@ -229,8 +229,8 @@ describe("lot S1: a surface bot's cards and rows are never on Today", () => {
     recordTempDir(DATA_DIR);
   });
 
-  it("leaves out every card and row of a surface bot, its owner's view included", async () => {
-    const { host } = await fixture(5, 1, 0);
+  it("leaves out every card and row of a surface bot, its owner's view included", () => {
+    const { host } = fixture(5, 1, 0);
     expect(kinds(host)).toHaveLength(5);
     const store: Store = host.store;
     // the bots holding the open "needs you" row (the first) and the open permission card (the fourth)
@@ -243,8 +243,8 @@ describe("lot S1: a surface bot's cards and rows are never on Today", () => {
     expect(kinds(host)).toEqual(["proposal:open-offer", "question:open-q", "request:open-input"]);
   });
 
-  it("a server command card reaches the admin who can decide it", async () => {
-    const { host } = await fixture(5, 1, 0);
+  it("a server command card reaches the admin who can decide it", () => {
+    const { host } = fixture(5, 1, 0);
     const store: Store = host.store;
     const surface = store.bots[3]!;
     store.setBotTemporary(surface.id, { via: "mcp", createdAt: T0, ownerPrincipalId: PERSON, createdBy: { kind: "person", principalId: PERSON }, idleHours: 24, lastActiveAt: T0, surface: true });
@@ -265,9 +265,9 @@ describe("lot S1: a surface bot's cards and rows are never on Today", () => {
   });
 });
 
-it("keeps an addressed approval and an answerable team card in the recipient's inbox", async () => {
+it("keeps an addressed approval and an answerable team card in the recipient's inbox", () => {
   try {
-    const { host, store } = await fixture(5, 1, 0);
+    const { host, store } = fixture(5, 1, 0);
     const admin = "pr_admin";
     const sourceBot = store.bots[3]!;
     const homeBot = store.bots[2]!;

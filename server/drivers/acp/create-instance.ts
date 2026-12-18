@@ -177,9 +177,9 @@ export async function createAcpInstance(
   };
   const { idleMs: SESSION_IDLE_MS } = sessionIdlePolicy("ACP");
 
-  const closeSession = (threadId: string, why: string): Promise<void> => {
+  const closeSession = (threadId: string, why: string) => {
     const session = sessions.get(threadId);
-    if (!session || session.closing) return Promise.resolve();
+    if (!session || session.closing) return;
     if (process.env.SAGAX_ACP_REUSE_DIAG === "1") console.error(`[acp-reuse-diag] closeSession thread=${threadId.slice(0, 8)} why=${why}`);
     // #4394: the next turn's spawn says why (spawnWhy)
     noteEngineClosed(threadId, why);
@@ -191,27 +191,18 @@ export async function createAcpInstance(
     // a new turn must never adopt a closing session
     sessions.delete(threadId);
     session.acp.close();
-    const child = session.child;
-    const exited = new Promise<void>((resolve) => {
-      if (child.exitCode !== null || child.signalCode !== null) {
-        resolve();
-        return;
-      }
-      child.once("exit", () => resolve());
-    });
     // EOF is not a guaranteed exit signal. Qwen must be tracked before
     // another turn can resume its history; other agents keep their grace.
     try {
-      child.stdin.end();
+      session.child.stdin.end();
     } catch {}
-    if (support.restartOnMcpChange) void retireChild(threadId, child).catch(reportBackgroundError);
+    if (support.restartOnMcpChange) void retireChild(threadId, session.child).catch(reportBackgroundError);
     else {
       const kill = setTimeout(() => {
-        void killCliTree(child).catch(reportBackgroundError);
+        void killCliTree(session.child).catch(reportBackgroundError);
       }, 5_000);
       kill.unref?.();
     }
-    return exited;
   };
   const armIdle = (threadId: string) => {
     const session = sessions.get(threadId);
@@ -399,10 +390,9 @@ export async function createAcpInstance(
       releaseWarmSession: (threadId) => {
         const live = sessions.get(threadId);
         // A running turn owns the process. Hangup closes only an idle
-        // one, including the process kept warm between call turns. The
-        // promise settles when that process has exited.
+        // one, including the process kept warm between call turns.
         if (!live || live.current || live.closing || active.has(threadId)) return;
-        return closeSession(threadId, "call ended");
+        closeSession(threadId, "call ended");
       },
       stopAll: async () => {
         for (const { stop } of active.values()) stop();

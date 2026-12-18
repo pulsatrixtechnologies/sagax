@@ -311,12 +311,9 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
       releaseWarmSession: (threadId) => {
         const live = sessions.get(threadId);
         // A running turn owns the process. Hangup closes only an idle one,
-        // including the process kept warm between call turns. The promise
-        // settles when that process has exited, so a deletion can remove the
-        // workspace the process was using.
-        if (!live || live.turn) return;
-        if (!live.closing) closeSession(threadId, "call ended");
-        return live.closed;
+        // including the process kept warm between call turns.
+        if (!live || live.turn || live.closing) return;
+        closeSession(threadId, "call ended");
       },
       sessionBytes: (threadId, resumeCursor) => {
         if (typeof resumeCursor !== "string") return undefined;

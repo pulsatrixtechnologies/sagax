@@ -107,10 +107,6 @@ export type PiTurnHooks = {
   buildMcpServers: (turn: SendTurnInput) => Record<string, unknown> | null;
   withWarmTokens: (turn: SendTurnInput, threadId: string) => SendTurnInput;
   piResumableSession: (cursor: unknown, engineHome: string | undefined) => string | null;
-  /** #8283: the newest session file pi wrote for a folder at or after sinceMs
-   * (an older pi cannot name its session: new_session carries no file and
-   * get_state does not exist). null when nothing was written around the turn. */
-  piLatestSessionFile: (env: Record<string, string | undefined>, cwd: string, sinceMs: number) => string | null;
   piSearchedServers: (mounted: Record<string, unknown> | null) => ReadonlySet<string>;
   piGatedMcpTool: (title: unknown, mounted: Record<string, unknown> | null) => string | undefined;
   piGatedMcpInput: (message: unknown, mcpTool: string) => string;

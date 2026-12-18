@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { InterfacePresets } from "./InterfacePresets";
 import { setConversationHeader } from "@/lib/conversation-header";
+import { INTERFACE_LAYOUT_KEY } from "@/lib/interface-layout";
 import { applyInterfacePreset, wornInterfacePreset } from "@/lib/interface-presets";
 import { readSkin } from "@/lib/skins";
 
@@ -44,7 +45,7 @@ describe("the presets screen", () => {
 
   it("clicking a tile applies the preset through applyInterfacePreset", () => {
     act(() => { (container.querySelector('[data-preset-tile="claude"]') as HTMLButtonElement).click(); });
-    expect(localStorage.getItem("sagax.interfaceLayout.v1")).toBe("claude");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("claude");
     expect(readSkin().startsWith("claude-")).toBe(true);
     expect(checkOn(), "the check follows the worn preset").toBe("claude");
     expect(customBadge()).toBeNull();
@@ -63,10 +64,10 @@ describe("the presets screen", () => {
     act(() => { (container.querySelector('[data-preset-tile="grok"]') as HTMLButtonElement).click(); });
     const dialog = document.querySelector('[role="alertdialog"]');
     expect(dialog, "the question comes first").not.toBeNull();
-    expect(localStorage.getItem("sagax.interfaceLayout.v1")).not.toBe("grok");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).not.toBe("grok");
     const confirmButton = dialog!.querySelector("[data-confirm-action]") as HTMLButtonElement;
     await act(async () => { confirmButton.click(); });
-    expect(localStorage.getItem("sagax.interfaceLayout.v1")).toBe("grok");
+    expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("grok");
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });

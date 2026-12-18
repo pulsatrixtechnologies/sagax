@@ -17,6 +17,7 @@ const arg = (name, fallback) => {
 };
 const outDir = resolve(arg("--out", join(root, "docs", "screenshots", "interface-presets")));
 const port = Number(arg("--port", "5471"));
+if (port === 5173) throw new Error("port 5173 is never used");
 
 async function waitForServer(url, ms = 120_000) {
   const start = Date.now();

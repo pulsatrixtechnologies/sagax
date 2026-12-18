@@ -59,6 +59,7 @@ function leafRoots(botId: string, cwd: string): BotFileRoot[] {
     workspaceDir: (id: string) => join(home, "workspaces", id),
     store: { tasks: () => [{ threadId: "t-bob" }, { threadId: "t-other" }] },
     botThreadReadable: (_bot: unknown, threadId: string) => threadId === "t-bob",
+    effectiveBotOwner: () => "pr_bob",
     insideDataDir: (path: string) => {
       const rel = relative(realpathSync(home), realpathSync(path));
       return !rel.startsWith("..");

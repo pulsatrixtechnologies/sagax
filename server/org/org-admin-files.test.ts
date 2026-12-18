@@ -64,11 +64,13 @@ const reaches: Record<string, AdminBotReach> = {
   carolbot: { ownerPrincipalId: CAROL, grantTargets: [], sectionMemberTargets: [] },
   // Bob's bot: out of Mona's reach.
   bobbot: { ownerPrincipalId: BOB, grantTargets: [], sectionMemberTargets: [] },
+  // Carol's bot with a project: its projects/ is hidden from the admin (orgBotFileRoots)
+  projbot: { ownerPrincipalId: CAROL, grantTargets: [], sectionMemberTargets: [] },
 };
 
 function rootsOf(botId: string): BotFileRoot[] {
   return [
-    { id: "workspace", kind: "folder", dir: join(dir, "workspaces", botId) },
+    { id: "workspace", kind: "folder", dir: join(dir, "workspaces", botId), ...(botId === "projbot" ? { hidden: new Set(["projects"]) } : {}) },
     { id: "tasks", kind: "unavailable", reason: "not_created" },
     { id: "project", kind: "unavailable", reason: "outside_server_data" },
     { id: "attachments", kind: "attachments", dir: attachmentsDir },
@@ -94,6 +96,9 @@ beforeAll(async () => {
     symlinkSync(outside, join(ws, "escape"));
     symlinkSync(join(ws, "alpha.txt"), join(ws, "inner-link.txt"));
   }
+  mkdirSync(join(dir, "workspaces", "projbot", "projects", "p1"), { recursive: true });
+  writeFileSync(join(dir, "workspaces", "projbot", "projects", "p1", "INSTRUCTIONS.md"), "project secret");
+  writeFileSync(join(dir, "workspaces", "projbot", "notes.md"), "shared notes");
   writeFileSync(join(attachmentsDir, "up-1.pdf"), "%PDF-1.4 fake");
   writeFileSync(join(outside, "planted.pdf"), "%PDF planted");
 
@@ -321,6 +326,22 @@ describe("the files routes", () => {
     }
     expect((await call(`carolbot/read?${q({ root: "workspace", path: "memory" })}`)).body.code).toBe("not_a_file");
     expect((await call(`carolbot/list?${q({ root: "workspace", path: "alpha.txt" })}`)).body.code).toBe("not_a_folder");
+    expect(records).toEqual([]);
+  });
+
+  it("never lists nor serves a hidden first-level folder, whatever its case (a project's folder, M-20261216-012)", async () => {
+    const list = await call(`projbot/list?${q({ root: "workspace" })}`);
+    expect(list.body.entries.map((e: { name: string }) => e.name)).toEqual(["notes.md"]);
+    const walked = await call(`projbot/list?${q({ root: "workspace", path: "projects" })}`);
+    expect(walked.status).toBe(404);
+    // a disk that ignores case opens Projects/ and projectſ/ as projects/
+    for (const top of ["projects", "Projects", "PROJECTS", "projectſ"]) {
+      for (const action of ["stat", "read", "download"]) {
+        const answer = await call(`projbot/${action}?${q({ root: "workspace", path: `${top}/p1/INSTRUCTIONS.md` })}`);
+        expect([action, top, answer.status]).toEqual([action, top, 404]);
+        expect(answer.raw.toString("utf8")).not.toContain("project secret");
+      }
+    }
     expect(records).toEqual([]);
   });
 

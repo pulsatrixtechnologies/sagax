@@ -17,7 +17,7 @@ import type { BotsCoreRouteDeps } from "./bots-core-deps.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export function createBotsCoreSoulRoutes(deps: BotsCoreRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, auth, json, readBody }) => {
+  return async ({ req, res, url, path, method, auth, json, readBody }) => {
     const {
       store,
       wireBot,
@@ -124,7 +124,8 @@ export function createBotsCoreSoulRoutes(deps: BotsCoreRouteDeps): RouteHandler 
       if (!ownerOrAdminOf(auth, bot) && !computerOwner(auth)) {
         return json(res, 403, { error: "forbidden: only the bot owner or an admin can read its prompt", code: "bot_prompt_owner_only" });
       }
-      return json(res, 200, previewSystemPrompt(bot, sessionPrincipal(auth) ?? undefined));
+      // `?thread=` previews a project's conversation (M-20261216-012)
+      return json(res, 200, previewSystemPrompt(bot, sessionPrincipal(auth) ?? undefined, url.searchParams.get("thread") ?? undefined));
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/overview$/);
     if (m && method === "GET") {

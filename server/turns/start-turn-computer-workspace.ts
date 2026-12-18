@@ -3,6 +3,7 @@
 // Never imports server/index.ts.
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import { stdioMcpWarmUnattended } from "../sandbox/stdio-mcp-warm-unattended.ts";
+import { projectStartFolder, turnProject } from "../projects/project-turn.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
 
@@ -13,6 +14,7 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
     beginMemoryTurn,
     cloudGuestOpened,
     directTurnClaimIsCurrent,
+    effectiveBotOwner,
     ensureTaskWorkspace,
     ensureWorkspace,
     inheritedTeamComputer,
@@ -63,7 +65,9 @@ export function createComputerWorkspaceStartTurn(host: StartTurnHost) {
       state.privateWorkspace
         // A confidential thread works in its own folder, never the bot's
         // project folder other threads share (server/threads/confidential-threads.ts).
-        ? store.pinTaskCwd(state.bot.id, state.threadId, state.privateWorkspace, { privateOnly: cloudGuestOpened(state.threadId) || store.isConfidentialThread(state.threadId) })
+        // A project's conversation starts in the project's folder when it
+        // lives on this server (server/projects/project-turn.ts).
+        ? store.pinTaskCwd(state.bot.id, state.threadId, state.privateWorkspace, { privateOnly: cloudGuestOpened(state.threadId) || store.isConfidentialThread(state.threadId), projectFolder: projectStartFolder(turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) })
         : null;
     // A bot's threads run side by side in one project folder, like several
     // Claude Code or Codex sessions open in one repo: the folder is never a

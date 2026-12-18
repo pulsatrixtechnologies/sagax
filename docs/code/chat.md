@@ -32,6 +32,32 @@ now means the section of that title in one of the files of `docs/code/`.
   transcript notice only when the caller leaves the refusal unhandled. Tests:
   `src/state/send-refusal.test.ts`, `src/components/send-key.test.ts`.
 
+## Projects: a project's pages and conversations (2026-12-17, #8195)
+
+The Projects personalization (M-20261216-012, off by default, row in Settings >
+Appearance > Sidebar) gives projects like the reference design: a folder of a
+bot's threads that carries a project (`project` on the folder record,
+`shared/wire-projects.ts`). While the switch is on:
+
+- the sidebar shows a Projects section under the pinned tiles, one row per
+  project with its grey place line (`src/components/projects/SidebarProjects.tsx`,
+  D-20261216-053, D-20261216-037), and the thread tree and the thread picker put
+  the same line under a project folder;
+- the Projects page (activeView `projects`, action `showProjects`) is a grid of
+  cards; New project is one window with the place as a radio list; a project's
+  page has "Start a conversation" and its conversations on the left, the Place,
+  Instructions and Files cards on the right (D-20261216-054 to D-20261216-056);
+- a project's conversation shows "Nimbus ›" before its title in the header, a
+  click back to the project's page (D-20261216-057);
+- with one conversation (threads off), a project's conversation is its own: the
+  thread carries `inProject`, so `shared/single-stream.ts` never counts it as a
+  segment (routine reports, peers and AI clients never land there) and
+  `openBotThread` opens it on its own (D-20261216-058 B); with the switch off it
+  is reached only in thread mode or by turning the switch back on.
+
+What the turn receives and where it starts: `docs/bot-workspace.md` (the
+`project` and `project-files` parts) and `docs/code/computers.md`.
+
 ## Cards a bot writes: one question per control (#4490, 2026-11-16)
 
 - `shared/card-rules.ts` reads every card a bot asks: ask_choice (`shared/options-card.ts`

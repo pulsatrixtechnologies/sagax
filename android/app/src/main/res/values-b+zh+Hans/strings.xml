@@ -449,7 +449,7 @@
 
     <string name="mobile_dictation_isn_t_available_for_this_langu_1a6b15c5">此语言无法使用听写。</string>
 
-    <string name="mobile_dictation_needs_microphone_access_enable_e9addded">听写功能需要麦克风权限。请前往“设置 → SagaxMobile”激活。</string>
+    <string name="mobile_dictation_needs_microphone_access_enable_e9addded">听写功能需要麦克风权限。请前往“设置 → Sagax”激活。</string>
 
     <string name="mobile_does_0ae736c9">运行方式</string>
 

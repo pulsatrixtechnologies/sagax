@@ -141,7 +141,7 @@ export function ProjectFilesCard({ botId, project }: { botId: string; project: P
               <a href={projectFileUrl(botId, file.path)} download={file.name} className="min-w-0 flex-1 truncate hover:underline" title={file.path}>{file.name}</a>
               <span className="shrink-0 text-[12px] text-ink-tertiary">{formatFileBytes(file.bytes)}</span>
               <button type="button" disabled={busy} aria-label={t("projects.files.remove", { name: file.name })} title={t("projects.files.remove", { name: file.name })} onClick={() => void remove(file.name)}
-                className="flex size-6 shrink-0 items-center justify-center rounded text-ink-tertiary opacity-0 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-40"><Trash2 size={13} aria-hidden="true" /></button>
+                className="flex size-6 shrink-0 items-center justify-center rounded text-ink-tertiary opacity-0 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 disabled:opacity-40"><Trash2 size={13} aria-hidden="true" /></button>
             </li>
           ))}
         </ul>

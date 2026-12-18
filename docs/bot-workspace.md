@@ -17,6 +17,8 @@ in any editor, and that the persona editor shows under **Rules**, **Memory** and
 | `memory/archive.md`, `memory/log/<day>.md` | What moved out of MEMORY.md; what happened each day | Never loaded; `session_search` finds them | none | Memory, Files |
 | `docs/<name>.md` | Reference material: procedures, templates, lists | On demand; each turn carries a short index | 256 KB per file (store cap) | Files, `docs_update` |
 | `skills/<name>/` | Imported and learned skills | On demand; enabled skills are indexed each turn | skills index cap | Persona > Skills |
+| `projects/<id>/INSTRUCTIONS.md` | A project's instructions (M-20261216-012): the Projects personalization's project page writes it | Every turn of the project person's conversations in that project, right after the rules | 100 lines / 12 KB, like one rule set; a write over 12 KB is refused | The project's page, Files (its person only), `sagax_settings` `project.instructions` |
+| `projects/<id>/files/` | A project's files | On demand; the project's conversations carry an index (name, size, binary or not); binary files are copied where the tools run on an organization server | 20 names, then a count | The project's page (drop zone), Files (its person only) |
 | anything else | Task output, downloads, project files | Never loaded | none | read-only in Files, with a download |
 
 Where things go, in one line each:
@@ -39,9 +41,13 @@ progress). `RULES.md` holds only the rules specific to one bot.
 2. Standing instructions (`SOUL.md`)
 3. **Rules** (`RULES.md` and the other rule sets that are on, in order): `buildSystemPrompt`
    places a part with id `rules` right after the soul wherever a call site lists it
+   - **Project** (`server/projects/project-prompt.ts`): in a project's conversation, its name,
+     description, place and instructions, right after the rules; empty elsewhere, so the
+     prompt is the same bytes; `projects/` reads are refused on another person's turn
 4. About the user, setup, files, computer, connections, team and the other sections
 5. Memory (`MEMORY.md`, then the topic index)
 6. **Documents index** (`docs/`)
+   - **Project files**: the project's `files/` index, volatile like the documents index
 7. Skills index, skill instructions, playbooks, mentions
 
 The Rules block is delimited like the soul:

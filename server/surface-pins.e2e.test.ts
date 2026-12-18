@@ -14,6 +14,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { freePortBlock } from "./testing/ports.ts";
+import { hostTimeout } from "./testing/host-timeout.ts";
 import { removeTempDir, stopGracefully } from "./testing/cleanup.ts";
 import { readCuaConnection } from "./local-computer.ts";
 import { DESKTOP_PARENT_IMPORT, DESKTOP_PARENT_STDIO, handDesktopComputer } from "./testing/desktop-computer.ts";
@@ -48,8 +49,12 @@ describe("surface pin provenance against the real server", () => {
     expect(result.status, `${method} ${path}: ${JSON.stringify(result.body)}`).toBeLessThan(400);
     return result.body;
   };
+  // One cold server boot has outlasted a flat 20 seconds on a loaded runner
+  // (#8294 failed on both macos-latest and windows-latest), so the boot wait
+  // gets hostTimeout(60_000): four times the old bound, doubled on Windows.
+  // The deadline only bounds failures; a satisfied wait returns at once.
   async function until<T>(read: () => T | Promise<T>, accept: (value: T) => boolean): Promise<T> {
-    const end = Date.now() + 20_000;
+    const end = Date.now() + hostTimeout(60_000);
     for (;;) {
       const value = await read();
       if (accept(value)) return value;
@@ -163,7 +168,7 @@ describe("surface pin provenance against the real server", () => {
     expect(savedTask(bot.id, task.threadId)?.surfaceSource).toBeUndefined();
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   it("still refuses to change a busy thread's surface", async () => {
     await start();
@@ -182,7 +187,7 @@ describe("surface pin provenance against the real server", () => {
     await idle(bot.id, task.threadId);
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   it("clears every auto pin an older build left at boot, and keeps the person's pin", async () => {
     await start();
@@ -212,7 +217,12 @@ describe("surface pin provenance against the real server", () => {
     expect(output).not.toContain("auto-pinned thread");
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  // This test boots the real server three times (seed, repair, and the
+  // once-only check), so it carries its own timeout: three cold boots on a
+  // loaded runner do not fit the default (#8294). Every test here boots the
+  // real server at least once and carries hostTimeout(120_000) for the same
+  // reason: a cold boot on a loaded runner can outlast the 20-second default.
+  }, hostTimeout(120_000));
 
   it("preserves pre-provenance user pins at boot and after Works on changes", async () => {
     await start();
@@ -240,7 +250,7 @@ describe("surface pin provenance against the real server", () => {
     await expect.poll(() => savedTask(bot.id, task.threadId)?.surface, { timeout: 5_000 }).toBe("local");
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   it("mounts the VM for a turn into a thread auto-pinned to this computer", async () => {
     await start();
@@ -268,7 +278,7 @@ describe("surface pin provenance against the real server", () => {
     await expect.poll(() => savedTask(bot.id, task.threadId)?.surface, { timeout: 5_000 }).toBeUndefined();
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   it("records no pin when an Auto turn claims the VM, and the next turn decides again", async () => {
     await start();
@@ -299,7 +309,7 @@ describe("surface pin provenance against the real server", () => {
     await idle(bot.id, task.threadId);
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   it("keeps a person's pin when Works on changes under it", async () => {
     await start();
@@ -343,7 +353,7 @@ describe("surface pin provenance against the real server", () => {
     }
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   // A place that fails never sticks (the Hosted desktop incident): a
   // select_computer move holds only that request, so the next message runs
@@ -393,7 +403,7 @@ describe("surface pin provenance against the real server", () => {
     boatDown = false;
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 
   // A line relayed from Slack was written there, not in this conversation,
   // so it never makes this the thread the person is in (server/threads/main-thread.ts):
@@ -428,5 +438,5 @@ describe("surface pin provenance against the real server", () => {
     boatDown = false;
     await apiOk("DELETE", `/api/bots/${bot.id}`);
     await stop();
-  });
+  }, hostTimeout(120_000));
 });

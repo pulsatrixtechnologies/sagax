@@ -329,8 +329,10 @@ function budgetFor(path: string, absolute: string): WorkspaceBudget | undefined 
 
 /** Every file and folder of the workspace, depth first, folders before
  * their files. Hidden entries (a dot name: engine settings, skill
- * revisions) and links are left out; reads never create the workspace. */
-export function workspaceTree(botId: string, opts: { memoryEnabled?: boolean } = {}): { entries: WorkspaceEntry[]; truncated: boolean } {
+ * revisions) and links are left out; reads never create the workspace.
+ * `hide` leaves out a path and everything under it (a project's folder to
+ * anyone but its person). */
+export function workspaceTree(botId: string, opts: { memoryEnabled?: boolean; hide?: (path: string) => boolean } = {}): { entries: WorkspaceEntry[]; truncated: boolean } {
   const root = workspaceDir(botId);
   const ruleFiles = new Map(listRuleSets(botId).map((set) => [set.file, set.enabled]));
   const loadOpts = { ...opts, ruleFiles };
@@ -360,7 +362,7 @@ export function workspaceTree(botId: string, opts: { memoryEnabled?: boolean } =
       }
       const path = prefix ? `${prefix}/${name}` : name;
       const absolute = join(dir, name);
-      if (stat.isSymbolicLink()) continue;
+      if (stat.isSymbolicLink() || opts.hide?.(path)) continue;
       const createdAt = Math.round(stat.birthtimeMs || stat.ctimeMs);
       if (stat.isDirectory()) {
         entries.push({ path, kind: "dir", bytes: 0, createdAt, modifiedAt: Math.round(stat.mtimeMs), load: workspaceLoad(`${path}/`, loadOpts), editable: false, markdown: false });

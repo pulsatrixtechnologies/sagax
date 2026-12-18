@@ -941,10 +941,14 @@ export function createWorkerRoutes(deps: WorkerRouteDeps): RouteHandler {
         const controller = new AbortController();
         const onClose = () => controller.abort();
         req.once("close", onClose);
-        const hit = await deps.bell.wait(deviceId, userId, waitMs, controller.signal);
+        await deps.bell.wait(deviceId, userId, waitMs, controller.signal);
         req.off("close", onClose);
         if (controller.signal.aborted || res.writableEnded) return;
-        if (hit) ({ beforeQueue, result } = take());
+        // Always take again after the wait, hit or not: while this computer
+        // waited, a turn for another computer can land in the queue, and the
+        // pre-wait snapshot would drop it silently (it never waits, so no line
+        // ever says it is waiting). The fresh take keeps every other row.
+        ({ beforeQueue, result } = take());
         if (result.status !== 200) return json(res, result.status, { error: result.error, retry: true });
       }
       const seen = deps.workers().map((worker) => worker.deviceId === deviceId && worker.userId === userId

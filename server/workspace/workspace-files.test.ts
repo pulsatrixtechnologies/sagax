@@ -368,7 +368,7 @@ describe("the Files list", () => {
     write("docs/a.md", "# A\n");
     markWorkspaceUse(BOT, ["docs/a.md"], Date.now());
     let allowed = true;
-    const route = createBotWorkspaceRoutes({ bot: (id) => (id === BOT ? { id: BOT, soul: "Be brief." } : undefined), mayEdit: () => allowed });
+    const route = createBotWorkspaceRoutes({ bot: (id) => (id === BOT ? { id: BOT, soul: "Be brief." } : undefined), mayEdit: () => allowed, projectPerson: () => true });
     const answer = async (path: string, method = "GET", body: unknown = {}) => {
       const replies: Array<{ status: number; body: unknown }> = [];
       const url = new URL(`http://x${path}`);
@@ -414,5 +414,50 @@ describe("the Files list", () => {
       expect((await answer(path!, method!, { path: "RULES.md", text: "x", from: "docs/a.md", to: "docs/b.md" })).reply!.status, path).toBe(403);
     }
     expect(readFileSync(join(workspaceDir(BOT), "RULES.md"), "utf8")).toBe("- Ask first.\n");
+  });
+
+  it("leaves a project's folder out for anyone but the project person (M-20261216-012)", async () => {
+    write("projects/p1/INSTRUCTIONS.md", "# Nimbus\n- Answer in French.\n");
+    write("projects/p1/files/brief.md", "Nimbus brief");
+    write("docs/a.md", "# A\n");
+    let person = false;
+    const route = createBotWorkspaceRoutes({ bot: (id) => (id === BOT ? { id: BOT } : undefined), mayEdit: () => true, projectPerson: () => person });
+    const answer = async (path: string, method = "GET", body: unknown = {}) => {
+      const replies: Array<{ status: number; body: unknown }> = [];
+      const url = new URL(`http://x${path}`);
+      await route({
+        req: {} as never, res: {} as never, url, path: url.pathname, method, auth: {} as never,
+        json: ((_res: unknown, status: number, body: unknown) => { replies.push({ status, body }); }) as never,
+        readBody: (async () => body) as never,
+      });
+      return replies[0]!;
+    };
+    const listed = async () => ((await answer(`/api/bots/${BOT}/workspace`)).body as { entries: Array<{ path: string }> }).entries.map((entry) => entry.path);
+    // an admin or an edit grant opens Files: no projects/ in the tree, and
+    // every path under it is absent, whatever its case
+    expect(await listed()).toContain("docs/a.md");
+    expect((await listed()).filter((path) => path.toLowerCase().startsWith("projects"))).toEqual([]);
+    const refused: Array<[string, string, unknown]> = [
+      ["download?path=projects/p1/INSTRUCTIONS.md", "GET", {}],
+      ["download?path=Projects/p1/files/brief.md", "GET", {}],
+      ["download?path=./projects/p1/INSTRUCTIONS.md", "GET", {}],
+      ["count?path=projects", "GET", {}],
+      ["upload?path=projects/p1/files/x.md", "POST", {}],
+      ["entry?path=projects/p1&recursive=1", "DELETE", {}],
+      ["mkdir", "POST", { path: "projects/p2" }],
+      ["touch", "POST", { path: "projects/p1/files/y.md", text: "y" }],
+      ["rename", "POST", { from: "projects/p1/INSTRUCTIONS.md", to: "docs/leak.md" }],
+      ["rename", "POST", { from: "docs/a.md", to: "projects/p1/files/a.md" }],
+    ];
+    for (const [tail, method, body] of refused) {
+      expect((await answer(`/api/bots/${BOT}/workspace/${tail}`, method, body)).status, `${method} ${tail}`).toBe(404);
+    }
+    expect(readFileSync(join(workspaceDir(BOT), "projects/p1/INSTRUCTIONS.md"), "utf8")).toContain("Answer in French");
+    expect(existsSync(join(workspaceDir(BOT), "docs/leak.md"))).toBe(false);
+    expect(existsSync(join(workspaceDir(BOT), "projects/p1/files/y.md"))).toBe(false);
+    // the project person keeps them in Files
+    person = true;
+    expect(await listed()).toEqual(expect.arrayContaining(["projects/p1/INSTRUCTIONS.md", "projects/p1/files/brief.md"]));
+    expect((await answer(`/api/bots/${BOT}/workspace/count?path=projects`)).body).toMatchObject({ count: 2 });
   });
 });

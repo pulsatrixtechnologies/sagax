@@ -162,4 +162,30 @@ describe("a drawn row keeps the box it held (#7337)", () => {
     expect(rows.map(drawn)).toEqual(["live", "held", "held", "held"]);
     expect(rows.map(heldHeight)).toEqual([null, "44px", "44px", "44px"]);
   });
+
+  it("does not keep a placeholder that was never painted (#8325)", async () => {
+    // The page's frame clock: the same value until the page is drawn again.
+    const timeline = { currentTime: 1000 };
+    Object.defineProperty(document, "timeline", { configurable: true, value: timeline });
+    try {
+      const rows = await renderList("orion", false);
+      expect(rows.map(heldHeight)).toEqual(["44px", "44px", null, "44px"]);
+      // Drawn in the same frame its placeholder was committed in (a list that
+      // widens its tail before the first paint): nobody saw that box, so the
+      // row takes its own at once.
+      await renderList("nimbus", false);
+      expect(rows.map(drawn)).toEqual(["held", "live", "live", "held"]);
+      expect(rows.map(heldHeight)).toEqual(["44px", null, null, "44px"]);
+      // A frame later the other placeholders were on screen: one drawn now
+      // keeps its box through that commit, as before.
+      timeline.currentTime = 1016;
+      await renderList("ada", false);
+      expect(rows.map(drawn)).toEqual(["live", "live", "live", "held"]);
+      expect(rows.map(heldHeight)).toEqual(["44px", null, null, "44px"]);
+      act(() => vi.advanceTimersToNextFrame());
+      expect(rows.map(heldHeight)).toEqual([null, null, null, "44px"]);
+    } finally {
+      delete (document as { timeline?: unknown }).timeline;
+    }
+  });
 });

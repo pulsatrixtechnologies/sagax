@@ -1,4 +1,4 @@
-import { startTransition, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { startTransition, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 /* Virtualized list rows (#2755). A long list (the chat transcript, the
    sidebar's bots and threads) keeps one light element per row; only the
@@ -49,6 +49,64 @@ export function eagerTailStart(keys: readonly string[], fill: number, estimate: 
     if (total >= fill) return index;
   }
   return 0;
+}
+
+/** The share of its pane a list's drawn tail must cover in the first frame. */
+export const EAGER_TAIL_PANES = 1.5;
+
+/** Pure: how many trailing rows render at once next, when the last `count`
+ * drew `drawn` pixels of the `fill` the pane needs. Scaled from what those
+ * rows measured, a few rows at least and four times as many at most, so a
+ * tail of rows that draw nothing (hidden steps) still converges in a few
+ * passes; never more than the list holds. */
+export function widerEagerTail(count: number, drawn: number, fill: number, total: number): number {
+  const scaled = drawn > 0 ? Math.ceil((count * fill) / drawn) + 1 : count * 4;
+  return Math.min(total, Math.max(count + 4, Math.min(scaled, Math.max(count, 2) * 4)));
+}
+
+/** The pixels of drawn rows that end the scroller's content: from the lowest
+ * row still held to the end. Null when no row is held. */
+function drawnTailHeight(scroller: HTMLElement): number | null {
+  const held = scroller.querySelectorAll<HTMLElement>('[data-virtual-row="held"]');
+  const lowest = held[held.length - 1];
+  if (!lowest) return null;
+  const origin = scroller.getBoundingClientRect().top - scroller.scrollTop;
+  return scroller.scrollHeight - (lowest.getBoundingClientRect().bottom - origin);
+}
+
+/** The first index of a list that renders at once (#8325). `estimatedFrom`
+ * (eagerTailStart) counts rows at their remembered or estimated height, and
+ * a row that draws nothing or a short one counts as much as a tall one: the
+ * first frame of a switch then drew a few rows over a pane of placeholders,
+ * and the pane filled and shifted row by row after it. So the tail is
+ * measured once the list is laid out, before the frame is painted, and
+ * widened until its drawn rows cover the pane and a half. One measure per
+ * list (`listKey`): rows drawn stay drawn, and new ones join at the end. A
+ * pane that is not laid out (no box) keeps the estimate. */
+export function useFilledEagerTail(listKey: string, total: number, estimatedFrom: number, paneRef: RefObject<HTMLElement | null> | undefined): number {
+  const [tail, setTail] = useState({ key: listKey, count: 0 });
+  const from = Math.max(0, Math.min(estimatedFrom, total - (tail.key === listKey ? tail.count : 0)));
+  const filled = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    const pane = paneRef?.current;
+    if (!pane || !total || filled.current === listKey) return;
+    const fill = pane.clientHeight * EAGER_TAIL_PANES;
+    if (!fill) return;
+    const drawn = from > 0 ? drawnTailHeight(pane) : null;
+    if (drawn === null || drawn >= fill) {
+      filled.current = listKey;
+      return;
+    }
+    setTail({ key: listKey, count: widerEagerTail(total - from, drawn, fill, total) });
+  }, [listKey, total, from, paneRef]);
+  return from;
+}
+
+/** The frame a commit belongs to: the same value until the page is drawn
+ * again. Null where the document has no timeline. */
+function frameTime(): number | null {
+  const time = typeof document === "undefined" ? null : document.timeline?.currentTime;
+  return typeof time === "number" ? time : null;
 }
 
 type WatchZone = "near" | "far" | "visible";
@@ -180,14 +238,27 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
   // layout during render would force a reflow and could pick up another box.
   const placeholder = live ? undefined : rememberedRowHeight(rowKey) ?? estimate;
   const [heldHeight, setHeldHeight] = useState(placeholder);
+  // #8325: a placeholder committed and drawn over before the page was painted
+  // (the tail a list widens in the commit that mounts it) was never on
+  // screen: there is no box to keep, and the row takes its own at once, for
+  // good. `heldFrame` is the frame the row came to be held in.
+  const heldFrame = useRef<number | null>(null);
+  const unseen = placeholder === undefined && heldHeight !== undefined && heldFrame.current !== null && heldFrame.current === frameTime();
   useLayoutEffect(() => {
     if (placeholder !== undefined) {
       if (heldHeight !== placeholder) setHeldHeight(placeholder);
     } else if (heldHeight !== undefined) {
+      if (unseen) {
+        setHeldHeight(undefined);
+        return;
+      }
       const frame = requestAnimationFrame(() => setHeldHeight(undefined));
       return () => cancelAnimationFrame(frame);
     }
-  }, [placeholder, heldHeight]);
+  }, [placeholder, heldHeight, unseen]);
+  useLayoutEffect(() => {
+    heldFrame.current = live ? null : frameTime();
+  }, [live]);
   // The key a height is remembered by can change without the row moving (the
   // sidebar's density is part of it): the observers stay, only the key follows.
   // Re-observing every row on a density change queued one intersection and one
@@ -259,7 +330,7 @@ export function VirtualRow({ rowKey, eager = false, estimate, initiallyShown = f
       watcher.visible.unobserve(element);
     };
   }, []);
-  const held = placeholder ?? heldHeight;
+  const held = placeholder ?? (unseen ? undefined : heldHeight);
   return (
     <div
       ref={ref}

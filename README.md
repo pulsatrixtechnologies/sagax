@@ -294,7 +294,7 @@ Everything else is in [docs/](docs/), indexed in [docs/README.md](docs/README.md
 
 ## Roadmap
 
-Seventeen themes, each with its state today. **Shipping now** is merged and
+Eighteen themes, each with its state today. **Shipping now** is merged and
 arrives with the next release; **Being built** has an open pull request or
 work in progress; **Next** is decided and not started; **Later** is planned
 and waits for a design choice. No date is promised.
@@ -316,8 +316,9 @@ and waits for a design choice. No date is promised.
 | [iPad like the desktop](ROADMAP.md#13-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
 | [On the phone](ROADMAP.md#14-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
 | [More for calls and meetings](ROADMAP.md#15-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| [Several accounts in one window](ROADMAP.md#16-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| [Custom roles for organizations](ROADMAP.md#17-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| [Interface layouts](ROADMAP.md#16-interface-layouts) | Next | The window wears one of five layouts, and each new layout brings its own theme. |
+| [Several accounts in one window](ROADMAP.md#17-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
+| [Custom roles for organizations](ROADMAP.md#18-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
 The detail of every theme, line by line, and what shipped in the last
 releases: [ROADMAP.md](ROADMAP.md).

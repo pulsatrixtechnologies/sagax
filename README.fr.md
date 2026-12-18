@@ -285,7 +285,7 @@ Tout le reste est dans [docs/](docs/), indexé dans [docs/README.md](docs/README
 
 ## Feuille de route
 
-Dix-sept thèmes, chacun avec son état actuel. **Offert sous peu** : fusionné, arrive avec la
+Dix-huit thèmes, chacun avec son état actuel. **Offert sous peu** : fusionné, arrive avec la
 prochaine version. **En chantier** : une demande de tirage est ouverte ou le travail est en cours.
 **À venir** : décidé, pas commencé. **Plus tard** : prévu, en attente d'un choix de conception.
 Aucune date n'est promise.
@@ -307,8 +307,9 @@ Aucune date n'est promise.
 | [L'iPad comme le bureau](ROADMAP.md#13-ipad-like-the-desktop) | En chantier | L'app iPad prend la disposition et les écrans de l'app de bureau. |
 | [Sur le téléphone](ROADMAP.md#14-on-the-phone) | À venir | Numériser, photos, et actions sur ce qu'un message contient, sur iPhone et Android. |
 | [Plus pour les appels et les réunions](ROADMAP.md#15-more-for-calls-and-meetings) | À venir | Répondre à un bot pendant qu'il est au téléphone; d'autres services de réunion. |
-| [Plusieurs comptes dans une fenêtre](ROADMAP.md#16-several-accounts-in-one-window) | Plus tard | Passer d'un compte, d'une organisation ou d'un profil local à l'autre sur place. |
-| [Rôles sur mesure pour les organisations](ROADMAP.md#17-custom-roles-for-organizations) | Plus tard | Un administrateur compose un rôle et voit qui gagne quoi avant d'enregistrer. |
+| [Dispositions de l'interface](ROADMAP.md#16-interface-layouts) | À venir | La fenêtre porte une des cinq dispositions, et chaque nouvelle disposition amène son propre thème. |
+| [Plusieurs comptes dans une fenêtre](ROADMAP.md#17-several-accounts-in-one-window) | Plus tard | Passer d'un compte, d'une organisation ou d'un profil local à l'autre sur place. |
+| [Rôles sur mesure pour les organisations](ROADMAP.md#18-custom-roles-for-organizations) | Plus tard | Un administrateur compose un rôle et voit qui gagne quoi avant d'enregistrer. |
 
 Le détail de chaque thème, ligne par ligne, est dans [ROADMAP.md](ROADMAP.md) (en anglais), et ce qui est
 sorti, dans les [notes de version](docs/releases/).

@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-13, after release 0.8.204.
+Last updated: 2026-12-18, after release 0.8.211.
 
 - [How to read this page](#how-to-read-this-page)
 - [Overview](#overview)
@@ -53,8 +53,9 @@ No date is promised here. A date appears only when a release note states it.
 | 13 | [iPad like the desktop](#13-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
 | 14 | [On the phone](#14-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
 | 15 | [More for calls and meetings](#15-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| 16 | [Several accounts in one window](#16-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| 17 | [Custom roles for organizations](#17-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| 16 | [Interface layouts](#16-interface-layouts) | Next | The window wears one of five layouts, and each new layout brings its own theme. |
+| 17 | [Several accounts in one window](#17-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
+| 18 | [Custom roles for organizations](#18-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
 ## Shipping now
 
@@ -121,6 +122,8 @@ State: Shipping now.
 | On a Mac, Sagax can start in the menu bar at login without opening its window, and a bot's own desktop can stay on ([#7654](https://github.com/pulsatrixtechnologies/sagax/pull/7654)). | Shipping now |
 | A failed turn in a room is reported to the person who wrote, not to the bot's owner ([#7492](https://github.com/pulsatrixtechnologies/sagax/pull/7492)). | Shipping now |
 | Security fixes from a full review of the code, such as secrets split across streamed pieces that never reach the event log ([#7635](https://github.com/pulsatrixtechnologies/sagax/pull/7635)). | Shipping now |
+| Projects show where each project lives, with its own pages, instructions and files ([#8302](https://github.com/pulsatrixtechnologies/sagax/pull/8302)). | Shipping now |
+| A personal switch in the sidebar hides bot avatars, names and roles only ([#8319](https://github.com/pulsatrixtechnologies/sagax/pull/8319)). | Shipping now |
 
 ## Being built
 
@@ -271,11 +274,23 @@ State: Next.
 | Rules for a meeting: trust before a bot speaks in a large or outside meeting, and instructions kept for one meeting. | Later |
 | Export a meeting's transcript, or delete its notes for good. | Later |
 
+### 16. Interface layouts
+
+State: Next.
+
+| Line | State |
+|---|---|
+| The window wears one of five layouts: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
+| Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
+| A preset table and its screen in Settings > Customize, to wear a layout and its theme together. | Next |
+| A gallery of the layouts. | Next |
+| The phone wears its own theme. | Next |
+
 ## Later
 
 Planned. Each waits for a design choice before any code.
 
-### 16. Several accounts in one window
+### 17. Several accounts in one window
 
 State: Later.
 
@@ -286,7 +301,7 @@ State: Later.
 | A count beside an account that needs you, and a notification that opens the right account. | Later |
 | A call stays on the line while you switch accounts. | Later |
 
-### 17. Custom roles for organizations
+### 18. Custom roles for organizations
 
 State: Later. This is part of Sagax Business, the organization console.
 

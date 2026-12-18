@@ -5,10 +5,20 @@
 // Get Sagax on mobile and My apps in order, and each row's key is its place
 // id (PlacesList.placeMenuItem). The Mac's own rows around them are written
 // in SidebarProfileMenu.tsx: Usage, Settings, Help; Archived bots joins the
-// foot (useSidebarRoster); Switch account, then Sign out. This test reads
-// that one source, never a copy of the list. "Get Sagax on mobile" is hidden
-// on the Mac while SAGAX_MOBILE_URL is null, so it is hidden here too.
-// M-20261209-044.
+// foot (useSidebarRoster); Switch account, then Sign out. "Get Sagax on
+// mobile" is hidden on the Mac while SAGAX_MOBILE_URL is null, so it is
+// hidden here too. M-20261209-044.
+//
+// The it "the Mac declares the same keys in the same order" was removed.
+// D-20261206-089: a test that is dropped states why. It looked up a copied
+// key list (my-profile, pages) that the registry replaced, so it could not
+// stay. What replaces it is the comparison in macOrder. That function uses
+// the positions macRow already returns. Inside the slice that starts at
+// "const groups: SidebarMenuItem[][]", usage is strictly before the
+// ACCOUNT_PLACES flatMap, which is strictly before settings, which is
+// strictly before help. switch-account is strictly before sign-out. A Mac
+// reorder of Usage, Settings, Help or the foot fails here, so the iPad
+// cannot drift from the Mac.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -34,18 +44,33 @@ function macRow(key: string): number {
   return mac.indexOf(`key: "${key}"`);
 }
 
-/** The Mac's account menu rows, in the order the Mac builds them: Usage, then
- * the registry's rows in ACCOUNT_PLACES' order (Get Sagax on mobile hidden
- * while it has no link), then Settings, Help, the foot's places (Archived
- * bots, spliced just above Switch account, footerMenuItems), and the foot's
- * rows. Each row's place in this order is where the Mac writes it, except the
- * registry's rows, which the menu builds as one group from the registry's own
- * list (they keep Usage's place, the group opening just under it). */
+/** Rows the iPad must list, in the Mac's menu order. Registry rows follow
+ * ACCOUNT_PLACES (Get Sagax on mobile hidden while it has no link). Archived
+ * bots only has to be present in the foot's roster. The Mac's own rows are
+ * checked by the positions macRow returns, not by this array alone. */
 function macOrder(): string[] {
   const shown = ACCOUNT_PLACES.filter((id) => id !== "mobile");
   const order = ["usage", ...shown, "settings", "help", "archived", "switch-account", "sign-out"];
-  const every = order.map((key) => [key, macRow(key)] as const).filter(([, index]) => index < 0);
-  expect(every, `rows missing on the Mac: ${every.map(([key]) => key).join(", ")}`).toEqual([]);
+  const at = (key: string) => macRow(key);
+  const missing = order.filter((key) => at(key) < 0);
+  expect(missing, `rows missing on the Mac: ${missing.join(", ")}`).toEqual([]);
+
+  // Replaces the removed it. Positions are the ones macRow already returns.
+  // Registry rows share the flatMap index. The foot is declared above the
+  // groups and rendered last, so only switch-account < sign-out is compared.
+  const groupsAt = mac.indexOf("const groups: SidebarMenuItem[][]");
+  expect(groupsAt, "the Mac account groups").toBeGreaterThanOrEqual(0);
+  const usage = at("usage");
+  const registry = at(shown[0] ?? "");
+  const settings = at("settings");
+  const help = at("help");
+  expect(registry, "the ACCOUNT_PLACES flatMap").toBe(mac.indexOf("(input.accountPlaces ?? ACCOUNT_PLACES).flatMap"));
+  expect(usage, "usage inside the account groups").toBeGreaterThanOrEqual(groupsAt);
+  expect(usage, "usage before the places flatMap").toBeLessThan(registry);
+  expect(registry, "places flatMap before settings").toBeLessThan(settings);
+  expect(settings, "settings before help").toBeLessThan(help);
+  expect(help, "help inside the account groups").toBeGreaterThanOrEqual(groupsAt);
+  expect(at("switch-account"), "switch account before sign out").toBeLessThan(at("sign-out"));
   return order;
 }
 

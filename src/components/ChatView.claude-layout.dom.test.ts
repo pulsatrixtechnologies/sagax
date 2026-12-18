@@ -5,7 +5,8 @@
 // it; the page card as a file; the box on one line with the layout's words;
 // under it the one-line note on the left and the model on the right
 // (D-20261217-024), the model rendered once. The default layout draws
-// today's conversation.
+// today's conversation. What the person hid in Customize stays hidden in
+// this layout too, zone by zone (D-20261127-004).
 import { createElement, type ComponentProps } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -35,6 +36,8 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 const { ChatView } = await import("./ChatView");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { setLocale } = await import("@/lib/i18n");
+const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+const { hideInZone } = await import("@/lib/ui-layout/draft");
 setLocale("en");
 
 const from = { botId: "atlas", name: "Atlas", color: "blue" as const };
@@ -73,6 +76,7 @@ afterEach(async () => {
   await act(async () => { root.unmount(); });
   host.remove();
   interfaceLayoutChoice.set("sagax");
+  resetUiLayoutStoreForTests();
   vi.unstubAllGlobals();
 });
 
@@ -139,6 +143,35 @@ describe("the Claude layout's conversation", () => {
     expect(model.className).toContain("shrink-0");
     // never folded into the + menu (the narrow box's Model row, #4093): the under row keeps it at every width
     expect(model.className).not.toContain("@max-");
+  });
+
+  it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
+    await render("claude");
+    expect(q("[data-composer-under-model]")).toBeNull();
+    expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
+    // the note keeps its line
+    expect(q("[data-composer-note]")).not.toBeNull();
+    // and the + menu draws no Model row in its place
+    const plus = q("[data-composer-plus]")!;
+    await act(async () => { plus.click(); });
+    expect(document.querySelectorAll("[data-test-model-picker], [data-composer-model-value]")).toHaveLength(0);
+  });
+
+  it("wears the message box's own ids on the model under the box, so the Customize mode can hide it there", async () => {
+    await render("claude");
+    const tagged = q('[data-composer-under-model] [data-ui-zone="composerBar"][data-ui-movable="model"]');
+    expect(tagged?.querySelector("[data-test-model-picker]")).not.toBeNull();
+  });
+
+  it("draws no \u2026 on the title when Customize hides the conversation's menu, and keeps who sees the bot in reach (D-20261127-004)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "exportMenu"));
+    await render("claude");
+    const header = q("[data-chat-header-bar]")!;
+    expect(header.querySelector("[data-chat-breadcrumb]")).not.toBeNull();
+    expect(header.querySelector("[data-conversation-menu]")).toBeNull();
+    // the share pill comes back to its own place, as in the default layout
+    expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
   });
 
   it("draws today's conversation in the default layout", async () => {

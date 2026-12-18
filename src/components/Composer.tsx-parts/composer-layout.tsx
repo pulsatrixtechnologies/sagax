@@ -4,11 +4,12 @@
 // the composer's own pieces read it here, so the default layout's classes
 // and bar stay as they were.
 import type { ReactNode } from "react";
-import type { ComposerBarItem } from "@/lib/composer-bar-layout";
+import type { ComposerBarItem, ComposerBarLayout } from "@/lib/composer-bar-layout";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
 import { ComposerUnderRow } from "./ComposerUnderRow";
+import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
 
 /** The box on one line: +, the field, the mic and send. Set on the box, so
  * the row and the field keep their own classes (#8107): the field leaves its
@@ -40,6 +41,15 @@ export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: 
 export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelUnder: boolean): T {
   if (!modelUnder) return slots;
   return { ...slots, left: slots.left.filter((id) => id !== "model"), right: slots.right.filter((id) => id !== "model") };
+}
+
+/** The model under the box, as the message box's zone shows it, saved or
+ * still a draft of the Customize mode (D-20261127-004): hidden there, it is
+ * drawn under the box no more than in the bar; shown, it wears the zone's
+ * ids, so the mode moves and hides it there as it does in the bar. */
+export function underModel(layout: ComposerBarLayout, customize: ComposerCustomizeApi, picker: ReactNode): ReactNode {
+  if (!layout.order.includes("model")) return null;
+  return <ComposerMovable id="model" customizing={customize.customizing} api={customize}>{picker}</ComposerMovable>;
 }
 
 /** The row under the box, when it holds something: the usage meter (its

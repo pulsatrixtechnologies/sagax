@@ -15,14 +15,15 @@ export const BREADCRUMB_MENU = "size-7 rounded-md border-transparent bg-transpar
 export function BreadcrumbTitle({ bot, config, menu }: {
   bot: Bot;
   config: ConfigStatus | null | undefined;
-  /** The conversation's menu, with the share row when the viewer may share. */
-  menu: (share: ExportTranscriptMenuProps["share"]) => ReactNode;
+  /** The conversation's menu, with the share row when the viewer may share;
+   * none when the header's zone hides it (D-20261127-004). */
+  menu?: (share: ExportTranscriptMenuProps["share"]) => ReactNode;
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [sharing, setSharing] = useState(false);
   const title = (bot.tasks ?? []).find((task) => task.threadId === bot.threadId)?.title?.trim();
   const access = chatShareState(bot);
-  const share = chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
+  const share = menu && chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
   return (
     <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
       <BotAvatar bot={bot} size={18} />
@@ -31,7 +32,7 @@ export function BreadcrumbTitle({ bot, config, menu }: {
         <span aria-hidden="true" className="shrink-0 text-ink-tertiary">/</span>
         <span className="min-w-0 truncate text-ink">{title}</span>
       </>}
-      <span ref={anchor} className="shrink-0">{menu(share)}</span>
+      {menu && <span ref={anchor} className="shrink-0">{menu(share)}</span>}
       {share && <ChatSharePill bot={bot} config={config} anchor={anchor} open={sharing} onOpenChange={setSharing} />}
     </span>
   );

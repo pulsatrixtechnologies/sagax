@@ -5,6 +5,8 @@
 // title, "…", close) with full screen and the bot panel at the pane's right
 // end; its modes are a bar under the tab; a floating bar holds pointer,
 // Annotate, Edit and Ask the bot. The default layout keeps today's stage.
+// The pane's panel button is the header's: hidden in Customize, it is drawn
+// in neither (D-20261127-004).
 // The harness is ChatView.page-real.dom.test.ts's.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -47,6 +49,8 @@ const { REDUCED_FADE_MS } = await import("./MenuMotion");
 const { resetOpenPage } = await import("@/lib/open-page");
 const { setLocale, t } = await import("@/lib/i18n");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
+const { getUiLayout, setUiLayout, resetUiLayoutStoreForTests } = await import("@/lib/ui-layout/preference");
+const { hideInZone } = await import("@/lib/ui-layout/draft");
 setLocale("en");
 
 const pageId = "pgRealFixture0001";
@@ -164,7 +168,7 @@ afterEach(async () => {
 
 const pane = () => container.querySelector<HTMLElement>(`[data-page-surface="${pageId}"]`)!;
 
-afterEach(() => { interfaceLayoutChoice.set("sagax"); });
+afterEach(() => { interfaceLayoutChoice.set("sagax"); resetUiLayoutStoreForTests(); });
 
 describe("the Claude layout's right pane", () => {
   it("opens the page beside the conversation, on its right, with the bot panel at the pane's top right", async () => {
@@ -181,6 +185,19 @@ describe("the Claude layout's right pane", () => {
     await act(async () => { pane().querySelector<HTMLButtonElement>("[data-page-bot-panel]")!.click(); });
     // the same toggle as the conversation's own button (botPillActions): the panel closed, it reopens
     expect(dispatched.at(-1)).toEqual({ type: "restoreBotPanel" });
+  });
+
+  it("draws no panel button in the pane when Customize hides it in the header (D-20261127-004)", async () => {
+    setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "botPanel"));
+    await act(async () => { interfaceLayoutChoice.set("claude"); });
+    await draw();
+    await openTheCard();
+    expect(panel()?.getAttribute("data-page-surface-mode")).toBe("beside");
+    expect(pane().querySelector("[data-page-header]")).not.toBeNull();
+    expect(pane().querySelector("[data-page-bot-panel]")).toBeNull();
+    expect(chatColumn().querySelector("[data-chat-bot-panel]")).toBeNull();
+    // full screen keeps its place at the pane's end
+    expect(pane().querySelector("[data-page-fullscreen]")).not.toBeNull();
   });
 
   it("draws the page's head as a tab, its modes as a bar and the floating tools", async () => {

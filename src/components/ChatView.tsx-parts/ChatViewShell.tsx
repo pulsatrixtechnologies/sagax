@@ -39,7 +39,8 @@ import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
 import { ChatViewBanners } from "./ChatViewBanners";
-import { ChatViewHeader } from "./ChatViewHeader";
+import { ChatViewHeader, useConversationHeaderZone } from "./ChatViewHeader";
+import { conversationHeaderControlOrder } from "@/lib/ui-layout/conversation-header-order";
 import { ChatViewPagePanel } from "./ChatViewPagePanel";
 import { ChatViewSheets } from "./ChatViewSheets";
 import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
@@ -110,6 +111,8 @@ export function ChatViewShell(m: Record<string, any>) {
   const { page: layoutPage, empty: layoutEmpty } = useInterfaceLayout();
   const paneHoldsPanel = pageBeside && Boolean(openPage) && layoutPage.header === "tab" && !remoteClient;
   const greetingHost = layoutEmpty === "greeting" && !side && !pageCover && (windowedMessages.length === 0 || askedFresh) && !bot.busy;
+  // the header's button, so hidden in the header's zone it is drawn in neither (D-20261127-004)
+  const panePanel = conversationHeaderControlOrder(useConversationHeaderZone()).includes("botPanel") && paneHoldsPanel;
   return (
 <PinnedHoldContext value={pinnedHold}>
 <ThreadLinkContext value={threadLink}>
@@ -432,7 +435,7 @@ export function ChatViewShell(m: Record<string, any>) {
           lastUserMessage={lastUserMessage}
           lastUserMessageHasAttachments={lastUserMessageHasAttachments}
           setEditingId={setEditingId}
-          {...(paneHoldsPanel ? { panel: { open: pillPanelOpen, onToggle: togglePanelFromPill } } : {})}
+          {...(panePanel ? { panel: { open: pillPanelOpen, onToggle: togglePanelFromPill } } : {})}
         />
       )}
     </Root>

@@ -25,6 +25,7 @@ import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
 import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -34,8 +35,6 @@ import {
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
-import { useInterfaceLayout } from "@/lib/interface-layout";
-import { DOTS_BAR_BUTTON, DotsBarActions, DotsThreadHead } from "../DotsThread";
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -119,7 +118,7 @@ export function ChatViewHeader({
   }, [side]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
-  const threadHead = useInterfaceLayout().top === "threadHead";
+  const threadHead = useDotsThreadHead();
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();

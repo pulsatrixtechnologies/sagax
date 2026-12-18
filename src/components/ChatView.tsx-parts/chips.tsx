@@ -15,6 +15,7 @@ import { ThreadChip } from "../ThreadChip";
 import { SendReceiptRow } from "../SendReceiptRow";
 import { answerPersonRequest, cardPlace, InputRequestCard, skipPersonRequest } from "../InputRequestCard";
 import { RenameTitle } from "../RenameTitle";
+import { DotsMeetFace, dotsMeetClass, useDotsMeet } from "../DotsThread";
 import { delegateModelLabel } from "../DelegationList";
 import { RoutineRunCard } from "../RoutineRunCard";
 import { MessageBoundary } from "../MessageBoundary";
@@ -29,9 +30,6 @@ import { WatchAlertExits, watchAlertOf } from "../WatchAlertExits";
 import { useChatRows } from "./types";
 import { routineResultFolded } from "@/lib/routine-result-stack";
 import { autoPausedRoutineToResume } from "@/lib/transient-notice";
-import { useInterfaceLayout } from "@/lib/interface-layout";
-import { DOTS_MEET_DRESS, DotsMeetFace } from "../DotsThread";
-import { cn } from "@/lib/cn";
 
 export function PeerLabel({ peer, autoModel }: { peer: PeerLine; autoModel?: Message["autoModel"] }) {
   "use memo";
@@ -234,9 +232,9 @@ export function EmptyChat({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
   // Dots (lot D5b): a new bot's first screen, its large mascot over its name and description
-  const meet = useInterfaceLayout().empty === "meet";
+  const meet = useDotsMeet();
   return (
-    <div data-dots-meet={meet ? "" : undefined} className={cn("flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center", meet && DOTS_MEET_DRESS)}>
+    <div data-dots-meet={meet ? "" : undefined} className={dotsMeetClass("flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center", meet)}>
       {meet && <DotsMeetFace bot={bot} />}
       {/* No mascot here: the header already shows the bot (2026-10-16).
           Simple mode renames in the bot's settings only. */}

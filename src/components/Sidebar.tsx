@@ -148,14 +148,13 @@ import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
-import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead } from "./DotsList";
+import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
@@ -2220,7 +2219,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
   // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
-  const railList = useInterfaceLayout().left === "rail" && viewport !== "phone";
+  const railList = useRailLayout() && viewport !== "phone";
   const density = railList ? "tight" : ownDensity;
   const multi = useSidebarMultiSelect({ state, density });
   const unread = useSidebarUnreadPills({ listRef: listFade.ref, state, selecting: multi.selecting });

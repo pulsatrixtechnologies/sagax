@@ -305,6 +305,13 @@ describe("Devin steering (#5792)", () => {
     expect(existsSync(started), "the first session/prompt reached the CLI").toBe(true);
   };
 
+  /** Waits until the CLI's rpc log carries count session/prompt lines: the
+   * append lands when the CLI reads the request, after the steer resolved. */
+  const untilPrompts = async (count: number) => {
+    for (let i = 0; i < 200 && sentPrompts().length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(sentPrompts()).toHaveLength(count);
+  };
+
   it("says it can steer, because its initialize flags midTurnPrompts", async () => {
     await start();
     expect(instance!.adapter.capabilities.queueing).toBe(true);
@@ -316,6 +323,7 @@ describe("Devin steering (#5792)", () => {
     const { turnId } = await instance!.adapter.sendTurn({ threadId, text: "Build the report.", cwd: scratch, approvalMode: "full" });
     await untilStarted();
     expect(await instance!.adapter.steer!(threadId, "  Use pytest, not unittest.  ")).toBe("steered");
+    await untilPrompts(2);
     expect(sentPrompts()).toEqual(["session/prompt", "session/prompt"]);
 
     writeFileSync(gate(), "finish");

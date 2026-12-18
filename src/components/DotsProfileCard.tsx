@@ -7,12 +7,13 @@
 // computer's own row from Settings > Computer), its recent work
 // (BotTaskSection) and its Library (LibraryTab, opened in place). A click
 // outside, Escape (the panel's own) or the profile button closes it.
-import { ChevronRight, ExternalLink } from "lucide-react";
+import { ChevronRight, ExternalLink, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { cn } from "@/lib/cn";
 import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { BotAvatar } from "./Avatar";
 import { CallButton } from "./CallView";
 import { BotTaskSection } from "./bot-settings/BotTaskSection";
@@ -37,6 +38,7 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const dispatch = useStoreDispatch();
   const bridge = useDesktopBridgeStatus();
   const [library, setLibrary] = useState(false);
   // just under the conversation's top bar, whatever the skin's frame and the window's chrome
@@ -70,6 +72,9 @@ export function DotsProfileCard({ bot, computer, slackUrl, onClose }: {
           <span className="truncate text-[17px] font-semibold text-ink">{bot.name}</span>
           <span className="text-[14px] text-ink-secondary">{t(working ? "chat.activity.working" : "presence.online")}</span>
         </span>
+        {/* the bot's page, as the column's gear: its settings stay one click away */}
+        <button type="button" data-bot-panel-gear="" aria-label={t("botPanel.editPersona")} title={t("botPanel.editPersona")} onClick={() => dispatch({ type: "openPersonaEditor", botId: bot.id, section: "overview" })}
+          className="ml-auto flex size-8 shrink-0 items-center justify-center self-start rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink"><Settings size={17} strokeWidth={1.75} aria-hidden="true" /></button>
       </div>
       <div className="flex gap-2">
         {/* the word is the button's: a press on it presses the call button */}

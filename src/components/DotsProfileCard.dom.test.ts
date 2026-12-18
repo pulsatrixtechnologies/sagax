@@ -93,6 +93,9 @@ describe("the Dots profile card", () => {
     expect(shown.querySelector(`[data-call-target="${fixture.bot.id}"]`)).not.toBeNull();
     expect(shown.querySelector('[data-bot-settings-section="computer"]')).not.toBeNull();
     expect(shown.querySelector('[data-bot-settings-section="task-list"]')).not.toBeNull();
+    // the bot's page stays one click away, as the column's gear
+    await act(async () => { shown.querySelector<HTMLButtonElement>("[data-bot-panel-gear]")!.click(); });
+    expect(now!.personaEditor?.botId).toBe(fixture.bot.id);
   });
 
   it("on a Mac, this computer's own row follows the bot's computer", async () => {

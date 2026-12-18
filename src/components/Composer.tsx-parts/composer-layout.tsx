@@ -1,0 +1,48 @@
+// What a layout changes in the message box (interface presets, lot D3b of
+// M-20261217-036): Claude's one-line box and its model under the box
+// (D-20261217-024). The layout table says it (src/lib/interface-layout.ts);
+// the composer's own pieces read it here, so the default layout's classes
+// and bar stay as they were.
+import type { ReactNode } from "react";
+import type { ComposerBarItem, ComposerBarLayout } from "@/lib/composer-bar-layout";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { ComposerUnderRow } from "./ComposerUnderRow";
+import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
+
+/** The box on one line: +, the field, the mic and send. Set on the box, so
+ * the row and the field keep their own classes (#8107): the field leaves its
+ * full-width first line for its place between + and the controls, at least
+ * 12rem wide, and a box too narrow for that wraps again into two rows (plan
+ * section 3, narrow windows). */
+export const INLINE_BOX = "[&_[data-composer-row]]:items-center [&_[data-composer-row]>.order-first]:order-none [&_[data-composer-row]>.order-first]:basis-auto [&_[data-composer-row]>.order-first]:min-w-[12rem]";
+
+/** The layout's box, and whether it draws the model under the box (Claude's,
+ * D-20261217-024): then never in the bar nor the + menu. `modelHere`: a bot's
+ * own 1:1 box, where the model chip is offered at all. */
+export function useComposerLook(modelHere: boolean) {
+  const under = useInterfaceLayout().composer;
+  return { under, modelUnder: under.model === "under" && modelHere };
+}
+
+/** The bar's two sides, without the model when the layout draws it under the box. */
+export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelUnder: boolean): T {
+  if (!modelUnder) return slots;
+  return { ...slots, left: slots.left.filter((id) => id !== "model"), right: slots.right.filter((id) => id !== "model") };
+}
+
+/** The model under the box, as the message box's zone shows it, saved or
+ * still a draft of the Customize mode (D-20261127-004): hidden there, it is
+ * drawn under the box no more than in the bar; shown, it wears the zone's
+ * ids, so the mode moves and hides it there as it does in the bar. */
+export function underModel(layout: ComposerBarLayout, customize: ComposerCustomizeApi, picker: ReactNode): ReactNode {
+  if (!layout.order.includes("model")) return null;
+  return <ComposerMovable id="model" customizing={customize.customizing} api={customize}>{picker}</ComposerMovable>;
+}
+
+/** The row under the box, when it holds something: the usage meter (its
+ * placement below), and in a layout that says so, the one-line note at the
+ * start and the model at the end. */
+export function underRow(meter: ReactNode, extra: { note: ReactNode; model: ReactNode }): ReactNode {
+  if (!meter && !extra.note && !extra.model) return null;
+  return <ComposerUnderRow meter={meter ?? undefined} note={extra.note ?? undefined} model={extra.model ?? undefined} />;
+}

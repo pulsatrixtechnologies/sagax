@@ -18,6 +18,9 @@ export interface ComposerPlaceholderInput {
   /** The bot's role (its title), said after the name as the sidebar, the
    * chat header's pill and the bot panel say it. */
   botTitle?: string;
+  /** The layout's words for an empty 1:1 box (src/lib/interface-layout.ts,
+   * `composer.placeholder`): "Reply…" under Claude's. */
+  layout?: LocaleKey | null;
   /** The layout's own words for the empty box of a 1:1 conversation
    * (src/lib/interface-layout.ts `composer.placeholder`): "Message" under
    * the duet layout. Null or absent keeps "Message <name> · <role>". */
@@ -39,7 +42,7 @@ export function composerPlaceholder(input: ComposerPlaceholderInput): string {
   if (input.recording) return t("composer.placeholder.listening");
   if (input.question) return t("composer.placeholder.question");
   if (input.groupName === undefined && input.layoutWords) return t(input.layoutWords);
-  if (input.groupName === undefined) return botPlaceholder(input.botName, input.botTitle);
+  if (input.groupName === undefined) return input.layout ? t(input.layout) : botPlaceholder(input.botName, input.botTitle);
   if (input.busy) return t("composer.placeholder.write");
   return input.goalMode
     ? t("composer.placeholder.goal", { name: input.groupName })

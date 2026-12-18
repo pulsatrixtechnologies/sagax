@@ -11,6 +11,7 @@ import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
 import { splitBesideMain } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu, type ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
+import { BREADCRUMB_MENU, BreadcrumbTitle } from "./BreadcrumbTitle";
 import { TaskPicker } from "../TaskPicker";
 import { CallReducedPill, LiveCallChip } from "../LiveCallPill";
 import { CallHeaderLock } from "../CallHeaderLock";
@@ -131,6 +132,8 @@ export function ChatViewHeader({
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
+  // Claude's layout (lot D3b): "bot / thread" and "…" at the top left, on a hairline
+  const breadcrumb = useInterfaceLayout().top === "breadcrumb" && !side;
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
@@ -207,7 +210,10 @@ export function ChatViewHeader({
   const exportMenu = inMenu ? conversationMenu({
     ...(chatShareOffered(bot, state.config) ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
     ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
-  }) : !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+  }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+  // The title's "…" is the same menu: hidden in the header's zone, it leaves
+  // the title too (D-20261127-004), and the share pill keeps its own place.
+  const crumbMenu = breadcrumb && controlOrder.includes("exportMenu");
 
   const openLiveCall = (botId: string, threadId: string) => {
     const target = bots.find((candidate) => candidate.id === botId);
@@ -226,7 +232,7 @@ export function ChatViewHeader({
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
-  const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
+  const tasks = narrowHeader || breadcrumb ? null : <TaskPicker bot={bot} />;
 
   const controlById: Record<string, ReactNode> = threadHead
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
@@ -248,7 +254,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
@@ -258,7 +264,7 @@ export function ChatViewHeader({
     {/* M-20261211-006: during a call the call bar owns the header, so
         the share pill waits until the call ends. */}
     {threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
-    {onThisCall || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
+    {onThisCall || crumbMenu || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
     {watchScreen}
     {orderedControls}
     </>}
@@ -285,17 +291,18 @@ export function ChatViewHeader({
         // the centred pill (the default), or a plain title at the top left of
         // this bar, on the bar's own ground, which hides whatever scrolls
         // there. The transcript keeps its room under the bar either way.
-        align={conversationHeader === "title" ? "start" : "center"}
+        align={breadcrumb || conversationHeader === "title" ? "start" : "center"}
+        className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
-        start={pinnedPages.length > 0 ? <ChatPinnedPages /> : undefined}
+        start={pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined}
         // @container/chathead lets the chips on the right fold to icon
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
-          : conversationHeader === "title" ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
+          : conversationHeader === "title" || breadcrumb ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.

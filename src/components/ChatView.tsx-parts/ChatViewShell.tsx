@@ -13,9 +13,10 @@ import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { useChatColumnClass } from "@/lib/chat-bubble-width";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { PANE_RIGHT_CHAT } from "../PageTabParts";
 import { GREETING_HOST } from "./GreetingHome";
+import { GreetingHomeProvider } from "@/lib/greeting-home";
+import { useShellLayout } from "./useShellLayout";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
@@ -39,8 +40,7 @@ import { EmptyChat } from "./chips";
 import { FreshTopicDivider, PreviousTopicsLine, StreamEarlierTopics, TopicDivider } from "./stream";
 import { NewConversationInstead } from "./NewConversationInstead";
 import { ChatViewBanners } from "./ChatViewBanners";
-import { ChatViewHeader, useConversationHeaderZone } from "./ChatViewHeader";
-import { conversationHeaderControlOrder } from "@/lib/ui-layout/conversation-header-order";
+import { ChatViewHeader } from "./ChatViewHeader";
 import { ChatViewPagePanel } from "./ChatViewPagePanel";
 import { ChatViewSheets } from "./ChatViewSheets";
 import { CHAT_EDGE_FADE_PX, ChatEdgeFade } from "@/components/ChatEdgeFade";
@@ -107,13 +107,10 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
-  // Claude's layout: the page on the right with the bot panel's button (lot D3c), the box under the greeting of an empty conversation (lot D3d)
-  const { page: layoutPage, empty: layoutEmpty } = useInterfaceLayout();
-  const paneHoldsPanel = pageBeside && Boolean(openPage) && layoutPage.header === "tab" && !remoteClient;
-  const greetingHost = layoutEmpty === "greeting" && !side && !pageCover && (windowedMessages.length === 0 || askedFresh) && !bot.busy;
-  // the header's button, so hidden in the header's zone it is drawn in neither (D-20261127-004)
-  const panePanel = conversationHeaderControlOrder(useConversationHeaderZone()).includes("botPanel") && paneHoldsPanel;
+  const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
+  const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
+<GreetingHomeProvider value={greetingHost}>
 <PinnedHoldContext value={pinnedHold}>
 <ThreadLinkContext value={threadLink}>
     <ChatWindowProvider value={chatWindow}>
@@ -250,7 +247,7 @@ export function ChatViewShell(m: Record<string, any>) {
           ) : hiddenCount > 0 || bot.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          {windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn) && <EmptyChat bot={bot} />}
+          {emptyShown && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><LiveTurnsContext value={liveTurns}><ChatBusyContext value={busy}>
             <ConversationGalleryProvider>
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
@@ -449,5 +446,6 @@ export function ChatViewShell(m: Record<string, any>) {
     </ChatWindowProvider>
     </ThreadLinkContext>
 </PinnedHoldContext>
+</GreetingHomeProvider>
   );
 }

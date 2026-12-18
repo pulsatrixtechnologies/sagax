@@ -3,7 +3,9 @@
 // home. A new conversation greets the person by the time of day, with the
 // bot's mascot and their first name; "To: {bot}" opens the compose picker to
 // choose the bot; the box sits under the greeting, on two rows, with the
-// home's words. The default layout keeps today's empty conversation.
+// home's words. The default layout keeps today's empty conversation. One
+// rule says when the home shows: the greeting and the box read it alike, on
+// New in the single conversation (threads hidden) too, never in a side chat.
 import { createElement, type ComponentProps } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -44,11 +46,11 @@ const bot: Bot = {
 
 let host: HTMLDivElement;
 let root: Root;
-async function render(layout: "sagax" | "claude", hour = 9, name = "Alex Gagnon") {
+async function render(layout: "sagax" | "claude", hour = 9, name = "Alex Gagnon", shown: Bot = bot, extra: Partial<AppState> = {}, side?: { label: string }) {
   vi.setSystemTime(new Date(2026, 11, 17, hour, 0, 0));
   await act(async () => { interfaceLayoutChoice.set(layout); });
-  fixture.state = { bots: [bot], selectedId: bot.id, activeView: "chat", config: { profile: { name } } as AppState["config"] };
-  await act(async () => { root.render(createElement(ChatView, { bot })); });
+  fixture.state = { bots: [shown], selectedId: shown.id, activeView: "chat", config: { profile: { name } } as AppState["config"], ...extra };
+  await act(async () => { root.render(createElement(ChatView, { bot: shown, ...(side ? { side: side as never } : {}) })); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
@@ -103,6 +105,29 @@ describe("the Claude layout's home", () => {
     expect(q("[data-greeting-host]")).not.toBeNull();
     expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("How can I help you today?");
+  });
+
+  it("greets on New in the single conversation (threads hidden), the box under it with the home's words: one rule for both", async () => {
+    // New over a topic of the one conversation (startNewTopic): the topic
+    // under it still has its messages, the view asked for a fresh one
+    const talked = {
+      ...bot, threadId: "now",
+      messages: [{ id: "m1", role: "bot", kind: "text", text: "Live answer", at: 3 }],
+      tasks: [{ threadId: "first", title: "Invoices", createdAt: 1 }, { threadId: "now", title: "Backups", createdAt: 3, updatedAt: 4 }],
+    } as Bot;
+    await render("claude", 9, "Alex Gagnon", talked, { freshTopic: { nova: { threadId: "now", auto: false } } } as Partial<AppState>);
+    expect(host.textContent).not.toContain("Live answer");
+    expect(q("[data-greeting-home]")).not.toBeNull();
+    expect(q("[data-greeting-host]")).not.toBeNull();
+    expect(q("[data-composer-box]")!.dataset.composerInline).toBeUndefined();
+    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("How can I help you today?");
+  });
+
+  it("draws no greeting in a side chat, where the box stays in its place", async () => {
+    await render("claude", 9, "Alex Gagnon", bot, {}, { label: "Side" });
+    expect(q("[data-greeting-host]")).toBeNull();
+    expect(q("[data-greeting-home]")).toBeNull();
+    expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).not.toBe("How can I help you today?");
   });
 
   it("keeps today's empty conversation in the default layout", async () => {

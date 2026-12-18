@@ -9,6 +9,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
 import { ComposerUnderRow } from "./ComposerUnderRow";
+import { useGreetingHome } from "@/lib/greeting-home";
 import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
 
 /** The box on one line: +, the field, the mic and send. Set on the box, so
@@ -28,10 +29,12 @@ export function useComposerLook(modelHere: boolean) {
 
 /** The layout's box in this conversation: one line (Claude's), except on a
  * new conversation's home, where the box sits under the greeting on two rows
- * with the home's words (lot D3d); else the layout's words for a 1:1 box. */
+ * with the home's words (lot D3d); else the layout's words for a 1:1 box.
+ * The home is the conversation's one rule (showsGreetingHome), never a
+ * second reading of the bot's messages. */
 export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: LocaleKey | null } {
   const layout = useInterfaceLayout();
-  const home = layout.empty === "greeting" && bot !== undefined && bot.messages.length === 0 && !bot.busy;
+  const home = useGreetingHome() && bot !== undefined;
   return home
     ? { inline: false, words: "composer.placeholder.home" }
     : { inline: layout.composer.row === "inline", words: layout.composer.placeholder };

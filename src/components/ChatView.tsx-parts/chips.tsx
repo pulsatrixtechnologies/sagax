@@ -4,8 +4,8 @@ import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { api, openRoutineRun, openThread, type Bot, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, shallowEqual } from "@/state/store-selector";
 import { useAdvancedMode } from "@/lib/interface-mode";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { GreetingHome } from "./GreetingHome";
+import { useGreetingHome } from "@/lib/greeting-home";
 import { readableError } from "@/lib/plain-error";
 import { plainPreviewText } from "@/lib/plain-preview";
 import type { PeerLine } from "@/lib/peer-message";
@@ -232,9 +232,8 @@ export function RoutineRunRow({ message, botId, threadId, onResume, widget, widg
 export function EmptyChat({ bot }: { bot: Bot }) {
   const dispatch = useStoreDispatch();
   const advanced = useAdvancedMode();
-  // Claude's layout greets the person (lot D3d, GreetingHome.tsx)
-  const look = useInterfaceLayout().empty;
-  if (look === "greeting") return <GreetingHome bot={bot} />;
+  // Claude's layout greets the person where the conversation's rule says so (lot D3d, GreetingHome.tsx)
+  if (useGreetingHome()) return <GreetingHome bot={bot} />;
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center">
       {/* No mascot here: the header already shows the bot (2026-10-16).

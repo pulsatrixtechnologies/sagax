@@ -4,7 +4,8 @@
 // conversation stays mounted while another view shows; Library is the main
 // bot's own (the panel's LibraryTab) with the way to My apps; opening a
 // conversation or another screen brings the conversation back. The other
-// layouts draw no tab bar.
+// layouts draw no tab bar. Over a page that keeps the whole window (the
+// review of #8360), the tab bar's own views stay in the centred column.
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -34,13 +35,13 @@ let root: Root;
 let container: HTMLDivElement;
 let dispatched: Action[];
 
-async function draw(state: Partial<AppState> = {}) {
+async function draw(state: Partial<AppState> = {}, fullWidth = false) {
   const value = {
     state: { ...initialState, connected: true, hydrated: true, selectedId: "nova", bots: [bot("atlas", "Atlas"), bot("nova", "Nova", { chiefOfStaff: true })], config: { profile: { name: "Sample Person" } }, ...state } as AppState,
     dispatch: (action: Action) => { dispatched.push(action); },
     flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
   };
-  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, onOpenBotList: () => {}, children: createElement("main", { "data-test-main": "" }) });
+  const frame = createElement(LayoutFrame, { botId: "nova", botListOpen: false, onOpenBotList: () => {}, fullWidth, children: createElement("main", { "data-test-main": "" }) });
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: frame })); });
 }
 const tab = (index: number) => container.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index]!;
@@ -95,6 +96,16 @@ describe("the tab bar under the column (under: tabs)", () => {
     await draw({ selectedId: "atlas" });
     expect(tab(0).getAttribute("aria-selected")).toBe("true");
     expect(container.querySelector("[data-test-library]")).toBeNull();
+  });
+
+  it("over a page that keeps the whole window, Library still sits in the centred column", async () => {
+    interfaceLayoutChoice.set("duet");
+    await draw({}, true);
+    const column = () => container.querySelector<HTMLElement>("[data-layout-column]")!.getAttribute("data-layout-column");
+    expect(column()).toBe("full");
+    const library = [...container.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((button) => button.dataset.layoutTab === "library")!;
+    await act(async () => { library.click(); });
+    expect(column()).toBe("centered");
   });
 
   it("every layout without tabs draws none", async () => {

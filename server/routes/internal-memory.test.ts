@@ -483,6 +483,25 @@ describe("createInternalMemoryRoutes", () => {
     expect(markWorkspaceUse).toHaveBeenCalledOnce();
   });
 
+  it("GET /api/internal/workspace/read of projects/ follows everyone the conversation reaches, a room included (M-20261216-012)", async () => {
+    const readWorkspaceText = vi.fn(() => ({ path: "projects/p1/INSTRUCTIONS.md", text: "private plans", bytes: 13, offset: 0, nextOffset: null }));
+    const people: Record<string, string[]> = { "t-1": ["owner"], "t-room": ["owner", "pr_bob"] };
+    const route = createInternalMemoryRoutes(deps({ readWorkspaceText, isPerspicax: () => true, turnSpeaker: () => "owner", threadPeople: (_bot, threadId) => people[threadId] ?? [] }));
+    const read = async (threadId: string) => {
+      const { sent, run } = call(route, {
+        path: "/api/internal/workspace/read", method: "GET",
+        url: new URL("http://local/api/internal/workspace/read?path=projects/p1/INSTRUCTIONS.md"),
+        capability: { botId: "bot-1", threadId, generation: "g-1" },
+      });
+      await run();
+      return sent[0];
+    };
+    expect(await read("t-1")).toMatchObject({ status: 200, body: { text: "private plans" } });
+    // the person's own turn in a room another person reads: absent
+    expect(await read("t-room")).toMatchObject({ status: 200, body: { exists: false } });
+    expect(readWorkspaceText).toHaveBeenCalledOnce();
+  });
+
   it("GET /api/internal/workspace/read reads the plugin folders of the turn (#4082)", async () => {
     const turnPlugins = [{ name: "helper", dir: "/copy/helper", scope: "organization" }];
     const turnPluginFolders = vi.fn(() => turnPlugins);

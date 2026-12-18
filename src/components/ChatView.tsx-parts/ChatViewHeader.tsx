@@ -1,4 +1,6 @@
 import { PanelRight } from "lucide-react";
+import { Settings as PanelGear } from "lucide-react";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -23,6 +25,7 @@ import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
 import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
 import { useWebPanels } from "@/lib/web-panel-preferences";
@@ -153,6 +156,9 @@ export function ChatViewHeader({
     );
   };
 
+  // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
+  // reference's header draws it; the same button, action and label.
+  const panelGear = useInterfaceLayout().panelIcon === "gear";
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
@@ -163,7 +169,7 @@ export function ChatViewHeader({
       title={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
       className={cn(CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
     >
-      <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />
+      {panelGear ? <PanelGear size={18} strokeWidth={1.75} aria-hidden="true" /> : <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   ) : null;
 
@@ -221,7 +227,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : chatHeader}
+          {hideName ? null : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 

@@ -59,8 +59,8 @@ describe("SkinPicker", () => {
   it("shows the families, not the twelve skins, and Hibou 98 only once unlocked", () => {
     open("pulsatrix");
     const families = [...host.querySelectorAll("[data-skin-family]")].map((el) => el.getAttribute("data-skin-family"));
-    // the themes of the interface presets are families too (Claude, M-20261217-036)
-    expect(families).toEqual(["pulsatrix", "studio", "atelier", "claude"]);
+    // the themes of the interface presets are families too (M-20261217-036)
+    expect(families).toEqual(["pulsatrix", "studio", "atelier", "claude", "reference", "duet"]);
     expect(tile("pulsatrix")!.getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent).not.toMatch(/[–—]/);
   });

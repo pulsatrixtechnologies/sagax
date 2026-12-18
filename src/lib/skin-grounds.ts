@@ -162,5 +162,51 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#303030",
       "#242424"
     ]
+  },
+  "duet-light": {
+    "scheme": "light",
+    "app": "#f9f9f7",
+    "ink": "#0b0b0b",
+    "surfaces": [
+      "#f9f9f7",
+      "#f2f2ef",
+      "#ededeb",
+      "#fbfbf9",
+      "#f2f2f0"
+    ]
+  },
+  "duet-dark": {
+    "scheme": "dark",
+    "app": "#1f1e1d",
+    "ink": "#faf9f5",
+    "surfaces": [
+      "#1f1e1d",
+      "#1a1918",
+      "#30302e",
+      "#262624"
+    ]
+  },
+  "reference-light": {
+    "scheme": "light",
+    "app": "#fcfcfc",
+    "ink": "#1c1c1c",
+    "surfaces": [
+      "#fcfcfc",
+      "#f5f5f5",
+      "#eeeeee",
+      "#ffffff",
+      "#f4f4f4"
+    ]
+  },
+  "reference-dark": {
+    "scheme": "dark",
+    "app": "#121212",
+    "ink": "#f5f5f5",
+    "surfaces": [
+      "#121212",
+      "#161616",
+      "#1f1f1f",
+      "#1b1b1b"
+    ]
   }
 };

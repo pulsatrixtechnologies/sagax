@@ -36,6 +36,8 @@ export async function handleInternalSessionsFiles(
             ...progress,
             // The attachment store is never a source.
             roots: deps.messageFileRoots(from.id, threadId).filter((root) => root !== ATTACHMENTS_DIR),
+            // a project's folder stays its person's (M-20261216-012)
+            closedProjects: deps.closedProjectsForThread(from.id, threadId, [deps.turnSpeaker(threadId)]),
             ...(vm ? { guest: { root: VM_WORKSPACE_GUEST, host: vm.workspaceDir } } : {}),
             ...(capability.deliversSavedFiles && capability.turnStartedAt !== undefined
               ? { savedThisTurn: { since: capability.turnStartedAt, refuse: [deps.dataDir()] } }

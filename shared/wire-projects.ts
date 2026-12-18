@@ -23,10 +23,11 @@ export interface BotProjectContent {
   updatedAt: number;
 }
 
-/** Where the project lives; no place: Auto, the bot chooses. `device` is a
- * computer key, never shown: the person's label for it is. */
+/** Where the project lives; no place or "auto": Auto, the bot chooses (a
+ * project made with Auto keeps `{ where: "auto" }`, so it stays a project).
+ * `device` is a computer key, never shown: the person's label for it is. */
 export interface BotProjectPlace {
-  where: "cloud" | "this_computer" | "local_vm";
+  where: "auto" | "cloud" | "this_computer" | "local_vm";
   device?: string;
   folder?: string;
 }

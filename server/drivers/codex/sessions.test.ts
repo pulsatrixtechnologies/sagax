@@ -99,7 +99,10 @@ describe("Codex retained app-server", () => {
     await vi.advanceTimersByTimeAsync(10001);
     vi.useRealTimers();
     await expect.poll(() => alive(pid)).toBe(false);
-    expect(instance.adapter.hasSession("thread-osprey")).toBe(false);
+    // The idle retire removes the session record only after the process exit
+    // is observed and terminate() resolves (#8293): on a loaded runner the
+    // poll can see the dead pid a tick before the map entry goes.
+    await expect.poll(() => instance.adapter.hasSession("thread-osprey")).toBe(false);
     expect(await send({ resumeCursor: "codex-thread-1" })).toMatchObject({ ok: true });
     expect(seen().pid).not.toBe(pid);
   });

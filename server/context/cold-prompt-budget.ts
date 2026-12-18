@@ -31,6 +31,9 @@ export const COLD_PROMPT_SECTION_BUDGETS: Readonly<Record<string, number>> = {
   playbooks: 1_500,
   "team-memory": 2_000,
   docs: 1_500,
+  // M-20261216-012: a project's instructions and its files index
+  project: 3_000,
+  "project-files": 1_000,
   "rich-output": 1_200,
   recent: 800,
   browser: 1_200,

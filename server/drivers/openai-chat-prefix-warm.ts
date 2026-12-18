@@ -82,7 +82,7 @@ export interface PrefixWarmDeps {
   complete: (
     messages: OpenAIChatMessage[], model: string, stream: boolean, signal: AbortSignal | undefined, onDelta: undefined,
     tools: ChatToolDefinition[], onUsage: undefined, maxTokens: number, apiKey: string, effort: SendTurnInput["effort"],
-    conversationId: undefined, background: boolean,
+    conversationId: string, background: boolean,
   ) => Promise<Completion>;
   /** A turn is running on this runtime. */
   busy: () => boolean;
@@ -95,6 +95,9 @@ const worthReading = (cachedInput: number | undefined, costUsd: number | undefin
 export interface PrefixRead {
   model: string;
   key: string;
+  /** The conversation the read pre-reads. Its tool list goes out in the fixed order of that conversation
+   * (openai-chat-tool-list.ts `ordered`), the very bytes its turns send (#8286). */
+  conversation: string;
   effort: SendTurnInput["effort"];
   tools: ChatToolDefinition[];
   /** The request of a first turn of this bot with nothing typed (openai-chat.ts `messagesFor`). */
@@ -125,7 +128,7 @@ export function createPrefixWarm(deps: PrefixWarmDeps) {
     const abort = new AbortController();
     inFlight = abort;
     try {
-      const reply = await deps.complete(messages, job.model, true, abort.signal, undefined, job.tools, undefined, 1, job.key, job.effort, undefined, true);
+      const reply = await deps.complete(messages, job.model, true, abort.signal, undefined, job.tools, undefined, 1, job.key, job.effort, job.conversation, true);
       worth = worthReading(reply.usage?.cachedInput, reply.usage?.costUsd);
       read.add(id);
       last = worth ? "read" : "unwanted";

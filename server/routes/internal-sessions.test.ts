@@ -2,6 +2,9 @@
 // server/index.ts (#1388): agents, threads, close, attach-file, vm-exec,
 // rooms, session-search, session-read, skills, skills/stage.
 import type { ServerResponse } from "node:http";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { createInternalSessionsRoutes, type InternalSessionsDeps } from "./internal-sessions.ts";
@@ -57,6 +60,7 @@ function baseDeps(over: Partial<InternalSessionsDeps> = {}): InternalSessionsDep
     attachmentVm: async () => undefined,
     personDirectTurn: () => false,
     messageFileRoots: () => ["/tmp/bot-files"],
+    closedProjectsForThread: () => [],
     dataDir: () => "/tmp/data",
     isActive: () => true,
     requireActive: () => undefined,
@@ -208,6 +212,24 @@ describe("createInternalSessionsRoutes", () => {
       body: { path: "/home/cua/workspace/a.txt" },
     });
     expect(sent).toEqual([{ status: 403, body: { error: "source conversation does not belong to sender" } }]);
+  });
+
+  it("POST /attach-file leaves a project's folder out where the conversation's verdict shuts it (M-20261216-012)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "attach-project-"));
+    try {
+      mkdirSync(join(dir, "projects", "p1", "files"), { recursive: true });
+      writeFileSync(join(dir, "projects", "p1", "files", "brief.md"), "brief");
+      const closedProjectsForThread = vi.fn(() => [dir]);
+      const route = createInternalSessionsRoutes(baseDeps({ messageFileRoots: () => [dir], closedProjectsForThread, isPerspicax: () => true, turnSpeaker: () => "pr_bob" }));
+      for (const path of ["projects/p1/files/brief.md", "Projects/p1/files/brief.md", join(dir, "projects", "p1", "files", "brief.md")]) {
+        const { sent } = await call(route, { path: "/api/internal/attach-file", method: "POST", body: { path } });
+        expect(sent[0]?.status, path).toBe(404);
+      }
+      // the verdict is this conversation's, with the person of its turn
+      expect(closedProjectsForThread).toHaveBeenCalledWith(BOT.id, "t-1", ["pr_bob"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("POST /vm-exec refuses a foreign source (403)", async () => {

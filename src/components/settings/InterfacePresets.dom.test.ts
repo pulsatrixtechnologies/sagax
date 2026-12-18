@@ -6,6 +6,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import en from "@/locales/en.json";
+import fr from "@/locales/fr.json";
 import { ConfirmProvider } from "../ConfirmProvider";
 import { InterfacePresets } from "./InterfacePresets";
 import { setConversationHeader } from "@/lib/conversation-header";
@@ -32,15 +34,29 @@ afterEach(() => {
 });
 
 const tiles = () => [...container.querySelectorAll("[data-preset-tile]")].map((tile) => tile.getAttribute("data-preset-tile"));
+const tileNames = () => [...container.querySelectorAll("[data-preset-tile]")].map((tile) => tile.textContent?.trim());
 const checkOn = () => container.querySelector("[data-preset-tile][data-preset-worn]")?.getAttribute("data-preset-tile");
 const customBadge = () => container.querySelector("[data-presets-custom]");
+const PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
+const presetKey = (id: (typeof PRESET_IDS)[number]) => `settings.presets.${id}` as keyof typeof en;
+const PRESET_NAMES = PRESET_IDS.map((id) => en[presetKey(id)]);
 
 describe("the presets screen", () => {
   it("shows the five tiles and the check on the worn preset", () => {
     expect(wornInterfacePreset()).toBe("sagax");
     expect(tiles()).toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+    expect(PRESET_NAMES[0]).toBe("Sagax");
+    expect(PRESET_NAMES.slice(1).every((name) => name.startsWith("Inspired by "))).toBe(true);
+    expect(PRESET_IDS.slice(1).every((id) => fr[presetKey(id)].startsWith("Inspiré de "))).toBe(true);
+    expect(tileNames()).toEqual(PRESET_NAMES);
     expect(checkOn()).toBe("sagax");
     expect(customBadge()).toBeNull();
+  });
+
+  it("the layout row reads the same names as the tiles", () => {
+    act(() => { (container.querySelector("[data-pill-select]") as HTMLButtonElement).click(); });
+    const options = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim());
+    expect(options).toEqual(PRESET_NAMES);
   });
 
   it("clicking a tile applies the preset through applyInterfacePreset", () => {

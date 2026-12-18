@@ -1,12 +1,9 @@
-// The Dots layout's icon rail (interface presets, lot D5a of M-20261217-036,
-// #8343), as the rail of Dots in ChatGPT: the window bar (the window's
-// lights, then the button that folds the list into the rail and brings it
-// back), Home (the conversations), the places the registry gives the rail
-// layout that the list does not head (src/lib/places.ts), the Inbox, More
-// (every other place), Connect apps after a hairline, the person at the foot.
-// Each is the piece the sidebar already has, at its bare rail look; nothing
-// here is a second copy of a place. The list beside it is the sidebar's own
-// (Sidebar, DotsList.tsx).
+// The Dots layout's icon rail (interface presets, lot D5a of M-20261217-036, #8343),
+// as the rail of Dots in ChatGPT: the window bar (the lights, then the list's fold),
+// Home (the conversations), the registry's places the list does not head
+// (src/lib/places.ts), the Inbox, More, Connect apps, the person at the foot. Each
+// is the sidebar's own piece at its bare rail look, never a second copy of a place.
+// The list beside it is the sidebar's own (Sidebar, DotsList.tsx).
 import { Ellipsis, House, PanelLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { openPlace, type Place, type PlaceView } from "@/lib/places";

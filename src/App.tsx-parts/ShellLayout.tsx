@@ -273,7 +273,7 @@ export function ShellLayout(shell: ShellNavigation) {
       <div ref={setPanelSlot} data-split-panel-slot="" className="contents" />
       {remoteClient && state.settingsOpen && panelBotId && <BotSurface id={panelBotId}>{(current) => <RemoteAgentSettingsPanel bot={current} />}</BotSurface>}
       {state.personPanelId && <PersonPanel key={`person:${state.personPanelId}`} personId={state.personPanelId} />}
-      {state.memoryRecordId && <MemoryRecordPanel key={`record:${state.memoryRecordId}`} recordId={state.memoryRecordId} />}
+      {state.memoryRecordId && <MemoryRecordPanel key={`record:${state.memoryRecordId}:${state.memoryRecordMark ?? ""}`} recordId={state.memoryRecordId} factMark={state.memoryRecordMark} />}
       {remoteClient && state.computerOpen && bot && (
         <BotSurface key={`computer:${bot.id}`} id={bot.id}>{(current) => <RemoteDesktopPanel bot={current} />}</BotSurface>
       )}

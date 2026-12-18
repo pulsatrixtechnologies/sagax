@@ -8,11 +8,17 @@ export const TRANSCRIPT_GAP = "0.75rem";
  * replaces this as soon as the real composer mounts. */
 const FALLBACK_COMPOSER_PX = 64;
 
-export function transcriptEndPad(composerHeightPx: number): string {
+/** `floatingPx`: the waiting card the composer floats over the transcript
+ * (the strip's own height, src/components/Composer.tsx-parts/
+ * ComposerWaitingOverlay.tsx). The transcript leaves room for it too, so a
+ * card at the bottom of the conversation sits above the strip, readable and
+ * answerable, never under it. */
+export function transcriptEndPad(composerHeightPx: number, floatingPx = 0): string {
   const height = Number.isFinite(composerHeightPx)
     ? Math.max(0, Math.ceil(composerHeightPx))
     : FALLBACK_COMPOSER_PX;
-  return `calc(${height}px + ${TRANSCRIPT_GAP})`;
+  const floating = Number.isFinite(floatingPx) ? Math.max(0, Math.ceil(floatingPx)) : 0;
+  return floating > 0 ? `calc(${height}px + ${floating}px + ${TRANSCRIPT_GAP})` : `calc(${height}px + ${TRANSCRIPT_GAP})`;
 }
 
 /** Pad the transcript so rest-at-bottom leaves one inter-bubble gap of

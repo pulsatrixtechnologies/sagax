@@ -11,6 +11,7 @@ import { agentStateForBot, stateForBot } from "@/lib/mascot";
 import { askText, runSkill, skillPrompt } from "@/lib/verify-steps";
 import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { useChatColumnClass } from "@/lib/chat-bubble-width";
+import { transcriptEndPad } from "@/lib/composer-dock";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -77,6 +78,11 @@ export function ChatViewShell(m: Record<string, any>) {
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
   const dockClearance = composerDock.height + waitingOverlay.height;
+  // The transcript leaves room for the composer AND the waiting strip it
+  // floats over it, so a card at the bottom of the conversation (two
+  // approvals waiting at once included) sits above the strip, never under
+  // it, covered by it.
+  const transcriptPad = transcriptEndPad(composerDock.height, waitingOverlay.height);
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
@@ -191,7 +197,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDock.pad }}
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: transcriptPad }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}
         {...scrollHandlers}
@@ -201,7 +207,7 @@ export function ChatViewShell(m: Record<string, any>) {
           inert={preview ? true : undefined}
           aria-busy={preview ? true : undefined}
           className={cn(chatColumnClassName, "pt-14")}
-          style={{ paddingBottom: composerDock.pad }}
+          style={{ paddingBottom: transcriptPad }}
           role="log"
           // off: a polite log re-reads every tick and chip while the bot
           // works; TranscriptAnnouncer below speaks once when it is done

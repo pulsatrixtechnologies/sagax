@@ -467,3 +467,23 @@ describe("the foremost approval surface", () => {
     decisionsIn('[role="log"]');
   });
 });
+
+describe("two approvals waiting in one conversation clear the floating strip", () => {
+  const second = (): Message => ({
+    id: "a2", role: "bot", kind: "options", at: 4_500, text: "", from,
+    card: { title: "Send an email", subtitle: "team@example.com", options: ["Allow", "Deny"], requestId: "req-a2", tool: "mcp__example__send_mail", toolInput: JSON.stringify({ to: "team@example.com" }) },
+  } as unknown as Message);
+
+  it("keeps every waiting card above the strip the composer floats over the transcript", async () => {
+    const messages = [person, approval(), second()];
+    await render(messages);
+    // both asks wait: the strip floats over the transcript while they do
+    expect(host.querySelectorAll("[role=\"log\"] [data-inline-approval]")).toHaveLength(2);
+    // the transcript leaves the room of the composer AND of the floating
+    // strip, so the last cards sit above it, readable and answerable
+    const log = host.querySelector<HTMLElement>('[role="log"]')!;
+    expect(log.style.paddingBottom).toContain("120px");
+    const viewport = host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
+    expect(viewport.style.scrollPaddingBottom).toContain("120px");
+  });
+});

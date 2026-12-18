@@ -20,6 +20,7 @@ import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { INLINE_BOX } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -195,6 +196,9 @@ export function ComposerEditor({
   void setMyChromeRecord; void myChromeTaught; void setMyChromeTaught; void learnAvailable;
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
+  // the layout's box (lot D3b): one line under Claude's, its own words in a 1:1 conversation
+  const look = useInterfaceLayout().composer;
+  const inline = look.row === "inline";
   // the empty box's words of the layout the person wears (null: the bot's name)
   const layoutWords = useInterfaceLayout().composer.placeholder;
   return (
@@ -223,9 +227,11 @@ export function ComposerEditor({
       data-composer-box=""
       {...zoneProps}
       data-ultracode={bot && ultracodeFromSelection(bot.modelSelection) ? "" : undefined}
+      data-composer-inline={inline ? "" : undefined}
       className={cn(
         COMPOSER_PILL,
         bot && ultracodeFromSelection(bot.modelSelection) && "ultracode-chrome",
+        inline && INLINE_BOX,
       )}
     >
     {replyTo && (
@@ -303,6 +309,7 @@ export function ComposerEditor({
         groupHint: () => groupComposerHint(group!, members ?? [], { jevOn: jevRoomRoutingOn(config) }),
         botName: bot?.name ?? "",
         botTitle: bot?.title,
+        layout: look.placeholder,
         layoutWords,
       })}
       aria-label={composerAria}

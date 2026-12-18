@@ -116,6 +116,10 @@ export interface ThreadsHttpRouteDeps {
   messagePage(threadId: string, limit: number, before: string | null, viewer: ApprovalViewer): object;
   turnWorkplacePrincipal(threadId: string): string | undefined;
   messageFileRootsForThread(botId: string, threadId: string): string[];
+  /** M-20261216-012: the bot workspaces whose projects/ a read of this
+   * conversation's files by these readers leaves out (closedProjectsForThread,
+   * server/index-leaves/messageFileRootsForThread.ts). */
+  closedProjectsForThread(botId: string, threadId: string, readers: ReadonlyArray<string | undefined>): string[];
   threadFileRefForPath(threadId: string, path: string, messageId?: string): { id: string } | null | undefined;
   threadFileRefsFor(threadId: string): ThreadFileRef[];
   threadFileRoots(threadId: string, ref: unknown): string[];
@@ -369,8 +373,8 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const files = await listThreadFiles(
         listed,
         (ref) => isResultLink(ref.path)
-          ? statMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
-          : statMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? onComputer : {}),
+          ? statMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [], closedFor(deps, auth, threadId, ref.botId))
+          : statMessageFile(ref.path, threadFileRoots(threadId, ref), { ...(isBotCitation(ref) ? onComputer : {}), ...closedFor(deps, auth, threadId, ref.botId) }),
       );
       const pinned = threadFilePins.ids(threadId);
       return json(res, 200, { citationAccess, files: files.map((file: any) => pinned.has(file.id) ? { ...file, pinned: true } : file) });
@@ -396,8 +400,8 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const preview = url.searchParams.get("preview") === "1";
       const thumb = url.searchParams.get("thumb") === "1";
       const file = isResultLink(ref.path)
-        ? await openMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [])
-        : await openMessageFile(ref.path, threadFileRoots(threadId, ref), isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {});
+        ? await openMessageFile(ref.path, ref.botId ? [workspaceDir(ref.botId)] : [], closedFor(deps, auth, threadId, ref.botId))
+        : await openMessageFile(ref.path, threadFileRoots(threadId, ref), { ...(isBotCitation(ref) ? citedFileHome(deps, auth, threadId) : {}), ...closedFor(deps, auth, threadId, ref.botId) });
       if (thumb) {
         // Library row: a small square PNG, never the picture itself. Same
         // grant as the download (the listing entry and the roots above).
@@ -686,6 +690,12 @@ function citedFileHome(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: 
   return computer?.kind === "home" ? { home: computer.home } : {};
 }
 
+/** M-20261216-012: a bot's files read in this conversation for this person
+ * leave a project's folder out where the conversation's verdict says so. */
+function closedFor(deps: ThreadsHttpRouteDeps, auth: RequestAuth, threadId: string, botId: string | undefined): { closedProjects: string[] } {
+  return { closedProjects: botId ? deps.closedProjectsForThread(botId, threadId, [deps.actorPrincipalId(auth)]) : [] };
+}
+
 function messageFileHeaders(mime: string, bytes: number, inline: boolean, name: string): Record<string, string> {
   return {
     "content-type": mime,
@@ -756,6 +766,8 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (!href) return json(res, 400, { error: "path is required" });
 
     let roots: string[];
+    // a bot's own folders: the conversation's verdict on a project's folder (M-20261216-012)
+    let closed: { closedProjects: string[] } = { closedProjects: [] };
     let computer: ComputerFiles | null = null;
     let indexedHref = href;
     let servedHref = href;
@@ -799,6 +811,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
       const senderId = directBot?.id ?? message.from?.botId;
       if (!senderId) return json(res, 403, { error: "the file's bot author could not be verified" });
       if (deps.botFileGrant(senderId, auth, threadId)) {
+        closed = closedFor(deps, auth, threadId, senderId);
         if (privateResult) {
           roots = [workspaceDir(senderId)];
           if (body?.entry !== undefined) return json(res, 400, { error: "expected a file" });
@@ -826,7 +839,7 @@ async function handleThreadMessageFile(deps: ThreadsHttpRouteDeps, ctx: RouteCon
     if (wantsLocation && folderEntry !== undefined) {
       return json(res, 400, { error: "a folder entry has no streaming URL" });
     }
-    const onComputer = computer?.kind === "home" ? { home: computer.home } : {};
+    const onComputer = { ...(computer?.kind === "home" ? { home: computer.home } : {}), ...closed };
     let file: Awaited<ReturnType<typeof openMessageFile>>;
     try {
       file = folderEntry

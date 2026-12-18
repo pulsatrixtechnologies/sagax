@@ -57,6 +57,10 @@ export interface ArtifactSourceDeps {
   /** The text of a file in the bot's own workspace (workspace-files.ts
    * readWorkspaceText: refuses a path outside it, a link, a binary). */
   workspaceRead(botId: string, path: string): string;
+  /** Everyone the conversation reaches (M-20261216-012, conversationPeople in
+   * server/index-leaves/messageFileRootsForThread.ts): a page read from
+   * projects/ needs each of them to be the project person too. */
+  threadPeople?(botId: string, threadId: string): string[];
   callRemote?(spec: RemoteMcpSpec, tool: string, args: Record<string, unknown>, signal: AbortSignal): Promise<ToolAnswer>;
   /** Perspicax, on an organization server with a link; absent otherwise. */
   perspicax?: {
@@ -176,8 +180,9 @@ export function createArtifactSourceRunner(deps: ArtifactSourceDeps): (artifact:
       const path = typeof source.args.path === "string" ? source.args.path : "";
       if (!path.trim()) return { ok: false, error: "workspace_read needs args.path, a file of your workspace." };
       try {
-        // projects/ only for a page of the project person, the bot's owner (M-20261216-012), as workspace_read
-        authorizeProjectRead(path, [artifact.ownerPrincipalId ?? bot.ownerPrincipalId], bot.ownerPrincipalId ?? "");
+        // projects/ only for a page of the project person, the bot's owner, saved in a
+        // conversation that reaches no one else (M-20261216-012), as workspace_read
+        authorizeProjectRead(path, [artifact.ownerPrincipalId ?? bot.ownerPrincipalId, ...(deps.threadPeople?.(bot.id, threadId) ?? [])], bot.ownerPrincipalId ?? "");
         return { ok: true, value: commandValue(deps.workspaceRead(bot.id, path)) };
       } catch (error) {
         return { ok: false, error: error instanceof Error ? error.message : "The file could not be read." };

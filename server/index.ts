@@ -1901,7 +1901,7 @@ import { createInternalCapabilityIsActive } from "./index-leaves/internalCapabil
 import { createLocalVmAutoLifecycle } from "./index-leaves/localVmAutoLifecycle.ts";
 import { createLocalVmIdleFor } from "./index-leaves/localVmIdleFor.ts";
 import { createMarkTaskContextExternallyUpdated } from "./index-leaves/markTaskContextExternallyUpdated.ts";
-import { createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
+import { createClosedProjectsForThread, createConversationPeople, createMessageFileRootsForThread } from "./index-leaves/messageFileRootsForThread.ts";
 import { createMessagesIntegration } from "./index-leaves/messagesIntegration.ts";
 import { createNoteTurnsCutByShutdown } from "./index-leaves/noteTurnsCutByShutdown.ts";
 import { createNotify } from "./index-leaves/notify.ts";
@@ -7155,6 +7155,7 @@ bindLeafHost({
   get _deliverCalendarCallImpl() { return _deliverCalendarCallImpl; },
   get resolveReplyTarget() { return resolveReplyTarget; },
   get messageFileRootsForThread() { return messageFileRootsForThread; },
+  get closedProjectsForThread() { return closedProjectsForThread; },
   get threadFileRefForId() { return threadFileRefForId; },
   get threadFileRefForPath() { return threadFileRefForPath; },
   get attachmentVmForTurn() { return attachmentVmForTurn; },
@@ -8305,6 +8306,12 @@ const drainQueuedChannelSends = createDrainQueuedChannelSends(getLeafHost);
 const ensureCalendarCallRoom = createEnsureCalendarCallRoom(getLeafHost);
 const resolveReplyTarget = createResolveReplyTarget(getLeafHost);
 const messageFileRootsForThread = createMessageFileRootsForThread(getLeafHost);
+/** M-20261216-012: a project's folder of a bot's workspace, shut in a
+ * conversation that reaches anyone but the bot's person (chat links,
+ * attach_file, send_prompt files, claude_artifact files, page sources,
+ * workspace_read). */
+const closedProjectsForThread = createClosedProjectsForThread(getLeafHost);
+const conversationPeople = createConversationPeople(getLeafHost);
 const threadFileRefForId = createThreadFileRefForId(getLeafHost);
 const threadFileRefForPath = createThreadFileRefForPath(getLeafHost);
 const attachmentVmForTurn = createAttachmentVmForTurn(getLeafHost);
@@ -22930,7 +22937,9 @@ function threadFileRefsFor(threadId: string): ThreadFileRef[] {
 
 function libraryThreadFiles(threadId: string, auth: RequestAuth) {
   const files = visibleThreadFileRefs(threadFileRefsFor(threadId), (botId) => botFileGrant(botId, auth, threadId));
-  return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref)));
+  return listThreadFiles(files, (ref) => statMessageFile(ref.path, threadFileRoots(threadId, ref), {
+    closedProjects: ref.botId ? closedProjectsForThread(ref.botId, threadId, [actorPrincipalId(auth)]) : [],
+  }));
 }
 
 /** The roots one listed file may be read from: the private attachment store
@@ -24042,6 +24051,7 @@ const artifactRefresher = createArtifactRefresher({
     },
     toolDisabled: (server, tool) => Boolean(mcpDisabledTools(cfg)[server]?.includes(tool)),
     workspaceRead: (botId, path) => readWorkspaceText(botId, path).text,
+    threadPeople: (_botId, threadId) => conversationPeople(threadId),
     ...(IDENTITY.kind === "perspicax" ? { dispatchKpi: ({ artifact, args }) => runDispatchKpiSource(artifact, args) } : {}),
     vm: {
       state: async (botId) => {
@@ -24461,7 +24471,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     call: (principalId, tool, input, page) => personClaudeArtifactCall(principalId, tool, input, page),
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     speaker: (threadId) => safetyPrincipal(threadId).principalId ?? (IDENTITY.kind === "solo" ? localPrincipalId() : undefined),
-    workspaceFile: (botId, file) => claudeArtifactWorkspaceFile(botId, file)
+    workspaceFile: (botId, file, threadId) => claudeArtifactWorkspaceFile(botId, file, threadId)
   }),
   // save_artifact, update_artifact, list_artifacts, delete_artifact (server/routes/artifacts.ts)
   createArtifactInternalRoutes({
@@ -24675,6 +24685,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     setReplyNotify: (threadId, alert, fyi) => { if (alert) silentReplyThreads.delete(threadId); else silentReplyThreads.add(threadId); if (fyi) fyiReplyThreads.add(threadId); else fyiReplyThreads.delete(threadId); },
     roomFeedsBot,
     turnSpeaker: (threadId) => turnSpeakerPrincipals.get(threadId),
+    threadPeople: (_botId, threadId) => conversationPeople(threadId),
     localPrincipalId,
     skillsLibraryEnabled: () => skillsLibraryEnabled(cfg),
     personalSkillInputs,
@@ -24881,6 +24892,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     bindImessageMessage,
     keptCardRule: (bot, threadId, candidate) => keptCardRule(bot as unknown as BotRecord, threadId, candidate),
     workspaceDir,
+    closedProjectsForThread: (botId, threadId, readers) => closedProjectsForThread(botId, threadId, [...readers, turnSpeakerPrincipals.get(threadId)]),
     taskWorkspacesDir: () => TASK_WORKSPACES_DIR,
     sharedComputerPrincipal: (capability) => sharedComputerPrincipal(capability as InternalCapability),
     userComputerSpeaking: (principal, capability) => userComputerSpeaking(principal, capability),
@@ -24927,6 +24939,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     attachmentVm: (capability) => attachmentVmForTurn(capability as InternalCapability) as unknown as Promise<import("./routes/internal-sessions.ts").InternalSessionsVm | undefined>,
     personDirectTurn: (bot, threadId) => personDirectTurn(bot as unknown as BotRecord, threadId),
     messageFileRoots: (botId, threadId) => messageFileRootsForThread(botId, threadId),
+    closedProjectsForThread: (botId, threadId, readers) => closedProjectsForThread(botId, threadId, readers),
     personPlaceFile: (capability, path, maxBytes) => personPlaces.readFromPersonPlace(capability, path, maxBytes),
     dataDir: () => DATA_DIR,
     isActive: (capability) => internalCapabilityIsActive(capability as InternalCapability),
@@ -36315,6 +36328,7 @@ ROUTES.push(createThreadsHttpRoutes({
   messagePage,
   turnWorkplacePrincipal: (threadId) => turnWorkplaces.get(threadId)?.decision.principal ?? undefined,
   messageFileRootsForThread,
+  closedProjectsForThread,
   threadFileRefForPath,
   threadFileRefsFor,
   threadFileRoots,

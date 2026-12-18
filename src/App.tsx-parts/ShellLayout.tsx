@@ -166,8 +166,10 @@ export function ShellLayout(shell: ShellNavigation) {
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
       {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
-          column under Claude Duet's; every other layout, untouched. */}
-      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
+          column under Claude Duet's, the pages that need the width keeping
+          the whole window; every other layout, untouched. */}
+      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}
+        fullWidth={profileFillsMain || (!(composeOpen && (group || bot)) && (myProfileFillsMain || mainIsCode || mainIsPages || mainIsApps || Boolean(!remoteClient && localVmWorkspaceBotId)))}>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
         // (#2136); X or Escape goes back to the bot's chat.

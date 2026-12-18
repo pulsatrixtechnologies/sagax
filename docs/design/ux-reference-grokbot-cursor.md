@@ -2280,13 +2280,14 @@ Rules that hold at every width:
   arrow, then the voice conversation's own button, each starting its mode; the
   arrow keeps the microphone and the language, no mode rows. A group keeps the
   one mic. Sagax and Claude keep the one button.
-- The rounds top (interface layouts, Claude Duet, #8348): a layout with
-  `top: "rounds"` draws three round buttons over a centred column of 760px
-  (`RoundsHeader.tsx`, `LayoutFrame.tsx`): the menu opens the bot list as a
-  drawer at every width, the bot with its state dot opens its panel as the
-  header pill does, the account menu sits on the initials. The header bar is
-  not drawn there, except during a call with that bot. The window opens the
-  person's own Primary Bot once; the empty box says "Message".
+- The rounds top (interface layouts, Claude Duet, #8348): `top: "rounds"`
+  draws three rounds over a 760px column (`RoundsHeader.tsx`): the menu opens
+  the bot list as a drawer, the bot and its state dot open its panel as the
+  pill does, the account menu sits on the initials. The header bar's other
+  pieces move into the rounds row (the pinned pages left; the call chip and
+  "…", with Share and Watch, right); the bar stays during a call with that
+  bot. Pages that need the width, and a split view, keep the whole window.
+  The window opens the person's own Primary Bot once; the box says "Message".
 - Usage by account (D-20261208-033): the account menu, composer meter and
   tray share a dense table. Each row names the provider and plan above the
   account and the reset of its fullest limit, or the alert and return time.

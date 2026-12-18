@@ -5,7 +5,10 @@
 // the middle round is the bot of the open conversation, with the dot of its
 // state, and opens its panel as the chat header's pill does; the last round
 // is the account menu on the person's initials. A room keeps its own header,
-// so the middle round stays empty there.
+// so the middle round stays empty there. The two free sides hold what the
+// conversation's header bar held (rounds-slot.tsx): its pinned pages after
+// the menu, its call chips and "…" before the account.
+import type { Ref } from "react";
 import { Menu } from "lucide-react";
 
 import { BotAvatar } from "@/components/Avatar";
@@ -57,22 +60,30 @@ function PresenceRound({ bot }: { bot: Bot }) {
   );
 }
 
-export function RoundsHeader({ botId, botListOpen, onOpenBotList }: {
+export function RoundsHeader({ botId, botListOpen, onOpenBotList, startRef, endRef }: {
   /** The open conversation's bot; none in a room or outside a conversation. */
   botId: string | undefined;
   botListOpen: boolean;
   onOpenBotList: () => void;
+  startRef?: Ref<HTMLDivElement>;
+  endRef?: Ref<HTMLDivElement>;
 }) {
   const bot = useStoreSelector((state) => (botId ? state.bots.find((candidate) => candidate.id === botId) : undefined));
   return (
-    <div data-rounds-header="" className="window-drag relative z-[3] flex w-full shrink-0 items-center justify-between px-6 pb-2 pt-9">
-      <button type="button" data-rounds-menu="" aria-label={t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={ROUND}>
-        <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
-      </button>
+    <div data-rounds-header="" className="window-drag relative z-[3] grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-6 pb-2 pt-9">
+      <div className="flex min-w-0 items-center gap-2">
+        <button type="button" data-rounds-menu="" aria-label={t("app.openBotList")} aria-expanded={botListOpen} onClick={onOpenBotList} className={cn(ROUND, "shrink-0")}>
+          <Menu size={20} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+        <div ref={startRef} data-rounds-start="" className="flex min-w-0 flex-1" />
+      </div>
       {bot ? <PresenceRound bot={bot} /> : <span aria-hidden="true" className="size-[76px]" />}
-      <span data-rounds-account="" className={cn(ROUND, "overflow-hidden hover:bg-circle")}>
-        <SidebarProfileMenu avatarOnly noticesInStack />
-      </span>
+      <div className="flex min-w-0 items-center justify-end gap-2">
+        <div ref={endRef} data-rounds-end="" className="flex min-w-0 justify-end" />
+        <span data-rounds-account="" className={cn(ROUND, "shrink-0 overflow-hidden hover:bg-circle")}>
+          <SidebarProfileMenu avatarOnly noticesInStack />
+        </span>
+      </div>
     </div>
   );
 }

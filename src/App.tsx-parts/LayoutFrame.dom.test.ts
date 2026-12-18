@@ -4,13 +4,20 @@
 // buttons over a centred column and opens the person's Primary Bot once at
 // launch, Duet's one thread; every other layout, Sagax first, gets the main
 // column back untouched, so the default window draws exactly as before.
+// The review of #8360: only a conversation is centred; the pages that need the
+// window's width (Code, My apps, the published pages, the profiles) and a
+// split view keep it under the rounds. The rounds row lends its two free
+// sides to the conversation's header (src/components/rounds-slot.tsx).
 import { act, createElement } from "react";
+import { createPortal } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BotEditorStore, initialState, type Action, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { hiddenKey } from "@/lib/sidebar-hidden";
 import { setLocale } from "@/lib/i18n";
+import { insertSection, MAIN_LEAF, setSplitLayout } from "@/lib/split-view";
+import { useRoundsSlots } from "@/components/rounds-slot";
 
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
@@ -32,13 +39,13 @@ let root: Root;
 let container: HTMLDivElement;
 let dispatched: Action[];
 
-async function draw(state: Partial<AppState> = {}) {
+async function draw(state: Partial<AppState> = {}, { fullWidth = false, child = createElement("main", { "data-test-main": "" }) } = {}) {
   const value = {
     state: { ...initialState, connected: true, hydrated: true, selectedId: "atlas", bots: team, config: { profile: { name: "Sample Person" } }, ...state } as AppState,
     dispatch: (action: Action) => { dispatched.push(action); },
     flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
   };
-  const frame = createElement(LayoutFrame, { botId: "atlas", botListOpen: false, onOpenBotList: () => {}, children: createElement("main", { "data-test-main": "" }) });
+  const frame = createElement(LayoutFrame, { botId: "atlas", botListOpen: false, onOpenBotList: () => {}, fullWidth, children: child });
   await act(async () => { root.render(createElement(BotEditorStore, { value: value as never, children: createElement("div", { "data-test-host": "" }, frame) })); });
 }
 const wear = (id: InterfaceLayoutId) => interfaceLayoutChoice.set(id);
@@ -58,6 +65,7 @@ afterEach(async () => {
   await act(async () => { root.unmount(); });
   container.remove();
   interfaceLayoutChoice.set("sagax");
+  setSplitLayout(MAIN_LEAF);
   vi.unstubAllGlobals();
 });
 
@@ -88,6 +96,41 @@ describe("the rounds top over a centred column (Claude Duet)", () => {
     expect(column.getAttribute("data-layout-column")).toBe("centered");
     expect(column.className).toContain("max-w-[760px]");
     expect(column.querySelector("[data-test-main]")).not.toBeNull();
+  });
+
+  it("gives the pages that need width, and a split view, the whole window under the rounds", async () => {
+    wear("duet");
+    await draw({}, { fullWidth: true });
+    const column = () => host().querySelector<HTMLElement>("[data-layout-column]")!;
+    expect(host().querySelector("[data-rounds-header]")).not.toBeNull();
+    expect(column().getAttribute("data-layout-column")).toBe("full");
+    expect(column().className).not.toContain("max-w-[760px]");
+    await draw();
+    expect(column().getAttribute("data-layout-column")).toBe("centered");
+    setSplitLayout(insertSection(MAIN_LEAF, { kind: "bot", botId: "nova" }, "right").layout);
+    await draw();
+    expect(column().getAttribute("data-layout-column")).toBe("full");
+  });
+
+  it("lends the rounds row's two free sides to the conversation's header", async () => {
+    wear("duet");
+    function Header() {
+      const slots = useRoundsSlots();
+      return createElement("i", null,
+        slots.start && createPortal(createElement("b", { "data-test-pages": "" }), slots.start),
+        slots.end && createPortal(createElement("b", { "data-test-controls": "" }), slots.end));
+    }
+    await draw({}, { child: createElement(Header) });
+    const rounds = host().querySelector<HTMLElement>("[data-rounds-header]")!;
+    const pages = rounds.querySelector("[data-test-pages]")!;
+    const controls = rounds.querySelector("[data-test-controls]")!;
+    // the pages after the menu round, the controls before the account round
+    expect(rounds.querySelector("[data-rounds-menu]")!.compareDocumentPosition(pages) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(controls.compareDocumentPosition(rounds.querySelector("[data-rounds-account]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // and none outside the frame's rounds
+    wear("sagax");
+    await draw({}, { child: createElement(Header) });
+    expect(host().querySelector("[data-test-controls]")).toBeNull();
   });
 
   it("opens the Primary Bot's conversation once, at launch", async () => {

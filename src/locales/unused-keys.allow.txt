@@ -214,7 +214,6 @@ engines.trialCreditOwn
 engines.trialCreditPaused
 engines.trialCreditTooLow
 engines.trialCreditUsedUp
-floatingBots.menu.call
 folder.choose
 folder.creating
 folder.moveNamed

@@ -149,13 +149,13 @@ import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
 import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead } from "./DotsList";
-import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
@@ -2591,13 +2591,13 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             {/* the wide foot's row, stacked: the avatar and the apps grid */}
             <SidebarRailFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} controls={railButtons} />
           </>
-        ) : railList ? null : (
+        ) : (
           // The foot (reference design): the account pill, your avatar and
           // name (it opens the account menu, Browse bots included), 6px,
           // then the Connect apps button, then the update button while an
           // update downloads or waits. Both tiles take their height from
           // --foot-tile-h on the row (styles.css).
-          <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
+          railList ? null : <SidebarFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} />
         )}
       </div>
 

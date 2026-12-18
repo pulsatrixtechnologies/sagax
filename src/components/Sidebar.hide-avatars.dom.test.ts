@@ -70,6 +70,7 @@ beforeEach(() => {
       bot("orion", "Orion", { title: "Reminders", busy: true, activity: "working" }),
       bot("quill", "Quill", { title: "Minutes", busy: true, activity: "waiting-on-you", waitingOn: { threadId: "t-quill", messageId: "m-quill", text: "send the minutes?" } as Bot["waitingOn"] }),
       bot("gitto", "Gitto", { title: "Git", messages: [{ id: "m-gitto", role: "bot", kind: "activity", text: "", at: 1, tool: { name: "Bash", ok: false } }] as unknown as Bot["messages"] }),
+      bot("vex", "Vex", { title: "Watcher", mascotExpression: "alerting" }),
     ],
     groups: [], sections: ["Ops"],
   } as AppState;
@@ -121,6 +122,15 @@ describe("Hide bot avatars in the sidebar", () => {
       expect(dotSlot("orion")!.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   }
+
+  it("on: a pinned alerting face is an expression, not a failure: no failed mark beside the name", async () => {
+    await draw("comfortable", true);
+    // Vex's mascot expression is pinned to "alerting" but no step failed:
+    // the dot reads the bot's real state only, so the slot stays empty
+    expect(dotSlot("vex")).not.toBeNull();
+    expect(dotSlot("vex")!.querySelector("[data-sidebar-step-failed]")).toBeNull();
+    expect(dotSlot("vex")!.children.length).toBe(0);
+  });
 
   it("on, the collapsed rail keeps the avatars: it draws nothing else", async () => {
     await draw("icons", true);

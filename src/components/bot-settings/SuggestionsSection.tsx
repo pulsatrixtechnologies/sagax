@@ -39,6 +39,29 @@ export function SuggestionsSection({ bot, routineCount, routines = NO_ROUTINES, 
   /** Add to meeting: a new routine in the panel's Upcoming card. */
   onAddToMeeting?: () => void;
 }) {
+  const { shown, items, run } = useBotSuggestions(bot, routineCount, routines);
+  const extra: SuggestionRow[] = [
+    // Add to Slack only where the server offers the Admin link (#3398: an
+    // option that cannot work is hidden; Slack as a channel is removed for
+    // now, shared/team-chat-channels.ts).
+    ...(slackUrl ? [{ id: "slack", title: t("botPanel.suggestions.slack.title"), icon: SlackLogo, href: slackUrl }] : []),
+    ...(onAddToMeeting ? [{ id: "meeting", title: t("botPanel.suggestions.meeting.title"), icon: CalendarPlus, onRun: onAddToMeeting }] : []),
+  ];
+  if (!shown || (!items.length && !extra.length)) return null;
+
+  return (
+    <SuggestionsCard
+      headingId={`bot-suggestions-${bot.id}`}
+      panel
+      rows={[...items.map((item) => ({ id: item.id, title: suggestionTitle(item), subtitle: suggestionSubtitle(item), onRun: () => run(item) })), ...extra]}
+    />
+  );
+}
+
+/** The bot's suggestions, whether the person shows them (Hide), and the
+ * action each one runs: the panel's Suggested card reads them, and so does
+ * the duet layout's Tasks view (TasksView.tsx, lot D4c, #8350). */
+export function useBotSuggestions(bot: Bot, routineCount: number, routines: readonly Routine[] = NO_ROUTINES) {
   const dispatch = useStoreDispatch();
   const threadsShown = useShowThreads();
   const [setup, setSetup] = useState<BotOverview["setup"] | null>(null);
@@ -64,14 +87,6 @@ export function SuggestionsSection({ bot, routineCount, routines = NO_ROUTINES, 
     () => botSuggestions({ setup, tasks: bot.tasks, waitingApprovals: bot.waitingApprovals, routines, cards, alone }),
     [setup, bot.tasks, bot.waitingApprovals, routines, cards, alone],
   );
-  const extra: SuggestionRow[] = [
-    // Add to Slack only where the server offers the Admin link (#3398: an
-    // option that cannot work is hidden; Slack as a channel is removed for
-    // now, shared/team-chat-channels.ts).
-    ...(slackUrl ? [{ id: "slack", title: t("botPanel.suggestions.slack.title"), icon: SlackLogo, href: slackUrl }] : []),
-    ...(onAddToMeeting ? [{ id: "meeting", title: t("botPanel.suggestions.meeting.title"), icon: CalendarPlus, onRun: onAddToMeeting }] : []),
-  ];
-  if (!shown || (!items.length && !extra.length)) return null;
 
   const run = (item: BotSuggestion) => {
     const action = item.action;
@@ -80,21 +95,14 @@ export function SuggestionsSection({ bot, routineCount, routines = NO_ROUTINES, 
     else if (action.kind === "openRoutine") dispatch({ type: "openRoutine", botId: bot.id, routineId: action.routineId });
     else dispatch({ type: "openPersonaEditor", botId: bot.id, section: action.section });
   };
-
-  return (
-    <SuggestionsCard
-      headingId={`bot-suggestions-${bot.id}`}
-      panel
-      rows={[...items.map((item) => ({ id: item.id, title: suggestionTitle(item), subtitle: suggestionSubtitle(item), onRun: () => run(item) })), ...extra]}
-    />
-  );
+  return { shown, items, run };
 }
 
-function suggestionTitle(item: BotSuggestion): string {
+export function suggestionTitle(item: BotSuggestion): string {
   return item.title ?? (item.titleKey ? t(item.titleKey, item.vars) : "");
 }
 
-function suggestionSubtitle(item: BotSuggestion): string | undefined {
+export function suggestionSubtitle(item: BotSuggestion): string | undefined {
   if (item.need) return needSentence(item.need);
   return item.subtitleKey ? t(item.subtitleKey, item.vars) : undefined;
 }

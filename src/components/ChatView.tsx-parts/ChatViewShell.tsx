@@ -253,6 +253,7 @@ export function ChatViewShell(m: Record<string, any>) {
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
               messages={messages} unavailable={followUpBlocked}>
             <MessagesList
+              paneRef={scrollRef}
               confidential={confidential}
               messages={windowedMessages}
               transcript={messages}

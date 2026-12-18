@@ -10,7 +10,7 @@ const CHIP = "inline-flex h-8 max-w-full items-center gap-1 rounded-full border-
 /** The records a reply leaned on, under that reply: the name, and a chevron
  * when a click opens the record (`onOpen`). Without it the name is plain
  * text in its outline, never a button. The chips are one group named for
- * what they are, and each one says it again in its tooltip (#8324). */
+ * what they are, and each one says it again in its tooltip. */
 export function MemoryLeanRefs({ entries, onOpen }: { entries: readonly MemoryLeanEntry[]; onOpen?: (chip: MemoryLeanChip) => void }) {
   const chips = memoryLeanChips(entries);
   if (!chips.length) return null;

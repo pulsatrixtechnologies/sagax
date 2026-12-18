@@ -8,6 +8,7 @@ export const TOOL_SCOPE_SUPPORT = {
   cursorAgent: "mcp", opencodeGo: "mcp", qwenAgent: "mcp", hermesAgent: "mcp", clineAgent: "mcp", copilotAgent: "mcp", deepseekAgent: "mcp", customAcp: "mcp", antigravityAgent: "mcp", museCode: "mcp", vibeAgent: "mcp", kiroAgent: "mcp", minimaxCodeAgent: "mcp",
   qoderAgent: "mcp",
   commandCodeAgent: "mcp",
+  devinAgent: "mcp",
 } as const;
 
 export function assertToolScopeSupported(engine: string, value: unknown): ToolScope | undefined {

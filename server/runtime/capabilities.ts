@@ -85,6 +85,7 @@ const ENGINES: Readonly<Record<string, EngineRow>> = {
   minimaxCodeAgent: { resume: true },
   qoderAgent: { resume: true },
   commandCodeAgent: { resume: true }, // acp/commandcode.ts:32 (initialize loadSession:true on 1.93.5)
+  devinAgent: { resume: true }, // acp/devin.ts (initialize loadSession:true on 3000.15.14)
   // The chat-completions family (createOpenAIChatRuntime, openai-chat.ts):
   // no native session, every turn replays the transcript, MAX_CHAT_ROUNDS
   // steps per turn.

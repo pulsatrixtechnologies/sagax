@@ -4,6 +4,8 @@ import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { api, openRoutineRun, openThread, type Bot, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreGetter, useStoreSelector, shallowEqual } from "@/state/store-selector";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { GreetingHome } from "./GreetingHome";
+import { useGreetingHome } from "@/lib/greeting-home";
 import { readableError } from "@/lib/plain-error";
 import { plainPreviewText } from "@/lib/plain-preview";
 import type { PeerLine } from "@/lib/peer-message";
@@ -233,6 +235,8 @@ export function EmptyChat({ bot }: { bot: Bot }) {
   const advanced = useAdvancedMode();
   // Dots (lot D5b): a new bot's first screen, its large mascot over its name and description
   const meet = useDotsMeet();
+  // Claude's layout greets the person where the conversation's rule says so (lot D3d, GreetingHome.tsx)
+  if (useGreetingHome()) return <GreetingHome bot={bot} />;
   return (
     <div data-dots-meet={meet ? "" : undefined} className={dotsMeetClass("flex flex-1 flex-col items-center justify-center gap-3 py-24 text-center", meet)}>
       {meet && <DotsMeetFace bot={bot} />}

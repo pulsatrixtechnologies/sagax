@@ -4,10 +4,11 @@ import { Maximize2, Minimize2, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { ChatEdgeFade } from "./ChatEdgeFade";
+import { PageTabHeader } from "./PageTabParts";
 
 export const PAGE_ROUND_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-full border border-hairline/50 bg-raised text-ink shadow-sm hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
-export function PageHeader({ title, actions, className, fade, onClose, closeLabel, focusClose, closeAfterActions, lead }: {
+export function PageHeader({ title, actions, className, fade, onClose, closeLabel, focusClose, closeAfterActions, lead, variant = "pill", trailing }: {
   title: ReactNode;
   actions: ReactNode;
   className?: string;
@@ -18,6 +19,11 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
   closeAfterActions?: boolean;
   /** Drawn first, at the start (the bot panel's Back, M-20261216-012). */
   lead?: ReactNode;
+  /** The layout's head (src/lib/interface-layout.ts, `page.header`): the
+   * centred pill, or a tab at the start holding the title, the actions and
+   * close (Claude's, lot D3c), `trailing` at the end. */
+  variant?: "pill" | "tab";
+  trailing?: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
@@ -32,6 +38,7 @@ export function PageHeader({ title, actions, className, fade, onClose, closeLabe
   );
   // The shell's drawer button occupies the same corner on a phone.
   const drawerInset = focusClose && "max-drawer:pl-11";
+  if (variant === "tab") return <PageTabHeader title={title} actions={actions} close={close} lead={lead} trailing={trailing} className={cn(drawerInset, className)} />;
   return (
     <header data-page-header className={cn("pointer-events-none z-[2] grid h-14 grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 px-3 [&>:not([data-chat-edge-fade])]:pointer-events-auto", drawerInset, className)}>
       {fade && <ChatEdgeFade edge="top" />}

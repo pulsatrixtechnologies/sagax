@@ -236,7 +236,7 @@ describe("materializeEngineAccess", () => {
     expect(await materializeEngineAccess(kimiKey, resolveEngineAccess(kimiKey), deps({ ok: true, key: "sk-moonshot-test-01", fingerprint: "fm" }))).toMatchObject({ ok: true, access: { via: "owner-key", environment: { MOONSHOT_API_KEY: "sk-moonshot-test-01" }, engineHome: join("/data", "principals", OWNER, "kimiAgent-key") } });
   });
 
-  it.each(["vibeAgent", "kiroAgent", "commandCodeAgent"])("materializes isolated payer homes for %s", async (driver) => {
+  it.each(["vibeAgent", "kiroAgent", "commandCodeAgent", "devinAgent"])("materializes isolated payer homes for %s", async (driver) => {
     const instance = { instanceId: driver, driver, installed: true };
     const d = deps({ ok: false, error: "no_key" });
     const member = input({ instance, speaker: bob, keyBacked: true, hasLocalKey: () => true });

@@ -1,5 +1,5 @@
 import { useSharedClock } from "@/lib/shared-clock";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
 import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -257,6 +257,8 @@ type ThreadRowProps = {
   /** A list across bots (a layout's recents, RecentThreads): the row stands
    * on its own, not under its bot's row, and ends with that bot's mascot. */
   ownerBot?: Bot;
+  /** The same for a room's or a colleague's thread: their face (#8352). */
+  ownerMark?: ReactNode;
   /** The row's actions take the thread they act on, so a list hands every
    * row the same functions and a memoized row skips its list's renders. */
   onSelect: (task: ThreadRowTask) => void;
@@ -299,7 +301,7 @@ const sameThreadRow = ({ task: previousTask, ...previous }: ThreadRowProps, { ta
 
 /** One quiet row for bot and group histories. Surface denotes selection;
  * working/waiting/unread remain independent signals, never different cards. */
-export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, ownerBot, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
+export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, ownerBot, ownerMark, current, compact, folders, onSelect, onRename, onRegenerateTitle, onDelete, onMove, onArchive, onPin, onSnooze, onClosed, onLink, onOpenAside: openAside, onMakeConfidential, onPrefetch, activityLabel, now }: ThreadRowProps) {
   // The thread on screen in the main chat has nothing to open beside it.
   const onOpenAside = current ? undefined : openAside;
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
@@ -356,7 +358,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         onFocus={onPrefetch && !current ? (event) => { if (event.currentTarget.matches(":focus-visible")) onPrefetch(task, "focus"); } : undefined}
         onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); openMenu(event.clientX, event.clientY); }}
         onKeyDown={(event) => { if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") { event.preventDefault(); const rect = event.currentTarget.getBoundingClientRect(); openMenu(rect.left, rect.bottom); } }}
-        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot ? "pl-2.5" : "pl-6", "text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink")}>
+        className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-lg pr-1 text-left", ownerBot || ownerMark ? "pl-2.5" : "pl-6", "text-[13px] font-medium outline-none focus-visible:ring-1 focus-visible:ring-accent/60", compact ? "min-h-7 py-1" : "min-h-8 py-1.5", current ? "font-semibold text-sidebar-ink" : "text-sidebar-ink-secondary hover:text-sidebar-ink")}>
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
           {/* dir=auto keeps an Arabic title's start and ellipsizes its end.
               max-w-max keeps flex-auto from pushing a byline off a short English title.
@@ -377,7 +379,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
         {updatedLabel && <time dateTime={new Date(updatedAt).toISOString()} className="shrink-0 tabular-nums text-[10px] text-sidebar-ink-secondary">{updatedLabel}</time>}
         {task.confidential === true && <ConfidentialBadge compact={compact} />}
         {task.pinned === true && <Pin size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("sidebar.bot.pin")} />}
-        {ownerBot && <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span>}
+        {ownerBot ? <span data-thread-owner={ownerBot.id} title={ownerBot.name} className="flex shrink-0"><BotAvatar bot={ownerBot} size={18} /></span> : ownerMark}
         {task.activity === "waiting-on-you" ? <span className="shrink-0 text-[10px] font-medium text-warning">{t("task.waiting")}</span> : isWaitingOnTeammate(task) ? <Clock3 size={11} className="shrink-0 text-sidebar-ink-secondary" aria-label={t("task.waitingOnTeammate")} /> : isWorking(task) ? (task.ultracode ? <span className="size-2 shrink-0 rounded-full ultracode-sidebar-dot animate-status-pulse" aria-label={activityLabel ?? t("chat.activity.working")} /> : <Loader2 size={11} className="shrink-0 animate-spin text-success" aria-label={activityLabel ?? t("chat.activity.working")} />) : task.queued ? <span className="shrink-0 text-[10px] text-sidebar-ink-secondary">{t("task.queued")}</span> : null}
       </span>}
       <button ref={actionRef} type="button" aria-label={t("task.actions", { title: task.title })} aria-expanded={Boolean(menu)}

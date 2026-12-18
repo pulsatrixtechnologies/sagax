@@ -1,4 +1,4 @@
-import { MemoryLeanRefs } from "../widget/MemoryLeanRefs";
+import { ReplyMemoryRefs } from "../widget/MemoryLeanRefs";
 import { WidgetSuggestions } from "../widget/WidgetSuggestions";
 import { viewerOwnsBot } from "@/lib/bot-capabilities";
 import type { ReactNode } from "react";
@@ -265,7 +265,7 @@ export function RoomMessageItem({
         {person && newCluster && <RoomPersonLabel name={person.name} initials={person.initials} avatarUrl={person.avatarUrl} personId={person.personId} onOpen={(personId) => dispatch({ type: "openPersonPanel", personId })} />}
         {row}
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
-        {m.memoryLean?.length ? <MemoryLeanRefs entries={m.memoryLean} /> : null}
+        {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={m.from?.botId} /> : null}
         {seen.has(m.id) && <SeenByRow faces={seen.get(m.id)!} end={mine} time={formatTime} />}
       </div>
     </div>

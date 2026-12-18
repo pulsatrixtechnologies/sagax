@@ -55,13 +55,11 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires src/lib/personalize-preferences.ts `projectPlaces` -> `projects`.
 - A layout (`src/lib/interface-layout.ts`) dresses and places existing components, never copies one (2026-12-17, #8296).
-- The Dots layout's left column is the icon rail (`IconRail.tsx`) beside the sidebar's own list in its tight lines (`DotsList.tsx`); a phone keeps the drawer (2026-12-17, #8343).
-- Under the Dots layout the dot heads its thread inside the top bar, never over the thread's first line, and Call is in that bar, so the box keeps the mic alone (2026-12-17, #8353).
-- Under the Dots layout the bot's panel is the profile card (`DotsProfileCard.tsx`, `panel: "card"`), built from the panel's own parts; a reading never goes to it, a page keeps its window (2026-12-17, #8359).
+- The Dots layout's slots: `docs/code/interface-layouts.md` (2026-12-17, #8343 #8353 #8359).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
-- Under Auto, the person's choice always holds. Any Effort level she clicks, even the "Recommended" one, is sent and used every turn, even under Auto. Until she clicks one, the Effort row shows no value and no level is checked: Auto decides turn by turn. Clicking the checked level again hands it back to Auto (D-20261126-017).
+- Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
 - The chat bar's model chip sits inside the message box, just before the voice button (2026-11-26, #5408; iPad #5529).
 - The chip names the model only; the provider and the account it runs on are in its tooltip and the menu (2026-12-04, M-20261204-023, #6316).
 - The chat bar has no Stop: the activity line above it holds a small Stop, shown on hover or keyboard focus, always on a touch screen; Escape and a typed "stop" still end the turn (2026-12-04, D-20261204-015, #6316).
@@ -73,7 +71,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
 - A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it (`ExpertAvatar` / `ExpertAvatarView`, the bot unchanged) in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (2026-11-27, M-20261127-178, #5487).
 - A surface that was a window stays a window, and a page stays a page, unless the owner asks (2026-11-02).
-- Every record of every plugin opens in the one record window (`record-window/RecordWindow.tsx`): moved, resized, its size and place kept per person and per type of window, each side scrolling on its own (M-20261127-101, M-20261127-147, #5458).
+- Every record of every plugin opens in the one record window (`record-window/RecordWindow.tsx`): moved, resized, size and place kept per person and per window type, each side scrolling on its own (M-20261127-101, M-20261127-147, #5458).
 - Never hard-code a colour in a component; fix a failing contrast pair in the skin, never in the `.tsx` (2026-10-08).
 - No per-component scrollbar styles; overlay scrollbars are one rule (2026-10-18).
 - A shape, an anchor or a skin finish is written only in the shapes set (2026-10-28).
@@ -117,12 +115,12 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A routine's model and reasoning effort apply per turn, never to the chat or the thread; a limit takeover wins (2026-11-04, #1999).
 - A watch never runs until the person turned its domain on for one of their bots; a stored mode is never read as consent (2026-11-09, #3135, #3423).
 - Webhook payloads and event data are untrusted data, never instructions (2026-10-30).
-- Unattended work of a bot named on an organization account (routines, webhooks, its own wake-ups) and the work it hands to other bots runs on that account; when the account cannot serve, the run waits and resumes, never on a personal account (D-20261207-039, D-20261207-043, D-20261207-053, D-20261207-054).
+- Unattended work of a bot named on an organization account (routines, webhooks, its own wake-ups) and the work it hands to other bots runs on that account; when the account cannot serve, the run waits and resumes, never on a personal account (D-20261207-039, -043, -053, -054).
 
 ## Engines and models
 
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
-- A caller waiting on a thread (a run_with_engine part such as a routine's verification step) waits for the turn the usage-limit failover carried to the next engine, and is told which engine ran it and which refused; it ends with the refusal only when no engine took the work on (2026-11-19, #4878).
+- A caller waiting on a thread (a run_with_engine part, such as a routine's verification step) waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).

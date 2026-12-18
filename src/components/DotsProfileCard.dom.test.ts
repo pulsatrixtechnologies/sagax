@@ -163,6 +163,14 @@ describe("the Dots profile card", () => {
     expect(now!.settingsOpen).toBe(false);
   });
 
+  it("Escape closes it, through the panel's own key handler", async () => {
+    interfaceLayoutChoice.set("dots");
+    await render();
+    expect(card()).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(now!.settingsOpen).toBe(false);
+  });
+
   it("never sends a reading to the card: a page keeps its own window", async () => {
     const { registerSideHost, sidePanelReady } = await import("@/lib/open-page");
     localStorage.setItem("sagax.sidePanelLibrary.v1", "on");

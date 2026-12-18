@@ -140,8 +140,9 @@ suite("the transcript follows the bottom while a bot works", () => {
 
     await page.fill("textarea", "[gate:live] Check the backups and tell me what failed");
     await page.keyboard.press("Enter");
-    // the working line names the held step
-    await page.waitForFunction(() => /scrape\.py/.test(document.querySelector('[role="log"]')?.textContent ?? ""), undefined, { timeout: 30_000 });
+    // the working line names the held step; it sits in the dock's slot under
+    // the transcript, not inside the log
+    await page.waitForFunction(() => /scrape\.py/.test(document.querySelector('[data-turn-presence-slot]')?.textContent ?? ""), undefined, { timeout: 30_000 });
     await settle();
     expect(await distance()).toBeLessThanOrEqual(SLACK);
 

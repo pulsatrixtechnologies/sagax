@@ -28,6 +28,7 @@ import { isPageReaderId } from "../../shared/page-catalog";
 import { disarmMorph, disarmOtherPages, isOwnAppWindow, morphSession, pageMorphId, pagePanelParts, playMorphClose, playMorphOpen, resetMorph } from "./morph-transition";
 import { openPageInOwnWindow } from "./page-windows";
 import { SIDE_PANEL_LIBRARY } from "./personalize-preferences";
+import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
 
 export interface OpenPage {
   pageId: string;
@@ -158,6 +159,8 @@ export function hasBotPanel(botId: string): boolean {
  * host of that bot is on screen. */
 export function sidePanelReady(botId: string): boolean {
   if (SIDE_PANEL_LIBRARY.choice.get() !== "on") return false;
+  // the Dots profile card (lot D5c) is no column to read in: the page keeps its own window
+  if (INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].panel === "card") return false;
   if (typeof window === "undefined" || window.innerWidth < 1024) return false;
   return sideHosts.has(botId);
 }

@@ -70,6 +70,8 @@ import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { DotsProfileCard } from "./DotsProfileCard";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -89,6 +91,8 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   overlay?: boolean;
 }) {
   const advanced = useAdvancedMode();
+  // Dots (lot D5c, DotsProfileCard.tsx): the panel is the bot's floating profile card
+  const card = useInterfaceLayout().panel === "card";
   const entrance = useDockedPanelEntrance("bot-panel");
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
@@ -273,6 +277,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const bannerWash = profileBannerColors(bannerAccent, wearsPicture ? null : mascotDominantColor(bot));
   const showCompact = compact;
 
+  if (card) return <>{dialogs}<DotsProfileCard bot={bot} slackUrl={slackUrl} onClose={closePanel} computer={{ onPatch: derived.patch, readOnly: !canEditBotField(state.config, bot, "computer"), windowRequest, onWindowClose: closeComputerWindow, onOpenVmWorkspace }} /></>;
   return (
     <>
       <PanelPageHostProvider value={panelHost}>

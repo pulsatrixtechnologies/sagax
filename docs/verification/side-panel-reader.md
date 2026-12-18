@@ -71,5 +71,6 @@ panel opening for a reading),
 policy, the thin bar, every failure state, the card's Open off and on) and
 `src/components/bot-settings/LibraryTab.claude.dom.test.ts` (the group only
 with the switch on, at the top, a click reads it).
-`LibraryTab.page-click.dom.test.ts`, `ArtifactsHost.dom.test.ts` and
-`ClaudeArtifactCard.dom.test.ts` stay green with the switch off.
+`src/components/bot-settings/LibraryTab.page-click.dom.test.ts`,
+`src/components/artifacts/ArtifactsHost.dom.test.ts` and
+`src/components/ClaudeArtifactCard.dom.test.ts` stay green with the switch off.

@@ -73,6 +73,10 @@ export interface InternalSessionsDeps {
   attachmentVm(capability: InternalCapabilityView): Promise<InternalSessionsVm | undefined>;
   personDirectTurn(bot: InternalSessionsBot, threadId: string): boolean;
   messageFileRoots(botId: string, threadId: string): string[];
+  /** M-20261216-012: the bot workspaces whose projects/ attach_file leaves
+   * out in this conversation, for these readers (closedProjectsForThread,
+   * server/index-leaves/messageFileRootsForThread.ts). */
+  closedProjectsForThread(botId: string, threadId: string, readers: ReadonlyArray<string | undefined>): string[];
   /** #5138: a file of the person's own place in this turn (their computer
    * or their server environment), read there for attach_file; null when no
    * place of theirs has it. Throws a 413 above `maxBytes` of its name. */

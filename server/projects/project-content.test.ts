@@ -19,8 +19,10 @@ import {
   PROJECT_INSTRUCTIONS_MAX_BYTES,
   authorizeProjectRead,
   deleteProjectFile,
+  inProjectsFolder,
   isProjectsPath,
   listProjectFiles,
+  mayReadProjects,
   projectFileName,
   readProjectInstructions,
   removeProjectContent,
@@ -130,6 +132,28 @@ describe("workspace_read of projects/", () => {
     expect(() => authorizeProjectRead(`PROJECTſ/${NIMBUS}/INSTRUCTIONS.md`, ["alex"], "ada")).toThrow(/no such file/);
     expect(isProjectsPath("projects-old/a.md")).toBe(false);
     expect(() => authorizeProjectRead("docs/guide.md", ["alex"], "ada")).not.toThrow();
+  });
+});
+
+describe("a host path under a workspace's projects/ (chat links, attach_file, ask_bot and delegate_bot files)", () => {
+  it("is projects/ of that real workspace or under it, whatever its case, and nothing beside or above it", () => {
+    const ws = workspaceDir(BOT);
+    expect(inProjectsFolder(ws, join(ws, "projects"))).toBe(true);
+    expect(inProjectsFolder(ws, join(ws, "projects", NIMBUS, "files", "brief.md"))).toBe(true);
+    expect(inProjectsFolder(ws, join(ws, "Projects", NIMBUS, "INSTRUCTIONS.md"))).toBe(true);
+    expect(inProjectsFolder(ws, join(ws, "projectſ", NIMBUS, "files", "brief.md"))).toBe(true);
+    expect(inProjectsFolder(ws, ws)).toBe(false);
+    expect(inProjectsFolder(ws, join(ws, "projects-old", "a.md"))).toBe(false);
+    expect(inProjectsFolder(ws, join(ws, "docs", "projects", "a.md"))).toBe(false);
+    expect(inProjectsFolder(ws, join(ws, "..", "projects", "a.md"))).toBe(false);
+    expect(inProjectsFolder(ws, join(workspaceDir(`${BOT}-other`), "projects", "a.md"))).toBe(false);
+  });
+
+  it("opens to the project person only: every reader named is them, and someone is named", () => {
+    expect(mayReadProjects(["Ada", "", undefined, " ada "], "ada")).toBe(true);
+    expect(mayReadProjects(["ada", "alex"], "ada")).toBe(false);
+    expect(mayReadProjects(["", undefined], "ada")).toBe(false);
+    expect(mayReadProjects(["ada"], "")).toBe(false);
   });
 });
 

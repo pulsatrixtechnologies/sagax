@@ -15,7 +15,10 @@
 //   PI-5  a project's instructions and files: absent to another person on
 //         every content route and in the bot's Files (tree and download),
 //         and workspace_read of projects/ answers the project person's
-//         turn only
+//         turn only; attach_file and a bot's send_prompt files (ask_bot,
+//         delegate_bot) leave them out of another person's thread, by any
+//         spelling, and keep them in the person's own (a chat link:
+//         server/routes/threads-http.test.ts)
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -320,4 +323,38 @@ posixOnly("Project folders stay the person's own on an organization server", () 
     const aliceRead = await api("GET", path, undefined, undefined, await mintedToken(botId, aliceBot.threadId));
     expect(aliceRead.body.text).toContain("Answer in French");
   });
+
+  it("PI-5: attach_file and send_prompt files leave a project's files out of another person's thread", async () => {
+    // brief.md was added by the case above
+    const bob = await signIn(BOB);
+    const bobThread = (await api("GET", "/api/bots?messages=0", bob)).body.bots.find((bot: any) => bot.id === botId).tasks[0].threadId as string;
+    const aliceThread = (await api("GET", "/api/bots?messages=0", alice)).body.bots.find((bot: any) => bot.id === botId).threadId as string;
+    const workspace = join(dataDir, "workspaces", botId);
+    const brief = join(workspace, "projects", nimbusId, "files", "brief.md");
+    const spellings = [`projects/${nimbusId}/files/brief.md`, `Projects/${nimbusId}/files/brief.md`, `projectſ/${nimbusId}/files/brief.md`, brief];
+
+    // attach_file
+    const attach = async (threadId: string, path: string) => api("POST", "/api/internal/attach-file", undefined, { path }, await mintedToken(botId, threadId));
+    for (const path of spellings) {
+      const refused = await attach(bobThread, path);
+      expect(refused.status, `${path}: ${refused.text}`).toBe(404);
+      expect(refused.text).not.toContain("Nimbus brief");
+    }
+    const attached = await attach(aliceThread, `projects/${nimbusId}/files/brief.md`);
+    expect(attached.status, attached.text).toBe(200);
+
+    // send_prompt files from the bot (ask_bot, delegate_bot): to the person's other bot
+    const other = await api("POST", "/api/bots", alice, { name: "Proj two" });
+    expect(other.status, other.text).toBe(201);
+    const send = async (threadId: string, file: string) => api("POST", "/api/internal/agent-api/send_prompt", undefined,
+      { agent_id: other.body.bot.id, prompt: "Read the brief.", mode: "async", files: [file] }, await mintedToken(botId, threadId));
+    const sent = await send(aliceThread, `projects/${nimbusId}/files/brief.md`);
+    expect(sent.status, sent.text).toBe(200);
+    expect(sent.body).toMatchObject({ accepted: true, files: 1 });
+    for (const file of spellings.slice(0, 3)) {
+      const refused = await send(bobThread, file);
+      expect(refused.status, `${file}: ${refused.text}`).toBe(404);
+      expect(refused.text).toContain("file_not_found");
+    }
+  }, 60_000);
 });

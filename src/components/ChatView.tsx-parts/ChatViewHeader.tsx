@@ -30,6 +30,7 @@ import { ChatHeaderBar } from "@/components/ChatHeaderBar";
 import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill, chatShareOffered, chatShareState } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
+import { DOTS_BAR_BUTTON, DotsBarActions, DotsProfileButton, DotsThreadHead, useDotsThreadHead } from "../DotsThread";
 import { useWebPanels } from "@/lib/web-panel-preferences";
 import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -128,6 +129,8 @@ export function ChatViewHeader({
     return () => observer.disconnect();
   }, [side]);
   const conversationHeader = useConversationHeader();
+  // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
+  const threadHead = useDotsThreadHead();
   const sidebarViewport = useSidebarViewport();
   // Re-render when the Screen panel opens or closes so Watch hides itself.
   useScreenPanelOpen();
@@ -195,6 +198,7 @@ export function ChatViewHeader({
       {...(dataItem ? { data: dataItem as never } : {})}
       onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
+      {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
       {...extra}
     />
   );
@@ -224,12 +228,11 @@ export function ChatViewHeader({
 
   const tasks = narrowHeader ? null : <TaskPicker bot={bot} />;
 
-  const controlById: Record<string, ReactNode> = {
-    botPanel: roundsOnTop ? null : botPanelButton,
-    exportMenu,
-    liveCall,
-    tasks,
-  };
+  const controlById: Record<string, ReactNode> = threadHead
+    // Dots (lot D5b): the profile is its panel button; no task picker in its bar
+    ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
+    : { botPanel: roundsOnTop ? null : botPanelButton, exportMenu, liveCall, tasks };
+  const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
@@ -245,7 +248,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
@@ -254,9 +257,11 @@ export function ChatViewHeader({
     {barInHeader ? <CallHeaderLock bot={bot} /> : null}
     {/* M-20261211-006: during a call the call bar owns the header, so
         the share pill waits until the call ends. */}
+    {threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
     {onThisCall || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
     {watchScreen}
-    {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
+    {orderedControls}
+    </>}
   </>;
 
   return (

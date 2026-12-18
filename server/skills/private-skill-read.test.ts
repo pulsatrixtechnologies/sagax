@@ -29,6 +29,8 @@ function fixture() {
     skillsLibraryEnabled: () => true, personalSkillsRoot: (id: string) => skills.root(id),
     personalSkillInputs: (_bot: unknown, id: string) => skills.list(id).map(skill => ({ ...skill, shadowed })),
     turnPluginFolders: folders, readWorkspaceText, markWorkspaceUse: () => {},
+    // workspace_read asks whose conversation it is (projects/, M-20261216-012)
+    taskByThread: () => undefined, botOwner: () => "ada",
   } as unknown as InternalMemoryDeps);
   async function read(file = path + "SKILL.md") {
     const url = new URL("http://local/api/internal/workspace/read");

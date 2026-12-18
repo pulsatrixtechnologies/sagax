@@ -1,0 +1,190 @@
+/* ── Claude Duet, a theme of the interface presets (M-20261217-036) ────────
+   One airy thread on an off-white ground, grey bubbles with large round
+   corners and larger text, round white buttons with a fine ring, the message
+   pill and a clay presence dot for the unread, sampled on the two images the
+   app's maker published. No dark image is published: the dark skin takes the
+   maker's public dark steps. The face is Schibsted Grotesk, the closest free
+   one, never the app's own. A value nudged for contrast says so. */
+
+[data-skin="duet-light"] {
+  --skin-swatch: #d97757;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: light;
+  --mascot-shadow-color: rgba(11, 11, 11, 0.3);
+  --mascot-shadow-wide: rgba(11, 11, 11, 0.12);
+  --color-app: #f9f9f7;            /* the ground */
+  --color-panel: #f2f2ef;  /* one step under the ground, for the panel beside it */
+  --color-raised: #fbfbf9;         /* the round buttons */
+  --color-raised-hover: #e4e4e1;   /* the app's #ededeb is the card's own grey (1:1 on it), a step deeper */
+  --circle-fill: #fbfbf9;
+  --color-composer: #fbfbf9;       /* the message pill */
+  --color-composer-ring: #e1e1de;
+  --color-card: #ededeb;           /* cards, the bubbles' grey */
+  --color-menu: #fbfbf9;
+  --color-popover-border: #8a8a86;
+  --color-inset: #f2f2f0;
+  --color-control: #dcdcd8;        /* the app's #e4e4e1 is now the hover (1:1 on it), a step deeper */
+  --color-hairline: #cbcbc7;  /* the buttons' fine ring, nudged to 1.5:1 */
+  --color-sidebar: #f9f9f7;
+  --color-sidebar-ink: #0b0b0b;
+  --color-sidebar-ink-secondary: #55544f;
+  --color-sidebar-hover: #0b0b0b0d;
+  --color-sidebar-selected: #ededeb;
+  --color-sidebar-hairline: #c9c9c5; /* the app's #e1e1de is 1.24:1 on the sidebar, nudged to 1.5:1 */
+  --sidebar-mark-on-dark: none;
+  --sidebar-mark-on-light: inline-block;
+  --color-ink: #0b0b0b;            /* the text, darkest pixel */
+  --color-ink-secondary: #55544f;  /* the timestamps' #7a7974 is 4.1:1, nudged to 4.5:1 on a selected row */
+  --color-ink-tertiary: #55544f;
+  --color-accent: #0b0b0b;         /* the black voice button */
+  --color-unread: #d97757;         /* the clay presence dot */
+  --color-primary-badge: #ba5b3c;
+  --color-accent-border: #2b2b2b;
+  --color-accent-text: #06438e;    /* the task links' blue */
+  --color-focus: #0b0b0b;
+  --color-accent-ink: #ffffff;
+  --color-bubble-user: #0b0b0b;
+  --color-bubble-user-ink: #ffffff;
+  --skin-bot-bubble: #ededeb;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
+  --color-success: #1a6943;
+  --color-danger: #a8242f;         /* the app's #af2834 is 4.46:1 on its own tint (an error card), deepened to 4.5:1 */
+  --color-danger-ink: #ffffff;
+  --color-success-ink: #ffffff;
+  --color-warning: #825400;
+  /* trend bars: a stronger step so success, warning and danger stay apart for a colour-blind eye */
+  --trend-success: color-mix(in srgb, var(--color-success) 85%, var(--color-card));
+  --trend-failed: color-mix(in srgb, var(--color-danger) 70%, var(--color-ink));
+  --color-scrollbar: #cbcbc7;      /* the app's #cfcfcb is 1.48:1 on the ground, nudged to 1.5:1 */
+  --color-maus-line: #5f5e5a;
+  --app-glow: none;
+  --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 12px;
+  --radius-xl: 22px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #00844b; --identity-blue: #1d6ee3; --identity-red: #d5363e; --identity-orange: #b05d15;
+  --identity-purple: #8057C8; --identity-cyan: #0b7d97; --identity-pink: #d13178; --identity-yellow: #8f6e1a;
+  --identity-teal: #018173; --identity-coral: #d5381f; --identity-white: #727272; --identity-black: #1D1E22;
+  --identity-brown: #8B5E3C; --identity-amber: #9d6809; --identity-grey: #6d737f; --identity-blush: #df1e48;
+  --identity-peach: #c24f11; --identity-butter: #8d6f11; --identity-pistachio: #5e7c28; --identity-mint: #2b8255;
+  --identity-aqua: #297f7b; --identity-sky: #1b74ca; --identity-periwinkle: #5966e2; --identity-lavender: #8856dd;
+  --identity-lilac: #b340c1; --identity-wine: #7A1F3A; --identity-rust: #8E3A1E; --identity-olive: #5F5E1F;
+  --identity-forest: #1E5B3B; --identity-petrol: #0F5560; --identity-navy: #1E3A70; --identity-midnight: #1B2448;
+  --identity-indigo: #3A2F8F; --identity-plum: #5B2A6A; --identity-berry: #7B1F5E; --identity-scarlet: #e6002c;
+  --identity-blaze: #c74a00; --identity-citrus: #817300; --identity-lime: #537f00; --identity-volt: #00853b;
+  --identity-laser: #007e8f; --identity-electric: #2765ff; --identity-ultraviolet: #8A3BFF; --identity-magenta: #cb0fc5;
+  --identity-hotpink: #df0076; --identity-silver: #687485; --identity-graphite: #4B4F58; --identity-sand: #8d6e39;
+  --identity-taupe: #807065; --identity-bronze: #9d6734; --identity-copper: #b15b35; --identity-brass: #8b6f28;
+  --identity-ink: #0A0A0C; --identity-tomato: #df251b; --identity-tangerine: #af5d0c; --identity-honey: #956b0a;
+  --identity-jade: #208257; --identity-turquoise: #20816c; --identity-cobalt: #1172d8; --identity-violet: #8250f5;
+  --identity-rose: #d12496; --identity-ash: #727272; --identity-cream: #7e7250;
+}
+
+[data-skin="duet-dark"] {
+  --skin-swatch: #d97757;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
+  --code-color-scheme: dark;
+  --color-app: #1f1e1d;
+  --color-panel: #1a1918;  /* one step under the ground, for the panel beside it */
+  --color-raised: #30302e;
+  --color-raised-hover: #3d3d3a;
+  --circle-fill: #30302e;
+  --color-composer: #30302e;
+  --color-composer-ring: #3d3d3a;
+  --color-card: #30302e;
+  --color-menu: #30302e;
+  --color-popover-border: #87867f;
+  --color-inset: #262624;
+  --color-control: #484844;        /* the app's #3d3d3a is the hover's (1:1 on it), a step lighter */
+  --color-hairline: #4d4c48;
+  --color-sidebar: #1f1e1d;
+  --color-sidebar-ink: #faf9f5;
+  --color-sidebar-ink-secondary: #c2c0b6;
+  --color-sidebar-hover: #faf9f50f;
+  --color-sidebar-selected: #30302e;
+  --color-sidebar-hairline: #3d3d3a;
+  --sidebar-mark-on-dark: inline-block;
+  --sidebar-mark-on-light: none;
+  --color-ink: #faf9f5;
+  --color-ink-secondary: #c2c0b6;
+  --color-ink-tertiary: #c2c0b6;  /* kept at secondary */
+  --color-accent: #faf9f5;         /* the black button, inverted */
+  --color-unread: #d97757;
+  --color-primary-badge: #d97757;
+  --color-accent-border: #dedcd1;
+  --color-accent-text: #a9c9f3;    /* the app's #9cc0f0 is 4.44:1 on an accent tint, lightened to 4.5:1 */
+  --color-focus: #faf9f5;
+  --color-accent-ink: #141413;
+  --color-bubble-user: #faf9f5;
+  --color-bubble-user-ink: #141413;
+  --skin-bot-bubble: #30302e;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
+  --color-success: #6cc98a;        /* the app's #5fbf7f is 4.43:1 on its own tint, lightened to 4.5:1 */
+  --color-danger: #ff8f82;         /* the app's #ff7a6b is 4.09:1 on its own tint (an error card), lightened to 4.5:1 */
+  --color-danger-ink: #141413;
+  --color-success-ink: #141413;
+  --color-warning: #e8ab5a;        /* the app's #e0a04a is 4.44:1 on its own tint, lightened to 4.5:1 */
+  /* trend bars: the failed one a darker step, apart from success for a colour-blind eye */
+  --trend-failed: color-mix(in srgb, var(--color-danger) 60%, var(--color-card));
+  --color-scrollbar: #4d4c48;
+  --color-maus-line: #faf9f5;
+  --app-glow: none;
+  --font-sans: "Schibsted Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --radius-lg: 12px;
+  --radius-xl: 22px;
+  /* room speaker names (.bot-identity): toneForSurface(colour, --color-app) */
+  --identity-green: #009957; --identity-blue: #4085e7; --identity-red: #dc5a61; --identity-orange: #E78531;
+  --identity-purple: #9674d1; --identity-cyan: #0EA5C6; --identity-pink: #d9568f; --identity-yellow: #D8A729;
+  --identity-teal: #01A492; --identity-coral: #E5634E; --identity-white: #F4F4F4; --identity-black: #818593;
+  --identity-brown: #b2784d; --identity-amber: #F2A51A; --identity-grey: #8E949E; --identity-blush: #F3A5B6;
+  --identity-peach: #F6B897; --identity-butter: #F1D88B; --identity-pistachio: #C5DE98; --identity-mint: #98DDB9;
+  --identity-aqua: #92DCD8; --identity-sky: #9CC8F2; --identity-periwinkle: #AEB4F1; --identity-lavender: #C3AAEE;
+  --identity-lilac: #DDA9E3; --identity-wine: #d65c80; --identity-rust: #d6633c; --identity-olive: #8a892d;
+  --identity-forest: #329762; --identity-petrol: #1a92a4; --identity-navy: #5b84d3; --identity-midnight: #7082c9;
+  --identity-indigo: #847ad3; --identity-plum: #af6ac4; --identity-berry: #d455ac; --identity-scarlet: #FF2D55;
+  --identity-blaze: #FF6A13; --identity-citrus: #FFE81F; --identity-lime: #B6FF2E; --identity-volt: #2BFF88;
+  --identity-laser: #1FE5FF; --identity-electric: #497eff; --identity-ultraviolet: #a162ff; --identity-magenta: #F13BEB;
+  --identity-hotpink: #FF3FA4; --identity-silver: #BFC5CD; --identity-graphite: #808592; --identity-sand: #D9C4A1;
+  --identity-taupe: #938275; --identity-bronze: #b5783c; --identity-copper: #c76d44; --identity-brass: #C7A13D;
+  --identity-ink: #848498; --identity-tomato: #e95047; --identity-tangerine: #F08A24; --identity-honey: #F0B429;
+  --identity-jade: #3ECF8E; --identity-turquoise: #2FBFA0; --identity-cobalt: #3B93F0; --identity-violet: #956af7;
+  --identity-rose: #E152B0; --identity-ash: #A3A3A3; --identity-cream: #F1EFE9;
+}
+
+/* Airy: 16 px on 24 px, large round bubbles. */
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) [data-chat-bubble] {
+  font-size: 16px;
+  line-height: 24px;
+  border-radius: 22px;
+  padding: 12px 18px;
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) [data-chat-bubble] :is(.chat-md, .chat-text) {
+  line-height: 24px;
+}
+
+/* The round white buttons with a fine ring, the bot's pill in a white round,
+   the message pill; the app's lighter line icons. */
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) .ui-circle-button {
+  background: var(--circle-fill);
+  box-shadow: 0 1px 3px rgb(11 11 11 / 0.08);
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) [data-chat-header-center] > * {
+  background: var(--circle-fill);
+  border-radius: 9999px;
+  box-shadow: 0 0 0 1px var(--color-sidebar-hairline), 0 2px 6px rgb(11 11 11 / 0.06);
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) [data-composer-box] {
+  border-radius: 28px;
+  box-shadow: 0 0 0 1px var(--color-composer-ring), 0 2px 8px rgb(11 11 11 / 0.05);
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) svg.lucide {
+  stroke-width: 1.6;
+}
+
+/* The pill's black Send and voice buttons (inverted in dark), as the app's:
+   the composer tones its call to action with the bot's colour by an inline
+   --cta-fill (voice-cta.ts), which this paints over with the skin's accent;
+   a quiet (queued) Send and an ending call carry none and keep their look. */
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"] {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+:is([data-skin="duet-light"], [data-skin="duet-dark"]) :is([data-composer-send], [data-composer-voice])[style*="--cta-fill"]:hover {
+  background: var(--color-accent-border);
+}

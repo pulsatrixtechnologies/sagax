@@ -116,7 +116,6 @@ export function useChatViewTranscript({
     scrollRef,
     transcriptRef,
     topSentinelRef,
-    endSpacerRef,
     transcriptKey,
     following,
     followRef,
@@ -182,7 +181,7 @@ export function useChatViewTranscript({
   return {
     messages, lookups, threadReads, seenPlace, seenBot, seenRow,
     recordedRun, recordedRunCounts, canSaveRun, runDismissed, setRunDismissed, firstRunStep, showRunCard,
-    scrollRef, transcriptRef, topSentinelRef, endSpacerRef, transcriptKey, following, followRef, stopFollowing,
+    scrollRef, transcriptRef, topSentinelRef, transcriptKey, following, followRef, stopFollowing,
     windowedMessages, hiddenCount, laterCount, olderPending, showLater, jumpToLatest, scrollHandlers,
     runCardOpen, liveTools, liveTurns,
     lastBotTextId, unreadDivider,

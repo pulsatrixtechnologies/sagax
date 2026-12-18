@@ -162,7 +162,6 @@ function mount(initial: Partial<Props> = {}) {
   const commit = () => {
     result.scrollRef.current = scroller as unknown as HTMLDivElement;
     result.transcriptRef.current = {} as HTMLDivElement;
-    result.endSpacerRef.current = {} as HTMLDivElement;
     scroller.rows = result.windowedMessages.length;
     scroller.scrollTop = Math.min(scroller.scrollTop, scroller.bottom);
   };
@@ -729,28 +728,6 @@ describe("transcript viewport", () => {
     expect(view.current.following).toBe(false);
     expect(view.current.windowedMessages.map((row) => row.id)).toContain("m10");
     expect(scroller.calls).toHaveLength(0);
-  });
-
-  it("brings a following reader to the new bottom when the waiting strip's spacer grows", () => {
-    const view = mount({ messages: rows(30) });
-    // The strip's spacer (the view attaches it after the log) is observed
-    // like the transcript: when the composer starts floating a card the
-    // spacer grows WITHOUT resizing the log, and the pane must still learn
-    // of the room, or the last card stays under the strip.
-    const watch = resizeWatch.find(({ targets }) => targets.includes(view.current.endSpacerRef.current))!;
-    expect(watch).toBeDefined();
-
-    scroller.extra = 120;
-    watch.callback();
-    expect(scroller.scrollTop).toBe(scroller.bottom);
-
-    // a reader who scrolled up keeps the rows they read
-    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -80, deltaX: 0 } as never));
-    scroller.scrollTop -= 100;
-    const reading = scroller.scrollTop;
-    scroller.extra += 120;
-    watch.callback();
-    expect(scroller.scrollTop).toBe(reading);
   });
 
   it("watches the transcript for growth only while it is on screen", () => {

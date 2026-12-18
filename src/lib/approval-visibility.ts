@@ -5,6 +5,9 @@ const blocked = '[inert], [aria-hidden="true"], [hidden]';
 const column = "[data-approval-column]";
 const layer = "[data-approval-layer]";
 const rescue = "[data-approval-rescue]";
+const strip = "[data-composer-waiting-overlay]";
+/** A transcript pane while its reader follows the end (ChatViewShell, GroupRoomTranscriptPane). */
+const followed = "[data-follows-end]";
 const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
 
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
@@ -45,7 +48,13 @@ function hit(element: HTMLElement) {
   const x = left + width / 2;
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
-  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+  // The strip floats over the end of the transcript (#7035). For a reader who
+  // follows that end it is no cover: it would take every card it floats over,
+  // then keep them, being the one thing over them (#8393). The pane moves the
+  // card clear instead (useWaitingCardsClear). A reader who scrolled away
+  // keeps the strip as a cover: nothing moves their pane.
+  const yields = Boolean(element.closest(followed));
+  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue) && !(yields && candidate.closest(strip))) ?? null;
 }
 
 /** Probe the real controls at their laid-out positions. The inactive set

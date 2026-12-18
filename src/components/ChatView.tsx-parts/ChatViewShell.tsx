@@ -11,7 +11,6 @@ import { agentStateForBot, stateForBot } from "@/lib/mascot";
 import { askText, runSkill, skillPrompt } from "@/lib/verify-steps";
 import { appendComposerDraft, appendDraftAttachments } from "@/lib/drafts";
 import { useChatColumnClass } from "@/lib/chat-bubble-width";
-import { transcriptEndPad } from "@/lib/composer-dock";
 import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
 import { PANE_RIGHT_CHAT } from "../PageTabParts";
@@ -20,7 +19,7 @@ import { GreetingHomeProvider } from "@/lib/greeting-home";
 import { useShellLayout } from "./useShellLayout";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
-import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay, useWaitingCardsClear } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { BackgroundEffectLayer } from "../BackgroundEffectLayer";
 import { ConfidentialBanner } from "../ConfidentialBanner";
 import { ConversationGalleryProvider } from "../ConversationGallery";
@@ -62,7 +61,7 @@ export function ChatViewShell(m: Record<string, any>) {
     autoPauseSettled, resumeAutoPaused,
     headerDragProps, headerNoDragStyle, controlsShiftStyle, macInset, browser, panelOpen, pillPanelOpen, togglePanelFromPill, dataItem,
     messages, lookups, seenRow, recordedRun, canSaveRun, setRunDismissed, firstRunStep,
-    scrollRef, transcriptRef, topSentinelRef, endSpacerRef, transcriptKey, following, followRef,
+    scrollRef, transcriptRef, topSentinelRef, transcriptKey, following, followRef,
     windowedMessages, hiddenCount, laterCount, olderPending, showLater, jumpToLatest, scrollHandlers,
     runCardOpen, lastBotTextId, unreadDivider,
     mentionPeers, rows, place, liveTools, liveTurns, busy,
@@ -82,13 +81,8 @@ export function ChatViewShell(m: Record<string, any>) {
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
   const dockClearance = composerDock.height + waitingOverlay.height;
-  // The viewport's scroll padding reserves the composer AND the strip it
-  // floats over, so a jump lands clear of both. The ROOM under the cards is
-  // reserved once, by the spacer after the log (#7035) and followed by
-  // useBottomFollowResize through endSpacerRef; the log's own pad stays the
-  // dock's alone, or the strip's height is reserved twice and a gap as tall
-  // as the strip opens under the cards, one card included.
-  const transcriptPad = transcriptEndPad(composerDock.height, waitingOverlay.height);
+  // #8393: a card that waits in the thread is never left under the strip
+  useWaitingCardsClear(scrollRef, following, waitingOverlay);
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
@@ -209,7 +203,8 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: transcriptPad }}
+        data-follows-end={following ? "" : undefined}
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDock.pad} + ${waitingOverlay.height}px)` }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}
         {...scrollHandlers}
@@ -261,6 +256,7 @@ export function ChatViewShell(m: Record<string, any>) {
             <FollowUpComposerProvider owner={{ botId: bot.id, threadId: bot.threadId }} dispatch={dispatch}
               messages={messages} unavailable={followUpBlocked}>
             <MessagesList
+              paneRef={scrollRef}
               confidential={confidential}
               messages={windowedMessages}
               transcript={messages}
@@ -306,10 +302,8 @@ export function ChatViewShell(m: Record<string, any>) {
           )}
           <LiveReply threadId={bot.threadId} botId={bot.id} mentionPeers={mentionPeers} hidden={onCall} shownRef={liveShown} />
         </div>
-        {/* The card adds scroll room without resizing the observed transcript;
-            the viewport hook observes this spacer, so its growth still brings
-            a following reader to the end. */}
-        <div ref={endSpacerRef} aria-hidden style={{ height: waitingOverlay.height }} />
+        {/* The card adds scroll room without resizing the observed transcript. */}
+        <div aria-hidden style={{ height: waitingOverlay.height }} />
       </div>
 
       <TranscriptAnnouncer threadKey={transcriptKey} snapshot={announcement} />

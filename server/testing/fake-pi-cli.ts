@@ -12,6 +12,10 @@
 //                  reply "agents:<tool> -> <result>" per call)
 //                  | turn-error | no-models | exit-early | compaction | compaction-recovery
 //                  | compaction-recovery-upstream | prompt-reject | omp-chunk | stderr-flood
+//                  | old-rpc (an older pi: new_session is answered without a session
+//                  file and get_state is an unknown command; with FAKE_PI_SESSIONS set
+//                  it writes the session file for the folder, as pi's session-manager
+//                  does, so the driver can still learn which session this turn opened)
 //                  | extension-load-error (pi cannot load the `-e` extension whose
 //                  file name is FAKE_PI_BAD_EXTENSION and exits) | extension-load-error-always
 //                  (pi cannot load an extension outside the kit and exits)
@@ -48,6 +52,23 @@ const argv = process.argv.slice(2);
 if (argv.includes("--version") || argv.includes("-v")) {
   process.stdout.write("pi 0.84.2 (fake)\n");
   process.exit(0);
+}
+
+// old-rpc: like pi's RPC runtime, the session opens at boot and its file is
+// written for the folder right away; get_state is the only command that would
+// name it, and an older surface does not know it.
+if (mode === "old-rpc" && process.env.FAKE_PI_SESSIONS) {
+  try {
+    const folder = `--${process.cwd().replace(/^[/\\]/, "").replace(/[/\\:]/g, "-")}--`;
+    const dir = join(process.env.FAKE_PI_SESSIONS, folder);
+    mkdirSync(dir, { recursive: true });
+    const id = `old-session-${process.pid}-${Date.now()}`;
+    const timestamp = new Date().toISOString();
+    writeFileSync(join(dir, `${timestamp.replace(/[:.]/g, "-")}_${id}.jsonl`),
+      JSON.stringify({ type: "session", version: 3, id, timestamp, cwd: process.cwd() }) + "\n", { mode: 0o600 });
+  } catch {
+    /* never let writing a session file break a run */
+  }
 }
 
 if (process.env.FAKE_PI_DUMP) {
@@ -454,6 +475,12 @@ function handle(cmd: any) {
       }
       sessionCounter += 1;
       currentSessionFile = `/fake/pi-session-${sessionCounter}.json`;
+      if (mode === "old-rpc") {
+        // An older pi (RPC surface before get_state): the response carries no
+        // session file; the file written at boot is the only trace.
+        send({ type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}` } });
+        return;
+      }
       {
         const response = { type: "response", command: "new_session", success: true, data: { sessionId: `s-${sessionCounter}`, sessionFile: currentSessionFile } };
         const delayMs = Number(process.env.FAKE_PI_SESSION_DELAY_MS ?? 0);
@@ -462,6 +489,12 @@ function handle(cmd: any) {
       }
       return;
     case "get_state": {
+      if (mode === "old-rpc") {
+        // An older pi: get_state is an unknown command, refused like every
+        // other command it does not know.
+        send({ type: "response", command: "get_state", success: false, error: "Unknown command: get_state" });
+        return;
+      }
       // FAKE_PI_SESSIONS: like pi, a boot session in its sessions folder
       if (process.env.FAKE_PI_SESSIONS && !currentSessionFile) {
         const dir = join(process.env.FAKE_PI_SESSIONS, "--boot--");

@@ -45,8 +45,16 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
         const state = (await statePromise) as { sessionFile?: unknown } | undefined;
         if (typeof state?.sessionFile === "string" && state.sessionFile) ctx.sessionFile = state.sessionFile;
       } catch {
-        // no file: the next turn replays, as before
+        // an older pi: fall through to the folder's session files below
       }
+    }
+    // #8283: pi cannot name its session (an older RPC surface: no session
+    // file in the handshake, no get_state), but it still wrote the session
+    // file for this folder: carry that one on, so the next turn resumes the
+    // conversation instead of replaying the whole opening prompt. Files older
+    // than this turn belong to an earlier conversation and stay untouched.
+    if (!ctx.sessionFile && turn.compactPrompt && turn.cwd) {
+      ctx.sessionFile = ctx.deps.hooks.piLatestSessionFile(ctx.spawnEnv, turn.cwd, Date.now() - 5_000);
     }
     ctx.sessionReady = true;
     ctx.standbySession = ctx.sessionFile;

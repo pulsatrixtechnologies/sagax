@@ -44,7 +44,7 @@ const realFetch = window.fetch.bind(window);
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
-  if (url.pathname === "/api/config") return reply({ profile: { name: "Alex Gagnon" } });
+  if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
   if (url.pathname.startsWith("/api/")) return reply({});
   return realFetch(input, init);
 };
@@ -87,7 +87,7 @@ const start: AppState = {
   connected: true,
   hydrated: true,
   selectedId: "atlas",
-  config: { profile: { name: "Alex Gagnon" } } as AppState["config"],
+  config: { profile: { name: "Example User" } } as AppState["config"],
   bots: team,
   sections: ["My team"],
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],

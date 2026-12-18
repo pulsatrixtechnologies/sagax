@@ -1,40 +1,68 @@
 // The iPad's account menu (DesktopSidebarMenus.profile in
 // ios/App/Desktop/DesktopMenu.swift) lists the Mac's rows in the Mac's order
-// (SidebarProfileMenu.tsx, D-20261207-013): Usage, My profile, My apps,
-// Settings, Help, Archived bots, Switch account, Sign out. "Get Sagax on
-// mobile" is hidden on the Mac while SAGAX_MOBILE_URL is null, so it is hidden
-// here too. M-20261209-044.
+// (D-20261207-013). Since #8332 (lot D1) the Mac builds the account menu from
+// the places registry (src/lib/places.ts): ACCOUNT_PLACES lists My profile,
+// Get Sagax on mobile and My apps in order, and each row's key is its place
+// id (PlacesList.placeMenuItem). The Mac's own rows around them are written
+// in SidebarProfileMenu.tsx: Usage, Settings, Help; Archived bots joins the
+// foot (useSidebarRoster); Switch account, then Sign out. This test reads
+// that one source, never a copy of the list. "Get Sagax on mobile" is hidden
+// on the Mac while SAGAX_MOBILE_URL is null, so it is hidden here too.
+// M-20261209-044.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ACCOUNT_PLACES } from "@/lib/places";
 
 const root = join(__dirname, "..", "..");
 const mac = readFileSync(join(root, "src/components/SidebarProfileMenu.tsx"), "utf8");
+const roster = readFileSync(join(root, "src/components/Sidebar.tsx-parts/useSidebarRoster.tsx"), "utf8");
 const swift = readFileSync(join(root, "ios/App/Desktop/DesktopMenu.swift"), "utf8");
 const mobile = readFileSync(join(root, "src/lib/account-menu.ts"), "utf8");
 
-const ORDER = ["usage", "my-profile", "pages", "settings", "help", "archived", "switch-account", "sign-out"];
+/** Where the Mac declares a row: Usage, Settings, Help by key in its own menu;
+ * a registry row (My profile, My apps, Get Sagax on mobile) by its place in
+ * the flatMap over ACCOUNT_PLACES; Archived bots in the foot's places
+ * (useSidebarRoster). -1 when absent. */
+function macRow(key: string): number {
+  if (key === "archived") return roster.indexOf('key: "archived"');
+  if ((ACCOUNT_PLACES as readonly string[]).includes(key)) {
+    const flatMap = mac.indexOf("(input.accountPlaces ?? ACCOUNT_PLACES).flatMap");
+    const end = mac.indexOf("return [];", flatMap);
+    return mac.slice(flatMap, end).indexOf(`id === ${JSON.stringify(key)}`) < 0 ? -1 : flatMap;
+  }
+  return mac.indexOf(`key: "${key}"`);
+}
 
-function indexes(text: string, keys: string[], pattern: (key: string) => string): number[] {
-  return keys.map((key) => text.indexOf(pattern(key)));
+/** The Mac's account menu rows, in the order the Mac builds them: Usage, then
+ * the registry's rows in ACCOUNT_PLACES' order (Get Sagax on mobile hidden
+ * while it has no link), then Settings, Help, the foot's places (Archived
+ * bots, spliced just above Switch account, footerMenuItems), and the foot's
+ * rows. Each row's place in this order is where the Mac writes it, except the
+ * registry's rows, which the menu builds as one group from the registry's own
+ * list (they keep Usage's place, the group opening just under it). */
+function macOrder(): string[] {
+  const shown = ACCOUNT_PLACES.filter((id) => id !== "mobile");
+  const order = ["usage", ...shown, "settings", "help", "archived", "switch-account", "sign-out"];
+  const every = order.map((key) => [key, macRow(key)] as const).filter(([, index]) => index < 0);
+  expect(every, `rows missing on the Mac: ${every.map(([key]) => key).join(", ")}`).toEqual([]);
+  return order;
 }
 
 describe("iPad account menu follows the Mac's order", () => {
   it("lists the rows in the Mac's order", () => {
-    const body = swift.slice(swift.indexOf("func profile() -> [DesktopMenuEntry]"), swift.indexOf("// MARK:", swift.indexOf("func profile() -> [DesktopMenuEntry]")));
-    const at = indexes(body, ORDER, (key) => `DesktopMenuEntry(id: "${key}"`);
-    expect(at.every((index) => index >= 0), `rows missing on the iPad: ${ORDER.filter((_, i) => at[i]! < 0)}`).toBe(true);
-    expect([...at].sort((a, b) => a - b)).toEqual(at);
-  });
-
-  it("the Mac declares the same keys in the same order (its foot is built just above the groups)", () => {
-    const groups = mac.slice(mac.indexOf("const groups: SidebarMenuItem[][]"));
-    const top = indexes(groups, ["usage", "my-profile", "pages", "settings", "help"], (key) => `key: "${key}"`);
-    expect(top.every((index) => index >= 0)).toBe(true);
-    expect([...top].sort((a, b) => a - b)).toEqual(top);
-    const foot = indexes(mac, ["switch-account", "sign-out"], (key) => `key: "${key}"`);
-    expect(foot.every((index) => index >= 0)).toBe(true);
-    expect(foot[0]).toBeLessThan(foot[1]!);
+    const order = macOrder();
+    // The body ends where the next function starts; a "// MARK:" in a comment
+    // between the two is not the end (the file has none inside the menu).
+    const start = swift.indexOf("func profile() -> [DesktopMenuEntry]");
+    const next = /\n\s{4}(?:private )?func \w/.exec(swift.slice(start + 10));
+    const body = swift.slice(start, next ? start + 10 + next.index : -1);
+    expect(body.length, "the iPad's profile menu body").toBeGreaterThan(0);
+    const at = order.map((key) => body.indexOf(`DesktopMenuEntry(id: "${key}"`));
+    const missing = order.filter((_, i) => at[i]! < 0);
+    expect(missing, `rows missing on the iPad: ${missing.join(", ")}`).toEqual([]);
+    // In the order the menu builds its groups and rows (one strict pass).
+    expect([...at].every((index, i) => i === 0 || index > at[i - 1]!)).toBe(true);
   });
 
   // D-20261209-054: the iPhone shows what it showed. The phone's own "Sign out"

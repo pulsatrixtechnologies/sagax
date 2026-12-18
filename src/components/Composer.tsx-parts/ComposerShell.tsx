@@ -21,7 +21,7 @@ import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
-import { barSlotsFor, underRow, useComposerLook } from "./composer-layout";
+import { barSlotsFor, underModel, underRow, useComposerLook } from "./composer-layout";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
@@ -244,7 +244,7 @@ export function ComposerShell({
   ) : null;
   const belowRow = underRow(showMeter && placement === "below" ? <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable> : null, {
     note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
-    model: modelUnder && bot ? <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} /> : null,
+    model: modelUnder && bot ? underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />) : null,
   });
   return (
     <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>

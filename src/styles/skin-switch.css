@@ -108,6 +108,20 @@
   --color-switch-off-edge: transparent;
 }
 
+[data-skin="dots-light"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #8a8a8a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="dots-dark"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
 [data-skin="duet-light"] {
   --color-switch-on: #1362c7;
   --color-switch-off: #868686;

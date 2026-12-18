@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
+import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
 
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
@@ -40,6 +40,8 @@ export interface ExportTranscriptMenuProps {
   inspectorOpen?: boolean;
   /** The bot's Data window (Experimental; shown only when given). */
   data?: { label: string; onOpen: () => void };
+  /** Watch, the chat header's pill as a row (under the rounds top, lot D4a). */
+  watch?: { label: string; onOpen: () => void };
   /** A confidential thread: the copy and the download carry its mark. */
   confidential?: boolean;
   /** A group the viewer may leave (#1480): Leave group, the red last
@@ -53,6 +55,10 @@ export interface ExportTranscriptMenuProps {
    * separate header button. `clearChatKey` marks it (the bot's id). */
   onClearChat?: () => void;
   clearChatKey?: string;
+  /** Who sees the bot, as a row (the chat header's share pill, where the
+   * layout draws the title at the top left, lot D3b): its words and icon,
+   * and what opens the share window. */
+  share?: { label: string; icon: ReactNode; onOpen: () => void };
 }
 
 /**
@@ -72,11 +78,13 @@ export function ExportTranscriptMenu({
   onToggleInspector,
   inspectorOpen = false,
   data,
+  watch,
   confidential = false,
   onLeave,
   onSplit,
   onClearChat,
   clearChatKey,
+  share,
 }: ExportTranscriptMenuProps) {
   const [open, setOpen] = useState(false);
   const motion = useMenuMotion(open);
@@ -159,7 +167,7 @@ export function ExportTranscriptMenu({
   const exports: Array<{ key: string; label: string; icon: ReactNode; onSelect: () => void; attr?: Record<string, string> }> = [];
   if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: handleDownload });
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
-  const tools = Boolean(onToggleInspector || data);
+  const tools = Boolean(onToggleInspector || data || watch);
 
   const openSub = (focus: boolean) => {
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
@@ -204,6 +212,15 @@ export function ExportTranscriptMenu({
           }}
           className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1", motion.className)} {...motion.exitProps}
         >
+          {share && (
+            <>
+              <button type="button" role="menuitem" data-conversation-share="" onClick={() => { setOpen(false); share.onOpen(); }} onPointerOver={() => hoverSub(false)} className={ROW}>
+                {share.icon}
+                <span className="flex-1 truncate">{share.label}</span>
+              </button>
+              <MenuDivider />
+            </>
+          )}
           {onClearChat && (
             <>
               <button
@@ -327,6 +344,12 @@ export function ExportTranscriptMenu({
             </>
           )}
           {tools && <MenuDivider />}
+          {watch && (
+            <button type="button" role="menuitem" data-conversation-watch="" onClick={() => { setOpen(false); watch.onOpen(); }} onPointerOver={() => hoverSub(false)} className={ROW}>
+              <Monitor size={16} />
+              <span className="flex-1 truncate">{watch.label}</span>
+            </button>
+          )}
           {onToggleInspector && (
             <button
               type="button"

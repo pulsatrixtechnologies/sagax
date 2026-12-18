@@ -4,6 +4,7 @@
 // and a 16 px glyph, 8 px apart.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { SKIN_SCHEMES } from "../lib/skin-families";
 import { SECONDARY_CIRCLE, SECONDARY_GLYPH } from "./ComposerControls";
 
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -41,8 +42,14 @@ describe("the message bar's look (#4152)", () => {
     expect(dark).toMatch(/--composer-control-ring:\s*color-mix\(in srgb, var\(--color-ink\) 6%, transparent\)/);
     const lightSelector = css.match(/(:is\((?:\[data-skin="[a-z0-9-]+"\],\s*)+\[data-skin="[a-z0-9-]+"\]\))\s*\{\s*--composer-placeholder:/)?.[1] ?? "";
     const listed = [...lightSelector.matchAll(/data-skin="([a-z0-9-]+)"/g)].map((match) => match[1]).sort();
-    // every skin whose block says it is light, and only those
-    const light = [...css.matchAll(/^\[data-skin="([a-z0-9-]+)"\]\s*\{[^}]*?--code-color-scheme:\s*light;/gms)].map((match) => match[1]).sort();
+    // every skin SKIN_SCHEMES tags light, and only those: the one list, which
+    // skins.test.ts keeps in step with the --code-color-scheme declarations of
+    // styles.css and of the families' own sheets (src/styles/skins/*.css), so
+    // a skin block in a family sheet cannot slip past this selector
+    const light = Object.entries(SKIN_SCHEMES)
+      .filter(([, scheme]) => scheme === "light")
+      .map(([id]) => id)
+      .sort();
     expect(light.length).toBeGreaterThan(0);
     expect(listed).toEqual(light);
     const lightRule = css.slice(css.indexOf(lightSelector) + lightSelector.length).match(/\{([^}]*)\}/)?.[1] ?? "";

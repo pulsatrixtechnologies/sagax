@@ -27,11 +27,36 @@ export function activityLine(entry: DesktopBridgeActivity): string {
   return `${what} · ${where}${entry.ok ? "" : ` · ${t("botWorkplace.activity.failed")}`}`;
 }
 
+/** This computer's execution access (always, ask, never): this card's first
+ * row, and the Dots profile card's "this computer" row (lot D5c). */
+export function ComputerAccessRow({ status }: { status: DesktopBridgeStatus }) {
+  const [savingAccess, setSavingAccess] = useState(false);
+  const [accessError, setAccessError] = useState(false);
+  const current = myDevices(status).find((device) => device.kind === "computer" && device.current);
+  if (!current?.access) return null;
+  return (
+    <DescribedRow label={t("botWorkplace.execution")} description={t("botWorkplace.executionHint")} help={t("botWorkplace.executionHelp")} keywords={t("botWorkplace.executionKeywords")} rowId="execution"
+      below={accessError && <span role="alert" className="text-danger">{t("computer.change.failed")}</span>}>
+      <PillSelect value={current.access} disabled={savingAccess} ariaLabel={t("botWorkplace.execution")}
+        options={[
+          { value: "always", label: t("myDevices.access.always") },
+          { value: "ask", label: t("myDevices.access.ask") },
+          { value: "never", label: t("myDevices.access.never") },
+        ]}
+        onChange={async (access) => {
+          setSavingAccess(true);
+          setAccessError(false);
+          try { await setComputerAccess(current.desktopId ?? current.name, access); }
+          catch { setAccessError(true); }
+          finally { setSavingAccess(false); }
+        }} />
+    </DescribedRow>
+  );
+}
+
 export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridgeStatus } = {}) {
   const polled = useDesktopBridgeStatus(15_000);
   const status = given ?? polled;
-  const [savingAccess, setSavingAccess] = useState(false);
-  const [accessError, setAccessError] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
   const [workplace, setWorkplace] = useState<BotWorkplace>(() => {
     if (given?.workplace) return given.workplace;
@@ -52,24 +77,7 @@ export function BotWorkplaceSettings({ status: given }: { status?: DesktopBridge
     : status.networkDesktopId === undefined || status.networkDesktopId === current?.desktopId);
   return (
     <div data-settings-card="organization.botWorkplace" data-desktop-connected={status.connected ? "yes" : "no"}>
-      {current?.access && (
-        <DescribedRow label={t("botWorkplace.execution")} description={t("botWorkplace.executionHint")} help={t("botWorkplace.executionHelp")} keywords={t("botWorkplace.executionKeywords")} rowId="execution"
-          below={accessError && <span role="alert" className="text-danger">{t("computer.change.failed")}</span>}>
-          <PillSelect value={current.access} disabled={savingAccess} ariaLabel={t("botWorkplace.execution")}
-            options={[
-              { value: "always", label: t("myDevices.access.always") },
-              { value: "ask", label: t("myDevices.access.ask") },
-              { value: "never", label: t("myDevices.access.never") },
-            ]}
-            onChange={async (access) => {
-              setSavingAccess(true);
-              setAccessError(false);
-              try { await setComputerAccess(current.desktopId ?? current.name, access); }
-              catch { setAccessError(true); }
-              finally { setSavingAccess(false); }
-            }} />
-        </DescribedRow>
-      )}
+      <ComputerAccessRow status={status} />
       <DescribedRow
         label={t("botWorkplace.routeTraffic")}
         icon={<Link2 size={14} />}

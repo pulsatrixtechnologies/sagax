@@ -578,3 +578,38 @@ describe("deliveredCopy", () => {
     expect(deliveredCopy([ask, peer, reply], reply, "README.md", "D:\\AI\\bot-skills\\README.md")).toBeNull();
   });
 });
+
+// M-20261216-012: attach_file in another person's conversation of the bot
+// never hands over a file of a project's folder (projects/<id>/ of its
+// workspace), from the roots or from the later places a turn may attach from.
+describe("saveBotAttachment with a project's folder shut", () => {
+  const PROJECT = join(WORK, "projects", "p-nimbus", "files");
+  const ELSEWHERE = join(DATA_ROOT, "elsewhere");
+  const shut = [WORK];
+  beforeAll(() => {
+    mkdirSync(PROJECT, { recursive: true });
+    mkdirSync(ELSEWHERE, { recursive: true });
+    writeFileSync(join(PROJECT, "brief.md"), "Nimbus brief\n");
+    writeFileSync(join(WORK, "shared-notes.md"), "shared\n");
+    symlinkSync(join(PROJECT, "brief.md"), join(WORK, "brief-link.md"));
+  });
+
+  it("refuses it by any spelling, through a link, and in the places beyond the roots", async () => {
+    const turn = { roots: [WORK], closedProjects: shut, savedThisTurn: { since: 0, refuse: [process.env.SAGAX_DATA_DIR!] }, anyReadable: { refuse: [process.env.SAGAX_DATA_DIR!] } };
+    for (const path of ["projects/p-nimbus/files/brief.md", "Projects/p-nimbus/files/brief.md", "projectſ/p-nimbus/files/brief.md", "brief-link.md", join(PROJECT, "brief.md")]) {
+      await expect(saveBotAttachment({ path, ...turn }), path).rejects.toMatchObject({ status: 404 });
+    }
+    // outside every root, the file saved this turn and any readable file stay shut too
+    await expect(saveBotAttachment({ ...turn, roots: [ELSEWHERE], path: join(PROJECT, "brief.md") })).rejects.toMatchObject({ status: 404 });
+    await expect(saveBotAttachment({ roots: [ELSEWHERE], closedProjects: shut, anyReadable: { refuse: [] }, path: join(PROJECT, "brief.md") })).rejects.toMatchObject({ status: 404 });
+    await expect(saveBotAttachment({ roots: [ELSEWHERE], closedProjects: shut, savedThisTurn: { since: 0, refuse: [] }, path: join(PROJECT, "brief.md") })).rejects.toMatchObject({ status: 404 });
+    // the rest of the workspace is still attached
+    const shared = await saveBotAttachment({ path: "shared-notes.md", ...turn });
+    expect(readFileSync(shared.attachment.path, "utf8")).toBe("shared\n");
+  });
+
+  it("attaches it in the project person's own conversation", async () => {
+    const own = await saveBotAttachment({ path: "projects/p-nimbus/files/brief.md", roots: [WORK], closedProjects: [] });
+    expect(readFileSync(own.attachment.path, "utf8")).toBe("Nimbus brief\n");
+  });
+});

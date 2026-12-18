@@ -154,6 +154,7 @@ import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-th
 import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
 import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
@@ -191,6 +192,7 @@ import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar
 import { ThreadListMenu } from "./Sidebar.tsx-parts/ThreadListMenu";
 import { SidebarOverlays } from "./Sidebar.tsx-parts/SidebarOverlays";
 import { SidebarResizeHandle } from "./Sidebar.tsx-parts/SidebarResizeHandle";
+import { PlacesSidebar, PlacesSidebarFoot } from "./PlacesSidebar";
 import { MoveToSectionItem, MoveToTeamList } from "./Sidebar.tsx-parts/MoveToTeamList";
 import { SidebarUnreadPillAbove, SidebarUnreadPillBelow } from "./Sidebar.tsx-parts/SidebarUnreadPills";
 import { routineRunsWaiting } from "./parallel-approvals";
@@ -1614,9 +1616,12 @@ export function BotListItem({
   onConversationOpen,
   selection,
   query = "",
+  threads = true,
 }: {
   bot: Bot;
   density: SidebarDensity;
+  /** false: one line, never folded open on its threads (a layout that lists them apart, PlacesSidebar) */
+  threads?: boolean;
   /** Multi-select: while `active`, a click toggles the row instead of opening it. */
   selection?: { active: boolean; selected: boolean; onToggle: () => void };
   query?: string;
@@ -1655,7 +1660,7 @@ export function BotListItem({
   const visible = useVisibleMessages(bot);
   const mascotState = useSidebarMascotState(bot, visible);
   const title = (bot.title ?? "").trim();
-  const inSidebar = threadsMode === "sidebar" && !iconOnly;
+  const inSidebar = threads && threadsMode === "sidebar" && !iconOnly;
   const [threadsOpen, setThreadsOpen] = useSearchDisclosure(`bot:${bot.id}`, inSidebar ? query : "", searchMatchesThreads(query, bot.tasks, bot.projects), true);
   const threadsListed = inSidebar && threadsOpen;
   const rowClass = cn(
@@ -2212,6 +2217,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   };
   const showThreads = useShowThreads();
   const showLogo = useShowSidebarLogo();
+  // the Claude layout's column (interface presets, lot D3a): its own head, list and foot row in this frame
+  const places = useInterfaceLayout().left === "places";
   const remoteClient = window.ogb?.remoteClient?.active === true;
   const { capabilities } = useDesktopCapabilities();
   const sidebarRef = useRef<HTMLElement>(null);
@@ -2351,7 +2358,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
     </>
   );
   // M-20261130-140: rail foot is bare New only (no search, no collapse disc).
-  const railButtons = (
+  // The places rail lists New itself (lot D3a).
+  const railButtons = places ? null : (
     <>
       {sidebarHeadOrder(sidebarZone)
         .filter((id) => id === "new")
@@ -2399,6 +2407,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           (Settings > Appearance, off by default) or no title bar, the brand
           row holds them under the inset strip. The whole head is the
           window's drag handle on macOS and Windows, every control opted out. */}
+      {places ? <PlacesSidebar rail={density === "icons"} onCollapse={collapseButton ? () => setSidebarCollapsed(true) : null} onCompose={() => onCompose?.()} pinnedBots={roster.pinnedBots} fold={dnd}
+        renderBot={(bot) => <VirtualBotListItem bot={bot} density="tight" threads={false} query="" onMenu={actions.setMenu} startRename={actions.renameBotId === bot.id} onRenameStarted={() => actions.setRenameBotId(null)} onConversationOpen={open ? onClose : undefined} selection={multi.selectionFor(bot.id)} />} /> : <>
       <div data-sidebar-head className="window-drag shrink-0">
         {(macInset || browser) && (density === "icons" || showLogo) && (
           <div className={cn("flex h-9 items-center", density === "icons" ? "justify-center" : "px-4")} aria-hidden={browser ? true : undefined}>
@@ -2522,6 +2532,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         />
       </div>
       <SidebarUnreadPillBelow density={density} count={unread.moreUnread.below} onJump={() => unread.jumpToUnread("below")} />
+      </>}
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {dnd.reorderAnnouncement}
       </p>
@@ -2584,7 +2595,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
             {/* the wide foot's row, stacked: the avatar and the apps grid */}
             <SidebarRailFoot places={accountPlaces} onOpenApps={() => dispatch({ type: "togglePlugins", open: true })} controls={railButtons} />
           </>
-        ) : (
+        ) : places ? <PlacesSidebarFoot places={accountPlaces} /> : (
           // The foot (reference design): the account pill, your avatar and
           // name (it opens the account menu, Browse bots included), 6px,
           // then the Connect apps button, then the update button while an

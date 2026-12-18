@@ -44,10 +44,25 @@ describe("recentThreadsByDay", () => {
     expect(rows(recentThreadsByDay([ada], {})).flat()).toEqual(["ada:a1"]);
   });
 
-  it("hides threads a bot closed when the person hides settled threads (#7159)", () => {
-    const ada = bot("ada", "Ada", [task("a1", "Open", { updatedAt: at(17) }), task("a2", "Closed", { closedBy: { botId: "ada", name: "Ada", at: at(17) }, updatedAt: at(17) })]);
-    expect(rows(recentThreadsByDay([ada], {}, { hideSettled: false })).flat()).toEqual(["ada:a1", "ada:a2"]);
-    expect(rows(recentThreadsByDay([ada], {}, { hideSettled: true })).flat()).toEqual(["ada:a1"]);
+  // Hides threads a bot closed when the person hides settled threads (#7159).
+  // Lot D3a (#8339) settles the D2 review note: the recents fold what the
+  // bot's own list folds by default, without its six-row cap. A thread a bot
+  // closed and a paused (snoozed) thread stay out, whatever the person's
+  // settled choice, until they need the person again (unread, waiting on
+  // them, working, a queued send) or are the bot's open thread; View all
+  // (the palette) still finds them.
+  it("folds threads a bot closed and paused threads until they need the person, as the bot's own list does (#7159)", () => {
+    const closedBy = { botId: "ada", name: "Ada", at: at(17) };
+    const ada = bot("ada", "Ada", [
+      task("a1", "Open", { updatedAt: at(17) }),
+      task("a2", "Closed", { closedBy, updatedAt: at(17) }),
+      task("a3", "Paused", { snoozedUntil: 0, updatedAt: at(17) }),
+      task("a4", "Closed, then answered", { closedBy, unread: true, updatedAt: at(16) }),
+      task("a5", "Paused, now waiting", { snoozedUntil: 0, activity: "waiting-on-you", updatedAt: at(16) }),
+    ]);
+    expect(rows(recentThreadsByDay([ada], {}, { hideSettled: false })).flat()).toEqual(["ada:a1", "ada:a4", "ada:a5"]);
+    expect(rows(recentThreadsByDay([ada], {}, { hideSettled: true })).flat()).toEqual(["ada:a1", "ada:a4", "ada:a5"]);
+    expect(rows(recentThreadsByDay([{ ...ada, threadId: "a2" }], {})).flat()).toContain("ada:a2");
   });
 
   it("marks a thread with a queued send", () => {

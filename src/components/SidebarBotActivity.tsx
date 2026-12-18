@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { taskHiddenFromSidebar } from "@/lib/bot-unread";
 import { localDay } from "@/lib/transcript-derivations";
 import { personThreads, type ThreadListChoice } from "../../shared/background-threads";
-import { isArchived, isSettledThread, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel } from "./SidebarThreadRow";
+import { isArchived, orderedSidebarThreads, orderedThreadList, threadRecency, threadUpdatedLabel, visibleSidebarThreads } from "./SidebarThreadRow";
 
 /** A closed thread whose activity flag was never cleared (#5011). A thread
  * picked back up is busy, so that one still counts. */
@@ -195,17 +195,21 @@ export interface RecentDay {
 
 /** Every visible bot's own conversations, newest first, grouped by the
  * person's local day: a layout's recents (Claude's column, interface presets
- * lot D3a). The same threads the bot's own list shows (personThreads, the
- * person's list choices): no routine run or results thread, nothing
- * archived, and no thread a bot closed while the person hides settled
- * threads (#7159). Pinned threads are Pinned's (crossBotPinnedThreads), and a
- * hidden bot is left out as everywhere across bots. */
+ * lot D3a). The same threads the bot's own list shows by default
+ * (personThreads, the person's list choices, visibleSidebarThreads), without
+ * its six-row cap: no routine run or results thread, nothing archived, and a
+ * thread a bot closed or a paused one only while it needs the person (#7159,
+ * #8339). Pinned threads are Pinned's (crossBotPinnedThreads), and a hidden
+ * bot is left out as everywhere across bots. */
 export function recentThreadsByDay(bots: Bot[], queued: Record<string, unknown[]>, choice: ThreadListChoice = {}): RecentDay[] {
   const flat = bots
     .filter((bot) => !bot.hidden)
-    .flatMap((bot) => personThreads(bot.tasks ?? [], undefined, choice)
-      .filter((task) => task.pinned !== true && task.routineResults !== true && !(choice.hideSettled ? isSettledThread(task) : isArchived(task)))
-      .map((task) => ({ kind: "bot" as const, botId: bot.id, botName: bot.name, task: { ...task, queued: Boolean(queued[task.threadId]?.length) } })))
+    .flatMap((bot) => {
+      const tasks = personThreads(bot.tasks ?? [], undefined, choice).map((task) => ({ ...task, queued: Boolean(queued[task.threadId]?.length) }));
+      return visibleSidebarThreads(tasks, bot.threadId, "", [], false, undefined, choice.hideSettled === true, false, Infinity)
+        .filter((task) => task.pinned !== true && task.routineResults !== true && !isArchived(task))
+        .map((task) => ({ kind: "bot" as const, botId: bot.id, botName: bot.name, task }));
+    })
     .sort((a, b) => threadRecency(b.task) - threadRecency(a.task));
   const days: RecentDay[] = [];
   for (const entry of flat) {

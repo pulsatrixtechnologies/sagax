@@ -16,7 +16,7 @@ import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActio
 import { recentThreadsByDay } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & { queued: boolean }; current: boolean; now: number }) {
+export function RecentThreadRow({ bot, task, current, now }: { bot: Bot; task: Task & { queued: boolean }; current: boolean; now: number }) {
   const actions = useBotThreadRowActions(bot);
   return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }

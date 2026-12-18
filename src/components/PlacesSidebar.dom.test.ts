@@ -141,6 +141,40 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-pinned] [data-sidebar-thread-row]")).toBeNull();
   });
 
+  // Lot D3a review (#8352): the recents are the column's only list of
+  // conversations, so an unread room thread and a colleague's unread
+  // conversation show there, each ending with its owner's face as a bot's
+  // thread ends with its mascot, and each acted on by its own list's row
+  // actions (a room's: open, rename, delete, pin; a colleague's: those and
+  // pause, archive, move). A paused thread that asks nothing stays out.
+  it("lists an unread room thread and a colleague's unread conversation in the recents, with their own row actions", async () => {
+    state = { ...state, groups: [
+      ...state.groups,
+      room("lab", "Lab room", { unread: true, memberIds: ["atlas"], tasks: [{ threadId: "t-lab", title: "Lab rollout", createdAt: at(17, 8), updatedAt: at(17, 14) }] as Group["tasks"] }),
+      room("sam", "Sam", { peopleDm: true, humanIds: ["local-owner", "sam"], tasks: [
+        { threadId: "t-sam", title: "Badges", createdAt: at(17, 8), updatedAt: at(17, 13), unread: true },
+        { threadId: "t-sam-2", title: "On hold", createdAt: at(17, 8), updatedAt: at(17, 12), snoozedUntil: 0 },
+      ] as Group["tasks"] }),
+    ] };
+    await draw();
+    const recents = all("[data-recent-threads] [data-sidebar-thread-row]");
+    expect(recents.map((row) => row.dataset.sidebarThreadRow)).toEqual(["t-lab", "t-sam", "t-atlas", "t-nova", "t-rune", "t-old"]);
+    expect(recents.slice(0, 2).map((row) => row.title)).toEqual([expect.stringContaining("Unread"), expect.stringContaining("Unread")]);
+    expect(q("[data-recent-threads] [data-thread-owner='lab']")).not.toBeNull();
+    expect(q("[data-recent-threads] [data-thread-owner='sam']")!.title).toBe("Sam");
+    await act(async () => { recents[0]!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "select", id: "lab" });
+    const menuItems = async (threadId: string) => {
+      await act(async () => { q<HTMLButtonElement>(`[data-recent-threads] [data-sidebar-thread-row='${threadId}']`)!.parentElement!.querySelector<HTMLButtonElement>("button[aria-expanded]")!.click(); });
+      const items = [...document.querySelectorAll<HTMLElement>("[data-thread-menu] [data-thread-menu-item]")].map((item) => item.dataset.threadMenuItem);
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      return items;
+    };
+    expect(await menuItems("t-lab")).toEqual(expect.arrayContaining(["pin"]));
+    expect(await menuItems("t-lab")).not.toContain("snooze");
+    expect(await menuItems("t-sam")).toEqual(expect.arrayContaining(["pin", "snooze", "archive"]));
+  });
+
   it("keeps a pinned bot's row on one line, its threads in the recents, whatever the threads view", async () => {
     await act(async () => { chooseThreadsView("sidebar"); });
     await draw();

@@ -36,6 +36,8 @@ export const SKINS: readonly Skin[] = [
   { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
   { id: "reference-light", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
   { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
+  { id: "duet-light", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
+  { id: "duet-dark", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
 ];
 
 /** The skins the picker shows: every public one, plus the secret ones this device unlocked. */

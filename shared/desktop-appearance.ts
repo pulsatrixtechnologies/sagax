@@ -21,6 +21,7 @@ export const APPEARANCE_SKIN_IDS = [
   "graphite", "linen", "dusk", "daylight", "retro98", "meadow",
   "claude-light", "claude-dark",
   "reference-light", "reference-dark",
+  "duet-light", "duet-dark",
 ] as const;
 
 // The colours and Windows editions laid over a skin (src/lib/skin-families.ts SKIN_TINT_IDS).

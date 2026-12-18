@@ -258,10 +258,11 @@ describe("where the bar lives", () => {
     expect(dock).not.toContain("pointer-events-none absolute");
     const header = readFileSync(new URL("../ChatView.tsx-parts/ChatViewHeader.tsx", import.meta.url), "utf8");
     expect(header).toContain("<LiveCall bot={bot} />");
-    // #8302: the name now renders through ProjectConversationTitle ("Nimbus ›"),
-    // still gated by hideName, so the bar takes the header center as before.
-    // Lot D5c: a Dots thread's head replaces the project title when present.
-    expect(header).toContain("{hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}");
+    // The project title, a Dots head and the breadcrumb title share one
+    // hideName gate. Pinning that expression failed when the breadcrumb
+    // branch landed, with the gate unchanged. The visible result is rendered
+    // in ChatViewHeader.call-narrow.dom.test.ts: during a call the title is
+    // gone and the bar is the header center.
     expect(header).toContain("<CallReducedPill bot={bot} />");
     expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });

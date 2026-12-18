@@ -11,17 +11,28 @@ import { PanelRight, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { toggleScreenPanel, useScreenPanelOpen } from "@/lib/screen-panel";
 import type { Bot } from "@/state/store";
 import { BotAvatar } from "./Avatar";
 import { CallButton } from "./CallView";
+
+/** The layout's top is the dot at the head of its thread (ChatViewHeader reads it here, one import line of its own). */
+export function useDotsThreadHead(): boolean {
+  return useInterfaceLayout().top === "threadHead";
+}
+
+/** An empty conversation meets the bot (EmptyChat reads it here). */
+export function useDotsMeet(): boolean {
+  return useInterfaceLayout().empty === "meet";
+}
 
 /** The bar's buttons: a bare glyph on the bar's ground, the header's disc on hover. */
 export const DOTS_BAR_BUTTON = "flex size-9 shrink-0 items-center justify-center rounded-full border-0 bg-transparent text-ink-secondary outline-none transition-colors hover:bg-circle-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus";
 /** Call wears the bar's look, never the composer's filled circle (a call in progress keeps its red), and its help opens under the bar. */
 const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink-secondary [&>div>button:not(.bg-danger):hover]:bg-circle-hover [&>div>button]:size-9 [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 /** The meet screen's name and description at Dots' sizes. */
-export const DOTS_MEET_DRESS = "gap-2 py-16 [&>:nth-child(2)]:text-[28px] [&>:nth-child(2)]:leading-9 [&>:nth-child(3)]:max-w-[440px] [&>:nth-child(3)]:text-[15px]";
+const DOTS_MEET_DRESS = "gap-2 py-16 [&>:nth-child(2)]:text-[28px] [&>:nth-child(2)]:leading-9 [&>:nth-child(3)]:max-w-[440px] [&>:nth-child(3)]:text-[15px]";
 
 export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen: boolean; onOpen: () => void }) {
   return (
@@ -49,6 +60,11 @@ export function DotsBarActions({ bot, menu, panelOpen, onTogglePanel }: { bot: B
       </button>
     </div>
   );
+}
+
+/** EmptyChat's own classes, dressed for the meet screen. */
+export function dotsMeetClass(base: string, meet: boolean): string {
+  return cn(base, meet && DOTS_MEET_DRESS);
 }
 
 export function DotsMeetFace({ bot }: { bot: Bot }) {

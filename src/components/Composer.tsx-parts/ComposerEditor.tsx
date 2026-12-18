@@ -19,6 +19,8 @@ import { groupComposerHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import type { PageCiteDraft } from "@/lib/page-cite-draft";
 import type { Message } from "@/state/store";
 import { useUiZoneProps } from "@/components/ui-customize";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { INLINE_FIELD, INLINE_ROW } from "./composer-layout";
 
 /** The composer's field: the menu family's edge (`menu-edge`, the account
  * menu's hairline and shadow), a softer focus step, the raised fill. */
@@ -194,6 +196,9 @@ export function ComposerEditor({
   void setMyChromeRecord; void myChromeTaught; void setMyChromeTaught; void learnAvailable;
   void startDraftWith; void engine; void goalModeOn; void leaveGoalMode;
   const zoneProps = useUiZoneProps("composerBar");
+  // the layout's box (lot D3b): one line under Claude's, its own words in a 1:1 conversation
+  const look = useInterfaceLayout().composer;
+  const inline = look.row === "inline";
   return (
     <div className="relative">
       {above}
@@ -237,7 +242,7 @@ export function ComposerEditor({
       />
     )}
     {pageCite && <ComposerPageCiteStrip cite={pageCite} onClear={onClearPageCite} />}
-    <div ref={composerRowRef} data-composer-row className="flex flex-wrap items-end gap-1">
+    <div ref={composerRowRef} data-composer-row data-composer-inline={inline ? "" : undefined} className={cn("flex flex-wrap items-end gap-1", inline && INLINE_ROW)}>
       <input
         ref={fileInput}
         type="file"
@@ -257,7 +262,7 @@ export function ComposerEditor({
       {/* The field in its own positioning context: the message-box suggestion
           draws over it while the box is empty (M-20261216-012). The field's
           full-width row classes (#8107) moved here with it. */}
-      <div className="order-first basis-full relative min-w-0 flex-1">
+      <div className={inline ? cn("relative min-w-0 flex-1", INLINE_FIELD) : "order-first basis-full relative min-w-0 flex-1"}>
       <ComposerDraftField
       draftId={draftId}
       inputRef={inputRef}
@@ -300,6 +305,7 @@ export function ComposerEditor({
         groupHint: () => groupComposerHint(group!, members ?? [], { jevOn: jevRoomRoutingOn(config) }),
         botName: bot?.name ?? "",
         botTitle: bot?.title,
+        layout: look.placeholder,
       })}
       aria-label={composerAria}
         className="block w-full resize-none overflow-y-auto bg-transparent chat-input-text px-1 py-1.5 focus:outline-none"

@@ -9112,6 +9112,7 @@
   "composer.mention.everyoneMany": "{count} bots dans cette conversation",
   "composer.mention.everyoneOne": "1 bot dans cette conversation",
   "composer.placeholder.reply": "Répondre…",
+  "composer.note": "{name} est une IA et peut se tromper.",
   "composer.queued.capacity": "En file d'attente. Démarre quand ce bot a une place libre pour un fil.",
   "composer.queued.roomHeld": "En file d'attente. Sera envoyé quand le tour actuel de la salle se termine.",
   "composer.queued.roomSteerHeld": "Ton message est resté en file d'attente. Rien n'a été arrêté.",

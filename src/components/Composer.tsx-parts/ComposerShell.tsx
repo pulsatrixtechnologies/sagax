@@ -22,6 +22,8 @@ import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
 import { ComposerUnderRow } from "./ComposerUnderRow";
+import { barSlotsFor } from "./composer-layout";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { ComposerMeter } from "../ComposerMeter";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
@@ -173,7 +175,10 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  const slots = composerBarSlots(layout, placement);
+  // Claude's layout draws the model under the box, at every width (D-20261217-024): never in the bar nor the + menu
+  const interfaceLayout = useInterfaceLayout();
+  const modelUnder = interfaceLayout.composer.model === "under" && Boolean(bot && !group && !remoteClient);
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelUnder);
   const plusOnTrailing = slots.right.includes("plus");
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
@@ -184,7 +189,7 @@ export function ComposerShell({
       composerRowRef={composerRowRef}
       fileInput={fileInput}
       plusItems={plusItems}
-      plusRows={bot && !group && !remoteClient
+      plusRows={bot && !group && !remoteClient && !modelUnder
         ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
         : undefined}
       onSendMeme={locked ? undefined : sendMeme}
@@ -241,10 +246,16 @@ export function ComposerShell({
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
     </div>
   ) : null;
-  const belowRow = showMeter && placement === "below" ? (
-    <ComposerUnderRow meter={
+  const underModel = modelUnder && bot ? (
+    <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId}
+      viewerLocal={viewerLocal} menuControl={modelMenu}
+      fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
+  ) : null;
+  const note = interfaceLayout.composer.note && bot && !group ? t("composer.note", { name: bot.name }) : undefined;
+  const belowRow = (showMeter && placement === "below") || underModel || note ? (
+    <ComposerUnderRow note={note} model={underModel} meter={showMeter && placement === "below" ? (
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
-    } />
+    ) : undefined} />
   ) : null;
   return (
     <div data-composer-shell="" className={composerShellClass} style={composerBottomSpaceStyle}>
@@ -365,7 +376,7 @@ export function ComposerShell({
             onPickFiles={(files) => { void pickFiles(files); }}
             onSendMeme={locked ? undefined : sendMeme}
             plusItems={plusItems}
-            plusRows={bot && !group && !remoteClient
+            plusRows={bot && !group && !remoteClient && !modelUnder
               ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
               : undefined}
             teachChooser={teachChooser}

@@ -53,6 +53,10 @@ export interface ExportTranscriptMenuProps {
    * separate header button. `clearChatKey` marks it (the bot's id). */
   onClearChat?: () => void;
   clearChatKey?: string;
+  /** Who sees the bot, as a row (the chat header's share pill, where the
+   * layout draws the title at the top left, lot D3b): its words and icon,
+   * and what opens the share window. */
+  share?: { label: string; icon: ReactNode; onOpen: () => void };
 }
 
 /**
@@ -77,6 +81,7 @@ export function ExportTranscriptMenu({
   onSplit,
   onClearChat,
   clearChatKey,
+  share,
 }: ExportTranscriptMenuProps) {
   const [open, setOpen] = useState(false);
   const motion = useMenuMotion(open);
@@ -204,6 +209,15 @@ export function ExportTranscriptMenu({
           }}
           className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1", motion.className)} {...motion.exitProps}
         >
+          {share && (
+            <>
+              <button type="button" role="menuitem" data-conversation-share="" onClick={() => { setOpen(false); share.onOpen(); }} onPointerOver={() => hoverSub(false)} className={ROW}>
+                {share.icon}
+                <span className="flex-1 truncate">{share.label}</span>
+              </button>
+              <MenuDivider />
+            </>
+          )}
           {onClearChat && (
             <>
               <button

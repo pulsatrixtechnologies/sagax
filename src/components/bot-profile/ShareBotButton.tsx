@@ -481,7 +481,7 @@ function GrantsPanel({ bot, titleId, visibility }: { bot: Bot; titleId: string; 
   return <SharePanel key={`${bot.id}:${sharing.directory ? "directory" : "loading"}`} {...sharing} bot={bot} titleId={titleId} visibility={visibility} />;
 }
 
-export function ShareBotButton({ bot, open, onOpenChange, style, className, grants = true, visibility = false, variant = "icon" }: {
+export function ShareBotButton({ bot, open, onOpenChange, style, className, grants = true, visibility = false, variant = "icon", anchor }: {
   bot: Bot;
   /** The people and groups (an organization server); false where only the access row is offered. */
   grants?: boolean;
@@ -489,25 +489,27 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
   visibility?: boolean;
   /** Round icon on the profile. Pill in the chat header, right of the bot pill. */
   variant?: "icon" | "pill";
+  /** Opened from elsewhere (a menu's row, lot D3b): no button of its own, the window under this element. */
+  anchor?: RefObject<HTMLElement | null>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   style?: CSSProperties;
   className?: string;
 }) {
-  const anchorRef = useRef<HTMLButtonElement>(null);
+  const ownAnchor = useRef<HTMLButtonElement>(null);
+  const anchorRef = anchor ?? ownAnchor;
   const popoverRef = useRef<HTMLDivElement>(null);
   const popoverId = useId();
   const titleId = useId();
   const dismissRoot = useShareDismissRoot(anchorRef, popoverRef);
   usePopoverDismiss(open, dismissRoot, () => onOpenChange(false));
   const kind = sharePillKind(bot);
-  const pillLabel = t(kind === "organization" ? "chat.header.organization" : kind === "shared" ? "chat.header.shared" : "chat.header.private");
-  const PillIcon = ACCESS_ICON[kind === "organization" ? "everyone" : kind === "shared" ? "people" : "onlyYou"];
+  const { label: pillLabel, Icon: PillIcon } = chatShareState(bot);
 
   return (
     <>
-      <button
-        ref={anchorRef}
+      {anchor ? null : <button
+        ref={ownAnchor}
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -532,7 +534,7 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
         {variant === "pill"
           ? <><PillIcon size={14} aria-hidden="true" />{pillLabel}</>
           : <Share2 {...CIRCLE_ICON} aria-hidden="true" />}
-      </button>
+      </button>}
       {open && (
         <AnchoredPopover
           anchorRef={anchorRef}
@@ -552,15 +554,38 @@ export function ShareBotButton({ bot, open, onOpenChange, style, className, gran
   );
 }
 
-/** The chat header's share pill. Same window as the profile's round button. */
-export function ChatSharePill({ bot, config }: { bot: Bot; config: ConfigStatus | null | undefined }) {
-  const [open, setOpen] = useState(false);
-  const viewerId = viewerActorId(config);
-  if (!(canEditBotField(config, bot, "visibility") || viewerOwnsBot(bot, viewerId))) return null;
+/** Whether this viewer may share the bot from its conversation. */
+export function chatShareOffered(bot: Bot, config: ConfigStatus | null | undefined): boolean {
+  return canEditBotField(config, bot, "visibility") || viewerOwnsBot(bot, viewerActorId(config));
+}
+
+/** The pill's words and icon: who sees the bot (Private, Shared, Organization). */
+export function chatShareState(bot: Bot): { label: string; Icon: (typeof ACCESS_ICON)[keyof typeof ACCESS_ICON] } {
+  const kind = sharePillKind(bot);
+  return {
+    label: t(kind === "organization" ? "chat.header.organization" : kind === "shared" ? "chat.header.shared" : "chat.header.private"),
+    Icon: ACCESS_ICON[kind === "organization" ? "everyone" : kind === "shared" ? "people" : "onlyYou"],
+  };
+}
+
+/** The chat header's share pill. Same window as the profile's round button.
+ * With `anchor`, the window alone, opened by its host (a menu's row). */
+export function ChatSharePill({ bot, config, anchor, open: given, onOpenChange }: {
+  bot: Bot;
+  config: ConfigStatus | null | undefined;
+  anchor?: RefObject<HTMLElement | null>;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [own, setOwn] = useState(false);
+  const open = given ?? own;
+  const setOpen = onOpenChange ?? setOwn;
+  if (!chatShareOffered(bot, config)) return null;
   return (
     <ShareBotButton
       bot={bot}
       variant="pill"
+      anchor={anchor}
       open={open}
       onOpenChange={setOpen}
       grants={Boolean(config?.viewer?.role)}

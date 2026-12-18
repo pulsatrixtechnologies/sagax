@@ -1,0 +1,38 @@
+// The Claude layout's conversation title (interface presets, lot D3b of
+// M-20261217-036, #8340; plan section 2.1): "bot / thread" at the top left
+// of the header, as Claude names a chat's project, then "…", the
+// conversation's own menu (ExportTranscriptMenu), which gains a row for who
+// sees the bot: the chat header's share pill, whose window opens under "…".
+import { useRef, useState, type ReactNode } from "react";
+import type { Bot, ConfigStatus } from "@/state/store";
+import { BotAvatar } from "../Avatar";
+import { ChatSharePill, chatShareOffered, chatShareState } from "../bot-profile/ShareBotButton";
+import type { ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
+
+/** "…" on the title's line: a bare glyph, as the title's own control. */
+export const BREADCRUMB_MENU = "size-7 rounded-md border-transparent bg-transparent text-ink-secondary hover:bg-raised-hover hover:text-ink";
+
+export function BreadcrumbTitle({ bot, config, menu }: {
+  bot: Bot;
+  config: ConfigStatus | null | undefined;
+  /** The conversation's menu, with the share row when the viewer may share. */
+  menu: (share: ExportTranscriptMenuProps["share"]) => ReactNode;
+}) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [sharing, setSharing] = useState(false);
+  const title = (bot.tasks ?? []).find((task) => task.threadId === bot.threadId)?.title?.trim();
+  const access = chatShareState(bot);
+  const share = chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
+  return (
+    <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
+      <BotAvatar bot={bot} size={18} />
+      <span className="shrink-0 text-ink-secondary">{bot.name}</span>
+      {title && <>
+        <span aria-hidden="true" className="shrink-0 text-ink-tertiary">/</span>
+        <span className="min-w-0 truncate text-ink">{title}</span>
+      </>}
+      <span ref={anchor} className="shrink-0">{menu(share)}</span>
+      {share && <ChatSharePill bot={bot} config={config} anchor={anchor} open={sharing} onOpenChange={setSharing} />}
+    </span>
+  );
+}

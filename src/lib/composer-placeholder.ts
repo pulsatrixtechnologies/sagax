@@ -1,4 +1,5 @@
 import { t } from "@/lib/i18n";
+import type { LocaleKey } from "@/locales";
 
 export interface ComposerPlaceholderInput {
   approval: boolean;
@@ -17,6 +18,9 @@ export interface ComposerPlaceholderInput {
   /** The bot's role (its title), said after the name as the sidebar, the
    * chat header's pill and the bot panel say it. */
   botTitle?: string;
+  /** The layout's words for an empty 1:1 box (src/lib/interface-layout.ts,
+   * `composer.placeholder`): "Reply…" under Claude's. */
+  layout?: LocaleKey | null;
 }
 
 /** What the empty composer says. A 1:1 chat names its bot and its role, idle
@@ -33,7 +37,7 @@ export function composerPlaceholder(input: ComposerPlaceholderInput): string {
   if (input.attachmentPending) return t("composer.placeholder.attaching");
   if (input.recording) return t("composer.placeholder.listening");
   if (input.question) return t("composer.placeholder.question");
-  if (input.groupName === undefined) return botPlaceholder(input.botName, input.botTitle);
+  if (input.groupName === undefined) return input.layout ? t(input.layout) : botPlaceholder(input.botName, input.botTitle);
   if (input.busy) return t("composer.placeholder.write");
   return input.goalMode
     ? t("composer.placeholder.goal", { name: input.groupName })

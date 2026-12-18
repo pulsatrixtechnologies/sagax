@@ -1,4 +1,5 @@
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { recordTextOf } from "../../../shared/record-cards";
 import { memo, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -155,6 +156,8 @@ export const Bubble = memo(function Bubble({
 }) {
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
+  // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
+  const lastBeneath = useInterfaceLayout().lastReplyBar === "beneath" && onRegenerate !== undefined;
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
   // Emoji reactions (src/components/Reactions.tsx): the smiley of the hover
@@ -294,7 +297,7 @@ export const Bubble = memo(function Bubble({
       {/* #2954: the person's photo is a compact rounded thumbnail above their
           words, never inside the colored bubble */}
       {user && !attachmentsOnly && attachments && userGallery("mt-0 mb-1.5")}
-      <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start")}>
+      <div className={cn("flex w-full items-center gap-1.5", user ? "justify-end" : "justify-start", lastBeneath && !user && "flex-wrap")}>
         {user && (
           <MessageBar
             side="user"
@@ -478,7 +481,8 @@ export const Bubble = memo(function Bubble({
           <MessageBar
             side="bot"
             time={formatTime(message.at)}
-            visible={viewRaw || speaking}
+            visible={viewRaw || speaking || lastBeneath}
+            beneath={lastBeneath}
             beforeMore={speak && <SpeakButton {...speak} />}
             copy={text || undefined}
             onReply={() => onReply(message)}

@@ -189,6 +189,9 @@ export function ChatViewHeader({
     />
   );
   const exportMenu = !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+  // The title's "…" is the same menu: hidden in the header's zone, it leaves
+  // the title too (D-20261127-004), and the share pill keeps its own place.
+  const crumbMenu = breadcrumb && controlOrder.includes("exportMenu");
 
   const openLiveCall = (botId: string, threadId: string) => {
     const target = bots.find((candidate) => candidate.id === botId);
@@ -231,7 +234,7 @@ export function ChatViewHeader({
           label={t("ui.customize.item.title")}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={(share) => conversationMenu({ share, className: BREADCRUMB_MENU })} /> : chatHeader}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : chatHeader}
         </UiMovable>
       );
 
@@ -281,7 +284,7 @@ export function ChatViewHeader({
           {barInHeader ? <CallHeaderLock bot={bot} /> : null}
           {/* M-20261211-006: during a call the call bar owns the header, so
               the share pill waits until the call ends. */}
-          {onThisCall || breadcrumb ? null : <ChatSharePill bot={bot} config={state.config} />}
+          {onThisCall || crumbMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
           {watchScreen}
           {controlOrder.map((id) => wrapControl(id, controlById[id] ?? null))}
         </div>

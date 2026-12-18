@@ -59,6 +59,8 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
       ? join(homedir(), "Library", "Messages")
       : null,
     filesRoots: [deps.workspaceDir(sender.id), saveDir],
+    // a project's folder stays its person's (M-20261216-012)
+    closedProjects: deps.closedProjectsForThread(sender.id, capability.threadId, [capability.desktopPrincipalId]),
     saveDir,
     allowedRecipients: sender.allowedRecipients,
     grantsAllowed: deps.standingGrantsAllowed(),

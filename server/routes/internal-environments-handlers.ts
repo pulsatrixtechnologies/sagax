@@ -312,6 +312,10 @@ export interface InternalEnvironmentsDeps {
   /** The allow rule the card's answerer kept for this exact candidate (index.ts keptCardRule). */
   keptCardRule?(bot: InternalEnvironmentsBot, threadId: string, candidate: { tool: string; scope: Record<string, string> }): unknown;
   workspaceDir(botId: string): string;
+  /** M-20261216-012: the bot workspaces whose projects/ a Messages or Mail
+   * send of this conversation leaves out (closedProjectsForThread,
+   * server/index-leaves/messageFileRootsForThread.ts). */
+  closedProjectsForThread(botId: string, threadId: string, readers: ReadonlyArray<string | undefined>): string[];
   taskWorkspacesDir(): string;
 
   sharedComputerPrincipal(capability: InternalCapabilityView): string | null;

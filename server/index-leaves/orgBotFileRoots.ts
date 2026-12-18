@@ -2,7 +2,7 @@
 /** orgBotFileRoots (#1388). Pure move from server/index.ts. */
 import { join, relative, sep, isAbsolute } from "node:path";
 import { existsSync, realpathSync } from "node:fs";
-import { isProjectsPath, PROJECTS_DIR } from "../projects/project-content.ts";
+import { inProjectsFolder, PROJECTS_DIR } from "../projects/project-content.ts";
 export type Host = Record<string, any>;
 
 const PROJECTS_HIDDEN: ReadonlySet<string> = new Set([PROJECTS_DIR]);
@@ -41,11 +41,10 @@ function orgBotFileRoots(bot: BotRecord, viewerId?: string) {
    * leaves projects/ out, a folder under projects/ is not browsed. */
   const withoutProjects = (root: BotFileRoot): BotFileRoot => {
     if (projectsShown || root.kind !== "folder") return root;
-    let rel: string;
-    try { rel = relative(realpathSync(workspaceDir(bot.id)), realpathSync(root.dir)); } catch { return root; }
-    if (rel === "") return { ...root, ...projectsOut };
-    if (rel.startsWith("..") || isAbsolute(rel)) return root;
-    return isProjectsPath(rel.split(sep).join("/")) ? { id: "project", kind: "unavailable", reason: "outside_bot_folders" } : root;
+    let workspace: string, dir: string;
+    try { [workspace, dir] = [realpathSync(workspaceDir(bot.id)), realpathSync(root.dir)]; } catch { return root; }
+    if (workspace === dir) return { ...root, ...projectsOut };
+    return inProjectsFolder(workspace, dir) ? { id: "project", kind: "unavailable", reason: "outside_bot_folders" } : root;
   };
   /** The member view (#4627): a working folder is browsed only when its real
    * path (symlinks resolved) is inside this bot's own folders. Under the

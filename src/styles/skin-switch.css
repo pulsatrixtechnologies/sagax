@@ -108,6 +108,34 @@
   --color-switch-off-edge: transparent;
 }
 
+[data-skin="duet-light"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #868686;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="duet-dark"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="reference-light"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #868686;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
+[data-skin="reference-dark"] {
+  --color-switch-on: #1362c7;
+  --color-switch-off: #3a3a3a;
+  --color-switch-on-edge: transparent;
+  --color-switch-off-edge: transparent;
+}
+
 [data-skin="pulsatrix"][data-skin-tint="red"] {
   --color-switch-on: #f75f5f;
   --color-switch-off: #3a3a3a;

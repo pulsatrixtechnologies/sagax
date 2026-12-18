@@ -22,6 +22,8 @@ import { TEAM_MEMORY_KINDS, type TeamMemoryKind } from "../memory/team-memory.ts
 import { TOOL_RESULT_MAX_CHARS } from "../tools/tool-results.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { authorizePrivateSkillRead } from "../skills/private-skill-read.ts";
+import { authorizeProjectRead } from "../projects/project-content.ts";
+import { threadOwner } from "../threads/thread-privacy.ts";
 import { WorkspacePathError, readWorkspaceSourceFile, workspaceReadPath } from "../workspace/workspace-files.ts";
 import type { InternalCapabilityView, InternalRouteContext, InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
@@ -151,6 +153,10 @@ export interface InternalMemoryDeps {
   setReplyNotify(threadId: string, notify: boolean, fyi?: boolean): void;
   roomFeedsBot(group: InternalMemoryGroup, bot: Pick<InternalMemoryBot, "visibility">): boolean;
   turnSpeaker(threadId: string): string | undefined;
+  /** Everyone the conversation reaches (M-20261216-012, conversationPeople in
+   * server/index-leaves/messageFileRootsForThread.ts): a room's people
+   * included. Absent: the thread's person (threadOwner). */
+  threadPeople?(botId: string, threadId: string): string[];
   localPrincipalId(): string;
   skillsLibraryEnabled(): boolean;
   personalSkillInputs(bot: InternalMemoryBot, person: string): Array<{ enabled?: boolean; shadowed?: boolean; name: string; files?: string[] }>;
@@ -278,6 +284,12 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
   // whose plugins a bot's own read sees: the person of the turn
   // (workspace_read and propose_page path, #3612)
   const readerPerson = (threadId: string): string => deps.isPerspicax() ? deps.turnSpeaker(threadId) ?? "" : deps.localPrincipalId();
+  // who may read projects/ with this turn: its person and everyone the
+  // conversation reaches, each the project person (M-20261216-012)
+  const projectReaders = (bot: InternalMemoryBot, threadId: string): string[] => [
+    readerPerson(threadId),
+    ...(deps.threadPeople?.(bot.id, threadId) ?? [threadOwner(deps.taskByThread(bot.id, threadId), deps.botOwner(bot))]),
+  ];
   return async (ctx) => {
     const { res, path, method, json, capability, readBody, url } = ctx;
     const sender = deps.bot(capability.botId);
@@ -364,6 +376,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         }
         if (file !== undefined) {
           try {
+            // projects/ is the project person's, as for workspace_read (M-20261216-012)
+            authorizeProjectRead(file, projectReaders(sender, capability.threadId), deps.botOwner(sender));
             // #3612: plugins/<name>/... as workspace_read reads it (the
             // calling bot's plugins for the person of this turn)
             raw = readWorkspaceSourceFile(sender.id, file, PAGE_LIMITS.contentBytes, deps.scopedPluginFolders(sender, readerPerson(capability.threadId))).content;
@@ -546,6 +560,8 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         const person = readerPerson(capability.threadId);
         const asked = url?.searchParams.get("path") ?? "";
         const shown = workspaceReadPath(asked);
+        // projects/ is the project person's: their turn in their own thread (M-20261216-012)
+        authorizeProjectRead(shown, projectReaders(sender, capability.threadId), deps.botOwner(sender));
         const personalRoot = authorizePrivateSkillRead(sender.id, shown,
           () => person && deps.skillsLibraryEnabled() ? deps.personalSkillInputs(sender, person) : [],
           () => deps.personalSkillsRoot(person),

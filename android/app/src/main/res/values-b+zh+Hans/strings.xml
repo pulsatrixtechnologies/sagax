@@ -8,7 +8,7 @@
     <string name="notification_channel_routine_desc">计划的例行任务失败时提醒</string>
     <string name="notification_channel_always_on">后台连接</string>
     <string name="notification_channel_always_on_desc">Sagax 在后台保持连接时显示</string>
-    <string name="always_on_notification_title">MausBot 正在保持连接</string>
+    <string name="always_on_notification_title">Sagax 正在保持连接</string>
     <string name="always_on_notification_text">即使应用关闭，你仍会收到通知</string>
     <string name="pulsatrix_sign_in">使用 Pulsatrix 登录</string>
     <string name="pulsatrix_sign_in_hint">你的组织通过 Pulsatrix 为你登录。你也可以输入配对码。</string>
@@ -319,7 +319,7 @@
     <string name="mobile_settings_background_off_description">只有在应用打开或刚切到后台时才会收到通知。如果你需要稍后收到计划例行任务的通知，请开启此选项；它会持续显示一条低优先级通知，并稍微增加耗电。</string>
     <string name="mobile_settings_change_activity_detail">更改活动详情</string>
     <string name="mobile_settings_not_here">此处不提供</string>
-    <string name="mobile_settings_notifications_footer">MausBot 连接期间会显示待处理的审批和已完成的工作，也包括短暂切到后台后补播的更新。应用关闭后的推送通知需要单独发布推送中继功能，目前尚未提供。</string>
+    <string name="mobile_settings_notifications_footer">Sagax 连接期间会显示待处理的审批和已完成的工作，也包括短暂切到后台后补播的更新。应用关闭后的推送通知需要单独发布推送中继功能，目前尚未提供。</string>
     <string name="mobile_settings_workspace_footer">你可以在此安全地管理例行任务计划。提供商密钥、Webhook 密钥、配对、撤销、本地虚拟机和代理执行策略仍由电脑管理。</string>
     <string name="mobile_settings_unpair_footer">这只会移除此手机上的配对。如要完全阻止手机连接电脑，请在 Sagax → 设置 → 手机中移除此设备。</string>
     <string name="mobile_settings_not_here_body">API 密钥、配对和本地虚拟机均由电脑管理。此手机无法更改这些设置。</string>
@@ -449,7 +449,7 @@
 
     <string name="mobile_dictation_isn_t_available_for_this_langu_1a6b15c5">此语言无法使用听写。</string>
 
-    <string name="mobile_dictation_needs_microphone_access_enable_e9addded">听写功能需要麦克风权限。请前往“设置 → OpenMausMobile”激活。</string>
+    <string name="mobile_dictation_needs_microphone_access_enable_e9addded">听写功能需要麦克风权限。请前往“设置 → SagaxMobile”激活。</string>
 
     <string name="mobile_does_0ae736c9">运行方式</string>
 

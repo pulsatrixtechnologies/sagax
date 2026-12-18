@@ -55,6 +55,7 @@ async function boot(extra: Partial<BotZipRouteDeps> = {}) {
     mayExport: (auth, botId) => auth.kind === "session" && store.bot(botId)?.ownerUserId === auth.session.principalId,
     // the private threads rule: a thread is its own person's, the bot owner's when it records none
     reads: (auth, botId) => (threadId) => auth.kind === "session" && ownsThread(auth.session.principalId ?? "", store.taskByThread(botId, threadId), store.bot(botId)?.ownerUserId ?? ""),
+    projects: (auth, botId) => auth.kind === "session" && (auth.session.principalId ?? "") === (store.bot(botId)?.ownerUserId ?? ""),
     importer: (auth) => auth.kind !== "session" ? null : {
       principalId: auth.session.principalId!, key: auth.session.principalId!,
       canCreate: auth.session.principalId !== "pr_readonly", asMember: auth.session.principalId !== owner,

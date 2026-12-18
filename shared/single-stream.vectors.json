@@ -73,6 +73,18 @@
       "conversation": "t-b",
       "earlier": ["t-a"],
       "beside": []
+    },
+    {
+      "name": "a project's conversation lives with its project: never a segment, so the bot's one conversation and its routine reports stay where they are (D-20261216-058 B)",
+      "tasks": [
+        { "threadId": "chat", "createdAt": 1 },
+        { "threadId": "nimbus", "createdAt": 2, "projectId": "p-nimbus", "inProject": true },
+        { "threadId": "folder", "createdAt": 3, "projectId": "f-plain" }
+      ],
+      "segments": ["chat", "folder"],
+      "conversation": "folder",
+      "earlier": ["chat"],
+      "beside": ["nimbus"]
     }
   ]
 }

@@ -1,10 +1,10 @@
 // @ts-nocheck
 /** workplaceTurnText (#1388). Pure move from server/index.ts. */
-import { stageMissingImages } from "../attachments/attachment-staging.ts";
+import { stageMissingImages, type TurnAttachedFile } from "../attachments/attachment-staging.ts";
 export type Host = Record<string, any>;
 
 export function createWorkplaceTurnText(getHost: () => Host): any {
-function workplaceTurnText(text: string, decision: WorkplaceDecision, source?: string, opensNoFiles = false): { text: string; staging: TurnWorkplace["staging"]; annotated: boolean } {
+function workplaceTurnText(text: string, decision: WorkplaceDecision, source?: string, opensNoFiles = false, projectFiles: readonly TurnAttachedFile[] = []): { text: string; staging: TurnWorkplace["staging"]; annotated: boolean } {
   const host = getHost();
   const { ATTACHMENTS_DIR, isArchiveAttachment, soloArchiveText } = host;
   // On this machine the uploads sit where the engine's own Read tool opens
@@ -33,7 +33,9 @@ function workplaceTurnText(text: string, decision: WorkplaceDecision, source?: s
   // The original message still names it, and it is copied like any file.
   const images = stageMissingImages(text, source, ATTACHMENTS_DIR, target, staged.staged);
   const combined = images.text ? `${staged.text.replace(/\s+$/, "")}\n\n${images.text}` : staged.text;
-  const copied = images.staged.length ? [...staged.staged, ...images.staged] : staged.staged;
+  // A project's binary files (server/projects/project-files-staging.ts) are
+  // copied the same way: the message names none of them, the project's part does.
+  const copied = [...staged.staged, ...images.staged, ...(target ? projectFiles : [])];
   if (!copied.length && !annotated) return { text: combined, staging: null, annotated: false };
   return { text: combined, staging: target && copied.length ? { target, files: copied } : null, annotated };
 

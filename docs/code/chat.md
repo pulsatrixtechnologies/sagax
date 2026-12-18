@@ -924,6 +924,30 @@ threads on keeps them. Do not seed the key at first run or in onboarding;
 leave it unset. The phone apps share the default (`SidebarPrefs.showThreadsDefault
 = false`) and the rule (section "One conversation: THE rule").
 
+## Opening a thread: the first frame (2026-12-18, #8325)
+
+A thread, a bot or a room opens at its latest message (`use-transcript-viewport.ts`
+re-arms bottom-follow on every owner and thread change; no place is kept per
+thread). The rows are virtualized (`VirtualRow.tsx`): the tail meant to fill
+the pane and a half draws at once, the rows above hold a placeholder until the
+scroller brings them near.
+
+- That tail is counted first from remembered and estimated heights
+  (`eagerTailStart`), then measured before the frame is painted and widened
+  until its drawn rows really cover the pane and a half (`useFilledEagerTail`,
+  called by `MessagesList` with the transcript's scroller). An item that draws
+  no row (a hidden step) and a short row count like a tall one in the
+  estimate: without the measure the first frame drew a few rows over a pane of
+  placeholders, and the conversation filled and shifted row by row after the
+  click.
+- A row drawn in the frame its placeholder was committed in takes its own box
+  at once (`frameTime` in `VirtualRow`): the box held through one commit
+  (#7337) is for a placeholder that was on screen.
+- Covered by `scripts/testing/thread-select-scroll-ui.e2e.test.ts` (every
+  painted frame after a thread is selected: at the bottom, no placeholder on
+  screen, no row moving), `src/components/VirtualRow.tail.dom.test.ts` and
+  `src/components/VirtualRow.scroll.dom.test.ts`.
+
 ## Declarative chat widgets (show_widget, ported from upstream 2026-10-14)
 
 A bot shows a card, list, form, table or chart with the agents tool

@@ -260,7 +260,8 @@ describe("where the bar lives", () => {
     expect(header).toContain("<LiveCall bot={bot} />");
     // #8302: the name now renders through ProjectConversationTitle ("Nimbus ›"),
     // still gated by hideName, so the bar takes the header center as before.
-    expect(header).toContain("{hideName ? null : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}");
+    // Lot D5c: a Dots thread's head replaces the project title when present.
+    expect(header).toContain("{hideName ? null : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}");
     expect(header).toContain("<CallReducedPill bot={bot} />");
     expect(header).toContain("max-w-[min(420px,calc(100%-8rem))]");
   });

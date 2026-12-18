@@ -12,6 +12,7 @@
 // head of Claude Duet and Dots, their own lists, the density of the layouts
 // without a bots bar), a null row, and the light or dark variant of the theme
 // (the mode stays the person's).
+import { useSyncExternalStore } from "react";
 import { botReplyBubbles } from "./bot-reply-bubbles";
 import { conversationHeaderChoice, setConversationHeader, type ConversationHeader } from "./conversation-header";
 import { followUpSuggestions } from "./follow-up-preference";
@@ -20,9 +21,9 @@ import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
 import { carryMode, defaultVariant, findFamily, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
 import { chooseSkin, prefersDarkScheme, readSkin, readSkinTint } from "./skins";
-import { loadSidebarDensity, setSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
-import { chooseThreadsView, threadsMode } from "./thread-preferences";
-import { getUiLayout, setUiLayout } from "./ui-layout/preference";
+import { loadSidebarDensity, setSidebarDensity, useSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
+import { chooseThreadsView, threadsMode, useThreadsMode } from "./thread-preferences";
+import { getUiLayout, setUiLayout, useUiLayout } from "./ui-layout/preference";
 import { hideInZone, moveInZone, restoreInZone } from "./ui-layout/draft";
 import { BOT_PANEL_SECTION_IDS, type UiLayoutV1 } from "./ui-layout/types";
 
@@ -179,4 +180,34 @@ function worns(preset: InterfacePreset): boolean {
 export function wornInterfacePreset(): WornInterfacePreset {
   for (const id of INTERFACE_PRESET_IDS) if (worns(INTERFACE_PRESETS[id])) return id;
   return "customized";
+}
+
+/** The picker stamps data-skin. That is the notice a theme change gives this window. */
+function subscribeWornSkin(listener: () => void): () => void {
+  if (typeof document === "undefined" || typeof MutationObserver === "undefined") return () => undefined;
+  const observer = new MutationObserver(listener);
+  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
+  return () => observer.disconnect();
+}
+
+function wornSkinStamp(): string {
+  return `${readSkin()}\0${readSkinTint() ?? ""}`;
+}
+
+/** The same answer as wornInterfacePreset, re-read when a setting the comparison reads changes. */
+export function useWornInterfacePreset(): WornInterfacePreset {
+  interfaceLayoutChoice.use();
+  conversationHeaderChoice.use();
+  botReplyBubbles.use();
+  followUpSuggestions.use();
+  personalizeEntry("composerSuggestions").choice.use();
+  personalizeEntry("lightModelMenu").choice.use();
+  personalizeEntry("projects").choice.use();
+  personalizeEntry("sidePanelLibrary").choice.use();
+  useUiLayout();
+  useThreadsMode();
+  useSidebarDensity();
+  primaryBotStyle.use();
+  useSyncExternalStore(subscribeWornSkin, wornSkinStamp, () => "");
+  return wornInterfacePreset();
 }

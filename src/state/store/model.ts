@@ -1340,9 +1340,6 @@ export interface AppState {
   personPanelId: string | null;
   /** A memory record open in the right panel, or null. One record at a time. */
   memoryRecordId: string | null;
-  /** The fact that record opens at (a chip under a reply, #8324), or null.
-   * Written by every open, read only with `memoryRecordId`. */
-  memoryRecordMark: string | null;
   /** Artifact open in the shared right docked panel, or null. */
   artifactPanel: { botId: string; artifactId: string; title: string } | null;
   /** True while Capabilities (Connect apps) is open as its centred modal

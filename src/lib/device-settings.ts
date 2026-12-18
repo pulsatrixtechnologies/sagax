@@ -9,6 +9,7 @@
 // does. Nothing secret ever leaves: a pairing code, a saved server's address
 // book or a folder picker stay on screen.
 import { DEVICE_SETTINGS_FRAME, type DeviceAnswer, type DeviceKind, type DeviceSettingRequestWire } from "../../shared/device-settings";
+import { applyInterfacePreset, INTERFACE_PRESET_APPLY_KEY, INTERFACE_PRESET_IDS, interfacePresetIdOf, wornInterfacePreset } from "./interface-presets";
 import { answerRemoteSwitch } from "../../shared/remote-access-settings";
 
 export const DEVICE_SETTINGS_PATH = "/api/me/device-settings/requests";
@@ -83,6 +84,16 @@ export async function answerDeviceRequest(request: Pick<DeviceSettingRequestWire
   const unsupported: DeviceAnswer = { device, unsupported: true };
   const ogb = env.ogb;
   try {
+    // A bot applies an interface preset by its id (M-20261217-036, lot P2):
+    // a step, not a stored preference; the app writes the preset's own
+    // settings and the answer names the preset the worn settings match.
+    if (key === INTERFACE_PRESET_APPLY_KEY) {
+      if (op !== "set") return { device, value: wornInterfacePreset() };
+      const id = interfacePresetIdOf(value);
+      if (!id) return fail(device, `value is ${INTERFACE_PRESET_IDS.join(", ").replace(/, ([^,]*)$/, " or $1")}.`);
+      applyInterfacePreset(id);
+      return { device, value: wornInterfacePreset() };
+    }
     // a preference kept in this app's storage
     if (env.isPreferenceKey(key)) {
       if (op === "set") {

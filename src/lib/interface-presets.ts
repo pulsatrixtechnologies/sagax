@@ -122,6 +122,23 @@ export function applyInterfacePreset(id: InterfacePresetId): void {
   if (preset.primary) primaryBotStyle.set(preset.primary);
 }
 
+/** The key a bot's device request applies a preset under (M-20261217-036,
+ * lot P2): a step, not a stored preference; nothing keeps the id. */
+export const INTERFACE_PRESET_APPLY_KEY = "sagax.interfacePreset.v1";
+
+/** The preset a request names, or null when the id is not one of the five. */
+export function interfacePresetIdOf(value: unknown): InterfacePresetId | null {
+  return INTERFACE_PRESET_IDS.includes(value as InterfacePresetId) ? (value as InterfacePresetId) : null;
+}
+
+/** A device request that named the interface preset setting (appearance.interfacePreset): applies the preset the id names; an unknown id changes nothing. True when the key was that setting's. */
+export function applyInterfacePresetRequest(key: string, value: unknown): boolean {
+  if (key !== INTERFACE_PRESET_APPLY_KEY) return false;
+  const id = interfacePresetIdOf(value);
+  if (id) applyInterfacePreset(id);
+  return true;
+}
+
 export type WornInterfacePreset = InterfacePresetId | "customized";
 
 function worns(preset: InterfacePreset): boolean {

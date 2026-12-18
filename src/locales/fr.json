@@ -6590,7 +6590,6 @@
   "projects.move.help": "Ses instructions et ses fichiers servent dès ton prochain message.",
   "projects.crumb.tip": "{name} · {place}",
   "projects.crumb.back": "Retour à {name}",
-  "settings.personalize.projects.title": "Projets",
   "routines.logs": "Journaux d'exécution",
   "botPanel.permissions.primarySection": "Coordination",
   "botPanel.permissions.contactSection": "Autres bots",

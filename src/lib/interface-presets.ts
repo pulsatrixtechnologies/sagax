@@ -5,7 +5,10 @@
 // `wornInterfacePreset()` compares the worn values with the five tables,
 // storing nothing. A preset never touches what a bot does: no model choice,
 // no permission, no proactivity, no notification setting appears here (the
-// tests hold that). The comparison skips what a layout draws itself (the
+// tests hold that). Each preset writes every setting of its table, putting
+// back the default when another preset changed a setting the table does not
+// name (the model chip back in the bar, the bot panel's sections at their
+// default order). The comparison skips what a layout draws itself (the
 // head of Claude Duet and Dots, their own lists, the density of the layouts
 // without a bots bar), a null row, and the light or dark variant of the theme
 // (the mode stays the person's).
@@ -21,6 +24,7 @@ import { loadSidebarDensity, setSidebarDensity, type SidebarDensity } from "./si
 import { chooseThreadsView, threadsMode } from "./thread-preferences";
 import { getUiLayout, setUiLayout } from "./ui-layout/preference";
 import { hideInZone, moveInZone, restoreInZone } from "./ui-layout/draft";
+import { BOT_PANEL_SECTION_IDS, type UiLayoutV1 } from "./ui-layout/types";
 
 export const INTERFACE_PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
 export type InterfacePresetId = (typeof INTERFACE_PRESET_IDS)[number];
@@ -47,7 +51,7 @@ export interface InterfacePreset {
   density: SidebarDensity | null;
   /** The primary bot in the sidebar, or null where the layout draws it. */
   primary: "tile" | "row" | null;
-  /** The bot panel's sections: no opinion ("default"), or Computer then Tasks (Dots). */
+  /** The bot panel's sections: back at the default order ("default"), or Computer then Tasks (Dots). */
   panelOrder: "default" | "computer-first";
 }
 
@@ -96,6 +100,27 @@ function applyTheme(familyId: SkinFamilyId): void {
   chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", variant.tint ?? null);
 }
 
+/** The bot panel's sections in their default order, the ones the person hid
+ * staying hidden (D-20261127-004). */
+function panelOrderAtDefault(draft: UiLayoutV1): boolean {
+  const zone = draft.zones.botPanelSections;
+  const expected = BOT_PANEL_SECTION_IDS.filter((entry) => !zone.hidden.includes(entry)).join("|");
+  return zone.order.filter((entry) => (BOT_PANEL_SECTION_IDS as readonly string[]).includes(entry)).join("|") === expected;
+}
+
+function restorePanelOrder(draft: UiLayoutV1): UiLayoutV1 {
+  if (panelOrderAtDefault(draft)) return draft;
+  const zone = draft.zones.botPanelSections;
+  let out = draft;
+  let target = 0;
+  for (const entry of BOT_PANEL_SECTION_IDS) {
+    if (zone.hidden.includes(entry)) continue;
+    out = moveInZone(out, "botPanelSections", entry, target);
+    target += 1;
+  }
+  return out;
+}
+
 /** Write the preset: the layout, the theme, then each listed setting by its own function. */
 export function applyInterfacePreset(id: InterfacePresetId): void {
   const preset = INTERFACE_PRESETS[id];
@@ -110,11 +135,15 @@ export function applyInterfacePreset(id: InterfacePresetId): void {
   personalizeEntry("sidePanelLibrary").choice.set(preset.sidePanelLibrary);
   let draft = getUiLayout();
   const start = draft;
+  // The model chip is only drawn under the box where the bar does not hide it
+  // (lot D3b, D-20261217-024), so "under" restores it as "bar" does.
   if (preset.model === "plus") draft = hideInZone(draft, "composerBar", "model");
-  if (preset.model === "bar") draft = restoreInZone(draft, "composerBar", "model");
+  else draft = restoreInZone(draft, "composerBar", "model");
   if (preset.panelOrder === "computer-first") {
     draft = moveInZone(draft, "botPanelSections", "computer", 0);
     draft = moveInZone(draft, "botPanelSections", "taskList", 1);
+  } else {
+    draft = restorePanelOrder(draft);
   }
   if (draft !== start) setUiLayout(draft);
   if (preset.threads) chooseThreadsView(preset.threads === "one" ? "hidden" : "sidebar");
@@ -160,7 +189,7 @@ function worns(preset: InterfacePreset): boolean {
   if (preset.panelOrder === "computer-first") {
     const order = layout.zones.botPanelSections.order;
     if (order[0] !== "computer" || order[1] !== "taskList") return false;
-  }
+  } else if (!panelOrderAtDefault(layout)) return false;
   return true;
 }
 

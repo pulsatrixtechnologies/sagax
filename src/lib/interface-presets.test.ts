@@ -17,8 +17,10 @@ import { chooseSkin, readSkin, readSkinTint } from "./skins";
 import { placeOfSkin } from "./skin-families";
 import { loadSidebarDensity, setSidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, setShowThreads, threadsMode } from "./thread-preferences";
+import { botPanelSectionOrder } from "./ui-layout/bot-panel-order";
 import { getUiLayout, resetUiLayoutStoreForTests, setUiLayout } from "./ui-layout/preference";
-import { hideInZone, restoreInZone } from "./ui-layout/draft";
+import { BOT_PANEL_SECTION_IDS } from "./ui-layout/types";
+import { hideInZone, moveInZone, restoreInZone } from "./ui-layout/draft";
 
 const PERSONALIZE_IDS = ["composerSuggestions", "lightModelMenu", "projects", "sidePanelLibrary"] as const;
 const TABLE_KEYS = [
@@ -38,6 +40,7 @@ function wornSettings() {
     threads: threadsMode(),
     density: loadSidebarDensity(),
     primary: primaryBotStyle.get(),
+    panelOrder: botPanelSectionOrder(getUiLayout().zones.botPanelSections),
   };
 }
 
@@ -115,6 +118,7 @@ describe("applyInterfacePreset", () => {
       threads: "one",
       density: "comfortable",
       primary: "tile",
+      panelOrder: [...BOT_PANEL_SECTION_IDS],
     });
     expect(wornInterfacePreset()).toBe("sagax");
   });
@@ -162,6 +166,36 @@ describe("wornInterfacePreset", () => {
     applyInterfacePreset("dots");
     expect(getUiLayout().zones.composerBar.hidden).toContain("model");
     expect(wornInterfacePreset()).toBe("dots");
+  });
+
+  it("says customized when the bot panel order moved under a default preset", () => {
+    applyInterfacePreset("sagax");
+    setUiLayout(moveInZone(getUiLayout(), "botPanelSections", "computer", 0));
+    expect(wornInterfacePreset()).toBe("customized");
+    applyInterfacePreset("claude");
+    expect(wornInterfacePreset()).toBe("claude");
+    applyInterfacePreset("dots");
+    expect(wornInterfacePreset()).toBe("dots");
+  });
+
+  it("wears B when every preset follows every other (A then B)", () => {
+    for (const b of INTERFACE_PRESET_IDS) {
+      for (const a of INTERFACE_PRESET_IDS) {
+        applyInterfacePreset(a);
+        applyInterfacePreset(b);
+        const label = `${a}->${b}`;
+        expect(wornInterfacePreset(), label).toBe(b);
+        const modelHidden = getUiLayout().zones.composerBar.hidden.includes("model");
+        expect(modelHidden, `${label}:model`).toBe(INTERFACE_PRESETS[b].model === "plus");
+        const panel = getUiLayout().zones.botPanelSections;
+        const shown = botPanelSectionOrder(panel);
+        if (INTERFACE_PRESETS[b].panelOrder === "computer-first") {
+          expect(shown.slice(0, 2), `${label}:panel`).toEqual(["computer", "taskList"]);
+        } else {
+          expect(shown, `${label}:panel`).toEqual(BOT_PANEL_SECTION_IDS.filter((id) => !panel.hidden.includes(id)));
+        }
+      }
+    }
   });
 
   it("says customized when the threads moved, and skips what a layout draws itself", () => {

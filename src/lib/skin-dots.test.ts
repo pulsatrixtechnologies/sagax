@@ -14,6 +14,9 @@ import { autoPairs, findFamily, placeOfSkin, SKIN_SCHEMES } from "./skin-familie
 import { botCtaColors, ctaStyle } from "./voice-cta";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "dots.css"), "utf8");
+const bubbles = readFileSync(join(__dirname, "..", "styles", "skin-bubble.css"), "utf8");
+/** The bot's bubble the conversation paints (bg-bubble-bot), as the generated skin-bubble.css gives it. */
+const botBubbleOf = (id: string) => new RegExp(`\\n\\[data-skin="${id}"\\]\\[data-skin="${id}"\\] \\{[^}]*--color-bubble-bot: ([^;]+);`).exec(bubbles)?.[1];
 const tokens = (id: string): Record<string, string> => skinTokens(skinBlockSheets(), id) ?? {};
 const pick = (id: string, names: string[]) => Object.fromEntries(names.map((name) => [name, tokens(id)[`--color-${name}`]]));
 const BOTH = ':is([data-skin="dots-light"], [data-skin="dots-dark"])';
@@ -31,6 +34,8 @@ describe("the Dots family", () => {
   it("wears a white page and grey bubbles, pure black in dark", () => {
     expect(pick("dots-light", ["app", "card", "composer", "ink"])).toEqual({ app: "#ffffff", card: "#f3f3f3", composer: "#ffffff", ink: "#0d0d0d" });
     expect(pick("dots-dark", ["app", "sidebar", "card", "ink"])).toEqual({ app: "#000000", sidebar: "#000000", card: "#212121", ink: "#ffffff" });
+    // the bubble is painted by --color-bubble-bot, not --color-card (review of #8337: #131313, barely seen on black)
+    expect([botBubbleOf("dots-light"), botBubbleOf("dots-dark")]).toEqual(["#f3f3f3", "#212121"]);
   });
 
   it("gives your bubble and Send your bot's colour through the rule Sagax has", () => {
@@ -49,5 +54,9 @@ describe("the Dots family", () => {
     expect(rule(`${BOTH} [data-chat-bubble]`)).toMatch(/font-size: 16px;[\s\S]*border-radius: 22px;/);
     expect(rule(`${BOTH} [data-composer-box]`)).toMatch(/border-radius: 24px;[\s\S]*box-shadow: 0 0 0 1px var\(--color-composer-ring\)/);
     expect(rule(`${BOTH} [data-chat-header-center] > *`)).toMatch(/border-radius: 9999px;/);
+  });
+
+  it("draws the app's lighter line icons", () => {
+    expect(rule(`${BOTH} svg.lucide`)).toMatch(/stroke-width: 1\.75;/);
   });
 });

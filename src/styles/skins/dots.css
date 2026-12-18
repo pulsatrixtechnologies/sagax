@@ -4,8 +4,9 @@
    with a fine ring and a soft shadow; the dark skin is pure black, as on the
    phone. Your bubble and Send take your bot's colour, as Dots gives them the
    dot's: the rule Sagax already has (botBubbleVars), so this skin keeps no
-   bubble of its own, and Send wears that bubble's fill (the last rule). A
-   value nudged for contrast says so. */
+   bubble of its own for you, and Send wears that bubble's fill (the last
+   rule). The dot's grey bubble is the app's (--skin-bot-bubble), not cut from
+   the page. A value nudged for contrast says so. */
 
 [data-skin="dots-light"] {
   --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
@@ -19,7 +20,7 @@
   --circle-fill: #ffffff;
   --color-composer: #ffffff;
   --color-composer-ring: #e3e3e3;
-  --color-card: #f3f3f3;           /* the dot's bubble */
+  --color-card: #f3f3f3;           /* cards, the bubbles' grey */
   --color-menu: #ffffff;
   --color-popover-border: #828282;
   --color-inset: #f8f8f8;  /* one step over a bubble */
@@ -45,6 +46,7 @@
   --color-accent-ink: #ffffff;
   --color-bubble-user: #0d0d0d;
   --color-bubble-user-ink: #ffffff;
+  --skin-bot-bubble: #f3f3f3;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #1a6943;
   --color-danger: #af2834;
   --color-danger-ink: #ffffff;
@@ -88,18 +90,18 @@
   --circle-fill: #212121;
   --color-composer: #171717;
   --color-composer-ring: #2a2a2a;
-  --color-card: #212121;           /* the dot's bubble */
+  --color-card: #212121;           /* cards, the bubbles' grey */
   --color-menu: #212121;
   --color-popover-border: #7a7a7a;
   --color-inset: #171717;
-  --color-control: #333333;
+  --color-control: #333333;        /* the app's #2a2a2a is the hover's (1:1 on it), a step lighter */
   --color-hairline: #333333;
   --color-sidebar: #000000;
   --color-sidebar-ink: #ffffff;
   --color-sidebar-ink-secondary: #9a9a9a;
   --color-sidebar-hover: #ffffff0f;
   --color-sidebar-selected: #212121; /* the selected row */
-  --color-sidebar-hairline: #303030;
+  --color-sidebar-hairline: #303030; /* the app's #262626 is 1.39:1 on the black sidebar, nudged to 1.5:1 */
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;
   --color-ink: #ffffff;
@@ -114,8 +116,9 @@
   --color-accent-ink: #000000;
   --color-bubble-user: #ffffff;
   --color-bubble-user-ink: #000000;
+  --skin-bot-bubble: #212121;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #00ba69;
-  --color-danger: #ff7170;
+  --color-danger: #ff7170;         /* the app's #ff6463 is 4.49:1 on its own tint (an error card), lightened to 4.5:1 */
   --color-danger-ink: #000000;
   --color-success-ink: #000000;
   --color-warning: #e28600;
@@ -168,6 +171,11 @@
   background: var(--circle-fill);
   border-radius: 9999px;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.08);
+}
+
+/* The app's lighter line icons. */
+:is([data-skin="dots-light"], [data-skin="dots-dark"]) svg.lucide {
+  stroke-width: 1.75;
 }
 
 /* Send in the dot's colour: the composer tones its call to action with the

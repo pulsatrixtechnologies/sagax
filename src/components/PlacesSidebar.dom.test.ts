@@ -163,6 +163,13 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-pinned]")).toBeNull();
   });
 
+  it("starts a new conversation from New with the bot on screen, its home greeting the person (lot D3d)", async () => {
+    await act(async () => { chooseThreadsView("header"); });
+    await draw();
+    await act(async () => { q<HTMLButtonElement>("[data-places-list] [data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
   it("leaves today's sidebar unchanged in the default layout", async () => {
     await draw("sagax");
     expect(q("[data-places-titlebar]")).toBeNull();

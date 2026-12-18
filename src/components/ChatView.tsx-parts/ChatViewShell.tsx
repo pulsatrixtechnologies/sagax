@@ -15,6 +15,7 @@ import { CitationSelectionToolbar } from "../CitationUI";
 import { cn } from "@/lib/cn";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { PANE_RIGHT_CHAT } from "../PageTabParts";
+import { GREETING_HOST } from "./GreetingHome";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
 import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
@@ -105,10 +106,10 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
-  // Claude's layout (lot D3c): the page on the right, the bot panel's button at its top right
-  const layoutPage = useInterfaceLayout().page;
-  const paneRight = layoutPage.side === "right";
+  // Claude's layout: the page on the right with the bot panel's button (lot D3c), the box under the greeting of an empty conversation (lot D3d)
+  const { page: layoutPage, empty: layoutEmpty } = useInterfaceLayout();
   const paneHoldsPanel = pageBeside && Boolean(openPage) && layoutPage.header === "tab" && !remoteClient;
+  const greetingHost = layoutEmpty === "greeting" && !side && !pageCover && (windowedMessages.length === 0 || askedFresh) && !bot.busy;
   return (
 <PinnedHoldContext value={pinnedHold}>
 <ThreadLinkContext value={threadLink}>
@@ -121,9 +122,11 @@ export function ChatViewShell(m: Record<string, any>) {
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}
       data-page-cover={pageCover ? "" : undefined}
+      data-greeting-host={greetingHost ? "" : undefined}
       style={bubbleStyle}
       className={cn(
         "app-glow relative isolate flex h-full min-w-0 flex-1 bg-app",
+        greetingHost && GREETING_HOST,
         // Host-width beside/cover (not viewport md:): split panes stay correct.
         pageBeside ? "flex-row" : "flex-col",
       )}
@@ -135,7 +138,7 @@ export function ChatViewShell(m: Record<string, any>) {
         className={cn(
           // Exchange sheet portals here (absolute inset-0), never over the page.
           "relative isolate flex min-h-0 min-w-0 flex-1 flex-col",
-          pageBeside && (paneRight ? PANE_RIGHT_CHAT : "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge"),
+          pageBeside && (layoutPage.side === "right" ? PANE_RIGHT_CHAT : "order-2 w-[min(26rem,38%)] max-w-[28rem] flex-none border-l border-pane-edge"),
         )}
       >
       <ChatViewHeader

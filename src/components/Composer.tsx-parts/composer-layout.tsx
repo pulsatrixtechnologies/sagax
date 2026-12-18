@@ -6,6 +6,8 @@
 import type { ReactNode } from "react";
 import type { ComposerBarItem } from "@/lib/composer-bar-layout";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import type { LocaleKey } from "@/locales";
+import type { Bot } from "@/state/store";
 import { ComposerUnderRow } from "./ComposerUnderRow";
 
 /** The box on one line: +, the field, the mic and send. Set on the box, so
@@ -21,6 +23,17 @@ export const INLINE_BOX = "[&_[data-composer-row]]:items-center [&_[data-compose
 export function useComposerLook(modelHere: boolean) {
   const under = useInterfaceLayout().composer;
   return { under, modelUnder: under.model === "under" && modelHere };
+}
+
+/** The layout's box in this conversation: one line (Claude's), except on a
+ * new conversation's home, where the box sits under the greeting on two rows
+ * with the home's words (lot D3d); else the layout's words for a 1:1 box. */
+export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: LocaleKey | null } {
+  const layout = useInterfaceLayout();
+  const home = layout.empty === "greeting" && bot !== undefined && bot.messages.length === 0 && !bot.busy;
+  return home
+    ? { inline: false, words: "composer.placeholder.home" }
+    : { inline: layout.composer.row === "inline", words: layout.composer.placeholder };
 }
 
 /** The bar's two sides, without the model when the layout draws it under the box. */

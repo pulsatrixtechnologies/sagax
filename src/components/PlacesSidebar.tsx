@@ -23,7 +23,10 @@ import { openPage, useOpenPage } from "@/lib/open-page";
 import { PINNED_SECTION_ID } from "@/lib/sidebar-layout";
 import { navigate } from "@/lib/view-transitions";
 import { useWebPanels } from "@/lib/web-panel-preferences";
-import type { Bot } from "@/state/store";
+import { startNewTopic, type Bot } from "@/state/store";
+import { isViewersPrimaryBot } from "@/lib/primary-bot";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { PlacesList } from "./PlacesList";
@@ -75,10 +78,11 @@ export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderB
 }) {
   const dispatch = useStoreDispatch();
   const view = useStoreSelector((current) => current.activeView);
+  const startNew = useNewConversation(onCompose);
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
-      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto px-2"><PlacesList left="places" onCompose={onCompose} iconOnly /></div>
+      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto px-2"><PlacesList left="places" onCompose={startNew} iconOnly /></div>
     </>;
   }
   return <>
@@ -104,12 +108,31 @@ export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderB
         })}
       </span>
     </div>
-    <div className="shrink-0 px-2 pt-1"><PlacesList left="places" onCompose={onCompose} /></div>
+    <div className="shrink-0 px-2 pt-1"><PlacesList left="places" onCompose={startNew} /></div>
     <div data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-6 pt-3">
       <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
       <RecentThreads />
     </div>
   </>;
+}
+
+/** New, as Claude's: a new conversation with the bot on screen (else the
+ * person's Primary Bot), whose home greets them and offers "To:" to choose
+ * another bot (lot D3d, GreetingHome). Threads shown: a new thread; one
+ * conversation: a fresh topic. No bot yet: the compose picker. */
+function useNewConversation(onCompose: () => void): () => void {
+  const dispatch = useStoreDispatch();
+  const showThreads = useShowThreads();
+  const bot = useStoreSelector((state) => {
+    const viewer = viewerActorId(state.config);
+    return state.bots.find((candidate) => candidate.id === state.selectedId && !candidate.hidden)
+      ?? state.bots.find((candidate) => !candidate.hidden && isViewersPrimaryBot(candidate, viewer));
+  });
+  return () => {
+    if (!bot) onCompose();
+    else if (showThreads) dispatch({ type: "newTask", botId: bot.id });
+    else startNewTopic(dispatch, bot);
+  };
 }
 
 /** Pinned: the bots, the pages, the threads, under one heading that folds. */

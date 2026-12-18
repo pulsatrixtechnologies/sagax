@@ -2270,6 +2270,11 @@ Rules that hold at every width:
   medium, no pill fill or ring), on the bar's own ground so it does not sit
   over the messages. A group, a split pane, a coding chat and a bot-to-bot
   window keep the pill either way.
+- The grok layout's gaps (interface layouts, #8351): `panelIcon: "gear"`
+  puts the gear on the header's panel button (same action and label), and
+  `pinnedAs: "rows"` keeps the Primary Bot's tile and lists the other pinned
+  bots as rows under Pinned (`SidebarPinnedTileRows`); the rail and the tight
+  list keep their own. No Computer tab (the owner's rule of 2026-11-01).
 - Chat bar (owner 2026-11-25, M-20261125-070 to M-20261125-075, #5372): one
   box holding the +, the field and one voice button (the mic or the waves,
   and an arrow); under it a quiet row in small text, the model chip at the

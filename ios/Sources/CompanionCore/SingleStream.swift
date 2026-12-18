@@ -17,11 +17,13 @@ public enum SingleStream {
     /// Whether a thread is a segment of its bot's stream (`isStreamSegment`):
     /// never a routine run, a results thread, a hidden AI-client
     /// conversation, a confidential thread, a bot-opened thread, a parallel
-    /// task, an archived or a closed thread. An empty `routineRunId` reads
-    /// as none, as the desktop's truthiness does.
+    /// task, an archived or a closed thread, or a project's conversation
+    /// (D-20261216-058 B). An empty `routineRunId` reads as none, as the
+    /// desktop's truthiness does.
     public static func isSegment(_ task: BotTask) -> Bool {
         (task.routineRunId ?? "").isEmpty && task.routineResults != true && task.hidden != true && task.confidential != true
             && task.openedBy == nil && task.parallelOf == nil && task.archivedAt == nil && task.closedBy == nil
+            && task.inProject != true
     }
 
     /// The stream's segments, oldest first (the order the person reads);

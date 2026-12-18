@@ -18,11 +18,17 @@ import { resolveSurface, surfacePrompt } from "../surface.ts";
 import { resolveComputerPromptKind, userProfileSystemPrompt, longCommandsPrompt, computerPrompt, mcpPromptParts, CREDENTIAL_PROMPT, REACTION_PROMPT, MEME_PROMPT, IMAGE_PROMPT, FEEDBACK_PROMPT, ROUTINE_PROMPT, richOutputPrompt, teamAvailabilityPart, buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS } from "../system-prompt.ts";
 import { rulesSystemPrompt, docsIndexPrompt } from "../workspace/workspace-files.ts";
 import { supportsWorkspaceFiles, WITHHELD_HOST_TOOLS_PROMPT } from "../workspace/workspace.ts";
+import { projectFilesPrompt, projectSystemPrompt } from "../projects/project-prompt.ts";
+import { turnProject } from "../projects/project-turn.ts";
 export type Host = Record<string, any>;
 
 export function createPreviewSystemPrompt(getHost: () => Host): any {
-function previewSystemPrompt(bot: BotRecord, principal?: string) {
+function previewSystemPrompt(bot: BotRecord, principal?: string, threadId?: string) {
   const host = getHost();
+  // `?thread=` previews a project's conversation (M-20261216-012): its parts
+  // only for the project person, as a turn gives them.
+  const owner = host.effectiveBotOwner(bot);
+  const project = threadId && (!principal || principal.trim().toLowerCase() === owner.trim().toLowerCase()) ? turnProject(bot, threadId, owner) : undefined;
   // `cfg` is the module-level config (`const cfg = loadConfig()` near the
   // top of index.ts), the same object the turn code reads.
   const persona = [
@@ -97,9 +103,11 @@ function previewSystemPrompt(bot: BotRecord, principal?: string) {
     { id: "team-memory", label: "Team memory", text: host.teamMemoryPromptFor(bot) + (agentsMounted ? host.teamMemoryToolPrompt() : "") },
     teamAvailabilityPart(agentsMounted && coordination ? peers : []),
     { id: "rules", label: "Rules (RULES.md)", text: rulesSystemPrompt(bot.id, { writes: agentsMounted }) },
+    { id: "project", label: "Project", text: projectSystemPrompt(bot.id, project) },
     { id: "memory", label: "Memory", text: host.memoryPromptFor(bot, { managedWrites: agentsMounted, fileTools: Boolean(privateWorkspace), withholdHostTools: Boolean(instance && host.withholdHostToolsFor(instance)) }) },
     { id: "host-tools", label: "Host tools", text: instance && host.withholdHostToolsFor(instance) ? WITHHELD_HOST_TOOLS_PROMPT : "" },
     { id: "docs", label: "Documents index", text: docsIndexPrompt(bot.id, { tools: agentsMounted ? "agents" : privateWorkspace ? "files" : "none" }) },
+    { id: "project-files", label: "Project files", text: projectFilesPrompt(bot.id, project, { tools: agentsMounted ? "agents" : privateWorkspace ? "files" : "none" }) },
     { id: "skills", label: "Skills index", text: host.scopedSkillsPrompt(bot, instance, principal, { managedTools: skillDiscoveryAvailable(agentsMounted, bot.toolScope), fileAccess: Boolean(privateWorkspace) })?.text ?? "" },
   ];
   // 2026-11-02: the preview names no server path where the turn would not

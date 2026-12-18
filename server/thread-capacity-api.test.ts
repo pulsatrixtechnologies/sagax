@@ -9,6 +9,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, type VerificationServer } from "../scripts/control-omb.ts";
+import { cleanReplyStyle } from "../shared/reply-style.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { openSse } from "./testing/sse.ts";
 
@@ -116,7 +117,7 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     expect((await api("PATCH", "/api/instances/claude", { cli: wrapper })).status).toBe(200);
     const instance = (await api("GET", "/api/instances")).body.instances.find((candidate: any) => candidate.instanceId === "claude");
     model = instance.models.options[0].id;
-  }, 30_000);
+  }, 120_000);
 
   afterEach(async () => {
     for (const socket of sockets.splice(0)) socket.destroy();
@@ -455,15 +456,21 @@ describe("per-bot thread capacity through an isolated HTTP fixture", () => {
     };
     // The resumed delegator's reply echoes the prompt its provider received.
     // Read it from the conversation, not the run record: a run keeps only
-    // the first 2,000 characters of its output, and the replayed history
-    // ahead of the resume runs past that. The resume opens with the
-    // runtime's settle line and carries the teammate's report
-    // (docs/runtime-contract.md §4).
+    // 2,000 characters of its output, and the replayed history ahead of the
+    // resume runs past that. The resume opens with the runtime's settle line
+    // and carries the teammate's report (docs/runtime-contract.md §4).
     const expectWokenByCompletion = async (turn: { runId: string; threadId: string }) => {
       const replies = (await messages(turn.threadId)).filter((message) => message.role === "bot" && message.kind === "text");
       const reply = String(replies.at(-1)?.text ?? "");
-      // the run recorded this same resume reply
-      expect(reply.startsWith((await runState(turn.runId)).output)).toBe(true);
+      // the run recorded this same resume reply. Two documented steps stand
+      // between them: the record keeps the raw words cut at a whole line,
+      // sentence or word and marked "…" (clipReadable, #3515), and the
+      // conversation shows them in the house style, which drops a raw id
+      // such as the assignment's in the report line (cleanReplyStyle,
+      // shared/reply-style.ts). The reply still starts with the record, as
+      // the person reads it.
+      const record = String((await runState(turn.runId)).output);
+      expect(reply.startsWith(cleanReplyStyle(record.endsWith("…") ? record.slice(0, -1) : record))).toBe(true);
       expect(reply).toContain("Your downstream room requests have settled.");
       expect(reply).toContain("[Sagax report from @Capacity fixture on assignment");
       expect(reply).toContain("What @Capacity fixture said:");

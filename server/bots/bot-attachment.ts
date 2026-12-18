@@ -82,6 +82,10 @@ export interface SaveBotAttachmentInput {
   onStart?: () => void;
   /** Host directories the bot may read from (its working folder, workspace). */
   roots: readonly string[];
+  /** M-20261216-012: bot workspaces whose projects/ this conversation leaves
+   * out (closedProjectsForThread): never attached, from the roots or from
+   * the places below. */
+  closedProjects?: readonly string[];
   /** The bot's mounted Local VM, if any. */
   guest?: { root: string; host: string };
   /** A host engine's turn may also deliver a file it saved this turn outside
@@ -102,21 +106,22 @@ async function openSource(
   roots: readonly string[],
   savedThisTurn: SaveBotAttachmentInput["savedThisTurn"],
   anyReadable: SaveBotAttachmentInput["anyReadable"],
+  closedProjects: readonly string[],
 ): Promise<OpenedMessageFile> {
   try {
-    return await openMessageFile(path, roots);
+    return await openMessageFile(path, roots, { closedProjects });
   } catch (error) {
     if ((error as { code?: unknown } | null)?.code !== "outside_workspace") throw error;
     if (savedThisTurn) {
       try {
-        return await openFileSavedSince(path, savedThisTurn);
+        return await openFileSavedSince(path, { ...savedThisTurn, closedProjects });
       } catch (savedError) {
         if (!anyReadable || (savedError as { code?: unknown } | null)?.code !== "outside_workspace") throw savedError;
-        return openAnyReadableFile(path, anyReadable);
+        return openAnyReadableFile(path, anyReadable, closedProjects);
       }
     }
     if (!anyReadable) throw error;
-    return openAnyReadableFile(path, anyReadable);
+    return openAnyReadableFile(path, anyReadable, closedProjects);
   }
 }
 
@@ -155,7 +160,7 @@ function readableFileRefused(canonical: string): boolean {
 /** One regular file outside the working folder, for a full-access host turn.
  * The open is openMessageFile with the file's own folder as the root, after
  * the hidden-folder and secret checks, so a refused path is never copied. */
-async function openAnyReadableFile(href: string, options: { refuse: readonly string[] }): Promise<OpenedMessageFile> {
+async function openAnyReadableFile(href: string, options: { refuse: readonly string[] }, closedProjects: readonly string[]): Promise<OpenedMessageFile> {
   const requested = absoluteRequested(href);
   if (!requested) throw statusError(403, "that file is outside your working folder", "outside_workspace");
   let canonical: string;
@@ -174,7 +179,7 @@ async function openAnyReadableFile(href: string, options: { refuse: readonly str
   }
   const info = await stat(canonical);
   if (!info.isFile()) throw statusError(400, "the link does not point to a file");
-  return openMessageFile(canonical, [dirname(canonical)]);
+  return openMessageFile(canonical, [dirname(canonical)], { closedProjects });
 }
 
 export interface SavedBotAttachment {
@@ -194,6 +199,7 @@ export async function saveBotAttachment(input: SaveBotAttachmentInput): Promise<
     roots,
     input.guest ? undefined : input.savedThisTurn,
     input.guest ? undefined : input.anyReadable,
+    input.closedProjects ?? [],
   );
   try {
     return await storeBotAttachment(

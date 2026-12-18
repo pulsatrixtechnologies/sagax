@@ -12,6 +12,7 @@ import type { BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { personalizeEntry } from "@/lib/personalize-preferences";
 import { useHeldMenuMotion } from "./MenuMotion";
 import { FolderIcon, navigateThreadMenu } from "./BotProjects";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -122,6 +123,9 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
   );
   const sub = <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-ink-tertiary" />;
   const canMove = Boolean(actions.onMove) && folders.length > 0;
+  // While Projects is on, a folder is where a project lives (M-20261216-012)
+  const projectsOn = personalizeEntry("projects").choice.get() === "on";
+  const moveLabel = t(projectsOn ? "projects.move" : "folder.move");
 
   if (page === "snooze" && actions.onSnooze) {
     const snooze = actions.onSnooze;
@@ -140,7 +144,8 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
     const move = actions.onMove!;
     const current = folders.some((folder) => folder.id === task.projectId) ? task.projectId : undefined;
     return <>
-      {back("main", t("folder.move"))}
+      {back("main", moveLabel)}
+      {projectsOn && <p data-thread-menu-project-help="" className="max-w-[260px] px-3 pb-1 text-[12px] leading-4 text-ink-secondary">{t("projects.move.help")}</p>}
       {folders.map((folder) => <Item key={folder.id} id={`folder-${folder.id}`} icon={<FolderIcon emoji={folder.emoji} size={16} />} label={folder.name}
         trailing={folder.id === current ? <Check size={16} strokeWidth={1.5} className="shrink-0 text-accent" /> : null}
         onClick={run(() => { if (folder.id !== current) move(folder.id); })} />)}
@@ -164,7 +169,7 @@ export function ThreadMenuItems({ task, actions, folders = [], page, onPage, onC
         label={regenerating ? t("task.regeneratingTitle") : t("task.regenerateTitle")} disabled={regenerating} busy={regenerating} onClick={onRegenerate} />,
       actions.onPin && <Item key="pin" id="pin" icon={task.pinned === true ? <PinOff /> : <Pin />} label={task.pinned === true ? t("sidebar.bot.unpin") : t("sidebar.bot.pin")}
         onClick={run(() => actions.onPin!(task.pinned !== true))} />,
-      canMove && <Item key="move" id="move" icon={<FolderInput />} label={t("folder.move")} trailing={sub} onClick={() => onPage("move")} />,
+      canMove && <Item key="move" id="move" icon={<FolderInput />} label={moveLabel} trailing={sub} onClick={() => onPage("move")} />,
     ],
     [
       // Close sits with Archive and Snooze (mockup A, [D-20261215-024]): a

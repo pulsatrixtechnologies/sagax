@@ -63,6 +63,7 @@ import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { SkinPicker } from "../SkinPicker";
+import { InterfacePresets } from "./InterfacePresets";
 import { setBotAccentEnabled, useBotAccentEnabled } from "@/lib/bot-accent";
 import { setHdMascotsEnabled, useHdMascots } from "@/lib/hd-mascots-preference";
 import { HD_CHARACTERS } from "../hd-mascots/manifest";
@@ -781,6 +782,7 @@ export function AppearanceSettings() {
   return (
     <>
       <div data-settings-card="appearance.customize">
+        <InterfacePresets />
         <SettingsGroup title={t("settings.theme.title")} groupId="theme">
           <div className="px-3 pb-1 pt-2"><SkinPicker only="themes" customizeOpen={false} /></div>
           <ThemeCustomizeRows />

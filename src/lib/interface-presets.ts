@@ -1,0 +1,154 @@
+// The presets table of the interface presets (M-20261217-036, lot P0): the
+// five presets (plan section 4), each a layout, a theme family and the
+// appearance settings that preset lists. `applyInterfacePreset(id)` writes
+// them through the settings' own functions, never a second settings path, and
+// `wornInterfacePreset()` compares the worn values with the five tables,
+// storing nothing. A preset never touches what a bot does: no model choice,
+// no permission, no proactivity, no notification setting appears here (the
+// tests hold that). The comparison skips what a layout draws itself (the
+// head of Claude Duet and Dots, their own lists, the density of the layouts
+// without a bots bar), a null row, and the light or dark variant of the theme
+// (the mode stays the person's).
+import { botReplyBubbles } from "./bot-reply-bubbles";
+import { conversationHeaderChoice, setConversationHeader, type ConversationHeader } from "./conversation-header";
+import { followUpSuggestions } from "./follow-up-preference";
+import { interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
+import { personalizeEntry } from "./personalize-preferences";
+import { primaryBotStyle } from "./primary-bot-style";
+import { carryMode, defaultVariant, findFamily, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
+import { chooseSkin, prefersDarkScheme, readSkin, readSkinTint } from "./skins";
+import { loadSidebarDensity, setSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
+import { chooseThreadsView, threadsMode } from "./thread-preferences";
+import { getUiLayout, setUiLayout } from "./ui-layout/preference";
+import { hideInZone, moveInZone, restoreInZone } from "./ui-layout/draft";
+
+export const INTERFACE_PRESET_IDS = ["sagax", "claude", "grok", "duet", "dots"] as const;
+export type InterfacePresetId = (typeof INTERFACE_PRESET_IDS)[number];
+
+export interface InterfacePreset {
+  id: InterfacePresetId;
+  /** The layout of the window (src/lib/interface-layout.ts). */
+  layout: InterfaceLayoutId;
+  /** The theme family: its basic variant in the light and the dark skin. */
+  theme: SkinFamilyId;
+  /** The conversation head, or null where the layout draws it (Claude Duet's rounds, Dots' thread head). */
+  header: ConversationHeader | null;
+  bubbles: "on" | "off";
+  followUps: "on" | "off";
+  composerSuggestions: "on" | "off";
+  lightModelMenu: "on" | "off";
+  projects: "on" | "off";
+  sidePanelLibrary: "on" | "off";
+  /** The model chip: in the bar, under the box (the layout draws it there, the bar keeps its chip), or only in the + menu (hidden from the bar). */
+  model: "bar" | "under" | "plus";
+  /** Threads, or null where the layout draws its own list (Claude's recents, Dots' rail list). */
+  threads: "one" | null;
+  /** The bots sidebar's density, or null where the layout draws the left side. */
+  density: SidebarDensity | null;
+  /** The primary bot in the sidebar, or null where the layout draws it. */
+  primary: "tile" | "row" | null;
+  /** The bot panel's sections: no opinion ("default"), or Computer then Tasks (Dots). */
+  panelOrder: "default" | "computer-first";
+}
+
+/** The five tables (plan section 4). */
+export const INTERFACE_PRESETS: Readonly<Record<InterfacePresetId, InterfacePreset>> = {
+  sagax: {
+    id: "sagax", layout: "sagax", theme: "pulsatrix",
+    header: "pill", bubbles: "on", followUps: "on",
+    composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
+    model: "bar", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",
+  },
+  claude: {
+    id: "claude", layout: "claude", theme: "claude",
+    header: "title", bubbles: "off", followUps: "on",
+    composerSuggestions: "on", lightModelMenu: "on", projects: "on", sidePanelLibrary: "on",
+    model: "under", threads: null, density: null, primary: null, panelOrder: "default",
+  },
+  grok: {
+    id: "grok", layout: "grok", theme: "reference",
+    header: "pill", bubbles: "on", followUps: "on",
+    composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
+    model: "bar", threads: "one", density: "comfortable", primary: "tile", panelOrder: "default",
+  },
+  duet: {
+    id: "duet", layout: "duet", theme: "duet",
+    header: null, bubbles: "on", followUps: "off",
+    composerSuggestions: "off", lightModelMenu: "off", projects: "off", sidePanelLibrary: "off",
+    model: "plus", threads: "one", density: null, primary: null, panelOrder: "default",
+  },
+  dots: {
+    id: "dots", layout: "dots", theme: "dots",
+    header: null, bubbles: "on", followUps: "off",
+    composerSuggestions: "off", lightModelMenu: "off", projects: "on", sidePanelLibrary: "off",
+    model: "plus", threads: null, density: null, primary: null, panelOrder: "computer-first",
+  },
+};
+
+/** The theme family's basic variant worn in the mode worn now; the mode stays the person's. */
+function applyTheme(familyId: SkinFamilyId): void {
+  const family = findFamily(familyId);
+  if (!family) return;
+  const worn = placeOfSkin(readSkin(), readSkinTint());
+  const variant = defaultVariant(family, worn.scheme, readRememberedVariants()[familyId] ?? null);
+  const mode: SkinModeChoice = carryMode(variant, readSkinAuto() ? "auto" : worn.scheme, worn.scheme);
+  rememberVariant(familyId, variant.id);
+  chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", variant.tint ?? null);
+}
+
+/** Write the preset: the layout, the theme, then each listed setting by its own function. */
+export function applyInterfacePreset(id: InterfacePresetId): void {
+  const preset = INTERFACE_PRESETS[id];
+  interfaceLayoutChoice.set(preset.layout);
+  applyTheme(preset.theme);
+  if (preset.header) setConversationHeader(preset.header);
+  botReplyBubbles.set(preset.bubbles);
+  followUpSuggestions.set(preset.followUps);
+  personalizeEntry("composerSuggestions").choice.set(preset.composerSuggestions);
+  personalizeEntry("lightModelMenu").choice.set(preset.lightModelMenu);
+  personalizeEntry("projects").choice.set(preset.projects);
+  personalizeEntry("sidePanelLibrary").choice.set(preset.sidePanelLibrary);
+  let draft = getUiLayout();
+  const start = draft;
+  if (preset.model === "plus") draft = hideInZone(draft, "composerBar", "model");
+  if (preset.model === "bar") draft = restoreInZone(draft, "composerBar", "model");
+  if (preset.panelOrder === "computer-first") {
+    draft = moveInZone(draft, "botPanelSections", "computer", 0);
+    draft = moveInZone(draft, "botPanelSections", "taskList", 1);
+  }
+  if (draft !== start) setUiLayout(draft);
+  if (preset.threads) chooseThreadsView(preset.threads === "one" ? "hidden" : "sidebar");
+  if (preset.density) setSidebarDensity(preset.density);
+  if (preset.primary) primaryBotStyle.set(preset.primary);
+}
+
+export type WornInterfacePreset = InterfacePresetId | "customized";
+
+function worns(preset: InterfacePreset): boolean {
+  if (interfaceLayoutChoice.get() !== preset.layout) return false;
+  if (placeOfSkin(readSkin(), readSkinTint()).family.id !== preset.theme) return false;
+  if (preset.header && conversationHeaderChoice.get() !== preset.header) return false;
+  if (botReplyBubbles.get() !== preset.bubbles) return false;
+  if (followUpSuggestions.get() !== preset.followUps) return false;
+  for (const entryId of ["composerSuggestions", "lightModelMenu", "projects", "sidePanelLibrary"] as const) {
+    const entry = personalizeEntry(entryId);
+    if (entry.wired && entry.choice.get() !== preset[entryId]) return false;
+  }
+  const layout = getUiLayout();
+  const modelHidden = layout.zones.composerBar.hidden.includes("model");
+  if (preset.model === "plus" ? !modelHidden : modelHidden) return false;
+  if (preset.threads && threadsMode() !== "one") return false;
+  if (preset.density && loadSidebarDensity() !== preset.density) return false;
+  if (preset.primary && primaryBotStyle.get() !== preset.primary) return false;
+  if (preset.panelOrder === "computer-first") {
+    const order = layout.zones.botPanelSections.order;
+    if (order[0] !== "computer" || order[1] !== "taskList") return false;
+  }
+  return true;
+}
+
+/** Which preset the worn settings match, "customized" when one moved (nothing is stored). */
+export function wornInterfacePreset(): WornInterfacePreset {
+  for (const id of INTERFACE_PRESET_IDS) if (worns(INTERFACE_PRESETS[id])) return id;
+  return "customized";
+}

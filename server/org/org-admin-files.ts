@@ -73,7 +73,7 @@ export type BotFileRoot =
     id: "workspace" | "tasks" | "project";
     kind: "folder";
     dir: string;
-    /** First-level names left out (confidential threads' folders). */
+    /** First-level names left out (confidential threads' folders, projects/). */
     hidden?: ReadonlySet<string>;
     /** The only first-level names shown, when set (the member API: the
      * folders of the conversations its person may read). */
@@ -359,10 +359,11 @@ export function attachmentDisposition(name: string): string {
 }
 
 /** A first-level name of a folder root that is not shown (a confidential
- * thread's folder; for the member API, any conversation folder its person
- * may not read). */
+ * thread's folder, a project's folder; for the member API, any conversation
+ * folder its person may not read). A hidden name is matched as a disk that
+ * ignores case opens it (`Projects`, `projectſ`): the hidden names are lower case. */
 function firstLevelOut(root: Extract<BotFileRoot, { kind: "folder" }>, name: string): boolean {
-  return Boolean(root.hidden?.has(name) || (root.shown && !root.shown.has(name)));
+  return Boolean(root.hidden?.has(name) || root.hidden?.has(name.normalize("NFKC").toLowerCase()) || (root.shown && !root.shown.has(name)));
 }
 
 interface Located {

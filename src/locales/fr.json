@@ -9888,6 +9888,8 @@
   "settings.presets.duet": "Inspiré de Claude Duet",
   "settings.presets.dots": "Inspiré de Dots",
   "settings.presets.custom": "Personnalisé",
+  "settings.presets.intro": "Un clic change l'allure de toute l'app : son thème et les réglages qui vont avec. Tu peux ensuite changer chaque réglage plus bas.",
+  "settings.presets.customLine": "Tu as changé un réglage après le préréglage. Un clic sur une tuile remet ses réglages.",
   "settings.presets.confirmTitle": "Remplacer tes réglages personnalisés ?",
   "settings.presets.confirmBody": "Appliquer un préréglage change les réglages d'apparence que tu as déplacés. Rien de ce que font les bots ne change.",
   "settings.presets.confirmApply": "Appliquer",

@@ -133,11 +133,7 @@ export function InterfacePresets() {
     }).then((ok) => { if (ok) run(); });
   };
   return (
-    <SettingsGroup
-      title={t("settings.presets.title")}
-      groupId="interfacePresets"
-      accessory={worn === "customized" ? <span data-presets-custom="">{t("settings.presets.custom")}</span> : null}
-    >
+    <SettingsGroup title={t("settings.presets.title")} groupId="interfacePresets">
       <div
         data-settings-row="interfacePresets"
         data-settings-keywords={t("settings.presets.keywords")}
@@ -153,23 +149,26 @@ export function InterfacePresets() {
             aria-pressed={worn === id}
             onClick={() => apply(id)}
             className={cn(
-              "flex cursor-pointer flex-col gap-1 rounded-xl p-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none",
-              worn === id && "bg-hover",
+              "flex cursor-pointer flex-col gap-1.5 rounded-[10px] p-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none",
+              worn === id && "bg-selected",
             )}
           >
-            <span className="relative block">
-              <PresetMiniature id={id} />
-              {worn === id && (
-                <span className="absolute right-1 top-1 flex size-4 items-center justify-center rounded-full bg-accent text-accent-ink" aria-hidden="true">
-                  <Check size={11} aria-hidden="true" />
-                </span>
-              )}
-            </span>
-            <span className="flex items-center justify-between gap-1 px-0.5 text-[12px] text-ink">
-              {presetName(id)}
+            <PresetMiniature id={id} />
+            <span className="flex min-h-[36px] min-w-0 items-start gap-1.5 px-0.5 text-[13px] leading-[18px] text-ink">
+              <span className="min-w-0 line-clamp-2">{presetName(id)}</span>
+              {worn === id && <Check size={13} aria-hidden="true" className="ml-auto shrink-0 text-accent-text" />}
             </span>
           </button>
         ))}
+      </div>
+      <div data-presets-note="" className="px-3.5 pb-2.5 pt-1 text-[12px] leading-[16px] text-ink-secondary">
+        {worn === "customized" ? (
+          <span data-presets-custom="">
+            <span className="font-medium text-ink">{t("settings.presets.custom")}</span>
+            {" · "}
+            {t("settings.presets.customLine")}
+          </span>
+        ) : t("settings.presets.intro")}
       </div>
       <CompactRow label={t("settings.presets.layout.title")} rowId="interfaceLayout" keywords={t("settings.presets.keywords")}>
         <PillSelect<InterfaceLayoutId>

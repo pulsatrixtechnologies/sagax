@@ -54,6 +54,20 @@ describe("the presets screen", () => {
     expect(customBadge()).toBeNull();
   });
 
+  it("puts the check beside the name and a line under the tiles", () => {
+    const wornTile = container.querySelector("[data-preset-worn]")!;
+    const check = wornTile.querySelector("svg");
+    expect(check?.parentElement?.textContent, "the check sits beside the name").toContain("Sagax");
+    expect(check?.closest("[class*='absolute']"), "the check is not laid over the miniature").toBeNull();
+    expect(container.querySelector("[data-presets-note]")?.textContent).toBe(
+      "One click changes the look of the whole app: its theme and the settings that go with it. You can still change each setting below.",
+    );
+    act(() => { setConversationHeader("title"); });
+    expect(container.querySelector("[data-presets-note]")?.textContent).toBe(
+      "Custom · You changed a setting after the preset. A click on a tile puts its settings back.",
+    );
+  });
+
   it("the layout row reads the same names as the tiles", () => {
     act(() => { (container.querySelector("[data-pill-select]") as HTMLButtonElement).click(); });
     const options = [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent?.trim());

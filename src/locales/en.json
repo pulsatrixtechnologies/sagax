@@ -9935,6 +9935,8 @@
   "settings.presets.duet": "Inspired by Claude Duet",
   "settings.presets.dots": "Inspired by Dots",
   "settings.presets.custom": "Custom",
+  "settings.presets.intro": "One click changes the look of the whole app: its theme and the settings that go with it. You can still change each setting below.",
+  "settings.presets.customLine": "You changed a setting after the preset. A click on a tile puts its settings back.",
   "settings.presets.confirmTitle": "Replace your custom settings?",
   "settings.presets.confirmBody": "Applying a preset changes the appearance settings you moved. Nothing a bot does changes.",
   "settings.presets.confirmApply": "Apply preset",

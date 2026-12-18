@@ -4,6 +4,8 @@ import { randomUUID } from "node:crypto";
 import { carryAutoComputerMoves } from "../computer/auto-computer.ts";
 import { turnStart } from "../../shared/turn-start.ts";
 import { namedComputerIn, turnComputersOf } from "../computer/device-choice.ts";
+import { projectComputerKey, turnProject } from "../projects/project-turn.ts";
+import { projectStagedFiles } from "../projects/project-files-staging.ts";
 import { turnLanguage } from "./turn-language.ts";
 import { turnClockIn } from "./turn-clock.ts";
 import { withHelpPrefetch } from "../self-knowledge/help-prefetch.ts";
@@ -357,7 +359,7 @@ export function createPrepareAdmitStartTurn(
     principal: state.turnPrincipal,
     personAsked: turnPersonAsked
   });
-  const namedKey = turnNamedComputer?.key ?? null;
+  const namedKey = turnNamedComputer?.key ?? projectComputerKey(turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot)), turnComputers) ?? null; // their words, then the project's computer
   const turnOrderKey = botAdmission ? (botAdmission.fromOrder ? botAdmission.pinKey : null) : turnOrder && turnAutoStart?.target === "this_computer" && turnOrder.first === "this_computer" ? turnOrder.key : null;
   const turnOrderPin = !namedKey && (botAdmission ? botAdmission.fromOrder : turnOrderKey !== null)
     ? { tokens: desktopBridges.orderOf(turnPersonId) ?? [], kind: turnKind }
@@ -392,7 +394,7 @@ export function createPrepareAdmitStartTurn(
   }
   // `opensNoFiles`: an engine with no file tools must be handed the text of a
   // small upload in the message itself (server/index-leaves/soloArchiveText.ts).
-  state.placedText = state.opts.cardContinuation ? { text: state.providerText, staging: null } : workplaceTurnText(state.providerText, state.turnPlace, state.text, !supportsWorkspaceFiles(state.instance.driverKind));
+  state.placedText = state.opts.cardContinuation ? { text: state.providerText, staging: null } : workplaceTurnText(state.providerText, state.turnPlace, state.text, !supportsWorkspaceFiles(state.instance.driverKind), IDENTITY.kind === "perspicax" ? projectStagedFiles(state.bot.id, turnProject(state.bot, state.threadId, () => effectiveBotOwner(state.bot))) : []); // a project's binary files ride the attachments' copy (server/projects/project-files-staging.ts)
   state.providerText = withWorkplaceNote(state.placedText.text, state.turnPlace, state.turnAuto, state.bot.id, state.threadId);
   // The engine's container runs in UTC: tell it the time where its person is
   // (server/turns/turn-clock.ts), so times are said in their zone. The

@@ -48,11 +48,12 @@ describe("the personalization registry (M-20261216-012)", () => {
   // Lot L0 kept every entry unwired so no row reached the screen before a
   // behaviour shipped. Lot L1a delivers the side-panel Library-first opening
   // and lot L2b the message-box follow-up suggestions (D-20261216-035,
-  // D-20261216-036) and lot L4b the light model menu, so those three entries
-  // are wired; Hide bot avatars ships wired with its behaviour; the other one
-  // stays unwired until its lot.
-  it("shows only the wired options: L1a, L2b, L4b and Hide bot avatars wire their switches", () => {
-    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu", "hideSidebarAvatars"];
+  // D-20261216-036) and lot L4b the light model menu, Hide bot avatars ships
+  // wired with its behaviour, and the projects' last lot (P10, #8195) wires
+  // the Projects switch, so all five entries are wired; an entry outside this
+  // list would stay unwired until its lot.
+  it("shows only the wired options: L1a, L2b, L4b, Hide bot avatars and P10 wire their switches", () => {
+    const wiredIds = ["sidePanelLibrary", "composerSuggestions", "lightModelMenu", "hideSidebarAvatars", "projects"];
     for (const entry of PERSONALIZE_PREFERENCES) {
       if (!wiredIds.includes(entry.id)) {
         expect(entry.wired, entry.id).toBe(false);
@@ -79,11 +80,11 @@ describe("the personalization registry (M-20261216-012)", () => {
     expect(light.wired = true).toBe(true);
     expect(personalizeVisible(light, { followUpsOn: true, remoteActive: true }), "remote client has no model pill").toBe(false);
     expect(personalizeVisible(light, ctx)).toBe(true);
+    projects.wired = false;
     expect(personalizeVisible(projects, ctx), "unwired still hidden").toBe(false);
     expect(projects.wired = true).toBe(true);
     expect(personalizeVisible(projects, ctx)).toBe(true);
     composer.wired = false;
     light.wired = false;
-    projects.wired = false;
   });
 });

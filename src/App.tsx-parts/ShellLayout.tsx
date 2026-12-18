@@ -51,6 +51,7 @@ import { ProfileRoomPanel } from "@/components/GroupView.tsx-parts/ProfileRoomPa
 import { ForeignRoutinePanel } from "@/components/routines/ScopedRoutinePanel";
 import { useFailedSendKeep } from "@/lib/use-failed-send-keep";
 import type { ShellNavigation } from "./useShellNavigation";
+import { LayoutFrame } from "./LayoutFrame";
 
 function BotSurface({ id, children }: { id: string; children: (bot: Bot) => ReactNode }) {
   const bot = useStoreSelector((current) => current.bots.find((candidate) => candidate.id === id));
@@ -154,6 +155,7 @@ export function ShellLayout(shell: ShellNavigation) {
         onDrawerOpenChange={setDrawerOpen}
         composeOpen={composeOpen}
         onCompose={toggleCompose}
+        drawerAtEveryWidth={left === "drawer"}
       />
       <div className="relative flex min-w-0 flex-1">
       <div className="contents" data-library-background="" inert={libraryPage !== null}>
@@ -163,6 +165,9 @@ export function ShellLayout(shell: ShellNavigation) {
       {org && (group || bot) && !profileFillsMain && !myProfileFillsMain && !mainIsCode && !mainIsPages && !mainIsApps && <OrgEngineNotice />}
       {/* The split view (#1504): the main view below is one section; others
           show more conversations beside it (src/lib/split-view.ts). */}
+      {/* The layout's frame (LayoutFrame.tsx): the rounds top over a centred
+          column under Claude Duet's; every other layout, untouched. */}
+      <LayoutFrame botId={bot?.id} botListOpen={drawerOpen} onOpenBotList={() => setDrawerOpen(true)}>
       <SplitWorkspace panelSlot={panelSlot} main={profileFillsMain ? (
         // The bot's profile page fills the main panel in place of the chat
         // (#2136); X or Escape goes back to the bot's chat.
@@ -230,6 +235,7 @@ export function ShellLayout(shell: ShellNavigation) {
         </main>
         )
       )} />
+      </LayoutFrame>
       {composeOpen && <ComposeToPicker key={composeGroup ? "group" : "browse"} startInGroup={composeGroup} onClose={() => setComposeOpen(false)} />}
       </div>
       {/* A bot thread opened beside the main chat (Open beside, or

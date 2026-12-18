@@ -34,6 +34,7 @@ import {
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
 import { useScreenPanelOpen } from "@/lib/screen-panel";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 
 /** Call overlay strip and the floating bot-pill header (or a side header). */
 export function ChatViewHeader({
@@ -102,6 +103,9 @@ export function ChatViewHeader({
   const barInHeader = hideName && fitsHeader;
   const callHostHere = onThisCall && (callFolded || fitsHeader);
   const headerRef = useRef<HTMLDivElement>(null);
+  // The layout's `rounds` top (Claude Duet, RoundsHeader.tsx) stands for this
+  // bar over the column; a call with this bot keeps the bar, which holds it.
+  const roundsOnTop = useInterfaceLayout().top === "rounds" && !onThisCall;
   useLayoutEffect(() => {
     const element = headerRef.current;
     if (!element) return;
@@ -234,7 +238,7 @@ export function ChatViewHeader({
       {(macInset || browser) && <div className="content-topbar-strip" />}
       </>}
       {/* Header */}
-      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar
+      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : roundsOnTop ? null : <ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
         {...(hideName ? { "data-call-bar-place": barInHeader ? "header" : "flow" } : {})}
         // The person's choice (Settings > Appearance > Conversation, #4536):

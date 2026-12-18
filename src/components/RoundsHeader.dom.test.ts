@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+// Interface layouts, lot D4a (M-20261217-036, #8348): the `rounds` top, Claude
+// Duet's three round buttons, each a piece Sagax already has. The menu opens
+// the bot list; the middle round is the open conversation's bot with the dot
+// of its state, read from the mascot's state, and opens its panel exactly as
+// the chat header's pill does; the last round is the account menu.
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { botPillActions } from "./BotHeaderPill";
+import { BotEditorStore, initialState, type Action, type AppState, type Bot } from "@/state/store";
+import { setLocale, t } from "@/lib/i18n";
+
+vi.mock("@/state/store", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/state/store")>(),
+  api: vi.fn(() => new Promise(() => {})),
+}));
+
+const { RoundsHeader, roundsPresence } = await import("./RoundsHeader");
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const bot = (patch: Partial<Bot> = {}): Bot => ({
+  id: "nova", threadId: "t-nova", name: "Nova", title: "Chief of staff", description: "", color: "green", notifications: true, unread: false,
+  modelSelection: { instanceId: "test", model: "m" }, messages: [], ...patch,
+} as Bot);
+
+let root: Root;
+let container: HTMLDivElement;
+let dispatched: Action[];
+let opened: number;
+
+async function draw(state: Partial<AppState>, botId: string | null = "nova") {
+  const value = {
+    state: { ...initialState, connected: true, hydrated: true, config: { profile: { name: "Sample Person" } }, ...state } as AppState,
+    dispatch: (action: Action) => { dispatched.push(action); },
+    flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {},
+  };
+  await act(async () => {
+    root.render(createElement(BotEditorStore, { value: value as never, children: createElement(RoundsHeader, { botId: botId ?? undefined, botListOpen: false, onOpenBotList: () => { opened += 1; } }) }));
+  });
+}
+
+beforeEach(() => {
+  setLocale("en");
+  dispatched = [];
+  opened = 0;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => { root.unmount(); });
+  container.remove();
+  vi.unstubAllGlobals();
+});
+
+const menu = () => container.querySelector<HTMLButtonElement>("[data-rounds-menu]")!;
+const presence = () => container.querySelector<HTMLButtonElement>("[data-rounds-presence]");
+const dot = () => container.querySelector<HTMLElement>("[data-rounds-presence-dot]");
+
+describe("the rounds top", () => {
+  it("draws three rounds: the menu, the bot, the account", async () => {
+    await draw({ bots: [bot()], selectedId: "nova" });
+    const header = container.querySelector("[data-rounds-header]")!;
+    expect(header).not.toBeNull();
+    expect(menu().getAttribute("aria-label")).toBe(t("app.openBotList"));
+    expect(presence()!.getAttribute("aria-label")).toContain("Nova");
+    expect(header.querySelector("[data-rounds-account] button")).not.toBeNull();
+    // the window still moves by its top, every round opted out
+    expect(header.className).toContain("window-drag");
+    expect(menu().className).toContain("window-no-drag");
+  });
+
+  it("the menu opens the bot list", async () => {
+    await draw({ bots: [bot()] });
+    await act(async () => { menu().click(); });
+    expect(opened).toBe(1);
+  });
+
+  it("the bot round opens and closes the panel with the header pill's own actions", async () => {
+    await draw({ bots: [bot()], selectedId: "nova" });
+    await act(async () => { presence()!.click(); });
+    expect(dispatched).toEqual(botPillActions(false));
+    dispatched = [];
+    await draw({ bots: [bot()], selectedId: "nova", settingsOpen: true });
+    expect(presence()!.getAttribute("aria-expanded")).toBe("true");
+    await act(async () => { presence()!.click(); });
+    expect(dispatched).toEqual(botPillActions(true));
+  });
+
+  it("a section's panel gives the panel back to the main chat first, as the pill does", async () => {
+    await draw({ bots: [bot()], selectedId: "nova", settingsOpen: true, panelOwner: { kind: "bot", botId: "iris" } as never });
+    await act(async () => { presence()!.click(); });
+    expect(dispatched).toEqual([{ type: "toggleSettings", open: true, owner: null }]);
+  });
+
+  it("in a room, or with no conversation open, the middle round stays empty", async () => {
+    await draw({ bots: [bot()] }, null);
+    expect(presence()).toBeNull();
+    expect(menu()).not.toBeNull();
+    expect(container.querySelector("[data-rounds-account] button")).not.toBeNull();
+  });
+});
+
+describe("the bot's dot reads the mascot's state", () => {
+  it("waiting on the person, at work, or there", async () => {
+    expect(roundsPresence(bot({ activity: "waiting-on-you" } as Partial<Bot>))).toEqual({ tone: "warning", label: t("sidebar.preview.waiting") });
+    expect(roundsPresence(bot({ busy: true }))).toEqual({ tone: "accent", label: t("chat.activity.working") });
+    expect(roundsPresence(bot())).toEqual({ tone: "success", label: t("presence.online") });
+    await draw({ bots: [bot({ busy: true })], selectedId: "nova" });
+    expect(dot()!.getAttribute("data-rounds-presence-dot")).toBe("accent");
+    expect(presence()!.getAttribute("title")).toBe(`Nova · ${t("chat.activity.working")}`);
+  });
+});

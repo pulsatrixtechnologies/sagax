@@ -19,11 +19,11 @@ beforeAll(() => {
   symlinkSync(join(workspace, "projects", "p-nimbus", "files", "brief.md"), join(workspace, "brief-link.md"));
 });
 
-function source(closed: string[]) {
+function source(closed: string[], roots: string[] = [workspace]) {
   const closedProjectsForThread = vi.fn(() => closed);
   const host = {
     agentRefuse: (status: number, code: string, message: string) => ({ status, code, message }),
-    messageFileRootsForThread: () => [workspace],
+    messageFileRootsForThread: () => roots,
     closedProjectsForThread,
     turnSpeakerPrincipals: new Map([["t-source", "pr_bob"]]),
   };
@@ -39,6 +39,18 @@ describe("agentApiSourceFile", () => {
     // the verdict is the source conversation's, with the person of its turn
     expect(closedProjectsForThread).toHaveBeenCalledWith("b-alice", "t-source", ["pr_bob"]);
     expect(read({ id: "b-alice" }, "t-source", "notes.md")).toMatchObject({ bytes: 5 });
+  });
+
+  it("never sends it through a working folder above the workspace, the workspace named in another case", () => {
+    // a disk that ignores case opens WORKSPACE/ as workspace/, and the JS
+    // realpath keeps the spelling it was given: the verdict compares the
+    // path as the disk spells it, so no case of a folder above projects/
+    // reopens it (on a disk that keeps case, the other spelling is not there)
+    const { read } = source([workspace], [dir]);
+    for (const path of ["workspace/projects/p-nimbus/files/brief.md", "WORKSPACE/projects/p-nimbus/files/brief.md", "WorkSpace/Projects/p-nimbus/files/brief.md"]) {
+      expect(read({ id: "b-alice" }, "t-source", path), path).toMatchObject({ status: 404, code: "file_not_found" });
+    }
+    expect(read({ id: "b-alice" }, "t-source", "workspace/notes.md")).toMatchObject({ bytes: 5 });
   });
 
   it("sends it from the project person's own conversation", () => {

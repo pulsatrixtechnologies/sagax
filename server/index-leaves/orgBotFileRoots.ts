@@ -42,7 +42,8 @@ function orgBotFileRoots(bot: BotRecord, viewerId?: string) {
   const withoutProjects = (root: BotFileRoot): BotFileRoot => {
     if (projectsShown || root.kind !== "folder") return root;
     let workspace: string, dir: string;
-    try { [workspace, dir] = [realpathSync(workspaceDir(bot.id)), realpathSync(root.dir)]; } catch { return root; }
+    // as the disk spells them: the workspace named in another case is the workspace
+    try { [workspace, dir] = [realpathSync.native(workspaceDir(bot.id)), realpathSync.native(root.dir)]; } catch { return root; }
     if (workspace === dir) return { ...root, ...projectsOut };
     return inProjectsFolder(workspace, dir) ? { id: "project", kind: "unavailable", reason: "outside_bot_folders" } : root;
   };

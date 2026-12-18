@@ -4,7 +4,8 @@
 // reader can apply the same rule: workspace_read, the bot's Files and zip,
 // the console's file roots, chat links, attach_file, send_prompt files and
 // claude_artifact files.
-import { isAbsolute, relative, sep } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const PROJECTS_DIR = "projects";
 
@@ -16,13 +17,31 @@ export function isProjectsPath(path: string): boolean {
   return shown === PROJECTS_DIR || shown.startsWith(`${PROJECTS_DIR}/`);
 }
 
-/** Whether a real host path is projects/ of this real workspace folder or
- * under it, whatever its case (isProjectsPath on the rest): the one test for
- * a path on disk, wherever a file of the bot's folders is read for a
+/** A host path as the disk spells it: the native realpath of its deepest
+ * folder that is there, the rest as given. On a disk that ignores case the
+ * JS realpath keeps the spelling it was given (WORKSPACE/ stays WORKSPACE/),
+ * the native one answers each folder's own name. */
+function onDisk(path: string): string {
+  const rest: string[] = [];
+  for (let head = resolve(path); ; head = dirname(head)) {
+    try {
+      return join(realpathSync.native(head), ...rest);
+    } catch {
+      if (dirname(head) === head) return resolve(path);
+      rest.unshift(basename(head));
+    }
+  }
+}
+
+/** Whether a host path is projects/ of this workspace folder or under it,
+ * whatever its case: both are compared as the disk spells them (onDisk), so
+ * a folder above projects/ named in another case on a disk that ignores case
+ * is the same folder, and isProjectsPath reads the rest. The one test for a
+ * path on disk, wherever a file of the bot's folders is read for a
  * conversation (server/messages/message-file.ts, agentApiSourceFile.ts,
- * claudeArtifactWorkspaceFile.ts, orgBotFileRoots.ts). Both are realpaths. */
+ * claudeArtifactWorkspaceFile.ts, orgBotFileRoots.ts, imessage-mcp.ts). */
 export function inProjectsFolder(workspace: string, real: string): boolean {
-  const rest = relative(workspace, real);
+  const rest = relative(onDisk(workspace), onDisk(real));
   if (!rest || rest === ".." || rest.startsWith(`..${sep}`) || isAbsolute(rest)) return false;
   return isProjectsPath(rest.split(sep).join("/"));
 }
@@ -34,4 +53,13 @@ export function mayReadProjects(readers: ReadonlyArray<string | undefined>, proj
   const person = projectPerson.trim().toLowerCase();
   const named = readers.map((reader) => reader?.trim().toLowerCase() ?? "").filter(Boolean);
   return Boolean(person) && named.length > 0 && named.every((reader) => reader === person);
+}
+
+/** The deps of a reader of a bot's files for a conversation
+ * (M-20261216-012). */
+export interface ClosedProjectsDeps {
+  /** The bot workspaces whose projects/ a read of this conversation's files
+   * by these readers leaves out: the conversation's verdict
+   * (closedProjectsForThread, server/index-leaves/messageFileRootsForThread.ts). */
+  closedProjectsForThread(botId: string, threadId: string, readers: ReadonlyArray<string | undefined>): string[];
 }

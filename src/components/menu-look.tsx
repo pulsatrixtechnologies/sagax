@@ -96,7 +96,10 @@ export function useMenuInWindow(ref: RefObject<HTMLElement | null>, at: MenuPoin
     const element = ref.current;
     if (!element || !at) return;
     const place = () => {
-      const { width, height } = element.getBoundingClientRect();
+      // The layout size, not the rect: a menu measuring itself during its
+      // pop-in reads the scale, not its width, and lands a few px off (#8499).
+      const width = element.offsetWidth;
+      const height = element.offsetHeight;
       const edge = 8;
       const viewW = window.innerWidth;
       const viewH = window.innerHeight;

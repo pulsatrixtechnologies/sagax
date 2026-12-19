@@ -112,9 +112,10 @@ describe("the conversation's header under each layout's top", () => {
     await render({ frame: true, messages: working, liveTools: new Set(["tool"]) });
     expect(end().querySelector("[data-testid='watch-screen']")).toBeNull();
     await openMenu();
-    const share = end().querySelector<HTMLButtonElement>("[data-conversation-share]");
+    // the open menu portals to the body (#8499), so its rows live there
+    const share = document.querySelector<HTMLButtonElement>("[data-conversation-share]");
     expect(share?.textContent).toBe("Private");
-    expect(end().querySelector("[data-conversation-watch]")?.textContent).toBe("Watch");
+    expect(document.querySelector("[data-conversation-watch]")?.textContent).toBe("Watch");
     await act(async () => { share!.click(); });
     expect(document.querySelector("[data-bot-share-popover]")).not.toBeNull();
   });

@@ -2070,6 +2070,7 @@ import { createResolveLiveProposal } from "./index-leaves/resolveLiveProposal.ts
 import { createReleaseBootEngineSlot } from "./index-leaves/releaseBootEngineSlot.ts";
 import { createRefreshDispatchKpiAfterRun } from "./index-leaves/refreshDispatchKpiAfterRun.ts";
 import { createPurgeDeletedThreadEngines } from "./index-leaves/purgeDeletedThreadEngines.ts";
+import { createCloseWarmEnginesForThreads } from "./engines/warm-engines.ts";
 import { createPersonEngineAccess } from "./index-leaves/personEngineAccess.ts";
 import { createOrgFullAccessRefusalFor } from "./index-leaves/orgFullAccessRefusalFor.ts";
 import { createMarkThreadStopping } from "./index-leaves/markThreadStopping.ts";
@@ -2750,6 +2751,7 @@ bindLeafHost({
   get confidentialThreadsByDefault() { return confidentialThreadsByDefault; },
   get threadEngineKeys() { return threadEngineKeys; },
   get releaseThreadEngines() { return releaseThreadEngines; },
+  get closeWarmEnginesForThreads() { return closeWarmEnginesForThreads; },
   get liveCoordination() { return liveCoordination; },
   get forgetConfidentialCoordination() { return forgetConfidentialCoordination; },
   get confidentialThreadOwner() { return confidentialThreadOwner; },
@@ -15884,14 +15886,14 @@ function releaseThreadEngines(threadId: string): void {
   }
   forgetThreadInEngines(() => registry.instances(), threadId, "thread");
 }
+const closeWarmEnginesForThreads = createCloseWarmEnginesForThreads(() => registry.instances());
 /** Purge the keys' engine files now, with every purge left to retry, in one
  * pass. What could not be done (a database an engine holds, a file that
  * kept changing) is kept and retried at start and with the next purge, at
  * most ENGINE_PURGE_ATTEMPTS times. `live`: keys of a thread that stays
  * (its id, its folder's hashes), never kept for a retry: its new sessions
- * live under them. `recheck`: keep the keys for one more pass at the next
- * start even when this one finished (an engine process that outlived the
- * deletion may still write). */
+ * live under them. `recheck`: one more pass at the next start even when
+ * this one finished (an engine that outlived the deletion may still write). */
 /** A deleted confidential thread (or several, a deleted bot's): its logs
  * are never written again, its idle engine processes close, and its engine
  * files are purged once the response is out, again a few seconds later
@@ -36469,6 +36471,7 @@ ROUTES.push(createGroupsHttpRoutes({
   clearLastReply: (threadId) => { lastReply.delete(threadId); },
   cancelTeamSetupResumesForThread,
   clearTurnDigestState,
+  closeWarmEnginesForThreads,
   revokeInternalCapabilitiesForThread,
   rejectDeletedThreadSkillStages,
   groupPostAllowed,

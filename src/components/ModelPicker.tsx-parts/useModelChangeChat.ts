@@ -17,7 +17,7 @@ export function useModelChangeChat(bot: Bot, inBox: boolean): (() => void) | und
   const showThreads = useShowThreads();
   if (!inBox || !opensChat || !bot.id) return undefined;
   return () => {
-    // With threads, the open thread's own messages say it; in the one
+    // With threads, the current thread's own messages say it; in the one
     // conversation, New chat itself reuses a topic nothing was sent in.
     if (showThreads && bot.messages.length === 0) return;
     startNewChatFrom(dispatch, bot, `bot:${bot.id}:${bot.threadId}`, showThreads);

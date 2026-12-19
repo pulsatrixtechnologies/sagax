@@ -32,6 +32,9 @@ export interface LightModelMenuProps extends ModeMenuProps {
   /** The segmented effort bar; `row` is what effortRow/effort-pick gives. */
   effortBar?: { mode: string | null; modelDefault?: EffortLevel; row: ReasoningRow; onPick: (level: EffortLevel | undefined) => void; onClose?: () => void };
   variantRow?: ReactNode;
+  /** The models alone, without the four modes over them: a layout whose
+   * box control chooses a model (src/lib/interface-layout.ts, #8701). */
+  modelsOnly?: boolean;
 }
 
 /** Five favorites at most, then the model in use when it is not one of them. */
@@ -44,25 +47,27 @@ export function lightFavoriteRows(sections: readonly ModelMenuSection[], autoOn:
 const LABEL_SLOT = "min-w-0 flex-1 truncate text-right text-[12px] text-popover-ink-secondary";
 
 export function LightModelMenu(props: LightModelMenuProps) {
-  const { light, sections, onPickRow, onMoreModels, moreOpen, autoOn, effortBar, variantRow, ...menu } = props;
+  const { light, sections, onPickRow, onMoreModels, moreOpen, autoOn, effortBar, variantRow, modelsOnly, ...menu } = props;
   if (!light) return <ModeMenu {...menu} />;
   const favorites = lightFavoriteRows(sections, autoOn);
   const providers = sections.filter((section) => section.label && section.key !== "top" && section.key !== "favorites" && section.rows.length > 0);
   // the provider a row lives under: never the favorites section's own heading
   const providerLabelOf = (row: ModelMenuRow) => sections.find((section) => section.key !== "favorites" && section.label && section.rows.some((candidate) => candidate.key === row.key))?.label;
+  // without the modes, the keyboard still lands on a row: the model in use, else the first one
+  const leads = Boolean(modelsOnly) && !favorites.some((row) => row.current);
   const rowShape = "group flex h-9 items-center gap-1 rounded-lg hover:bg-popover-hover focus-within:bg-popover-hover";
   const buttonShape = "flex h-full min-w-0 flex-1 items-center gap-2 rounded-lg pl-2 text-left text-[13px] text-popover-ink outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50";
   return (
     <>
       {/* the four modes, ModeMenu itself, its tooltip and hold rules intact */}
-      <ModeMenu current={menu.current} resolutions={menu.resolutions} disabled={menu.disabled} onPick={menu.onPick} onModeRest={menu.onModeRest} />
-      <div role="separator" data-mode-separator="" className={MENU_SEPARATOR} />
-      {favorites.map((row) => (
+      {!modelsOnly && <ModeMenu current={menu.current} resolutions={menu.resolutions} disabled={menu.disabled} onPick={menu.onPick} onModeRest={menu.onModeRest} />}
+      {!modelsOnly && <div role="separator" data-mode-separator="" className={MENU_SEPARATOR} />}
+      {favorites.map((row, index) => (
         <div key={row.key} className={rowShape}>
           <button type="button" role="radio" aria-checked={row.current} disabled={menu.disabled || Boolean(row.unavailable)}
             data-mode-favorite={row.key} data-model-panel-row={row.key} data-model-option={row.modelId}
             title={row.unavailable ?? [row.title ?? row.label, providerLabelOf(row)].filter(Boolean).join(" · ")}
-            tabIndex={row.current ? 0 : -1}
+            tabIndex={row.current || (leads && index === 0) ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => onPickRow(row)}
             className={buttonShape}>
@@ -77,7 +82,7 @@ export function LightModelMenu(props: LightModelMenuProps) {
         <div className={rowShape}>
           <button type="button" aria-haspopup="menu" aria-expanded={moreOpen}
             data-mode-row="more" data-light-more-models="" data-model-panel-row="mode:more"
-            tabIndex={-1}
+            tabIndex={leads && favorites.length === 0 ? 0 : -1}
             onMouseDown={(event) => event.preventDefault()}
             onClick={onMoreModels}
             className={buttonShape}>

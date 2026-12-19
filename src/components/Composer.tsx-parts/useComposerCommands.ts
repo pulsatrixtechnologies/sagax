@@ -28,7 +28,6 @@ import {
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
 import { useShowThreads } from "@/lib/thread-preferences";
-import { startNewTopic } from "@/state/store";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
 import { appMentionToken } from "../../../shared/app-mentions";
 import { useMentionApps } from "@/lib/use-mention-apps";
@@ -36,7 +35,7 @@ import { useRoomSlashSkills, useSlashSkills } from "@/lib/use-slash-skills";
 import { LOOP_SUBCOMMANDS, loopRoutineName, type LoopCommand } from "@/lib/composer-loop";
 import { useMenuMotion } from "../MenuMotion";
 import { mentionQueryAt } from "./mentionQueryAt";
-import { dropNewChatHold, holdDraftForNewChat } from "./useComposerDraft";
+import { startNewChatFrom } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
@@ -422,14 +421,8 @@ export function useComposerCommands({
     if (!target) return false;
     if (action === "newChat") {
       if (group) return false;
-      // Emptied once, here: words typed while the new conversation is made
-      // follow it there, only once one is really made: a new thread the
-      // server confirmed, or a new topic (a reused empty one is none) (#7965).
-      dropNewChatHold(target.id);
-      const before = [target.threadId, target.mainThreadId ?? "", ...(target.tasks ?? []).map((task) => task.threadId)];
-      const hold = () => holdDraftForNewChat(target.id, draftId, before);
-      if (showThreads) dispatch({ type: "newTask", botId: target.id, onCreated: hold });
-      else if (startNewTopic(dispatch, target)) hold();
+      // the draft is emptied once, below; what is typed meanwhile follows the new conversation (#7965)
+      startNewChatFrom(dispatch, target, draftId, showThreads);
     } else {
       const section = action === "settings" ? "overview" : action;
       dispatch({ type: "toggleSettings", open: true, section, botId: target.id });

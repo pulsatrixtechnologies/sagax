@@ -101,7 +101,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "grok",
       pinnedAs: "rows",
       panelIcon: "gear",
-      composer: { ...SAGAX.composer, voice: "split" },
+      // #8693: the reference app picks the model itself, so this layout's box holds no model control
+      composer: { ...SAGAX.composer, voice: "split", model: "none" },
       search: "split",
     });
     // every other layout keeps the one palette
@@ -114,7 +115,8 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "duet",
       left: "drawer",
       top: "rounds",
-      composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
+      composer: { row: "stacked", voice: "split", model: "none", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });
@@ -136,10 +138,17 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   it("the model is drawn in one place per layout, and only Claude writes the note under the box (D-20261217-024)", () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
       const { model, note } = INTERFACE_LAYOUTS[id].composer;
-      expect(["bar", "under", "plus"]).toContain(model);
+      // #8693, #8710: "none" joined the places, for the two layouts whose reference app has no model control in the box
+      expect(["bar", "under", "plus", "none"]).toContain(model);
       expect(note).toBe(id === "claude");
       expect(model === "under").toBe(id === "claude");
     }
+  });
+
+  it("only the grok and duet layouts keep the model out of the box; Sagax keeps it in the bar, Dots in the + menu (#8693, #8710)", () => {
+    expect(Object.fromEntries(INTERFACE_LAYOUT_IDS.map((id) => [id, INTERFACE_LAYOUTS[id].composer.model]))).toEqual({
+      sagax: "bar", claude: "under", grok: "none", duet: "none", dots: "plus",
+    });
   });
 
   it("a layout's placeholder is a key of the English catalog", () => {

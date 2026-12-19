@@ -133,6 +133,7 @@ import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../sh
 import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
+import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
 import { createProactiveMetricsRoutes } from "./routes/proactive-metrics.ts";
 import { createBotEventSubscriptionRoutes } from "./routes/bot-event-subscriptions.ts";
 import { BotEventSubscriptions } from "./bot-events/bot-event-subscriptions.ts";
@@ -21981,6 +21982,7 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory

@@ -13,7 +13,7 @@ import { toggleInboxTray } from "@/lib/inbox-tray";
 import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
-import { openCommandPalette } from "@/lib/command-palette-open";
+import { openSearchChord } from "@/lib/command-palette-open";
 import { toggleScreenPanel } from "@/lib/screen-panel";
 import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";
@@ -152,7 +152,7 @@ export function useShellNavigation() {
       }
       if (chord === "search-everything") {
         e.preventDefault();
-        openCommandPalette();
+        openSearchChord();
         return;
       }
       if (chord === "new-group") {

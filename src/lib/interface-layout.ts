@@ -68,6 +68,8 @@ export interface InterfaceLayout {
   under: "meter" | "tabs";
   /** The conversation's column: the frame's width, or centred (Claude Duet). */
   column: "full" | "centered";
+  /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
+  search: "one" | "split";
 }
 
 const SAGAX: InterfaceLayout = {
@@ -84,6 +86,7 @@ const SAGAX: InterfaceLayout = {
   empty: "plain",
   under: "meter",
   column: "full",
+  search: "one",
 };
 
 /** Each layout's look, slot by slot (plan section 3). The lots that draw a
@@ -108,6 +111,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     pinnedAs: "rows",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, voice: "split" },
+    search: "split",
   },
   duet: {
     ...SAGAX,

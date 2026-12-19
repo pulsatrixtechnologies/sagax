@@ -3,6 +3,9 @@
 // its heading, with the shortcut at the right edge. The rows and the search
 // live in src/lib/palette-commands.ts; this file owns the open state, the
 // global chord, the transcript search and the actions, so App.tsx only mounts it.
+// A layout whose two search chords are split (interface-layout.ts `search`,
+// #8696): ⌘⇧F opens it on the bots alone, and ⌘K's Messages end with a row
+// that goes on into older messages, page after page, as far as they go.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -34,7 +37,8 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { SearchHit } from "@/lib/search-hit";
+import { appendOlderHits, type SearchHit, type SearchPage } from "@/lib/search-hit";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
 import { isMacPlatform } from "@/lib/keyboard-shortcuts";
@@ -57,7 +61,7 @@ import {
   type PaletteAction,
   type PaletteItem,
 } from "@/lib/palette-commands";
-import { OPEN_PALETTE_EVENT } from "@/lib/command-palette-open";
+import { OPEN_PALETTE_EVENT, type PaletteScope } from "@/lib/command-palette-open";
 import { openBotProfile } from "@/lib/open-bot-profile";
 import { BotAvatar, InitialsAvatar } from "@/components/Avatar";
 import { PersonAvatar } from "@/components/MessageAuthor";
@@ -70,6 +74,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   bot: BotIcon,
   room: Users,
   message: MessageSquare,
+  olderMessages: History,
   artifact: AppWindow,
   newConversation: SquarePen,
   newBot: UserPlus,
@@ -89,6 +94,8 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
 };
 
 const AVATAR = 28;
+/** Transcript hits asked per page, the first one and each older one. */
+const HITS_PAGE = 12;
 
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
@@ -163,10 +170,18 @@ export function CommandPalette({
   const advanced = useAdvancedMode();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
+  const split = useInterfaceLayout().search === "split";
   const [open, setOpen] = useState(false);
+  const [scope, setScope] = useState<PaletteScope>("all");
+  const scopeNow = useRef<PaletteScope>("all");
+  scopeNow.current = scope;
   const [query, setQuery] = useState("");
   const [messageHits, setMessageHits] = useState<SearchHit[]>([]);
+  // where a search of older messages starts; undefined: nothing older is left
+  const [older, setOlder] = useState<number | undefined>(undefined);
   const [searching, setSearching] = useState(false);
+  // one per query: an answer for an earlier query is dropped
+  const searchTicket = useRef(0);
   const [recents, setRecents] = useState<string[]>([]);
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
@@ -178,11 +193,18 @@ export function CommandPalette({
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && !e.shiftKey && !e.altKey) {
         e.preventDefault();
-        setOpen((o) => !o);
+        // from the bots search, ⌘K shows everything instead of closing
+        const fromBots = scopeNow.current === "bots";
+        setScope("all");
+        setOpen((o) => fromBots || !o);
       }
     };
-    // the sidebar's search field asks for the palette without a chord
-    const onRequest = () => setOpen(true);
+    // the sidebar's search field asks for the palette without a chord;
+    // ⌘⇧F asks for the bots alone where the layout splits the two chords
+    const onRequest = (event: Event) => {
+      setScope((event as CustomEvent<PaletteScope>).detail === "bots" ? "bots" : "all");
+      setOpen(true);
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener(OPEN_PALETTE_EVENT, onRequest);
     return () => {
@@ -196,10 +218,11 @@ export function CommandPalette({
     if (!open) return;
     setQuery("");
     setMessageHits([]);
+    setOlder(undefined);
     setSearching(false);
     setCursor(0);
     setRecents(loadPaletteRecents());
-  }, [open]);
+  }, [open, scope]);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -211,19 +234,27 @@ export function CommandPalette({
   // from local state, transcript hits arrive a beat later, and a stale
   // response for an outdated query is dropped.
   useEffect(() => {
-    if (!open || !q) {
+    searchTicket.current += 1;
+    // the bots search reads names only: no transcript request
+    if (!open || !q || scope === "bots") {
       setMessageHits([]);
+      setOlder(undefined);
       setSearching(false);
       return;
     }
     // Results for the previous query must not remain clickable while the
     // debounce and request for this query are pending.
     setMessageHits([]);
+    setOlder(undefined);
     setSearching(true);
     let alive = true;
     const timer = setTimeout(() => {
-      api(`/api/search?q=${encodeURIComponent(q)}&limit=12`)
-        .then((result: { hits?: SearchHit[] }) => alive && setMessageHits(result.hits ?? []))
+      api(`/api/search?q=${encodeURIComponent(q)}&limit=${HITS_PAGE}`)
+        .then((result: SearchPage) => {
+          if (!alive) return;
+          setMessageHits(result.hits ?? []);
+          setOlder(result.older);
+        })
         .catch(() => alive && setMessageHits([]))
         .finally(() => alive && setSearching(false));
     }, 150);
@@ -231,7 +262,26 @@ export function CommandPalette({
       alive = false;
       clearTimeout(timer);
     };
-  }, [open, q]);
+  }, [open, q, scope]);
+
+  // The next page of the same search, from the oldest row shown. No floor
+  // on the date and no ceiling on the count: it ends when the server says
+  // nothing older is left. A failure keeps the row, to try again.
+  const searchOlder = () => {
+    if (older === undefined || searching) return;
+    const ticket = searchTicket.current;
+    const before = older;
+    setSearching(true);
+    api(`/api/search?q=${encodeURIComponent(q)}&limit=${HITS_PAGE}&before=${before}`)
+      .then((result: SearchPage) => {
+        if (ticket !== searchTicket.current) return;
+        const next = appendOlderHits(messageHits, result, before);
+        setMessageHits(next.hits);
+        setOlder(next.older);
+      })
+      .catch(() => undefined)
+      .finally(() => ticket === searchTicket.current && setSearching(false));
+  };
 
   useEffect(() => setCursor(0), [q]);
 
@@ -257,6 +307,9 @@ export function CommandPalette({
           artifacts: artifacts ?? [],
           query,
           messageHits: q ? messageHits : [],
+          scope,
+          everyArtifact: split,
+          olderMessages: split && Boolean(q) && older !== undefined && !searching,
           recents,
           isMac,
           desktop: Boolean(window.ogb),
@@ -268,7 +321,7 @@ export function CommandPalette({
             : {}),
         })
         : [],
-    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup],
+    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
 
   if (!open) return null;
@@ -286,6 +339,9 @@ export function CommandPalette({
         } catch (error) {
           dispatch({ type: "error", message: readableError(error) });
         }
+        return;
+      case "olderMessages":
+        searchOlder();
         return;
       case "bot":
         navigate(() => openBot(dispatch, action.bot, showThreads));
@@ -352,6 +408,11 @@ export function CommandPalette({
   };
 
   const activate = (item: PaletteItem) => {
+    // going on into older messages keeps the palette open, on the same rows
+    if (item.action.kind === "olderMessages") {
+      void run(item.action);
+      return;
+    }
     setRecents(rememberPaletteRecent(item.id));
     setOpen(false);
     void run(item.action);
@@ -410,6 +471,7 @@ export function CommandPalette({
         role="option"
         aria-selected={index === selected}
         data-palette-row={item.id}
+        data-palette-older={item.action.kind === "olderMessages" ? "" : undefined}
         data-palette-selected={index === selected ? "" : undefined}
         ref={index === selected ? selectedRef : undefined}
         onClick={() => activate(item)}
@@ -472,8 +534,9 @@ export function CommandPalette({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={t("palette.aria")}
+        aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
+        data-palette-scope={scope}
         className="flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
       >
         <div className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4">
@@ -482,14 +545,14 @@ export function CommandPalette({
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("palette.placeholder")}
-            aria-label={t("palette.placeholder")}
+            placeholder={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
+            aria-label={t(scope === "bots" ? "palette.bots.placeholder" : "palette.placeholder")}
             aria-controls="command-palette-list"
             aria-activedescendant={entries.length ? `command-palette-option-${selected}` : undefined}
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
-        <div id="command-palette-list" role="listbox" aria-label={t("palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
+        <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
             <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
               {q && searching ? (
@@ -500,7 +563,7 @@ export function CommandPalette({
                   <span className="text-[13px] text-ink">
                     {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
                   </span>
-                  {q && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
+                  {q && scope !== "bots" && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
                 </>
               )}
             </div>

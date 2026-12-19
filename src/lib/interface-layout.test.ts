@@ -44,6 +44,8 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   empty: "plain",
   under: "meter",
   column: "full",
+  // #8696: one palette behind both search chords, as before that issue
+  search: "one",
 };
 
 describe("the interface layout setting (sagax.interfaceLayout.v1)", () => {
@@ -92,14 +94,18 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     });
   });
 
-  it("grok: Sagax with the gear on the panel button, the other pinned bots as rows and the voice as two buttons", () => {
+  // #8696 added `search: "split"` to this row: ⌘K and ⌘⇧F open two searches.
+  it("grok: Sagax with the gear on the panel button, the other pinned bots as rows, the voice as two buttons and the two searches", () => {
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
       pinnedAs: "rows",
       panelIcon: "gear",
       composer: { ...SAGAX.composer, voice: "split" },
+      search: "split",
     });
+    // every other layout keeps the one palette
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
   });
 
   it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {

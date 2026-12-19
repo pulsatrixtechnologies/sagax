@@ -55,6 +55,7 @@ export type PaletteAction =
   | { kind: "bot"; bot: Bot }
   | { kind: "room"; group: Group }
   | { kind: "message"; hit: SearchHit }
+  | { kind: "olderMessages" }
   | { kind: "artifact"; botId: string; artifactId: string; title: string }
   | { kind: "newConversation" }
   | { kind: "newBot" }
@@ -120,6 +121,12 @@ export interface PaletteContext {
   currentBotId?: string;
   /** Set only when a channel (not a direct conversation) is open. */
   goal?: PaletteGoal;
+  /** "bots": the Bots rows alone (⌘⇧F where it searches bots on its own). */
+  scope?: "all" | "bots";
+  /** A query finds every page, not the favorites alone (the layout whose ⌘K finds files). */
+  everyArtifact?: boolean;
+  /** The transcript search left older messages unread: a last row under Messages goes on into them. */
+  olderMessages?: boolean;
 }
 
 /** A favorite artifact as the palette lists it. */
@@ -362,11 +369,13 @@ function botItems(context: PaletteContext): PaletteItem[] {
   }));
 }
 
-/** Favorite artifacts of every bot, the bot's name beside each. */
+/** Favorite artifacts of every bot, the bot's name beside each; every
+ * artifact under a query where the layout asks for it (`everyArtifact`). */
 function artifactItems(context: PaletteContext): PaletteItem[] {
   const heading = t("palette.group.artifacts");
   const names = new Map(context.bots.map((bot) => [bot.id, bot.name]));
-  return (context.artifacts ?? []).filter((artifact) => artifact.favorite && names.has(artifact.botId)).map((artifact) => {
+  const every = Boolean(context.everyArtifact && context.query.trim());
+  return (context.artifacts ?? []).filter((artifact) => (every || artifact.favorite) && names.has(artifact.botId)).map((artifact) => {
     const botName = names.get(artifact.botId)!;
     return {
       id: `artifact:${artifact.id}`,
@@ -379,8 +388,12 @@ function artifactItems(context: PaletteContext): PaletteItem[] {
   });
 }
 
+/** The row that goes on into older messages. Its id starts with "msg:" so
+ * Recent never keeps it (rememberPaletteRecent). */
+export const PALETTE_OLDER_ROW = "msg:older";
+
 function messageItems(context: PaletteContext): PaletteItem[] {
-  return visibleSearchHits(context.messageHits, context).map((hit) => ({
+  const hits: PaletteItem[] = visibleSearchHits(context.messageHits, context).map((hit) => ({
     id: `msg:${hit.threadId}:${hit.messageId}`,
     group: "messages",
     label: hit.name,
@@ -388,6 +401,15 @@ function messageItems(context: PaletteContext): PaletteItem[] {
     words: [],
     action: { kind: "message", hit },
   }));
+  if (!context.olderMessages) return hits;
+  return [...hits, {
+    id: PALETTE_OLDER_ROW,
+    group: "messages",
+    label: t("palette.older.search"),
+    detail: t("palette.older.note"),
+    words: [],
+    action: { kind: "olderMessages" },
+  }];
 }
 
 /** The palette's sections, in PALETTE_GROUP_ORDER, empty ones left out.
@@ -395,9 +417,15 @@ function messageItems(context: PaletteContext): PaletteItem[] {
  * group with what Recent already shows taken out. A query: every group
  * filtered and ranked on its own (prefix, word start, substring, search
  * words, then letters in order), headings kept; transcript hits (already
- * matched by the server) under Messages. */
+ * matched by the server) under Messages. Scope "bots": the bots alone,
+ * all of them without a query, ranked the same way with one. */
 export function buildPaletteSections(context: PaletteContext): PaletteSection[] {
   const query = context.query.trim();
+  if (context.scope === "bots") {
+    const bots = botItems(context);
+    const items = query ? rankFuzzy(bots, query, (item) => ({ label: item.label, words: item.words })) : bots;
+    return items.length ? [{ group: "bots", label: paletteGroupLabel("bots"), items }] : [];
+  }
   const all = [...conversationItems(context), ...botItems(context), ...artifactItems(context), ...paletteCommands(context)];
   const byGroup = new Map<PaletteGroupId, PaletteItem[]>();
   if (!query) {

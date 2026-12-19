@@ -1,5 +1,9 @@
 // Public transcript search (#1388 slice P3):
-//   GET /api/search?q=&limit=&threadId=
+//   GET /api/search?q=&limit=&threadId=&before=
+//
+// `before` (a message time) carries a search on into older messages: the
+// answer's `older` is the value to send next, present while older rows were
+// left unread. No date floor and no count ceiling: each call reads one page.
 //
 // Literal substring scans run in a bounded read-only worker. Hits resolve to
 // the owning bot/room; rows belonging to deleted conversations drop. After the
@@ -36,7 +40,7 @@ export interface SearchRouteDeps {
   visibleFor(auth: RequestAuth, path: string): SearchVisibleSet;
   viewerId(auth: RequestAuth): string | undefined;
   privateThreads(): boolean;
-  searchMessages(query: string, limit: number, threadId?: string): Promise<SearchHit[]>;
+  searchMessages(query: string, limit: number, threadId?: string, before?: number): Promise<SearchHit[]>;
   /** Hosted workspace re-check after the scan; null means ok. */
   authorizeWorkspace?(req: IncomingMessage, auth: RequestAuth): Promise<{ status: number; error: string } | null>;
   /** Re-resolve auth after the scan (revocation / audience edit). */
@@ -59,6 +63,8 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
     const rawLimit = url.searchParams.get("limit");
     const limit = rawLimit ? Math.min(Math.max(Number(rawLimit) || 0, 1), 100) : 40;
     const threadId = url.searchParams.get("threadId")?.trim() || undefined;
+    const rawBefore = Number(url.searchParams.get("before") ?? "");
+    const before = Number.isFinite(rawBefore) && rawBefore > 0 ? rawBefore : undefined;
     const visible = deps.visibleFor(auth, path);
     const viewerId = deps.viewerId(auth);
     if (threadId && ((!deps.botByThread(threadId) && !deps.groupByThread(threadId)) || !visible.thread(threadId) || !deps.hitVisibleNow(threadId, viewerId))) {
@@ -73,12 +79,10 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
       return ids.has(messageId);
     };
     // A member who may not see every bot: look further, then keep only
-    // hits in conversations they can open.
-    const found = await deps.searchMessages(
-      q,
-      visible.everything && !(viewerId && deps.privateThreads()) ? limit : Math.min(limit * 10, 1_000),
-      threadId,
-    );
+    // hits in conversations they can open. One row past the page otherwise,
+    // which says whether older rows are left.
+    const scanLimit = visible.everything && !(viewerId && deps.privateThreads()) ? limit + 1 : Math.min(limit * 10, 1_000);
+    const found = await deps.searchMessages(q, scanLimit, threadId, before);
     // A scan may outlive a revocation or audience edit. Authorize again
     // after the await, and resolve visibility from current store state.
     if (deps.authorizeWorkspace && auth.kind === "session") {
@@ -92,14 +96,19 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
     if (threadId && (!currentVisible.thread(threadId) || !deps.hitVisibleNow(threadId, searchViewerId))) {
       return json(res, 404, { error: "no such conversation" });
     }
-    const hits = found
+    const allowed = found
       .filter((hit) => currentVisible.thread(hit.threadId) && deps.hitVisibleNow(hit.threadId, searchViewerId)
         // the index holds text and tool rows only; an access card that ever
         // matched would still reach its own person only
         && (hit.kind !== "access" || !deps.privateRowHidden(
           deps.messagesFor(hit.threadId).find((row) => row.id === hit.messageId),
           deps.viewerForApproval(current.auth!),
-        )))
+        )));
+    // Where a further search starts: the page's oldest row when more rows
+    // matched than the page holds, the scan's oldest row when the scan was
+    // cut short, nothing when it reached the first message.
+    const older = allowed.length > limit ? allowed[limit - 1]!.at : found.length >= scanLimit ? found[found.length - 1]!.at : undefined;
+    const hits = allowed
       .slice(0, limit)
       .map((hit) => {
         const bot = deps.botByThread(hit.threadId);
@@ -117,6 +126,6 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
         return null;
       })
       .filter((hit): hit is NonNullable<typeof hit> => hit !== null);
-    return json(res, 200, { hits });
+    return json(res, 200, older === undefined ? { hits } : { hits, older });
   };
 }

@@ -6,6 +6,7 @@ import type { SendKey } from "./send-key";
 import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { isMacPlatform } from "./is-mac-platform";
+import { searchRow } from "./search-shortcut-rows";
 
 export { isMacPlatform };
 
@@ -78,8 +79,8 @@ function group(id: ShortcutGroupId, items: ShortcutItem[]): ShortcutGroup {
  */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   group("essentials", [
-    row("command-palette", ["⌘", "K"], ["Ctrl", "K"], true),
-    row("search-everything", ["⌘", "⇧", "F"], ["Ctrl", "Shift", "F"]),
+    searchRow(row("command-palette", ["⌘", "K"], ["Ctrl", "K"], true), { hint: "shortcuts.hint.searchPalette" }),
+    searchRow(row("search-everything", ["⌘", "⇧", "F"], ["Ctrl", "Shift", "F"]), { description: "shortcuts.item.searchBots" }),
     row("new-bot", ["⌘", "N"], ["Ctrl", "N"], true),
     row("send-message", ["Return"], ["Enter"]),
     row("jump-bot", ["⌘", "1–9"], ["Ctrl", "1–9"]),

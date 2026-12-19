@@ -493,6 +493,23 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(auto.device).toBe("tower");
   });
 
+  // #8688: the bot's hosts ride along on computer_select (#8613); when their
+  // store throws, the tool still answers instead of the call failing.
+  it("workplace/mcp answers computer_select when the hosts store throws", async () => {
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      turnWorkplace: () => ({ generation: "g1", decision: { principal: "pr_a" }, auto: { auto: true, selected: "cloud", routine: false, sandboxConfigured: true, desktopMounted: true, browserAvailable: true } }) as never,
+      desktopConnected: () => true,
+      selectableHosts: async () => { throw new Error("the hosts store is down"); },
+    } as never));
+    const { sent } = await call(route, {
+      path: "/api/internal/workplace/mcp",
+      body: { method: "tools/call", params: { name: "computer_select", arguments: { computer: "Tower", reason: "the files are there" } } },
+    });
+    expect(sent[0]?.status).toBe(200);
+    expect((sent[0]!.body as { result: { isError?: boolean } }).result.isError).toBe(true);
+  });
+
   it("computer/select names their computers and routes the turn to one of them", async () => {
     const computers = [
       { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, access: "always" as const },

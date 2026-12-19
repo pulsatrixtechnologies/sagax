@@ -1026,7 +1026,7 @@ async function handleWorkplaceMcp(deps: InternalEnvironmentsDeps, ctx: InternalR
     : {};
   // The bot's hosts ride along (#8613): a computer name that is one of them
   // is refused with a pointer to host_computer, the tool that works there.
-  const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId) ?? [];
+  const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId).catch(() => []) ?? [];
   const answer = selectTurnComputer(deps, capability, args, hosts);
   return json(res, 200, { result: { content: [{ type: "text", text: answer.text }], ...(answer.ok ? {} : { isError: true }) } });
 }

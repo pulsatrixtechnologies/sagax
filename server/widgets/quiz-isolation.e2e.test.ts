@@ -48,8 +48,12 @@ it("a member cannot press, read or grade another person's quiz", async () => {
     }
     const ownerAfter = await api("GET", `/api/threads/${botA.threadId}/messages`, a);
     const rowAfter = ownerAfter.body.messages.find((row: { id: string }) => row.id === messageId);
+    const byLabel = Object.fromEntries(attempts) as Record<string, { status: number; body: { error?: string } }>;
+    // their own bot, naming a thread that is not theirs: refused, and the quiz is not opened
+    expect(byLabel["own bot"].status).toBe(403);
+    expect(byLabel["own bot"].body.error).toBe("the bot switched tasks before it could receive the message");
+    expect(byLabel["owner's bot"].status, "a bot they cannot see").toBeGreaterThanOrEqual(400);
     for (const [label, press] of attempts as Array<[string, { status: number; body: unknown }]>) {
-      expect(press.status, `${label}: must be refused`).toBeGreaterThanOrEqual(400);
       expect(JSON.stringify(press.body), label).not.toContain("Largest ocean");
       expect(JSON.stringify(press.body), label).not.toContain("Secretly the widest");
     }

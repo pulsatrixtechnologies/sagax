@@ -13050,7 +13050,7 @@ const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
-const pageDataRefresh = composePageDataRefresh(getLeafHost);
+const { pageDataEvents, pageDataRefresh } = composePageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -26892,7 +26892,7 @@ async function reviewRoutineCheck(routine: { botId: string }, kind: ReviewKind):
  * request auth on an organization server, as the local person on a desktop. */
 function reviewWaitingItems(person: string): WaitingItem[] {
   if (IDENTITY.kind !== "perspicax") {
-    return waitingEntriesFrom(inboxPending({ kind: "loopback", scopes: ["admin", "client"] }, { principalId: person }), Date.now()).map(({ item }) => item);
+    return waitingEntriesFrom(personSettings.visibleApprovals(person, inboxPending({ kind: "loopback", scopes: ["admin", "client"] }, { principalId: person })), Date.now()).map(({ item }) => item);
   }
   const principal = principals.byId(person) ?? principals.list().find((row) => row.id.trim().toLowerCase() === person);
   if (!principal || principal.disabledAt !== undefined) return [];
@@ -27889,7 +27889,7 @@ function asMemberAuth<T>(person: MemberPerson, work: (auth: RequestAuth) => T): 
  * the rows of their Today, each with its message as their conversation
  * shows it: the list served to the organization's connector. */
 function memberWaitingItems(person: MemberPerson): Array<{ item: WaitingItem; message?: unknown }> | null {
-  return asMemberAuth(person, (auth) => waitingEntriesFrom(inboxPending(auth, { principalId: person.principalId }), Date.now())
+  return asMemberAuth(person, (auth) => waitingEntriesFrom(personSettings.visibleApprovals(person.principalId, inboxPending(auth, { principalId: person.principalId })), Date.now())
     .map(({ item, row }) => ({ item, ...(row.message ? { message: row.message } : {}) })));
 }
 
@@ -27978,7 +27978,7 @@ ROUTES.push(createBotActivityRoutes(botActivityDeps));
 // Computed on demand, read only.
 const teamBoardActivity = createBotActivityReader(botActivityDeps);
 const teamBoardGithub = createGithubBoardReader({
-  token: (person) => githubAccountToken(person),
+  token: (person) => githubAccountToken(person), onChanged: (person, repo) => pageDataEvents.emit({ source: "team-board", topic: repo }), // #8509: GithubBoardDeps.onChanged, GitHub first
   // a solo server without a stored credential: the host's own gh sign-in
   ...(IDENTITY.kind === "perspicax" ? {} : { ghGraphql: ghGraphqlVia(hostGit, tmpdir()), ghRest: ghRestVia(hostGit, tmpdir()) })
 });

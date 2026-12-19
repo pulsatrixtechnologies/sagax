@@ -389,6 +389,17 @@ describe("the Inbox tray", () => {
     await open();
     await click(q("[data-inbox-filters]"));
     expect(menu()!.querySelector("[data-chip=org]")).not.toBeNull();
+    // a team membership with no team row does not show the Team chip
+    expect(menu()!.querySelector("[data-chip=team]")).toBeNull();
+    await act(async () => { closeInboxTray(); });
+    fixture.payload = {
+      ...fixture.payload,
+      pending: [...fixture.payload.pending, permission("team", "b3", "Quasar", 4, "review the draft", { scope: "team" })],
+    };
+    await act(async () => { root.unmount(); });
+    root = createRoot(host);
+    await open();
+    await click(q("[data-inbox-filters]"));
     expect(menu()!.querySelector("[data-chip=team]")).not.toBeNull();
   });
 

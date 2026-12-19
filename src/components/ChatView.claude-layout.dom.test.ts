@@ -94,7 +94,8 @@ describe("the Claude layout's conversation", () => {
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
     const more = crumb.querySelector<HTMLButtonElement>("[data-conversation-menu]")!;
     await act(async () => { more.click(); });
-    expect(crumb.querySelector("[data-conversation-share]")).not.toBeNull();
+    // the menu portals to the body (#8499): the share row lives there, not in the crumb
+    expect(document.querySelector("[data-conversation-share]")).not.toBeNull();
   });
 
   it("keeps the last reply's actions in sight beneath it, and only the last one's", async () => {

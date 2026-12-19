@@ -13,6 +13,7 @@ import {
 import { PASS, type RouteContext } from "./table.ts";
 import type { Message } from "../store.ts";
 import { postDocumentForm } from "../widgets/document-form.ts";
+import { postQuiz } from "../widgets/quiz.ts";
 import { postComparison, settleColumn } from "../widgets/comparison.ts";
 import { comparisonLabels } from "../../shared/widget-comparison.ts";
 import { widgetActions } from "../../shared/widget.ts";
@@ -396,6 +397,71 @@ describe("createBotsMessagesRoutes", () => {
       const result = await call(deps, { body: correct("t1", { nope: "x" }) });
       expect(result.sent?.status).toBe(400);
       expect(patchMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("a quiz press on a thread that is not this bot's", () => {
+    const quizRoot = {
+      type: "Card", presentation: "quiz", title: "Harbor",
+      questions: [{ question: "Which pier floods first?", options: ["south", "north"], answer: 1, explanation: "The north pier at spring tide." }],
+    };
+    function quizDeps() {
+      const rows = new Map<string, Message[]>([["t1", []], ["t-other", []]]);
+      const cards = {
+        groupByThread: () => undefined,
+        messagesFor: (threadId: string) => rows.get(threadId) ?? [],
+        appendMessage: (threadId: string, message: Partial<Message>) => {
+          const row = { ...message, id: `quiz-${threadId}`, at: 1 } as Message;
+          rows.get(threadId)!.push(row);
+          return row;
+        },
+        patchMessage: (threadId: string, id: string, patch: Partial<Message>) => {
+          const list = rows.get(threadId) ?? [];
+          const at = list.findIndex((row) => row.id === id);
+          if (at < 0) return null;
+          list[at] = { ...list[at]!, ...patch } as Message;
+          return list[at]!;
+        },
+      };
+      for (const threadId of rows.keys()) {
+        const shown = postQuiz({ store: cards as never, threadId, root: quizRoot as never, french: false });
+        if (!shown.ok) throw new Error(shown.error);
+      }
+      const deps = baseDeps({
+        store: {
+          ...baseDeps().store, messagesFor: cards.messagesFor, patchMessage: cards.patchMessage,
+          taskByThread: (botId: string, threadId: string) => (botId === "b1" && threadId === "t1" ? { threadId: "t1", title: "Chat" } : null),
+        },
+        routeThreadId: (_bot: unknown, threadId: unknown) => (typeof threadId === "string" ? threadId : "t1"),
+        delegatedRequest: () => false,
+      });
+      const press = (threadId: string) => ({
+        threadId, sendId: "5f0c2c1e-6d0a-4f5e-9a51-2f6f3f0c9b11",
+        widgetAction: { messageId: `quiz-${threadId}`, ref: "answer", rev: 0, values: { question: "0", choice: "0" } },
+      });
+      return { deps, rows, press };
+    }
+
+    it("answers 403 and does not read or grade the other thread", async () => {
+      const { deps, rows, press } = quizDeps();
+      const before = structuredClone(rows.get("t-other"));
+      const reads = vi.spyOn(deps.store, "messagesFor");
+      const result = await call(deps, { body: press("t-other") });
+      expect(result.sent).toEqual({ status: 403, body: { error: "the bot switched tasks before it could receive the message" } });
+      expect(reads.mock.calls.map(([threadId]) => threadId)).not.toContain("t-other");
+      expect(JSON.stringify(result.sent?.body)).not.toContain("north pier");
+      expect(rows.get("t-other")).toEqual(before);
+      expect(deps.startOrQueueDirectMessage).not.toHaveBeenCalled();
+    });
+
+    it("still grades a press on this bot's own thread", async () => {
+      const { deps, rows, press } = quizDeps();
+      const result = await call(deps, { body: press("t1") });
+      expect(result.sent?.status).toBe(200);
+      const body = result.sent?.body as { widgetMessage: Message };
+      expect(body.widgetMessage.widget?.root).toMatchObject({ answers: [{ choice: 0, right: 1, correct: false }] });
+      expect(JSON.stringify(body)).not.toContain('"quiz":');
+      expect(rows.get("t-other")![0]!.widget?.root).toMatchObject({ step: 0, answers: [] });
     });
   });
   describe("Prefer on a comparison (D-20261209-005)", () => {

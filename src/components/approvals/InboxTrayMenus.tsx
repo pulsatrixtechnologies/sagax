@@ -75,8 +75,9 @@ export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
   const { filters, patch, scopes, all } = list;
   const counts = useMemo(() => botCounts(all), [all]);
   // A filter that is on stays in the menu after Ignore removes the last request that offered it.
+  // Membership alone is not a row: the Team chip needs a team request, or that filter already on.
   const org = scopes.org || filters.scope === "org";
-  const team = scopes.team || filters.scope === "team" || all.some((entry) => entry.scope === "team");
+  const team = filters.scope === "team" || all.some((entry) => entry.scope === "team");
   return (
     <>
       <Row data-chip="all" checked={filters.scope === "all"} onPick={() => patch({ scope: "all" })}>{t("approvals.filter.all")}</Row>

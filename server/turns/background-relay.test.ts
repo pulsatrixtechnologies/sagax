@@ -2,6 +2,8 @@
 // label (pulled out of server/index.ts so the mapping is tested).
 import { describe, expect, it, vi } from "vitest";
 
+import { createOriginApprovals, type OriginApprovalsDeps } from "../approvals/origin-approvals.ts";
+import type { Message, StoreChange } from "../store.ts";
 import { backgroundCardHome, backgroundCardPeople, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf, type BackgroundRelayDeps, type RelayBot, type RelayTask } from "./background-relay.ts";
 
 const BOT: RelayBot = { id: "bot" };
@@ -89,6 +91,34 @@ describe("backgroundCardHome (#2915)", () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it("puts the card in the addressee's existing chat when they cannot read the source", () => {
+    const start = vi.fn(() => "started");
+    const d = deps(TASKS, {
+      privateThreads: () => true,
+      answerer: () => "addressee",
+      threadPerson: () => "author",
+      readable: (_bot, _thread, person) => person === "author",
+      conversationFor: (_bot, person) => person === "addressee" ? "addressee-chat" : person === "author" ? "author-chat" : undefined,
+      conversationOrStart: start,
+    });
+    expect(backgroundCardHome(d, BOT, "mcp", { destinationAnswerer: "addressee" })).toBe("addressee-chat");
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("keeps a reader's chat when the addressee has no conversation yet", () => {
+    const start = vi.fn(() => "started");
+    const d = deps(TASKS, {
+      privateThreads: () => true,
+      answerer: () => "addressee",
+      threadPerson: () => "author",
+      readable: (_bot, _thread, person) => person === "author",
+      conversationFor: (_bot, person) => person === "author" ? "author-chat" : undefined,
+      conversationOrStart: start,
+    });
+    expect(backgroundCardHome(d, BOT, "mcp", undefined)).toBe("author-chat");
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("starts no conversation that would be confidential", () => {
     const start = vi.fn(() => "new");
     const d = deps(TASKS, { privateThreads: () => true, threadPerson: () => "member", confidentialByDefault: () => true, conversationOrStart: start });
@@ -125,9 +155,14 @@ describe("backgroundRelayAllowed (#2915: mayRelay)", () => {
     const check = { readsSource: (p: string) => p === "member", ownsDestination: (p: string) => p === "member" };
     expect(backgroundRelayAllowed(priv(), BOT, "mcp", undefined, check)).toBe(true);
   });
-  it("never pairs one person reading the source with another owning the destination", () => {
+  it("lets an addressee who cannot read the source answer on a copy they own", () => {
     const check = { readsSource: (p: string) => p === "member", ownsDestination: (p: string) => p === "owner" };
+    expect(backgroundRelayAllowed(priv(), BOT, "mcp", undefined, check)).toBe(true);
+  });
+  it("refuses a destination the addressee does not own", () => {
+    const check = { readsSource: (p: string) => p === "member", ownsDestination: (p: string) => p === "other" };
     expect(backgroundRelayAllowed(priv(), BOT, "mcp", undefined, check)).toBe(false);
+    expect(backgroundRelayAllowed(priv(), BOT, "own", undefined, check)).toBe(false);
   });
   it("tries who answers first and looks no further when they may", () => {
     const threadPerson = vi.fn(() => "member");
@@ -164,7 +199,96 @@ describe("earlierThreadCardHome (2026-11-09)", () => {
     expect(conversationOrStart).not.toHaveBeenCalled();
   });
 
+  it("shows an older card in the addressee's existing chat when they cannot read it", () => {
+    const start = vi.fn(() => "started");
+    const d = deps(TASKS, {
+      privateThreads: () => true,
+      answerer: () => "addressee",
+      readable: () => false,
+      conversationFor: (_bot, person) => person === "addressee" ? "addressee-chat" : undefined,
+      conversationOrStart: start,
+    });
+    expect(earlierThreadCardHome(d, BOT, "own", null)).toBe("addressee-chat");
+    expect(start).not.toHaveBeenCalled();
+  });
+
   it("never relays for a hidden bot", () => {
     expect(earlierThreadCardHome(deps(TASKS, { conversationFor: () => "main" }), { id: "bot", hidden: true }, "own", null)).toBeUndefined();
+  });
+});
+
+describe("a request the addressee cannot read (#8515)", () => {
+  function memory(): OriginApprovalsDeps["store"] {
+    const threads = new Map<string, Message[]>();
+    const listeners = new Set<(change: StoreChange) => void>();
+    const store: OriginApprovalsDeps["store"] = {
+      messagesFor: (threadId) => threads.get(threadId) ?? [],
+      appendMessage: (threadId, message) => {
+        const full = { id: `m-${threads.size}-${(threads.get(threadId) ?? []).length}`, at: 10, ...message } as Message;
+        threads.set(threadId, [...(threads.get(threadId) ?? []), full]);
+        for (const listener of listeners) listener({ type: "message", threadId, message: full });
+        return full;
+      },
+      patchMessage: (threadId, messageId, patch) => {
+        const old = (threads.get(threadId) ?? []).find(row => row.id === messageId);
+        if (!old) return null;
+        const full = { ...old, ...patch };
+        threads.set(threadId, (threads.get(threadId) ?? []).map(row => row.id === messageId ? full : row));
+        for (const listener of listeners) listener({ type: "message.patch", threadId, message: full });
+        return full;
+      },
+      onChange: (listener: (change: StoreChange) => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+      isConfidentialThread: () => false,
+    };
+    return store;
+  }
+
+  it("posts one mirror into the chat they already have, and starts nothing", () => {
+    const start = vi.fn(() => "started");
+    const card = { destinationAnswerer: "addressee" };
+    const tasks: Record<string, RelayTask> = { work: { hidden: true }, "addressee-chat": {} };
+    const relayDeps = deps(tasks, {
+      privateThreads: () => true,
+      threadPerson: () => "author",
+      answerer: () => "addressee",
+      readable: (_bot, _thread, person) => person === "author",
+      conversationFor: (_bot, person) => person === "addressee" ? "addressee-chat" : undefined,
+      conversationOrStart: start,
+    });
+    const check = { readsSource: (person: string) => person === "author", ownsDestination: (person: string) => person === "addressee" };
+    expect(backgroundCardHome(relayDeps, BOT, "work", card)).toBe("addressee-chat");
+    expect(backgroundRelayAllowed(relayDeps, BOT, "work", card, check)).toBe(true);
+    const store = memory();
+    const relay = createOriginApprovals({
+      store,
+      rootFor: (threadId) => threadId === "work" ? backgroundCardHome(relayDeps, BOT, threadId, card) : undefined,
+      mayRelay: (source, destination) => destination === "addressee-chat" && backgroundRelayAllowed(relayDeps, BOT, source, card, check),
+      speaker: () => ({ botId: "bot", name: "Helper", color: "blue" }),
+      withdraw: () => {},
+    });
+    relay.subscribe();
+    store.appendMessage("work", { role: "bot", kind: "options", card: {
+      title: "Allow the command?", subtitle: "run the command", tool: "Bash", options: ["Allow", "Deny"], requestId: "request-1", ...card,
+    } });
+    const mirror = store.messagesFor("addressee-chat")[0];
+    expect(mirror?.card?.approvalOrigin).toMatchObject({ threadId: "work", requestId: "request-1" });
+    expect(mirror?.card?.tool).toBe("Bash");
+    expect(store.messagesFor("work")[0]?.card?.approvalDestination?.threadId).toBe("addressee-chat");
+    expect(relay.sourceFor("addressee-chat", mirror!.card!.requestId!)).toEqual({ threadId: "work", requestId: "request-1" });
+    expect(store.messagesFor("author-chat")).toEqual([]);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing and posts nothing when the addressee has no conversation", () => {
+    const start = vi.fn(() => "started");
+    const relayDeps = deps({ work: { hidden: true } }, {
+      privateThreads: () => true,
+      answerer: () => "addressee",
+      readable: () => false,
+      conversationFor: () => undefined,
+      conversationOrStart: start,
+    });
+    expect(backgroundCardHome(relayDeps, BOT, "work", undefined)).toBeUndefined();
+    expect(start).not.toHaveBeenCalled();
   });
 });

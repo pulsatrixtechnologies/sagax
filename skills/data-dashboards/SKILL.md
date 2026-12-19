@@ -60,7 +60,7 @@ The page reads its data two ways, in this order:
 - Emphasis beats colour: one accent for what matters, grey for the rest.
 
 **Colour**
-- Use the theme tokens: `--color-accent` for the one thing that matters, `--color-ink` and `--color-ink-secondary` for text, `--color-hairline` for grid lines, `--color-success` and `--color-danger` only for good and bad, always with an arrow and words.
+- Use the theme variables the document carries: `--primary` for the one thing that matters, `--foreground` and `--muted-foreground` for text, `--border` for grid lines, `--success` and `--destructive` only for good and bad, always with an arrow and words.
 - Give each category a fixed colour so filtering never repaints the survivors. Fold anything past six into "Other".
 
 **Layout and type**

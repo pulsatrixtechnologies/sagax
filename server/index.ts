@@ -8,7 +8,7 @@ import { masteryDelegationFacts, lockedLookChange, masteryFrameFacts, threadCens
 import { checkRoutineReadiness, routineEngineRefusal, routineFlowSkills, soloRoutineTriggers, type RoutineReadinessDeps, type ReadinessRoutine, type ReadinessRun, type ReadinessEngine } from "./routines/routine-readiness.ts";
 import { createRoutineReadinessComputers } from "./routines/routine-readiness-computers.ts";
 import { routineFlowInput } from "./routines/routine-flow-input.ts";
-import { noteEngineRefusal, clearEngineRefusal, activeEngineRefusal, activeEngineRefusals, clearSignedOut, onEngineWorksAgain, persistSignedOutHolds, signedOutHeld } from "./engines/engine-refusals.ts";
+import { noteEngineRefusal, clearEngineRefusal, activeEngineRefusal, activeEngineRefusals, clearSignedOut, eraseSignedInRefusal, onEngineWorksAgain, persistSignedOutHolds, signedOutHeld } from "./engines/engine-refusals.ts";
 import { PreSendRefusals } from "./engines/presend-refusals.ts";
 import { PerspicaxReachability, gatewayProbe, observedFetch } from "./perspicax/perspicax-reachability.ts";
 import { createConnectorStatusRoutes } from "./routes/connector-status.ts";
@@ -2271,7 +2271,7 @@ import { createOpenApprovalCard } from "./index-leaves/openApprovalCard.ts";
 import { createAwaitsPerson } from "./index-leaves/awaitsPerson.ts";
 import { createNotificationQuietOnPhones } from "./index-leaves/notificationQuietOnPhones.ts";
 import { createNoteWakeDryRun } from "./index-leaves/noteWakeDryRun.ts";
-import { modelHealth, refusalIsTheirs, type HealthInstance, type HealthSources } from "./agent-model-health.ts";
+import { modelHealth, refusalsForModelList, type HealthInstance, type HealthSources } from "./agent-model-health.ts";
 import { createMemberForAgentCaller } from "./index-leaves/memberForAgentCaller.ts";
 import { createMeetingBrowserRefusal } from "./index-leaves/meetingBrowserRefusal.ts";
 import { createLockedLookRefusal } from "./index-leaves/lockedLookRefusal.ts";
@@ -13683,7 +13683,7 @@ const engineLogins = IDENTITY.kind === "perspicax"
     // Only that account's, and only on a real change (never a reach probe);
     // a call still running finishes with its real result.
     onSignInChanged: (person, change) => {
-      if ("signedIn" in change && change.signedIn) clearEngineRefusal(change.instanceId, refusalAccount("subscription", person, change.slot), Date.now(), true);
+      eraseSignedInRefusal(person, change, refusalAccount);
       void retireConnectorHosts(connectorHub, connectorRegistry, person, change).catch(reportBackgroundError);
     }
   })
@@ -16842,7 +16842,7 @@ function agentModelHealthSources(principalId: string, instanceId: string): Healt
   const organization = IDENTITY.kind === "perspicax" && isPrincipalId(id);
   const now = Date.now();
   const paidByPersonNow = organization && personPaysEngine(id, instanceId);
-  const refusals = activeEngineRefusals(instanceId, now).filter((row) => refusalIsTheirs(row.account, id, paidByPersonNow));
+  const refusals = refusalsForModelList(activeEngineRefusals(instanceId, now), id, paidByPersonNow);
   const scope = organization ? limitScopeFor(id, instanceId) : SERVER_LIMIT_SCOPE;
   const clock = limitReset.view(scope, () => scope).report().engines
     .find((limit) => limit.engine === instanceId && limit.blocked);

@@ -20,6 +20,7 @@ import { readersToken, withoutWiderAudience, type MemoryDestination, type Memory
 import { parseTopicHeader, readTopicHead, renderTopicIndex } from "../memory/memory-topics.ts";
 import { indexMemoryFile, indexedMemoryFiles, recallMemory, removeMemoryFile, type MemoryHit, type SearchMode } from "../messages/message-db.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { noteOfflineBriefWrite } from "../bots/offline-brief-note.ts";
 
 import { DATA_DIR } from "../config.ts";
 import { isStoreId } from "../store-id.ts";
@@ -329,6 +330,7 @@ export function writeMemoryFile(botId: string, text: string): void {
   // same reason learned skills are scrubbed before they are stored.
   writeFileAtomic(join(workspaceDir(botId), "MEMORY.md"), redactSecretsInText(text), { mode: 0o600 });
   indexWrittenMemoryFile(botId, "MEMORY.md");
+  noteOfflineBriefWrite(botId);
 }
 
 /** A memory file's plaintext size: its own size when plain. */

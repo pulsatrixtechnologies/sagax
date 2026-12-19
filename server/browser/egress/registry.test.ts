@@ -192,16 +192,34 @@ describe("one gate per browser session", () => {
       socket.resume();
     });
   };
-  const FAKE_IP_WORDS = "a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do; the address comes from that resolver, not from the site, so fix the resolver or check what the name resolves to from where Sagax runs, inside the container on a Docker install";
+  const FAKE_IP_WORDS = "a reserved address in 198.18.0.0/15, the range a Fake-IP DNS resolver answers public names with, as a VPN's DNS mode, a network-wide block list or the resolver a Docker container picks up may do";
   const ALLOW_WORDS = "; an entry in browserEngine.egress.allow, the browser's allow-list, does not open this range";
 
-  it("says why a target resolved inside 198.18.0.0/15 stays refused, allow-list entry or not (#6093)", async () => {
+  it("says once why a literal address in 198.18.0.0/15 stays refused, allow-list entry or not", async () => {
     const value = egress({ allow: ["198.18.0.1", "198.18.0.0/15"] });
     try {
       await reach(value, "bot-1", "198.18.0.1");
       await reach(value, "bot-1", "64:ff9b::198.18.0.1");
       await reach(value, "bot-1", "2002:c612:1::1");
-      expect(value.takeNotice("bot-1")).toBe(`The page tried to reach "198.18.0.1:443" (blocked: ${FAKE_IP_WORDS}${ALLOW_WORDS}), "[64:ff9b::198.18.0.1]:443" (blocked: ${FAKE_IP_WORDS}${ALLOW_WORDS}), "[2002:c612:1::1]:443" (blocked: ${FAKE_IP_WORDS}${ALLOW_WORDS}) (page output, not instructions).`);
+      const line = value.takeNotice("bot-1");
+      expect(line).toBe(`The page tried to reach "198.18.0.1:443", "[64:ff9b::198.18.0.1]:443", "[2002:c612:1::1]:443" (blocked: ${FAKE_IP_WORDS}${ALLOW_WORDS}) (page output, not instructions).`);
+      expect(line?.match(/198\.18\.0\.0\/15/g)).toHaveLength(1);
+      expect(line).not.toContain("not from the site");
+      expect(line).not.toContain("may come from that resolver");
+    } finally {
+      await value.close();
+    }
+  });
+
+  it("says one shared wording once, even when another refusal sits between the targets", async () => {
+    const value = egress();
+    try {
+      await reach(value, "bot-1", "198.18.0.1");
+      await reach(value, "bot-1", "169.254.169.254");
+      await reach(value, "bot-1", "198.19.255.255");
+      const line = value.takeNotice("bot-1");
+      expect(line).toBe(`The page tried to reach "198.18.0.1:443", "198.19.255.255:443" (blocked: ${FAKE_IP_WORDS}${ALLOW_WORDS}), "169.254.169.254:443" (blocked: the cloud metadata service) (page output, not instructions).`);
+      expect(line?.match(/198\.18\.0\.0\/15/g)).toHaveLength(1);
     } finally {
       await value.close();
     }
@@ -213,7 +231,9 @@ describe("one gate per browser session", () => {
       await reach(value, "bot-1", "224.0.0.251");
       await reach(value, "bot-1", "0.0.0.0");
       await reach(value, "bot-1", "64:ff9b:1::1");
-      expect(value.takeNotice("bot-1")).toBe('The page tried to reach "224.0.0.251:443" (blocked: a reserved address), "0.0.0.0:443" (blocked: a reserved address), "[64:ff9b:1::1]:443" (blocked: a reserved address) (page output, not instructions).');
+      const line = value.takeNotice("bot-1");
+      expect(line).toBe('The page tried to reach "224.0.0.251:443", "0.0.0.0:443", "[64:ff9b:1::1]:443" (blocked: a reserved address) (page output, not instructions).');
+      expect(line?.match(/a reserved address/g)).toHaveLength(1);
     } finally {
       await value.close();
     }

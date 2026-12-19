@@ -3,7 +3,10 @@
 // styles the miniature through its `data-skin` (as SkinPicker's Miniature),
 // the skeleton is the layout's shape from src/lib/interface-layout.ts. The
 // worn preset carries the check; once a setting moved the screen says Custom
-// and a tile click asks first. Applying writes through applyInterfacePreset,
+// and a tile click asks first. The row sizes each tile by its own label: a
+// tile is never narrower than its label on one line, and the spare width of
+// the row is shared equally, so no label wraps or clamps and every tile
+// stands the same height (#8539). Applying writes through applyInterfacePreset,
 // which never touches what a bot does. The Layout row under the tiles takes
 // the layout alone.
 import { Check } from "lucide-react";
@@ -137,7 +140,7 @@ export function InterfacePresets() {
       <div
         data-settings-row="interfacePresets"
         data-settings-keywords={t("settings.presets.keywords")}
-        className="grid grid-cols-2 gap-2 px-3.5 pb-2 sm:grid-cols-3 md:grid-cols-5"
+        className="flex flex-wrap gap-2 px-3.5 pb-2"
       >
         {INTERFACE_PRESET_IDS.map((id) => (
           <button
@@ -149,7 +152,7 @@ export function InterfacePresets() {
             aria-pressed={worn === id}
             onClick={() => apply(id)}
             className={cn(
-              "flex cursor-pointer flex-col gap-1.5 rounded-[10px] p-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none",
+              "flex min-w-max flex-1 cursor-pointer flex-col gap-1.5 rounded-[10px] p-1.5 text-left transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 motion-reduce:transition-none",
               worn === id && "bg-selected",
             )}
           >

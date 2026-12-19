@@ -284,7 +284,7 @@ export async function sendWithInjectedKey(secret: InjectedSecret, request: BotHt
       const kind = classify(address);
       if (kind !== "public") {
         const why: Refusal = kind === "private" ? "local-network" : kind === "loopback" || kind === "this-machine" ? "this-computer" : kind;
-        return refusal("blocked_address", `${current.host} points at ${refusalText(why, address)}: a key is only sent to a public address. Nothing was sent.`);
+        return refusal("blocked_address", `${current.host} points at ${refusalText(why, address, { literal: isIP(host) !== 0 })}: a key is only sent to a public address. Nothing was sent.`);
       }
     }
     const target = new URL(current.href);

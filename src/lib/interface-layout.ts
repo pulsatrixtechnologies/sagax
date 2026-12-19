@@ -35,6 +35,8 @@ export interface InterfaceLayout {
     row: "stacked" | "inline";
     /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude Duet; Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
     voice: "menu" | "split" | "bar";
+    /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
+    voiceWithDraft: "kept" | "emptyOnly";
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
     model: "bar" | "under" | "plus" | "none";
     /** What the box's model control opens on: the modes, then the models, or
@@ -87,7 +89,7 @@ const SAGAX: InterfaceLayout = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
+  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -109,7 +111,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "claude",
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "split", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
     lastReplyBar: "beneath",
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -120,7 +122,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, voice: "split", model: "none" },
+    composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
     search: "split",
     chords: "grok",
   },
@@ -129,7 +131,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "duet",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },

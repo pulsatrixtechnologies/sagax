@@ -602,4 +602,24 @@ describe("the floating strip and the cards that wait in the thread", () => {
     expect(heldIds()).toEqual(["a1", "a2"]);
     expect(viewport().scrollTop).toBe(0);
   });
+
+  it("gives the last card to the strip when the reader scrolls up by less than the strip's height", async () => {
+    // the first card is above the pane, the second one sits at its end
+    tops = { a1: -400, a2: 500 };
+    await render([person, approval(), second()]);
+    await stripResized();
+    await stripResized();
+    const moved = viewport().scrollTop;
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a2")).toBe(true);
+    // the reader leaves the rest, by less than the strip is tall. The last
+    // card slides under the strip. That position is inside the spacer's room,
+    // and it is not a rest: the strip takes the card, and the pane stays put.
+    viewport().scrollTop = moved - 100;
+    await scrollFrame();
+    await stripResized();
+    expect(viewport().scrollTop).toBe(moved - 100);
+    expect(heldIds()).toEqual(["a1", "a2"]);
+    expect(answerable("a2")).toBe(false);
+  });
 });

@@ -957,10 +957,13 @@ in `ChatViewShell` and `GroupRoomTranscriptPane`, as tall as the strip; the
 log's own pad stays the dock's.
 
 - An approval is answered in its card in the thread; the strip holds it only
-  while its buttons are off screen or covered (`approval-visibility.ts`). For
-  a pane that shows the end of its log (`restsAtEnd`), the strip itself is no
-  cover: counted as one, it took every card it floated over and kept them,
-  being the one thing over them.
+  while its buttons are off screen or covered (`approval-visibility.ts`). The
+  strip itself is no cover only while the reader rests (the pane is unscrolled,
+  or the end of the log is flush with the pane) or where the card is clear of
+  the strip. The room after the log is not a rest: a reader who scrolls up
+  inside it, by less than the strip, leaves the rest, the card slides under
+  the strip, and the strip takes that card. Counted as no cover over the whole
+  room, the strip held the card nowhere.
 - When the strip grows over a card still answered in the thread, the pane
   moves by what covers that card, inside the spacer's room
   (`useWaitingCardsClear`). With no such card (a pinned question alone), or for

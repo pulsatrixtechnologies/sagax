@@ -1528,7 +1528,8 @@ import { handleUserSandboxMcp } from "./sandbox/user-sandbox-tools.ts";
 import { BotFolderRegistry, WorkspaceTidier, attributeEntries, attributionFragments, botFolderPath, inBotFolder, rewriteMovedPaths, workspaceDiskWarning } from "./sandbox/sandbox-bot-folder.ts";
 import { enginePluginCommandRefusal } from "./people/person-integrations.ts";
 import { SandboxControlHolds } from "./sandbox/sandbox-control.ts";
-import { DESKTOP_DEVICE_OFFLINE, DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
+import { DesktopBridges, resolveBotWorkplace, type WorkplaceDecision } from "./desktop/desktop-bridge.ts";
+import { requestOnTurnDesktop } from "./desktop/named-mac-tools.ts";
 import { DesktopLocalModels } from "./desktop/desktop-local-models.ts";
 import { LocalModelEndpointKeys } from "./desktop/local-model-endpoint-keys.ts";
 import { withDesktopModelPerson } from "./desktop/desktop-model-grant.ts";
@@ -1544,7 +1545,7 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
 import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
-import { pinnedDesktopId, turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
+import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
@@ -24842,14 +24843,14 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     handleDesktopBridgeMcp,
     // The turn's computer, or the desktop id a shell or file call named
     // (M-20261129-036). Offline answers "not connected" and never runs elsewhere.
-    desktopBridgesRequest: (person, operation, active, onProgress, context) => {
-      const pinned = context?.desktopId === undefined && context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
-      return desktopBridges.request(
-        person, operation, active, onProgress,
-        context?.desktopId ?? pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
-        context,
-      );
-    },
+    desktopBridgesRequest: (person, operation, active, onProgress, context) => requestOnTurnDesktop(
+      desktopBridges,
+      (threadId) => {
+        const workplace = turnWorkplaces.get(threadId);
+        return workplace ? { device: workplace.device } : undefined;
+      },
+      person, operation, active, onProgress, context,
+    ),
     deviceIdFor: (person, key) => desktopBridges.deviceIdFor(person, key),
     // Their computers, read each time a tool asks (2026-11-30, review of the
     // named-computer lot): one woken while the turn runs is connected again,
@@ -24868,8 +24869,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       if (workplace.auto) workplace.auto = { ...workplace.auto, device: key };
     },
     desktopBridgeMacApps: (person) => desktopBridges.current(person)?.capabilities.macApps === true,
-    desktopBridgeMacAppsOn: (person) => desktopBridges.macAppsOn(person),
-    desktopBridgeMacAppTools: (person) => desktopBridges.macAppTools(person),
+    desktopBridgeMacAppsOn: (person, computer) => desktopBridges.macAppsOf(person, computer).apps,
+    desktopBridgeMacAppTools: (person, computer) => desktopBridges.macAppsOf(person, computer).tools,
     bridgeAuditRecord: (row) => bridgeAudit.record(row as never),
     broadcast,
     turnWorkplace: (threadId) => turnWorkplaces.get(threadId) as never,

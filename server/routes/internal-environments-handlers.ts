@@ -266,11 +266,10 @@ export interface InternalEnvironmentsDeps {
   runMacApp?(tool: string, args: Record<string, unknown>, context?: { saveDir?: string }): Promise<MacAppToolResult>;
   /** The person's signed-in desktop is a Mac that offers its Apple apps. */
   desktopBridgeMacApps?(person: string): boolean;
-  /** The Apple apps On in the person's Plugins > This Mac, as their Mac last
-   * reported them (kept while it is offline). */
-  desktopBridgeMacAppsOn?(person: string): readonly string[];
-  /** The mac_* tools the person's Macs run; null: only older desktop apps (their 12 tools). */
-  desktopBridgeMacAppTools?(person: string): readonly string[] | null;
+  /** Apple apps On on the named computer, or on every Mac when none is named. */
+  desktopBridgeMacAppsOn?(person: string, computer?: string): readonly string[];
+  /** mac_* tools of that computer. Null: an older desktop app, its 12 tools. */
+  desktopBridgeMacAppTools?(person: string, computer?: string): readonly string[] | null;
   desktopBridgesRequest(
     person: string,
     operation: DesktopBridgeOperation,
@@ -286,6 +285,7 @@ export interface InternalEnvironmentsDeps {
     generation: string;
     auto?: AutoComputerState;
     decision: { principal?: string };
+    device?: string;
   } | undefined;
   setTurnWorkplaceAuto(threadId: string, auto: AutoComputerState | WindowsPathTurnRecord): void;
   appendAdminAction(row: Record<string, unknown>): void;

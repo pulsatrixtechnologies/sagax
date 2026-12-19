@@ -95,7 +95,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
     lastReplyBar: "beneath",
     pageCard: "file",
-    page: { opens: "beside", side: "right", header: "tab", tools: "bar" },
+    page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
     empty: "greeting",
   },
   grok: {

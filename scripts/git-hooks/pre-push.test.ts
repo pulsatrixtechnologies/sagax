@@ -75,7 +75,7 @@ const ticketDir = () => join(queueDir(), "queue.tickets");
 let started: ChildProcess[] = [];
 // A live holder's reported pid (`$$`, the one a shell can `kill -0`) back to
 // the process Node spawned: on Windows the MSYS `$$` is not signalable from
-// Node, so the holder is stopped through the ChildProcess, not by pid.
+// Node, so the ChildProcess is the fallback when the shell kill misses.
 const liveHolders = new Map<number, ChildProcess>();
 function live(): number {
   // The hook decides a holder is alive with `kill -0` inside the shell. A
@@ -101,6 +101,11 @@ function live(): number {
 function stopLive(pid: number) {
   const child = liveHolders.get(pid);
   liveHolders.delete(pid);
+  // A real MSYS signal, as stopHook sends one: Node's kill is TerminateProcess,
+  // and a process cut that way leaves its pid answering the hook's `kill -0`
+  // as alive, so a dead waiter's ticket would never be dropped. TERM ends the
+  // holder cleanly; the ChildProcess kill stays as the fallback.
+  spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" });
   if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
 }
 // Node's kill on Windows is TerminateProcess: the hook's trap never runs and

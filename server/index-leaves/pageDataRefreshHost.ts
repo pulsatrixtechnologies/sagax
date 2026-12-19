@@ -5,6 +5,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { SessionRecord } from "../auth/sessions.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
 import { createPageDataRefresh, type PageConnectorRead, type PageDataRefreshTarget } from "../pages/page-data-refresh.ts";
+import type { PageDataEvents } from "../pages/page-data-events.ts";
 import type { PageLive } from "../pages/page-live.ts";
 import { pageDataChanged } from "../../shared/page-changed.ts";
 import type { PageSources } from "../pages/page-sources.ts";
@@ -25,6 +26,8 @@ export interface Host {
   pageLive: Pick<PageLive, "people" | "data" | "connector" | "isOpen">;
   /** The app's live stream (/api/events): the page.changed frame (shared/page-changed.ts). */
   broadcast?(frame: Record<string, unknown>): void;
+  /** The data-change events (#8509): the source's announce of what changed. */
+  pageDataEvents: PageDataEvents;
   customRules: { orgRules(): readonly CustomRule[] };
   /** The reader's own connectors, as a page calls them (server/index.ts). */
   pageReaderConnectors: NonNullable<PageCapCallDeps["connectors"]>;
@@ -92,6 +95,26 @@ export function createPageDataRefreshHost(getHost: () => Host) {
     const said = typeof outcome.extra?.error === "string" ? outcome.extra.error : `${read.connector} could not be read now.`;
     throw Object.assign(new Error(said), { code: outcome.code, reason: outcome.extra?.reason });
   }
+  /** Tell the page's open bars what was read again: the app's live stream
+   * carries the frame and each of the page's person's open bars gets its
+   * `data` events, so the open page reads the new data on its own. No model
+   * turn. Used by the schedule's runs and by the data-change events (#8509). */
+  function announce(pageId: string): void {
+    const { IDENTITY, publishedPages, pageLive } = getHost();
+    const page = publishedPages.get(pageId);
+    const owner = (IDENTITY.kind === "perspicax" ? page?.ownerId ?? "" : "owner").toLowerCase();
+    const caps = publishedPages.capabilities(pageId);
+    const sources = caps?.data ?? [];
+    const connectors = [...new Set([...Object.keys(caps?.connectors ?? {}), ...(caps?.actions?.length ? ["perspicax"] : [])])];
+    // the person's pages open in the app, its windows and the phones (D-20261210-026)
+    if (sources.length || connectors.length) getHost().broadcast?.({ ...pageDataChanged(pageId, { sources, connectors, ...(page?.ownerId ? { audience: page.ownerId } : {}) }) });
+    for (const entry of pageLive.people(pageId)) {
+      if (owner && entry.id.toLowerCase() !== owner) continue;
+      for (const name of sources) pageLive.data(pageId, entry.id, name);
+      for (const connector of connectors) pageLive.connector(pageId, entry.id, connector);
+    }
+  }
+
   function pageDataRefresh() {
     const host = getHost();
     const { publishedPages, pageSources, pageDataApprovals, pageLive } = host;
@@ -130,30 +153,27 @@ export function createPageDataRefreshHost(getHost: () => Host) {
       // its own. Refresh now: the bar that clicked tells its page itself.
       onChange: ({ pageId, via }) => {
         if (via !== "interval") return;
-        const { IDENTITY } = host;
-        const page = publishedPages.get(pageId);
-        const owner = (IDENTITY.kind === "perspicax" ? page?.ownerId ?? "" : "owner").toLowerCase();
-        const caps = publishedPages.capabilities(pageId);
-        const sources = caps?.data ?? [];
-        const connectors = [...new Set([...Object.keys(caps?.connectors ?? {}), ...(caps?.actions?.length ? ["perspicax"] : [])])];
-        // the person's pages open in the app, its windows and the phones (D-20261210-026)
-        if (sources.length || connectors.length) host.broadcast?.({ ...pageDataChanged(pageId, { sources, connectors, ...(page?.ownerId ? { audience: page.ownerId } : {}) }) });
-        for (const entry of pageLive.people(pageId)) {
-          if (owner && entry.id.toLowerCase() !== owner) continue;
-          for (const name of sources) pageLive.data(pageId, entry.id, name);
-          for (const connector of connectors) pageLive.connector(pageId, entry.id, connector);
-        }
+        announce(pageId);
       },
       log: (line) => console.warn(line),
     });
     return refresher;
   }
-  return { pageDataRefresh };
+  return { pageDataRefresh, announce };
 }
 
 /** The schedule, composed once from the composition root. It has no timer
  * of its own: the pages' one refresher (page-source-refresh.ts) runs its
  * pass (M-20261210-003). */
 export function composePageDataRefresh(getHost: () => Host) {
-  return createPageDataRefreshHost(getHost).pageDataRefresh();
+  const { pageDataRefresh: makeRefresher, announce } = createPageDataRefreshHost(getHost);
+  // #8509: a data-change event (GitHub first) announces the pages that
+  // declare that source, on the spot and with no model turn.
+  getHost().pageDataEvents.subscribe((change) => {
+    for (const page of getHost().publishedPages.list(undefined)) {
+      if (!getHost().publishedPages.capabilities(page.id)?.data?.includes(change.source)) continue;
+      announce(page.id);
+    }
+  });
+  return makeRefresher();
 }

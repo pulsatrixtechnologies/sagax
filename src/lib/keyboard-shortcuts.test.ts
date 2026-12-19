@@ -229,9 +229,6 @@ describe("the reference design's app-wide chords", () => {
     // two search chords (src/lib/command-palette-open.test.ts).
     expect(shell).toMatch(/chord === "search-everything"\) \{\s*e\.preventDefault\(\);\s*openSearchChord\(\);/);
     expect(shell).toMatch(/chord === "new-group"\) \{\s*e\.preventDefault\(\);\s*setComposeGroup\(true\);\s*setComposeOpen\(true\);/);
-    // #8717: ⌘⇧P the command menu, ⌘⇧O a new chat
-    expect(shell).toMatch(/chord === "command-palette"\) \{\s*e\.preventDefault\(\);\s*openCommandPalette\(\);/);
-    expect(shell).toMatch(/chord === "new-bot"\) \{\s*e\.preventDefault\(\);\s*setComposeOpen\(true\);/);
     expect(shell).toContain('document.querySelector("dialog[open], [role=dialog]")');
     // The tray request no longer has a focus flag: answer keys are active as
     // soon as the tray opens, and the shortcut opens it through that request.

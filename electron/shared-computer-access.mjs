@@ -74,6 +74,82 @@ export async function assertOutsideProtected(identities, target) {
   }
 }
 
+const LINK = "Symbolic links cannot be followed in shared folders";
+const caseFold = process.platform === "darwin" || process.platform === "win32";
+const spelled = value => {
+  const resolved = path.resolve(value).normalize("NFC");
+  return caseFold ? resolved.toLowerCase() : resolved;
+};
+const insideRoot = (root, candidate) => {
+  const base = spelled(root);
+  const target = spelled(candidate);
+  const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+  return target === base || target.startsWith(prefix);
+};
+
+/** Path text, not identity: a protected folder that does not exist yet has
+ * no inode, so containment by {dev, ino} would let a write create it. */
+function underProtectedSpelling(roots, candidate) {
+  for (const root of roots ?? []) {
+    if (typeof root === "string" && root && insideRoot(root, candidate)) return true;
+  }
+  return false;
+}
+
+/** Missing parents for a folder copy only. One component at a time, never a
+ * recursive mkdir of a spelling checked earlier. A link is refused. A
+ * component that resolves outside the shared folder is removed when it is
+ * the empty directory just created, and the write does not happen. */
+async function createParentsInside(root, relative, protectedPaths) {
+  const parts = String(relative ?? "").split("/").filter(part => part && part !== ".");
+  if (!parts.length) return;
+  const target = path.join(root, ...parts);
+  if (underProtectedSpelling(protectedPaths, target)) throw new Error(PROTECTED);
+  let built = root;
+  for (const part of parts.slice(0, -1)) {
+    if (part === ".." || /[\\:\0]/.test(part)) throw new Error("Use a relative path inside the shared folder");
+    const next = path.join(built, part);
+    if (underProtectedSpelling(protectedPaths, next)) throw new Error(PROTECTED);
+    let info;
+    try { info = await fs.lstat(next, { bigint: true }); }
+    catch (error) { if (!absent(error)) throw error; }
+    if (info?.isSymbolicLink()) throw new Error(LINK);
+    if (info && !info.isDirectory()) throw new Error("Only regular, single-link files up to 256 KiB can be shared");
+    if (!info) {
+      const parentStat = await fs.lstat(built, { bigint: true });
+      if (parentStat.isSymbolicLink() || !parentStat.isDirectory()) throw new Error(LINK);
+      const parentFd = await fs.open(built, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const held = await parentFd.stat({ bigint: true });
+        if (held.dev !== parentStat.dev || held.ino !== parentStat.ino) throw new Error(LINK);
+        try { await fs.mkdir(next); }
+        catch (error) { if (error.code !== "EEXIST") throw error; }
+      } finally { await parentFd.close(); }
+      info = await fs.lstat(next, { bigint: true });
+      if (info.isSymbolicLink() || !info.isDirectory()) throw new Error(LINK);
+      const resolved = await fs.realpath(next);
+      if (!insideRoot(root, resolved)) {
+        await fs.rmdir(resolved).catch(() => {});
+        throw new Error(LINK);
+      }
+    } else {
+      const resolved = await fs.realpath(next);
+      if (!insideRoot(root, resolved)) throw new Error(LINK);
+    }
+    let opened;
+    try { opened = await fs.open(next, constants.O_RDONLY | constants.O_DIRECTORY | (constants.O_NOFOLLOW ?? 0)); }
+    catch (error) {
+      if (error.code === "ELOOP" || error.code === "ENOTDIR" || error.code === "EPERM") throw new Error(LINK);
+      throw error;
+    }
+    try {
+      const st = await opened.stat({ bigint: true });
+      if (st.dev !== info.dev || st.ino !== info.ino) throw new Error(LINK);
+    } finally { await opened.close(); }
+    built = next;
+  }
+}
+
 const text = value => ({ content: [{ type: "text", text: typeof value === "string" ? value : JSON.stringify(value) }] });
 
 /** Job error text crosses to a remote workspace, so absolute paths collapse
@@ -264,13 +340,21 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
     data = Buffer.from(operation.content, operation.encoding === "base64" ? "base64" : "utf8");
     if (data.length > LIMIT) throw new Error("Files are limited to 256 KiB per operation");
   }
-  // A folder copy lands file by file and keeps its tree: the write creates
-  // the missing parent folders inside the shared folder (the path is already
-  // checked above, and the protected roots cover every ancestor of target).
-  if (write) await fs.mkdir(path.dirname(target), { recursive: true });
+  // Only a folder copy asks for missing parents (create_parents). A plain
+  // write keeps the old behaviour: a missing parent is an ordinary error,
+  // so an absent protected folder is never created and then written.
+  if (write && operation.create_parents === true) await createParentsInside(folder.path, operation.path ?? "", grant.protectedPaths);
   const flags = (write ? operation.expected_sha256 ? constants.O_RDWR : constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL : constants.O_RDONLY) | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const file = await fs.open(target, flags, 0o600);
+  let outside = "";
   try {
+    if (write && operation.create_parents === true) {
+      const resolved = await fs.realpath(target).catch(() => "");
+      if (!resolved || !insideRoot(folder.path, resolved)) {
+        if (!operation.expected_sha256) outside = resolved;
+        throw new Error(LINK);
+      }
+    }
     const stat = await file.stat({ bigint: true });
     if (!stat.isFile() || stat.nlink !== 1n || stat.size > LIMIT) throw new Error("Only regular, single-link files up to 256 KiB can be shared");
     await sharedPath(folder, operation.path);
@@ -306,5 +390,8 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
     }
     signal.throwIfAborted();
     return text({ content: current.toString(operation.encoding === "base64" ? "base64" : "utf8"), encoding: operation.encoding ?? "utf8", bytes: current.length, sha256: hash(current) });
-  } finally { await file.close(); }
+  } finally {
+    await file.close();
+    if (outside) await fs.unlink(outside).catch(() => {});
+  }
 }

@@ -154,11 +154,13 @@ test("a writable folder never reaches git's configuration, hooks or login items 
     ],
   });
   for (const refused of results.slice(0, 3)) { assert.equal(refused.isError, true); assert.match(text(refused), /\.git/); }
-  // A folder copy keeps its tree: a write creates the missing parent folders
-  // inside the shared folder, and nowhere else.
-  assert.equal(results[3].isError, undefined, "a missing parent folder is created inside the shared folder");
-  assert.equal(JSON.parse(text(results[3])).written, true);
-  assert.equal(await readFile(path.join(repo, "src", "main.js"), "utf8"), "console.log('ok')");
+  // A plain write does not create a missing parent. The copy asks for that
+  // on its own, and only inside the shared folder. D-20261206-089: this
+  // assertion returns to the ordinary error. Creating every missing parent
+  // on write_file let an absent protected folder get created and written.
+  assert.equal(results[3].isError, true);
+  assert.match(text(results[3]), /ENOENT|no such file/);
+  await assert.rejects(stat(path.join(repo, "src", "main.js")), { code: "ENOENT" });
   assert.equal(JSON.parse(text(results[4])).content, "[core]\n\tbare = false\n");
   assert.equal(await readFile(path.join(repo, ".git", "config"), "utf8"), "[core]\n\tbare = false\n");
   await assert.rejects(stat(path.join(repo, ".git", "hooks", "pre-commit")), { code: "ENOENT" });

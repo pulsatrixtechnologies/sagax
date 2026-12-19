@@ -13,6 +13,22 @@ import type { InternalEnvironmentsDeps } from "./internal-environments-handlers.
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
 
+/** The open copy's working line, updated per file. Basename only, same
+ * limit as the other file steps. A finished call is left to the turn. */
+export function copyProgressPatch(
+  messages: readonly { id: string; kind?: string; tool?: { name?: string; ok?: boolean } }[],
+  filePath: string,
+): { id: string; tool: { name?: string; ok?: boolean; step: { key: "writeFile"; detail: string } } } | null {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const row = messages[index];
+    if (row?.kind !== "activity" || row.tool?.name !== "copy_between_computers" || row.tool.ok !== undefined) continue;
+    const base = filePath.split(/[/\\]/).pop() || filePath;
+    const detail = [...base].filter(char => { const code = char.charCodeAt(0); return code > 31 && code !== 127; }).join("").slice(0, 40);
+    return { id: row.id, tool: { ...row.tool, step: { key: "writeFile", detail } } };
+  }
+  return null;
+}
+
 function boundSharedComputerResult(
   operation: { action: string; encoding?: unknown },
   result: unknown,
@@ -82,36 +98,62 @@ async function handleCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: I
   }
   const principal = deps.sharedComputerPrincipal(capability);
   const active = () => deps.lendingEnabled() && deps.isActive(capability);
-  const paths = [from.path, to.path].join("\n");
-  const misuse = deps.misuseRefusal(paths, {
+  const actor = {
     ...deps.misuseActor(principal),
-    surface: "file",
+    surface: "file" as const,
     botId: capability.botId,
     threadId: capability.threadId,
     tool: "copy_between_computers",
-  });
-  if (misuse) return json(res, misuse.status, { error: misuse.message, code: misuse.code });
+  };
   const who = deps.safetyPrincipal(capability.threadId);
-  const held = await deps.safetyToolHold({
-    text: paths,
-    surface: "file",
-    tool: "copy_between_computers",
-    known: true,
-    triage: who.triage || deps.misuseActor(principal).triage,
-    threadId: capability.threadId,
-    botId: capability.botId,
-    review: deps.safetyReviewer(capability.botId),
-  });
-  if (held) return json(res, 403, { error: held, code: "safety_blocked" });
+  const hold = async (text: string) => {
+    const misuse = deps.misuseRefusal(text, actor);
+    if (misuse) return misuse;
+    const held = await deps.safetyToolHold({
+      text,
+      surface: "file",
+      tool: "copy_between_computers",
+      known: true,
+      triage: who.triage || actor.triage,
+      threadId: capability.threadId,
+      botId: capability.botId,
+      review: deps.safetyReviewer(capability.botId),
+    });
+    return held ? { status: 403, message: held, code: "safety_blocked" as const } : null;
+  };
+  const paths = [from.path, to.path].join("\n");
+  const misuse = await hold(paths);
+  if (misuse) return json(res, misuse.status, { error: misuse.message, code: misuse.code });
+  const seen = new Set<string>([paths]);
   const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
   const request: CopyComputerRequest = perspicax
     ? operation => deps.userComputersRequest(perspicax.speaker, operation, active, perspicax.context)
     : operation => deps.sharedComputersRequest(operation, principal, active);
   try {
-    return json(res, 200, { result: await copyBetweenComputers({ request, from, to, active }) });
+    return json(res, 200, { result: await copyBetweenComputers({
+      request, from, to, active,
+      onProgress: file => {
+        try { deps.reportCopyProgress?.(capability.threadId, file.path); }
+        catch { /* the working line only; the copy still finishes */ }
+      },
+      beforeWrite: async (written, source) => {
+        for (const text of [source, written]) {
+          if (!text || seen.has(text)) continue;
+          seen.add(text);
+          const refused = await hold(text);
+          if (refused) throw Object.assign(new Error(refused.message), { status: refused.status, code: refused.code });
+        }
+      },
+    }) });
   } catch (error) {
-    const e = error as { status?: number; message?: string };
-    return json(res, e.status ?? 409, { error: e.message ?? "The copy failed." });
+    const e = error as { status?: number; message?: string; code?: string; copied?: unknown; skipped?: unknown; pending?: unknown; empty?: unknown };
+    const body: Record<string, unknown> = { error: e.message ?? "The copy failed." };
+    if (e.code) body.code = e.code;
+    if (Array.isArray(e.copied)) body.copied = e.copied;
+    if (Array.isArray(e.skipped)) body.skipped = e.skipped;
+    if (Array.isArray(e.pending)) body.pending = e.pending;
+    if (Array.isArray(e.empty)) body.empty = e.empty;
+    return json(res, e.status ?? 409, body);
   }
 }
 

@@ -142,8 +142,9 @@ export async function callComputersTool(name: string, args: Json, context: ToolC
     return { text: JSON.stringify(await api("/api/internal/shared-computers")) };
   }
   if (name === "copy_between_computers") {
-    const response = await api("/api/internal/copy-between-computers", { method: "POST", body: JSON.stringify(args) });
-    return { text: JSON.stringify(response.result ?? response) };
+    const { ok, body } = await apiResponse("/api/internal/copy-between-computers", { method: "POST", body: JSON.stringify(args) });
+    if (!ok) return { text: JSON.stringify(body), isError: true };
+    return { text: JSON.stringify(body.result ?? body) };
   }
   if (name === "shared_computer") {
     const response = await api("/api/internal/shared-computers", { method: "POST", body: JSON.stringify(args) });

@@ -31,6 +31,9 @@ export interface CopyComputerRequest {
     content?: string;
     encoding?: "base64";
     expected_sha256?: string;
+    /** Folder copy only. The desktop creates missing parents inside the
+     * shared folder. A plain shared_computer write never sets this. */
+    create_parents?: true;
   }): Promise<unknown>;
 }
 
@@ -48,17 +51,44 @@ export interface CopyOptions {
   /** Called after each file lands, in copy order, so progress is visible
    * while a long copy runs (no ceiling stands in its place). */
   onProgress?: (file: CopiedFile, index: number) => void;
+  /** Each path about to be written, the same check a single write gets.
+   * A refusal stops the copy and keeps the report of what already landed. */
+  beforeWrite?: (written: string, source: string) => Promise<void> | void;
 }
 
-export interface CopiedFile { path: string; bytes: number; sha256: string }
+export interface CopiedFile { path: string; bytes: number; sha256: string; replaced?: boolean }
 export interface SkippedEntry { path: string; reason: string }
-export interface CopyReport { copied: CopiedFile[]; skipped: SkippedEntry[]; bytes: number }
+export interface CopyReport {
+  copied: CopiedFile[];
+  skipped: SkippedEntry[];
+  bytes: number;
+  /** Empty folders left beside files that did copy. */
+  empty?: string[];
+}
 
 const SHA = /^[a-f0-9]{64}$/;
 
 type BridgeAnswer = { content?: Array<{ text?: unknown }>; isError?: unknown };
 
 const refusal = (message: string) => Object.assign(new Error(message), { status: 409, code: "copy_refused" });
+
+interface CopySoFar { copied: CopiedFile[]; skipped: SkippedEntry[]; pending: string[]; empty?: string[] }
+
+/** A refusal partway keeps the files already copied, the ones not copied, and why.
+ * A router answer that already names its own status, before any byte landed
+ * (a computer this person does not hold), stays exactly that answer. */
+function attach(error: unknown, report: CopySoFar): Error {
+  const err = error instanceof Error ? error : new Error(String(error));
+  const extra = err as Error & { status?: number; code?: string; copied?: CopiedFile[]; skipped?: SkippedEntry[]; pending?: string[]; empty?: string[] };
+  if (!report.copied.length && extra.status !== undefined && extra.code === undefined && extra.copied === undefined) return extra;
+  if (extra.status === undefined) extra.status = 409;
+  if (extra.code === undefined) extra.code = "copy_refused";
+  if (report.copied.length && extra.copied === undefined) extra.copied = report.copied;
+  if (report.skipped.length && extra.skipped === undefined) extra.skipped = report.skipped;
+  if (report.pending.length && extra.pending === undefined) extra.pending = report.pending;
+  if (report.empty?.length && extra.empty === undefined) extra.empty = report.empty;
+  return extra;
+}
 const join = (prefix: string, name: string) => (prefix ? `${prefix}/${name}` : name);
 const bridgeText = (answer: BridgeAnswer) => String(answer.content?.[0]?.text ?? "");
 
@@ -105,7 +135,7 @@ async function readSource(opts: CopyOptions, path: string): Promise<{ sha256: st
  * the overwrite carries the file's current hash, so one that changes while
  * the copy runs is refused by the computer itself. */
 async function writeVerified(opts: CopyOptions, path: string, content: string, sha256: string): Promise<CopiedFile> {
-  const base = { computer_id: opts.to.computer_id, action: "write_file" as const, folder_id: opts.to.folder_id, path };
+  const base = { computer_id: opts.to.computer_id, action: "write_file" as const, folder_id: opts.to.folder_id, path, create_parents: true as const };
   const first = await opts.request({ ...base, content, encoding: "base64" });
   const exists = bridgeRefusal(first);
   if (exists === undefined) {
@@ -135,7 +165,7 @@ async function writeVerified(opts: CopyOptions, path: string, content: string, s
   if (String(rewritten.sha256 ?? "") !== sha256) {
     throw refusal(`Hash mismatch for ${path}: the copy landed as ${rewritten.sha256}, not ${sha256}. The copy was refused.`);
   }
-  return { path, bytes: Number(rewritten.bytes ?? Buffer.byteLength(content, "base64")), sha256 };
+  return { path, bytes: Number(rewritten.bytes ?? Buffer.byteLength(content, "base64")), sha256, replaced: true };
 }
 
 /** Every file under a source folder, depth-first, with the tree kept: `from`
@@ -143,9 +173,10 @@ async function writeVerified(opts: CopyOptions, path: string, content: string, s
  * `to.path` on the destination. Dot-prefixed names copy like any other.
  * Entries the source computer marks protected or a link are skipped, and the
  * report says so. */
-async function collectFolder(opts: CopyOptions, listPrefix: string, relPrefix: string): Promise<{ files: Array<{ from: string; to: string }>; skipped: SkippedEntry[] }> {
+async function collectFolder(opts: CopyOptions, listPrefix: string, relPrefix: string): Promise<{ files: Array<{ from: string; to: string }>; skipped: SkippedEntry[]; empty: string[] }> {
   const files: Array<{ from: string; to: string }> = [];
   const skipped: SkippedEntry[] = [];
+  const empty: string[] = [];
   const listed = payload(
     await opts.request({
       computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(listPrefix ? { path: listPrefix } : {}),
@@ -155,7 +186,9 @@ async function collectFolder(opts: CopyOptions, listPrefix: string, relPrefix: s
   if (listed.truncated === true) {
     throw refusal(`The folder ${opts.from.path} lists more than 200 entries at ${listPrefix || "its root"}. Narrow the copy to a smaller folder.`);
   }
-  for (const entry of Array.isArray(listed.entries) ? listed.entries : []) {
+  const entries = Array.isArray(listed.entries) ? listed.entries : [];
+  if (entries.length === 0 && relPrefix) empty.push(relPrefix);
+  for (const entry of entries) {
     const { name, type } = entry as { name?: unknown; type?: unknown };
     const src = join(listPrefix, String(name ?? ""));
     const rel = join(relPrefix, String(name ?? ""));
@@ -163,13 +196,14 @@ async function collectFolder(opts: CopyOptions, listPrefix: string, relPrefix: s
       const nested = await collectFolder(opts, src, rel);
       files.push(...nested.files);
       skipped.push(...nested.skipped);
+      empty.push(...nested.empty);
     } else if (type === "file") {
       files.push({ from: src, to: rel });
     } else {
       skipped.push({ path: rel, reason: type === "protected" ? "protected on the source computer" : "a link, never followed" });
     }
   }
-  return { files, skipped };
+  return { files, skipped, empty };
 }
 
 /** Copy one file or folder between the person's two computers. A mismatch is
@@ -194,23 +228,45 @@ export async function copyBetweenComputers(opts: CopyOptions): Promise<CopyRepor
     throw refusal(`The source ${source || "(the folder root)"} was refused by the computer: ${refused}`);
   }
   if (refused === undefined) {
-    const { files, skipped } = await collectFolder(opts, source, "");
-    for (const file of files) {
-      if (!opts.active()) throw refusal("The requesting turn ended");
-      const read = await readSource(opts, file.from);
-      const landed = await writeVerified(opts, join(dest, file.to), read.content, read.sha256);
-      copied.push(landed);
-      bytes += landed.bytes;
-      opts.onProgress?.(landed, copied.length);
+    const { files, skipped, empty } = await collectFolder(opts, source, "");
+    const emptyAt = empty.map(rel => join(dest, rel));
+    if (files.length === 0) {
+      throw Object.assign(refusal(`Nothing to copy in ${source || "the source folder"}.`), {
+        copied: [],
+        skipped,
+        ...(emptyAt.length ? { empty: emptyAt } : {}),
+      });
     }
-    return { copied, skipped, bytes };
+    for (let index = 0; index < files.length; index += 1) {
+      const file = files[index];
+      if (!file) continue;
+      const destPath = join(dest, file.to);
+      const pending = files.slice(index).map(item => join(dest, item.to));
+      if (!opts.active()) throw attach(refusal("The requesting turn ended"), { copied, skipped, pending, empty: emptyAt });
+      try {
+        await opts.beforeWrite?.(destPath, file.from);
+        const read = await readSource(opts, file.from);
+        const landed = await writeVerified(opts, destPath, read.content, read.sha256);
+        copied.push(landed);
+        bytes += landed.bytes;
+        opts.onProgress?.(landed, copied.length);
+      } catch (error) {
+        throw attach(error, { copied, skipped, pending, empty: emptyAt });
+      }
+    }
+    return { copied, skipped, bytes, ...(emptyAt.length ? { empty: emptyAt } : {}) };
   }
   // A file: read it, write it under to.path, verified. A source that cannot be
   // read refuses the copy here; nothing that moves nothing answers success.
-  const read = await readSource(opts, source);
-  const landed = await writeVerified(opts, dest, read.content, read.sha256);
-  copied.push(landed);
-  bytes += landed.bytes;
-  opts.onProgress?.(landed, 1);
-  return { copied, skipped: [], bytes };
+  try {
+    await opts.beforeWrite?.(dest, source);
+    const read = await readSource(opts, source);
+    const landed = await writeVerified(opts, dest, read.content, read.sha256);
+    copied.push(landed);
+    bytes += landed.bytes;
+    opts.onProgress?.(landed, 1);
+    return { copied, skipped: [], bytes };
+  } catch (error) {
+    throw attach(error, { copied, skipped: [], pending: dest ? [dest] : [], empty: [] });
+  }
 }

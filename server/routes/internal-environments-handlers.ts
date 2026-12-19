@@ -308,6 +308,9 @@ export interface InternalEnvironmentsDeps {
   autoAnswerStepUp(bot: InternalEnvironmentsBot, threadId: string, input: { tool: string; input: string; summary: string }): unknown[];
   handleMessagesMcp: typeof handleMessagesMcp;
   appendMessage(threadId: string, message: unknown): { id: string };
+  /** The open copy_between_computers step, so a long copy names the file
+   * on the working line and the person can stop the turn between files. */
+  reportCopyProgress?(threadId: string, filePath: string): void;
   bindImessageMessage(requestId: string, messageId: string): void;
   /** The allow rule the card's answerer kept for this exact candidate (index.ts keptCardRule). */
   keptCardRule?(bot: InternalEnvironmentsBot, threadId: string, candidate: { tool: string; scope: Record<string, string> }): unknown;

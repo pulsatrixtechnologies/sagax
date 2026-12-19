@@ -10,6 +10,7 @@ import {
   createInternalEnvironmentsRoutes,
   type InternalEnvironmentsDeps,
 } from "./internal-environments.ts";
+import { copyProgressPatch } from "./internal-environments-shared-computers.ts";
 import { PASS } from "./table.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
 
@@ -639,6 +640,16 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(sent[0]?.status).toBe(400);
   });
 
+  it("shared-computers POST rejects a flag that would create parent folders", async () => {
+    const route = createInternalEnvironmentsRoutes(baseDeps());
+    const { sent } = await call(route, {
+      path: "/api/internal/shared-computers",
+      method: "POST",
+      body: { computer_id: "11111111-1111-4111-8111-111111111111", action: "write_file", create_parents: true },
+    });
+    expect(sent[0]?.status).toBe(400);
+  });
+
   it("computer-control 404 when bot missing", async () => {
     const route = createInternalEnvironmentsRoutes(baseDeps());
     const { sent } = await call(route, { path: "/api/internal/computer-control", method: "GET", query: "botId=missing" });
@@ -900,6 +911,94 @@ describe("createInternalEnvironmentsRoutes", () => {
       const out = await call(route, { path: "/api/internal/copy-between-computers", body });
       expect(out.sent[0]?.status).toBe(409);
       expect(String((out.sent[0]?.body as { error?: string })?.error)).toMatch(/read-only/);
+    });
+
+    it("names each file on the working line and keeps what landed when the turn ends", async () => {
+      const progress: string[] = [];
+      let live = true;
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const shaOf = (text: string) => createHash("sha256").update(text).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        isActive: () => live,
+        reportCopyProgress: (_threadId, filePath) => {
+          progress.push(filePath);
+          live = false;
+        },
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { action?: string; path?: string };
+          if (op.action === "list_files" && op.path === "pair") {
+            return answer({ entries: [{ name: "one.txt", type: "file" }, { name: "two.txt", type: "file" }], truncated: false });
+          }
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          const name = String(op.path ?? "").split("/").pop() ?? "one.txt";
+          const text = name === "two.txt" ? "2" : "1";
+          if (op.action === "read_file") {
+            return answer({ content: Buffer.from(text).toString("base64"), encoding: "base64", bytes: 1, sha256: shaOf(text) });
+          }
+          return answer({ written: true, bytes: 1, sha256: shaOf(text) });
+        },
+      }));
+      const out = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: {
+          from: { computer_id: OWN, folder_id: folder, path: "pair" },
+          to: { computer_id: OTHER, folder_id: folder, path: "pair" },
+        },
+      });
+      expect(progress).toEqual(["pair/one.txt"]);
+      expect(out.sent[0]?.status).toBe(409);
+      const body = out.sent[0]?.body as { error?: string; copied?: Array<{ path: string }> };
+      expect(body.error).toMatch(/turn ended/);
+      expect(body.copied?.map(file => file.path)).toEqual(["pair/one.txt"]);
+    });
+
+    it("holds each written path, and a refusal keeps the files already copied", async () => {
+      const held: string[] = [];
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const shaOf = (text: string) => createHash("sha256").update(text).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        misuseRefusal: (text: string) => {
+          held.push(text);
+          return text.includes("secret.txt") ? { status: 409, message: "refused secret.txt", code: "misuse_blocked" } : null;
+        },
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { action?: string; path?: string };
+          if (op.action === "list_files" && op.path === "box") {
+            return answer({ entries: [{ name: "ok.txt", type: "file" }, { name: "secret.txt", type: "file" }], truncated: false });
+          }
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          const name = String(op.path ?? "").split("/").pop() ?? "";
+          const text = name === "secret.txt" ? "no" : "yes";
+          if (op.action === "read_file") {
+            return answer({ content: Buffer.from(text).toString("base64"), encoding: "base64", bytes: text.length, sha256: shaOf(text) });
+          }
+          return answer({ written: true, bytes: text.length, sha256: shaOf(text) });
+        },
+      }));
+      const out = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: {
+          from: { computer_id: OWN, folder_id: folder, path: "box" },
+          to: { computer_id: OTHER, folder_id: folder, path: "out" },
+        },
+      });
+      expect(held.some(text => text.includes("secret.txt"))).toBe(true);
+      expect(out.sent[0]?.status).toBe(409);
+      const body = out.sent[0]?.body as { error?: string; copied?: Array<{ path: string }>; pending?: string[] };
+      expect(body.error).toMatch(/secret\.txt/);
+      expect(body.copied?.map(file => file.path)).toEqual(["out/ok.txt"]);
+      expect(body.pending).toContain("out/secret.txt");
+    });
+
+    it("puts the file name on the open copy step", () => {
+      expect(copyProgressPatch([
+        { id: "done", kind: "activity", tool: { name: "copy_between_computers", ok: true } },
+        { id: "open", kind: "activity", tool: { name: "copy_between_computers" } },
+      ], "notes/deep/idea.txt")).toEqual({
+        id: "open",
+        tool: { name: "copy_between_computers", step: { key: "writeFile", detail: "idea.txt" } },
+      });
+      expect(copyProgressPatch([], "a.txt")).toBeNull();
     });
   });
 });

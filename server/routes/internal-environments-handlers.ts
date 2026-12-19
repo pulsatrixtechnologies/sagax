@@ -1024,11 +1024,14 @@ async function handleWorkplaceMcp(deps: InternalEnvironmentsDeps, ctx: InternalR
   const args = call.arguments && typeof call.arguments === "object" && !Array.isArray(call.arguments)
     ? call.arguments as Record<string, unknown>
     : {};
-  const answer = selectTurnComputer(deps, capability, args);
+  // The bot's hosts ride along (#8613): a computer name that is one of them
+  // is refused with a pointer to host_computer, the tool that works there.
+  const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId) ?? [];
+  const answer = selectTurnComputer(deps, capability, args, hosts);
   return json(res, 200, { result: { content: [{ type: "text", text: answer.text }], ...(answer.ok ? {} : { isError: true }) } });
 }
 
-function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, args: { target?: unknown; reason?: unknown; computer?: unknown }) {
+function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: InternalCapabilityView, args: { target?: unknown; reason?: unknown; computer?: unknown }, hosts: readonly { name: string; online?: boolean }[] = []) {
   deps.requireActive(capability);
   const workplace = deps.turnWorkplace(capability.threadId);
   if (!workplace?.auto || workplace.generation !== capability.generation) {
@@ -1040,11 +1043,8 @@ function selectTurnComputer(deps: InternalEnvironmentsDeps, capability: Internal
   // refused as not connected. A turn mounted before this existed keeps its
   // behavior with the rows it carried.
   const computers = turnComputersFor(deps, capability, workplace.auto.computers);
-  const answer = selectAutoComputer(
-    computers.length ? { ...workplace.auto, computers } : workplace.auto,
-    { target: args.target, reason: args.reason, computer: args.computer },
-    Boolean(person && deps.desktopConnected(person)),
-  );
+  const answer = selectAutoComputer({ ...workplace.auto, ...(computers.length ? { computers } : {}), hosts },
+    { target: args.target, reason: args.reason, computer: args.computer }, Boolean(person && deps.desktopConnected(person)));
   if (answer.ok && answer.device) deps.setTurnWorkplaceDevice?.(capability.threadId, answer.device);
   // A move of place costs a switch; naming the machine of that same place only
   // moves the turn (M-20261129-036), and the turn keeps it.

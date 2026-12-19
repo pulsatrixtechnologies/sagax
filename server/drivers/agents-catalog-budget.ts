@@ -54,7 +54,9 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * attach_file gained the plain text script extensions (#6732), +95 bytes
  * on every profile that carries it; the attach_file description is trimmed
  * back (the redundant workspace example dropped, the Office formats to
- * "Office") so the widest profile measures 163,977, under the frozen ceiling. */
+ * "Office") so the widest profile measures 163,977, under the frozen ceiling.
+ * 2026-12-19 (#8526): re-measured; that 163,977 figure is stale, the widest
+ * profile measures 162,027 now, 1,973 bytes under the ceiling. */
 export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */

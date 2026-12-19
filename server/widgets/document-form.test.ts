@@ -210,7 +210,9 @@ describe("document form card", () => {
     const press = prepareWidgetPress(ctx.store, "t1", { messageId: shown.messageId, ref: "confirm", rev: 0, values: { ship_to: "12 Main St", bill_to: "7 Hill Ave", note: "", category: "furniture" } }, "send-1");
     if (!press.ok) throw new Error("press refused");
     expect(press.text).toBe("Create\nship_to (Address): 12 Main St\nbill_to (Address): 7 Hill Ave\nnote (Note): (empty)\ncategory (Category): furniture");
-    // the row the bot is given back between the fences holds those values, not the extraction
+    // the send is accepted (settle), and only then the row the bot is given back between the fences
+    // holds those values, not the extraction (#8526: a refused send writes nothing)
+    press.settle();
     const row = ctx.rows[0]!;
     expect(row.text).toContain("Address: 7 Hill Ave");
     expect(row.text).toContain("Note: —");
@@ -224,10 +226,23 @@ describe("document form card", () => {
     expect(prompt).toContain("note (Note): (empty)");
     expect(prompt).toContain(`payload: ${JSON.stringify(TARGET)}`);
     expect(row.widget!.documentForm!.corrections).toEqual({ bill_to: "7 Hill Ave", note: "", category: "furniture" });
-    press.settle();
     // a retry of the same press writes the same message and changes nothing
     const again = prepareWidgetPress(ctx.store, "t1", { messageId: shown.messageId, ref: "confirm", rev: 0, values: { ship_to: "12 Main St", bill_to: "7 Hill Ave", note: "", category: "furniture" } }, "send-1");
     expect(again).toMatchObject({ ok: true, text: press.text, settles: false });
+  });
+
+  it("writes nothing on the card while the Create send is not accepted (#8526)", () => {
+    const ctx = memory();
+    const shown = call(ctx, form([field("vendor", "Vendor", "Northwind")])) as { messageId: string };
+    const before = ctx.rows[0]!.widget;
+    const press = prepareWidgetPress(ctx.store, "t1", { messageId: shown.messageId, ref: "confirm", rev: 0, values: { vendor: "Northwind Books Ltd" } }, "send-1");
+    if (!press.ok) throw new Error("press refused");
+    // the message came back, so the text carries the person's values, but the send was refused (no settle):
+    // the card keeps its extraction and no correction, and the next accepted press writes them
+    expect(ctx.rows[0]!.widget).toBe(before);
+    expect(ctx.rows[0]!.widget!.documentForm!.corrections).toEqual({});
+    press.settle();
+    expect(ctx.rows[0]!.widget!.documentForm!.corrections).toEqual({ vendor: "Northwind Books Ltd" });
   });
 
   it("writes the empty mark in French on a French card", () => {
@@ -255,7 +270,8 @@ describe("document form card", () => {
     // pressed again with nothing retyped: the card's own values are the ones the person had
     const again = prepareWidgetPress(ctx.store, "t1", { messageId: shown.messageId, ref: "confirm", rev: row.widget!.rev ?? 0 }, "send-2");
     expect(again).toMatchObject({ ok: true, settles: true, text: "Create\nvendor (Vendor): Northwind Books Ltd\ntotal (Total): 135.50" });
-    // the earlier failure is not on the card while this Create is on its way
+    // the earlier failure is not on the card while this Create is on its way (its corrections land with the send's acceptance)
+    if (again.ok) again.settle();
     expect(ctx.rows[0]!.widget!.documentForm!.result).toBeUndefined();
     expect(ctx.rows[0]!.text).not.toContain("Creation failed");
   });

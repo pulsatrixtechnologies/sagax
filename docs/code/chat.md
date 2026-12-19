@@ -950,6 +950,32 @@ scroller brings them near.
   screen, no row moving), `src/components/VirtualRow.tail.dom.test.ts` and
   `src/components/VirtualRow.scroll.dom.test.ts`.
 
+## The floating waiting strip and the cards of the thread (#8533)
+
+The composer floats its waiting card (a pinned question, the approval
+reminder and the cards it holds) over the end of the transcript without moving
+it (`ComposerWaitingOverlay.tsx`). Its room is one spacer after the log
+in `ChatViewShell` and `GroupRoomTranscriptPane`, as tall as the strip; the
+log's own pad stays the dock's.
+
+- An approval is answered in its card in the thread; the strip holds it only
+  while its buttons are off screen or covered (`approval-visibility.ts`). The
+  strip itself is no cover only while the reader rests (the pane is unscrolled,
+  or the end of the log is flush with the pane) or where the card is clear of
+  the strip. The room after the log is not a rest: a reader who scrolls up
+  inside it, by less than the strip, leaves the rest, the card slides under
+  the strip, and the strip takes that card. Counted as no cover over the whole
+  room, the strip held the card nowhere.
+- When the strip grows over a card still answered in the thread, the pane
+  moves by what covers that card, inside the spacer's room
+  (`useWaitingCardsClear`). With no such card (a pinned question alone), or for
+  a reader who scrolled away, nothing moves.
+- The viewport's scroll padding counts the strip, so the reminder's jump to a
+  card lands above it.
+- Covered by `src/components/ChatView.pinned-once.dom.test.ts` ("the floating
+  strip and the cards that wait in the thread") and
+  `src/components/chat-phone-layout.test.ts`.
+
 ## Declarative chat widgets (show_widget, ported from upstream 2026-10-14)
 
 A bot shows a card, list, form, table or chart with the agents tool

@@ -20,7 +20,7 @@
 // catalog is probed from `get_available_models` and every entry is flagged
 // `custom` because pi is a custom-only (BYOK) engine — the model picker's
 // Local pane only lists `custom` options for custom-only engines.
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -315,6 +315,31 @@ export function writePiSession(sessionsRoot: string, cwd: string): string {
   const file = join(dir, `${timestamp.replace(/[:.]/g, "-")}_${id}.jsonl`);
   writeFileSync(file, JSON.stringify({ type: "session", version: 3, id, timestamp, cwd }) + "\n", { flag: "wx", mode: 0o600 });
   return file;
+}
+
+/** #8283: the newest pi session file for a folder, written at or after
+ * sinceMs. pi names each session file by its start time, so a pi that cannot
+ * name its session (new_session without a file, no get_state) still has the
+ * file for this turn; anything older in the folder belongs to an earlier
+ * conversation and is never resumed. */
+export function piNewestSessionFile(sessionsRoot: string, cwd: string, sinceMs: number): string | null {
+  const dir = join(sessionsRoot, piSessionDirName(cwd));
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return null;
+  }
+  let best: string | null = null;
+  let newest = -Infinity;
+  for (const name of names) {
+    if (!name.endsWith(".jsonl")) continue;
+    try {
+      const { mtimeMs } = statSync(join(dir, name));
+      if (mtimeMs >= sinceMs && mtimeMs > newest) { newest = mtimeMs; best = join(dir, name); }
+    } catch { /* vanished while scanning */ }
+  }
+  return best;
 }
 
 async function startPiFresh(input: { person: string; key: string; cli: string; args: string[]; cwd: string | undefined; env: Record<string, string | undefined> }): Promise<void> {
@@ -1356,6 +1381,7 @@ export const PiDriver: ProviderDriver<PiConfig> = {
       buildMcpServers,
       withWarmTokens,
       piResumableSession,
+      piLatestSessionFile: (env, cwd, sinceMs) => piNewestSessionFile(join(piAgentDir(env), "sessions"), cwd, sinceMs),
       piSearchedServers,
       piGatedMcpTool,
       piGatedMcpInput,

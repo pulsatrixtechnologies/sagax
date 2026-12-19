@@ -5,7 +5,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { SessionRecord } from "../auth/sessions.ts";
 import type { PageDataApprovals } from "../pages/page-data-approvals.ts";
 import { createPageDataRefresh, type PageConnectorRead, type PageDataRefreshTarget } from "../pages/page-data-refresh.ts";
-import type { PageDataEvents } from "../pages/page-data-events.ts";
+import { createPageDataEvents } from "../pages/page-data-events.ts";
 import type { PageLive } from "../pages/page-live.ts";
 import { pageDataChanged } from "../../shared/page-changed.ts";
 import type { PageSources } from "../pages/page-sources.ts";
@@ -26,8 +26,6 @@ export interface Host {
   pageLive: Pick<PageLive, "people" | "data" | "connector" | "isOpen">;
   /** The app's live stream (/api/events): the page.changed frame (shared/page-changed.ts). */
   broadcast?(frame: Record<string, unknown>): void;
-  /** The data-change events (#8509): the source's announce of what changed. */
-  pageDataEvents: PageDataEvents;
   customRules: { orgRules(): readonly CustomRule[] };
   /** The reader's own connectors, as a page calls them (server/index.ts). */
   pageReaderConnectors: NonNullable<PageCapCallDeps["connectors"]>;
@@ -165,15 +163,18 @@ export function createPageDataRefreshHost(getHost: () => Host) {
 /** The schedule, composed once from the composition root. It has no timer
  * of its own: the pages' one refresher (page-source-refresh.ts) runs its
  * pass (M-20261210-003). */
-export function composePageDataRefresh(getHost: () => Host) {
+export function composePageDataRefresh(getHost: () => Host, options: { debounceMs?: number } = {}) {
+  // #8509: the data-change events' bus lives here, created once at composition
+  // (server/index.ts stays within its size pin) and returned to the root.
+  const pageDataEvents = createPageDataEvents(options);
   const { pageDataRefresh: makeRefresher, announce } = createPageDataRefreshHost(getHost);
-  // #8509: a data-change event (GitHub first) announces the pages that
+  // a data-change event (GitHub first) announces the pages that
   // declare that source, on the spot and with no model turn.
-  getHost().pageDataEvents.subscribe((change) => {
+  pageDataEvents.subscribe((change) => {
     for (const page of getHost().publishedPages.list(undefined)) {
       if (!getHost().publishedPages.capabilities(page.id)?.data?.includes(change.source)) continue;
       announce(page.id);
     }
   });
-  return makeRefresher();
+  return { pageDataEvents, pageDataRefresh: makeRefresher() };
 }

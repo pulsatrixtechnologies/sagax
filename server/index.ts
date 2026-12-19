@@ -1292,7 +1292,6 @@ import { pageRecordHost } from "./pages/page-records.ts";
 import { attachPageLifecycle } from "./pages/page-lifecycle.ts";
 import { bindPageSessionUpgrade, isPageSessionPath } from "./routes/page-session.ts";
 import { PageDataWatch, PageSources } from "./pages/page-sources.ts";
-import { createPageDataEvents } from "./pages/page-data-events.ts";
 import { pageActVerdict } from "./pages/page-act-verdict.ts";
 import { createBotSource } from "./pages/sources/bot.ts";
 import { pageBotSourceVisible } from "./pages/sources/page-bot-visible.ts";
@@ -6088,7 +6087,7 @@ bindLeafHost({
   get STATIC_DIR() { return STATIC_DIR; },
   get templateLinks() { return templateLinks; },
   get publishedPages() { return publishedPages; },
-  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; }, get pageReaderConnectors() { return pageReaderConnectors; }, get pageDataEvents() { return pageDataEvents; },
+  get pageLive() { return pageLive; }, get pageSources() { return pageSources; }, get pageDataApprovals() { return pageDataApprovals; }, get pageReaderConnectors() { return pageReaderConnectors; },
   get workspaceRestore() { return workspaceRestore; },
   get workspaceMaintenance() { return workspaceMaintenance; },
   get ENVIRONMENT_ID() { return ENVIRONMENT_ID; },
@@ -13048,12 +13047,10 @@ const pageSources = new PageSources();
 const { pageDataApprovals, pageLinkApprovals, pageStore, pageFiles, pageSessions } =
   attachPageLifecycle(DATA_DIR, store, publishedPages, () => customRules.orgPolicy().alwaysAllow);
 const pageDataWatch = new PageDataWatch(pageLive);
-// #8509: the data-change events' bus; GitHub's reader is its first source.
-const pageDataEvents = createPageDataEvents();
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
-const pageDataRefresh = composePageDataRefresh(getLeafHost);
+const { pageDataEvents, pageDataRefresh } = composePageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -27981,9 +27978,7 @@ ROUTES.push(createBotActivityRoutes(botActivityDeps));
 // Computed on demand, read only.
 const teamBoardActivity = createBotActivityReader(botActivityDeps);
 const teamBoardGithub = createGithubBoardReader({
-  token: (person) => githubAccountToken(person),
-  // #8509: a repository's data changed: the pages that read GitHub show it, no model turn
-  onChanged: (person, repo) => pageDataEvents.emit({ source: "team-board", topic: repo }),
+  token: (person) => githubAccountToken(person), onChanged: (person, repo) => pageDataEvents.emit({ source: "team-board", topic: repo }), // #8509: GithubBoardDeps.onChanged, GitHub first
   // a solo server without a stored credential: the host's own gh sign-in
   ...(IDENTITY.kind === "perspicax" ? {} : { ghGraphql: ghGraphqlVia(hostGit, tmpdir()), ghRest: ghRestVia(hostGit, tmpdir()) })
 });

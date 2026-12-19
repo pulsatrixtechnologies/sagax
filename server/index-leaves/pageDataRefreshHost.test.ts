@@ -6,13 +6,11 @@
 import { describe, expect, it } from "vitest";
 
 import { composePageDataRefresh, type Host } from "./pageDataRefreshHost.ts";
-import { createPageDataEvents } from "../pages/page-data-events.ts";
 import { PAGE_CHANGED_FRAME } from "../../shared/page-changed.ts";
 
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function world() {
-  const pageDataEvents = createPageDataEvents({ debounceMs: 5 });
   const frames: Array<Record<string, unknown>> = [];
   const dataEvents: string[] = [];
   const pages = [
@@ -42,9 +40,8 @@ function world() {
     broadcast: (frame: Record<string, unknown>) => { frames.push(frame); },
     customRules: { orgRules: () => [] },
     pageReaderConnectors: {},
-    pageDataEvents,
   } as unknown as Host;
-  const refresher = composePageDataRefresh(() => host);
+  const { pageDataEvents, pageDataRefresh: refresher } = composePageDataRefresh(() => host, { debounceMs: 5 });
   return { pageDataEvents, frames, dataEvents, refresher };
 }
 

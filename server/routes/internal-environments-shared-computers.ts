@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { copyBetweenComputers, type CopyComputerRequest } from "../computer/copy-between-computers.ts";
 import { sharedComputerOperation } from "../computer/shared-computers.ts";
+import { reachableMachines, type DeviceMachine } from "../computer/reachable-machines.ts";
 import { readPersonalCopy } from "../personal-copy.ts";
 import { misuseRefusal } from "../safety/misuse-guardrails.ts";
 import { boundToolResult, readOnHint, type BoundToolTextOptions } from "../tools/tool-output-bound.ts";
@@ -50,6 +51,27 @@ export function routeSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
   return handleSharedComputersGet(deps, ctx);
 }
 
+/** A computer as this route sees it, for the one list (#8612): the name,
+ * whether it is online, and what the person lent it may do. Read without
+ * trusting the shape: a row missing its name is not a machine. */
+function machineOf(row: unknown): DeviceMachine | null {
+  const entry = (row ?? null) as { key?: unknown; name?: unknown; online?: unknown; access?: unknown; scopes?: { folders?: unknown[]; terminal?: unknown; screen?: unknown } } | null;
+  if (!entry || typeof entry.name !== "string" || !entry.name.trim()) return null;
+  const access = entry.access === "always" || entry.access === "ask" || entry.access === "never" ? entry.access : undefined;
+  const can = [
+    ...(entry.scopes?.terminal ? ["shell"] : []),
+    ...(entry.scopes?.folders?.length ? ["files"] : []),
+    ...(entry.scopes?.screen ? ["screen"] : []),
+  ];
+  return {
+    ...(typeof entry.key === "string" && entry.key.trim() ? { key: entry.key } : {}),
+    name: entry.name,
+    online: entry.online === true,
+    ...(access ? { access } : {}),
+    ...(can.length ? { can } : {}),
+  };
+}
+
 async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
   const { res, json, capability } = ctx;
   const principal = deps.sharedComputerPrincipal(capability);
@@ -57,12 +79,15 @@ async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
   if (deps.isPerspicax()) {
     try {
       const { speaker: computerSpeaker, context: computerContext } = deps.userComputerSpeaking(principal, capability);
-      return json(res, 200, {
-        computers: deps.userComputersList(computerSpeaker, computerContext).map((entry) => ({
-          ...((entry.computer && typeof entry.computer === "object" ? entry.computer : {}) as object),
-          target: entry.target,
-        })),
-      });
+      const listed = deps.userComputersList(computerSpeaker, computerContext);
+      const computers = listed.map((entry) => ({
+        ...((entry.computer && typeof entry.computer === "object" ? entry.computer : {}) as object),
+        target: entry.target,
+      }));
+      // #8612: the same ids, in the same order, as every other list of the
+      // person's machines (select_computer, the Computer menu, My devices).
+      const machines = reachableMachines({ devices: listed.flatMap((entry) => { const machine = machineOf(entry.computer); return machine ? [machine] : []; }) });
+      return json(res, 200, { computers, machines });
     } catch (error) {
       return json(res, (error as { status?: number }).status ?? 409, {
         error: (error as Error).message,
@@ -70,7 +95,9 @@ async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
       });
     }
   }
-  return json(res, 200, { computers: deps.sharedComputersList(principal), ...notice });
+  const computers = deps.sharedComputersList(principal);
+  const machines = reachableMachines({ devices: computers.flatMap((row) => { const machine = machineOf(row); return machine ? [machine] : []; }) });
+  return json(res, 200, { computers, machines, ...notice });
 }
 
 // Copy one file or folder between two of the person's own computers

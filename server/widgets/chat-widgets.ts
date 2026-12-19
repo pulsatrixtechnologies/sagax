@@ -269,6 +269,11 @@ export function createAgentCard(args: {
   if (input.tool !== "show_widget" && input.tool !== "update_widget") {
     return { ok: false, status: 400, error: "tool: must be show_widget or update_widget." };
   }
+  // A shown quiz never changes, whatever card the update tries to put in its place.
+  if (input.tool === "update_widget" && typeof input.widget_id === "string") {
+    const target = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
+    if (target?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
+  }
   const room = store.groupByThread(threadId);
   if (isQuizWidget(input.widget)) {
     if (room || input.tool !== "show_widget") return { ok: false, status: 409, error: room ? ROOM_REFUSAL : "A quiz is fixed once shown. Show a new one." };
@@ -329,7 +334,6 @@ export function createAgentCard(args: {
   }
 
   const existing = store.messagesFor(threadId).find((message) => message.id === input.widget_id);
-  if (existing?.widget?.quiz) return { ok: false, status: 409, error: "A quiz is fixed once shown. Show a new one." };
   if (existing?.widget?.codeChange) return { ok: false, status: 409, error: "A code proposal is fixed once shown." };
   if (existing?.widget?.documentForm) return { ok: false, status: 409, error: "A document form is revised with presentation document_form." };
   if (!existing?.widget || (existing.kind !== "widget" && !existing.widget.routineScheduleId && !isSuggestionsWidget(existing.widget.root)) ||

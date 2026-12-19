@@ -33,6 +33,7 @@ import {
 } from "../busy-routing.ts";
 import { decideCodeChange } from "../widgets/code-change.ts";
 import { pressQuiz } from "../widgets/quiz-press.ts";
+import { QUIZ_REFS } from "../../shared/widget-quiz.ts";
 import { DOCUMENT_FORM_CORRECT } from "../../shared/widget-document-form.ts";
 import { correctDocumentField } from "../widgets/document-form.ts";
 import { comparisonColumns } from "../../shared/widget-comparison.ts";
@@ -469,6 +470,9 @@ async function runSequencedBotSend(input: {
   return startOrQueueDirectMessage(bot.id, threadId, text, replyTo, sendId, messageSender(auth), trigger, speakerFor(auth), voiceCall, undefined, undefined, dataContext, browserPageBlock);
 }
 
+/** A quiz action ("answer" or "next"). Any other ref is some other card. */
+const quizRef = (ref: unknown): boolean => typeof ref === "string" && (QUIZ_REFS as readonly string[]).includes(ref);
+
 async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promise<typeof PASS | void> {
   const { req, res, path, method, auth, json, readBody } = ctx;
   const {
@@ -545,8 +549,12 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     }
     if (pressed && typeof body.widgetAction === "object") {
       const { messageId, ref, rev } = body.widgetAction;
-      // A quiz is answered only in a thread of this bot: the thread id comes from the request.
-      const quiz = store.taskByThread(bot.id, threadId)
+      // A quiz press is graded here, before the later "switched tasks" answer.
+      // A thread that is not this bot's is not opened: another person's quiz
+      // stays unread, and the press is refused.
+      const onThisBot = store.taskByThread(bot.id, threadId);
+      if (!onThisBot && quizRef(ref)) return json(res, 403, { error: "the bot switched tasks before it could receive the message" });
+      const quiz = onThisBot
         ? pressQuiz({ store, threadId, messageId, ref, rev, values: body.widgetAction.values, sendId: parseSendId(body.sendId) })
         : undefined;
       if (quiz) return json(res, quiz.status, quiz.body);

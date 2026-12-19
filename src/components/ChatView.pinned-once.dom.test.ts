@@ -342,6 +342,20 @@ describe("the foremost approval surface", () => {
     decisionsIn("[data-room-view] [data-approval-fallback]");
   });
 
+  // #8500: scrolled away, the card's copy in the composer keeps every action
+  // the thread card has, even when the store does not carry the asking bot.
+  it("keeps Always allow on the fallback card for a bot the store does not carry", async () => {
+    const message = {
+      ...approval({ allowSession: true }), id: "ghost-approval",
+      from: { botId: "ghost", name: "Atlas", color: "green" as const },
+    };
+    await render([message], served([message]).map((item) => ({ ...item, botId: "ghost" })));
+    expect(host.querySelector('[role="log"] [data-approval-actions] [data-always-allow]')).not.toBeNull();
+    visible = false;
+    await scrollFrame();
+    expect(host.querySelector("[data-approval-fallback] [data-approval-actions] [data-always-allow]")).not.toBeNull();
+  });
+
   it.each([1200, 390])("uses the real page dock in stage mode at %s px", async (size) => {
     width = size;
     await render([approval()]);

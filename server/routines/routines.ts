@@ -1,3 +1,5 @@
+import { cloneRoutine, cloneSchedule, ROUTINE_SUSPEND_REASONS, type Routine, type RoutineSuspendReason, type RoutineSuspension } from "./routine-shape.ts";
+import { RoutineInputError, RoutineGroupingActions, type RoutineFolderResult, type RoutineGroupingHost } from "./routine-folders-outcomes.ts";
 import { pastCronEnd } from "../../shared/routine-schedule.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
 import {
@@ -97,28 +99,16 @@ import {
   flexibleStartAt,
   isFlexibleSchedule,
   planFlexibleStart,
-  storedTiming,
 } from "../../shared/routine-timing.ts";
-import { cleanGithubEventSchedule } from "../../shared/routine-github.ts";
-import { cleanProductEventSchedule } from "../../shared/routine-product-event.ts";
 import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates, isRoutineProblemRun, isTriggerSchedule, scheduleHasKnownEnd, type RoutineAccess, type RoutineRunHandoff } from "../../shared/routines.ts";
-import { cleanRoutineAutoPauseAfter, routineAutoPauseDue, type RoutineAutoPause } from "../../shared/routine-auto-pause.ts";
+import { cleanRoutineAutoPauseAfter, routineAutoPauseDue } from "../../shared/routine-auto-pause.ts";
 import {
-  canonicalRoutineFolder,
   cleanRoutineFolder,
-  orderedRoutineFolders,
-  routineFolderKey,
-  routinePrefixPlan,
-  ROUTINE_FOLDERS_PER_BOT,
   type RoutineFolderUndo,
 } from "../../shared/routine-folders.ts";
 import {
   cleanOutcomeId,
-  cleanOutcomeName,
-  cleanOutcomeNote,
   loadOutcomeRecords,
-  orderedOutcomeRecords,
-  OUTCOMES_PER_BOT,
   type OutcomeRecord,
 } from "../../shared/outcome-records.ts";
 import {
@@ -146,135 +136,22 @@ import { cancelUnfinishedRuns, interruptRunTurns, type RoutineRunInterruptions }
 
 export type { RoutineAccess };
 
+// Split (#5799): the record shape, the store clone and the folders/outcomes
+// grouping now live beside this file; callers keep importing them from here.
+export type { Routine, RoutineSuspendReason, RoutineSuspension } from "./routine-shape.ts";
+export { cloneRoutine, cloneSchedule, ROUTINE_SUSPEND_REASONS } from "./routine-shape.ts";
+export type { RoutineFolderResult, RoutineGroupingHost } from "./routine-folders-outcomes.ts";
+export { RoutineInputError, RoutineGroupingActions, visibleRoutine } from "./routine-folders-outcomes.ts";
+
 /** A driver stop reason that is a code, not a sentence (rpc_error, auth_required). */
 const ROUTINE_STOP_CODE = /^[a-z][a-z0-9_]*$/;
 
 const persistedSourceThreadId = z.string().trim().min(1).optional().catch(undefined);
 
-export interface Routine {
-  requires?: RoutineRequirements;
-  id: string;
-  name: string;
-  prompt: string;
-  target: RoutineTarget;
-  /** A bot routine's owner, or the lead coordinator for a room goal. */
-  botId: string;
-  groupId?: string;
-  runOn: RoutineRunOn;
-  enabled: boolean;
-  schedule: RoutineSchedule;
-  /** Legacy calendar/display length. Kept for persisted-data compatibility. */
-  durationMinutes: number;
-  /** Optional safety cap for active work. Missing means no timeout. */
-  timeoutMinutes?: number;
-  attachments?: RoutineContextAttachment[];
-  /** Personal text for a successful run's phone alert. */
-  phoneLine?: string;
-  /** Carry the previous run's report into the next run's prompt, so recurring
-   * work builds on itself instead of restarting cold. Optional so existing
-   * files migrate in place. */
-  continuity?: boolean;
-  /** Each run continues this routine's previous run conversation instead of
-   * starting a new one. In Sagax the report still lands in the bot's one chat;
-   * the option reuses the previous run's hidden task thread. */
-  sameConversation?: boolean;
-  /** Webhook schedule only: optional payload field filter copied onto the
-   * owned webhook at create. Edits after that go to the webhook itself. */
-  payloadFilter?: Record<string, string>;
-  /** Default skips overlapping scheduled occurrences. Queue retains at most
-   * one pending scheduled run; manual/webhook requests stay independent. */
-  overlap?: "skip" | "queue";
-  /** Also run once each time Sagax starts, for a computer that is often
-   * off at the scheduled time. Absent means off, so older files load as-is. */
-  runOnStartup?: boolean;
-  skippedRuns?: number;
-  lastSkippedAt?: number;
-  /** Derived from retained terminal receipts, not another persisted authority. */
-  failureStreak?: number;
-  /** 2026-10-26 (shared/routine-auto-pause.ts): failed runs in a row that
-   * pause this routine. Absent: the default (5); 0 never pauses. */
-  autoPauseAfter?: number;
-  /** Set when the routine paused itself after that many failures; cleared
-   * when it is turned back on. */
-  autoPaused?: RoutineAutoPause;
-  /** Failures that finished before this no longer count toward the streak:
-   * turning the routine back on starts the count again from zero. */
-  failuresClearedAt?: number;
-  /** Runs that finished in the last seven days, and how many of them completed. */
-  weekRuns?: { ok: number; total: number };
-  /** Conversation that created this routine in chat. Calendar/import-created
-   * routines intentionally have no source, and older files migrate in place. */
-  sourceThreadId?: string;
-  /** The thread chosen in "Post results to", or a Cloud guest's own
-   * results thread; execution still gets a fresh task. Absent: every run
-   * reports into the bot's main thread as it is when the run is made. */
-  resultsThreadId?: string;
-  /** Server-private: added from the organization's library. Never on the
-   * wire (routineWithHealth drops it); packageStamps() reads it. */
-  installedPackage?: RoutinePackageStamp;
-  /** Slice 6: the principal this routine runs as (who wrote its work).
-   * Absent: the target bot's owner (the coordinator for a room goal). */
-  runAs?: string;
-  /** Slice 6: why the routine creates no runs until its person acts. */
-  suspended?: RoutineSuspension;
-  /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
-   * Absent: runs whether they are there or not. */
-  onlyWhenPresent?: boolean;
-  /** 2026-10-22 post this routine's completed results in the person's
-   * conversation (a visible report, never the prompt). Absent inherits the
-   * installation default (features.routinesInConversation). Approvals,
-   * questions and errors surface whichever this is; a quiet run stays silent. */
-  postResults?: boolean;
-  /** Tag after + on the bot's mail address. Inbound mail with that tag is
-   * marked for this routine. Sends still leave from the connector. */
-  mailAlias?: string;
-  /** Occurrences skipped while the person was away, until dismissed. */
-  awaySkips?: RoutineAwaySkips;
-  /** Deterministic test run before a scheduled run starts any model turn
-   * (server/routines/routine-precheck.ts). Absent: every due run starts a turn. */
-  precheck?: RoutinePrecheck;
-  /** 2026-10-28 (shared/routine-folders.ts): the folder of its bot it sits
-   * in, as the person named it. Absent: no folder. Never part of what runs. */
-  folder?: string;
-  /** #4098 (shared/outcomes.ts): the stored outcome of its bot it serves.
-   * Absent: it is an outcome of its own. Never part of what runs. */
-  outcome?: string;
-  /** Delete once the schedule ends and the last run settles (#1648). */
-  deleteWhenFinished?: boolean;
-  /** 2026-11-04 (shared/routine-model.ts): the model its runs use, on the
-   * bot's own engine. Absent: the bot's model. A model the bot's engine
-   * does not offer is ignored at run start. */
-  model?: string;
-  /** #2038: Claude sub-agent model for its runs (CLAUDE_CODE_SUBAGENT_MODEL).
-   * Overrides the bot's fast model and the routine model for sub-agents only.
-   * Absent: resolveClaudeSubagentModel (fast, else routine model, else none). */
-  subagentModel?: string;
-  /** 2026-11-05 (shared/routine-act-as.ts): the Perspicax role its runs act
-   * as ("Au nom de"); "" is "Moi". Absent: not chosen yet. */
-  actAs?: string;
-  /** Reasoning effort for runs only; absent follows the bot. */
-  effort?: EffortLevel;
-  /** #2696 (shared/routine-goal.ts): the objective the runs pursue; the bot
-   * picks when to check next and the routine stops once it is reached. */
-  goal?: RoutineGoal;
-  /** Confined runs: read Gmail/Calendar and write reply drafts only. */
-  access?: RoutineAccess;
-  nextRunAt: number | null;
-  /** Scheduled slot a flexible routine advances from. Absent for exact timing. */
-  nominalRunAt?: number;
-  /** Nominal slot this routine already consumed. Later placement never chooses it or an earlier slot. */
-  lastFiredNominalAt?: number;
-  createdAt: number;
-  updatedAt: number;
-}
 
-/** Slice 6 (D9): why an organization routine is paused by the server. */
-export type RoutineSuspendReason = "person_out" | "no_right";
-export const ROUTINE_SUSPEND_REASONS: readonly RoutineSuspendReason[] = ["person_out", "no_right"];
 /** Pauses from before 2026-10-08 (a routine always acts in its owner's
  * name): a routine loaded with one of these resumes from now. */
 export const RETIRED_SUSPEND_REASONS: readonly string[] = ["delegation_missing", "delegation_ended", "delegation_revoked"];
-export interface RoutineSuspension { reason: RoutineSuspendReason; at: number }
 /** The reasons a fresh delegation of the person clears. */
 const CONSENT_REASONS: ReadonlySet<RoutineSuspendReason> = new Set(["person_out"]);
 
@@ -1059,28 +936,6 @@ function loadStoredRun(run: RoutineRun): RoutineRun {
   return loaded;
 }
 
-function cloneSchedule(schedule: RoutineSchedule): RoutineSchedule {
-  if (schedule.type === "webhook") return { type: "webhook" };
-  if (schedule.type === "event") {
-    if (schedule.source === "perspicax") return cleanProductEventSchedule(schedule);
-    return schedule.source === "github" ? cleanGithubEventSchedule(schedule) : { type: "event", source: "email" };
-  }
-  if (schedule.type === "once") return { type: "once", at: schedule.at };
-  if (schedule.type === "limit_reset") return { type: "limit_reset", engine: schedule.engine, repeat: schedule.repeat, at: schedule.at };
-  if (schedule.type === "cron") return { ...schedule };
-  if (schedule.type === "interval") {
-    return {
-      type: "interval",
-      everyMinutes: schedule.everyMinutes,
-      anchorAt: schedule.anchorAt,
-      ...(schedule.weekdays ? { weekdays: [...schedule.weekdays] } : {}),
-      ...(schedule.window ? { window: { ...schedule.window } } : {}),
-      ...(schedule.endsAt === undefined ? {} : { endsAt: schedule.endsAt }),
-      ...storedTiming(schedule),
-    };
-  }
-  return { type: "daily", time: schedule.time, weekdays: [...schedule.weekdays], ...storedTiming(schedule) };
-}
 
 function loadTarget(value: unknown): RoutineTarget {
   return value === "room-goal" ? "room-goal" : "bot";
@@ -1107,18 +962,6 @@ function loadGroupId(value: unknown, target: RoutineTarget): string | undefined 
   return value.trim() || undefined;
 }
 
-function cloneRoutine(routine: Routine): Routine {
-  return {
-    ...routine,
-    schedule: cloneSchedule(routine.schedule),
-    ...(routine.requires ? { requires: structuredClone(routine.requires) } : {}),
-    attachments: cloneAttachments(routine.attachments),
-    ...(routine.suspended ? { suspended: { ...routine.suspended } } : {}),
-    ...(routine.awaySkips ? { awaySkips: { ...routine.awaySkips } } : {}),
-    ...(routine.precheck ? { precheck: { ...routine.precheck } } : {}),
-    ...(routine.autoPaused ? { autoPaused: { ...routine.autoPaused } } : {}),
-  };
-}
 
 /** Continuity reuses the bounded stored report, not the full transcript. */
 const CONTINUITY_CHARS = 2_000;
@@ -1143,11 +986,6 @@ function finishedOrder(run: RoutineRun): number {
   return run.finishedAt ?? run.createdAt;
 }
 
-/** A routine the caller described wrongly (no room for a room goal, no
- * name, a target that no longer exists): a 400, not a server fault. */
-export class RoutineInputError extends Error {
-  readonly status = 400;
-}
 
 function validInput(input: RoutineInput, after: number): ReturnType<typeof sanitizeInput> {
   try {
@@ -1312,12 +1150,37 @@ function goalOfInput(value: RoutineInput["goal"], prompt: string, target: Routin
   return { prompt: writeRoutineGoalLines(prompt, goal.goal), ...(goal.goal ? { goal: goal.goal } : {}) };
 }
 
-/** The answer of a folder action: the bot's folders in order, the routines
- * it changed, and (for Sort by prefix) what Undo puts back. */
-export interface RoutineFolderResult {
-  folders: string[];
+/** The manager's own private members, as RoutineManagerHostProxy reaches
+ * them. */
+interface RoutineManagerHostSide {
   routines: Routine[];
-  undo?: RoutineFolderUndo;
+  folderOrder: Map<string, string[]>;
+  outcomesByBot: Map<string, OutcomeRecord[]>;
+  options: RoutineManagerOptions;
+  now(): number;
+  assertWritable(): void;
+  commitMutation(mutate: () => void, rollback?: () => void): void;
+  emitRoutine(routine: Routine): void;
+  routineWithHealth(routine: Routine): Routine;
+}
+
+/** Routes the grouping actions' host calls back to the manager they were
+ * split from (server/routines/routine-folders-outcomes.ts). */
+class RoutineManagerHostProxy implements RoutineGroupingHost {
+  /** The manager's private host side: only this proxy reaches it. */
+  private readonly host: RoutineManagerHostSide;
+  constructor(manager: RoutineManager) {
+    this.host = manager as unknown as RoutineManagerHostSide;
+  }
+  get routines(): Routine[] { return this.host.routines; }
+  get folderOrder(): Map<string, string[]> { return this.host.folderOrder; }
+  get outcomesByBot(): Map<string, OutcomeRecord[]> { return this.host.outcomesByBot; }
+  now(): number { return this.host.now(); }
+  emit?(payload: Record<string, unknown>): void { this.host.options.emit?.(payload); }
+  assertWritable(): void { this.host.assertWritable(); }
+  commitMutation(mutate: () => void, rollback?: () => void): void { this.host.commitMutation(mutate, rollback); }
+  emitRoutine(routine: Routine): void { this.host.emitRoutine(routine); }
+  routineWithHealth(routine: Routine): Routine { return this.host.routineWithHealth(routine); }
 }
 
 export class RoutineManager {
@@ -1435,6 +1298,25 @@ export class RoutineManager {
   private folderOrder = new Map<string, string[]>();
   /** #4098: bot id -> its stored outcomes in the person's order. */
   private outcomesByBot = new Map<string, OutcomeRecord[]>();
+  /** The folders and outcomes of every bot (server/routines/routine-folders-outcomes.ts). */
+  private readonly groupings: RoutineGroupingActions;
+  foldersOf(botId: string): string[] { return this.groupings.foldersOf(botId); }
+  listFolders(): Record<string, string[]> { return this.groupings.listFolders(); }
+  createFolder(botId: string, name: string): RoutineFolderResult { return this.groupings.createFolder(botId, name); }
+  renameFolder(botId: string, from: string, to: string): RoutineFolderResult | null { return this.groupings.renameFolder(botId, from, to); }
+  deleteFolder(botId: string, name: string): RoutineFolderResult | null { return this.groupings.deleteFolder(botId, name); }
+  reorderFolders(botId: string, order: readonly string[]): RoutineFolderResult { return this.groupings.reorderFolders(botId, order); }
+  moveToFolder(botId: string, routineIds: readonly string[], folder: string | null): RoutineFolderResult { return this.groupings.moveToFolder(botId, routineIds, folder); }
+  sortByPrefix(botId: string): RoutineFolderResult { return this.groupings.sortByPrefix(botId); }
+  restoreFolders(botId: string, undo: RoutineFolderUndo): RoutineFolderResult { return this.groupings.restoreFolders(botId, undo); }
+  outcomesOf(botId: string): OutcomeRecord[] { return this.groupings.outcomesOf(botId); }
+  listOutcomes(): Record<string, OutcomeRecord[]> { return this.groupings.listOutcomes(); }
+  createOutcome(botId: string, name: string, note?: string): { outcomes: OutcomeRecord[]; routines: Routine[] } { return this.groupings.createOutcome(botId, name, note); }
+  renameOutcome(botId: string, id: string, name: string): { outcomes: OutcomeRecord[]; routines: Routine[] } | null { return this.groupings.renameOutcome(botId, id, name); }
+  noteOutcome(botId: string, id: string, note: string | null): { outcomes: OutcomeRecord[]; routines: Routine[] } | null { return this.groupings.noteOutcome(botId, id, note); }
+  reorderOutcomes(botId: string, order: readonly string[]): { outcomes: OutcomeRecord[]; routines: Routine[] } { return this.groupings.reorderOutcomes(botId, order); }
+  moveToOutcome(botId: string, routineIds: readonly string[], outcome: string | null): { outcomes: OutcomeRecord[]; routines: Routine[] } { return this.groupings.moveToOutcome(botId, routineIds, outcome); }
+  deleteOutcome(botId: string, id: string): { outcomes: OutcomeRecord[]; routines: Routine[] } | null { return this.groupings.deleteOutcome(botId, id); }
   private readonly gate = createRunGate<RoutineRun>(
     (run, signal) => this.options.prepareRun?.(cloneRun(run), signal) ?? null,
     () => this.tickInBackground(),
@@ -1446,6 +1328,7 @@ export class RoutineManager {
     this.disk = new OwnedFile(this.file, { mode: 0o600 });
     this.now = options.now ?? Date.now;
     this.signals = options.signals ?? new SignalLedger({ now: this.now });
+    this.groupings = new RoutineGroupingActions(new RoutineManagerHostProxy(this));
     try {
       const text = readFileSync(this.file, "utf8");
       const disk = JSON.parse(text) as Partial<RoutineFile>;
@@ -2439,8 +2322,8 @@ export class RoutineManager {
     this.assertModel(clean);
     this.assertModel({ botId: clean.botId, model: clean.subagentModel });
     this.assertEffort(clean);
-    if (clean.folder) clean.folder = this.admitFolder(clean.botId, clean.folder);
-    if (clean.outcome) clean.outcome = this.admitOutcome(clean.botId, clean.outcome);
+    if (clean.folder) clean.folder = this.groupings.admitFolder(clean.botId, clean.folder);
+    if (clean.outcome) clean.outcome = this.groupings.admitOutcome(clean.botId, clean.outcome);
     const id = randomUUID();
     const placed = clean.enabled ? this.placeInitial(id, clean.schedule, at, clean) : { start: null as number | null };
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && placed.start === null) {
@@ -2465,11 +2348,11 @@ export class RoutineManager {
     let foldersChanged = false;
     this.commitMutation(() => {
       this.routines.unshift(routine);
-      foldersChanged = this.settleFolders(routine.botId);
+      foldersChanged = this.groupings.settleFolders(routine.botId);
       if (request) this.rememberRoutineRequest(request, routine.id, at);
     }, discardResults);
     this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(routine.botId);
+    if (foldersChanged) this.groupings.emitFolders(routine.botId);
     this.noteRoutineChanged("created", routine, request, meta);
     return this.routineWithHealth(routine);
   }
@@ -2545,8 +2428,8 @@ export class RoutineManager {
       this.assertModel({ botId: clean.botId, model: clean.subagentModel });
     }
     if (clean.effort !== routine.effort || clean.botId !== routine.botId) this.assertEffort(clean);
-    if (clean.folder) clean.folder = this.admitFolder(clean.botId, clean.folder);
-    if (clean.outcome) clean.outcome = this.admitOutcome(clean.botId, clean.outcome);
+    if (clean.folder) clean.folder = this.groupings.admitFolder(clean.botId, clean.folder);
+    if (clean.outcome) clean.outcome = this.groupings.admitOutcome(clean.botId, clean.outcome);
     const previousBotId = routine.botId;
     const scheduleChanged = JSON.stringify(clean.schedule) !== JSON.stringify(routine.schedule);
     // A finished (or paused) one-time routine given a future time runs again,
@@ -2636,8 +2519,8 @@ export class RoutineManager {
       if (clean.actAs === undefined) delete routine.actAs;
       if (!clean.effort) delete routine.effort;
       if (!clean.goal) delete routine.goal;
-      foldersChanged = this.settleFolders(routine.botId);
-      if (previousBotId !== routine.botId) this.settleFolders(previousBotId);
+      foldersChanged = this.groupings.settleFolders(routine.botId);
+      if (previousBotId !== routine.botId) this.groupings.settleFolders(previousBotId);
       // Turned back on (Resume on the notice, the switch, the editor): the
       // auto-pause is over and the failure count starts again from zero.
       // Its failed runs stay in the history.
@@ -2662,7 +2545,7 @@ export class RoutineManager {
     for (const run of stopped?.cancelled ?? []) this.emitRun(run);
     interruptRunTurns(stopped?.waited ?? [], this.options);
     this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(routine.botId);
+    if (foldersChanged) this.groupings.emitFolders(routine.botId);
     const conversation = request ? { threadId: request.threadId, messageId: request.messageId } : meta?.conversation;
     if (enabledChanged && conversation?.threadId && this.options.onEnabledChanged) {
       try {
@@ -5436,353 +5319,6 @@ export class RoutineManager {
     // 2026-10-29: a thread chosen by an older app ("Post results to") is
     // no destination any more: every run reports into the bot's one
     // conversation. Accepted and left out, so an older client still saves.
-  }
-
-  // ── routine folders (2026-10-28, shared/routine-folders.ts) ─────────────
-
-  /** A bot's folders in order: its saved order, then any folder a routine
-   * names that the order does not. */
-  foldersOf(botId: string): string[] {
-    return orderedRoutineFolders(this.folderOrder.get(botId) ?? [], this.routines.filter((routine) => routine.botId === botId));
-  }
-
-  /** Every bot's folders in order, for the listing. */
-  listFolders(): Record<string, string[]> {
-    const botIds = new Set([...this.folderOrder.keys(), ...this.routines.flatMap((routine) => routine.folder ? [routine.botId] : [])]);
-    const out: Record<string, string[]> = {};
-    for (const botId of botIds) {
-      const folders = this.foldersOf(botId);
-      if (folders.length) out[botId] = folders;
-    }
-    return out;
-  }
-
-  /** The spelling to store for a folder the caller named: the bot's own one
-   * whatever the case, or a new one while the bot has room for it. */
-  private admitFolder(botId: string, name: string): string {
-    const folders = this.foldersOf(botId);
-    const canonical = canonicalRoutineFolder(folders, name);
-    if (canonical === name && !folders.some((existing) => routineFolderKey(existing) === routineFolderKey(name)) && folders.length >= ROUTINE_FOLDERS_PER_BOT) {
-      throw new RoutineInputError(`A bot keeps at most ${ROUTINE_FOLDERS_PER_BOT} routine folders`);
-    }
-    return canonical;
-  }
-
-  /** Write down a bot's folder order as it now is (a new folder goes last).
-   * True when it changed. */
-  private settleFolders(botId: string): boolean {
-    const before = this.folderOrder.get(botId) ?? [];
-    const after = this.foldersOf(botId);
-    if (JSON.stringify(before) === JSON.stringify(after)) return false;
-    if (after.length) this.folderOrder.set(botId, after);
-    else this.folderOrder.delete(botId);
-    return true;
-  }
-
-  private emitFolders(botId: string) {
-    this.options.emit?.({ kind: "routine.folders", botId, folders: this.foldersOf(botId) });
-  }
-
-  private folderNamed(botId: string, name: string): string | null {
-    const key = routineFolderKey(cleanRoutineFolder(name) ?? "");
-    return this.foldersOf(botId).find((folder) => routineFolderKey(folder) === key) ?? null;
-  }
-
-  /** One folder change: apply it in one write, then tell every client. */
-  private folderChange(botId: string, mutate: () => Routine[], undo?: RoutineFolderUndo): RoutineFolderResult {
-    this.assertWritable();
-    let changed: Routine[] = [];
-    let foldersChanged = false;
-    this.commitMutation(() => {
-      changed = mutate();
-      foldersChanged = this.settleFolders(botId);
-    });
-    for (const routine of changed) this.emitRoutine(routine);
-    if (foldersChanged) this.emitFolders(botId);
-    return { folders: this.foldersOf(botId), routines: changed.map((routine) => this.routineWithHealth(routine)), ...(undo ? { undo } : {}) };
-  }
-
-  private botRoutines(botId: string): Routine[] {
-    return this.routines.filter((routine) => routine.botId === botId);
-  }
-
-  /** An empty folder at the end of the bot's order (or the one it has). */
-  createFolder(botId: string, name: string): RoutineFolderResult {
-    const clean = cleanRoutineFolder(name);
-    if (!clean) throw new RoutineInputError("Give the folder a name");
-    const folder = this.admitFolder(botId, clean);
-    return this.folderChange(botId, () => {
-      const order = this.foldersOf(botId);
-      if (!order.includes(folder)) this.folderOrder.set(botId, [...order, folder]);
-      return [];
-    });
-  }
-
-  /** Rename a folder in place. Renamed onto another folder of the bot, the
-   * two become one, in the other's place. Null when there is no such folder. */
-  renameFolder(botId: string, from: string, to: string): RoutineFolderResult | null {
-    const current = this.folderNamed(botId, from);
-    if (!current) return null;
-    const clean = cleanRoutineFolder(to);
-    if (!clean) throw new RoutineInputError("Give the folder a name");
-    const other = this.foldersOf(botId).find((folder) => folder !== current && routineFolderKey(folder) === routineFolderKey(clean));
-    const target = other ?? clean;
-    return this.folderChange(botId, () => {
-      const order = this.foldersOf(botId);
-      this.folderOrder.set(botId, other ? order.filter((folder) => folder !== current) : order.map((folder) => folder === current ? target : folder));
-      const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
-      for (const routine of moved) routine.folder = target;
-      return moved;
-    });
-  }
-
-  /** Remove a folder: its routines go back to no folder; none is deleted. */
-  deleteFolder(botId: string, name: string): RoutineFolderResult | null {
-    const current = this.folderNamed(botId, name);
-    if (!current) return null;
-    return this.folderChange(botId, () => {
-      const moved = this.botRoutines(botId).filter((routine) => routine.folder !== undefined && routineFolderKey(routine.folder) === routineFolderKey(current));
-      for (const routine of moved) delete routine.folder;
-      this.folderOrder.set(botId, this.foldersOf(botId).filter((folder) => folder !== current));
-      return moved;
-    });
-  }
-
-  /** The person's order. Names the bot does not have are ignored; folders
-   * left out keep their place after the named ones. */
-  reorderFolders(botId: string, order: readonly string[]): RoutineFolderResult {
-    return this.folderChange(botId, () => {
-      const folders = this.foldersOf(botId);
-      const named = order.flatMap((name) => {
-        const key = routineFolderKey(cleanRoutineFolder(name) ?? "");
-        const found = folders.find((folder) => routineFolderKey(folder) === key);
-        return found ? [found] : [];
-      });
-      this.folderOrder.set(botId, orderedRoutineFolders([...named, ...folders], []));
-      return [];
-    });
-  }
-
-  /** Put routines of this bot in a folder (made at the end when new), or in
-   * none (null). Ids of another bot's routines are refused. */
-  moveToFolder(botId: string, routineIds: readonly string[], folder: string | null): RoutineFolderResult {
-    const routines = routineIds.map((id) => this.routines.find((routine) => routine.id === id && routine.botId === botId));
-    if (routines.some((routine) => !routine)) throw Object.assign(new RoutineInputError("no such routine"), { status: 404 });
-    const clean = folder === null ? undefined : cleanRoutineFolder(folder);
-    if (folder !== null && !clean) throw new RoutineInputError("Give the folder a name");
-    const target = clean ? this.admitFolder(botId, clean) : undefined;
-    return this.folderChange(botId, () => {
-      const moved = (routines as Routine[]).filter((routine) => routine.folder !== target);
-      for (const routine of moved) {
-        if (target) routine.folder = target;
-        else delete routine.folder;
-      }
-      return moved;
-    });
-  }
-
-  /** Sort by prefix: each routine in no folder whose name starts with
-   * "[X]" goes in folder X and loses the prefix. Only when the person asks;
-   * the answer carries what Undo (restoreFolders) puts back. */
-  sortByPrefix(botId: string): RoutineFolderResult {
-    // Oldest first: "[Daily]" and a later "[daily]" become the folder as the
-    // person first spelled it.
-    const plan = routinePrefixPlan([...this.botRoutines(botId)].reverse().sort((a, b) => a.createdAt - b.createdAt));
-    if (!plan.length) return { folders: this.foldersOf(botId), routines: [] };
-    const undo: RoutineFolderUndo = {
-      botId,
-      folders: this.foldersOf(botId),
-      routines: plan.map(({ id }) => {
-        const routine = this.routines.find((candidate) => candidate.id === id)!;
-        return { id, name: routine.name, ...(routine.folder ? { folder: routine.folder } : {}) };
-      }),
-    };
-    for (const step of plan) this.admitFolder(botId, step.folder);
-    const at = this.now();
-    return this.folderChange(botId, () => plan.map((step) => {
-      const routine = this.routines.find((candidate) => candidate.id === step.id)!;
-      routine.folder = canonicalRoutineFolder(this.foldersOf(botId), step.folder);
-      routine.name = step.name.slice(0, 80);
-      routine.updatedAt = Math.max(at, routine.updatedAt + 1);
-      return routine;
-    }), undo);
-  }
-
-  /** Undo of a folder action: names, folders and the order as they were.
-   * Routines deleted or moved to another bot since are left alone. */
-  restoreFolders(botId: string, undo: RoutineFolderUndo): RoutineFolderResult {
-    const at = this.now();
-    return this.folderChange(botId, () => {
-      const changed: Routine[] = [];
-      for (const entry of undo.routines) {
-        const routine = this.routines.find((candidate) => candidate.id === entry.id && candidate.botId === botId);
-        if (!routine) continue;
-        const name = String(entry.name ?? "").trim().slice(0, 80);
-        const folder = cleanRoutineFolder(entry.folder);
-        if (name && name !== routine.name) {
-          routine.name = name;
-          routine.updatedAt = Math.max(at, routine.updatedAt + 1);
-        }
-        if (folder) routine.folder = folder;
-        else delete routine.folder;
-        changed.push(routine);
-      }
-      const saved = undo.folders.flatMap((name) => {
-        const folder = cleanRoutineFolder(name);
-        return folder ? [folder] : [];
-      });
-      // The order as it was, minus a folder Sort by prefix made that nothing
-      // is in any more.
-      const used = new Set(this.botRoutines(botId).flatMap((routine) => routine.folder ? [routineFolderKey(routine.folder)] : []));
-      const kept = orderedRoutineFolders(saved, this.botRoutines(botId)).filter((folder, index) => index < saved.length || used.has(routineFolderKey(folder)));
-      this.folderOrder.set(botId, kept.slice(0, ROUTINE_FOLDERS_PER_BOT));
-      return changed;
-    });
-  }
-
-  // ── routine outcomes (#4098, shared/outcome-records.ts) ─────────────────
-
-  /** A bot's stored outcomes in the person's order. */
-  outcomesOf(botId: string): OutcomeRecord[] {
-    return orderedOutcomeRecords(this.outcomesByBot.get(botId) ?? [], this.botRoutines(botId), this.now());
-  }
-
-  /** Every bot's outcomes in order, for the listing. */
-  listOutcomes(): Record<string, OutcomeRecord[]> {
-    const botIds = new Set([
-      ...this.outcomesByBot.keys(),
-      ...this.routines.flatMap((routine) => routine.outcome ? [routine.botId] : []),
-    ]);
-    const out: Record<string, OutcomeRecord[]> = {};
-    for (const botId of botIds) {
-      const outcomes = this.outcomesOf(botId);
-      if (outcomes.length) out[botId] = outcomes;
-    }
-    return out;
-  }
-
-  private admitOutcome(botId: string, id: string): string {
-    const clean = cleanOutcomeId(id);
-    if (!clean) throw new RoutineInputError("Give the outcome an id");
-    const known = this.outcomesOf(botId).find((record) => record.id === clean);
-    if (!known) throw new RoutineInputError("no such outcome");
-    return known.id;
-  }
-
-  private emitOutcomes(botId: string) {
-    this.options.emit?.({ kind: "routine.outcomes", botId, outcomes: this.outcomesOf(botId) });
-  }
-
-  private outcomeChange(botId: string, mutate: () => Routine[]): { outcomes: OutcomeRecord[]; routines: Routine[] } {
-    this.assertWritable();
-    let changed: Routine[] = [];
-    this.commitMutation(() => {
-      changed = mutate();
-      const saved = this.outcomesByBot.get(botId) ?? [];
-      if (saved.length) this.outcomesByBot.set(botId, saved);
-      else this.outcomesByBot.delete(botId);
-    });
-    for (const routine of changed) this.emitRoutine(routine);
-    this.emitOutcomes(botId);
-    return { outcomes: this.outcomesOf(botId), routines: changed.map((routine) => this.routineWithHealth(routine)) };
-  }
-
-  createOutcome(botId: string, name: string, note?: string): { outcomes: OutcomeRecord[]; routines: Routine[] } {
-    const clean = cleanOutcomeName(name);
-    if (!clean) throw new RoutineInputError("Give the outcome a name");
-    const cleanedNote = cleanOutcomeNote(note);
-    if ((this.outcomesByBot.get(botId) ?? []).length >= OUTCOMES_PER_BOT) {
-      throw new RoutineInputError(`A bot keeps at most ${OUTCOMES_PER_BOT} outcomes`);
-    }
-    const at = this.now();
-    const record: OutcomeRecord = {
-      id: randomUUID(),
-      name: clean,
-      ...(cleanedNote ? { note: cleanedNote } : {}),
-      createdAt: at,
-      updatedAt: at,
-    };
-    return this.outcomeChange(botId, () => {
-      this.outcomesByBot.set(botId, [...(this.outcomesByBot.get(botId) ?? []), record]);
-      return [];
-    });
-  }
-
-  renameOutcome(botId: string, id: string, name: string): { outcomes: OutcomeRecord[]; routines: Routine[] } | null {
-    const current = this.outcomesOf(botId).find((record) => record.id === id);
-    if (!current || !(this.outcomesByBot.get(botId) ?? []).some((record) => record.id === id)) return null;
-    const clean = cleanOutcomeName(name);
-    if (!clean) throw new RoutineInputError("Give the outcome a name");
-    const at = this.now();
-    return this.outcomeChange(botId, () => {
-      this.outcomesByBot.set(botId, (this.outcomesByBot.get(botId) ?? []).map((record) =>
-        record.id === id ? { ...record, name: clean, updatedAt: at } : record));
-      return [];
-    });
-  }
-
-  noteOutcome(botId: string, id: string, note: string | null): { outcomes: OutcomeRecord[]; routines: Routine[] } | null {
-    if (!(this.outcomesByBot.get(botId) ?? []).some((record) => record.id === id)) return null;
-    const cleaned = note === null ? undefined : cleanOutcomeNote(note);
-    if (note !== null && !cleaned) throw new RoutineInputError("Give the outcome a note, or clear it");
-    const at = this.now();
-    return this.outcomeChange(botId, () => {
-      this.outcomesByBot.set(botId, (this.outcomesByBot.get(botId) ?? []).map((record) => {
-        if (record.id !== id) return record;
-        const next = { ...record, updatedAt: at };
-        if (cleaned) next.note = cleaned;
-        else delete next.note;
-        return next;
-      }));
-      return [];
-    });
-  }
-
-  reorderOutcomes(botId: string, order: readonly string[]): { outcomes: OutcomeRecord[]; routines: Routine[] } {
-    return this.outcomeChange(botId, () => {
-      const saved = this.outcomesByBot.get(botId) ?? [];
-      const byId = new Map(saved.map((record) => [record.id, record]));
-      const named = order.flatMap((id) => {
-        const found = byId.get(id);
-        if (!found) return [];
-        byId.delete(id);
-        return [found];
-      });
-      this.outcomesByBot.set(botId, [...named, ...byId.values()]);
-      return [];
-    });
-  }
-
-  moveToOutcome(botId: string, routineIds: readonly string[], outcome: string | null): { outcomes: OutcomeRecord[]; routines: Routine[] } {
-    const routines = routineIds.map((id) => this.routines.find((candidate) => candidate.id === id && candidate.botId === botId));
-    if (routines.some((routine) => !routine)) throw Object.assign(new RoutineInputError("no such routine"), { status: 404 });
-    const target = outcome === null ? undefined : this.admitOutcome(botId, outcome);
-    const at = this.now();
-    return this.outcomeChange(botId, () => {
-      const changed: Routine[] = [];
-      for (const routine of routines) {
-        if (!routine) continue;
-        if (target) routine.outcome = target;
-        else delete routine.outcome;
-        routine.updatedAt = Math.max(at, routine.updatedAt + 1);
-        changed.push(routine);
-      }
-      return changed;
-    });
-  }
-
-  deleteOutcome(botId: string, id: string): { outcomes: OutcomeRecord[]; routines: Routine[] } | null {
-    if (!(this.outcomesByBot.get(botId) ?? []).some((record) => record.id === id)) return null;
-    const at = this.now();
-    return this.outcomeChange(botId, () => {
-      const moved = this.botRoutines(botId).filter((routine) => routine.outcome === id);
-      for (const routine of moved) {
-        delete routine.outcome;
-        routine.updatedAt = Math.max(at, routine.updatedAt + 1);
-      }
-      this.outcomesByBot.set(botId, (this.outcomesByBot.get(botId) ?? []).filter((record) => record.id !== id));
-      return moved;
-    });
   }
 
   private emitRoutine(routine: Routine) {

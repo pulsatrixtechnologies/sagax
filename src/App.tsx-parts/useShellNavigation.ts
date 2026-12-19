@@ -13,7 +13,7 @@ import { toggleInboxTray } from "@/lib/inbox-tray";
 import { focusNotices } from "@/lib/notices-focus";
 import { focusComposer } from "@/lib/composer-focus";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
-import { openSearchChord } from "@/lib/command-palette-open";
+import { openCommandPalette, openSearchChord } from "@/lib/command-palette-open";
 import { toggleScreenPanel } from "@/lib/screen-panel";
 import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";

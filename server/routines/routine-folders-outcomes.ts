@@ -4,7 +4,7 @@
  * stay in shared/routine-folders.ts and shared/outcome-records.ts. */
 import { randomUUID } from "node:crypto";
 
-import { cloneRoutine, type Routine } from "./routine-shape.ts";
+import { type Routine } from "./routine-shape.ts";
 import {
   canonicalRoutineFolder,
   cleanRoutineFolder,
@@ -33,13 +33,6 @@ export interface RoutineFolderResult {
   folders: string[];
   routines: Routine[];
   undo?: RoutineFolderUndo;
-}
-
-/** The wire copy of a routine: its stored clone minus the server-private
- * library stamp (routineWithHealth drops it; packageStamps() reads it). */
-export function visibleRoutine(routine: Routine): Routine {
-  const { installedPackage: _installedPackage, ...visible } = cloneRoutine(routine);
-  return visible;
 }
 
 /** What the grouping actions of the manager need from it: the routines,

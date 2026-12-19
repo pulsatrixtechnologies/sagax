@@ -49,7 +49,7 @@ export function SidebarSectionHeader({
   trackInputModality();
   // a layout whose Alt+Up/Down changes bot leaves the keys to it; the
   // section's menu still moves it (#8697)
-  const keysMove = reorderable && activeChords() === "sagax";
+  const keysMove = reorderable && activeChords() !== "grok";
   const onHeaderKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!keysMove || !event.altKey) return;
     if (event.key === "ArrowUp") {

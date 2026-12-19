@@ -121,7 +121,7 @@ export function useSidebarRoomDrag({ dispatch, announce, enabled, groups }: {
       onKeyDown: (event) => {
         if (!(event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown"))) return;
         // a layout whose Alt+Up/Down changes bot leaves the keys to it (#8697)
-        if (activeChords() !== "sagax") return;
+        if (activeChords() === "grok") return;
         const list = listOf(groupId);
         if (!list || !onRoomRow(event.target, groupId)) return;
         event.preventDefault();

@@ -3,6 +3,7 @@ import { api } from "@/state/store";
 import { pinnedFreeTextQuestion } from "@/lib/pending-question";
 import { sendFirstFollowUp } from "@/lib/follow-up-composer";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { personalizeEntry } from "@/lib/personalize-preferences";
 import { COMPOSER_ATTACH_EVENT } from "./Composer.tsx-parts/constants";
 import type { ComposerProps } from "./Composer.tsx-parts/types";
@@ -33,6 +34,7 @@ export function Composer({
   group,
   members,
   onEditLast,
+  lastPrompt,
   nudgePeer = null,
   nudgeGroup = null,
   replyTo,
@@ -204,6 +206,7 @@ export function Composer({
   const suggestionBlocked = suggestions === undefined || Boolean(session.approval) || voice.recording
     || draft.attachmentPending || acceptsPinnedAnswer || suggestions.unavailable;
 
+  const restoresPrompt = useInterfaceLayout().chords === "dots";
   const onKeyDown = useComposerKeyDown({
     commandPickerOpen: commands.commandPickerOpen,
     mentionPickerOpen: commands.mentionPickerOpen,
@@ -222,7 +225,8 @@ export function Composer({
     recording: voice.recording,
     busy: session.busy,
     locked: session.locked,
-    onEditLast,
+    // the Dots layout's list: Up brings the previous prompt back and edits nothing (#8717)
+    onEditLast: restoresPrompt ? lastPrompt ? () => { draft.editText(lastPrompt); focus.setCaret(lastPrompt.length); } : undefined : onEditLast,
     interruptTurn: queue.interruptTurn,
     sendKey: session.sendKey,
     canSteer: group ? queue.roomSteers : session.canSteer,

@@ -139,6 +139,7 @@ export function ChatViewPagePanel({
           onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
             ? () => setEditingId(lastUserMessage.id)
             : undefined}
+          lastPrompt={lastUserMessage?.text}
         />
       )}
     </div>

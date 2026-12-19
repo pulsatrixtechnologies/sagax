@@ -393,6 +393,7 @@ export function ChatViewShell(m: Record<string, any>) {
         onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
           ? () => setEditingId(lastUserMessage.id)
           : undefined}
+        lastPrompt={lastUserMessage?.text}
         onRetryLast={regenerate}
         suggestions={{ messages, unavailable: followUpBlocked }}
       />

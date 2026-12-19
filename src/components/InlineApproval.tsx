@@ -68,11 +68,13 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       {(!fallback || canAnswer) && seconds !== 0 && (
         // A confirm dialog over the chat leaves the row painted but inert (no
         // pointer, no keyboard, no assistive tech) until it closes (#8497);
-        // only a withdrawn row goes invisible.
+        // only a withdrawn row goes invisible. Grants that name a bot already
+        // require that bot. A session grant and a rule written on the card
+        // stay when the thread scrolls (#8500).
         <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible"}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-            : <PendingApprovalActions variant="inline" active={canAnswer} canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+            : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
         </div>
       )}
     </div>

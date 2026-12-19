@@ -6,7 +6,7 @@ import { createSettleParallelFallback } from "./settleParallelFallback.ts";
 function fakeHost(awaiting: boolean) {
   const appended: any[] = [];
   const bot = { id: "bot-1", name: "Gaston" };
-  const task = { threadId: "task-1", title: "Slogans", parallelOf: { threadId: "main", messageId: "m-1", cardMessageId: "c-1" } as any, closedBy: undefined };
+  const task = { threadId: "task-1", title: "Slogans", parallelOf: { threadId: "main", messageId: "m-1", cardMessageId: "c-1" } as any, closedBy: undefined as { botId: string; name: string; at: number } | undefined };
   const host: Record<string, any> = {
     DATA_DIR: "/tmp", appendAdminAction: () => {}, IDENTITY: { kind: "sagax" },
     pendingParallelTask: (threadId: string) => threadId === "task-1" && task.parallelOf.reportedAt === undefined ? { bot, task } : null,
@@ -17,7 +17,11 @@ function fakeHost(awaiting: boolean) {
       taskByThread: () => ({ threadId: "main" }),
       messagesFor: () => [{ id: "m-1", kind: "text" }],
       appendMessage: (threadId: string, message: any) => appended.push({ threadId, ...message }),
-      setTaskClosedBy: () => {},
+      // The row reads closedBy. Apply the stamp the store would, so a settle
+      // that still closes the thread fails on the thread itself.
+      setTaskClosedBy: (_botId: string, _threadId: string, closedBy: { botId: string; name: string; at: number } | null) => {
+        task.closedBy = closedBy ?? undefined;
+      },
     },
     languageOfPerson: () => "en", effectiveBotOwner: () => "owner-1",
     redactSecretsInText: (text: string) => text,
@@ -40,6 +44,13 @@ describe("settleParallelTask (#2808)", () => {
     expect(world.appended).toHaveLength(1);
     expect(world.appended[0]).toMatchObject({ threadId: "main", parallelTask: { role: "result", state: "done" } });
     expect(world.appended[0].text).toContain("Nova proposes three slogans.");
+  });
+
+  it("settling a done task never closes its thread (#8446)", () => {
+    const world = fakeHost(false);
+    createSettleParallelTask(() => world.host)("task-1", { ok: true, reply: "Three slogans, done." });
+    expect(world.appended[0].parallelTask.state).toBe("done");
+    expect(world.task.closedBy).toBeUndefined();
   });
 
   it("a relayed teammate reply settles at once", () => {

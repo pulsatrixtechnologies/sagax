@@ -1103,6 +1103,16 @@
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
       "since": "2026-11-11"
+    },
+    {
+      "file": "server/cloud-computer-lazy.e2e.test.ts",
+      "test": "a cloud computer starts only when the bot uses it > a room message to a member on Cloud computer makes no relay call either",
+      "platforms": [
+        "windows-latest"
+      ],
+      "owner": "unassigned",
+      "reason": "Red on purpose in #8479: deleting the bot after a room turn answers 500 because a warm engine still holds the workspace folder and Windows will not remove it. The cause and the still-required fix are in #8462. Added by the reviewer's request, not by a fill run.",
+      "since": "2026-12-19"
     }
   ],
   "seeded": "https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607"

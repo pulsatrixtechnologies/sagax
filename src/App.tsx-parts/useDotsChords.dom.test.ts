@@ -19,7 +19,7 @@ import { useLayoutChords } from "./useLayoutChords";
 const bot = (id: string, pinned = false): Bot => ({
   id, threadId: `t-${id}`, name: id, title: "", description: "", color: "green", notifications: true, unread: false,
   modelSelection: { instanceId: "test", model: "m" }, messages: [],
-  tasks: [{ threadId: `t-${id}`, title: "Open chat", pinned }, { threadId: `old-${id}`, title: "Older chat" }],
+  tasks: [{ threadId: `t-${id}`, title: "Open chat", createdAt: 2, pinned }, { threadId: `old-${id}`, title: "Older chat", createdAt: 1 }],
 } as Bot);
 
 let root: Root;

@@ -14757,6 +14757,7 @@
   "providers.state.keyMissing": "Clé manquante",
   "providers.state.adminOff": "Désactivé par l'admin",
   "providers.state.offline": "Ne répond pas",
+  "providers.state.missing": "Pas encore configuré",
   "providers.state.available": "Non connecté",
   "providers.brings.voice": "Voix",
   "providers.brings.images": "Images",

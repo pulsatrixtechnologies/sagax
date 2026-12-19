@@ -493,7 +493,12 @@ describe("providerRows", () => {
     expect(connectionAction({ kind: "key", state: "connected", manage: false }, false)).toBeNull();
     expect(connectionAction({ kind: "server", state: "connected", manage: true }, false)).toBe("remove");
     expect(connectionAction({ kind: "local", state: "connected", manage: true }, false)).toBe("turnOff");
-    expect(connectionAction({ kind: "local", state: "offline", manage: true }, false)).toBe("turnOn");
+    // #8614: a local engine that is missing or not responding is fixed on
+    // Cet ordinateur (add a server), never by a list button flipping the
+    // expose switch over nothing; only the off-but-listed engine keeps Turn on.
+    expect(connectionAction({ kind: "local", state: "offline", manage: true }, false)).toBeNull();
+    expect(connectionAction({ kind: "local", state: "missing", manage: true }, false)).toBeNull();
+    expect(connectionAction({ kind: "local", state: "available", manage: true }, false)).toBe("turnOn");
     expect(connectionAction({ kind: "key", state: "adminOff", manage: true }, false)).toBeNull();
   });
 });

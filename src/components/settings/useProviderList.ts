@@ -30,7 +30,10 @@ export function useLocalModels(): { value: LocalModelSettings | null; set: (patc
   const [value, setValue] = useState<LocalModelSettings | null>(null);
   useEffect(() => {
     let live = true;
-    api<LocalModelSettings>("/api/me/local-models").then((next) => { if (live) setValue(next?.endpoints ? next : null); }, () => { if (live) setValue(null); });
+    // #8614: an empty endpoints list is a real state (the local engine is
+    // missing, its row says so), not an old server: null stays for a server
+    // that does not answer the route at all.
+    api<LocalModelSettings>("/api/me/local-models").then((next) => { if (live) setValue(next && Array.isArray(next.endpoints) ? next : null); }, () => { if (live) setValue(null); });
     return () => { live = false; };
   }, []);
   const set = (patch: { expose?: boolean }) => {
@@ -41,16 +44,22 @@ export function useLocalModels(): { value: LocalModelSettings | null; set: (patc
   return { value, set };
 }
 
-/** This computer as one line: on with its models and what the served list
- * says it does besides chat (#5742), or off. */
+/** This computer as one line (#8614): on with its models and what the
+ * served list says it does besides chat (#5742), off, not responding (every
+ * listed server probed offline while the switch is off), or missing (no
+ * loopback server added yet). */
 export function computerRow(local: LocalModelSettings | null, catalog: ProviderCatalog | null = null): ProviderRow | null {
   if (!local) return null;
   // D-20261215-026 (mockup A): the models the served list gives to its Ollama
   // entry are counted on that line, not on this computer's.
   const models = computerModelCount(local, catalog);
+  const endpoints = local.endpoints;
+  const silent = !local.expose && local.connected && endpoints.length > 0
+    && endpoints.every((endpoint) => local.probes.find((probe) => probe.id === endpoint.id)?.status === "offline");
   const row: ProviderRow = {
     id: COMPUTER_PROVIDER_ID, kind: "local", name: "", payer: "computer", keyWhere: "none",
-    state: local.expose ? "connected" : "available", instanceIds: [], brings: [{ models }], manage: true,
+    state: endpoints.length === 0 ? "missing" : silent ? "offline" : local.expose ? "connected" : "available",
+    instanceIds: [], brings: [{ models }], manage: true,
   };
   row.brings.push(...lineUses(row, catalog));
   return row;
@@ -224,7 +233,9 @@ export function useProviderList(): ProviderList {
     const at = list.findIndex((group) => group.kind === "computer" || group.kind === "other");
     const withServers = at < 0 ? [...list, ...servers] : [...list.slice(0, at), ...servers, ...list.slice(at)];
     const withOllama = ollama ? [...withServers, ollama] : withServers;
-    return computer?.state === "connected" ? [...withOllama, ...providerGroups([computer], state.instances)] : withOllama;
+    // #8614: the local engine keeps its own row whatever its state: the list
+    // says whether it is missing or not responding, not only when it is on.
+    return computer ? [...withOllama, ...providerGroups([computer], state.instances)] : withOllama;
   }, [rows, state.instances, piServers.servers, computer?.state, ollama]); // eslint-disable-line react-hooks/exhaustive-deps
   const pages = useMemo(() => [
     ...providerGroups(pageProviderRows(rows), state.instances),

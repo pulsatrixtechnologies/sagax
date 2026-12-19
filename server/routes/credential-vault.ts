@@ -149,6 +149,7 @@ export function grantedNote(item: VaultItemListing, mode: VaultGrantMode): strin
     (item.kind === "apiKey" && item.injection
       ? "Continue the task: call the API with vault_http_request and this handle (Sagax adds the key itself), or fill it in the browser with fill_credential. You never receive the value, and must not ask for it in chat."
       : "Continue the task: in the browser, call fill_credential with this handle and field login to sign in (or one field at a time). You never receive the value, and must not ask for it in chat.") +
+    (mode !== "once" && !item.lent ? " Calling request_login again for these sites comes back with this handle and no new card until the person removes it; the value stays in the vault." : "") +
     (item.source === "1password" ? " This login lives in 1Password: at the fill, 1Password may ask the person to approve on their computer; if the fill says 1Password did not answer, tell them and wait, never ask for the password." : "");
 }
 

@@ -15,9 +15,9 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { InterfacePresets } from "../components/settings/InterfacePresets";
 import { ConfirmProvider } from "../components/ConfirmProvider";
-import { applyInterfacePreset, INTERFACE_PRESET_IDS, type InterfacePresetId } from "../lib/interface-presets";
+import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, type InterfacePresetId } from "../lib/interface-presets";
 import { loadLocale } from "../lib/i18n";
-import { setConversationHeader } from "../lib/conversation-header";
+import { botReplyBubbles } from "../lib/bot-reply-bubbles";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot, type Message } from "../state/store";
 import { useStoreSelector } from "../state/store-selector";
@@ -29,10 +29,11 @@ const preset = presetParam && (INTERFACE_PRESET_IDS as readonly string[]).includ
 const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 await loadLocale(params.get("lang") ?? "fr");
-// Wear the preset, then move one setting: the screen says Custom and a tile
-// click asks first (the confirm dialog of the issue).
+// Wear the preset, then flip the reply bubbles it does not already wear:
+// every preset is compared on that setting, so the screen says Custom and a
+// tile click asks first, whatever the preset: the confirm dialog of the issue.
 applyInterfacePreset(preset);
-setConversationHeader("title");
+botReplyBubbles.set(INTERFACE_PRESETS[preset].bubbles === "on" ? "off" : "on");
 
 const realFetch = window.fetch.bind(window);
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });

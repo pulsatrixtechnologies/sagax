@@ -11,6 +11,39 @@ const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-c
 // (#8497: the approval card's buttons changed while the dialog was open).
 const modalOverlay = "[data-modal-overlay]";
 
+// The overlay mounts and unmounts while the chat stays mounted, so its
+// presence is watched on its own: the cards behind it are painted but must
+// not take an answer while it is open, and answer again the moment it closes.
+let overlayCovered = false;
+const overlayListeners = new Set<() => void>();
+let overlayObserver: MutationObserver | undefined;
+
+function sampleOverlayCovered() {
+  const covered = typeof document !== "undefined" && Boolean(document.querySelector(modalOverlay));
+  if (covered === overlayCovered) return;
+  overlayCovered = covered;
+  for (const listener of overlayListeners) listener();
+}
+
+/** True while a [data-modal-overlay] (a confirm dialog) covers the page:
+ * painted cards behind it stay out of reach until the dialog closes. */
+export function useModalOverlayCovered() {
+  const subscribeOverlay = useCallback((listener: () => void) => {
+    overlayListeners.add(listener);
+    overlayObserver ??= new MutationObserver(sampleOverlayCovered);
+    overlayObserver.observe(document.documentElement, { subtree: true, childList: true });
+    sampleOverlayCovered();
+    return () => {
+      overlayListeners.delete(listener);
+      if (!overlayListeners.size) {
+        overlayObserver?.disconnect();
+        overlayObserver = undefined;
+      }
+    };
+  }, []);
+  return useSyncExternalStore(subscribeOverlay, () => overlayCovered, () => false);
+}
+
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
 type Destination = { node: HTMLElement; floating?: boolean };
 type Location = { element: HTMLElement; fallback: boolean };
@@ -249,7 +282,8 @@ export function approvalSurfaceKey(message: Message, threadId: string) {
 // across surface changes while the rule is being written.
 export function reserveApproval(id: string, source?: HTMLElement) {
   publish();
-  if (snapshot.modal || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
+  // A confirm dialog asks first: its painted buttons take no answer (#8497).
+  if (snapshot.modal || overlayCovered || answered.has(id) || reserved.has(id) || snapshot.locations.get(id)?.element !== source) return false;
   reserved.add(id);
   return true;
 }

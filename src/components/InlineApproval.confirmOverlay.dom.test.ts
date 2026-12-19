@@ -1,19 +1,24 @@
 // @vitest-environment happy-dom
 // #8497: a confirm dialog over the chat must not change the approval card
 // behind it. While the dialog is open the card keeps its Deny / Always allow
-// / Allow once buttons, and a real panel covering the column still withdraws
-// the card to the composer's reminder.
-import { act, createElement, useRef, type ReactNode } from "react";
+// / Allow once buttons, stays painted, and is inert: it must not take an
+// answer by click or keyboard. When the dialog closes, the card answers
+// again. A real panel covering the column still withdraws the card to the
+// composer's reminder, which is mounted here and asserted.
+import { act, createElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { mockApprovalGeometry } from "@/testing/approval-geometry";
-import { approvalSurfaceKey, useApprovalSurface } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, reopenApproval, useApprovalLayer } from "@/lib/approval-visibility";
 import { setLocale } from "@/lib/i18n";
-import type { Message } from "@/state/store";
+import type { Bot, Message } from "@/state/store";
 import { pendingApprovals, type Pending } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
+import { ConfirmDialog } from "./ConfirmDialog";
+import { ApprovalReminder } from "./Composer.tsx-parts/ApprovalReminder";
+import type { PinnedWaiting } from "./Composer.tsx-parts/PinnedWaitingCard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -44,11 +49,30 @@ const message = {
 const pending: Pending = pendingApprovals([message])[0]!;
 const key = approvalSurfaceKey(message, "report-thread");
 
-/** Stands in for the composer's reminder: the fallback surface of the same id. */
-function FallbackSource() {
-  const ref = useRef<HTMLDivElement>(null);
-  useApprovalSurface(ref, [key], true);
-  return createElement("div", { ref, "data-fallback-source": "" });
+/** The composer's reminder, the fallback surface of the same id. */
+const pinned = {
+  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending }],
+} as unknown as PinnedWaiting;
+
+function Reminder() {
+  return createElement(ApprovalReminder, {
+    pinned, threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
+  });
+}
+
+/** A real covering panel: a registered approval layer, as a settings sheet is. */
+function Panel({ show }: { show: boolean }) {
+  const register = useApprovalLayer(0);
+  return show ? createElement("section", { ref: register, "data-test-panel": "" }) : null;
+}
+
+function Harness({ open, panel }: { open: boolean; panel?: boolean }) {
+  return createElement("div", null,
+    createElement(InlineApproval, { pending, threadId: "report-thread", bot }),
+    createElement(Panel, { show: panel ?? false }),
+    createElement(Reminder, null),
+    createElement(ConfirmDialog, { open, title: "Archive this thread?", confirmLabel: "Archive", onCancel: () => {}, onConfirm: () => {} }),
+  );
 }
 
 let root: Root;
@@ -62,14 +86,19 @@ function mount(children: ReactNode) {
 function card() {
   return container.querySelector<HTMLElement>("[data-inline-approval] [data-approval-buttons]");
 }
+function button(label: string) {
+  return Array.from(container.querySelectorAll<HTMLElement>("[data-inline-approval] [data-approval-buttons] button"))
+    .find((candidate) => candidate.textContent === label);
+}
 
 beforeEach(() => {
+  reopenApproval(key);
   setLocale("en");
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  cover = () => null;
+  cover = () => container.querySelector("[data-test-panel]");
   restoreGeometry = mockApprovalGeometry({ visible: () => true, cover: () => cover() });
 });
 
@@ -82,27 +111,52 @@ afterEach(() => {
 });
 
 describe("an approval card under a confirm dialog", () => {
-  it("keeps its three buttons while a confirm dialog covers the chat", async () => {
-    const overlay = document.createElement("div");
-    overlay.setAttribute("data-modal-overlay", "");
-    document.body.append(overlay);
-    cover = () => overlay;
-    mount(createElement("div", null, createElement(InlineApproval, { pending, threadId: "report-thread", bot }), createElement(FallbackSource, null)));
-    await act(async () => {});
-    const buttons = container.querySelectorAll("[data-inline-approval] [data-approval-buttons] button");
-    expect(Array.from(buttons, (button) => button.textContent)).toEqual(["Deny", "Always allow", "Allow once"]);
-    expect(card()?.hasAttribute("inert")).toBe(false);
-    expect(container.querySelector("[data-approval-actions]")).toBeTruthy();
-    overlay.remove();
+  it("stays painted and inert under a real confirm dialog, and answers again once it closes", async () => {
+    mount(createElement(Harness, { open: false }));
+    await vi.waitFor(() => {
+      expect(card()?.hasAttribute("inert")).toBe(false);
+      expect(card()?.classList.contains("invisible")).toBe(false);
+      expect(container.querySelector("[data-approval-fallback]")).toBeNull();
+    });
+
+    mount(createElement(Harness, { open: true }));
+    await vi.waitFor(() => {
+      expect(document.querySelector("[data-modal-overlay]")).toBeTruthy();
+      expect(Array.from(card()?.querySelectorAll("button") ?? [], (node) => node.textContent)).toEqual(["Deny", "Always allow", "Allow once"]);
+      expect(card()?.hasAttribute("inert")).toBe(true);
+      expect(card()?.classList.contains("invisible")).toBe(false);
+      expect(container.querySelector("[data-approval-actions]")).toBeTruthy();
+      expect(container.querySelector("[data-approval-fallback]")).toBeNull();
+    });
+
+    const allow = button("Allow once")!;
+    act(() => { allow.click(); });
+    act(() => { allow.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
+    expect(send.mock.calls).toHaveLength(0);
+
+    mount(createElement(Harness, { open: false }));
+    await vi.waitFor(() => {
+      expect(card()?.hasAttribute("inert")).toBe(false);
+      expect(card()?.classList.contains("invisible")).toBe(false);
+    });
+    act(() => { button("Allow once")!.click(); });
+    await vi.waitFor(() => {
+      expect(send.mock.calls.filter(([action]) => (action as { type: string }).type === "decideRequest")).toHaveLength(1);
+    });
   });
 
-  it("still withdraws the card when a real panel covers the column", async () => {
-    const sheet = document.createElement("section");
-    document.body.append(sheet);
-    cover = () => sheet;
-    mount(createElement("div", null, createElement(InlineApproval, { pending, threadId: "report-thread", bot }), createElement(FallbackSource, null)));
-    await act(async () => {});
-    expect(card()?.hasAttribute("inert")).toBe(true);
-    sheet.remove();
+  it("withdraws the card to the composer reminder when a real panel covers the column", async () => {
+    mount(createElement(Harness, { open: false }));
+    await vi.waitFor(() => {
+      expect(card()?.hasAttribute("inert")).toBe(false);
+      expect(container.querySelector("[data-approval-fallback]")).toBeNull();
+    });
+
+    mount(createElement(Harness, { open: false, panel: true }));
+    await vi.waitFor(() => {
+      expect(card()?.hasAttribute("inert")).toBe(true);
+      expect(card()?.classList.contains("invisible")).toBe(true);
+      expect(container.querySelector("[data-approval-fallback] [data-approval-buttons]")).toBeTruthy();
+    });
   });
 });

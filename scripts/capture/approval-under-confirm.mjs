@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
  * Headless proof for #8497 (src/gallery/approval-under-confirm.html): the
- * approval card behind the preset confirm dialog, in the Grok mode and in the
- * default mode, light and dark, with the dialog closed and open. System
+ * approval card behind the preset confirm dialog, in every interface preset
+ * the themes cover, light and dark, with the dialog closed and open. System
  * Chrome, headless: no window opens.
- * Reference set: docs/screenshots/approval-under-confirm (cited here so the
- * #1386 docs-media guard keeps the PNGs on the product branch).
+ * The PNGs live on the shared proofs branch (pr-assets/shared, folder
+ * docs/screenshots/approval-under-confirm-8549/before|after), not on the
+ * product branch; --out points the run there.
  * Usage:
  *   node scripts/capture/approval-under-confirm.mjs [--out DIR] [--port N] [--tag before|after]
  *   (SAGAX_VERIFY_BROWSER_CHROME=<chrome> to point at the system browser)
@@ -28,6 +29,12 @@ const shots = [
   { preset: "grok", skin: "pulsatrix", label: "grok-dark" },
   { preset: "sagax", skin: "pulsatrix-light", label: "default-light" },
   { preset: "sagax", skin: "pulsatrix", label: "default-dark" },
+  { preset: "claude", skin: "pulsatrix-light", label: "claude-light" },
+  { preset: "claude", skin: "pulsatrix", label: "claude-dark" },
+  { preset: "duet", skin: "pulsatrix-light", label: "duet-light" },
+  { preset: "duet", skin: "pulsatrix", label: "duet-dark" },
+  { preset: "dots", skin: "pulsatrix-light", label: "dots-light" },
+  { preset: "dots", skin: "pulsatrix", label: "dots-dark" },
 ];
 
 async function waitForServer(url, ms = 120_000) {

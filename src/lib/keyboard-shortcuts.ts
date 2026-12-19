@@ -7,26 +7,10 @@ import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { isMacPlatform } from "./is-mac-platform";
 import { searchRow } from "./search-shortcut-rows";
+import type { ShortcutItem } from "./shortcut-item";
 
 export { isMacPlatform };
-
-/** Single keyboard shortcut entry with descriptions and platform-specific keys. */
-export interface ShortcutItem {
-  /** Stable identifier for the shortcut. */
-  id: string;
-  /** What it does, in a few words (#4097: the reference's short labels). */
-  description: string;
-  /** The grey words beside the label, when a few words need a precision. */
-  hint?: string;
-  /** Keys displayed on macOS (e.g. ["⌘", "K"]). */
-  macKeys: string[];
-  /** Keys displayed on Windows and Linux (e.g. ["Ctrl", "K"]); empty when
-   * the shortcut exists on macOS only (the row is then not shown there). */
-  winKeys: string[];
-  /** A second chord that does the same, shown after a grey slash; an empty
-   * list on a platform that has the first one only (src/lib/layout-chords.ts). */
-  alt?: Pick<ShortcutItem, "macKeys" | "winKeys">;
-}
+export type { ShortcutItem };
 
 /** Group of related shortcuts displayed under a section heading. */
 export interface ShortcutGroup {

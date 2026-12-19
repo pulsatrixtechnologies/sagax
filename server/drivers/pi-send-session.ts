@@ -45,7 +45,11 @@ export async function runPiSession(ctx: PiSendCtx): Promise<void> {
         const state = (await statePromise) as { sessionFile?: unknown } | undefined;
         if (typeof state?.sessionFile === "string" && state.sessionFile) ctx.sessionFile = state.sessionFile;
       } catch {
-        // no file: the next turn replays, as before
+        // get_state is not on this pi, so nothing named the session. The next
+        // turn replays the prompt. A file already in the folder belongs to
+        // another conversation: the handshake is before this turn's prompt,
+        // and pi writes its session file only once a user or assistant
+        // message exists, so that file is never this turn's.
       }
     }
     ctx.sessionReady = true;

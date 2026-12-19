@@ -723,15 +723,17 @@ describe("give a saved secret back by name (internal route)", () => {
     expect(String(answer.body.text)).toContain("request_credential");
   };
 
-  it("gives the saved value back under its name as a one-use ref", async () => {
+  it("gives the saved value back under its name as a one-use ref and records last used", async () => {
     const { vault, deliveries, posted, ask } = route();
-    vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    const saved = vault.saveFromCard(LOCAL_VAULT_PRINCIPAL, { botId: "bot-a", threadId: "t1", label: "Stripe key", value: VALUE, grant: { mode: "always" } });
+    expect(vault.item(LOCAL_VAULT_PRINCIPAL, saved.id)?.lastUsedAt).toBeUndefined();
     const answer = await ask({ name: "stripe key", delivery: "ref" });
     expect(answer.status).toBe(200);
     const ref = answer.body.secretRef as string;
     expect(ref).toMatch(/^secret-ref:[0-9a-f]{32}$/);
     expect(posted).toEqual([]);
     expect(JSON.stringify(answer)).not.toContain(VALUE);
+    expect(vault.item(LOCAL_VAULT_PRINCIPAL, saved.id)).toMatchObject({ lastUsedBy: "bot-a", lastUsedAt: expect.any(Number) });
     const owner = { botId: "bot-a", threadId: "t1" };
     const allowed = () => true;
     const first = deliveries.redeem({ env: { TOKEN: ref } }, owner, allowed, "test");

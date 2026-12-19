@@ -44,7 +44,7 @@ export interface BotSecretCardRouteDeps {
   /** Keep a custom secret behind the card and resume the turn. The card's
    * answer carries a typed value or the id of a saved vault item, never both.
    * `auth` is the person answering, whose vault the save writes to. */
-  saveCustomSecret?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, input: { value?: unknown; itemId?: string }) => { status: number; body: Record<string, unknown> };
+  saveCustomSecret?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, input: { value?: unknown; itemId?: string }) => { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }>;
   /** #4185: a product key card's values, sent to Perspicax as the person the
    * card was raised for, then tested; never kept here. */
   saveProductKey?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, values: unknown) => Promise<{ status: number; body: Record<string, unknown> }>;
@@ -79,7 +79,7 @@ export function createBotSecretCardRoutes(deps: BotSecretCardRouteDeps): RouteHa
         json(res, 404, NO_CARD);
         return;
       }
-      const result = deps.saveCustomSecret(auth, m[1]!, threadId, m[2]!, { value: fields.value, itemId: typeof fields.itemId === "string" ? fields.itemId : undefined });
+      const result = await deps.saveCustomSecret(auth, m[1]!, threadId, m[2]!, { value: fields.value, itemId: typeof fields.itemId === "string" ? fields.itemId : undefined });
       json(res, result.status, result.body);
       return;
     }

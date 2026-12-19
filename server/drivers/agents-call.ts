@@ -28,6 +28,7 @@ import { CALL_CONNECTOR_TOOL_NAME, callCallConnectorTool, callConnectorsTool, CO
 import { ARTIFACT_TOOL_NAMES, callArtifactTool } from "./agents-call-artifacts.ts";
 import { callTaskListTool, TASK_LIST_TOOL_NAMES } from "./agents-call-tasks.ts";
 import { HELP_TOOL_NAMES } from "./agents-help-tools.ts";
+import { PROGRESS_TOOL_NAMES } from "./agents-progress-tools.ts";
 import { WEB_SEARCH_TOOL_NAMES } from "./agents-web-search-tools.ts";
 import { RESEARCH_TOOL_NAMES } from "./agents-research-tools.ts";
 import { RESEARCH_TOOL_NAME } from "../../shared/research.ts";
@@ -129,6 +130,15 @@ export async function callTool(calledName: string, rawArgs: Json, base: ToolCall
   if (name === CALL_CONNECTOR_TOOL_NAME) return callCallConnectorTool(args, context);
   if (ARTIFACT_TOOL_NAMES.has(name)) return callArtifactTool(name, args, context);
   if (TASK_LIST_TOOL_NAMES.has(name)) return callTaskListTool(name, args, context);
+  // progress_update (server/progress-registry.ts): the thread's durable
+  // progress registry, written on the thread record; no approval.
+  if (PROGRESS_TOOL_NAMES.has(name)) {
+    if (context.externalRuntime) return { text: `Unknown tool: ${name}`, isError: true };
+    const record = args && typeof args === "object" && !Array.isArray(args) ? args : {};
+    const { ok, body } = await apiResponse("/api/internal/progress", { method: "POST", body: JSON.stringify(record) });
+    if (!ok) return { text: String(body.error ?? "The progress registry could not be changed."), isError: true };
+    return { text: String(body.text ?? "") };
+  }
   if (HELP_TOOL_NAMES.has(name)) {
     if (typeof args.question !== "string" || !args.question.trim()) {
       return {

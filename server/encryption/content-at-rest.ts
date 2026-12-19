@@ -39,7 +39,6 @@ import {
   readFileSync,
   readSync,
   readdirSync,
-  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -49,10 +48,11 @@ import {
   type Stats,
 } from "node:fs";
 import { appendFile, chmod, link, lstat, open as openHandle, rename, unlink, utimes, type FileHandle } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
 import { DATA_DIR } from "../config.ts";
+import { rootOfPath } from "./content-at-rest-path.ts";
 import { ContentSealError } from "./content-crypto.ts";
 import type { ExportedContentKey } from "../content-export.ts";
 import { ContentKeyUnavailable, WORKSPACE_OWNER, type LiveKey } from "./content-keys.ts";
@@ -174,44 +174,8 @@ export function registerAtRestRoot(root: AtRestRoot): void {
   scheduleAtRest();
 }
 
-const realRoots = new Map<string, string>();
-
-/** `\\?\` and `\\?\UNC\` prefixes from a native realpath. `path.relative` treats
- * them as a different root, so a sealed file would be read as its ciphertext. */
-function stripExtended(path: string): string {
-  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
-  if (path.startsWith("\\\\?\\")) return path.slice(4);
-  return path;
-}
-
-function realDir(dir: string): string {
-  let real = realRoots.get(dir);
-  if (real === undefined) {
-    // native, not the JS realpath: on Windows the JS one keeps an 8.3 short
-    // name while readers pass the long name from fs.promises.realpath.
-    try { real = stripExtended(realpathSync.native(dir)); } catch { return dir; }
-    realRoots.set(dir, real);
-  }
-  return real;
-}
-
-function under(dir: string, path: string): string | null {
-  const rel = relative(dir, path);
-  return rel && !rel.startsWith("..") && !rel.startsWith(sep) && !/^[A-Za-z]:/.test(rel) ? rel.split(sep).join("/") : null;
-}
-
-/** The root a path is in, by its spelling or by the root's real path (a
- * caller that resolved links, /var and /private/var on macOS, or an 8.3
- * short name beside the long name on Windows). */
 function rootOf(path: string): { root: AtRestRoot; relativePath: string } | null {
-  const spelled = process.platform === "win32" ? stripExtended(path) : path;
-  for (const root of roots) {
-    const real = realDir(root.dir);
-    const rel = under(root.dir, path) ?? under(real, path)
-      ?? (spelled === path ? null : under(root.dir, spelled) ?? under(real, spelled));
-    if (rel) return { root, relativePath: rel };
-  }
-  return null;
+  return rootOfPath(path, roots);
 }
 
 /** The context a file at `path` is sealed under: what it is, so a sealed

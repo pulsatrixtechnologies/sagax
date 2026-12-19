@@ -42,7 +42,7 @@ describe("the person's proactive choices (#3423)", () => {
       const store = new ProactiveChoices(file, () => 5);
       store.apply("person-1", { domain: "backup", state: "on", botId: "b1", via: "settings" }, "person-1");
       store.noteAsk("person-1", { domain: "backup", botId: "b1", at: 5, answer: "yes", answeredAt: 6 });
-      expect(statSync(file).mode & 0o777).toBe(0o600);
+      if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
       const again = new ProactiveChoices(file);
       expect(again.get("person-1")).toEqual(store.get("person-1"));
       expect(again.get("person-1").firstAskedAt).toBe(5);

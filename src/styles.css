@@ -193,15 +193,17 @@
   }
 }
 /* The message bar's own inks, measured on the reference's prompt bar
-   (#4152): the placeholder in its quaternary text (40% of the ink in light,
-   38% in dark), the + and mic circles a secondary fill (6% / 4%) with a
+   (#4152): the placeholder the faintest ink mix that still reads at 4.5:1
+   on the composer's own fill (#8472: 40% / 38% laid 2.4-3.6:1), so 63% of
+   the ink in light, 55% in dark, the worst skin of each side at 4.7:1; the
+   + and mic circles a secondary fill (6% / 4%) with a
    0.5 px inner hairline in its tertiary translucent border (8% / 6%) and the
    glyph in tertiary text (56% / 54%), the fill 10% / 8% on hover. Mixed from
    each skin's own ink, so every skin keeps its hue. :is() so the line
    never reads as the [data-skin] block (native controls, popover tokens)
    to the tools that look one up (#4198). */
 :is(:root, [data-skin]) {
-  --composer-placeholder: color-mix(in srgb, var(--color-ink) 38%, transparent);
+  --composer-placeholder: color-mix(in srgb, var(--color-ink) 55%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 4%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 8%, transparent);
   --composer-control-ring: color-mix(in srgb, var(--color-ink) 6%, transparent);
@@ -210,7 +212,7 @@
 /* :is() so no line reads as a skin's own block to the tools that look one up */
 :is([data-skin="pulsatrix-light"], [data-skin="atelier"], [data-skin="lagoon"], [data-skin="linen"],
   [data-skin="daylight"], [data-skin="retro98"], [data-skin="meadow"], [data-skin="claude-light"], [data-skin="reference-light"], [data-skin="duet-light"], [data-skin="dots-light"]) {
-  --composer-placeholder: color-mix(in srgb, var(--color-ink) 40%, transparent);
+  --composer-placeholder: color-mix(in srgb, var(--color-ink) 63%, transparent);
   --composer-control-fill: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --composer-control-fill-hover: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --composer-control-ring: color-mix(in srgb, var(--color-ink) 8%, transparent);
@@ -544,7 +546,8 @@
   /* The Primary Bot star (Avatar.tsx PrimaryBotBadge): the reference
      window's orange in every skin, never the skin's accent (grey or navy in
      several skins). The disc is the mark (3:1 on the rail, measured in
-     check-skin-contrast); the star on it is decoration. */
+     check-skin-contrast). A sheet that repaints the disc sets its own ink
+     here too: the star is held to 3:1 on the disc it lands on (#8475). */
   --color-primary-badge: #f48a29;
   --color-primary-badge-ink: #f3f3f3;
   /* Top-of-window light wash. "none" on every base skin; a tint may still set one. */
@@ -616,8 +619,13 @@
    surfaces and hairlines, not from drop shadows. */
 @theme inline {
   --color-elevated: color-mix(in srgb, var(--color-ink) 3%, var(--color-panel));
-  --color-hover: #7777772c;
-  --color-selected: #77777752;
+  /* The hover and selected washes (#8473): var indirections, the way the
+     menu rows' are, so `hover:bg-hover` and `bg-selected` compile to
+     `var(--wash-…)` and resolve under each [data-skin]. Every skin sets
+     them as a wash of its own ink; the [data-skin] block below keeps the
+     default skin's Midnight grey. */
+  --color-hover: var(--wash-hover);
+  --color-selected: var(--wash-selected);
   --color-elevated-hover: color-mix(in srgb, #777777 20%, var(--color-elevated));
   --color-hairline-weak: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --color-border: color-mix(in srgb, var(--color-ink) 15%, transparent);
@@ -667,7 +675,7 @@
      hovered row and an 8% open or current row of the skin's ink, set per
      skin context below. As utilities (`hover:bg-menu-hover`,
      `bg-menu-active`) whose rule reads `var(--menu-row-…)` where the row
-     sits; `bg-hover` and `bg-selected` compile to the generic grey. */
+     sits. */
   --color-menu-hover: var(--menu-row-hover);
   --color-menu-active: var(--menu-row-active);
   /* The Routines table's trend bars (2026-11-17): one height for every result, so the colour alone says it. Each
@@ -725,6 +733,10 @@
   --mascot-shadow-color: transparent;
   --mascot-shadow-wide: transparent;
   --mascot-filter: none;
+  /* The shadow of the name pill at the head of a Dots thread (DotsThread.tsx),
+     on the pill's own fill: a skin sets it (or none), so no component carries
+     a shadow of its own. The default is the soft black lift a light page draws. */
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
 
 /* The unread dot follows the skin's accent (--color-unread: var(--color-accent)
@@ -771,6 +783,12 @@
   --menu-glyph: color-mix(in srgb, var(--color-ink) 64%, transparent);
   --menu-row-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --menu-row-active: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  /* The hover and selected washes (#8473), read by `bg-hover` and
+     `bg-selected` and by the secondary and icon buttons. This is the
+     default skin's Midnight grey; every other skin sets a wash of its
+     own ink instead, the way it sets its sidebar row fills. */
+  --wash-hover: #7777772c;
+  --wash-selected: #77777752;
   --menu-shadow: none;
   /* A small lightness step on the same hairline, including in high contrast.
      More light ink brightens the edge on dark skins. */

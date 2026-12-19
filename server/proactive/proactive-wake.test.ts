@@ -621,7 +621,7 @@ describe("pending wakes survive a restart; a two-bot DM post always reports (202
       first.set("wren", [notice("wren", 1), dmPost("wren"), { botId: "wren", source: "mail", key: "mail-1", label: "Email", detail: "SECRET_MAIL" }]);
       const raw = readFileSync(file, "utf8");
       for (const word of ["SECRET_WORDS", "SECRET_RESULT", "SECRET_POST", "SECRET_MAIL", "Northwind"]) expect(raw).not.toContain(word);
-      expect(statSync(file).mode & 0o777).toBe(0o600);
+      if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
       // a row written before status existed is still pending
       const legacy = JSON.parse(raw) as { pending: Record<string, Array<{ status?: string }>> };
       for (const row of legacy.pending.wren!) delete row.status;
@@ -637,7 +637,7 @@ describe("pending wakes survive a restart; a two-bot DM post always reports (202
       const sealedId = (taken[2]!.ref as { id: string }).id;
       const sealedPath = join(dir, "proactive-sealed", `${sealedId}.json`);
       expect(readFileSync(sealedPath, "utf8")).toContain("SECRET_MAIL");
-      expect(statSync(sealedPath).mode & 0o777).toBe(0o600);
+      if (process.platform !== "win32") expect(statSync(sealedPath).mode & 0o777).toBe(0o600);
       // taken pending rows are not offered twice; the sealed file stays for the replay
       expect(new ProactivePendingFile(file).take()).toEqual([]);
       expect(existsSync(sealedPath)).toBe(true);

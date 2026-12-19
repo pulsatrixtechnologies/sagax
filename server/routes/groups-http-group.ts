@@ -253,6 +253,7 @@ export async function deleteGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scra
     cancelTeamSetupResumesForThread,
     clearTurnDigestState,
     rejectDeletedThreadSkillStages,
+    closeWarmEnginesForThreads,
   } = deps;
   const m = path.match(/^\/api\/groups\/([\w-]+)$/);
   if (!(m && method === "DELETE")) return PASS;
@@ -278,6 +279,11 @@ export async function deleteGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scra
     clearTurnDigestState(threadId);
   }
   disableRoutinesForGroup(group.id);
+  // A room turn keeps a member's engine warm in a bot's workspace folder
+  // (#8462). Close those processes and wait for their exit before the room
+  // is gone: a later deletion of the bot removes the folder Windows refuses
+  // while a live process runs in it. A refusal here still deletes the room.
+  try { await closeWarmEnginesForThreads([...threadIds]); } catch { /* deletion continues */ }
   store.deleteGroup(group.id);
   deleteGroupMemory(group.id);
   rejectDeletedThreadSkillStages(stagedSkillCleanups);

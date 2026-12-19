@@ -39,7 +39,7 @@ describe("a person's own voice keys (#1098)", () => {
     expect(keys.keys("sam")).toEqual({});
     const file = join(dir, "principals", "alex", "voice-keys.enc");
     expect(readFileSync(file, "utf8")).not.toContain("sk_alex_voice");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(keys.view("alex").elevenlabs).toEqual({ configured: true, last4: "0001" });
     keys.set("alex", "elevenlabs", null);
     expect(keys.view("alex").elevenlabs.configured).toBe(false);

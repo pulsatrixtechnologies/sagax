@@ -85,7 +85,7 @@ describe("ProactiveMetricsLedger", () => {
     const first = new ProactiveMetricsLedger({ file, now: () => NOW, saveNow: true });
     first.noteRun(wake("r1", "completed", { cost: 1 }));
     first.count("pepper", "accepted");
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     const second = new ProactiveMetricsLedger({ file, now: () => NOW, saveNow: true });
     expect(second.read("pepper", 7).totals).toMatchObject({ wakes: 1, accepted: 1, cost: 1 });
     expect(second.noteRun(wake("r1", "completed", { cost: 1 }))).toBe(false);

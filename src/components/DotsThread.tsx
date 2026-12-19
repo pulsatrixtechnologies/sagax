@@ -40,7 +40,7 @@ export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen
     <button type="button" data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
       className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
       <BotAvatar bot={bot} size={34} fillBox />
-      <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink shadow-[0_1px_4px_rgb(0_0_0/0.12)]">{bot.name}</span>
+      <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>
     </button>
   );
 }

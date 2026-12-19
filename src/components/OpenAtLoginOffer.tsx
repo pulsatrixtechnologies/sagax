@@ -1,8 +1,9 @@
-// Proposed once on a Mac: open Sagax when the person signs in. Nothing is
-// turned on until they accept here. They can change it later in Settings.
+// Proposed once on macOS or Windows: open Sagax when the person signs in.
+// Nothing is turned on until they accept here. They can change it later in Settings.
 import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { openAtLoginSupported } from "@/lib/open-at-login";
 import { DescribedRow, Switch } from "./SettingsPrimitives";
 
 type Choice = "unset" | "on" | "off";
@@ -28,7 +29,7 @@ export function OpenAtLoginOffer() {
     void api.get().then((next) => { if (!gone) setState(next); }).catch(() => {});
     return () => { gone = true; };
   }, []);
-  const offered = Boolean(state && state.platform === "darwin" && state.choice === "unset") && !dismissed;
+  const offered = Boolean(state && openAtLoginSupported(state.platform) && state.choice === "unset") && !dismissed;
   useEffect(() => {
     if (!offered) return;
     const onKey = (event: KeyboardEvent) => {
@@ -52,7 +53,7 @@ export function OpenAtLoginOffer() {
       className="fixed inset-x-0 bottom-6 z-40 mx-auto flex w-[min(440px,calc(100%-32px))] flex-col gap-3 rounded-2xl border border-hairline bg-elevated p-4 shadow-lg"
     >
       <h2 id="open-at-login-title" className="text-[15px] font-medium text-ink">{t("openAtLogin.title")}</h2>
-      <p className="text-[13px] leading-5 text-ink-secondary">{t("openAtLogin.body")}</p>
+      <p className="text-[13px] leading-5 text-ink-secondary">{t(state?.platform === "win32" ? "openAtLogin.bodyWindows" : "openAtLogin.body")}</p>
       <div className="flex justify-end gap-2">
         <button type="button" className="rounded-full px-3 py-1.5 text-[13px] text-ink-secondary hover:bg-hover" onClick={() => choose("off")}>{t("openAtLogin.notNow")}</button>
         <button type="button" className="rounded-full bg-accent px-3 py-1.5 text-[13px] text-accent-ink" onClick={() => choose("on")}>{t("openAtLogin.accept")}</button>
@@ -71,10 +72,10 @@ export function OpenAtLoginRow() {
     void api.get().then((next) => { if (!gone) setState(next); }).catch(() => {});
     return () => { gone = true; };
   }, []);
-  if (!state || state.platform !== "darwin") return null;
+  if (!state || !openAtLoginSupported(state.platform)) return null;
   const on = state.choice === "on";
   return (
-    <DescribedRow label={t("openAtLogin.setting")} rowId="openAtLogin" description={t("openAtLogin.settingHelp")}>
+    <DescribedRow label={t("openAtLogin.setting")} rowId="openAtLogin" description={t(state.platform === "win32" ? "openAtLogin.settingHelpWindows" : "openAtLogin.settingHelp")}>
       <Switch
         checked={on}
         aria-label={t("openAtLogin.setting")}

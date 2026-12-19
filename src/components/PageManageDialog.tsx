@@ -17,6 +17,7 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
 import type { LocaleKey } from "@/locales";
+import { syncInstalledAppName } from "@/lib/installed-apps";
 import { openPage } from "@/lib/open-page";
 import { api } from "@/state/store";
 import { useStoreFields } from "@/state/store-selector";
@@ -175,6 +176,8 @@ export function PageManageDialog({ page, look, linkOff, initial, onChange, onRem
   const platform = typeof window !== "undefined" ? window.ogb?.platform : undefined;
   const place: HintPlace = platform === "win32" ? "Windows" : platform === "linux" ? "Linux" : "Mac";
   const installHint = installedHere ? INSTALL_HINT[place].installed : INSTALL_HINT[place].install;
+  // A rename while the app is installed rewrites its entry's name and letter (#6603).
+  useEffect(() => { if (installedHere) void syncInstalledAppName({ appId: page.id, title: page.title }); }, [installedHere, page.id, page.title]);
   useModalDialog(dialogRef, onClose, { popoversOwnEscape: true });
   // the delete question takes the focus on its harmless answer
   useEffect(() => { if (confirmDelete) cancelRef.current?.focus({ preventScroll: true }); }, [confirmDelete]);

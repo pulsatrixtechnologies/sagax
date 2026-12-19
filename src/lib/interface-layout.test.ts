@@ -37,7 +37,8 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   top: "pill",
   panelIcon: "panel",
   // #8701: the model control opens on the modes and a model chosen stays in the conversation
-  composer: { row: "stacked", voice: "menu", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
+  // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but the grok layout
+  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -91,7 +92,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
       // spoken conversation, a model control that lists models and opens a new conversation once a
       // message was sent, and a + menu of files, connections and the conversation's memory switch
-      composer: { row: "inline", voice: "split", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+      composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
       lastReplyBar: "beneath",
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -107,13 +108,18 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       pinnedAs: "rows",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
-      composer: { ...SAGAX.composer, voice: "split", model: "none" },
+      // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
+      composer: { ...SAGAX.composer, voice: "split", voiceWithDraft: "emptyOnly", model: "none" },
       search: "split",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });
     // every other layout keeps the one palette
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
+  });
+
+  it("only grok keeps the voice conversation's button out of a box that holds a draft (#8694)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].composer.voiceWithDraft, id).toBe(id === "grok" ? "emptyOnly" : "kept");
   });
 
   it("only grok wears another list of chords (#8697)", () => {
@@ -127,7 +133,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       left: "drawer",
       top: "rounds",
       // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "split", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      composer: { row: "stacked", voice: "split", voiceWithDraft: "kept", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });

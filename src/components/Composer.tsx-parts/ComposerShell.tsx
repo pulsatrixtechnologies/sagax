@@ -451,6 +451,7 @@ function composerSlotNodes(p: AnyProps) {
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
     <ComposerVoiceButton
       engine={engine}
+      draftId={draftIdValue}
       dictation={<ComposerMicButton onClick={clickMic} onPress={pressMic} onRelease={releaseMic} needsSetup={!engine} engine={engine} shortcut={dictationShortcut} />}
       conversation={bot && !group ? <CallButton bot={bot} tone={ctaTone} onStart={() => noteVoiceModeUsed("conversation")} /> : undefined}
     />

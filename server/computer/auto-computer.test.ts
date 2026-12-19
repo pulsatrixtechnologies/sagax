@@ -550,6 +550,8 @@ describe("computer_select names the person's own computer", () => {
     expect(answer.text).toContain("(Mac mini d'Ada)");
     expect(answer.text).toContain("Their computers:");
     expect(answer.text).toContain("Portable d'Ada (macos, not connected, always allow)");
+    // #8612: the listing carries the one id of each computer.
+    expect(answer.text).toContain("mac-mini-dada Mac mini d'Ada");
     expect(answer.device).toBe(mac.key);
   });
 

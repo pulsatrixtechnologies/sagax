@@ -50,6 +50,19 @@ export function turnComputersOf(devices: readonly DeviceRow[]): TurnComputer[] {
     }));
 }
 
+/** Names a host_computer call compares with the person's own computers.
+ * Live device rows when the turn has a person; otherwise the computers the
+ * workplace already remembered. A phone is not a computer, so it never
+ * counts as a live row. */
+export function namesOfPersonComputers(
+  workplace: { decision?: { principal?: string | null } | null; computers?: readonly { name: string }[] } | undefined,
+  devicesOf: (person: string) => readonly DeviceRow[],
+): string[] {
+  const person = workplace?.decision?.principal;
+  const live = person ? turnComputersOf(devicesOf(person)) : [];
+  return (live.length ? live : workplace?.computers ?? []).map((entry) => entry.name);
+}
+
 /** Words that say nothing about which machine is meant: whose it is, "the",
  * "of", and the noun "computer" itself. Dropped on both sides, so "mon Mac"
  * and "Mac mini d'Ada" meet on "mac". Words like "portable", "pc" or "bureau"

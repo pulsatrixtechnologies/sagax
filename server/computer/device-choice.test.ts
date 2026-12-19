@@ -4,6 +4,7 @@ import {
   chooseComputer,
   computerListLine,
   namedComputerIn,
+  namesOfPersonComputers,
   normalizeDeviceName,
   offlineComputerText,
   pinnedDesktopId,
@@ -50,6 +51,23 @@ describe("normalizing a computer name", () => {
     expect(normalizeDeviceName("my computer")).toBe("");
     expect(normalizeDeviceName("le poste de travail")).toBe("travail");
     expect(normalizeDeviceName("mon portable")).toBe("portable");
+  });
+});
+
+describe("the names a host computer call compares with the person's computers", () => {
+  const mac = { key: "mac-mini-dada", name: "Mac mini d'Ada", platform: "macos", online: true, kind: "computer", access: null };
+  const phone = { key: "phone-dada", name: "Phone", platform: "ios", online: true, kind: "phone", access: null };
+  const remembered = [{ name: "Remembered" }];
+  it("uses the live computers when the turn names a person", () => {
+    expect(namesOfPersonComputers({ decision: { principal: "ada" }, computers: remembered }, () => [mac, phone])).toEqual(["Mac mini d'Ada"]);
+  });
+  it("uses the computers the workplace remembered when the turn has no person", () => {
+    expect(namesOfPersonComputers({ decision: { principal: null }, computers: remembered }, () => {
+      throw new Error("devices are not read without a person");
+    })).toEqual(["Remembered"]);
+  });
+  it("uses the remembered computers when the live rows have no computer", () => {
+    expect(namesOfPersonComputers({ decision: { principal: "ada" }, computers: remembered }, () => [phone])).toEqual(["Remembered"]);
   });
 });
 

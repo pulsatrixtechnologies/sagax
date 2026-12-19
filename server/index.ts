@@ -1548,7 +1548,7 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
 import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
-import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
+import { namesOfPersonComputers, turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
@@ -15553,11 +15553,7 @@ const hostComputers = createHostComputerRouter({
   // the bot without a Computer menu pick (host_computer, select_computer).
   botScope: (principalId, hostId) => remoteHostSharing.botScope(principalId, hostId),
   // A host_computer name that is one of their own computers (#8613) routes to the computer tools.
-  personComputerNames: (threadId) => {
-    const person = turnWorkplaces.get(threadId)?.decision?.principal;
-    const live = person ? turnComputersOf(desktopBridges.devices(person)) : [];
-    return (live.length ? live : turnWorkplaces.get(threadId)?.computers ?? []).map((entry) => entry.name);
-  },
+  personComputerNames: (threadId) => namesOfPersonComputers(turnWorkplaces.get(threadId), (person) => desktopBridges.devices(person)),
   ownsBot: (principalId, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;

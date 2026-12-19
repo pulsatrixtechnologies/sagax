@@ -11,9 +11,10 @@
 // A card's home is the chat of the person it concerns: who the card names,
 // else the thread's own person (a member's MCP conversation on a shared bot
 // is theirs, not the bot owner's), else who answers it. Nothing is started
-// before the person is known to read the source, and never a conversation
-// the relay would refuse (a confidential one, started for nothing on every
-// patch of the card).
+// before that person is known, and never a conversation the relay would
+// refuse (a confidential one, started for nothing on every patch of the
+// card). An addressee who cannot read the source still gets the card in
+// the conversation they already have. The copy is the card, not the thread.
 
 import { backgroundOrigin } from "../../shared/background-threads.ts";
 import type { RelayVia, WireTask } from "../../shared/wire.ts";
@@ -74,12 +75,25 @@ export function backgroundCardPeople<B extends RelayBot>(deps: BackgroundRelayDe
   return [...new Set(people.filter(Boolean))];
 }
 
-/** The bot's chat a background card is shown and answered in: the
- * conversation of the first person who reads the source. Undefined: not a
- * background thread, nobody may read it, or no conversation the relay
- * would accept. */
+/** The conversation an addressee already has, when they cannot read the
+ * source. Nothing is started: a missing chat stays missing. */
+function unreadAddresseeHome<B extends RelayBot>(deps: BackgroundRelayDeps<B>, bot: B, threadId: string, card: { destinationAnswerer?: unknown } | null | undefined): string | undefined {
+  if (!deps.privateThreads()) return undefined;
+  const person = deps.answerer(bot, threadId, card)?.trim().toLowerCase() ?? "";
+  if (!person || deps.readable(bot, threadId, person)) return undefined;
+  const home = deps.conversationFor(bot, person);
+  return home && home !== threadId ? home : undefined;
+}
+
+/** The bot's chat a background card is shown and answered in. Someone who
+ * reads the source uses their conversation, started when that would not be
+ * confidential. An addressee who cannot read the source uses only the
+ * conversation they already have. Undefined: not a background thread, or
+ * no conversation the relay would accept. */
 export function backgroundCardHome<B extends RelayBot>(deps: BackgroundRelayDeps<B>, bot: B | undefined, threadId: string, card: { destinationAnswerer?: unknown } | null | undefined): string | undefined {
   if (!bot || bot.hidden || !relayViaOf(deps, bot.id, threadId)) return undefined;
+  const addressed = unreadAddresseeHome(deps, bot, threadId, card);
+  if (addressed) return addressed;
   if (!deps.privateThreads()) {
     const home = deps.conversationOrStart(bot, undefined);
     return home && home !== threadId ? home : undefined;
@@ -103,6 +117,8 @@ export function earlierThreadCardHome<B extends RelayBot>(deps: BackgroundRelayD
   if (!bot || bot.hidden || deps.inRoom(threadId)) return undefined;
   const task = deps.task(bot.id, threadId);
   if (!task || task.confidential || task.parallelOf || task.hidden || relayViaOf(deps, bot.id, threadId)) return undefined;
+  const addressed = unreadAddresseeHome(deps, bot, threadId, card);
+  if (addressed) return addressed;
   let person: string | undefined;
   if (deps.privateThreads()) {
     person = backgroundCardPeople(deps, bot, threadId, card).find((candidate) => deps.readable(bot, threadId, candidate));
@@ -124,11 +140,12 @@ export function mcpThreadAnswerer<B extends RelayBot>(deps: Pick<BackgroundRelay
   return owner;
 }
 
-/** #2915: whether a background card may be copied into a destination: one
- * same person must both read the source and own the destination (never one
- * person for each). Who answers it is tried first (the common case, no
- * extra lookup); then, for a background thread, the other people of
- * backgroundCardPeople. A room's card stays with its answerer. */
+/** #2915: whether a card may be copied into a destination. One person
+ * usually both reads the source and owns the destination. An addressee
+ * who cannot read the source may still answer on a copy they own (#8515):
+ * the copy is the card, not the conversation. Who answers is tried first;
+ * then, for a background thread, the other people of backgroundCardPeople.
+ * A room's card stays with its answerer. */
 export function backgroundRelayAllowed<B extends RelayBot>(
   deps: BackgroundRelayDeps<B>,
   bot: B,
@@ -139,6 +156,7 @@ export function backgroundRelayAllowed<B extends RelayBot>(
   const allowed = (person: string) => Boolean(person) && check.readsSource(person) && check.ownsDestination(person);
   const answerer = deps.answerer(bot, source, card)?.trim().toLowerCase() ?? "";
   if (allowed(answerer)) return true;
+  if (answerer && !check.readsSource(answerer) && check.ownsDestination(answerer)) return true;
   if (deps.inRoom(source) || !relayViaOf(deps, bot.id, source)) return false;
   return backgroundCardPeople(deps, bot, source, card).some((person) => person !== answerer && allowed(person));
 }

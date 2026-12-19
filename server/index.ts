@@ -1661,6 +1661,7 @@ import { createRunGroupGoalOperation } from "./index-leaves/runGroupGoalOperatio
 import { createDeleteBotWithLifecycle } from "./index-leaves/deleteBotWithLifecycle.ts";
 import { createStartParallelTask } from "./index-leaves/startParallelTask.ts";
 import { createStartCallBrainTurn } from "./index-leaves/startCallBrainTurn.ts";
+import { createStartOfflineBriefTurn } from "./index-leaves/startOfflineBriefTurn.ts";
 import { createUpdateChannel } from "./index-leaves/updateChannel.ts";
 import { createAgentsIntegration } from "./index-leaves/agentsIntegration.ts";
 import { createFinalizeDelegationWatch } from "./index-leaves/finalizeDelegationWatch.ts";
@@ -8219,6 +8220,7 @@ const startOrQueueDirectMessageNow = createStartOrQueueDirectMessageNow(getLeafH
 const callHandoffHistory = createCallHandoffHistory(getLeafHost);
 const startParallelTask = createStartParallelTask(getLeafHost);
 const startCallBrainTurn = createStartCallBrainTurn(getLeafHost);
+const startOfflineBriefTurn = createStartOfflineBriefTurn(getLeafHost);
 const busyClassifyEngine = createBusyClassifyEngine(getLeafHost);
 const routeSteeredMessage = createRouteSteeredMessage(getLeafHost);
 const settleParallelTask = createSettleParallelTask(getLeafHost);
@@ -35848,6 +35850,7 @@ ROUTES.push(createBotsMessagesRoutes({
   soloGoals,
   startCallBrainTurn,
   startDuplexCallTurn,
+  startOfflineBriefTurn,
   startOrQueueDirectMessage,
   startParallelTask,
   startTurn,

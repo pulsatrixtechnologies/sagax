@@ -102,6 +102,9 @@
 //   GET    /pages/live/<token>, /pages/data/<token>   (before the gate) a reading
 //          link of a page that refreshes itself follows it live (D-20261211-002,
 //          server/routes/published-page-link-live.ts)
+//          On the web, an app's own manifest for the browser's install
+//          (#6606): a person who can open the app reads it as { manifest }
+//   GET    /api/pages/:id/manifest        { manifest: AppWebManifest }
 import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
 import { readForm } from "./published-page-read-form.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
@@ -109,6 +112,7 @@ import { servePageThumbnail } from "./published-page-thumbnail.ts";
 import { samplePreview } from "../pages/page-sample-preview.ts";
 import { pageExtras, type ExtrasContext, type Extra } from "./published-page-extras.ts";
 import { handlePageSession, isPageSessionPath } from "./page-session.ts";
+import { APP_MANIFEST_ROUTE, appManifestFor } from "./app-manifest.ts";
 import { randomBytes } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -857,6 +861,23 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (isPageSessionPath(path)) {
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;
+    }
+    // The app's own web manifest (#6606), answered in app-manifest.ts. Ahead
+    // of the literal routes: no page of the person has that id, and a literal
+    // would then read it as one.
+    const appManifest = method === "GET" && APP_MANIFEST_ROUTE.exec(path);
+    if (appManifest) {
+      const page = deps.pages.get(appManifest[1]!);
+      if (!page) return json(res, 404, { error: "This page does not exist.", code: "not_found" });
+      const listed = publishedPageList(deps, auth, true, (entry) => wire(entry, req)).some((entry) => entry.id === page.id);
+      if (!listed && !mine(auth, page)) return json(res, 403, { error: "This page is not yours to open.", code: "not_yours" });
+      const name = page.title ?? page.versions.at(-1)?.title ?? "";
+      const body = JSON.stringify(appManifestFor({ id: page.id, name, botId: page.botId }, deps.origin(req)));
+      res.setHeader("content-type", "application/manifest+json; charset=utf-8");
+      res.setHeader("content-length", String(Buffer.byteLength(body)));
+      res.writeHead(200);
+      res.end(body);
+      return;
     }
     if (path === "/api/pages/policy") return method === "GET" ? json(res, 200, deps.pages.policy()) : PASS;
     // the starter apps (#6381), in their own module

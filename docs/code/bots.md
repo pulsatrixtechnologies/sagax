@@ -132,9 +132,10 @@ previous reply" is voice), rule, procedure, reference or fact. A mixed
 paragraph may name its exact non-persona sentences; a part the model did not
 copy word for word throws the verdict away. Destinations go through the bot
 tools' own functions (`server/bots/soul-sort-writers.ts`): a rule is appended
-to RULES.md by `updateRules`, cut under `RULE_MAX_CHARS` word for word and
-skipped when RULES.md already has it; a procedure or a reference is written to
-`docs/<title>.md` by `updateDoc`; a fact goes to MEMORY.md by `updateMemory`
+to RULES.md by `updateRules`, then the next set that is on, then a new set
+when those are full, cut under `RULE_MAX_CHARS` word for word and skipped
+when a set that is on already has it; a procedure or a reference is written
+to `docs/<title>.md` by `updateDoc`; a fact goes to MEMORY.md by `updateMemory`
 (kept when memory is off). A failed, timed out or malformed classification
 keeps the text in the soul; so does a destination that refuses it (the rules
 budget). A heading or a "Rules:" lead the write added goes when its whole

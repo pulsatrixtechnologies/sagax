@@ -133,9 +133,7 @@ import { isProactiveMode, normalizeProactiveMode, proactiveModeFor } from "../sh
 import { mailIsCalendarInvite } from "../shared/direct-triggers.ts";
 import { parsePageTargetDefault } from "../shared/page-targets.ts";
 import { createProactiveProposalRoutes } from "./routes/proactive-proposals.ts";
-import { createOfflineProposalRoutes } from "./routes/bot-offline-proposals.ts";
-import { OfflineReturnStore, OFFLINE_RETURNS_FILE } from "./offline-return-store.ts";
-import { acceptOfflineReturn, declineOfflineReturn } from "./index-leaves/answerOfflineReturn.ts";
+import { wireOfflineReturnRoutes } from "./index-leaves/wireOfflineReturnRoutes.ts";
 import { createProactiveMetricsRoutes } from "./routes/proactive-metrics.ts";
 import { createBotEventSubscriptionRoutes } from "./routes/bot-event-subscriptions.ts";
 import { BotEventSubscriptions } from "./bot-events/bot-event-subscriptions.ts";
@@ -21978,15 +21976,7 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   return { status: 200, body: { ok: true, choice } };
 }
 ROUTES.push(createProactiveProposalRoutes({ answer: answerProactiveProposal, skip: skipProactiveProposal, feedback: feedbackOnProposal }));
-// #8605: the person's one-time answer to a returned offline proposal
-// (#6581 lot 4): accept adds the marked segment and writes the notes,
-// decline drops it; the bot's settings are never written here.
-const offlineReturns = new OfflineReturnStore(join(DATA_DIR, OFFLINE_RETURNS_FILE));
-const offlineReturnHost = { store, offlineReturns, canAnswerInConversation: (botId: string, threadId: string) => connectorThread(botId, threadId) !== null };
-ROUTES.push(createOfflineProposalRoutes({
-  accept: (botId, proposalId) => acceptOfflineReturn(offlineReturnHost, botId, proposalId),
-  decline: (botId, proposalId) => declineOfflineReturn(offlineReturnHost, botId, proposalId),
-}));
+wireOfflineReturnRoutes(ROUTES, DATA_DIR, store, (botId, threadId) => connectorThread(botId, threadId) !== null);
 /** #2694: feedback on a whole wake kind (a heartbeat or mail/calendar wake's
  * message, a Today attention card): the next wakes of that kind follow it
  * (votes fade in two weeks, "never" holds until a thumbs-up), one memory

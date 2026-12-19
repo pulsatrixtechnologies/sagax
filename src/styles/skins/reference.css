@@ -29,6 +29,8 @@
   --color-sidebar-ink-secondary: #1c1c1cad;
   --color-sidebar-hover: #1c1c1c0d; /* bg-hover */
   --color-sidebar-selected: #1c1c1c14; /* bg-active */
+  --wash-hover: #1c1c1c0d; /* hover, 5% of the ink (#8473) */
+  --wash-selected: #1c1c1c14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #c8c8c8;
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -99,6 +101,8 @@
   --color-sidebar-ink-secondary: #f5f5f5a8;
   --color-sidebar-hover: #f5f5f50f;
   --color-sidebar-selected: #f5f5f514;
+  --wash-hover: #f5f5f50f; /* hover, the rail's own wash (#8473) */
+  --wash-selected: #f5f5f514; /* selected, 8% of the ink */
   --color-sidebar-hairline: #333333;
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;

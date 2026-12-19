@@ -154,7 +154,7 @@ const __BUILD_DATE__: string;
       /** This window draws without a GPU (Linux, or "Use hardware acceleration"
        * off): src/lib/software-rendering.ts makes the glass pop-ups solid. */
       softwareRendering?: boolean;
-      /** This Mac only: open the app when the person signs in. Unset until they choose. */
+      /** macOS and Windows: open the app when the person signs in. Unset until they choose. */
       openAtLogin?: {
         get(): Promise<{ choice: "unset" | "on" | "off"; platform: string }>;
         set(choice: "on" | "off"): Promise<{ choice: "on" | "off"; platform: string }>;

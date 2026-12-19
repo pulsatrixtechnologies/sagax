@@ -2,6 +2,7 @@
 // server/index.ts (#1388): computer/select, browser/mcp, sandbox/mcp,
 // personal-mcp, desktop/mcp, workplace/mcp, computer/mcp, messages/mcp,
 // phone/claim, shared-computers, computer-control.
+import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
@@ -9,6 +10,7 @@ import {
   createInternalEnvironmentsRoutes,
   type InternalEnvironmentsDeps,
 } from "./internal-environments.ts";
+import { copyProgressPatch } from "./internal-environments-shared-computers.ts";
 import { PASS } from "./table.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
 
@@ -638,6 +640,16 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(sent[0]?.status).toBe(400);
   });
 
+  it("shared-computers POST rejects a flag that would create parent folders", async () => {
+    const route = createInternalEnvironmentsRoutes(baseDeps());
+    const { sent } = await call(route, {
+      path: "/api/internal/shared-computers",
+      method: "POST",
+      body: { computer_id: "11111111-1111-4111-8111-111111111111", action: "write_file", create_parents: true },
+    });
+    expect(sent[0]?.status).toBe(400);
+  });
+
   it("computer-control 404 when bot missing", async () => {
     const route = createInternalEnvironmentsRoutes(baseDeps());
     const { sent } = await call(route, { path: "/api/internal/computer-control", method: "GET", query: "botId=missing" });
@@ -844,6 +856,149 @@ describe("createInternalEnvironmentsRoutes", () => {
       // call's path does not exist, so it is refused as any other call is
       expect(workplace.auto.selected).toBe("cloud");
       expect(body.result.isError).toBeUndefined();
+    });
+  });
+
+  describe("POST /api/internal/copy-between-computers (#8508)", () => {
+    const OWN = "11111111-1111-4111-8111-111111111111";
+    const OTHER = "22222222-2222-4222-8222-222222222222";
+    const FORGED = "33333333-3333-4333-8333-333333333333";
+    const folder = "44444444-4444-4444-8444-444444444444";
+    const body = {
+      from: { computer_id: OWN, folder_id: folder, path: "note.md" },
+      to: { computer_id: OTHER, folder_id: folder, path: "note.md" },
+    };
+
+    it("refuses a computer id of another person exactly like one that does not exist", async () => {
+      const OFFLINE = "This shared computer is offline. Keep its desktop app open; do not substitute files on the server.";
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        // The real router answers a computer it does not hold for this person
+        // (another person's, or a forged id) with this, and nothing else. The
+        // source side behaves: a file the copy reads from the person's own one.
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { computer_id?: string; action?: string };
+          if (op.computer_id !== OWN) throw Object.assign(new Error(OFFLINE), { status: 409 });
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          if (op.action === "read_file") {
+            return { content: [{ type: "text", text: JSON.stringify({ content: Buffer.from("hi").toString("base64"), encoding: "base64", bytes: 2, sha256: createHash("sha256").update(Buffer.from("hi")).digest("hex") }) }] };
+          }
+          throw new Error("the copy must never write on the person's own computer here");
+        },
+      }));
+      const stranger = await call(route, { path: "/api/internal/copy-between-computers", body });
+      const forged = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: { ...body, to: { ...body.to, computer_id: FORGED } },
+      });
+      expect(stranger.sent[0]).toEqual({ status: 409, body: { error: OFFLINE } });
+      expect(forged.sent[0]).toEqual(stranger.sent[0]);
+    });
+
+    it("surfaces a read-only destination folder as a clear error, not a success", async () => {
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const refused = (message: string) => ({ isError: true, content: [{ type: "text", text: message }] });
+      const sha = createHash("sha256").update(Buffer.from("hi")).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        sharedComputersRequest: async (operation: unknown) => {
+          const action = (operation as { action?: string }).action;
+          if (action === "list_files") return refused("ENOTDIR: not a directory");
+          if (action === "read_file") {
+            return answer({ content: Buffer.from("hi").toString("base64"), encoding: "base64", bytes: 2, sha256: sha });
+          }
+          return refused("This folder is read-only");
+        },
+      }));
+      const out = await call(route, { path: "/api/internal/copy-between-computers", body });
+      expect(out.sent[0]?.status).toBe(409);
+      expect(String((out.sent[0]?.body as { error?: string })?.error)).toMatch(/read-only/);
+    });
+
+    it("names each file on the working line and keeps what landed when the turn ends", async () => {
+      const progress: string[] = [];
+      let live = true;
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const shaOf = (text: string) => createHash("sha256").update(text).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        isActive: () => live,
+        reportCopyProgress: (_threadId, filePath) => {
+          progress.push(filePath);
+          live = false;
+        },
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { action?: string; path?: string };
+          if (op.action === "list_files" && op.path === "pair") {
+            return answer({ entries: [{ name: "one.txt", type: "file" }, { name: "two.txt", type: "file" }], truncated: false });
+          }
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          const name = String(op.path ?? "").split("/").pop() ?? "one.txt";
+          const text = name === "two.txt" ? "2" : "1";
+          if (op.action === "read_file") {
+            return answer({ content: Buffer.from(text).toString("base64"), encoding: "base64", bytes: 1, sha256: shaOf(text) });
+          }
+          return answer({ written: true, bytes: 1, sha256: shaOf(text) });
+        },
+      }));
+      const out = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: {
+          from: { computer_id: OWN, folder_id: folder, path: "pair" },
+          to: { computer_id: OTHER, folder_id: folder, path: "pair" },
+        },
+      });
+      expect(progress).toEqual(["pair/one.txt"]);
+      expect(out.sent[0]?.status).toBe(409);
+      const body = out.sent[0]?.body as { error?: string; copied?: Array<{ path: string }> };
+      expect(body.error).toMatch(/turn ended/);
+      expect(body.copied?.map(file => file.path)).toEqual(["pair/one.txt"]);
+    });
+
+    it("holds each written path, and a refusal keeps the files already copied", async () => {
+      const held: string[] = [];
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const shaOf = (text: string) => createHash("sha256").update(text).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        misuseRefusal: (text: string) => {
+          held.push(text);
+          return text.includes("secret.txt") ? { status: 409, message: "refused secret.txt", code: "misuse_blocked" } : null;
+        },
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { action?: string; path?: string };
+          if (op.action === "list_files" && op.path === "box") {
+            return answer({ entries: [{ name: "ok.txt", type: "file" }, { name: "secret.txt", type: "file" }], truncated: false });
+          }
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          const name = String(op.path ?? "").split("/").pop() ?? "";
+          const text = name === "secret.txt" ? "no" : "yes";
+          if (op.action === "read_file") {
+            return answer({ content: Buffer.from(text).toString("base64"), encoding: "base64", bytes: text.length, sha256: shaOf(text) });
+          }
+          return answer({ written: true, bytes: text.length, sha256: shaOf(text) });
+        },
+      }));
+      const out = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: {
+          from: { computer_id: OWN, folder_id: folder, path: "box" },
+          to: { computer_id: OTHER, folder_id: folder, path: "out" },
+        },
+      });
+      expect(held.some(text => text.includes("secret.txt"))).toBe(true);
+      expect(out.sent[0]?.status).toBe(409);
+      const body = out.sent[0]?.body as { error?: string; copied?: Array<{ path: string }>; pending?: string[] };
+      expect(body.error).toMatch(/secret\.txt/);
+      expect(body.copied?.map(file => file.path)).toEqual(["out/ok.txt"]);
+      expect(body.pending).toContain("out/secret.txt");
+    });
+
+    it("puts the file name on the open copy step", () => {
+      expect(copyProgressPatch([
+        { id: "done", kind: "activity", tool: { name: "copy_between_computers", ok: true } },
+        { id: "open", kind: "activity", tool: { name: "copy_between_computers" } },
+      ], "notes/deep/idea.txt")).toEqual({
+        id: "open",
+        tool: { name: "copy_between_computers", step: { key: "writeFile", detail: "idea.txt" } },
+      });
+      expect(copyProgressPatch([], "a.txt")).toBeNull();
     });
   });
 });

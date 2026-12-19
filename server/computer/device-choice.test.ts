@@ -7,6 +7,7 @@ import {
   normalizeDeviceName,
   offlineComputerText,
   pinnedDesktopId,
+  shellFileDesktopId,
   turnComputersOf,
   type TurnComputer,
 } from "./device-choice.ts";
@@ -26,6 +27,21 @@ const home: TurnComputer = { key: "home-pc", name: "Home PC", platform: "windows
 const office: TurnComputer = { key: "office-pc", name: "Office PC", platform: "windows", online: true, access: "always" };
 const pro: TurnComputer = { key: "pro-station", name: "Pro station", platform: "linux", online: true, access: "always" };
 const ordinaryWords = [work, home, office, pro];
+
+describe("a shell or file tool names one computer", () => {
+  const ids = new Map([[mac.key, "desk-mac"], [pc.key, "desk-pc"], [asleep.key, "device-not-connected"]]);
+  const lookup = (key: string) => ids.get(key);
+  it("returns that computer's desktop, including one that is offline", () => {
+    expect(shellFileDesktopId(several, lookup, "Mac mini d'Ada")).toBe("desk-mac");
+    expect(shellFileDesktopId(several, lookup, "Nimbus")).toBe("desk-pc");
+    expect(shellFileDesktopId(several, lookup, "portable d'ada")).toBe("device-not-connected");
+  });
+  it("refuses an unknown name, a closed computer, and a desktop the rows no longer have", () => {
+    expect(() => shellFileDesktopId(several, lookup, "Orbit")).toThrow(/No computer of theirs/);
+    expect(() => shellFileDesktopId(several, lookup, "Serveur d'Ada")).toThrow(/Never allow/);
+    expect(() => shellFileDesktopId(several, () => undefined, "Mac mini d'Ada")).toThrow(/Mac mini d'Ada/);
+  });
+});
 
 describe("normalizing a computer name", () => {
   it("drops accents, case, punctuation and the words that name no machine", () => {

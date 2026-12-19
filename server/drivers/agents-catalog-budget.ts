@@ -184,7 +184,7 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
     id: "computers",
     title: "Shared computers, coding sessions and remote sessions",
     tools: [
-      "shared_computer", "list_shared_computers", "vm_exec",
+      "shared_computer", "list_shared_computers", "copy_between_computers", "vm_exec",
       "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
       "publish_remote_session", "remote_session_snapshot", "remote_session_exec", "host_computer",
     ],

@@ -1580,6 +1580,7 @@ import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
 import { projectStartPlace, turnProject } from "./projects/project-turn.ts";
 import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
+import { copyProgressPatch } from "./routes/internal-environments-shared-computers.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
 import { createInternalRequestsRoutes } from "./routes/internal-requests.ts";
 import { createInternalBotChatRoutes } from "./routes/internal-bot-chat.ts";
@@ -24834,17 +24835,17 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     connectorFilePlaces: (capability) => personPlaces.placesForTurn(capability),
     desktopConnected: (person) => desktopBridges.connected(person),
     handleDesktopBridgeMcp,
-    // A turn that named one of the person's computers works on that one and
-    // never on another of theirs (M-20261129-036): their device rows decide the
-    // desktop, offline included, which then answers "not connected".
+    // The turn's computer, or the desktop id a shell or file call named
+    // (M-20261129-036). Offline answers "not connected" and never runs elsewhere.
     desktopBridgesRequest: (person, operation, active, onProgress, context) => {
-      const pinned = context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
+      const pinned = context?.desktopId === undefined && context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
       return desktopBridges.request(
         person, operation, active, onProgress,
-        pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
+        context?.desktopId ?? pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
         context,
       );
     },
+    deviceIdFor: (person, key) => desktopBridges.deviceIdFor(person, key),
     // Their computers, read each time a tool asks (2026-11-30, review of the
     // named-computer lot): one woken while the turn runs is connected again,
     // instead of staying refused as not connected until the turn ends.
@@ -24884,6 +24885,10 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoAnswerStepUp: (bot, threadId, input) => autoAnswerStepUp(bot as BotRecord, threadId, input),
     handleMessagesMcp,
     appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    reportCopyProgress: (threadId, filePath) => {
+      const patch = copyProgressPatch(store.messagesFor(threadId), filePath);
+      if (patch) store.patchMessage(threadId, patch.id, { tool: patch.tool as never });
+    },
     bindImessageMessage,
     keptCardRule: (bot, threadId, candidate) => keptCardRule(bot as unknown as BotRecord, threadId, candidate),
     workspaceDir,

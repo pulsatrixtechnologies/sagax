@@ -117,4 +117,10 @@ describe("AGENTS.md is rules only (#3292)", () => {
   it("keeps the duty to run the CarPlay scene and call controller tests (#5989)", () => {
     expect(agents).toContain("After edits, run the scene and call controller tests");
   });
+
+  // #6268: customize is one layout, not a layout per surface. The storage key
+  // stays in the settings catalog; the rule keeps the one-layout duty.
+  it("keeps bot panel customize in the one layout (#6268)", () => {
+    expect(agents).toContain("hide and move in the one layout");
+  });
 });

@@ -176,6 +176,12 @@ export function ComposerShell({
   const { under, modelUnder } = useComposerLook(Boolean(bot && !group && !remoteClient));
   const slots = barSlotsFor(composerBarSlots(layout, placement), modelUnder);
   const plusOnTrailing = slots.right.includes("plus");
+  // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
+  // presets, or a chip the person hid): the + menu's Model row is then the
+  // model's only entry, never folds away with the capsule's width, and the
+  // picker mounts hidden so the menu it opens has its control to serve.
+  const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelUnder);
+  const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       draftId={draftIdValue} edit={editText} fail={setAttachmentNotice}
@@ -185,7 +191,7 @@ export function ComposerShell({
       composerRowRef={composerRowRef}
       fileInput={fileInput}
       plusItems={plusItems}
-      plusRows={bot && !group && !remoteClient && !modelUnder
+      plusRows={plusRowsForBot
         ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
         : undefined}
       onSendMeme={locked ? undefined : sendMeme}
@@ -207,6 +213,7 @@ export function ComposerShell({
       leaveGoalMode={leaveGoalMode}
       attachmentPending={attachmentPending}
       trailing={plusOnTrailing}
+      rowsAlways={plusRowsAlways}
     />
   );
   const leadingVoice = !locked && !dictating && !voiceNoting ? (
@@ -219,6 +226,15 @@ export function ComposerShell({
   const leadingModel = bot && !group && !remoteClient ? (
     <span data-composer-model-chip="" className={COMPOSER_WIDE_ONLY}>
       <ModelPicker inComposer key={`lead-${bot.threadId}`} bot={pickerBot} threadId={threadId}
+        viewerLocal={viewerLocal} menuControl={modelMenu}
+        fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
+    </span>
+  ) : null;
+  // #8501: the chip is out of the bar, and the hidden picker still holds the
+  // model menu control the + menu's Model row opens (its menu portals out).
+  const hiddenModelChip = plusRowsAlways ? (
+    <span key="fold-model" hidden data-composer-hidden-model-chip="">
+      <ModelPicker inComposer key={`fold-${bot!.threadId}`} bot={pickerBot} threadId={threadId}
         viewerLocal={viewerLocal} menuControl={modelMenu}
         fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />
     </span>
@@ -236,7 +252,7 @@ export function ComposerShell({
       </ComposerMovable>
     );
   };
-  const leading = slots.left.map(renderLeadingItem);
+  const leading = hiddenModelChip ? [...slots.left.map(renderLeadingItem), hiddenModelChip] : slots.left.map(renderLeadingItem);
   const aboveMeter = showMeter && placement === "above" ? (
     <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
       <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>

@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
 import { CUSTOM_SECRET_TARGET, PRODUCT_KEY_TARGET, credentialConfigPatch, credentialResumeOutcome, desktopCredentialSlot, isCredentialTargetId, type CredentialTargetId } from "../../shared/credential-request";
@@ -8,7 +8,7 @@ import { safeHttpUrl } from "@/lib/app-links";
 import { cn } from "@/lib/cn";
 import { loadCredentials, type VaultItemListing } from "@/lib/credential-vault";
 import { api, type ConfigStatus, type Message } from "@/state/store";
-import { useStoreDispatch } from "@/state/store-selector";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { ASK_FIELD, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { VaultRequestCard } from "./VaultRequestCard";
@@ -37,6 +37,16 @@ export function usableSavedKeys(items: readonly VaultItemListing[], botId: strin
       && (grant.mode === "always" || (grant.threadId === threadId && (grant.expiresAt === undefined || grant.expiresAt > now)))));
 }
 
+/** A saved-key pick succeeds only for the turn's person (`savedFor`).
+ * Absent: one local vault, so the answering person can pick. Empty: no
+ * known turn person, and a pick is refused. */
+export function savedKeyOfferFits(savedFor: string | undefined, viewerPrincipal: string | null | undefined): boolean {
+  if (savedFor === undefined) return true;
+  const turn = savedFor.trim().toLowerCase();
+  const viewer = viewerPrincipal?.trim().toLowerCase() ?? "";
+  return turn !== "" && viewer === turn;
+}
+
 export function SecretRequestCard(props: { botId: string; threadId: string; message: Message }) {
   if (props.message.secret?.target === VAULT_LOGIN_TARGET) return <VaultRequestCard {...props} />;
   // #4185: the person's own key of one Perspicax product, drawn from its form
@@ -54,6 +64,8 @@ function ApiKeyRequestCard({
   message: Message;
 }) {
   const dispatch = useStoreDispatch();
+  const viewerId = useStoreSelector((state) => state.config?.viewer?.principalId ?? null);
+  const savedMenuId = useId();
   const secret = message.secret!;
   const custom = secret.target === CUSTOM_SECRET_TARGET;
   const helpUrl = safeHttpUrl(secret.helpUrl);
@@ -77,6 +89,9 @@ function ApiKeyRequestCard({
   const savedTriggerRef = useRef<HTMLButtonElement | null>(null);
   const savedMenuRef = useRef<HTMLDivElement | null>(null);
   const pickedRowRef = useRef<HTMLDivElement | null>(null);
+  const valueRef = useRef<HTMLInputElement | null>(null);
+  // "Type a new one" removes the focused button; the field takes the focus.
+  const focusValue = useRef(false);
   const [saving, setSaving] = useState(false);
   // Close the menu when the card folds into its settled line.
   const cardFolds = secret.superseded === true || secret.provided === true || secret.dismissed === true;
@@ -180,13 +195,14 @@ function ApiKeyRequestCard({
       setSavedLoading(false);
     }
   };
+  const offerSaved = savedKeyOfferFits(secret.savedFor, viewerId);
   const savedLoadedRef = useRef(false);
   useEffect(() => {
-    if (!custom || cardFolds || savedLoadedRef.current) return;
+    if (!custom || cardFolds || !offerSaved || savedLoadedRef.current) return;
     savedLoadedRef.current = true;
     void loadSavedKeys();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [custom, cardFolds]);
+  }, [custom, cardFolds, offerSaved]);
 
   // Keyboard: opening moves focus into the menu, Escape closes it and hands
   // focus back to the link, and picking a key lands focus on the chosen row.
@@ -202,6 +218,11 @@ function ApiKeyRequestCard({
   }, [savedOpen]);
   useEffect(() => {
     if (picked) pickedRowRef.current?.focus();
+  }, [picked]);
+  useEffect(() => {
+    if (picked || !focusValue.current) return;
+    focusValue.current = false;
+    valueRef.current?.focus();
   }, [picked]);
 
   const save = async (event?: FormEvent) => {
@@ -279,7 +300,7 @@ function ApiKeyRequestCard({
         detail={error || (custom && provided) ? (
           <>
             {error && <p role="alert" className="ms-[19px] mt-1 text-[12px] text-danger">{error}</p>}
-            {custom && <p className="ms-[19px] mt-1 text-[12px] text-ink-tertiary">{t("secretCard.namedReturn")}</p>}
+            {custom && provided && <p className="ms-[19px] mt-1 text-[12px] text-ink-tertiary">{t("secretCard.namedReturn")}</p>}
           </>
         ) : undefined}
       >
@@ -312,12 +333,13 @@ function ApiKeyRequestCard({
                 <KeyRound size={13} className="shrink-0 text-ink-tertiary" />
                 <span className="min-w-0 flex-1 truncate" title={picked.name}>{picked.name}</span>
                 <span className="shrink-0 text-[11px] text-ink-tertiary">{t("secretCard.savedSource")}</span>
-                <button type="button" onClick={() => setPicked(null)} className="shrink-0 text-accent-text hover:underline">
+                <button type="button" onClick={() => { focusValue.current = true; setPicked(null); }} className="shrink-0 text-accent-text underline">
                   {t("secretCard.change")}
                 </button>
               </div>
             ) : (
               <input
+                ref={valueRef}
                 type="password"
                 autoComplete="new-password"
                 spellCheck={false}
@@ -348,23 +370,23 @@ function ApiKeyRequestCard({
                     {t("secretRequest.tryAgain")}
                   </button>
                 </span>
-              ) : (savedItems?.length ?? 0) > 0 ? (
+              ) : offerSaved && (savedItems?.length ?? 0) > 0 ? (
                 <>
                   <button
                     ref={savedTriggerRef}
                     type="button"
                     aria-haspopup="menu"
                     aria-expanded={savedOpen}
-                    aria-controls="secret-card-saved-menu"
+                    aria-controls={savedMenuId}
                     onClick={() => (savedOpen ? closeSavedMenu() : setSavedOpen(true))}
-                    className="text-accent-text hover:underline"
+                    className="text-accent-text underline"
                   >
                     {t("secretCard.useSaved")}
                   </button>
                   {savedOpen && (
                     <div
                       ref={savedMenuRef}
-                      id="secret-card-saved-menu"
+                      id={savedMenuId}
                       role="menu"
                       aria-label={t("secretCard.savedMenu")}
                       className="absolute z-10 mt-1 flex max-h-40 w-full min-w-[12rem] flex-col gap-0.5 overflow-y-auto rounded-md border border-border bg-elevated p-1 shadow-sm"
@@ -375,7 +397,7 @@ function ApiKeyRequestCard({
                           type="button"
                           role="menuitem"
                           onClick={() => { setPicked({ id: item.id, name: item.name }); setSavedOpen(false); }}
-                          className="max-w-full truncate rounded px-1 py-0.5 text-start text-accent-text hover:bg-ink/[0.07] hover:underline"
+                          className="max-w-full truncate rounded px-1 py-0.5 text-start text-accent-text underline hover:bg-ink/[0.07]"
                         >
                           {item.name}
                         </button>

@@ -10,9 +10,11 @@ import type { Message } from "@/state/store";
 
 const api = vi.fn();
 const dispatch = vi.fn();
+// The person looking. A card names whose pick can succeed (`savedFor`).
+let viewerPrincipal: string | null = null;
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
-  useStore: () => ({ dispatch }),
+  useStore: () => ({ dispatch, state: { config: { viewer: { principalId: viewerPrincipal } } } }),
   api: (...args: unknown[]) => api(...args),
 }));
 
@@ -64,6 +66,7 @@ const button = (text: string) =>
 beforeEach(() => {
   api.mockReset();
   dispatch.mockReset();
+  viewerPrincipal = null;
   api.mockResolvedValue({ items: [], onePassword: { available: false, reason: "absent" } });
   host = document.createElement("div");
   document.body.append(host);
@@ -147,7 +150,7 @@ describe("SecretRequestCard use a saved one", () => {
     expect(menuId).toBeTruthy();
     await act(async () => { trigger.click(); });
     expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    const menu = host.querySelector(`[role="menu"]#${menuId}`);
+    const menu = menuId ? host.querySelector(`[role="menu"][id="${CSS.escape(menuId)}"]`) : null;
     expect(menu).toBeTruthy();
     expect(document.activeElement).toBe(menu!.querySelector('[role="menuitem"]'));
     await act(async () => {
@@ -198,12 +201,65 @@ describe("SecretRequestCard use a saved one", () => {
     await act(async () => { button("Use a saved one")!.click(); });
     await act(async () => { button("Shop webhook key")!.click(); });
     await act(async () => { button("Type a new one")!.click(); });
-    expect(host.querySelector('input[type="password"]')).toBeTruthy();
+    const field = host.querySelector('input[type="password"]');
+    expect(field).toBeTruthy();
+    expect(document.activeElement).toBe(field);
     expect(button("Shop webhook key")).toBeUndefined();
   });
 
   it("says a saved custom card comes back by name next time, with no new card", () => {
     render(card({ provided: true, resumed: true }));
     expect(host.textContent).toContain("Next time your bot asks for it, Sagax fills it in by name, with no new card.");
+  });
+
+  it("names the return only on a saved card, not on a declined card that failed", () => {
+    render(card({ dismissed: true, error: "could not resume" }));
+    expect(host.textContent).toContain("could not resume");
+    expect(host.textContent).not.toContain("by name");
+  });
+
+  it("hides the saved-key link when a pick cannot succeed for this person", async () => {
+    api.mockResolvedValue(ONE_KEY);
+    viewerPrincipal = "person-b";
+    render(card({ savedFor: "person-a" }));
+    await flush();
+    expect(button("Use a saved one")).toBeUndefined();
+    expect(api.mock.calls.filter(([url]) => String(url).endsWith("/list"))).toHaveLength(0);
+    // The turn's own person still gets the link, whatever the letter case.
+    viewerPrincipal = "Person-A";
+    render(card({ savedFor: "person-a" }, "own-card"));
+    await flush();
+    expect(button("Use a saved one")).toBeTruthy();
+    // No known turn person: a pick is refused, so the link stays off.
+    viewerPrincipal = "person-a";
+    render(card({ savedFor: "" }, "nobody"));
+    await flush();
+    expect(button("Use a saved one")).toBeUndefined();
+  });
+
+  it("gives each card its own menu id", async () => {
+    api.mockResolvedValue(ONE_KEY);
+    act(() => root.render(createElement("div", null,
+      createElement(SecretRequestCard, { botId: "bot-1", threadId: "thread-1", message: card({}, "card-a") }),
+      createElement(SecretRequestCard, { botId: "bot-1", threadId: "thread-1", message: card({}, "card-b") }),
+    )));
+    await flush();
+    const triggers = Array.from(host.querySelectorAll("button")).filter((row) => row.textContent?.includes("Use a saved one"));
+    const ids = triggers.map((row) => row.getAttribute("aria-controls"));
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBeTruthy();
+    expect(ids[0]).not.toBe(ids[1]);
+    expect(host.querySelectorAll(`[role="menu"]`)).toHaveLength(0);
+    expect(new Set(ids).size).toBe(2);
+  });
+
+  it("reads as a link: the accent token and an underline, with no literal color", async () => {
+    api.mockResolvedValue(ONE_KEY);
+    render(card({}));
+    await flush();
+    const trigger = button("Use a saved one")!;
+    expect(trigger.className).toContain("text-accent-text");
+    expect(trigger.className).toContain("underline");
+    expect(trigger.className).not.toMatch(/#[0-9a-f]{3,8}/i);
   });
 });

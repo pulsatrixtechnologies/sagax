@@ -14,20 +14,21 @@ const outDir = resolve(process.argv[2] ?? ".scratch/secret-card");
 mkdirSync(outDir, { recursive: true });
 
 const SKINS = ["pulsatrix", "reference-dark", "dots-light", "claude-light", "duet-light"] as const;
+const key = (id: string, name: string) => ({
+  id, kind: "apiKey", name, domains: [],
+  hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false,
+  source: "local", grants: [{ botId: "wren", mode: "always", grantedAt: 1 }],
+  createdAt: 1, updatedAt: 1,
+});
+// Six keys, so the 160px menu has somewhere to land over the notes under the card.
 const listing = {
   items: [
-    {
-      id: "k1", kind: "apiKey", name: "Shop webhook key", domains: [],
-      hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false,
-      source: "local", grants: [{ botId: "wren", mode: "always", grantedAt: 1 }],
-      createdAt: 1, updatedAt: 1,
-    },
-    {
-      id: "k2", kind: "apiKey", name: "Deploy hook key", domains: [],
-      hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false,
-      source: "local", grants: [{ botId: "wren", mode: "always", grantedAt: 1 }],
-      createdAt: 1, updatedAt: 1,
-    },
+    key("k1", "Shop webhook key"),
+    key("k2", "Deploy hook key"),
+    key("k3", "Billing token"),
+    key("k4", "Status page key"),
+    key("k5", "Mail relay key"),
+    key("k6", "Archive signing key"),
   ],
   onePassword: { available: false, reason: "absent" },
 };
@@ -37,7 +38,7 @@ const fixture = await launchVerificationServer();
 let ui: MountedPreview | undefined;
 try {
   ui = await mountPreview(fixture, { entry: "/src/testing/secret-card.tsx", route: "/__secret-card.html", title: "Saved-key offer", logLevel: "error" });
-  const page = await browser.newPage({ viewport: { width: 620, height: 420 }, deviceScaleFactor: 2 });
+  const page = await browser.newPage({ viewport: { width: 720, height: 900 }, deviceScaleFactor: 2 });
   await page.route("**/api/me/credentials/list", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(listing) }));
   for (const skin of SKINS) {
@@ -45,14 +46,15 @@ try {
       await page.goto(`${ui.previewUrl}?skin=${encodeURIComponent(skin)}&lang=${lang}`, { waitUntil: "load" });
       const link = page.getByRole("button", { name: lang === "fr" ? "Utiliser une clé enregistrée" : "Use a saved one" });
       await link.waitFor();
-      const card = page.locator("[data-ask-card='pending']");
+      const frame = page.locator("[data-capture-frame]");
       const before = `${outDir}/secret-card-${skin}-${lang}-link.png`;
-      await card.screenshot({ path: before });
+      await frame.screenshot({ path: before });
       console.log(`wrote ${before}`);
       await link.click();
       await page.getByRole("menu").waitFor();
+      // The frame is taller than the card, so the overlay menu and the notes it covers are both in the shot.
       const after = `${outDir}/secret-card-${skin}-${lang}-menu.png`;
-      await card.screenshot({ path: after });
+      await frame.screenshot({ path: after });
       console.log(`wrote ${after}`);
     }
   }

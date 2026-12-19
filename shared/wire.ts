@@ -1706,6 +1706,10 @@ export interface SecretRequestCardData {
   /** Stop ended the turn this card paused: it offers no entry, and a key
    * saved afterwards is kept but continues nothing. */
   stopped?: boolean;
+  /** Whose saved key a pick can use. Set on an organization server to the
+   * turn's person, or "" when that person is unknown (a pick is refused).
+   * Absent on one local vault, where the answering person is that vault. */
+  savedFor?: string;
 }
 
 /** The open sign-in request a bot's computer plea stands for, so whichever

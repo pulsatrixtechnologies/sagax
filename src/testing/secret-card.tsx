@@ -33,10 +33,17 @@ const message: Message = {
   },
 };
 
+const notes = params.get("lang") === "fr"
+  ? ["Une note sous la carte, pour voir ce que le menu recouvre.", "Deuxième ligne, encore sous la carte.", "Troisième ligne, le menu ne doit pas la couper."]
+  : ["A note under the card, so the open menu shows what it covers.", "A second line, still under the card.", "A third line. The menu must not cut it off."];
+
 function Fixture() {
   return (
-    <div className="w-[520px] bg-app p-8 text-ink">
+    <div data-capture-frame className="w-[520px] bg-app p-8 pb-48 text-ink">
       <SecretRequestCard botId="wren" threadId="thread-1" message={message} />
+      <div className="mt-4 space-y-2 text-[13px] leading-5 text-ink-secondary">
+        {notes.map((line) => <p key={line}>{line}</p>)}
+      </div>
     </div>
   );
 }

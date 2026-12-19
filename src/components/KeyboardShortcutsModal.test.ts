@@ -50,8 +50,8 @@ describe("KeyboardShortcutsModal", () => {
   it("keeps every shortcut of the registry: new line becomes Send's grey hint", () => {
     const html = render();
     for (const item of SHORTCUT_GROUPS.flatMap((group) => group.items)) {
-      // new line is Send's hint; Settings is macOS's ⌘, only
-      if (item.id === "new-line" || item.id === "settings") continue;
+      // new line is Send's hint
+      if (item.id === "new-line") continue;
       expect(html, item.id).toContain(`data-shortcut="${item.id}"`);
     }
     expect(hint(html, "send-message")).toBe("Shift Enter for new line");
@@ -69,13 +69,14 @@ describe("KeyboardShortcutsModal", () => {
     expect(chat.rows.at(-1)).toMatchObject({ id: "send-suggestion", label: "Send first suggestion", keys: ["Tab"] });
   });
 
-  it("lists Settings in Essentials on macOS only, before Keyboard shortcuts (#4097)", () => {
+  it("lists Settings in Essentials on every platform, before Keyboard shortcuts (#4097, #8697)", () => {
     const essentials = (isMac: boolean) => shortcutSheetGroups(SHORTCUT_GROUPS, isMac)[0]!;
-    const mac = essentials(true);
-    expect(mac.rows.map((row) => row.id)).toEqual(["command-palette", "search-everything", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
-    expect(mac.rows.find((row) => row.id === "settings")).toMatchObject({ label: "Settings", keys: ["⌘", ","] });
-    expect(essentials(false).rows.some((row) => row.id === "settings")).toBe(false);
-    expect(render()).not.toContain('data-shortcut="settings"');
+    expect(essentials(true).rows.map((row) => row.id)).toEqual(["command-palette", "search-everything", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
+    expect(essentials(true).rows.find((row) => row.id === "settings")).toMatchObject({ label: "Settings", keys: ["⌘", ","] });
+    // Windows and Linux show the row with Ctrl, (#8697: the menu's accelerator
+    // is CmdOrCtrl+,, so the chord works there already)
+    expect(essentials(false).rows.find((row) => row.id === "settings")).toMatchObject({ label: "Settings", keys: ["Ctrl", ","] });
+    expect(render()).toContain('data-shortcut="settings"');
   });
 
   it("has the reference's Window group: zoom and full screen (#4097)", () => {

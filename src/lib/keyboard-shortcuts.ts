@@ -84,8 +84,9 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
     row("send-message", ["Return"], ["Enter"]),
     row("jump-bot", ["⌘", "1–9"], ["Ctrl", "1–9"]),
     row("toggle-sidebar", ["⌘", "B"], ["Ctrl", "B"], true),
-    // the macOS app menu's Settings item (electron/menu.mjs); no chord elsewhere
-    row("settings", ["⌘", ","], []),
+    // the app menu's Settings item; its accelerator is ⌘, on macOS and
+    // Ctrl, on Windows and Linux (electron/menu.mjs, `CmdOrCtrl+,`)
+    row("settings", ["⌘", ","], ["Ctrl", ","]),
     row("shortcuts-cheat-sheet", ["⌘", "/"], ["Ctrl", "/"], true),
   ]),
   group("chat", [
@@ -101,6 +102,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   ]),
   group("navigation", [
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),
+    // Control+Tab cycles the bots, Control on every platform (#8697)
+    row("cycle-bots", ["⌃", "Tab"], ["Ctrl", "Tab"]),
     row("new-group", ["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"]),
   ]),
   group("panels", [

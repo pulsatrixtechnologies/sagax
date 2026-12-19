@@ -122,7 +122,7 @@ export function useShellNavigation() {
     settingsOpen: state.settingsOpen,
   });
 
-  // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
+  // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · Ctrl+Tab cycle bots · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
   // ⌘L, quote the selection, lives with the selection in CitationUI).
   // Kept deliberately small; every panel already closes on Esc.
@@ -207,6 +207,15 @@ export function useShellNavigation() {
           e.preventDefault();
           setDrawerOpen(false);
           navigate(() => openBot(dispatch, next, showThreads), e.key === "]" ? "forward" : "back");
+        }
+      } else if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === "Tab") {
+        // Control+Tab cycles the bots, Control on every platform (#8697)
+        const idx = bots.findIndex((b) => b.id === state.selectedId);
+        const next = bots[(idx + (e.shiftKey ? -1 : 1) + bots.length) % bots.length];
+        if (next) {
+          e.preventDefault();
+          setDrawerOpen(false);
+          navigate(() => openBot(dispatch, next, showThreads), e.shiftKey ? "back" : "forward");
         }
       }
     };

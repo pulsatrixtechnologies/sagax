@@ -10361,6 +10361,7 @@
   "shortcuts.item.newBot": "New bot",
   "shortcuts.item.jumpBot": "Go to bot",
   "shortcuts.item.switchBot": "Previous / next bot",
+  "shortcuts.item.cycleBots": "Cycle bots",
   "shortcuts.item.findConversation": "Find in chat",
   "shortcuts.item.sendMessage": "Send",
   "shortcuts.item.dictate": "Dictate",

@@ -21,8 +21,9 @@ describe("keyboard-shortcuts", () => {
 
         expect(item.description.length).toBeGreaterThan(0);
         expect(item.macKeys.length).toBeGreaterThan(0);
-        // Settings is the macOS app menu's ⌘, and has no chord elsewhere
-        if (item.id !== "settings") expect(item.winKeys.length).toBeGreaterThan(0);
+        // every row has its keys on Windows and Linux too (#8697: Settings'
+        // Ctrl, was the last macOS-only row)
+        expect(item.winKeys.length).toBeGreaterThan(0);
       }
     }
   });
@@ -43,11 +44,16 @@ describe("keyboard-shortcuts", () => {
     expect(SHORTCUT_GROUPS.map((group) => group.id)).toEqual(["essentials", "chat", "navigation", "panels", "window", "calls", "management"]);
     // the reference's Essentials: search, new bot, send, go to bot, sidebar, settings, keyboard shortcuts
     expect(SHORTCUT_GROUPS[0]!.items.map((item) => item.id)).toEqual(["command-palette", "search-everything", "new-bot", "send-message", "jump-bot", "toggle-sidebar", "settings", "shortcuts-cheat-sheet"]);
-    expect(SHORTCUT_GROUPS[0]!.items.find((item) => item.id === "settings")).toMatchObject({ description: "Settings", macKeys: ["⌘", ","], winKeys: [] });
+    expect(SHORTCUT_GROUPS[0]!.items.find((item) => item.id === "settings")).toMatchObject({ description: "Settings", macKeys: ["⌘", ","], winKeys: ["Ctrl", ","] });
     // short labels, the precision in a grey hint
     const dictate = SHORTCUT_GROUPS.flatMap((group) => group.items).find((item) => item.id === "dictate")!;
     expect(dictate.description).toBe("Dictate");
     expect(dictate.hint).toBe("Again to stop");
+  });
+
+  it("cycles the bots with Control+Tab on every platform (#8697)", () => {
+    const items = SHORTCUT_GROUPS.flatMap((group) => group.items);
+    expect(items.find((item) => item.id === "cycle-bots")).toMatchObject({ macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] });
   });
 
   it("lists the Live call chords", () => {

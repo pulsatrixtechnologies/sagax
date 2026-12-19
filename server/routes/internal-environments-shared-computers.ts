@@ -109,6 +109,7 @@ async function handleCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: I
   const hold = async (text: string) => {
     const misuse = deps.misuseRefusal(text, actor);
     if (misuse) return misuse;
+    // full-access: safety-review
     const held = await deps.safetyToolHold({
       text,
       surface: "file",

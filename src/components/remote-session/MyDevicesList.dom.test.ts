@@ -12,9 +12,11 @@ import { setLocale } from "@/lib/i18n";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const saved = vi.hoisted(() => [] as Array<[string, string]>);
+const rotated = vi.hoisted(() => [] as string[]);
 vi.mock("@/lib/desktop-bridge", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/desktop-bridge")>()),
   setComputerAccess: async (computer: string, access: string) => { saved.push([computer, access]); },
+  rotateComputerKey: async (computer: string) => { rotated.push(computer); },
 }));
 const { MyDevicesList, deviceLine } = await import("./MyDevicesList");
 
@@ -25,7 +27,7 @@ const phone: MyDevice = { key: "k3", name: "My iPhone", kind: "phone", platform:
 
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => { setLocale("en"); saved.length = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { setLocale("en"); saved.length = 0; rotated.length = 0; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 const mount = async (devices: MyDevice[]) => { await act(async () => { root.render(createElement(MyDevicesList, { devices })); }); };
 
@@ -38,9 +40,10 @@ describe("MyDevicesList", () => {
     expect(rows[0]!.textContent).toContain("This device");
     expect(rows[0]!.querySelector("[data-my-device-rename]")).not.toBeNull();
     expect(rows[1]!.querySelector("[data-my-device-rename]")).toBeNull();
-    // this device's access is set in "Execution on this computer": no choice and no menu on its row
+    // this device's access is set in "Execution on this computer": no choice on its row; its "..."
+    // holds the bridge-key rotation (#8610), nothing else
     expect(rows[0]!.querySelector("[data-my-device-access]")).toBeNull();
-    expect(rows[0]!.querySelector("[data-my-device-more]")).toBeNull();
+    expect(rows[0]!.querySelector("[data-my-device-more]")).not.toBeNull();
     expect(rows[1]!.querySelector("[data-my-device-access]")?.getAttribute("data-my-device-access")).toBe("ask");
     expect(rows[1]!.querySelector("[data-my-device-more]")).not.toBeNull();
     expect(rows[2]!.querySelector("[data-my-device-access]")).toBeNull();
@@ -84,7 +87,24 @@ describe("MyDevicesList", () => {
     const row = host.querySelector<HTMLElement>("[data-current]")!;
     expect(row.querySelector("[data-my-device-aliases]")).not.toBeNull();
     await act(async () => { row.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
-    expect([...row.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Remove Work MacBook.local"]);
+    expect([...row.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(["Remove Work MacBook.local", "Rotate bridge key"]);
+  });
+
+  it("rotates a connected computer's bridge key from its menu after confirming (#8610)", async () => {
+    await mount([mac, mini]);
+    const row = host.querySelectorAll<HTMLElement>("[data-my-device]")[0]!;
+    await act(async () => { row.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
+    const item = [...row.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent === "Rotate bridge key")!;
+    await act(async () => { item.click(); });
+    const dialog = document.querySelector('[role="alertdialog"]')!;
+    expect(dialog.textContent).toContain("Work MacBook disconnects");
+    const confirm = [...dialog.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent?.includes("Rotate bridge key"))!;
+    await act(async () => { confirm.click(); });
+    expect(rotated).toEqual(["d1"]);
+    // a remembered computer (no live registration) gets no rotation item
+    const miniRow = host.querySelectorAll<HTMLElement>("[data-my-device]")[1]!;
+    await act(async () => { miniRow.querySelector<HTMLElement>("[data-my-device-more]")!.click(); });
+    expect([...miniRow.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((node) => node.textContent)).not.toContain("Rotate bridge key");
   });
 
   it("renames in place: the pencil opens the field, Escape cancels", async () => {

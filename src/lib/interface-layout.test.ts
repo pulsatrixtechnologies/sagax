@@ -36,7 +36,8 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null, plus: "full" },
+  // #8701: the model control opens on the modes and a model chosen stays in the conversation
+  composer: { row: "stacked", voice: "menu", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -87,7 +88,10 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "claude",
       left: "places",
       top: "breadcrumb",
-      composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply", plus: "full" },
+      // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
+      // spoken conversation, a model control that lists models and opens a new conversation once a
+      // message was sent, and a + menu of files, connections and the conversation's memory switch
+      composer: { row: "inline", voice: "split", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
       lastReplyBar: "beneath",
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -123,7 +127,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       left: "drawer",
       top: "rounds",
       // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
-      composer: { row: "stacked", voice: "split", model: "none", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+      composer: { row: "stacked", voice: "split", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });

@@ -33,18 +33,25 @@ export interface InterfaceLayout {
   composer: {
     /** Two rows (field, then the bar) or one line: +, field, mic, send (Claude). */
     row: "stacked" | "inline";
-    /** One voice button with its menu, or dictation and the voice conversation side by side; `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
+    /** One voice button with its menu, or dictation and the voice conversation side by side (Grok Bot, Claude Duet; Claude, where the waves at the box's end start the conversation, #8701); `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
     voice: "menu" | "split" | "bar";
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
     model: "bar" | "under" | "plus" | "none";
+    /** What the box's model control opens on: the modes, then the models, or
+     * the models alone (Claude, #8701). */
+    modelMenu: "modes" | "models";
+    /** A model chosen in the box once the conversation holds a message: it
+     * stays in that conversation, or a new one opens (Claude, #8701). */
+    modelChange: "here" | "newChat";
     /** The one-line note under the box, on the left. */
     note: boolean;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
-     * (GIF, teach, listen, the page open in the browser), or Attach files
-     * alone (Claude Duet's + menu, #8712). */
-    plus: "full" | "attachOnly";
+     * (GIF, teach, listen, the page open in the browser), Attach files
+     * alone (Claude Duet's + menu, #8712), or files, the bot's connections
+     * and the conversation's memory switch (Claude's, #8701). */
+    plus: "full" | "attachOnly" | "connections";
   };
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
@@ -80,7 +87,7 @@ const SAGAX: InterfaceLayout = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null, plus: "full" },
+  composer: { row: "stacked", voice: "menu", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -102,7 +109,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "claude",
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply", plus: "full" },
+    composer: { row: "inline", voice: "split", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
     lastReplyBar: "beneath",
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -122,7 +129,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "duet",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", model: "none", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "stacked", voice: "split", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },

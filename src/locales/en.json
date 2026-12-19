@@ -9932,7 +9932,7 @@
   "settings.presets.sagax": "Sagax",
   "settings.presets.claude": "Inspired by Claude",
   "settings.presets.grok": "Inspired by Grok Bot",
-  "settings.presets.duet": "Inspired by Duet",
+  "settings.presets.duet": "Inspired by Claude Duet",
   "settings.presets.dots": "Inspired by Dots",
   "settings.presets.custom": "Custom",
   "settings.presets.intro": "One click changes the look of the whole app: its theme and the settings that go with it. You can still change each setting below.",

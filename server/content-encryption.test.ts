@@ -375,6 +375,9 @@ describe("search and recall over sealed rows", () => {
     expect(searchMessages("ab").map((hit) => hit.messageId)).toEqual([]);
     expect(searchMessages("ne").map((hit) => hit.messageId)).toEqual(["m1"]);
     expect(searchMessages("needle", 40, "b")).toEqual([]);
+    // #8696: `before` bounds sealed rows too (a search that goes on into older messages)
+    expect(searchMessages("hello", 40, undefined, 1).map((hit) => hit.messageId)).toEqual(["m1"]);
+    expect(await searchMessagesAsync("hello", 40, undefined, 1)).toEqual(searchMessages("hello", 40, undefined, 1));
     const [hit] = searchMessages("needle");
     expect(hit?.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)).toBe("needle");
     for (const query of ["hello", "needle", "MONTRÉAL", "absent"]) {

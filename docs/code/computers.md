@@ -491,12 +491,20 @@ that named one never works on another.
   (#2762): the refusal of a place, the answer of `computer_select` and the
   answer of `select_computer` all carry the same words.
 - Tests: `server/computer/device-choice.test.ts`, `server/computer/auto-computer.test.ts`,
-  `server/desktop/desktop-bridge-devices.test.ts`, `server/routes/internal-environments.test.ts`,
-  `server/turns/start-turn-prepare-admit.test.ts`.
-  Later lots add the background helper that holds the bridge with no app window,
-  waking a sleeping machine when their words ask for it, the one list of places
-  a bot can work on, and the Apple apps of each computer rather than of the
-  person.
+  `server/desktop/desktop-bridge-devices.test.ts`, `server/desktop/named-mac-tools.test.ts`,
+  `server/routes/internal-environments.test.ts`, `server/turns/start-turn-prepare-admit.test.ts`.
+  A turn that has a computer (named by the person, else the project's, else
+  picked by the bot's order or the person's saved order, or by an automatic
+  move) lists and runs that computer's Apple apps
+  (`DesktopBridges.macAppsOf`), and an allowed write is relayed to that
+  computer's desktop, also when another person's turn runs on the thread at
+  the time of the answer (a room). The lookup is among the person's own
+  computers: one that is not theirs answers "not connected", nothing is
+  sent, and nothing is written in anyone else's conversation. With no
+  computer on the turn, the tools are every Mac of the person. Later lots
+  add the background helper that holds the bridge with no app window, waking
+  a sleeping machine when their words ask for it, and the one list of places
+  a bot can work on.
 
 ## Where a project's conversation starts (2026-12-17, M-20261216-012)
 

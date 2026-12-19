@@ -3,7 +3,7 @@
 // right pane, on the real ChatView, Composer, PageSurface and page card. A
 // page opens beside the conversation, on its right; its head is a tab (the
 // title, "…", close) with full screen and the bot panel at the pane's right
-// end; its modes are a bar under the tab; a floating bar holds pointer,
+// end; its modes are in the tab's "…" menu (#8703); a floating bar holds pointer,
 // Annotate, Edit and Ask the bot. The default layout keeps today's stage.
 // The pane's panel button is the header's: hidden in Customize, it is drawn
 // in neither (D-20261127-004).
@@ -200,7 +200,7 @@ describe("the Claude layout's right pane", () => {
     expect(pane().querySelector("[data-page-fullscreen]")).not.toBeNull();
   });
 
-  it("draws the page's head as a tab, its modes as a bar and the floating tools", async () => {
+  it("draws the page's head as a tab, no modes bar under it (the modes stay in the tab's menu) and the floating tools", async () => {
     await act(async () => { interfaceLayoutChoice.set("claude"); });
     await draw();
     await openTheCard();
@@ -210,10 +210,14 @@ describe("the Claude layout's right pane", () => {
     expect(tab.textContent).toContain(title);
     expect(tab.querySelector("[data-page-close]")).not.toBeNull();
     expect(head.querySelector("[data-page-fullscreen]")).not.toBeNull();
-    const bar = pane().querySelector<HTMLElement>("[data-page-modes-bar]")!;
-    expect([...bar.querySelectorAll<HTMLElement>("[data-page-mode-button]")].map((button) => button.dataset.pageModeButton)).toEqual(["versions", "present", "comments", "share"]);
-    await act(async () => { bar.querySelector<HTMLButtonElement>("[data-page-mode-button='comments']")!.click(); });
-    expect(bar.querySelector("[data-page-mode-button='comments']")!.getAttribute("aria-pressed")).toBe("true");
+    // #8703: the pane is a header of buttons, then the file; the modes live
+    // in the tab's "…" menu, never in a second bar under the tab
+    expect(pane().querySelector("[data-page-modes-bar]")).toBeNull();
+    const more = head.querySelector<HTMLButtonElement>("[data-page-more]")!;
+    await act(async () => { more.click(); });
+    const menu = document.querySelector("[role='menu']");
+    expect(menu?.textContent).toContain(t("pages.comments.title"));
+    expect(menu?.textContent).toContain(t("pages.present"));
     const tools = pane().querySelector<HTMLElement>("[data-page-canvas-tools]")!;
     await act(async () => { tools.querySelector<HTMLButtonElement>("[data-page-canvas-tool='annotate']")!.click(); });
     expect(tools.querySelector("[data-page-canvas-tool='annotate']")!.getAttribute("aria-pressed")).toBe("true");

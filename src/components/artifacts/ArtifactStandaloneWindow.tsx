@@ -8,16 +8,17 @@
 // that one too is the page reader (PageSurface), with Share, Refresh and its
 // versions, like any page; there is no second viewer. Its own store, like
 // any other tab of the app. Closing the window docks it (artifact-windows.ts).
-import { Columns2 } from "lucide-react";
+import { Columns2, MonitorDown } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { StoreProvider } from "@/state/store";
 import { useStoreFields } from "@/state/store-selector";
+import { installApp, linkAppManifest, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
 import { cn } from "@/lib/cn";
 import { effectiveLanguage, useLanguageChoice } from "@/lib/language-preference";
 import { setLocale, t } from "@/lib/i18n";
 import { readPageWindowFitBridge, startPageWindowFit } from "@/lib/page-window-fit";
-import { PageSurface } from "../PageViewer";
+import { PageSurface, type PageSurfaceProps } from "../PageViewer";
 import { pageIdOfWindow, pageWindowId } from "@/lib/page-windows";
 import { botIdOfChatWindow } from "@/lib/chat-windows";
 import { BotChatWindow } from "../BotChatWindow";
@@ -80,7 +81,9 @@ function ArtifactStandaloneBody() {
   if (isRecordWindowId(target.artifactId)) return <RecordOwnWindowView windowId={target.artifactId} />;
   const pageId = windowPageId(target.artifactId);
   if (pageId) {
-    return <PageStandaloneFit pageId={pageId} legacyWindow={pageId === target.artifactId} />;
+    // on the web, the app's own manifest (#6606): the browser's install of
+    // this window names the app and its window opens on the app
+    return <AppWindow pageId={pageId} legacyWindow={pageId === target.artifactId} />;
   }
   return (
     <main className="flex h-dvh items-center justify-center bg-panel px-6 text-center text-[13px] text-ink-secondary" role="status">
@@ -89,14 +92,34 @@ function ArtifactStandaloneBody() {
   );
 }
 
+/** An app in its own window: its own manifest for the browser's install
+ * (#6606), and "Install on this computer" where it can work (the desktop app,
+ * #6601; the browser, which must have offered an install or have the app). */
+function AppWindow({ pageId, legacyWindow }: { pageId: string; legacyWindow: boolean }) {
+  const browser = useBrowserInstall();
+  const { where, installed } = useInstallState(pageId);
+  const install = where === null ? null : {
+    id: "install",
+    Icon: MonitorDown,
+    checked: installed,
+    label: t(installed ? "pages.uninstall" : "pages.install"),
+    run: () => { void installApp(pageId, document.title, !installed, browser.install); },
+  };
+  return <PageStandaloneFit pageId={pageId} legacyWindow={legacyWindow} install={install} />;
+}
+
 /** A page in its own desktop window: measure the content and ask Electron to
  * size the BrowserWindow to it (#2051), its bar (a row above the app,
  * M-20261207-027) included. In a browser tab the bridge is absent and the
  * page fills the viewport as before. */
-function PageStandaloneFit({ pageId, legacyWindow }: { pageId: string; legacyWindow: boolean }) {
+function PageStandaloneFit({ pageId, legacyWindow, install }: { pageId: string; legacyWindow: boolean; install?: PageSurfaceProps["install"] }) {
   const rootRef = useRef<HTMLElement>(null);
   const dockTarget = useRef<OpenArtifactDetail | null>(null);
   const [fitHeight, setFitHeight] = useState<number | null>(null);
+
+  // the app's own manifest for the browser's install (#6606); the product's
+  // manifest stays linked by the page
+  useEffect(() => linkAppManifest(pageId), [pageId]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -141,6 +164,7 @@ function PageStandaloneFit({ pageId, legacyWindow }: { pageId: string; legacyWin
         extraAction={isArtifactId(pageId) ? {
           id: "dock-side", Icon: Columns2, label: t("artifacts.dockSide"), run: dock,
         } : null}
+        install={install}
       />
     </main>
   );

@@ -48,6 +48,7 @@
   --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #1c1c1c;
   --color-bubble-user-ink: #fcfcfc;
+  --skin-accent-black: #1c1c1c;    /* this theme offers the accent choice of a 1:1 (chat-accent.ts, #8695): the bot's colour, or this black */
   --skin-bot-bubble: #eeeeee;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #1a6943;  /* the app's #0d9655 is 3.3:1 as text on a card, deepened */
   --color-danger: #af2834;   /* the app's #c82532 is 3.8:1 on its own tint (an error card), deepened to 4.5:1 */
@@ -119,9 +120,10 @@
   --color-accent-text: #7cb5ff;
   --color-focus: #1884fc;
   --color-accent-ink: #121212;
-  --skin-user-bubble: own;         /* the person's bubble stays this grey (#8470): the neutral accent must not cut it */
+  --skin-user-bubble: own;         /* the theme's own bubble is this grey (#8470): the neutral accent must not cut it; a 1:1 follows the accent choice below */
   --color-bubble-user: #3b3b3b;
   --color-bubble-user-ink: #f5f5f5;
+  --skin-accent-black: #3b3b3b;    /* the accent choice of a 1:1 (chat-accent.ts, #8695): the bot's colour, or this theme's own dark bubble */
   --skin-bot-bubble: #1f1f1f;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */
   --color-success: #00ba69;
   --color-danger: #ff6463;

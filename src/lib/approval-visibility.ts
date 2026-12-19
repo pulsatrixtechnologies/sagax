@@ -6,6 +6,10 @@ const column = "[data-approval-column]";
 const layer = "[data-approval-layer]";
 const rescue = "[data-approval-rescue]";
 const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
+// A confirm dialog on top of the chat blocks every click until it is answered
+// or cancelled; what sits behind it keeps its shape instead of withdrawing
+// (#8497: the approval card's buttons changed while the dialog was open).
+const modalOverlay = "[data-modal-overlay]";
 
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
 type Destination = { node: HTMLElement; floating?: boolean };
@@ -45,7 +49,9 @@ function hit(element: HTMLElement) {
   const x = left + width / 2;
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
-  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+  // The confirm dialog's own layer is skipped: it covers the viewport by
+  // design and says nothing about what is behind it (#8497).
+  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue) && !candidate.closest(modalOverlay)) ?? null;
 }
 
 /** Probe the real controls at their laid-out positions. The inactive set

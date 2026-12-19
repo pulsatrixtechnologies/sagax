@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // #8696: ⌘⇧F opens the bots search in the layout whose two search chords are
-// split (Inspired by Grok Bot) and the one palette in every other layout.
+// split (the `grok` layout) and the one palette in every other layout.
 import { afterEach, describe, expect, it } from "vitest";
 import { OPEN_PALETTE_EVENT, openBotSearch, openCommandPalette, openSearchChord } from "./command-palette-open";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice } from "./interface-layout";

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// #8696: in the layout whose two search chords are split (Inspired by Grok
-// Bot), ⌘⇧F opens the palette on the bots alone and ⌘K's Messages end with a
+// #8696: in the layout whose two search chords are split (the `grok`
+// layout), ⌘⇧F opens the palette on the bots alone and ⌘K's Messages end with a
 // row that goes on into older messages. The default layout and every other
 // keep the one palette, with no such row.
 import { act, createElement, useEffect } from "react";

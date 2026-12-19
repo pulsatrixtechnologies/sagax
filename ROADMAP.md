@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-18, after release 0.8.211.
+Last updated: 2026-12-18, after release 0.8.212.
 
 - [How to read this page](#how-to-read-this-page)
 - [Overview](#overview)
@@ -41,23 +41,21 @@ No date is promised here. A date appears only when a release note states it.
 | # | Theme | State | In one line |
 |---:|---|---|---|
 | 1 | [Apple Watch](#1-apple-watch) | Shipping now | Read conversations, dictate a reply and answer cards from the watch. |
-| 2 | [Chat and pages](#2-chat-and-pages) | Shipping now | Projects show where each project lives, and a personal switch hides bot avatars in the sidebar. |
-| 3 | [Interface layouts](#3-interface-layouts) | Shipping now | Five layouts, each with its theme, and a Presets group in Settings that applies one in a click. |
-| 4 | [One Memory for all your bots](#4-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
-| 5 | [Faster long histories](#5-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
-| 6 | [Deep research](#6-deep-research) | Being built | A kept report from several sources, published as a page. |
-| 7 | [Several people editing one page](#7-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
-| 8 | [iPad like the desktop](#8-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
-| 9 | [Skills and connected tools](#9-skills-and-connected-tools) | Next | Search apps and skills together. |
-| 10 | [On the phone](#10-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
-| 11 | [More for calls and meetings](#11-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
-| 12 | [Send an approved draft later](#12-send-an-approved-draft-later) | Later | A bot can suggest the time; only you schedule the send. |
-| 13 | [Several accounts in one window](#13-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
-| 14 | [Custom roles for organizations](#14-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
+| 2 | [One Memory for all your bots](#2-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. |
+| 3 | [Faster long histories](#3-faster-long-histories) | Being built | Conversations move to a database, so a long history opens quickly. |
+| 4 | [Deep research](#4-deep-research) | Being built | A kept report from several sources, published as a page. |
+| 5 | [Several people editing one page](#5-several-people-editing-one-page) | Being built | People write in the same page at the same time. |
+| 6 | [iPad like the desktop](#6-ipad-like-the-desktop) | Being built | The iPad app takes the layout and the screens of the desktop app. |
+| 7 | [Skills and connected tools](#7-skills-and-connected-tools) | Next | Search apps and skills together. |
+| 8 | [On the phone](#8-on-the-phone) | Next | Scan, photos, and actions on what a message contains, on iPhone and Android. |
+| 9 | [More for calls and meetings](#9-more-for-calls-and-meetings) | Next | Answer a bot while it is on the phone; more meeting services. |
+| 10 | [Send an approved draft later](#10-send-an-approved-draft-later) | Later | A bot can suggest the time; only you schedule the send. |
+| 11 | [Several accounts in one window](#11-several-accounts-in-one-window) | Later | Switch between accounts, organizations and local profiles in place. |
+| 12 | [Custom roles for organizations](#12-custom-roles-for-organizations) | Later | An administrator composes a role and sees who gains what before saving. |
 
 ## Shipping now
 
-Merged on `main` since release 0.8.211. These arrive with the next release;
+Merged on `main` since release 0.8.212. These arrive with the next release;
 the iPhone, iPad and Apple Watch lines arrive with the next build of the
 Apple apps.
 
@@ -72,33 +70,12 @@ State: Shipping now.
 | Answer question and approval cards from the watch. | Shipping now |
 | A complication shows how many items wait for you. | Shipping now |
 
-### 2. Chat and pages
-
-State: Shipping now.
-
-| Line | State |
-|---|---|
-| Projects show where each project lives, with its own pages, instructions and files ([#8302](https://github.com/pulsatrixtechnologies/sagax/pull/8302)). | Shipping now |
-| A personal switch hides bot avatars in the sidebar and keeps each bot's name and role ([#8319](https://github.com/pulsatrixtechnologies/sagax/pull/8319)). | Shipping now |
-
-### 3. Interface layouts
-
-State: Shipping now.
-
-| Line | State |
-|---|---|
-| Five layouts are defined: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipping now |
-| Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipping now |
-| A preset table applies a layout, its theme and the appearance settings that layout lists ([#8396](https://github.com/pulsatrixtechnologies/sagax/pull/8396)). | Shipping now |
-| A Presets group in Settings > General > Appearance > More appearance applies a preset in one click, and its Layout row changes the layout alone ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Shipping now |
-| A development gallery draws the five layouts with the app's own parts ([#8412](https://github.com/pulsatrixtechnologies/sagax/pull/8412)). | Shipping now |
-
 ## Being built
 
 A pull request is open or the work is in progress. A line already merged is
 marked Shipping now.
 
-### 4. One Memory for all your bots
+### 2. One Memory for all your bots
 
 State: Being built.
 
@@ -109,7 +86,7 @@ State: Being built.
 | Keep what a document, a page or a site says as a reference, and remove it later. | Later |
 | Choose which memories to share, with a person, a team or the organization. | Later |
 
-### 5. Faster long histories
+### 3. Faster long histories
 
 State: Being built.
 
@@ -120,7 +97,7 @@ State: Being built.
 | The conversation column loads page by page as you scroll. | Later |
 | A recovery page appears when the app cannot read its conversations at startup. | Later |
 
-### 6. Deep research
+### 4. Deep research
 
 State: Being built.
 
@@ -130,7 +107,7 @@ State: Being built.
 | A research run resumes by itself after a restart, from the sources it already kept. | Being built |
 | One card in the conversation follows the run and stops it. | Later |
 
-### 7. Several people editing one page
+### 5. Several people editing one page
 
 State: Being built.
 
@@ -139,7 +116,7 @@ State: Being built.
 | Several people write in the same page at the same time, each caret with its name, on the desktop, the web and the phone. | Being built |
 | From Share, add a person who may write with you. | Later |
 
-### 8. iPad like the desktop
+### 6. iPad like the desktop
 
 State: Being built.
 
@@ -153,7 +130,7 @@ State: Being built.
 
 Decided, not started.
 
-### 9. Skills and connected tools
+### 7. Skills and connected tools
 
 State: Next.
 
@@ -162,7 +139,7 @@ State: Next.
 | Search apps and skills together. | Next |
 | Write and edit skills from the phone. | Later |
 
-### 10. On the phone
+### 8. On the phone
 
 State: Next. For iPhone and iPad, and for Android where the line says so.
 
@@ -183,7 +160,7 @@ State: Next. For iPhone and iPad, and for Android where the line says so.
 | Set a monthly spending cap from the phone. | Later |
 | Send a photo with numbered notes, and write a long draft full screen. | Later |
 
-### 11. More for calls and meetings
+### 9. More for calls and meetings
 
 State: Next.
 
@@ -200,7 +177,7 @@ State: Next.
 
 Planned. Each waits for a design choice before any code.
 
-### 12. Send an approved draft later
+### 10. Send an approved draft later
 
 State: Later.
 
@@ -208,7 +185,7 @@ State: Later.
 |---|---|
 | A bot can suggest the time; only you schedule the send. | Later |
 
-### 13. Several accounts in one window
+### 11. Several accounts in one window
 
 State: Later.
 
@@ -218,7 +195,7 @@ State: Later.
 | A count beside an account that needs you, and a notification that opens the right account. | Later |
 | A call stays on the line while you switch accounts. | Later |
 
-### 14. Custom roles for organizations
+### 12. Custom roles for organizations
 
 State: Later. This is part of Sagax Business, the organization console.
 
@@ -236,6 +213,7 @@ update.
 
 | Release | Date | In one line |
 |---|---|---|
+| [0.8.212](docs/releases/0.8.212.md) | 2026-12-18 | Interface presets: five layouts, each with its theme, picked in a click. Projects show where they live, the bot panel reads pages, and a conversation on a local model picks up faster. |
 | [0.8.211](docs/releases/0.8.211.md) | 2026-12-17 | Four personalization options, all off by default, a take-over bar on the remote session, and a secret typed in a card that comes back to its bot by name. |
 | [0.8.210](docs/releases/0.8.210.md) | 2026-12-16 | On Mac, the point layer follows the reference design, and a bot set to send without asking really sends without a card, for its own turns only. |
 | [0.8.209](docs/releases/0.8.209.md) | 2026-12-15 | Provider accounts can be removed and come back, a computer's models show with no account on their engine, and that computer's voice can be the backup voice. |
@@ -245,17 +223,17 @@ update.
 | [0.8.205](docs/releases/0.8.205.md) | 2026-12-14 | The quick bar on Mac, Memory records you can read and correct, and replies that appear as the bot writes. |
 | [0.8.204](docs/releases/0.8.204.md) | 2026-12-12 | Listen to a reply and follow the words on screen, inspect tool calls, and answer questions right in the chat. |
 
-Lines whose pull requests are already in release 0.8.211. They have left the themes in progress.
+Lines whose pull requests are already in release 0.8.212. They have left the themes in progress.
 
 | Line | State |
 |---|---|
-| Point at something in another app, an element or a selected text, and ask a bot about it ([#7749](https://github.com/pulsatrixtechnologies/sagax/pull/7749), [#7774](https://github.com/pulsatrixtechnologies/sagax/pull/7774), [#7796](https://github.com/pulsatrixtechnologies/sagax/pull/7796), [#7776](https://github.com/pulsatrixtechnologies/sagax/pull/7776), [#7977](https://github.com/pulsatrixtechnologies/sagax/pull/7977)). | Shipped |
-| Show a project's details in the record window of a connected tool ([#6322](https://github.com/pulsatrixtechnologies/sagax/pull/6322)). | Shipped |
-| A turn leans on your Memory and says what it leaned on ([#7862](https://github.com/pulsatrixtechnologies/sagax/pull/7862)). | Shipped |
-| Open a record in the side panel and correct a fact once, for every bot ([#7865](https://github.com/pulsatrixtechnologies/sagax/pull/7865)). | Shipped |
-| A call on a bot's phone line follows the voice provider and the voice set for that bot ([#7857](https://github.com/pulsatrixtechnologies/sagax/pull/7857)). | Shipped |
-| A page keeps one live document beside its versions ([#7848](https://github.com/pulsatrixtechnologies/sagax/pull/7848)). | Shipped |
-| Approve an email or a message to a connected app for one send, at the time you choose, and cancel before it leaves ([#7849](https://github.com/pulsatrixtechnologies/sagax/pull/7849)). | Shipped |
+| Projects show where each project lives, with its own pages, instructions and files ([#8302](https://github.com/pulsatrixtechnologies/sagax/pull/8302)). | Shipped in 0.8.212 |
+| A personal switch hides bot avatars in the sidebar and keeps each bot's name and role ([#8319](https://github.com/pulsatrixtechnologies/sagax/pull/8319)). | Shipped in 0.8.212 |
+| Five layouts are defined: Sagax's own and four others inspired by other apps, Claude, Grok Bot, Claude Duet and Dots ([#8299](https://github.com/pulsatrixtechnologies/sagax/pull/8299), [#8318](https://github.com/pulsatrixtechnologies/sagax/pull/8318), [#8358](https://github.com/pulsatrixtechnologies/sagax/pull/8358), [#8365](https://github.com/pulsatrixtechnologies/sagax/pull/8365), [#8372](https://github.com/pulsatrixtechnologies/sagax/pull/8372)). | Shipped in 0.8.212 |
+| Each of the four new layouts brings a theme of its own, Claude, Grok Bot, Claude Duet and Dots ([#8312](https://github.com/pulsatrixtechnologies/sagax/pull/8312), [#8334](https://github.com/pulsatrixtechnologies/sagax/pull/8334), [#8335](https://github.com/pulsatrixtechnologies/sagax/pull/8335), [#8337](https://github.com/pulsatrixtechnologies/sagax/pull/8337)). | Shipped in 0.8.212 |
+| A preset table applies a layout, its theme and the appearance settings that layout lists ([#8396](https://github.com/pulsatrixtechnologies/sagax/pull/8396)). | Shipped in 0.8.212 |
+| A Presets group in Settings > General > Appearance > More appearance applies a preset in one click, and its Layout row changes the layout alone ([#8414](https://github.com/pulsatrixtechnologies/sagax/pull/8414)). | Shipped in 0.8.212 |
+| A development gallery draws the five layouts with the app's own parts ([#8412](https://github.com/pulsatrixtechnologies/sagax/pull/8412)). | Shipped in 0.8.212 |
 
 ## How this page is kept current
 

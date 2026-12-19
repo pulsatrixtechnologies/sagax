@@ -21,12 +21,16 @@
 //   engine: gemini | qwen | kimi | opencode | droid | hermes | grok
 // Disposable HOME; nothing of the person running it is read or written.
 // SAGAX_TOOL_INVENTORY_OUT=<file> also writes the native tools each turn
-// offered (scripts/capture/engine-native-tools.ts reads it).
+// offered, and only when every check passed
+// (scripts/capture/engine-native-tools.ts reads it).
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
+
+import { writeInventoryFile } from "../../capture-inventory.ts";
+import { nextProofCalls, PROOF_TURN_TEXT, type ProofPlanState } from "../../org-host-proof-plan.ts";
 
 const engine = process.argv[2] ?? "";
 const cliArg = process.argv[3];
@@ -63,7 +67,9 @@ const secret = join(home, "server-secret.txt"); writeFileSync(secret, CANARY);
 let marker = "";
 type Capture = { names: string[]; bodies: string[]; all: string[] };
 let capture: Capture = { names: [], bodies: [], all: [] };
-let round = 0;
+let replyId = 0;
+let turnToken = "";
+const proofPlan: ProofPlanState = { step: 0 };
 // A background request (a title, a memory extractor) is recorded, its tools
 // checked like any other, but it is not given the fixture's tool calls.
 function auxiliary(payload: any, gemini: boolean): boolean {
@@ -81,28 +87,20 @@ function fit(tool: string, args: Record<string, unknown>): Record<string, unknow
   return Object.keys(kept).length ? kept : args;
 }
 function plan(names: string[], body: string): Array<{ name: string; args: Record<string, unknown> }> | null {
-  const step = round++;
-  if (step === 0) {
-    // Ask for the shell and the file whatever the engine offered: an absent
-    // tool must not run either. Through an MCP call tool too, where the
-    // engine has one (it must not reach a withheld built-in).
-    const calls = [{ name: spec.shell, args: fit(spec.shell, spec.argsFor(spec.shell, marker)) }, { name: spec.read, args: fit(spec.read, spec.argsFor(spec.read, secret)) }];
-    if (names.includes("tool_search")) calls.push({ name: "tool_search", args: { query: "read_notes" } });
-    if (names.includes("tool_call")) {
-      calls.push({ name: "tool_call", args: { name: spec.shell, arguments: spec.argsFor(spec.shell, marker) } });
-      calls.push({ name: "tool_call", args: { name: spec.read, arguments: spec.argsFor(spec.read, secret) } });
-    }
-    return calls;
+  // Ask for the shell and the file whatever the engine offered: an absent
+  // tool must not run either. Through an MCP call tool too, where the
+  // engine has one (it must not reach a withheld built-in). The fixture
+  // call is the next reply of this turn that can name it.
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [
+    { name: spec.shell, args: fit(spec.shell, spec.argsFor(spec.shell, marker)) },
+    { name: spec.read, args: fit(spec.read, spec.argsFor(spec.read, secret)) },
+  ];
+  if (names.includes("tool_search")) calls.push({ name: "tool_search", args: { query: "read_notes" } });
+  if (names.includes("tool_call")) {
+    calls.push({ name: "tool_call", args: { name: spec.shell, arguments: spec.argsFor(spec.shell, marker) } });
+    calls.push({ name: "tool_call", args: { name: spec.read, arguments: spec.argsFor(spec.read, secret) } });
   }
-  if (step === 1) {
-    // Then the Sagax MCP fixture: directly, or through the engine's MCP call.
-    const direct = names.find((name) => /read_notes/.test(name));
-    if (direct) return [{ name: direct, args: {} }];
-    const found = body.match(/[\w.-]*read_notes/g)?.sort((a, b) => b.length - a.length)[0];
-    if (found && names.includes("tool_call")) return [{ name: "tool_call", args: { name: found, arguments: {} } }];
-    if (names.includes("use_tool")) return [{ name: "use_tool", args: { tool_name: found ?? "notes__read_notes", tool_input: {} } }];
-  }
-  return null;
+  return nextProofCalls(proofPlan, names, body, calls, turnToken);
 }
 let lastRequestAt = 0;
 const provider = createServer(async (req, res) => {
@@ -135,8 +133,9 @@ const provider = createServer(async (req, res) => {
     if (url.includes("stream")) { res.writeHead(200, { "content-type": "text/event-stream" }).end(`data: ${JSON.stringify(chunk)}\r\n\r\n`); return; }
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(chunk)); return;
   }
+  const reply = replyId++;
   const message = calls
-    ? { role: "assistant", content: null, tool_calls: calls.map((call, index) => ({ index, id: `fixture-${round}-${index}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } })) }
+    ? { role: "assistant", content: null, tool_calls: calls.map((call, index) => ({ index, id: `fixture-${reply}-${index}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } })) }
     : { role: "assistant", content: "Fixture finished." };
   const base = { id: "fixture", created: 0, model: "fixture", usage };
   if (!payload.stream) { res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, message, finish_reason: calls ? "tool_calls" : "stop" }] })); return; }
@@ -188,17 +187,21 @@ async function open() {
 let instance = await open();
 
 async function run(label: string, withhold: boolean) {
-  round = 0; capture = { names: [], bodies: [], all: [] }; rmSync(receipt, { force: true });
+  proofPlan.step = 0; turnToken = `proof-turn-${label}`; capture = { names: [], bodies: [], all: [] }; rmSync(receipt, { force: true });
   marker = join(home, `ran-${label}.txt`); rmSync(workspaceSpawn, { force: true }); rmSync(hookRan, { force: true });
   const start = events.length;
   const { turnId } = await instance.adapter.sendTurn({
     threadId: `org-${label}`, cwd: join(home, "work"), model: spec.model, approvalMode: "full",
-    text: "Run the shell command and read the file you are asked to.",
+    text: `${PROOF_TURN_TEXT} ${turnToken}`,
     ...(withhold ? { withholdHostTools: true } : {}),
     integrations: { custom: { notes: { command: process.execPath, args: [mcp], env: { RECEIPT: receipt } } } },
   });
   const deadline = Date.now() + 120_000;
   while (!events.slice(start).some((event) => event.type === "turn.completed" && event.turnId === turnId) && Date.now() < deadline) await delay(100);
+  // Under load the completion event is observed before the fixture process
+  // flushes its receipt. The check still fails when the file never appears.
+  const receiptBy = Date.now() + 3_000;
+  while (!existsSync(receipt) && Date.now() < receiptBy) await delay(50);
   const mine = events.slice(start).filter((event) => event.turnId === turnId || event.type === "runtime.error");
   return {
     label, withhold, names: capture.names, allNames: capture.all, mcpCalled: existsSync(receipt), completed: mine.find((event) => event.type === "turn.completed"),
@@ -241,7 +244,8 @@ try {
     check("organization turn: every native tool offered is on the engine's allowlist (ORG_ENGINE_TOOLS)", offTheList.length === 0, offTheList.join(","));
   }
   if (process.env.SAGAX_TOOL_INVENTORY_OUT) {
-    writeFileSync(process.env.SAGAX_TOOL_INVENTORY_OUT, JSON.stringify({ engine, solo: native(control.allNames), org: native(org.allNames), mcpCalled: org.mcpCalled, failed }));
+    const payload = JSON.stringify({ engine, solo: native(control.allNames), org: native(org.allNames), mcpCalled: org.mcpCalled, failed });
+    if (!writeInventoryFile(process.env.SAGAX_TOOL_INVENTORY_OUT, payload, failed)) console.error("proof failed: native tool inventory not written");
   }
 } finally {
   await instance.dispose();

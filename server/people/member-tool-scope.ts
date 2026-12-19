@@ -254,12 +254,13 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
  *   attach_file     a path outside the bot's own folders
  *   vm_exec         a Local VM the server shares or pools
  *   shared_computer a computer that is not the speaking owner's
- * 2026-10-28: the same four, when the call stays in the member's own
+ *   copy_between_computers a computer that is not the speaking owner's
+ * 2026-10-28: the same ones, when the call stays in the member's own
  * environment (their own server list, the bot's own folders or Local VM,
  * their own computers), are the owner's card at their own level
  * (engine-access.ts memberOwnHostToolCall). They never answer themselves. */
 export const HOST_LEVEL_AGENT_TOOLS: ReadonlySet<string> = new Set([
-  "api_reload", "review_write", "add_mcp_server", "attach_file", "vm_exec", "shared_computer",
+  "api_reload", "review_write", "add_mcp_server", "attach_file", "vm_exec", "shared_computer", "copy_between_computers",
 ]);
 
 /** The agents tool a provider's tool name names, or null. Accepts the

@@ -100,3 +100,35 @@ describe("activeEngineRefusals", () => {
     expect(m.activeEngineRefusals("none", now)).toEqual([]);
   });
 });
+
+describe("eraseSignedInRefusal", () => {
+  const accountOf = (via: string, principal?: string, slot = "primary") =>
+    JSON.stringify([via === "owner-key" || via === "speaker-key" ? "key" : via, principal ?? "organization", slot]);
+  const person = "pr_owner";
+  const second = accountOf("subscription", person, "second");
+  const primary = accountOf("subscription", person, "primary");
+
+  it("a verified sign-in ends that slot's sign-out and leaves the other slot and a credit refusal", async () => {
+    const m = await fresh();
+    m.persistSignedOutHolds(null);
+    const now = 5_000;
+    m.noteEngineRefusal({ engine: "demo-sign-in", account: second, cause: "signed_out", at: 1 });
+    m.noteEngineRefusal({ engine: "demo-sign-in", account: primary, cause: "signed_out", at: 1 });
+    m.noteEngineRefusal({ engine: "demo-credits", account: second, cause: "credits", at: 1 });
+    m.eraseSignedInRefusal(person, { signedIn: true, instanceId: "demo-sign-in", slot: "second" }, accountOf, now);
+    m.eraseSignedInRefusal(person, { signedIn: true, instanceId: "demo-credits", slot: "second" }, accountOf, now);
+    expect(m.activeEngineRefusal("demo-sign-in", second, now)).toBeUndefined();
+    expect(m.activeEngineRefusal("demo-sign-in", primary, now)?.cause).toBe("signed_out");
+    expect(m.activeEngineRefusal("demo-credits", second, now)?.cause).toBe("credits");
+  });
+
+  it("a sign-out and a reset leave the sign-out in place", async () => {
+    const m = await fresh();
+    m.persistSignedOutHolds(null);
+    const now = 5_000;
+    m.noteEngineRefusal({ engine: "demo-sign-in", account: second, cause: "signed_out", at: 1 });
+    m.eraseSignedInRefusal(person, { signedIn: false, instanceId: "demo-sign-in", slot: "second" }, accountOf, now);
+    m.eraseSignedInRefusal(person, { cleared: true }, accountOf, now);
+    expect(m.activeEngineRefusal("demo-sign-in", second, now)?.cause).toBe("signed_out");
+  });
+});

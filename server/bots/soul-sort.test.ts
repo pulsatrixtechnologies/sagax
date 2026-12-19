@@ -1,6 +1,6 @@
 // The soul holds identity, persona and voice only (#5019): what a write
 // adds is filed where it belongs, through the bot tools' own writes.
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -8,9 +8,9 @@ import { DATA_DIR } from "../config.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
 import { flushMemoryJournal, readMemoryJournal, resetMemoryJournalState } from "../memory/memory-journal.ts";
 import { MEMORY_INDEX, RULES_PATH, readMemoryDoc } from "../memory/memory-store.ts";
-import { RULE_MAX_CHARS, writeRuleSets } from "../rules/rule-sets.ts";
+import { RULE_MAX_CHARS, RULES_MAX_LINES, RULES_TOTAL_MAX_LINES, listRuleSets, writeRuleSets } from "../rules/rule-sets.ts";
 import { updateDoc, updateRules } from "../workspace/workspace-tools.ts";
-import { updateMemory } from "../workspace/workspace.ts";
+import { updateMemory, workspaceDir } from "../workspace/workspace.ts";
 import {
   createSoulSorter,
   docPathFor,
@@ -55,6 +55,17 @@ function sorter(classifier: SoulClassifier, options: { memoryOn?: boolean; soul?
 
 const rules = () => readMemoryDoc(BOT, RULES_PATH).text;
 const VOICE = "Never open the way you opened the previous reply.";
+
+/** One rule per line, exactly `n` lines, so a set sits on its line cap. */
+function ruleLines(n: number, label: string): string {
+  return Array.from({ length: n }, (_, index) => `- ${label} ${index}.`).join("\n") + "\n";
+}
+
+function writeWorkspaceFile(relative: string, text: string): void {
+  const path = join(workspaceDir(BOT), relative);
+  mkdirSync(join(path, ".."), { recursive: true });
+  writeFileSync(path, text);
+}
 
 describe("units and what a write adds", () => {
   it("cuts paragraphs, list items, leads and headings, and marks only the new ones", () => {
@@ -186,16 +197,16 @@ describe("the sort", () => {
     expect(lines.join(" ")).toBe(long);
   });
 
-  it("a rule RULES.md refuses stays in the soul; one it already has is not added twice", async () => {
+  it("a rule RULES.md already has is not added twice; rules that do not fit go to a new set", async () => {
     for (let index = 0; index < 98; index += 1) expect(updateRules(BOT, { action: "append", text: `Rule number ${index}.` }).ok).toBe(true);
     const after = "You are Marc.\n\n- Rule number 3.\n- A new rule that does not fit.\n- One more that does not fit.";
     const { classifier } = model(() => ({ kind: "rule" }));
     const sorted = await sorter(classifier).sort(BOT, "You are Marc.", after, "person");
-    expect(sorted.soul).toBe("You are Marc.\n\n- A new rule that does not fit.\n- One more that does not fit.");
+    expect(sorted.soul).toBe("You are Marc.");
     expect(rules().match(/Rule number 3\./g)).toHaveLength(1);
-    expect(sorted.report.moved.map((move) => move.text)).toEqual(["- Rule number 3."]);
-    expect(sorted.report.kept.map((kept) => [kept.reason, kept.text])).toEqual([["refused", "A new rule that does not fit."], ["refused", "One more that does not fit."]]);
-    expect(sorted.report.kept[0]!.detail).toMatch(/Nothing was saved/);
+    expect(readMemoryDoc(BOT, "rules/more-rules.md").text).toContain("- A new rule that does not fit.");
+    expect(readMemoryDoc(BOT, "rules/more-rules.md").text).toContain("- One more that does not fit.");
+    expect(sorted.report.kept).toEqual([]);
   });
 
   it("a mixed add: the voice stays, the rule and the procedure each land once, word for word", async () => {
@@ -260,6 +271,55 @@ describe("the sort", () => {
     expect(sorted.soul).toBe("You are Marc.");
     expect(readMemoryDoc(BOT, "rules/repartition.md").text).toContain("- Never book on Sunday.");
     expect(sorted.report.moved.map((move) => move.to)).toEqual(["rules/repartition.md"]);
+  });
+
+  it("a full RULES.md with no room in another set creates the next set and files the rule there", async () => {
+    writeRuleSets(BOT, [{ id: "rules", name: null, enabled: true }]);
+    writeWorkspaceFile("RULES.md", ruleLines(RULES_MAX_LINES, "Kept"));
+    const { classifier } = model(() => ({ kind: "rule" }));
+    const sorted = await sorter(classifier).sort(BOT, "You are Marc.", "You are Marc.\n\n- Never book on Sunday.", "person");
+    expect(sorted.soul).toBe("You are Marc.");
+    expect(rules()).not.toContain("Never book on Sunday");
+    expect(listRuleSets(BOT).map((set) => [set.id, set.name, set.enabled])).toEqual([
+      ["rules", null, true],
+      ["more-rules", "More rules", true],
+    ]);
+    expect(readMemoryDoc(BOT, "rules/more-rules.md").text).toBe("# More rules\n\n- Never book on Sunday.\n");
+    expect(sorted.report.moved.map((move) => move.to)).toEqual(["rules/more-rules.md"]);
+    expect(sorted.report.kept).toEqual([]);
+  });
+
+  it("when that next set is full too, the following rule creates another set", async () => {
+    writeRuleSets(BOT, [
+      { id: "rules", name: null, enabled: true },
+      { id: "more-rules", name: "More rules", enabled: true },
+    ]);
+    writeWorkspaceFile("RULES.md", ruleLines(RULES_MAX_LINES, "Kept"));
+    writeWorkspaceFile("rules/more-rules.md", ruleLines(RULES_MAX_LINES, "More"));
+    const { classifier } = model(() => ({ kind: "rule" }));
+    const sorted = await sorter(classifier).sort(BOT, "You are Marc.", "You are Marc.\n\n- Never book on Sunday.", "person");
+    expect(sorted.soul).toBe("You are Marc.");
+    expect(listRuleSets(BOT).map((set) => set.name)).toEqual([null, "More rules", "More rules 2"]);
+    expect(readMemoryDoc(BOT, "rules/more-rules-2.md").text).toContain("- Never book on Sunday.");
+    expect(readMemoryDoc(BOT, "rules/more-rules.md").text).not.toContain("Never book on Sunday");
+  });
+
+  it("a rule that does not fit the total budget stays in the soul", async () => {
+    const sets = [
+      { id: "rules", name: null, enabled: true },
+      { id: "a", name: "A", enabled: true },
+      { id: "b", name: "B", enabled: true },
+    ];
+    writeRuleSets(BOT, sets);
+    writeWorkspaceFile("RULES.md", ruleLines(RULES_MAX_LINES, "Kept"));
+    writeWorkspaceFile("rules/a.md", ruleLines(RULES_MAX_LINES, "Set A"));
+    writeWorkspaceFile("rules/b.md", ruleLines(RULES_TOTAL_MAX_LINES - 2 * RULES_MAX_LINES, "Set B"));
+    const { classifier } = model(() => ({ kind: "rule" }));
+    const sorted = await sorter(classifier).sort(BOT, "You are Marc.", "You are Marc.\n\n- Never book on Sunday.", "person");
+    expect(sorted.soul).toContain("Never book on Sunday");
+    expect(sorted.report.kept.map((kept) => kept.reason)).toEqual(["refused"]);
+    expect(listRuleSets(BOT).map((set) => set.name)).toEqual([null, "A", "B"]);
+    expect(readMemoryDoc(BOT, "rules/more-rules.md").exists).toBe(false);
   });
 
   it("a draft is sorted when the editor is left, against the soul it started from", async () => {

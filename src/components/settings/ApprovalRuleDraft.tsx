@@ -20,6 +20,19 @@ const BEHAVIOR_LABELS = {
 } as const;
 const behaviorLabel = (behavior: Behavior) => t(BEHAVIOR_LABELS[behavior]);
 
+// The preview names the bot it matched. A phrase the person typed can
+// differ from that name, and a bot missing from this screen's list used
+// to be labeled from the phrase.
+function confirmedBotName(
+  botId: string | null,
+  bots: ReadonlyArray<{ id: string; name: string }>,
+  serverBot: { id: string; name: string } | undefined,
+): string {
+  if (botId === null) return t("botPanel.rules.allBots");
+  const named = serverBot?.id === botId ? serverBot.name : undefined;
+  return botLabel(named ?? bots.find((bot) => bot.id === botId)?.name);
+}
+
 // D-20261208-050: represent the server's recognized fields and require a
 // separate, explicit confirmation of the exact payload that will be saved.
 export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, onSaved, inline = false }: {
@@ -42,6 +55,7 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
   const [value, setValue] = useState("");
   const [scope, setScope] = useState<Preview["scope"]>();
   const [review, setReview] = useState<Rule>();
+  const [serverBot, setServerBot] = useState<{ id: string; name: string }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -55,6 +69,7 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
       const draft = result.draft;
       setBehavior(draft.behavior ?? initialBehavior);
       setBotId(draft.botId);
+      setServerBot(result.botName && draft.botId ? { id: draft.botId, name: result.botName } : undefined);
       setTool(draft.tool ?? "");
       setTarget(draft.target);
       setScope(result.scope);
@@ -191,7 +206,7 @@ export function ApprovalRuleDraft({ behavior: initialBehavior, bots, onClose, on
             <div><dt className="inline text-ink-secondary">{t("botPanel.rules.behavior")}: </dt><dd className="inline">{behaviorLabel(review.behavior)}</dd></div>
             <div><dt className="inline text-ink-secondary">{t("botAccess.tools.toolName")}: </dt><dd className="inline">{review.tool}</dd></div>
             <div><dt className="inline text-ink-secondary">{t("approvalRules.draft.target")}: </dt><dd className="inline">{targetLabel(review.target, scope)}</dd></div>
-            <div><dt className="inline text-ink-secondary">{t("approvalRules.draft.bots")}: </dt><dd className="inline">{review.botId === null ? t("botPanel.rules.allBots") : botLabel(bots.find((bot) => bot.id === review.botId)?.name ?? /"([^"]+)"[.!]?\s*$/.exec(sentence)?.[1])}</dd></div>
+            <div><dt className="inline text-ink-secondary">{t("approvalRules.draft.bots")}: </dt><dd className="inline">{confirmedBotName(review.botId, bots, serverBot)}</dd></div>
           </dl>
         )}
         {error && <p role="alert" className="text-[13px] text-danger">{t("botPanel.rules.error", { error })}</p>}

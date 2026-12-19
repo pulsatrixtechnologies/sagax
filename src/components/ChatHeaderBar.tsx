@@ -14,6 +14,14 @@ import { ChatEdgeFade } from "./ChatEdgeFade";
 
 /** Height the transcript keeps free at its top for the floating bar. */
 export const CHAT_HEADER_BAR_PX = 52;
+/** Set on the chat bar with the right controls' measured width plus their
+ * edge room (#8498). The centered title's max width reads it, so at narrow
+ * widths the pill ends before the controls instead of covering them (the
+ * "Private" chip hid under the pill at 900x700). */
+export const HEADER_CONTROLS_RESERVE_VAR = "--header-controls-reserve";
+/** The bar's right padding (px-5, 20px) plus the 8px that keeps the title
+ * off the controls. */
+export const HEADER_CONTROLS_RESERVE_PAD_PX = 28;
 /** The transcript's top room under the bar (scroll content starts below it). */
 export const CHAT_UNDER_BAR_PAD = "pt-[52px]";
 
@@ -84,8 +92,9 @@ export function ChatHeaderBar({
           centerClassName,
         )}
         // Reserve the same width on both sides to keep the title centered.
+        // The second term keeps the pill off the right controls (#8498).
         style={align === "start" ? centerStyle : {
-          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)))",
+          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)), calc(100% - 2 * var(--header-controls-reserve, 0px)))",
           ...centerStyle,
         }}
       >

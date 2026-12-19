@@ -200,6 +200,8 @@ const FULL = { direct: "direct+skills+shared+voice", room: "room+own-thread+skil
 // sources / boundaries, folded into the teammate brief. Every room and external
 // profile grows by 394 bytes, the direct catalog unchanged; baselines move with it
 // (measured wire).
+// 2026-12-18: progress_update (the durable progress registry, #5655) joins the
+// catalog; the room profiles already at the cap move to the measured bytes.
 const BUDGET_BASELINE: Record<string, number> = {
   // #6339: three coding session tools, measured with the full tool wire.
   // #2909: ask_choice says its answers must answer the question and takes
@@ -253,22 +255,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+voice": 107899,
   "direct+skills+shared": 108829,
   "direct+skills+shared+voice": 109793,
-  "room": 99534,
-  "room+voice": 100498,
-  "room+shared": 101428,
-  "room+shared+voice": 102392,
-  "room+skills": 100895,
-  "room+skills+voice": 101859,
-  "room+skills+shared": 102789,
-  "room+skills+shared+voice": 103753,
-  "room+own-thread": 101230,
-  "room+own-thread+voice": 102194,
-  "room+own-thread+shared": 103124,
-  "room+own-thread+shared+voice": 104088,
-  "room+own-thread+skills": 102591,
-  "room+own-thread+skills+voice": 103555,
-  "room+own-thread+skills+shared": 104485,
-  "room+own-thread+skills+shared+voice": 105449,
+  "room": 102130,
+  "room+voice": 103094,
+  "room+shared": 104024,
+  "room+shared+voice": 104988,
+  "room+skills": 103566,
+  "room+skills+voice": 104530,
+  "room+skills+shared": 105460,
+  "room+skills+shared+voice": 106424,
+  "room+own-thread": 103826,
+  "room+own-thread+voice": 104790,
+  "room+own-thread+shared": 105720,
+  "room+own-thread+shared+voice": 106684,
+  "room+own-thread+skills": 105262,
+  "room+own-thread+skills+voice": 106226,
+  "room+own-thread+skills+shared": 107156,
+  "room+own-thread+skills+shared+voice": 108120,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 94773,
@@ -280,22 +282,22 @@ const BUDGET_BASELINE: Record<string, number> = {
   "direct+skills+shared+non-chief": 98028,
   "direct+skills+shared+voice+non-chief": 98992,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
-  "room+non-chief": 88727,
-  "room+voice+non-chief": 89691,
-  "room+shared+non-chief": 90621,
-  "room+shared+voice+non-chief": 91585,
-  "room+skills+non-chief": 90088,
-  "room+skills+voice+non-chief": 91052,
-  "room+skills+shared+non-chief": 91982,
-  "room+skills+shared+voice+non-chief": 92946,
-  "room+own-thread+non-chief": 90423,
-  "room+own-thread+voice+non-chief": 91387,
-  "room+own-thread+shared+non-chief": 92317,
-  "room+own-thread+shared+voice+non-chief": 93281,
-  "room+own-thread+skills+non-chief": 91784,
-  "room+own-thread+skills+voice+non-chief": 92748,
-  "room+own-thread+skills+shared+non-chief": 93678,
-  "room+own-thread+skills+shared+voice+non-chief": 94642,
+  "room+non-chief": 91323,
+  "room+voice+non-chief": 92287,
+  "room+shared+non-chief": 93217,
+  "room+shared+voice+non-chief": 94181,
+  "room+skills+non-chief": 92759,
+  "room+skills+voice+non-chief": 93723,
+  "room+skills+shared+non-chief": 94653,
+  "room+skills+shared+voice+non-chief": 95617,
+  "room+own-thread+non-chief": 93019,
+  "room+own-thread+voice+non-chief": 93983,
+  "room+own-thread+shared+non-chief": 94913,
+  "room+own-thread+shared+voice+non-chief": 95877,
+  "room+own-thread+skills+non-chief": 94455,
+  "room+own-thread+skills+voice+non-chief": 95419,
+  "room+own-thread+skills+shared+non-chief": 96349,
+  "room+own-thread+skills+shared+voice+non-chief": 97313,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).

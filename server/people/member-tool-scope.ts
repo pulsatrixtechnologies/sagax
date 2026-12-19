@@ -206,6 +206,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   // turn speaks for, through a route that checks it.
   // the bot's own task list (agents-call-tasks.ts)
   task_list: "own-work",
+  // the bot's own progress registry for its thread (server/progress-registry.ts)
+  progress_update: "own-work",
   // The capability's bot and chat own these waits; the route rejects an
   // attempt to cancel another chat's wait (4286c5568, b17ff95a5).
   wait_until: "own-work",

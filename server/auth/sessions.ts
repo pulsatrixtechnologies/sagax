@@ -545,7 +545,7 @@ export class SessionRegistry {
     this.adminOnly = refusal;
   }
 
-  private personal(scopes: readonly Scope[]): boolean {
+  personal(scopes: readonly Scope[]): boolean {
     return this.adminOnly !== null && !scopes.includes("admin");
   }
 

@@ -1263,7 +1263,6 @@ import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
 import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
-import { wireOfflineBriefRoutes } from "./index-leaves/offlineBriefRoutes.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
 import { createMyToolGrantRoutes } from "./routes/my-tool-grants.ts";
 import { createBotRuntimeSettingsRoutes } from "./routes/bot-runtime-settings.ts";
@@ -25602,7 +25601,6 @@ ROUTES.push(createBotMemoryRoutes({
   aboutMe: (owner) => personAboutMe.read(owner),
   saveAboutMe: (owner, aboutMe) => personAboutMe.save(owner, aboutMe)
 }));
-wireOfflineBriefRoutes(getLeafHost()); // The offline brief (#6579): server/index-leaves/offlineBriefRoutes.ts
 // The persona editor's Files category: the workspace tree, downloads, and
 // document renames, RULES.md and docs/ saves (server/routes/bot-workspace.ts).
 // The Soul edit's gate: owner or admin.

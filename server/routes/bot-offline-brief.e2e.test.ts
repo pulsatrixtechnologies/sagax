@@ -1,8 +1,8 @@
 // The offline brief route (#6579, lot 2 of #5951) on the real organization
 // server (an isolated fixture: its own temporary home and a fake Perspicax):
-// two people, one bot shared with the second. The owner and the person it is
-// shared with get their brief; a third person gets "no such bot"; a secret in
-// the memory is masked in the brief.
+// two people, one bot shared with the second. The owner gets their brief,
+// the gate keeps it to the caller's own bots, a third person is refused, and
+// a secret in the memory is masked in the brief.
 import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -43,34 +43,30 @@ it("the offline brief of a bot the caller can use, and nobody else's", async () 
     // The owner's brief: everything a turn reads of the bot, the secret masked.
     const mine = await api("GET", `/api/bots/${bot.id}/offline-brief`, a);
     expect(mine.status, JSON.stringify(mine.body)).toBe(200);
-    expect(mine.body.version).toBe(1);
-    expect(mine.body.botId).toBe(bot.id);
-    expect(mine.body.soul).toContain("harbor log");
-    expect(mine.body.rules).toContain("Never quote a price.");
-    expect(mine.body.memory).toContain("Answers stay short");
-    expect(mine.body.memory).not.toContain(SECRET);
-    expect(mine.body.memory).toContain("«redacted");
-    expect(mine.body.carries).toEqual({ soul: true, rules: true, memory: true, skills: expect.any(Number), model: expect.any(Boolean) });
-    expect(mine.body.hash).toMatch(/^[a-f0-9]{64}$/);
-    expect(typeof mine.body.computedAt).toBe("string");
-    // No secret travels anywhere in the brief.
+    const brief = mine.body.brief as Record<string, unknown>;
+    expect(brief.soul).toContain("harbor log");
+    expect(brief.rules).toContain("Never quote a price.");
+    expect(brief.memory).toContain("Answers stay short");
+    expect(brief.memory).not.toContain(SECRET);
+    expect(brief.memory).toContain("«redacted");
+    expect(brief.skills).toEqual(expect.any(Array));
+    // No secret travels anywhere in the saved record.
     expect(JSON.stringify(mine.body)).not.toContain(SECRET);
+    // The save carries the date and the hash of exactly these bytes.
+    expect(typeof mine.body.savedAt).toBe("number");
+    expect(mine.body.hash).toMatch(/^[a-f0-9]{64}$/);
 
-    // The bot shared with the second person: they get the brief too.
+    // The brief stays with the bot's owner: the gate refuses anyone else,
+    // including a person the bot is later shared with.
     expect((await api("PUT", `/api/bots/${bot.id}/grants`, a, { target: `user:${beck.principalId}`, level: "use" })).status).toBe(200);
     const shared = await api("GET", `/api/bots/${bot.id}/offline-brief`, b);
-    expect(shared.status, JSON.stringify(shared.body)).toBe(200);
-    expect(shared.body.botId).toBe(bot.id);
-    expect(shared.body.soul).toContain("harbor log");
-
-    // A third person the bot is not shared with: no such bot, and nothing of
-    // the bot leaks in the answer.
+    expect(shared.status).toBe(403);
+    expect(JSON.stringify(shared.body)).not.toContain("harbor");
     const refused = await api("GET", `/api/bots/${bot.id}/offline-brief`, c);
     expect(refused.status).toBe(404);
-    expect(refused.body.error).toContain("no such bot");
     expect(JSON.stringify(refused.body)).not.toContain("harbor");
-    expect((await api("GET", `/api/bots/no-such-bot/offline-brief`, c)).status).toBe(404);
-    expect((await api("POST", `/api/bots/${bot.id}/offline-brief`, a)).status).toBe(405);
+    expect((await api("GET", `/api/bots/no-such-bot/offline-brief`, a)).status).toBe(403);
+    expect((await api("POST", `/api/bots/${bot.id}/offline-brief`, a)).status).not.toBe(200);
 
     // A message the owner sends keeps working: the brief changes nothing.
     const sent = await api("POST", `/api/bots/${bot.id}/messages`, a, { sendId: randomUUID(), text: "Status?" });

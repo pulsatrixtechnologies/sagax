@@ -7,7 +7,7 @@
 import type { LocaleKey } from "@/locales";
 import { t } from "./i18n";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice } from "./interface-layout";
-import type { ShortcutItem } from "./keyboard-shortcuts";
+import type { ShortcutItem } from "./shortcut-item";
 
 export function searchRow(item: ShortcutItem, split: { description?: LocaleKey; hint?: LocaleKey }): ShortcutItem {
   const on = () => INTERFACE_LAYOUTS[interfaceLayoutChoice.get()].search === "split";

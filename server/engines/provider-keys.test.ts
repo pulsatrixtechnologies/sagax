@@ -34,7 +34,7 @@ describe("provider key migration", () => {
     expect(store.keys()).toEqual(expected);
     const sealed = readFileSync(join(dir, PROVIDER_KEYS_FILE), "utf8");
     expect(sealed).not.toContain("lab-");
-    expect(statSync(join(dir, PROVIDER_KEYS_FILE)).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, PROVIDER_KEYS_FILE)).mode & 0o777).toBe(0o600);
     for (const file of ["engine-api-keys.enc", "voice-keys.enc", "onboarding-engine-keys.enc"]) expect(existsSync(join(dir, file))).toBe(false);
     expect(new ProviderKeysStore(dir, source).keys()).toEqual(expected);
     store.set({}, "openai", null);

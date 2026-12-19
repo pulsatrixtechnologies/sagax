@@ -345,8 +345,7 @@ import { engineStartGate, routineEngineGate, type EngineSlot } from "./engines/e
 import { IdleEnginePool, markOomVictim, MemoryWatch, memoryGuardSettings } from "./memory/engine-memory-guard.ts";
 import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widgets/widget-check.ts";
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
-import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts";
-import { createProgressInternalRoutes } from "./routes/progress-internal.ts";
+import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts"; import { createProgressInternalRoutesFromStore as createProgressInternalRoutes } from "./routes/progress-internal.ts"; // progress_update
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
 import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
@@ -24311,17 +24310,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     }
   }),
   imageRoute,
-  createOpenApiInternalRoutes(personalRoutes.openApi),
-  // progress_update (server/routes/progress-internal.ts, server/progress-registry.ts):
-  // the bot's durable progress registry on its thread record; no approval.
-  createProgressInternalRoutes({
-    read: (botId, threadId) => store.taskByThread(botId, threadId)?.progress,
-    write: (botId, threadId, record) => {
-      if (!store.taskByThread(botId, threadId)) return false;
-      store.patchTask(botId, threadId, { progress: record });
-      return true;
-    },
-  }),
+  createProgressInternalRoutes(store), createOpenApiInternalRoutes(personalRoutes.openApi), // progress_update: wiring in its module
   // sagax_help (server/routes/self-knowledge-internal.ts)
   createSelfKnowledgeInternalRoutes({
     index: bundledKnowledgeIndex,

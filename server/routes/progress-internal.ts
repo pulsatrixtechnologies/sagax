@@ -1,8 +1,10 @@
 // POST /api/internal/progress: the progress_update tool's route
 // (server/progress-registry.ts). The registry lives on the thread record,
 // written through the store; behind the agents capability, so no approval
-// card: a bot writes only its own thread's registry.
+// card: a bot writes only its own thread's registry. The handler and its
+// store wiring live here (not in server/index.ts) so the index does not grow.
 import { applyProgressUpdate, progressPrompt, type ProgressRecord, type ProgressUpdateInput } from "../progress-registry.ts";
+import type { Store } from "../store.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 
@@ -34,4 +36,18 @@ export function createProgressInternalRoutes(deps: ProgressInternalDeps): Intern
     if (!deps.write(botId, threadId, applied.record)) return json(res, 400, { error: "That thread no longer exists." });
     return json(res, 200, { text: progressPrompt(applied.record) || "Progress registry cleared." });
   };
+}
+
+/** progress_update (server/routes/progress-internal.ts, server/progress-registry.ts):
+ * the bot's durable progress registry on its thread record; no approval.
+ * The wiring server/index.ts used to hold inline, moved here unchanged. */
+export function createProgressInternalRoutesFromStore(store: Pick<Store, "taskByThread" | "patchTask">): InternalRouteHandler {
+  return createProgressInternalRoutes({
+    read: (botId, threadId) => store.taskByThread(botId, threadId)?.progress,
+    write: (botId, threadId, record) => {
+      if (!store.taskByThread(botId, threadId)) return false;
+      store.patchTask(botId, threadId, { progress: record });
+      return true;
+    },
+  });
 }

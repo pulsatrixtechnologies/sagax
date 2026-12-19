@@ -32,7 +32,7 @@ import { noteTurnServedPart, turnServedMount } from "../turns/turn-trace.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, type TurnComputer } from "../computer/device-choice.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
@@ -105,10 +105,10 @@ export interface InternalEnvironmentsDeps {
   selectionStillCurrent(threadId: string, source: ComputerSelectionSource): boolean;
   /** Marks the selection on the turn's source and records the previous task surface. */
   setComputerSelected(threadId: string, botId: string, surface: string): void;
-  /** The person's own computers, as their device rows describe them, for the
-   * turn that runs (M-20261129-036): what a name may pick. Empty on a solo
-   * server, where the machine is the one Sagax runs on. */
+  /** The person's own computers for this turn (M-20261129-036). Empty on a solo server. */
   turnComputers?(threadId: string): TurnComputer[];
+  /** Desktop id for one device key, or the offline token when that computer sleeps. */
+  deviceIdFor?(person: string, key: string): string | undefined;
   /** Records which of the person's computers this turn works on: every desktop
    * call of the turn answers for that machine, never another of theirs. */
   setTurnWorkplaceDevice?(threadId: string, key: string): void;
@@ -278,7 +278,7 @@ export interface InternalEnvironmentsDeps {
     active: () => boolean,
     onProgress?: () => void,
     /** The bot turn asking, so a device set to Ask every time raises its card. */
-    context?: { botId: string; threadId: string },
+    context?: { botId: string; threadId: string; desktopId?: string },
   ): Promise<unknown>;
   bridgeAuditRecord(row: Record<string, unknown>): void;
   broadcast(event: Record<string, unknown>): void;
@@ -945,7 +945,7 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       if (desktopHeld) return json(res, 200, { result: { content: [{ type: "text", text: desktopHeld }], isError: true } });
       await deps.stagePendingAttachments(capability.threadId, capability.generation);
     }
-    const result = await deps.handleDesktopBridgeMcp(rpcMethod, frame?.params, async (operation: DesktopBridgeOperation) => {
+    const result = await deps.handleDesktopBridgeMcp(rpcMethod, frame?.params, async (operation: DesktopBridgeOperation, desktopId?: string) => {
       if ((operation.action === "computer_tools" || operation.action === "computer_call") && deps.computerOff(capability.botId)) {
         throw new Error("This bot has no computer. Change its Computer setting to use the screen.");
       }
@@ -968,7 +968,7 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
           deps.broadcast({ kind: "computer", botId: capability.botId, state: "provisioning" });
         }
         : undefined;
-      return await callDesktopOrMove(deps, { person, operation, active, onProgress, capability, detail }).finally(() => {
+      return await callDesktopOrMove(deps, { person, operation, active, onProgress, capability, detail, desktopId }).finally(() => {
         if (provisioning) deps.broadcast({ kind: "computer", botId: capability.botId, state: "ready" });
       });
     }, {
@@ -986,9 +986,9 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       }),
       commandVariables: () => deps.commandVariablesFor(capability.botId, capability.threadId, person),
       hold: (full) => deps.saveToolResult(capability, full, true),
-      // A Mac that reports its On apps gets them through the messages
-      // server (every engine, every computer): not listed twice here.
+      // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,
+      namedDesktop: (name: string) => shellFileDesktopId(deps.turnComputers?.(capability.threadId) ?? [], (key) => deps.deviceIdFor?.(person, key), name),
       // #2828: each bot its own temporary folder on the computer and the Local VM.
       tmpScope: () => capability.botId ? botTmpScope(capability.botId) : null,
     });

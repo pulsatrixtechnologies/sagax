@@ -99,6 +99,20 @@ describe("one move when an ordered computer does not take the call", () => {
     expect(lines).toEqual([workspaceLineName({ target: "cloud", fallback: { wanted: "this_computer", reason: "offline" } })]);
   });
 
+  it("does not move when the call already names a desktop", async () => {
+    const seen: string[] = [];
+    const { workplace, lines, deps } = harness();
+    deps.desktopBridgesRequest = async (_person, _operation, _active, _onProgress, context) => {
+      seen.push(context.desktopId ?? "");
+      throw notTaken();
+    };
+    await expect(callDesktopOrMove(deps, { ...input, desktopId: "desk-2" })).rejects.toMatchObject({ code: "not_taken" });
+    expect(seen).toEqual(["desk-2"]);
+    expect(workplace.auto?.device).toBe("laptop");
+    expect(workplace.auto?.orderMoved).not.toBe(true);
+    expect(lines).toEqual([]);
+  });
+
   it("leaves a refusal and an unknown outcome where they are", async () => {
     const { lines, deps } = harness();
     deps.desktopBridgesRequest = async () => { throw denied(); };

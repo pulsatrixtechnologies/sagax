@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import { setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
+import { replaceComposerDraft } from "@/lib/drafts";
 import { interfaceLayoutChoice, INTERFACE_LAYOUTS, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
 
@@ -93,6 +94,55 @@ describe("the voice as two buttons (composer.voice: split)", () => {
     const button = $("[data-composer-voice-button]")!;
     expect(button.dataset.voiceSplit).toBeUndefined();
     expect(button.dataset.mode).toBe("dictation");
+  });
+});
+
+// #8694: the reference app of the grok layout shows its live voice control
+// only while the box is empty; dictation is its own control and still works
+// with text in the box. The other layouts keep both with a draft.
+describe("the voice conversation's button and a draft (composer.voiceWithDraft)", () => {
+  const DRAFT = "voice-draft-test";
+  const type = (text: string) => act(() => { replaceComposerDraft(DRAFT, text); });
+  afterEach(() => type(""));
+
+  it("grok: both in an empty box; with text, dictation stays and the voice conversation is gone", () => {
+    interfaceLayoutChoice.set("grok");
+    mount({ draftId: DRAFT });
+    expect($("[data-composer-mic]")).not.toBeNull();
+    expect($("[data-composer-voice]")).not.toBeNull();
+    type("hello");
+    expect($("[data-composer-voice]"), "no live voice control beside a draft").toBeNull();
+    expect($("[data-composer-mic]")).not.toBeNull();
+    expect($("[data-composer-voice-menu-toggle]")).not.toBeNull();
+    expect($("[data-composer-voice-button]")!.dataset.voiceSplit, "still the split look: the mic and its arrow").toBe("");
+    click($("[data-composer-mic]"));
+    expect(dictate, "dictation still adds to the draft").toHaveBeenCalledOnce();
+    expect(call).not.toHaveBeenCalled();
+    type("");
+    expect($("[data-composer-voice]"), "back once the box is empty").not.toBeNull();
+  });
+
+  it("grok: spaces alone are an empty box", () => {
+    interfaceLayoutChoice.set("grok");
+    mount({ draftId: DRAFT });
+    type("   ");
+    expect($("[data-composer-voice]")).not.toBeNull();
+  });
+
+  it("the other layouts and the default one keep what they drew with a draft", () => {
+    for (const id of (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((entry) => entry !== "grok")) {
+      interfaceLayoutChoice.set(id);
+      setComposerVoiceMode("conversation");
+      mount({ draftId: DRAFT });
+      const before = $("[data-composer-voice-button]")!.outerHTML;
+      type("hello");
+      expect($("[data-composer-voice-button]")!.outerHTML, id).toBe(before);
+      // claude and duet keep the two buttons; sagax its one button on the conversation; dots its mic (the call is in its top bar)
+      expect(Boolean($("[data-composer-voice]")), id).toBe(id !== "dots");
+      type("");
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
   });
 });
 

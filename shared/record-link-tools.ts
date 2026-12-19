@@ -62,7 +62,7 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   "show_html", "show_widget", "update_html", "update_widget",
   // the app's own settings, cards and actions on its own things
   "add_mcp_server", "answer_approval", "archive_bot", "archive_cloud_agent", "cancel_cloud_agent", "claim",
-  "claim_release", "claim_renew", "close_thread", "connect_github", "create_bot", "create_room", "create_routine",
+  "claim_release", "claim_renew", "close_thread", "connect_github", "copy_between_computers", "create_bot", "create_room", "create_routine",
   "delete_agent", "delete_routine", "host_computer", "import_plugin_team", "manage_pairing", "manage_room",
   "manage_settings", "offer_shell_terminal", "open_connector_setup", "propose_bot_deletion", "propose_model",
   "propose_profile", "propose_routine", "propose_routine_action", "propose_rule", "propose_team_setup",

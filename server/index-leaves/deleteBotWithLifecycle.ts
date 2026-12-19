@@ -191,6 +191,20 @@ async function deleteBotWithLifecycle(botId: string, revalidate: () => void = ()
           // the final durable mutation boundary so a concurrent profile edit
           // cannot be erased under a stale approval.
           revalidate();
+          // #8462: a room turn keeps the member's engine warm in the bot's
+          // own workspace folder (groupCommandCwd). Windows refuses to remove
+          // a folder that is a live process's working directory, and the
+          // erasure below removes workspaces/<botId>. Close the warm engine
+          // processes of the rooms this bot belongs to, every engine as
+          // releaseThreadEngines does, and wait until they have exited. A
+          // room deleted before this bot already closed its engines there.
+          const roomThreads = new Set<string>();
+          for (const group of host.store.groups ?? []) {
+            if (!(group.memberIds ?? []).some((memberId: string) => memberId.toLowerCase() === bot.id.toLowerCase())) continue;
+            roomThreads.add(group.threadId);
+            for (const task of group.tasks ?? []) roomThreads.add(task.threadId);
+          }
+          await host.closeWarmEnginesForThreads([...roomThreads]);
           // its confidential threads' engine transcripts, keyed before they go
           const confidentialEngines = host.store.tasks(bot.id).filter((task) => task.confidential === true)
             .map((task) => ({ threadId: task.threadId, keys: host.threadEngineKeys(bot.id, task.threadId) }));

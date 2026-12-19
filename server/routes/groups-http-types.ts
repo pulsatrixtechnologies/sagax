@@ -98,6 +98,10 @@ export interface GroupsHttpDeps {
   clearLastReply(threadId: string): void;
   cancelTeamSetupResumesForThread(threadId: string): void;
   clearTurnDigestState(threadId: string): void;
+  /** Closes the warm engine processes kept on these threads and waits until
+   * they have exited, so a later removal of the folder they run in cannot
+   * meet a live process (#8462). Bounded inside. */
+  closeWarmEnginesForThreads(threadIds: readonly string[]): Promise<void>;
   revokeInternalCapabilitiesForThread(threadId: string): void;
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
   groupPostAllowed(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean }, viewerId: string | undefined): boolean;

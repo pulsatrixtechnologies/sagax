@@ -189,6 +189,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("video:make", "own", "make_video"),
   // the person's task list for this bot (server/drivers/agents-task-tools.ts)
   p("tasks:update", "own", "task_list"),
+  // the bot's own durable progress registry for its thread (server/progress-registry.ts)
+  p("progress:update", "own", "progress_update"),
   // 2026-10-28: both reached the catalog without a permission, so enforce
   // refused them to everyone as unknown tools. The person's own iPhone (the
   // phone asks for its own consent, server/phone/phone-tools.ts) and the speaker's

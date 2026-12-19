@@ -78,7 +78,9 @@ the Soul's gate, audited as `bot.rules-set.*`; text changes are journaled). At m
 An append through `rules_update`, `update_agent_settings` `rules` or `sagax_settings`
 `bot.rules` that names a set the bot does not have creates it, on, with the same plan as the
 page (`planNewRuleSet`), so a full `RULES.md` never stops a rule from being filed (#5019); the
-soul sort files a rule in the next set that is on when the one before is full.
+soul sort files a rule in the next set that is on when the one before is full, and when every
+set that is on is full it creates the next set (`More rules`, then `More rules 2`) and files
+the rule there. A rule that still does not fit (the total budget, or 20 sets) stays in the soul.
 
 HTML comments in `RULES.md` are notes for the person and never load, which is how the starter
 template (three example rules inside a comment) costs nothing. Past 60 lines or 8 KB the

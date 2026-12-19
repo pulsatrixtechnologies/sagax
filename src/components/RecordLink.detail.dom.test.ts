@@ -663,7 +663,14 @@ describe("the ticket window through its chip", () => {
     const side = card()!.querySelector("[data-record-ticket-side]")!;
     const pickers = [...side.querySelectorAll("[data-pill-select]")];
     expect(pickers.length).toBeGreaterThan(0);
-    for (const picker of pickers) expect(picker.hasAttribute("data-quiet-field")).toBe(true);
+    for (const picker of pickers) {
+      expect(picker.hasAttribute("data-quiet-field")).toBe(true);
+      const tokens = picker.className.split(/\s+/);
+      expect(tokens).toContain("border-transparent");
+      expect(tokens).toContain("hover:border-border");
+      expect(tokens).not.toContain("border-border");
+      expect(tokens).not.toContain("bg-inset");
+    }
     expect(card()!.querySelector("[data-record-window-head] [data-quiet-field]")).toBeNull();
 
     const board = side.querySelector<HTMLButtonElement>('button[aria-label="Board"]')!;

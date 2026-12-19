@@ -203,7 +203,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     resolveAndSendProfile, resolveAndSendRoutine, resolveAndSendRule, resolveAndSendTeamSetup, resolveAndSendTrust,
     resolveImessageCard, resolveSkillRequest, routineActor, routineKeyReveal, ruleManager, saveOwnerRuleFromCard,
     sendSkillResolution, settleBotActCard, settleConfidentialMemoryCard, stepUpAnswerOf, stepUpGate, store,
-    teamSetupApplyRefusal, terminalAnswerExtras, terminalFeature, terminalPrincipalId,
+    teamSetupApplyRefusal, terminalAnswerExtras, terminalFeature, terminalPrincipalId, connectorThread,
   } = deps;
   let m: RegExpMatchArray | null = null;
 
@@ -218,6 +218,14 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     if (source === false) return json(res, 409, { error: "This approval is no longer available in this conversation." });
     if (source) {
       return handleThreadRespond(deps, { ...ctx, path: `/api/threads/${source.threadId}/respond`, readBody: async () => ({ ...body, requestId: source.requestId }) });
+    }
+    // A room stays on the room path. A bot conversation is answered only by
+    // someone who may write in it, except an admin settling an admin-approval card.
+    if (!store.groupByThread(threadId)) {
+      const ownerBot = store.botByThread(threadId);
+      if (ownerBot && !connectorThread(ownerBot.id, threadId) && adminApprovalCheck(auth, threadId, String(body?.requestId ?? "")) !== "admin") {
+        return json(res, 404, { error: "no such conversation" });
+      }
     }
     // #2618, #3299: the /feedback cards (Send / Cancel) are answered by its own flow
     const feedbackDone = feedbackAnswer(deps, ctx, threadId, body);

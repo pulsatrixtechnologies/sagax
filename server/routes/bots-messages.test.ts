@@ -79,6 +79,7 @@ function baseDeps(over: Partial<BotsMessagesRouteDeps> = {}): BotsMessagesRouteD
     stopParallelTask: vi.fn(async () => ({ ok: true })),
     threadBusy: () => false,
     requestedTaskBot: () => ({ ...bot }),
+    connectorThread: () => ({ bot: { id: "b1" } }),
     messageSender: () => undefined,
     actorPrincipalId: () => "pr_owner",
     misuseActor: () => ({ triage: false }),

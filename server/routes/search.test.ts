@@ -89,6 +89,16 @@ describe("createSearchRoutes", () => {
     expect(searchMessages).not.toHaveBeenCalled();
   });
 
+  it("404s a named thread the viewer may not open before scanning it", async () => {
+    const searchMessages = vi.fn(async () => [HIT]);
+    const result = await call(baseDeps({
+      searchMessages,
+      hitVisibleNow: () => false,
+    }), { query: "q=harbor&threadId=t-1" });
+    expect(result.sent).toEqual({ status: 404, body: { error: "no such conversation" } });
+    expect(searchMessages).not.toHaveBeenCalled();
+  });
+
   it("refuses when re-auth after the scan fails", async () => {
     const deps = baseDeps({
       resolveAuth: () => ({ auth: null, status: 401, error: "session ended" }),

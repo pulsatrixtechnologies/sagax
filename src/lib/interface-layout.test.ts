@@ -87,7 +87,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
       lastReplyBar: "beneath",
       pageCard: "file",
-      page: { opens: "beside", side: "right", header: "tab", tools: "bar" },
+      page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
       empty: "greeting",
     });
   });

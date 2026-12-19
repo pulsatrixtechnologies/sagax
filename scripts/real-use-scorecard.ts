@@ -23,8 +23,9 @@ import { agentBrowser, ensureUiBrowser, runControlOmbUi, sessionEnv, waitNetwork
 import { closeBrowserSession } from "../server/browser/browser-engine.ts";
 import { resolveCaptureOutDir } from "./capture/out-dir.ts";
 
-/** A step over this is slow: one point of speed per slow step. */
-const SLOW_STEP_MS = 3_000;
+/** A step over this is slow: one point of speed per slow step. Shared with
+ * every real-use pass so the three scores mean the same on every surface. */
+export const SLOW_STEP_MS = 3_000;
 /** Text that only a dead page shows. */
 const CRASH_MARKERS = ["Aw, Snap", "he is gone", "This page has crashed", "crashed"];
 

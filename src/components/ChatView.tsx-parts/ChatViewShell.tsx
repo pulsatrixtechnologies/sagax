@@ -19,7 +19,7 @@ import { GreetingHomeProvider } from "@/lib/greeting-home";
 import { useShellLayout } from "./useShellLayout";
 import { t } from "@/lib/i18n";
 import { Composer, interruptTurnAction } from "../Composer";
-import { ComposerWaitingOverlay, useComposerWaitingOverlay } from "../Composer.tsx-parts/ComposerWaitingOverlay";
+import { ComposerWaitingOverlay, useComposerWaitingOverlay, useWaitingCardsClear } from "../Composer.tsx-parts/ComposerWaitingOverlay";
 import { BackgroundEffectLayer } from "../BackgroundEffectLayer";
 import { ConfidentialBanner } from "../ConfidentialBanner";
 import { ConversationGalleryProvider } from "../ConversationGallery";
@@ -81,6 +81,7 @@ export function ChatViewShell(m: Record<string, any>) {
     busy, readOnly: canWrite === false || Boolean(preview), queued: Boolean(m.pendingQueued?.[bot.threadId]?.length),
   });
   const dockClearance = composerDock.height + waitingOverlay.height;
+  useWaitingCardsClear(scrollRef, waitingOverlay);
   // #3681: this view's composer tells its transcript what its pinned card
   // holds; the transcript draws no card for those while they wait
   const [pinnedHold] = useState(createPinnedHold);
@@ -186,8 +187,6 @@ export function ChatViewShell(m: Record<string, any>) {
         autoPauseSettled={autoPauseSettled}
         resumeAutoPaused={resumeAutoPaused}
       />
-
-
       {/* Messages + composer share one pane so bubbles scroll into the pill
           instead of dying on a rectangular clip above a black dock. */}
       <div className="relative min-h-0 flex-1 [container-type:size]">
@@ -201,7 +200,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <div
         ref={scrollRef}
         data-transcript-viewport=""
-        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: composerDock.pad }}
+        style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDock.pad} + ${waitingOverlay.height}px)` }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}
         {...scrollHandlers}

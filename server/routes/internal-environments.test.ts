@@ -2,6 +2,7 @@
 // server/index.ts (#1388): computer/select, browser/mcp, sandbox/mcp,
 // personal-mcp, desktop/mcp, workplace/mcp, computer/mcp, messages/mcp,
 // phone/claim, shared-computers, computer-control.
+import { createHash } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
@@ -844,6 +845,61 @@ describe("createInternalEnvironmentsRoutes", () => {
       // call's path does not exist, so it is refused as any other call is
       expect(workplace.auto.selected).toBe("cloud");
       expect(body.result.isError).toBeUndefined();
+    });
+  });
+
+  describe("POST /api/internal/copy-between-computers (#8508)", () => {
+    const OWN = "11111111-1111-4111-8111-111111111111";
+    const OTHER = "22222222-2222-4222-8222-222222222222";
+    const FORGED = "33333333-3333-4333-8333-333333333333";
+    const folder = "44444444-4444-4444-8444-444444444444";
+    const body = {
+      from: { computer_id: OWN, folder_id: folder, path: "note.md" },
+      to: { computer_id: OTHER, folder_id: folder, path: "note.md" },
+    };
+
+    it("refuses a computer id of another person exactly like one that does not exist", async () => {
+      const OFFLINE = "This shared computer is offline. Keep its desktop app open; do not substitute files on the server.";
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        // The real router answers a computer it does not hold for this person
+        // (another person's, or a forged id) with this, and nothing else. The
+        // source side behaves: a file the copy reads from the person's own one.
+        sharedComputersRequest: async (operation: unknown) => {
+          const op = operation as { computer_id?: string; action?: string };
+          if (op.computer_id !== OWN) throw Object.assign(new Error(OFFLINE), { status: 409 });
+          if (op.action === "list_files") return { isError: true, content: [{ type: "text", text: "ENOTDIR: not a directory" }] };
+          if (op.action === "read_file") {
+            return { content: [{ type: "text", text: JSON.stringify({ content: Buffer.from("hi").toString("base64"), encoding: "base64", bytes: 2, sha256: createHash("sha256").update(Buffer.from("hi")).digest("hex") }) }] };
+          }
+          throw new Error("the copy must never write on the person's own computer here");
+        },
+      }));
+      const stranger = await call(route, { path: "/api/internal/copy-between-computers", body });
+      const forged = await call(route, {
+        path: "/api/internal/copy-between-computers",
+        body: { ...body, to: { ...body.to, computer_id: FORGED } },
+      });
+      expect(stranger.sent[0]).toEqual({ status: 409, body: { error: OFFLINE } });
+      expect(forged.sent[0]).toEqual(stranger.sent[0]);
+    });
+
+    it("surfaces a read-only destination folder as a clear error, not a success", async () => {
+      const answer = (value: unknown) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+      const refused = (message: string) => ({ isError: true, content: [{ type: "text", text: message }] });
+      const sha = createHash("sha256").update(Buffer.from("hi")).digest("hex");
+      const route = createInternalEnvironmentsRoutes(baseDeps({
+        sharedComputersRequest: async (operation: unknown) => {
+          const action = (operation as { action?: string }).action;
+          if (action === "list_files") return refused("ENOTDIR: not a directory");
+          if (action === "read_file") {
+            return answer({ content: Buffer.from("hi").toString("base64"), encoding: "base64", bytes: 2, sha256: sha });
+          }
+          return refused("This folder is read-only");
+        },
+      }));
+      const out = await call(route, { path: "/api/internal/copy-between-computers", body });
+      expect(out.sent[0]?.status).toBe(409);
+      expect(String((out.sent[0]?.body as { error?: string })?.error)).toMatch(/read-only/);
     });
   });
 });

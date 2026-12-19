@@ -6,10 +6,19 @@
 // operation keeps its own scope check on the lending desktop, nothing runs on
 // the server's filesystem, and a destination file that changed while the copy
 // ran is refused (expected_sha256). Pure, so the rule is tested on its own
-// (copy-between-computers.test.ts).
+// (copy-between-computers.test.ts, driven by the desktop's own code).
 //
-// Bounds (reported, never silently truncated): at most COPY_MAX_FILES files,
-// each at most COPY_MAX_FILE_BYTES, COPY_MAX_TOTAL_BYTES in total, depth 8.
+// The computer answers every operation the way electron/shared-computer-access.mjs
+// answers it: a resolved { content: [{ text: '<json>' }] }, and a refusal the
+// same way as a resolved { isError: true, content } carrying its message. No
+// error code crosses the bridge, only that message. A copy that moved nothing
+// is never a success: a source that cannot be read or listed is refused with
+// the computer's own words, naming the file.
+//
+// No ceilings of our own: the only per-file cap is the computer's own (256 KiB
+// in one read, which the bridge cannot page), reported here as the refusal it
+// is, naming the file. Progress is reported per file through onProgress and
+// the stop is clean: active() false ends the copy between two files.
 
 /** One file action on a shared computer, the subset of sharedComputerOperation
  * the copy uses. The router decides whose computer a call may reach. */
@@ -29,156 +38,179 @@ export interface CopyEndpoint { computer_id: string; folder_id: string; path: st
 
 export interface CopyOptions {
   request: CopyComputerRequest;
-  /** The source: a file, or a folder copied recursively. */
+  /** The source: a file, or a folder copied recursively with its tree. */
   from: CopyEndpoint;
-  /** The destination folder; each source file lands here under its path. */
+  /** The destination: where from.path lands. An empty path is the
+   * destination folder's root; each source file keeps its path under it. */
   to: CopyEndpoint;
   /** False once the requesting turn ended: queued jobs stop. */
   active: () => boolean;
+  /** Called after each file lands, in copy order, so progress is visible
+   * while a long copy runs (no ceiling stands in its place). */
+  onProgress?: (file: CopiedFile, index: number) => void;
 }
 
 export interface CopiedFile { path: string; bytes: number; sha256: string }
 export interface SkippedEntry { path: string; reason: string }
 export interface CopyReport { copied: CopiedFile[]; skipped: SkippedEntry[]; bytes: number }
 
-export const COPY_MAX_FILES = 100;
-/** The desktop's operation content cap is 350,000 base64 characters, about 262 KB of file. */
-export const COPY_MAX_FILE_BYTES = 260_000;
-export const COPY_MAX_TOTAL_BYTES = 2_000_000;
-const COPY_MAX_DEPTH = 8;
 const SHA = /^[a-f0-9]{64}$/;
 
-type ReadResult = { content?: unknown; bytes?: unknown; sha256?: unknown };
-type WriteResult = { written?: unknown; bytes?: unknown; sha256?: unknown };
-type ListResult = { entries?: Array<{ name?: unknown; type?: unknown }>; truncated?: unknown };
+type BridgeAnswer = { content?: Array<{ text?: unknown }>; isError?: unknown };
 
 const refusal = (message: string) => Object.assign(new Error(message), { status: 409, code: "copy_refused" });
-const alreadyExists = (error: unknown) => /EEXIST|exists/i.test(String((error as Error)?.message ?? error));
 const join = (prefix: string, name: string) => (prefix ? `${prefix}/${name}` : name);
+const bridgeText = (answer: BridgeAnswer) => String(answer.content?.[0]?.text ?? "");
 
-/** Read one source file's content and hash. */
-async function readSource(opts: CopyOptions, path: string): Promise<ReadResult & { sha256: string; content: string }> {
-  const result = (await opts.request({
-    computer_id: opts.from.computer_id, action: "read_file", folder_id: opts.from.folder_id, path, encoding: "base64",
-  })) as ReadResult;
-  const sha256 = String(result.sha256 ?? "");
-  const content = String(result.content ?? "");
-  if (!SHA.test(sha256) || typeof result.content !== "string") {
-    throw refusal(`The source did not return a hash for ${path}. The copy was refused.`);
+/** The computer's refusal message when the answer is one, else undefined. */
+function bridgeRefusal(result: unknown): string | undefined {
+  const answer = result as BridgeAnswer;
+  return answer?.isError === true ? bridgeText(answer) : undefined;
+}
+
+/** The JSON payload of one answer. A refusal (isError) is refused here, with
+ * the computer's own words, naming what the copy was doing. */
+function payload(result: unknown, doing: string): Record<string, unknown> {
+  const refused = bridgeRefusal(result);
+  if (refused !== undefined) throw refusal(`${doing} on the computer was refused: ${refused}`);
+  const answer = result as BridgeAnswer;
+  let parsed: unknown;
+  try { parsed = JSON.parse(bridgeText(answer)); } catch {
+    throw refusal(`${doing} did not come back as one JSON answer. The copy was refused.`);
   }
-  return { ...result, sha256, content };
+  if (!parsed || typeof parsed !== "object") throw refusal(`${doing} did not come back as one JSON answer. The copy was refused.`);
+  return parsed as Record<string, unknown>;
+}
+
+/** Read one source file's content and hash. The computer's own per-read cap
+ * (256 KiB, which the bridge cannot page) surfaces here as a refusal naming
+ * the file. */
+async function readSource(opts: CopyOptions, path: string): Promise<{ sha256: string; content: string }> {
+  const read = payload(
+    await opts.request({
+      computer_id: opts.from.computer_id, action: "read_file", folder_id: opts.from.folder_id, path, encoding: "base64",
+    }),
+    `Reading ${path}`,
+  );
+  const sha256 = String(read.sha256 ?? "");
+  const content = read.content;
+  if (!SHA.test(sha256) || typeof content !== "string") {
+    throw refusal(`The source computer did not return a hash for ${path}. The copy was refused.`);
+  }
+  return { sha256, content };
 }
 
 /** Write one file to the destination under the source's hash and verify what
- * landed. An existing destination file must not have changed while the copy
- * ran (its own hash guards the overwrite); any mismatch is refused. */
+ * landed. An existing destination file is overwritten, never silently kept:
+ * the overwrite carries the file's current hash, so one that changes while
+ * the copy runs is refused by the computer itself. */
 async function writeVerified(opts: CopyOptions, path: string, content: string, sha256: string): Promise<CopiedFile> {
   const base = { computer_id: opts.to.computer_id, action: "write_file" as const, folder_id: opts.to.folder_id, path };
-  let written: WriteResult;
-  try {
-    written = (await opts.request({ ...base, content, encoding: "base64" })) as WriteResult;
-  } catch (error) {
-    // An existing destination file is overwritten, never silently kept: the
-    // overwrite carries the file's current hash, so one that changes while
-    // the copy runs is refused by the desktop itself.
-    if (!alreadyExists(error)) throw error;
-    const current = (await opts.request({
+  const first = await opts.request({ ...base, content, encoding: "base64" });
+  const exists = bridgeRefusal(first);
+  if (exists === undefined) {
+    const written = payload(first, `Writing ${path}`);
+    if (String(written.sha256 ?? "") !== sha256) {
+      throw refusal(`Hash mismatch for ${path}: the copy landed as ${written.sha256}, not ${sha256}. The copy was refused.`);
+    }
+    return { path, bytes: Number(written.bytes ?? Buffer.byteLength(content, "base64")), sha256 };
+  }
+  if (!/EEXIST|exists/i.test(exists)) {
+    // The destination folder is read-only, protected, or the path is not a
+    // file there: the computer's own words, naming the file.
+    throw refusal(`Writing ${path} on the computer was refused: ${exists}`);
+  }
+  const current = payload(
+    await opts.request({
       computer_id: opts.to.computer_id, action: "read_file", folder_id: opts.to.folder_id, path, encoding: "base64",
-    })) as ReadResult;
-    const currentSha = String(current.sha256 ?? "");
-    if (!SHA.test(currentSha)) throw refusal(`The destination file ${path} could not be hashed. The copy was refused.`);
-    written = (await opts.request({ ...base, content, encoding: "base64", expected_sha256: currentSha })) as WriteResult;
+    }),
+    `Reading the existing ${path}`,
+  );
+  const currentSha = String(current.sha256 ?? "");
+  if (!SHA.test(currentSha)) throw refusal(`The destination file ${path} could not be hashed. The copy was refused.`);
+  const rewritten = payload(
+    await opts.request({ ...base, content, encoding: "base64", expected_sha256: currentSha }),
+    `Overwriting ${path}`,
+  );
+  if (String(rewritten.sha256 ?? "") !== sha256) {
+    throw refusal(`Hash mismatch for ${path}: the copy landed as ${rewritten.sha256}, not ${sha256}. The copy was refused.`);
   }
-  if (String(written.sha256 ?? "") !== sha256) {
-    throw refusal(`Hash mismatch for ${path}: the copy landed as ${written.sha256}, not ${sha256}. The copy was refused.`);
-  }
-  const bytes = Number(written.bytes ?? Buffer.byteLength(content, "base64"));
-  return { path, bytes, sha256 };
+  return { path, bytes: Number(rewritten.bytes ?? Buffer.byteLength(content, "base64")), sha256 };
 }
 
-/** One file: read it from the source, write it to the destination under its hash. */
-async function copyOneFile(opts: CopyOptions, path: string, copied: CopiedFile[], bytes: number): Promise<number> {
-  const source = await readSource(opts, path);
-  if (source.bytes !== undefined && Number(source.bytes) > COPY_MAX_FILE_BYTES) {
-    throw refusal(`${path} is larger than the ${COPY_MAX_FILE_BYTES} bytes one file may carry. The copy was refused.`);
-  }
-  const file = await writeVerified(opts, path, source.content, source.sha256);
-  const total = bytes + file.bytes;
-  if (total > COPY_MAX_TOTAL_BYTES) throw refusal(`The copy passed ${COPY_MAX_TOTAL_BYTES} bytes at ${path}. It was refused before anything else moved.`);
-  copied.push(file);
-  return total;
-}
-
-/** Every file under a source folder, depth-first, with the bounds above.
- * `listPrefix` is where the listing reads on the source; `relPrefix` is the
- * path a file lands under on the destination. */
-async function listFolder(opts: CopyOptions, listPrefix: string, relPrefix: string, depth: number): Promise<{ files: string[]; skipped: SkippedEntry[] }> {
-  const files: string[] = [];
+/** Every file under a source folder, depth-first, with the tree kept: `from`
+ * is where the file lists on the source, `to` is the path it keeps under
+ * `to.path` on the destination. Dot-prefixed names copy like any other.
+ * Entries the source computer marks protected or a link are skipped, and the
+ * report says so. */
+async function collectFolder(opts: CopyOptions, listPrefix: string, relPrefix: string): Promise<{ files: Array<{ from: string; to: string }>; skipped: SkippedEntry[] }> {
+  const files: Array<{ from: string; to: string }> = [];
   const skipped: SkippedEntry[] = [];
-  const result = (await opts.request({
-    computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(listPrefix ? { path: listPrefix } : {}),
-  })) as ListResult;
-  if (result.truncated) throw refusal(`The folder ${opts.from.path} has more than 200 entries at ${listPrefix || "its root"}. Narrow the copy to a smaller folder.`);
-  for (const entry of result.entries ?? []) {
-    const name = String(entry.name ?? "");
-    if (!name || name.startsWith(".")) continue;
-    const rel = join(relPrefix, name);
-    if (entry.type === "directory") {
-      if (depth >= COPY_MAX_DEPTH) { skipped.push({ path: rel, reason: "deeper than the copy goes" }); continue; }
-      const nested = await listFolder(opts, join(listPrefix, name), rel, depth + 1);
+  const listed = payload(
+    await opts.request({
+      computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(listPrefix ? { path: listPrefix } : {}),
+    }),
+    `Listing ${listPrefix || "the source folder"}`,
+  );
+  if (listed.truncated === true) {
+    throw refusal(`The folder ${opts.from.path} lists more than 200 entries at ${listPrefix || "its root"}. Narrow the copy to a smaller folder.`);
+  }
+  for (const entry of Array.isArray(listed.entries) ? listed.entries : []) {
+    const { name, type } = entry as { name?: unknown; type?: unknown };
+    const src = join(listPrefix, String(name ?? ""));
+    const rel = join(relPrefix, String(name ?? ""));
+    if (type === "directory") {
+      const nested = await collectFolder(opts, src, rel);
       files.push(...nested.files);
       skipped.push(...nested.skipped);
-    } else if (entry.type === "file") {
-      files.push(rel);
+    } else if (type === "file") {
+      files.push({ from: src, to: rel });
     } else {
-      skipped.push({ path: rel, reason: entry.type === "protected" ? "protected on the source computer" : "a link, never followed" });
+      skipped.push({ path: rel, reason: type === "protected" ? "protected on the source computer" : "a link, never followed" });
     }
   }
   return { files, skipped };
 }
 
 /** Copy one file or folder between the person's two computers. A mismatch is
- * reported and the copy refused; a folder copies file by file, and a refusal
- * partway leaves the files already copied in place (each was verified). */
+ * reported and the copy refused; a folder copies file by file with its tree,
+ * and a refusal partway leaves the files already copied in place (each was
+ * verified). */
 export async function copyBetweenComputers(opts: CopyOptions): Promise<CopyReport> {
   if (!opts.active()) throw refusal("The requesting turn ended");
   const source = opts.from.path.trim();
+  const dest = opts.to.path.trim();
   const copied: CopiedFile[] = [];
   let bytes = 0;
-  // A folder is a path that lists: the desktop lists it (entries back, an
-  // empty folder lists nothing), while a file path fails the listing with
-  // ENOTDIR and anything else (a missing path, ENOENT) is rethrown. The
-  // desktop's read_file probe is not used to tell the two apart: it fails a
-  // folder read with its own "Only regular, single-link files..." error, a
-  // message this must not depend on.
-  let listed: ListResult | undefined;
-  try {
-    listed = (await opts.request({
-      computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(source ? { path: source } : {}),
-    })) as ListResult;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException)?.code !== "ENOTDIR") throw error;
+  // A folder is a path that lists: entries back, a file path fails the listing
+  // (the computer's readdir says "not a directory", the only signal the bridge
+  // carries), and anything else (a missing path, a refused or protected path)
+  // is a refusal, never a silent success.
+  const listed = await opts.request({
+    computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(source ? { path: source } : {}),
+  });
+  const refused = bridgeRefusal(listed);
+  if (refused !== undefined && !/ENOTDIR|not a directory/i.test(refused)) {
+    throw refusal(`The source ${source || "(the folder root)"} was refused by the computer: ${refused}`);
   }
-  if (!listed) {
-    bytes = await copyOneFile(opts, source, copied, bytes);
-    return { copied, skipped: [], bytes };
-  }
-  const { files, skipped } = await listFolder(opts, source, "", 0);
-  if (files.length > COPY_MAX_FILES) {
-    throw refusal(`The folder ${opts.from.path} holds more than ${COPY_MAX_FILES} files. Narrow the copy to a smaller folder.`);
-  }
-  if (!files.length) return { copied, skipped, bytes };
-  for (const file of files) {
-    if (!opts.active()) throw refusal("The requesting turn ended");
-    // `file` is relative to the source folder; on the source it sits under it.
-    const read = await readSource(opts, join(source, file));
-    if (read.bytes !== undefined && Number(read.bytes) > COPY_MAX_FILE_BYTES) {
-      throw refusal(`${file} is larger than the ${COPY_MAX_FILE_BYTES} bytes one file may carry. The copy was refused; the files already copied are in place and verified.`);
+  if (refused === undefined) {
+    const { files, skipped } = await collectFolder(opts, source, "");
+    for (const file of files) {
+      if (!opts.active()) throw refusal("The requesting turn ended");
+      const read = await readSource(opts, file.from);
+      const landed = await writeVerified(opts, join(dest, file.to), read.content, read.sha256);
+      copied.push(landed);
+      bytes += landed.bytes;
+      opts.onProgress?.(landed, copied.length);
     }
-    const landed = await writeVerified(opts, file, read.content, read.sha256);
-    bytes += landed.bytes;
-    if (bytes > COPY_MAX_TOTAL_BYTES) throw refusal(`The copy passed ${COPY_MAX_TOTAL_BYTES} bytes at ${file}. It was refused; the files already copied are in place and verified.`);
-    copied.push(landed);
+    return { copied, skipped, bytes };
   }
-  return { copied, skipped, bytes };
+  // A file: read it, write it under to.path, verified. A source that cannot be
+  // read refuses the copy here; nothing that moves nothing answers success.
+  const read = await readSource(opts, source);
+  const landed = await writeVerified(opts, dest, read.content, read.sha256);
+  copied.push(landed);
+  bytes += landed.bytes;
+  opts.onProgress?.(landed, 1);
+  return { copied, skipped: [], bytes };
 }

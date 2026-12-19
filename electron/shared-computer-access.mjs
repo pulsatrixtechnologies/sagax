@@ -264,6 +264,10 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
     data = Buffer.from(operation.content, operation.encoding === "base64" ? "base64" : "utf8");
     if (data.length > LIMIT) throw new Error("Files are limited to 256 KiB per operation");
   }
+  // A folder copy lands file by file and keeps its tree: the write creates
+  // the missing parent folders inside the shared folder (the path is already
+  // checked above, and the protected roots cover every ancestor of target).
+  if (write) await fs.mkdir(path.dirname(target), { recursive: true });
   const flags = (write ? operation.expected_sha256 ? constants.O_RDWR : constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL : constants.O_RDONLY) | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
   const file = await fs.open(target, flags, 0o600);
   try {

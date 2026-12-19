@@ -36,8 +36,11 @@ function pageViewerForSession(host: Host, session: SessionRecord | null, via: "c
 
 export function createPublishedPagePreviewSessions(getHost: () => Host) {
   function previewViewer(host: Host, session: SessionRecord | null): PageViewer {
+    // personal() is the registry's own rule (requireAdmin), the same one
+    // authenticate applies: the frame recheck (viewerForFrame) must not
+    // accept a session the bearer path would already refuse (#8510).
     if (!session || session.cookieOnly || session.ephemeral || !session.scopes.includes("client")
-      || host.idpSessions?.mustRefuse(session)) return null;
+      || host.sessions.personal(session.scopes) || host.idpSessions?.mustRefuse(session)) return null;
     return pageViewerForSession(host, session, "bearer");
   }
 

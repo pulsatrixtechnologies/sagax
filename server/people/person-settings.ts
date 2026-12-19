@@ -216,6 +216,25 @@ export class PersonSettingsStore {
     this.save(principalId, { ...current, ignoredApprovals: [...keys] });
   }
 
+  /** A request that is no longer open leaves this person's ignored set. */
+  dropAnsweredIgnored(principalId: string, openKeys: ReadonlySet<string>): void {
+    const current = this.get(principalId);
+    const had = current.ignoredApprovals ?? [];
+    if (!had.length) return;
+    const kept = had.filter((key) => openKeys.has(key));
+    if (kept.length === had.length) return;
+    const { ignoredApprovals: _, ...rest } = current;
+    this.save(principalId, kept.length ? { ...rest, ignoredApprovals: kept } : rest);
+  }
+
+  /** Drop keys of requests that are no longer open, then return the open rows this person did not ignore. */
+  visibleApprovals<T extends { key: string }>(principalId: string, rows: readonly T[]): T[] {
+    this.dropAnsweredIgnored(principalId, new Set(rows.map((row) => row.key)));
+    const hidden = new Set(this.get(principalId).ignoredApprovals ?? []);
+    if (!hidden.size) return [...rows];
+    return rows.filter((row) => !hidden.has(row.key));
+  }
+
   /** `true`/`false` sets the person's own value; `null` follows the installation again. */
   setFeatures(principalId: string, changes: Record<string, unknown>): PersonSettings {
     const current = this.get(principalId);

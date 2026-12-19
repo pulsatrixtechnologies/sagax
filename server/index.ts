@@ -26892,7 +26892,7 @@ async function reviewRoutineCheck(routine: { botId: string }, kind: ReviewKind):
  * request auth on an organization server, as the local person on a desktop. */
 function reviewWaitingItems(person: string): WaitingItem[] {
   if (IDENTITY.kind !== "perspicax") {
-    return waitingEntriesFrom(inboxPending({ kind: "loopback", scopes: ["admin", "client"] }, { principalId: person }), Date.now()).map(({ item }) => item);
+    return waitingEntriesFrom(personSettings.visibleApprovals(person, inboxPending({ kind: "loopback", scopes: ["admin", "client"] }, { principalId: person })), Date.now()).map(({ item }) => item);
   }
   const principal = principals.byId(person) ?? principals.list().find((row) => row.id.trim().toLowerCase() === person);
   if (!principal || principal.disabledAt !== undefined) return [];
@@ -27889,7 +27889,7 @@ function asMemberAuth<T>(person: MemberPerson, work: (auth: RequestAuth) => T): 
  * the rows of their Today, each with its message as their conversation
  * shows it: the list served to the organization's connector. */
 function memberWaitingItems(person: MemberPerson): Array<{ item: WaitingItem; message?: unknown }> | null {
-  return asMemberAuth(person, (auth) => waitingEntriesFrom(inboxPending(auth, { principalId: person.principalId }), Date.now())
+  return asMemberAuth(person, (auth) => waitingEntriesFrom(personSettings.visibleApprovals(person.principalId, inboxPending(auth, { principalId: person.principalId })), Date.now())
     .map(({ item, row }) => ({ item, ...(row.message ? { message: row.message } : {}) })));
 }
 

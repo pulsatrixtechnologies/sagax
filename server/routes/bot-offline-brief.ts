@@ -3,8 +3,8 @@
 // down. Its soul, its rules (RULES.md and the rule sets), the first lines of
 // its memory as the turn reads them (loadMemory's cut), the names of its
 // skills and the model it runs on. The organization server computes it and
-// the desktop keeps it in this computer's Sagax data folder (server/
-// offline-brief-store.ts) as a file only the person can read.
+// the desktop keeps it in this computer's Sagax data folder as a file only
+// the person can read.
 //
 //   GET /api/bots/:id/offline-brief
 //

@@ -290,7 +290,10 @@ export function ChatViewHeader({
     {/* M-20261211-006: during a call the call bar owns the header, so
         the share pill waits until the call ends. */}
     {threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
-    {onThisCall || crumbMenu || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
+    {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
+        header's right too (the reference has Share upper right as well as on
+        the menu); during a call the bar still owns the header (M-20261211-006). */}
+    {onThisCall || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
     {watchScreen}
     {orderedControls}
     </>}

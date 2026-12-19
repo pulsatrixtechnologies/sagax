@@ -544,7 +544,8 @@
   /* The Primary Bot star (Avatar.tsx PrimaryBotBadge): the reference
      window's orange in every skin, never the skin's accent (grey or navy in
      several skins). The disc is the mark (3:1 on the rail, measured in
-     check-skin-contrast); the star on it is decoration. */
+     check-skin-contrast). A sheet that repaints the disc sets its own ink
+     here too: the star is held to 3:1 on the disc it lands on (#8475). */
   --color-primary-badge: #f48a29;
   --color-primary-badge-ink: #f3f3f3;
   /* Top-of-window light wash. "none" on every base skin; a tint may still set one. */

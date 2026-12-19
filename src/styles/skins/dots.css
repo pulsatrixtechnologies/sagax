@@ -40,6 +40,7 @@
   --color-accent: #0d0d0d;         /* the black buttons (Save, Take over) */
   --color-unread: #0369cd;         /* the sidebar's unread dot */
   --color-primary-badge: #c2410c;
+  --color-primary-badge-ink: #f3f3f3;  /* the star on the disc: 4.67:1 (check-skin-contrast) */
   --color-accent-border: #48484b;
   --color-accent-text: #0452a0;  /* the unread blue #0369cd is 3.5:1 as text on a tinted row, deepened */
   --color-focus: #0369cd;
@@ -110,6 +111,7 @@
   --color-accent: #ffffff;
   --color-unread: #f7cd56;         /* the yellow of the activity dots */
   --color-primary-badge: #f7cd56;
+  --color-primary-badge-ink: #000000;  /* the star on the yellow disc: 13.82:1 (#8475) */
   --color-accent-border: #dbdbdb;
   --color-accent-text: #7cc4ff;
   --color-focus: #ffffff;

@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { buildIcns, parseEntryImages, pngSize } from "./app-icon.mjs";
-import { launcherName } from "./launcher-name.mjs";
+import { collideLauncherName, launcherName } from "./launcher-name.mjs";
 import { pageLink } from "./page-link.mjs";
 
 export { launcherName };
@@ -118,7 +118,7 @@ export function createAppLaunchers(deps) {
     const exists = (file) => fs.access(file).then(() => true, () => false);
     let bundle = path.join(dir, `${name}.app`);
     // another program already has this name: the app keeps its own
-    if (await exists(bundle)) bundle = path.join(dir, `${name} (${pageId.slice(0, 6)}).app`);
+    if (await exists(bundle)) bundle = path.join(dir, `${collideLauncherName(name, pageId)}.app`);
     if (await exists(bundle)) throw new Error("installed apps: that name is taken in this folder");
     try {
       await run("/usr/bin/osacompile", ["-o", bundle, "-e", `open location "${link}"`]);

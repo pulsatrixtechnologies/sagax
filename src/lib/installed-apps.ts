@@ -19,7 +19,7 @@
 // (takeRememberedAppLink). Opened after the app was deleted: its window says
 // so with the page's own "gone" text and offers Uninstall (PageViewer.tsx).
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { launcherName, windowsLauncherName } from "../../electron/launcher-name.mjs";
+import { collideLauncherName, launcherName, windowsLauncherName } from "../../electron/launcher-name.mjs";
 import { drawAppEntryIconImages } from "./app-entry-icon";
 import { OPEN_THREAD_MAX_AGE_MS } from "./open-thread-hash";
 
@@ -101,6 +101,9 @@ let installed: ReadonlySet<string> = new Set();
  * difference against the app's current one). */
 let titles: ReadonlyMap<string, string> = new Map();
 const syncing = new Set<string>();
+/** The newest rename asked for per app while its rewrite runs (#6603): the
+ * last one wins, and runs once the rewrite is done. */
+const renaming = new Map<string, InstalledApp>();
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -148,19 +151,40 @@ export async function setAppInstalled(app: InstalledApp, on: boolean): Promise<s
   return null;
 }
 
+/** Whether this app's entry on this computer already carries its current
+ * name (#6603): the launcher name the title gets, or the collision name the
+ * entry really got when another program took that first (the launchers write
+ * `name (id6)`, launcher-name.mjs). A name read back by list() matches the
+ * one installed, suffix included, so a suffixed entry is never installed
+ * again. */
+function entryCarriesTitle(app: InstalledApp): boolean {
+  const onDisk = titles.get(app.appId);
+  if (onDisk === undefined) return false;
+  const platform = typeof window !== "undefined" ? window.ogb?.platform : "";
+  const name = (platform === "win32" ? windowsLauncherName : launcherName)(app.title);
+  return onDisk === name || onDisk === collideLauncherName(name, app.appId);
+}
+
 /** A rename while the app is installed rewrites its entry (#6603): when the
  * launcher's title no longer matches the app's current one (Windows drops
  * more characters than macOS), the app is installed again under the new
- * name, which also redraws its letter icon. */
+ * name, which also redraws its letter icon. A rename asked for while a
+ * rewrite runs is kept and runs after it, so the entry ends on the newest
+ * name even when set() stays quiet (the installed set did not change). */
 export function syncInstalledAppName(app: InstalledApp): Promise<void> {
-  if (!APP_ID.test(app.appId) || !installed.has(app.appId)) return Promise.resolve();
-  const platform = typeof window !== "undefined" ? window.ogb?.platform : "";
-  const expected = (platform === "win32" ? windowsLauncherName : launcherName)(app.title);
-  if (titles.get(app.appId) === expected) return Promise.resolve();
+  if (!APP_ID.test(app.appId) || !installed.has(app.appId) || entryCarriesTitle(app)) return Promise.resolve();
+  renaming.set(app.appId, app);
   // one rewrite at a time per app: a failed one waits for the next call
   if (syncing.has(app.appId)) return Promise.resolve();
   syncing.add(app.appId);
-  return setAppInstalled(app, true).then(() => undefined).finally(() => syncing.delete(app.appId));
+  const step = async (): Promise<void> => {
+    const target = renaming.get(app.appId);
+    renaming.delete(app.appId);
+    if (target && installed.has(target.appId) && !entryCarriesTitle(target)) await setAppInstalled(target, true);
+    // the newest rename that came in during the rewrite runs next
+    if (renaming.has(app.appId)) await step();
+  };
+  return step().finally(() => syncing.delete(app.appId));
 }
 
 function subscribe(listener: () => void): () => void {
@@ -183,5 +207,6 @@ export function useInstalledApps(): ReadonlySet<string> | null {
 export function resetInstalledApps(): void {
   loading = null;
   syncing.clear();
+  renaming.clear();
   set(new Set(), new Map());
 }

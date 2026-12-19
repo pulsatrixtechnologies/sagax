@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { buildIco, parseEntryImages } from "./app-icon.mjs";
-import { windowsLauncherName } from "./launcher-name.mjs";
+import { collideLauncherName, windowsLauncherName } from "./launcher-name.mjs";
 import { pageIdOfLink } from "./page-link.mjs";
 
 export { windowsLauncherName };
@@ -179,7 +179,7 @@ export function createWindowsAppLaunchers({ shell, appData, exePath, iconDir = n
       const mine = own(appId);
       const free = (file) => mine.some((link) => sameFile(link, file)) || !fsImpl.existsSync(file);
       let file = appShortcutPath({ appData, title: name });
-      if (!free(file)) file = appShortcutPath({ appData, title: `${name} (${appId.slice(0, 6)})` });
+      if (!free(file)) file = appShortcutPath({ appData, title: collideLauncherName(name, appId) });
       if (!free(file)) throw new Error("installed apps: that name is taken in this folder");
       let icon = null;
       // the app's own drawn letter icon (#6603): a checked .ico built from

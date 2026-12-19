@@ -467,3 +467,159 @@ describe("the foremost approval surface", () => {
     decisionsIn('[role="log"]');
   });
 });
+
+// #8393: the strip floats over the end of the transcript (#7035). Its room is
+// reserved once, by the spacer after the log; a card that waits in the thread
+// is never left under it.
+describe("the floating strip and the cards that wait in the thread", () => {
+  const DOCK_TOP = 644;
+  const STRIP = 300;
+  const second = (): Message => ({
+    id: "a2", role: "bot", kind: "options", at: 4_500, text: "", from,
+    card: { title: "Send an email", subtitle: "team@example.com", options: ["Allow", "Deny"], requestId: "req-a2", tool: "mcp__example__send_mail", toolInput: JSON.stringify({ to: "team@example.com" }) },
+  } as unknown as Message);
+  const inThread = '[data-inline-approval]:not([data-approval-fallback] [data-inline-approval])';
+  let resizes: Array<{ callback: () => void; targets: Element[] }>;
+  /** Where each card of the thread starts, before any scroll. */
+  let tops: Record<string, number>;
+  let toast: HTMLElement | null;
+  /** How tall the log is: 800 px ends with the pane, more runs past its end. */
+  let logHeight: number;
+
+  const viewport = () => host.querySelector<HTMLElement>("[data-transcript-viewport]")!;
+  const strip = () => host.querySelector<HTMLElement>("[data-composer-waiting-overlay]")!;
+  const held = () => host.querySelector<HTMLElement>("[data-approval-fallback]");
+  const spacer = () => Array.from(viewport().children).find((child) => child.getAttribute("aria-hidden") !== null && !child.matches('[role="log"]')) as HTMLElement;
+  const heldIds = () => Array.from(host.querySelectorAll("[data-approval-fallback] [data-inline-approval]")).map((card) => card.getAttribute("data-inline-approval"));
+  const answerable = (id: string) => Boolean(host.querySelector(`[role="log"] [data-inline-approval="${id}"] [data-approval-buttons]:not([inert]) button`));
+  /** The strip changed size: the browser tells whoever observes it. */
+  const stripResized = async () => {
+    await act(async () => { for (const { callback, targets } of resizes) if (targets.includes(strip())) callback(); });
+    await frame();
+    await frame();
+  };
+
+  beforeEach(() => {
+    resizes = [];
+    tops = { a1: 400, a2: 500 };
+    toast = null;
+    logHeight = 800;
+    vi.stubGlobal("ResizeObserver", class {
+      private readonly entry: { callback: () => void; targets: Element[] };
+      constructor(callback: () => void) { this.entry = { callback, targets: [] }; resizes.push(this.entry); }
+      observe(target: Element) { this.entry.targets.push(target); }
+      unobserve() {}
+      disconnect() { this.entry.targets.length = 0; }
+    });
+    // A layout for this block: an 800 px pane, the dock from 644 px down, the
+    // strip right above it and 300 px tall while it holds a card, the thread's
+    // cards 80 px tall, moved by the pane's scroll.
+    const rectOf = function (this: HTMLElement) {
+      if (this.matches("[data-approval-column], [data-transcript-viewport]")) return new DOMRect(0, 0, 1200, 800);
+      if (this.matches('[role="log"]')) return new DOMRect(0, -viewport().scrollTop, 1200, logHeight);
+      if (this.matches("[data-composer-waiting-overlay]")) return held() ? new DOMRect(0, DOCK_TOP - STRIP, 400, STRIP) : new DOMRect(0, DOCK_TOP, 400, 0);
+      const card = this.closest<HTMLElement>(inThread);
+      if (!card) return new DOMRect(0, 0, 0, 0);
+      const top = tops[card.getAttribute("data-inline-approval")!]! - viewport().scrollTop;
+      const index = Array.from(card.querySelectorAll("[data-approval-buttons] button")).indexOf(this);
+      return index === -1 ? new DOMRect(0, top, 200, 80) : new DOMRect(index * 20, top + 48, 20, 20);
+    };
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(rectOf);
+    Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number, y: number) => {
+      if (y < 0 || y >= DOCK_TOP) return [];
+      const under = Array.from(host.querySelectorAll<HTMLElement>(`${inThread} [data-approval-buttons] button, ${inThread}`))
+        .filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
+        }).sort((a, b) => Number(a.contains(b)) - Number(b.contains(a)));
+      const over = [toast, held() && y >= DOCK_TOP - STRIP ? held() : null].filter((element): element is HTMLElement => element !== null);
+      return [...over, ...under];
+    } });
+  });
+
+  it("reserves the strip's room once with no card, one card and two cards", async () => {
+    for (const messages of [[person, words], [person, approval()], [person, approval(), second()]]) {
+      await render(messages);
+      const log = transcript() as HTMLElement;
+      // every card is on screen: nothing floats, nothing is reserved
+      expect(held()).toBeNull();
+      expect(log.style.paddingBottom).toBe("calc(64px + 0.75rem)");
+      expect(spacer().style.height).toBe("0px");
+      expect(viewport().scrollTop).toBe(0);
+    }
+  });
+
+  it("keeps the second card answerable in the thread, above the strip that holds the first", async () => {
+    // the first card is above the pane, the second one sits at its end
+    tops = { a1: -400, a2: 500 };
+    await render([person, approval(), second()]);
+    await stripResized();
+    await stripResized();
+    // the strip holds the card that left the screen, and only that one
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a2")).toBe(true);
+    // one reserve, as tall as the strip: the log's own pad stays the dock's
+    expect((transcript() as HTMLElement).style.paddingBottom).toBe("calc(64px + 0.75rem)");
+    expect(spacer().style.height).toBe(`${STRIP}px`);
+    // the pane moved by what kept the card under the strip, inside that room
+    const card = host.querySelector<HTMLElement>('[role="log"] [data-inline-approval="a2"]')!;
+    expect(card.getBoundingClientRect().bottom).toBeLessThanOrEqual(DOCK_TOP - STRIP);
+    expect(viewport().scrollTop).toBeGreaterThan(0);
+    expect(viewport().scrollTop).toBeLessThanOrEqual(STRIP);
+    // a jump to a card lands clear of the composer and of the strip
+    expect(viewport().style.scrollPaddingBottom).toBe(`calc(calc(64px + 0.75rem) + ${STRIP}px)`);
+  });
+
+  it("hands a card back to the thread once the only thing over it is the strip itself", async () => {
+    await render([person, approval()]);
+    expect(answerable("a1")).toBe(true);
+    // something passes over the card's buttons (a notice): the strip takes the card
+    toast = document.createElement("div");
+    host.append(toast);
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual(["a1"]);
+    expect(viewport().scrollTop).toBe(0);
+    // the notice leaves: the card is answered in the thread again, where it was
+    toast.remove();
+    toast = null;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    expect(answerable("a1")).toBe(true);
+    expect(spacer().style.height).toBe("0px");
+    expect(viewport().scrollTop).toBe(0);
+  });
+
+  it("leaves a reader who scrolled away where they are", async () => {
+    // the log runs 400 px past the pane: its end is not on screen
+    logHeight = 1_200;
+    tops = { a1: -400, a2: 500 };
+    await render([person, approval(), second()]);
+    await stripResized();
+    await stripResized();
+    // the card under the strip is answered from the strip, as before; the pane stays put
+    expect(heldIds()).toEqual(["a1", "a2"]);
+    expect(viewport().scrollTop).toBe(0);
+  });
+
+  it("gives the last card to the strip when the reader scrolls up by less than the strip's height", async () => {
+    // the first card is above the pane, the second one sits at its end
+    tops = { a1: -400, a2: 500 };
+    await render([person, approval(), second()]);
+    await stripResized();
+    await stripResized();
+    const moved = viewport().scrollTop;
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a2")).toBe(true);
+    // the reader leaves the rest, by less than the strip is tall. The last
+    // card slides under the strip. That position is inside the spacer's room,
+    // and it is not a rest: the strip takes the card, and the pane stays put.
+    viewport().scrollTop = moved - 100;
+    await scrollFrame();
+    await stripResized();
+    expect(viewport().scrollTop).toBe(moved - 100);
+    expect(heldIds()).toEqual(["a1", "a2"]);
+    expect(answerable("a2")).toBe(false);
+  });
+});

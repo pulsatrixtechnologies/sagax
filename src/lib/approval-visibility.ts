@@ -1,10 +1,13 @@
 import { useCallback, useLayoutEffect, useSyncExternalStore, type RefObject } from "react";
+import { BOTTOM_FOLLOW_THRESHOLD } from "@/lib/bottom-follow";
 import type { Message } from "@/state/store";
 
 const blocked = '[inert], [aria-hidden="true"], [hidden]';
 const column = "[data-approval-column]";
 const layer = "[data-approval-layer]";
 const rescue = "[data-approval-rescue]";
+const strip = "[data-composer-waiting-overlay]";
+const pane = "[data-transcript-viewport]";
 const entryControl = 'textarea, [contenteditable="true"], [data-exchange-close-chat]';
 
 type Source = { element: HTMLElement; ids: readonly string[]; fallback: boolean };
@@ -45,7 +48,46 @@ function hit(element: HTMLElement) {
   const x = left + width / 2;
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
-  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue)) ?? null;
+  // The strip floats over the end of the transcript (#7035). It is no cover
+  // only while the reader rests, or where this control is really clear of the
+  // strip. The spacer's room is not a rest: a reader who scrolls up inside it,
+  // by less than the strip, leaves the rest and the card slides under the
+  // strip. Counted as no cover there, the strip held the card nowhere (#8393).
+  // A reader who scrolled away keeps the strip as a cover.
+  const viewport = element.closest<HTMLElement>(pane);
+  const yields = Boolean(viewport && (readerRests(viewport) || clearOfStrip(element)));
+  return document.elementsFromPoint?.(x, y).find((candidate) => !candidate.closest(rescue) && !(yields && candidate.closest(strip))) ?? null;
+}
+
+/** The reader rests where a card under the strip stays answered in the thread.
+ * The pane has not been scrolled, or the end of the log is flush with the pane.
+ * The room kept after the log is not a rest. */
+function readerRests(viewport: HTMLElement) {
+  const log = viewport.querySelector<HTMLElement>('[role="log"]');
+  if (!log) return false;
+  const slack = viewport.getBoundingClientRect().bottom - log.getBoundingClientRect().bottom;
+  if (slack < -BOTTOM_FOLLOW_THRESHOLD) return false;
+  if (slack <= BOTTOM_FOLLOW_THRESHOLD) return true;
+  return viewport.scrollTop <= BOTTOM_FOLLOW_THRESHOLD;
+}
+
+/** This control sits above the strip, so the strip is not over it. */
+function clearOfStrip(element: HTMLElement) {
+  const overlay = element.closest("[data-approval-column]")?.querySelector<HTMLElement>(strip);
+  if (!overlay) return false;
+  const box = overlay.getBoundingClientRect();
+  if (box.height <= 0) return false;
+  return element.getBoundingClientRect().bottom <= box.top + BOTTOM_FOLLOW_THRESHOLD;
+}
+
+/** The end of the log is on screen or above the pane: the reader is at that
+ * end, or anywhere in the room kept after the log for the strip. The nudge
+ * that keeps a card clear of the strip reads this. Read from the layout, never
+ * from the follow flag: a clamp can switch that flag off while the reader has
+ * not moved. The probe does not use this wider reading: see `readerRests`. */
+export function restsAtEnd(viewport: HTMLElement) {
+  const log = viewport.querySelector<HTMLElement>('[role="log"]');
+  return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
 }
 
 /** Probe the real controls at their laid-out positions. The inactive set

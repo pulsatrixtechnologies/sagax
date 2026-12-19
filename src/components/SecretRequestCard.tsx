@@ -1,5 +1,5 @@
 import { t } from "@/lib/i18n";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ExternalLink, KeyRound, Loader2, LockKeyhole, RefreshCw, X } from "lucide-react";
 
 import { CUSTOM_SECRET_TARGET, PRODUCT_KEY_TARGET, credentialConfigPatch, credentialResumeOutcome, desktopCredentialSlot, isCredentialTargetId, type CredentialTargetId } from "../../shared/credential-request";
@@ -9,6 +9,7 @@ import { cn } from "@/lib/cn";
 import { loadCredentials, type VaultItemListing } from "@/lib/credential-vault";
 import { api, type ConfigStatus, type Message } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { ASK_FIELD, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLine, returnFocusToComposer } from "./AskCard";
 import { VaultRequestCard } from "./VaultRequestCard";
 import { ProductKeyCard } from "./ProductKeyCard";
@@ -69,6 +70,13 @@ function ApiKeyRequestCard({
   const [savedOpen, setSavedOpen] = useState(false);
   const [savedItems, setSavedItems] = useState<VaultItemListing[] | null>(null);
   const [savedLoading, setSavedLoading] = useState(false);
+  // A list that failed is not an empty vault: the line says so and offers
+  // Réessayer, and a new click loads it again.
+  const [savedFailed, setSavedFailed] = useState(false);
+  const savedRootRef = useRef<HTMLDivElement | null>(null);
+  const savedTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const savedMenuRef = useRef<HTMLDivElement | null>(null);
+  const pickedRowRef = useRef<HTMLDivElement | null>(null);
   const [saving, setSaving] = useState(false);
   // Close the menu when the card folds into its settled line.
   const cardFolds = secret.superseded === true || secret.provided === true || secret.dismissed === true;
@@ -156,20 +164,45 @@ function ApiKeyRequestCard({
     }
   };
 
-  // #8306: open the short menu of this bot's saved keys, loaded once.
-  const openSaved = async () => {
-    setSavedOpen(true);
-    if (savedItems || savedLoading) return;
+  // #8306: the short menu lists this bot's saved keys, by name only; the
+  // listing never carries a key value. It loads when the pending card opens
+  // so the link is drawn only when this bot has a key to offer here.
+  const loadSavedKeys = async () => {
+    if (savedLoading) return;
     setSavedLoading(true);
     try {
       const state = await loadCredentials();
       setSavedItems(usableSavedKeys(state.items ?? [], botId, threadId, Date.now()));
+      setSavedFailed(false);
     } catch {
-      setSavedItems([]);
+      setSavedFailed(true);
     } finally {
       setSavedLoading(false);
     }
   };
+  const savedLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!custom || cardFolds || savedLoadedRef.current) return;
+    savedLoadedRef.current = true;
+    void loadSavedKeys();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [custom, cardFolds]);
+
+  // Keyboard: opening moves focus into the menu, Escape closes it and hands
+  // focus back to the link, and picking a key lands focus on the chosen row.
+  const closeSavedMenu = () => {
+    setSavedOpen(false);
+    savedTriggerRef.current?.focus();
+  };
+  usePopoverDismiss(savedOpen, savedRootRef, closeSavedMenu);
+  useEffect(() => {
+    if (!savedOpen) return;
+    const first = savedMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+    (first ?? savedMenuRef.current)?.focus();
+  }, [savedOpen]);
+  useEffect(() => {
+    if (picked) pickedRowRef.current?.focus();
+  }, [picked]);
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -273,8 +306,9 @@ function ApiKeyRequestCard({
         <form onSubmit={(event) => void save(event)}>
           <div className="flex flex-wrap gap-2">
             {custom && picked ? (
-              // #8306: the picked saved key, by name and source only.
-              <div className={cn(ASK_FIELD, "flex min-w-[10rem] flex-1 items-center gap-2")}>
+              // #8306: the picked saved key, by name and source only; picking
+              // from the menu leaves focus on this row.
+              <div ref={pickedRowRef} tabIndex={-1} className={cn(ASK_FIELD, "flex min-w-[10rem] flex-1 items-center gap-2")}>
                 <KeyRound size={13} className="shrink-0 text-ink-tertiary" />
                 <span className="min-w-0 flex-1 truncate" title={picked.name}>{picked.name}</span>
                 <span className="shrink-0 text-[11px] text-ink-tertiary">{t("secretCard.savedSource")}</span>
@@ -302,32 +336,60 @@ function ApiKeyRequestCard({
             </button>
           </div>
           {custom && (
-            // #8306: "Use a saved one" opens the short menu of this bot's keys.
-            <div className="mt-1.5 text-[11.5px]">
-              {savedOpen ? (
-                savedLoading ? (
-                  <span className="inline-flex items-center gap-1 text-ink-tertiary"><Loader2 size={11} className="animate-spin" /> {t("secretCard.loadingSaved")}</span>
-                ) : (savedItems?.length) ? (
-                  <div className="flex flex-col items-start gap-1">
-                    {(savedItems ?? []).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => { setPicked({ id: item.id, name: item.name }); setSavedOpen(false); }}
-                        className="max-w-full truncate rounded px-1 py-0.5 text-accent-text hover:bg-ink/[0.07] hover:underline"
-                      >
-                        {item.name}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-ink-tertiary">{t("secretCard.noSaved")}</span>
-                )
-              ) : (
-                <button type="button" onClick={() => void openSaved()} className="text-accent-text hover:underline">
-                  {t("secretCard.useSaved")}
-                </button>
-              )}
+            // #8306: "Use a saved one" opens the short menu of this bot's
+            // keys. The link draws only once the list is known and this bot
+            // has a key here; the menu overlays the card, so opening it
+            // never pushes the rest of the card down.
+            <div ref={savedRootRef} className="relative mt-1.5 text-[11.5px]">
+              {savedFailed ? (
+                <span className="inline-flex flex-wrap items-center gap-x-2 text-danger">
+                  {t("secretCard.loadFailed")}
+                  <button type="button" onClick={() => void loadSavedKeys()} className="text-accent-text hover:underline">
+                    {t("secretRequest.tryAgain")}
+                  </button>
+                </span>
+              ) : (savedItems?.length ?? 0) > 0 ? (
+                <>
+                  <button
+                    ref={savedTriggerRef}
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={savedOpen}
+                    aria-controls="secret-card-saved-menu"
+                    onClick={() => (savedOpen ? closeSavedMenu() : setSavedOpen(true))}
+                    className="text-accent-text hover:underline"
+                  >
+                    {t("secretCard.useSaved")}
+                  </button>
+                  {savedOpen && (
+                    <div
+                      ref={savedMenuRef}
+                      id="secret-card-saved-menu"
+                      role="menu"
+                      aria-label={t("secretCard.savedMenu")}
+                      className="absolute z-10 mt-1 flex max-h-40 w-full min-w-[12rem] flex-col gap-0.5 overflow-y-auto rounded-md border border-border bg-elevated p-1 shadow-sm"
+                    >
+                      {(savedItems ?? []).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={() => { setPicked({ id: item.id, name: item.name }); setSavedOpen(false); }}
+                          className="max-w-full truncate rounded px-1 py-0.5 text-start text-accent-text hover:bg-ink/[0.07] hover:underline"
+                        >
+                          {item.name}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              ) : null}
+              <span aria-live="polite" className="sr-only">
+                {savedLoading ? t("secretCard.loadingSaved")
+                  : savedFailed ? t("secretCard.loadFailed")
+                  : picked ? t("secretCard.pickedSaved", { name: picked.name })
+                  : ""}
+              </span>
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-tertiary">

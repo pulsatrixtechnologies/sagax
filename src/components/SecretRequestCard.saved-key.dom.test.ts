@@ -28,8 +28,8 @@ const GRANT_ALWAYS = { botId: "bot-1", mode: "always", grantedAt: 1 };
 const GRANT_ONCE_OTHER = { botId: "bot-1", mode: "once", threadId: "thread-2", grantedAt: 1, expiresAt: Date.now() + 60_000 };
 const GRANT_OTHER_BOT = { botId: "bot-2", mode: "always", grantedAt: 1 };
 
-const card = (secret: Record<string, unknown>): Message => ({
-  id: "secret-card",
+const card = (secret: Record<string, unknown>, id = "secret-card"): Message => ({
+  id,
   role: "bot",
   kind: "secret",
   at: 1,
@@ -51,7 +51,12 @@ let host: HTMLDivElement;
 let root: Root;
 
 function render(message: Message) {
-  act(() => root.render(createElement(SecretRequestCard, { botId: "bot-1", threadId: "thread-1", message })));
+  // The chat lists cards by message id; the key remounts each card like it does there.
+  act(() => root.render(createElement(SecretRequestCard, { key: message.id, botId: "bot-1", threadId: "thread-1", message })));
+}
+/** Let the preload of the saved-keys list settle. */
+async function flush() {
+  await act(async () => {});
 }
 const button = (text: string) =>
   Array.from(host.querySelectorAll("button")).find((row) => row.textContent?.includes(text));
@@ -70,12 +75,27 @@ afterEach(() => {
   host.remove();
 });
 
+const ONE_KEY = {
+  items: [item("k1", "Shop webhook key", [GRANT_ALWAYS])],
+  onePassword: { available: false, reason: "absent" },
+};
+
 describe("SecretRequestCard use a saved one", () => {
-  it("offers the link only on a pending custom card", () => {
+  it("offers the link only on a pending custom card that has a key here", async () => {
+    api.mockResolvedValue(ONE_KEY);
     render(card({}));
+    // While the list is unknown the link is not drawn: a key must exist first.
+    expect(button("Use a saved one")).toBeUndefined();
+    await flush();
     expect(button("Use a saved one")).toBeTruthy();
-    const settings = card({ target: "openaiImageApiKey", label: "OpenAI API key", placeholder: "sk-…", helpUrl: "https://example.com/keys" });
-    render(settings);
+    // Nothing this bot may use here: no link at all.
+    api.mockResolvedValue({ items: [], onePassword: { available: false, reason: "absent" } });
+    render(card({}, "empty-card"));
+    await flush();
+    expect(button("Use a saved one")).toBeUndefined();
+    // A non-custom card never offers it.
+    render(card({ target: "openaiImageApiKey", label: "OpenAI API key", placeholder: "sk-…", helpUrl: "https://example.com/keys" }, "settings-card"));
+    await flush();
     expect(button("Use a saved one")).toBeUndefined();
   });
 
@@ -91,8 +111,11 @@ describe("SecretRequestCard use a saved one", () => {
       onePassword: { available: false, reason: "absent" },
     });
     render(card({}));
-    await act(async () => { button("Use a saved one")!.click(); });
+    await flush();
     expect(api).toHaveBeenCalledWith("/api/me/credentials/list", { method: "POST", body: "{}" });
+    await act(async () => { button("Use a saved one")!.click(); });
+    // The list loaded for the link is the same one the menu shows.
+    expect(api.mock.calls.filter(([url]) => String(url).endsWith("/list"))).toHaveLength(1);
     expect(button("Shop webhook key")).toBeTruthy();
     expect(button("Old key of another chat")).toBeUndefined();
     expect(button("Another bot's key")).toBeUndefined();
@@ -100,10 +123,53 @@ describe("SecretRequestCard use a saved one", () => {
     expect(button("Empty key")).toBeUndefined();
   });
 
-  it("says so when there is none", async () => {
+  it("says so and retries when the list fails, instead of showing an empty vault", async () => {
+    api.mockRejectedValueOnce(new Error("down"));
     render(card({}));
+    await flush();
+    expect(host.textContent).toContain("Could not check your saved keys.");
+    expect(button("Use a saved one")).toBeUndefined();
+    api.mockResolvedValue(ONE_KEY);
+    await act(async () => { button("Try again")!.click(); });
+    await flush();
+    expect(api.mock.calls.filter(([url]) => String(url).endsWith("/list"))).toHaveLength(2);
+    expect(button("Use a saved one")).toBeTruthy();
+    expect(host.textContent).not.toContain("Could not check your saved keys.");
+  });
+
+  it("moves focus into the menu, back to the link on Escape, and onto the chosen row", async () => {
+    api.mockResolvedValue(ONE_KEY);
+    render(card({}));
+    await flush();
+    const trigger = button("Use a saved one")!;
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    const menuId = trigger.getAttribute("aria-controls");
+    expect(menuId).toBeTruthy();
+    await act(async () => { trigger.click(); });
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    const menu = host.querySelector(`[role="menu"]#${menuId}`);
+    expect(menu).toBeTruthy();
+    expect(document.activeElement).toBe(menu!.querySelector('[role="menuitem"]'));
+    await act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(button("Use a saved one"));
     await act(async () => { button("Use a saved one")!.click(); });
-    expect(host.textContent).toContain("No saved keys that this bot may use yet.");
+    await act(async () => { button("Shop webhook key")!.click(); });
+    expect(document.activeElement?.textContent).toContain("Shop webhook key");
+  });
+
+  it("announces its states in a polite live region and keeps the menu off the card flow", async () => {
+    api.mockResolvedValue(ONE_KEY);
+    render(card({}));
+    await flush();
+    expect(host.querySelector('[aria-live="polite"]')).toBeTruthy();
+    await act(async () => { button("Use a saved one")!.click(); });
+    const menu = host.querySelector('[role="menu"]')!;
+    expect(menu.className).toContain("absolute");
+    await act(async () => { button("Shop webhook key")!.click(); });
+    expect(host.querySelector('[aria-live="polite"]')!.textContent).toContain("Shop webhook key");
   });
 
   it("fills the card with the picked key's name and source and posts its item id", async () => {
@@ -112,6 +178,7 @@ describe("SecretRequestCard use a saved one", () => {
       onePassword: { available: false, reason: "absent" },
     });
     render(card({}));
+    await flush();
     await act(async () => { button("Use a saved one")!.click(); });
     await act(async () => { button("Shop webhook key")!.click(); });
     expect(host.querySelector('input[type="password"]')).toBeNull();
@@ -125,11 +192,9 @@ describe("SecretRequestCard use a saved one", () => {
   });
 
   it("lets the person go back to typing a new one", async () => {
-    api.mockResolvedValue({
-      items: [item("k1", "Shop webhook key", [GRANT_ALWAYS])],
-      onePassword: { available: false, reason: "absent" },
-    });
+    api.mockResolvedValue(ONE_KEY);
     render(card({}));
+    await flush();
     await act(async () => { button("Use a saved one")!.click(); });
     await act(async () => { button("Shop webhook key")!.click(); });
     await act(async () => { button("Type a new one")!.click(); });

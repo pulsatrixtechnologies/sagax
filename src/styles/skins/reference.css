@@ -45,6 +45,7 @@
   --color-accent-text: #0952ad;  /* #1680f3 is 3.9:1 as text, deepened to 4.5:1 on a tinted row */
   --color-focus: #1680f3;
   --color-accent-ink: #ffffff;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #1c1c1c;
   --color-bubble-user-ink: #fcfcfc;
   --skin-bot-bubble: #eeeeee;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */

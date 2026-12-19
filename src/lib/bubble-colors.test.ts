@@ -17,7 +17,7 @@ import { contrastHex, parseHex, type Scheme } from "./switch-colors";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; ownBot?: string; colors: BubbleColors; userTo: string };
+type Context = { id: string; selector: string; scheme: Scheme; app: string; ink: string; accent: string; accentTo?: string; buttonInk?: string; own: boolean; roomOwn?: boolean; ownBot?: string; colors: BubbleColors; userTo: string };
 let contexts: Context[];
 let generated: string;
 let css: string;
@@ -148,6 +148,19 @@ describe("bubble colours", () => {
       // lighter than a dark page, darker than a light one
       expect(c.scheme === "dark" ? contrastHex(bot, "#ffffff") < contrastHex(c.app, "#ffffff") : contrastHex(bot, "#ffffff") > contrastHex(c.app, "#ffffff"), c.id).toBe(true);
     }
+  });
+
+  // #8471: the interface preset rooms (Grok, Dots, Duet, both schemes) painted the
+  // brand blue: their monochrome accents fell into the neutral-accent room rule.
+  // Each marks its room (--skin-room-bubble: own, or --skin-user-bubble: own on
+  // reference-dark), so no room rule is written and the room inherits the skin's
+  // own bubble; the unmarked neutral skins (Pulsatrix, Midnight) keep theirs.
+  it("keeps the interface preset rooms in the mode's own bubble, not the brand's (#8471)", () => {
+    for (const id of ["reference-light", "reference-dark", "dots-light", "dots-dark", "duet-light", "duet-dark"]) {
+      expect(css, id).not.toContain(`[data-skin="${id}"][data-skin="${id}"] [data-room-bubble]`);
+      expect(contexts.find((c) => c.id === id)?.roomOwn || contexts.find((c) => c.id === id)?.own, id).toBe(true);
+    }
+    expect(css).toContain('[data-skin="midnight"][data-skin="midnight"] [data-room-bubble]');
   });
 
   // A family of the interface presets (D-20261217-022) wears its app's own grey for the bot

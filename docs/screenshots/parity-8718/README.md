@@ -1,6 +1,7 @@
 # Inspired by Dots: contrast, colour and text size (#8718)
 
-Headless captures (real Chrome, 1440 x 900 at DPR 2, French, synthetic data).
+Headless captures in docs/screenshots/parity-8718 (real Chrome, 1440 x 900 at
+DPR 2, French, synthetic data).
 Conversations come from the gallery `src/gallery/interface-layouts.html`
 (`layout=dots&screen=chat`, skins `dots-light` and `dots-dark`), the
 Accessibility card from `src/gallery/settings-2e.html?only=accessibility`, the

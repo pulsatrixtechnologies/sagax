@@ -145,7 +145,7 @@ describe("sidebar header", () => {
       expect(buttons).toHaveLength(1);
       expect(buttons[0]).toContain('aria-label="Search bots and messages"');
       expect(buttons[0]).toMatch(/aria-keyshortcuts="(Meta|Control)\+K"/);
-      expect(buttons[0]).toMatch(/title="Search \((⌘K|Ctrl\+K)\)"/);
+      expect(buttons[0]).toMatch(/title="Search \((⌘K \/ ⌘⇧P|Ctrl\+K \/ Ctrl\+Shift\+P)\)"/);
       expect(buttons[0]).toContain("rounded-full");
       expect(buttons[0]).toContain("focus-visible:ring-2");
       expect(buttons[0]).not.toContain("w-full");
@@ -224,8 +224,8 @@ describe("sidebar header", () => {
   });
 
   it("spells the palette chord per platform", () => {
-    expect(paletteShortcutLabel(true)).toBe("⌘K");
-    expect(paletteShortcutLabel(false)).toBe("Ctrl+K");
+    expect(paletteShortcutLabel(true)).toBe("⌘K / ⌘⇧P");
+    expect(paletteShortcutLabel(false)).toBe("Ctrl+K / Ctrl+Shift+P");
     setLocale("fr");
     expect(t("sidebar.search")).toBe("Rechercher");
   });

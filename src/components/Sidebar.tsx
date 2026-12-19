@@ -239,8 +239,9 @@ export const SIDEBAR_HEAD_ROW = "flex h-14 items-center justify-between gap-2 pl
  * edge. */
 export const SIDEBAR_TITLE_ROW = "flex h-(--app-topbar-height) items-center justify-between gap-2 pl-4 pr-4";
 
-/** The palette chord as this platform spells it: "⌘K" on macOS, "Ctrl+K"
- * on Windows and Linux, for the search button's tooltip. */
+/** The palette chords as this platform spells them: "⌘K / ⌘⇧P" on macOS,
+ * "Ctrl+K / Ctrl+Shift+P" on Windows and Linux, for the search button's
+ * tooltip (#8717's second chord included). */
 export function paletteShortcutLabel(isMac: boolean = isMacPlatform()): string {
   const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => entry.id === "command-palette");
   const keys = item ? shortcutKeysForPlatform(item, isMac) : isMac ? ["⌘", "K"] : ["Ctrl", "K"];

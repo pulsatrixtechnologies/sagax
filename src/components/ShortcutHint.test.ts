@@ -7,9 +7,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("shortcut hints", () => {
   it.each([
-    ["darwin", "⌘ N", "⌘ /"],
-    ["win32", "Ctrl N", "Ctrl /"],
-    ["linux", "Ctrl N", "Ctrl /"],
+    ["darwin", "⌘ N / ⌘ ⇧ O", "⌘ /"],
+    ["win32", "Ctrl N / Ctrl Shift O", "Ctrl /"],
+    ["linux", "Ctrl N / Ctrl Shift O", "Ctrl /"],
   ])("uses the existing bindings on %s", (platform, newBot, help) => {
     vi.stubGlobal("window", { ogb: { platform } });
     expect(shortcutLabel("new-bot")).toBe(newBot);

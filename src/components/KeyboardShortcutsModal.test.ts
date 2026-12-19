@@ -4,7 +4,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { SendKey } from "@/lib/send-key";
 import { SHORTCUT_GROUPS } from "@/lib/keyboard-shortcuts";
 
-const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey }));
+// `layout`: the layout the sheet is drawn in (#8697); static markup has no storage to read it from
+const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey, layout: "sagax" as "sagax" | "claude" | "grok" | "duet" | "dots" }));
+vi.mock("@/lib/interface-layout", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/interface-layout")>();
+  return { ...real, useInterfaceLayout: () => real.INTERFACE_LAYOUTS[fixture.layout] };
+});
 vi.mock("@/lib/send-key", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/lib/send-key")>(),
   useSendKey: () => fixture.sendKey,
@@ -106,5 +111,75 @@ describe("KeyboardShortcutsModal", () => {
 
   it("does not render when closed", () => {
     expect(renderToStaticMarkup(createElement(KeyboardShortcutsModal, { open: false, onClose: vi.fn() }))).toBe("");
+  });
+  // #8697: the sheet lists the chords of the layout the person wears. In the
+  // grok layout: the list that app publishes.
+  describe("in the grok layout (#8697)", () => {
+    const grok = (isMac: boolean) => {
+      fixture.layout = "grok";
+      vi.stubGlobal("window", { ogb: { platform: isMac ? "darwin" : "win32" } });
+      try {
+        return render();
+      } finally {
+        fixture.layout = "sagax";
+        vi.unstubAllGlobals();
+      }
+    };
+
+    it("shows the published chords on Windows and Linux", () => {
+      const html = grok(false);
+      expect(keys(html, "switch-bot")).toEqual(["Alt", "↑", "↓"]);
+      expect(keys(html, "cycle-bots")).toEqual(["Ctrl", "Tab", "Ctrl", "Shift", "Tab"]);
+      expect(keys(html, "visit-history")).toEqual(["Ctrl", "[", "]"]);
+      expect(hint(html, "visit-history")).toBe("Visited chats");
+      expect(keys(html, "conversation-details")).toEqual(["Ctrl", "Alt", "B"]);
+      expect(keys(html, "send-message")).toEqual(["Enter", "Ctrl", "Enter"]);
+      expect(hint(html, "send-message")).toBe("Shift Enter for new line");
+      expect(keys(html, "connect-apps")).toEqual(["Ctrl", "Shift", "M", "W"]);
+      expect(keys(html, "settings")).toEqual(["Ctrl", ","]);
+      expect(html).not.toContain('data-shortcut="live-call-mute"');
+      expect(html).not.toContain('data-shortcut="reorder-section"');
+      expect(html).toContain('data-shortcut="live-call-hang-up"');
+    });
+
+    it("shows the published chords on macOS, the bot panel's two", () => {
+      const html = grok(true);
+      expect(keys(html, "switch-bot")).toEqual(["⌥", "↑", "↓"]);
+      expect(keys(html, "cycle-bots")).toEqual(["⌃", "Tab", "⌃", "⇧", "Tab"]);
+      expect(keys(html, "visit-history")).toEqual(["⌘", "[", "]"]);
+      expect(keys(html, "conversation-details")).toEqual(["⌘", "⇧", "I", "⌘", "⌥", "B"]);
+      expect(keys(html, "send-message")).toEqual(["Return", "⌘", "Return"]);
+      expect(keys(html, "connect-apps")).toEqual(["⌘", "⇧", "M", "W"]);
+      expect(keys(html, "settings")).toEqual(["⌘", ","]);
+    });
+
+    it("draws a second chord after a grey slash, and none on a row that has one chord", () => {
+      const html = grok(true);
+      const rowOf = (id: string) => html.slice(html.indexOf(`data-shortcut="${id}"`)).split("</li>")[0]!;
+      expect(rowOf("conversation-details")).toContain('data-shortcut-or=""');
+      expect(rowOf("send-message")).toContain('data-shortcut-or=""');
+      expect(rowOf("settings")).not.toContain("data-shortcut-or");
+      // Windows and Linux have one chord for the bot panel
+      expect(grok(false).slice(grok(false).indexOf('data-shortcut="conversation-details"')).split("</li>")[0]).not.toContain("data-shortcut-or");
+    });
+
+    it("keeps Sagax's own sheet in every other layout: its keys, and no second chord", () => {
+      const own = render();
+      for (const layout of ["claude", "duet", "dots"] as const) {
+        fixture.layout = layout;
+        try {
+          expect(render(), layout).toBe(own);
+        } finally {
+          fixture.layout = "sagax";
+        }
+      }
+      expect(keys(own, "switch-bot")).toEqual(["Ctrl", "Shift", "[", "]"]);
+      expect(keys(own, "reorder-section")).toEqual(["Alt", "↑", "↓"]);
+      expect(keys(own, "live-call-mute")).toEqual(["Ctrl", "Shift", "M"]);
+      expect(keys(own, "send-message")).toEqual(["Enter"]);
+      expect(own).not.toContain('data-shortcut="settings"');
+      expect(own).not.toContain("data-shortcut-or");
+      for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+    });
   });
 });

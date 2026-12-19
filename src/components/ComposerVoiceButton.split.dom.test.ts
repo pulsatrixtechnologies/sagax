@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Interface presets, lot V (M-20261217-036): a layout whose composer reads
-// `voice: "split"` (src/lib/interface-layout.ts: the grok and duet layouts)
+// `voice: "split"` (src/lib/interface-layout.ts: the claude, grok and duet layouts)
 // draws dictation and the voice conversation as two buttons, side by side,
 // the way those apps do. Every other layout keeps the one button whose face
 // is the mode used last (D-20261126-006), unchanged.
@@ -48,9 +48,11 @@ afterEach(() => {
 const splitLayouts = (Object.keys(INTERFACE_LAYOUTS) as InterfaceLayoutId[]).filter((id) => INTERFACE_LAYOUTS[id].composer.voice === "split");
 
 describe("the voice as two buttons (composer.voice: split)", () => {
-  it("is the layout's own choice: grok and duet", () => {
+  it("is the layout's own choice: claude, grok and duet", () => {
     // Dots left this list with lot D5b (#8353): it calls from its top bar, its box keeps the mic (DotsThread.dom.test.ts)
-    expect(splitLayouts).toEqual(["grok", "duet"]);
+    // Claude joined it with #8701: its reference starts the spoken conversation from the waves at the
+    // box's end, where the one button started the mode used last (dictation by default)
+    expect(splitLayouts).toEqual(["claude", "grok", "duet"]);
   });
 
   it("draws dictation, then the voice conversation, each starting its own", () => {
@@ -95,8 +97,10 @@ describe("the voice as two buttons (composer.voice: split)", () => {
 });
 
 describe("without split, the face kept stays the rule (D-20261126-006)", () => {
-  it("Sagax and Claude draw the one button, its face the mode used last", () => {
-    for (const id of ["sagax", "claude"] as const) {
+  // #8701: Claude left this list (its reference starts the spoken conversation from the waves at
+  // the box's end); the default Sagax layout keeps the one button, proved here unchanged
+  it("Sagax draws the one button, its face the mode used last", () => {
+    for (const id of ["sagax"] as const) {
       interfaceLayoutChoice.set(id);
       setComposerVoiceMode("conversation");
       mount();

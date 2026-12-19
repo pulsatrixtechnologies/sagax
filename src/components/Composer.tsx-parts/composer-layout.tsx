@@ -21,10 +21,13 @@ export const INLINE_BOX = "[&_[data-composer-row]]:items-center [&_[data-compose
 
 /** The layout's box, and whether it draws the model under the box (Claude's,
  * D-20261217-024): then never in the bar nor the + menu. `modelHere`: a bot's
- * own 1:1 box, where the model chip is offered at all. */
+ * own 1:1 box, where the model chip is offered at all. `modelOffBar`: the
+ * model is neither in the bar nor in the + menu, because it is under the box
+ * or because the layout keeps the model out of the box (`none`, #8693, #8710). */
 export function useComposerLook(modelHere: boolean) {
   const under = useInterfaceLayout().composer;
-  return { under, modelUnder: under.model === "under" && modelHere };
+  const modelUnder = under.model === "under" && modelHere;
+  return { under, modelUnder, modelOffBar: modelUnder || under.model === "none" };
 }
 
 /** The layout's box in this conversation: one line (Claude's), except on a
@@ -40,9 +43,9 @@ export function useComposerBox(bot: Bot | undefined): { inline: boolean; words: 
     : { inline: layout.composer.row === "inline", words: layout.composer.placeholder };
 }
 
-/** The bar's two sides, without the model when the layout draws it under the box. */
-export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelUnder: boolean): T {
-  if (!modelUnder) return slots;
+/** The bar's two sides, without the model when the layout draws it under the box or keeps it out of the box. */
+export function barSlotsFor<T extends { left: readonly ComposerBarItem[]; right: readonly ComposerBarItem[] }>(slots: T, modelOffBar: boolean): T {
+  if (!modelOffBar) return slots;
   return { ...slots, left: slots.left.filter((id) => id !== "model"), right: slots.right.filter((id) => id !== "model") };
 }
 

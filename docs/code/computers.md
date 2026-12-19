@@ -495,9 +495,11 @@ that named one never works on another.
   `server/routes/internal-environments.test.ts`, `server/turns/start-turn-prepare-admit.test.ts`.
   A turn that named a computer lists and runs that computer's Apple apps
   (`DesktopBridges.macAppsOf`), and an allowed write is relayed to that
-  computer's desktop. Later lots add the background helper that holds the
-  bridge with no app window, waking a sleeping machine when their words ask
-  for it, and the one list of places a bot can work on.
+  computer's desktop. A computer that belongs to someone else is refused:
+  nothing is sent, and nothing is written in their conversation. Later lots
+  add the background helper that holds the bridge with no app window, waking
+  a sleeping machine when their words ask for it, and the one list of places
+  a bot can work on.
 
 ## Where a project's conversation starts (2026-12-17, M-20261216-012)
 

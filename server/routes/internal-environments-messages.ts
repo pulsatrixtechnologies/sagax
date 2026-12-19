@@ -2,7 +2,9 @@
 // handlers, split out of internal-environments-handlers.ts.
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
+import { DESKTOP_DEVICE_OFFLINE } from "../desktop/desktop-bridge.ts";
+import { MAC_OFFLINE_MESSAGE, relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
+import { OTHER_PERSONS_COMPUTER, otherPersonsComputer } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 import { messagesOnBotMac } from "../../shared/imessage.ts";
 import type { MacAppId, MacAppToolResult } from "../../electron/mac-apps.mjs";
@@ -42,7 +44,23 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
   // A read_attachment tool saves into this conversation's folder.
   const saveDir = join(deps.taskWorkspacesDir(), sender.id, capability.threadId);
   // The computer this turn named. Its apps only; no name keeps every Mac.
-  const namedComputer = deps.turnWorkplace(capability.threadId)?.device;
+  const workplace = deps.turnWorkplace(capability.threadId);
+  const namedComputer = workplace?.device;
+  // The capability's person is checked against the turn. Someone else's
+  // computer is not listed and nothing is sent.
+  if (relayPerson && otherPersonsComputer(workplace?.decision?.principal, relayPerson)) {
+    return json(res, 200, { result: { content: [{ type: "text", text: OTHER_PERSONS_COMPUTER }], isError: true } });
+  }
+  // A call names a computer that is not connected, or not this person's.
+  // The same offline sentence as the relay, and nothing is sent. Listing
+  // still answers, so the tools stay visible.
+  const calling = Boolean(body && typeof body === "object" && (body as { method?: unknown }).method === "tools/call");
+  if (relayPerson && namedComputer && calling && deps.deviceIdFor) {
+    const desktopId = deps.deviceIdFor(relayPerson, namedComputer);
+    if (!desktopId || desktopId === DESKTOP_DEVICE_OFFLINE) {
+      return json(res, 200, { result: { content: [{ type: "text", text: MAC_OFFLINE_MESSAGE }], isError: true } });
+    }
+  }
   const relayMacApps = relayPerson ? {
     macApps: {
       enabled: (app: MacAppId) => (deps.desktopBridgeMacAppsOn?.(relayPerson, namedComputer) ?? []).includes(app),

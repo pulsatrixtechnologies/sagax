@@ -5,7 +5,7 @@ import { json } from "../harness/http.ts";
 import { takeImessageSend } from "../imessage/imessage-cards.ts";
 import { macAppOfTool, runMacAppCall } from "../../electron/mac-apps.mjs";
 import { relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
-import { approvedMacAppDesktopId, namedMacAppOff } from "../desktop/named-mac-tools.ts";
+import { approvedMacAppDesktopId, namedMacAppOff, namedMacOffText, OTHER_PERSONS_COMPUTER, otherPersonsComputer } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 export type Host = Record<string, any>;
 
@@ -35,9 +35,17 @@ async function resolveImessageCard(res: ServerResponse, threadId: string, reques
     // their desktop app; offline, the card says so and nothing is done.
     const person = pending.macApp.person;
     const computer = pending.macApp.computer;
+    const turnPerson = host.turnWorkplaces?.get?.(threadId)?.decision?.principal as string | undefined;
+    // The computer on the card is checked against this turn's person. Another
+    // person's computer is refused here, and nothing is written in their thread.
+    if (otherPersonsComputer(turnPerson, person)) {
+      host.bridgeAudit?.record?.({ person: turnPerson, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: false, error: OTHER_PERSONS_COMPUTER });
+      host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "deny", subtitle: OTHER_PERSONS_COMPUTER } });
+      json(res, 200, { ok: true, outcome: "rejected" });
+      return true;
+    }
     if (computer && namedMacAppOff(host.desktopBridges, person, computer, pending.macApp.tool)) {
-      const app = macAppOfTool(pending.macApp.tool) ?? "that app";
-      const subtitle = `${app.slice(0, 1).toUpperCase()}${app.slice(1)} is off on that computer. Nothing was done.`;
+      const subtitle = namedMacOffText(pending.macApp.tool);
       host.bridgeAudit?.record?.({ person, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: false, error: subtitle });
       host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "allow", subtitle } });
       json(res, 200, { ok: true, outcome: "allowed-once", send: "failed" });

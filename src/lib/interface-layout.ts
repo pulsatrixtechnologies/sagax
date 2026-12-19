@@ -70,6 +70,8 @@ export interface InterfaceLayout {
   column: "full" | "centered";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
+  /** The desktop keyboard chords: Sagax's own, or the list Grok Bot publishes (src/lib/layout-chords.ts, #8697). */
+  chords: "sagax" | "grok";
 }
 
 const SAGAX: InterfaceLayout = {
@@ -87,6 +89,7 @@ const SAGAX: InterfaceLayout = {
   under: "meter",
   column: "full",
   search: "one",
+  chords: "sagax",
 };
 
 /** Each layout's look, slot by slot (plan section 3). The lots that draw a
@@ -112,6 +115,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     panelIcon: "gear",
     composer: { ...SAGAX.composer, voice: "split", model: "none" },
     search: "split",
+    chords: "grok",
   },
   duet: {
     ...SAGAX,

@@ -56,7 +56,7 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // relaunched an engine that keeps its process on the stable half.
 // "project-files" (M-20261216-012) is the project's own docs index: volatile
 // like "docs", since a file dropped on the project's page lands mid-conversation.
-const VOLATILE_SECTIONS = new Set(["memory", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.

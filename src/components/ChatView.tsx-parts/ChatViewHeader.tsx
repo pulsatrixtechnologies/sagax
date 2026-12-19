@@ -27,7 +27,7 @@ import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
 import { openBotThread, startNewTopic, type Action, type Bot, type ConfigStatus, type Message } from "@/state/store";
 import type { SideChat } from "./sideChat";
-import { ChatHeaderBar } from "@/components/ChatHeaderBar";
+import { ChatHeaderBar, HEADER_CONTROLS_RESERVE_PAD_PX, HEADER_CONTROLS_RESERVE_VAR } from "@/components/ChatHeaderBar";
 import { ProjectConversationTitle } from "@/components/projects/ProjectConversationTitle";
 import { ChatSharePill, chatShareOffered, chatShareState } from "@/components/bot-profile/ShareBotButton";
 import { ChatPinnedPages } from "@/components/ChatPinnedPages";
@@ -122,6 +122,7 @@ export function ChatViewHeader({
   const barInHeader = hideName && fitsHeader;
   const callHostHere = onThisCall && (callFolded || fitsHeader);
   const headerRef = useRef<HTMLDivElement>(null);
+  const controlsRef = useRef<HTMLDivElement>(null);
   // The layout's `rounds` top (Claude Duet, RoundsHeader.tsx) stands for this
   // bar, which portals the rest into the rounds row (rounds-slot.tsx); a call
   // with this bot keeps the bar, which holds it, as does a header outside it.
@@ -135,12 +136,26 @@ export function ChatViewHeader({
     const publish = () => {
       const width = element.clientWidth;
       if (width > 0) setCallBarColumnPx(width);
+      // #8498: at narrow widths the centered pill covered the right controls
+      // (the "Private" chip hid under it). The bar carries the controls'
+      // width so the pill's max width stops before them.
+      const controls = controlsRef.current;
+      const reserve = controls ? Math.ceil(controls.getBoundingClientRect().width) + HEADER_CONTROLS_RESERVE_PAD_PX : 0;
+      const value = width > 0 && reserve > HEADER_CONTROLS_RESERVE_PAD_PX ? `${reserve}px` : "";
+      if (element.style.getPropertyValue(HEADER_CONTROLS_RESERVE_VAR) !== value) {
+        element.style.setProperty(HEADER_CONTROLS_RESERVE_VAR, value);
+      }
     };
     publish();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(publish);
     observer.observe(element);
-    return () => observer.disconnect();
+    const controls = controlsRef.current;
+    if (controls) observer.observe(controls);
+    return () => {
+      observer.disconnect();
+      element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
+    };
   }, [side]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
@@ -321,6 +336,7 @@ export function ChatViewHeader({
         ref={headerRef}
       >
         <div
+          ref={controlsRef}
           data-chathead-controls
           className="flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end"
           // The caption buttons sit over the header's right end; drop this

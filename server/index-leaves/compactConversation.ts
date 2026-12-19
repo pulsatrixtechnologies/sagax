@@ -9,6 +9,7 @@ import { contextWindowFor, nativeCompactionPoint, shouldCompact, compactBudget, 
 import { selectReplay, MAX_SUMMARY_BYTES, DEFAULT_REBUILD_BYTES } from "../context/context-rebuild.ts";
 import { autoCompactWindow } from "../drivers/claude.ts";
 import { remindAfterCompaction } from "../finish-until.ts";
+import { remindProgressAfterCompaction } from "../progress-registry.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { replaysNatively } from "../turns/turn-context.ts";
 import { createHash } from "node:crypto";
@@ -84,7 +85,7 @@ async function compactConversation(input: {
           const latest = host.store.taskByThread(bot.id, threadId);
           if (!latest || latest.contextSummaries?.some(entry => entry.id === id)) return;
           idleSwitched = summary.startsWith("Model-written historical summary");
-          const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(summary, bot.finishUntil)), firstKeptId: fold.firstKeptId,
+          const entry = { id, at: Date.now(), summary: redactSecretsInText(remindProgressAfterCompaction(remindAfterCompaction(summary, bot.finishUntil), host.store.taskByThread(bot.id, threadId)?.progress)), firstKeptId: fold.firstKeptId,
             foldedThroughId, anchorId, tokensBefore: Math.ceil(bytes / 4), stale: true as const };
           host.store.patchTask(bot.id, threadId, { contextSummaries: [...(latest.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
         };
@@ -158,7 +159,7 @@ async function compactConversation(input: {
     const id = `ctx-${createHash("sha256").update(`${threadId}:${anchorId}:${fold.firstKeptId}`).digest("hex").slice(0, 24)}`;
     const current = host.store.taskByThread(bot.id, threadId);
     if (!current || current.contextSummaries?.some(entry => entry.id === id)) return;
-    const entry = { id, at: Date.now(), summary: redactSecretsInText(remindAfterCompaction(summary, bot.finishUntil)), firstKeptId: fold.firstKeptId,
+    const entry = { id, at: Date.now(), summary: redactSecretsInText(remindProgressAfterCompaction(remindAfterCompaction(summary, bot.finishUntil), host.store.taskByThread(bot.id, threadId)?.progress)), firstKeptId: fold.firstKeptId,
       foldedThroughId, anchorId, tokensBefore };
     host.store.patchTask(bot.id, threadId, { contextSummaries: [...(current.contextSummaries ?? []), entry].slice(-host.CONTEXT_SUMMARIES_KEPT) });
     console.info(`[context] ${bot.id} ${threadId}: folded ${fold.folded.length} message(s) at about ${tokensBefore} tokens (window ${window}${nativeCompactAt ? `, engine compacts at ${nativeCompactAt}` : ""})`);

@@ -26,3 +26,27 @@ export function visibleSearchHits(
     ? !hit.groupId && bots.some(bot => bot.id === hit.botId && !bot.hidden)
     : groups.some(group => group.id === hit.groupId));
 }
+
+/** One answer of /api/search. `older` is the `before` to send to go on into
+ * older messages; absent once the search reached the first message. */
+export interface SearchPage {
+  hits?: SearchHit[];
+  older?: number;
+}
+
+const hitKey = (hit: SearchHit) => `${hit.threadId}:${hit.messageId}`;
+
+/** The rows shown, followed by an older page's rows that are not among them
+ * (the page starts at `before`, so it repeats the row it started from), and
+ * where the next page starts. A whole page of rows already shown, all at
+ * `before`, steps one instant back rather than asking for it again. */
+export function appendOlderHits(
+  shown: readonly SearchHit[],
+  page: SearchPage,
+  before: number,
+): { hits: SearchHit[]; older: number | undefined } {
+  const known = new Set(shown.map(hitKey));
+  const fresh = (page.hits ?? []).filter((hit) => !known.has(hitKey(hit)));
+  const stuck = fresh.length === 0 && page.older !== undefined && page.older >= before;
+  return { hits: [...shown, ...fresh], older: stuck ? before - 1 : page.older };
+}

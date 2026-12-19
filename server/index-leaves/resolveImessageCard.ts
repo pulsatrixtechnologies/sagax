@@ -5,7 +5,7 @@ import { json } from "../harness/http.ts";
 import { takeImessageSend } from "../imessage/imessage-cards.ts";
 import { macAppOfTool, runMacAppCall } from "../../electron/mac-apps.mjs";
 import { relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
-import { approvedMacAppDesktopId, namedMacAppOff, namedMacOffText, OTHER_PERSONS_COMPUTER, otherPersonsComputer } from "../desktop/named-mac-tools.ts";
+import { approvedMacAppDesktopId, namedMacAppOff, namedMacOffText } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 export type Host = Record<string, any>;
 
@@ -35,15 +35,9 @@ async function resolveImessageCard(res: ServerResponse, threadId: string, reques
     // their desktop app; offline, the card says so and nothing is done.
     const person = pending.macApp.person;
     const computer = pending.macApp.computer;
-    const turnPerson = host.turnWorkplaces?.get?.(threadId)?.decision?.principal as string | undefined;
-    // The computer on the card is checked against this turn's person. Another
-    // person's computer is refused here, and nothing is written in their thread.
-    if (otherPersonsComputer(turnPerson, person)) {
-      host.bridgeAudit?.record?.({ person: turnPerson, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: false, error: OTHER_PERSONS_COMPUTER });
-      host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "deny", subtitle: OTHER_PERSONS_COMPUTER } });
-      json(res, 200, { ok: true, outcome: "rejected" });
-      return true;
-    }
+    // The card's person is the person of the turn that raised it, set by the
+    // server, and the desktop is looked up among that person's computers only.
+    // The turn on the thread now may be someone else's (a room): it is not read.
     if (computer && namedMacAppOff(host.desktopBridges, person, computer, pending.macApp.tool)) {
       const subtitle = namedMacOffText(pending.macApp.tool);
       host.bridgeAudit?.record?.({ person, botId: pending.botId, threadId, target: "user-desktop", kind: "tool", detail: `mac_app ${pending.macApp.tool}`, ok: false, error: subtitle });

@@ -1,6 +1,7 @@
 // mac_app, the screen and the Apple apps run on the Mac the turn named.
 // Travel connected last, so it is the desktop an unnamed call would get.
 // Studio is the named computer. Pocket belongs to someone else.
+// One of the cases is a room, where two people's turns share a thread.
 // A fake bridge only: nothing reaches a Mac.
 // The calls go through the internal routes and through the card the product
 // answers, the same functions the server wires.
@@ -10,9 +11,9 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { handleDesktopBridgeMcp } from "./desktop-bridge-tools.ts";
 import { DesktopBridges, type DesktopBridgeRegistration } from "./desktop-bridge.ts";
-import { namedMacOffText, OTHER_PERSONS_COMPUTER, requestOnTurnDesktop, type TurnDesktopPin } from "./named-mac-tools.ts";
+import { namedMacOffText, requestOnTurnDesktop } from "./named-mac-tools.ts";
 import { createResolveImessageCard } from "../index-leaves/resolveImessageCard.ts";
-import { bindImessageMessage, resetImessageSends, stageImessageSend } from "../imessage/imessage-cards.ts";
+import { bindImessageMessage, resetImessageSends } from "../imessage/imessage-cards.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import type { InternalEnvironmentsDeps } from "../routes/internal-environments-handlers.ts";
 import { routeDesktopMcp } from "../routes/internal-environments-handlers.ts";
@@ -23,6 +24,8 @@ const ADA = "ada@example.com";
 const BOB = "bob@example.com";
 const ADA_THREAD = "thread-ada";
 const BOB_THREAD = "thread-bob";
+// A room: the turns of both people run on this one thread.
+const ROOM_THREAD = "thread-room";
 const secret = "d".repeat(64);
 const STUDIO_APPS = ["messages", "calendar", "contacts", "reminders", "notes", "photos", "music"];
 const READS = [
@@ -45,6 +48,9 @@ const registration = (name: string): DesktopBridgeRegistration => ({
   capabilities: { shell: true, files: true, fetch: true, browser: true, computer: true, localVm: false, macApps: true },
 });
 
+// The turn on a thread right now: its person and the computer it works on.
+type TurnPin = { device?: string; principal?: string };
+
 type Row = { id: string; card?: { requestId?: string; answered?: string; subtitle?: string } };
 
 function world() {
@@ -61,8 +67,8 @@ function world() {
   at += 10;
   bridges.register(pocket, "bob-pocket", secret);
   bridges.setMacApps(pocket.id, "bob-pocket", secret, ["mail"], ["mac_mail_list_mailboxes"]);
-  const workplaces = new Map<string, TurnDesktopPin>([[ADA_THREAD, { device: "Studio", principal: ADA }]]);
-  const threads = new Map<string, Row[]>([[ADA_THREAD, []], [BOB_THREAD, []]]);
+  const workplaces = new Map<string, TurnPin>([[ADA_THREAD, { device: "Studio", principal: ADA }]]);
+  const threads = new Map<string, Row[]>([[ADA_THREAD, []], [BOB_THREAD, []], [ROOM_THREAD, []]]);
   let seq = 0;
   const store = {
     messagesFor: (threadId: string) => threads.get(threadId) ?? [],
@@ -133,7 +139,14 @@ function world() {
     IDENTITY: { kind: "perspicax" },
     bridgeAudit: { record: () => undefined },
     soloMacAppEnabled: () => false,
-    turnWorkplaces: new Map([[ADA_THREAD, { decision: { principal: workplaces.get(ADA_THREAD)?.principal } }]]),
+    // Live, as on the server: the entry is the turn on the thread right now,
+    // which is not always the turn that raised the card being answered.
+    turnWorkplaces: {
+      get: (threadId: string) => {
+        const pin = workplaces.get(threadId);
+        return pin ? { generation: "g1", decision: { principal: pin.principal }, device: pin.device } : undefined;
+      },
+    },
   }));
   return { bridges, studio, travel, pocket, workplaces, threads, store, deps, resolve };
 }
@@ -271,18 +284,15 @@ describe("a named Mac through the product path", () => {
     await expectIdle(bridges, [desktops.travel, desktops.pocket], unknown.pending);
     expect(textOf(unknown.sent).toLowerCase()).toContain("not connected");
 
-    workplaces.set(ADA_THREAD, { device: "Pocket", principal: ADA });
-    const foreignRead = await call(deps, "/api/internal/messages/mcp", { method: "tools/list" }, BOB);
-    await foreignRead.pending;
-    expect(textOf(foreignRead.sent)).toBe(OTHER_PERSONS_COMPUTER);
-    const foreignShot = await call(deps, "/api/internal/desktop/mcp", { method: "tools/call", params: { name: "computer_use", arguments: { tool_name: "screenshot" } } }, BOB);
-    await expectIdle(bridges, [desktops.travel, desktops.pocket], foreignShot.pending);
-    expect(textOf(foreignShot.sent)).toBe(OTHER_PERSONS_COMPUTER);
+    // No case here for a capability whose person differs from its turn's
+    // person: the server creates both together from the same person, so the
+    // product cannot produce that state and a test of it proved nothing
+    // (D-20261206-089).
     expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
   });
 
-  it("an allowed write stays on the named Mac, and another person's computer is refused", async () => {
-    const { bridges, studio, travel, pocket, workplaces, threads, store, deps, resolve } = world();
+  it("an allowed write stays on the named Mac, and a computer that is no longer the person's gets nothing", async () => {
+    const { bridges, studio, travel, pocket, threads, store, deps, resolve } = world();
     const desktops = {
       studio: { id: studio.id, session: "ada-studio", name: "Studio" },
       travel: { id: travel.id, session: "ada-travel", name: "Travel" },
@@ -329,19 +339,65 @@ describe("a named Mac through the product path", () => {
     await expectIdle(bridges, others, asleep.pending);
     expect(store.messagesFor(ADA_THREAD).find((row) => row.card?.requestId === third?.card?.requestId)?.card?.subtitle?.toLowerCase()).toContain("not connected");
 
-    workplaces.set(ADA_THREAD, { device: "Pocket", principal: ADA });
-    const foreign = stageImessageSend({
-      threadId: ADA_THREAD,
-      botId: "bot-1",
-      to: "+15145550199",
-      macApp: { tool: "mac_messages_send", args: { to: "+15145550199", text: "no" }, person: BOB, computer: "Pocket" },
-    });
-    store.appendMessage(ADA_THREAD, { id: "", card: { requestId: foreign.requestId } });
-    const refused = answerCard(resolve, ADA_THREAD, foreign.requestId);
-    await expectIdle(bridges, others, refused.pending);
-    expect(refused.sent[0]?.body).toMatchObject({ ok: true, outcome: "rejected" });
-    expect(store.messagesFor(ADA_THREAD).find((row) => row.card?.requestId === foreign.requestId)?.card?.subtitle).toBe(OTHER_PERSONS_COMPUTER);
+    // The computer on the card is no longer one of the person's computers:
+    // she took Studio off her list after the card was raised, and someone
+    // else now has a computer of that name. The answer is "not connected"
+    // and nothing is sent, to her other Mac or to the other person's.
+    // This replaces a case that staged by hand a card carrying another
+    // person, which the product never raises (the card's person is the
+    // person of the turn that raised it); that case pinned a false refusal
+    // as wanted behavior (D-20261206-089).
+    bridges.register(studio, "ada-studio", secret);
+    bridges.setMacApps(studio.id, "ada-studio", secret, STUDIO_APPS, STUDIO_TOOLS);
+    const fourthRaise = await call(deps, "/api/internal/messages/mcp", send, ADA);
+    await expectIdle(bridges, [desktops.studio, ...others], fourthRaise.pending);
+    const fourth = store.messagesFor(ADA_THREAD).find((row) => row.card?.requestId && !row.card.answered);
+    expect(fourth?.card?.requestId).toBeTruthy();
+    bridges.closeSession("ada-studio");
+    bridges.remove(ADA, "Studio");
+    expect(bridges.deviceIdFor(ADA, "Studio")).toBeUndefined();
+    const namesake = registration("Studio");
+    bridges.register(namesake, "bob-studio", secret);
+    bridges.setMacApps(namesake.id, "bob-studio", secret, STUDIO_APPS, STUDIO_TOOLS);
+    const gone = answerCard(resolve, ADA_THREAD, fourth!.card!.requestId!);
+    await expectIdle(bridges, [...others, { id: namesake.id, session: "bob-studio", name: "the other person's Studio" }], gone.pending);
+    expect(gone.sent[0]?.body).toMatchObject({ ok: true, outcome: "allowed-once", send: "failed" });
+    expect(store.messagesFor(ADA_THREAD).find((row) => row.card?.requestId === fourth?.card?.requestId)?.card?.subtitle?.toLowerCase()).toContain("not connected");
     expect(threads.get(BOB_THREAD)).toEqual([]);
+    expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
+  });
+
+  it("in a room, a person's own card answered during another person's turn writes on her named Mac", async () => {
+    const { bridges, studio, travel, pocket, workplaces, store, deps, resolve } = world();
+    const desktops = {
+      studio: { id: studio.id, session: "ada-studio", name: "Studio" },
+      travel: { id: travel.id, session: "ada-travel", name: "Travel" },
+      pocket: { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    };
+    const others = [desktops.travel, desktops.pocket];
+    // The second person's Mac could run the same write, so a leak would show.
+    bridges.setMacApps(pocket.id, "bob-pocket", secret, STUDIO_APPS, STUDIO_TOOLS);
+    const send = { method: "tools/call", params: { name: "mac_messages_send", arguments: { to: "+15145550100", text: "hi" } } };
+
+    // The first person's turn names her Studio and raises the card.
+    workplaces.set(ROOM_THREAD, { device: "Studio", principal: ADA });
+    const raised = await call(deps, "/api/internal/messages/mcp", send, ADA, ROOM_THREAD);
+    await expectIdle(bridges, [desktops.studio, ...others], raised.pending);
+    expect(textOf(raised.sent)).toContain("approval card");
+    const open = store.messagesFor(ROOM_THREAD).find((row) => row.card?.requestId);
+    expect(open?.card?.requestId).toBeTruthy();
+
+    // Her turn is over; the second person's turn now runs on the same thread,
+    // on his own computer.
+    workplaces.set(ROOM_THREAD, { device: "Pocket", principal: BOB });
+
+    // She answers Allow on her own card: the write goes to her Studio only.
+    const allowed = answerCard(resolve, ROOM_THREAD, open!.card!.requestId!);
+    const { job } = await expectOn(bridges, desktops.studio, others, allowed.pending);
+    expect(job.operation).toMatchObject({ action: "mac_app", tool_name: "mac_messages_send" });
+    expect(allowed.sent[0]?.body).toEqual({ ok: true, outcome: "allowed-once" });
+    expect(store.messagesFor(ROOM_THREAD)[0]?.card).toMatchObject({ answered: "allow" });
+    expect(store.messagesFor(ROOM_THREAD)[0]?.card?.subtitle).toContain("Done:");
     expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
   });
 });

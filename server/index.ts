@@ -24837,12 +24837,11 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     handleDesktopBridgeMcp,
     // The turn's computer, or the desktop id a shell or file call named
     // (M-20261129-036). Offline answers "not connected" and never runs elsewhere.
-    // Someone else's computer is refused before a desktop is chosen.
     desktopBridgesRequest: (person, operation, active, onProgress, context) => requestOnTurnDesktop(
       desktopBridges,
       (threadId) => {
         const workplace = turnWorkplaces.get(threadId);
-        return workplace ? { device: workplace.device, principal: workplace.decision?.principal } : undefined;
+        return workplace ? { device: workplace.device } : undefined;
       },
       person, operation, active, onProgress, context,
     ),

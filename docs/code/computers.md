@@ -493,10 +493,15 @@ that named one never works on another.
 - Tests: `server/computer/device-choice.test.ts`, `server/computer/auto-computer.test.ts`,
   `server/desktop/desktop-bridge-devices.test.ts`, `server/desktop/named-mac-tools.test.ts`,
   `server/routes/internal-environments.test.ts`, `server/turns/start-turn-prepare-admit.test.ts`.
-  A turn that named a computer lists and runs that computer's Apple apps
+  A turn that has a computer (named by the person, else the project's, else
+  picked by the bot's order or the person's saved order, or by an automatic
+  move) lists and runs that computer's Apple apps
   (`DesktopBridges.macAppsOf`), and an allowed write is relayed to that
-  computer's desktop. A computer that belongs to someone else is refused:
-  nothing is sent, and nothing is written in their conversation. Later lots
+  computer's desktop, also when another person's turn runs on the thread at
+  the time of the answer (a room). The lookup is among the person's own
+  computers: one that is not theirs answers "not connected", nothing is
+  sent, and nothing is written in anyone else's conversation. With no
+  computer on the turn, the tools are every Mac of the person. Later lots
   add the background helper that holds the bridge with no app window, waking
   a sleeping machine when their words ask for it, and the one list of places
   a bot can work on.

@@ -38,24 +38,13 @@ export function namedMacOffText(tool: string): string {
   return `${label} is off on that computer. Nothing was done.`;
 }
 
-/** The one sentence when the computer belongs to someone else. */
-export const OTHER_PERSONS_COMPUTER = "That computer belongs to someone else. Nothing was done.";
-
-/** True when this turn already names its person and `person` is someone else.
- * No turn person: not a mismatch (a call with no turn keeps today's desktop). */
-export function otherPersonsComputer(turnPerson: string | null | undefined, person: string | null | undefined): boolean {
-  const turn = turnPerson?.trim().toLowerCase();
-  const who = person?.trim().toLowerCase();
-  return Boolean(turn && who && turn !== who);
-}
-
-export type TurnDesktopPin = { device?: string; principal?: string | null };
+export type TurnDesktopPin = { device?: string };
 
 /** The desktop call of a turn. Index wires this as desktopBridgesRequest.
  * A desktop id the call already resolved (a shell or file tool that named a
  * computer) wins. Otherwise the turn's device does, offline included, so the
- * call never falls through to another computer. A person who is not the
- * turn's person is refused before any desktop is chosen. */
+ * call never falls through to another computer. The desktop is looked up
+ * among the computers of `person` only. */
 export function requestOnTurnDesktop(
   bridges: Pick<DesktopBridges, "deviceIdFor" | "request">,
   turnOf: (threadId: string) => TurnDesktopPin | undefined,
@@ -66,9 +55,6 @@ export function requestOnTurnDesktop(
   context?: DeviceAskContext & { desktopId?: string },
 ): Promise<unknown> {
   const turn = context?.threadId ? turnOf(context.threadId) : undefined;
-  if (otherPersonsComputer(turn?.principal, person)) {
-    return Promise.reject(Object.assign(new Error(OTHER_PERSONS_COMPUTER), { status: 403, code: "not_yours" }));
-  }
   const pinned = context?.desktopId === undefined && context?.threadId ? turn?.device : undefined;
   return bridges.request(
     person,

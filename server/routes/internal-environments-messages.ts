@@ -4,7 +4,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DESKTOP_DEVICE_OFFLINE } from "../desktop/desktop-bridge.ts";
 import { MAC_OFFLINE_MESSAGE, relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
-import { OTHER_PERSONS_COMPUTER, otherPersonsComputer } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 import { messagesOnBotMac } from "../../shared/imessage.ts";
 import type { MacAppId, MacAppToolResult } from "../../electron/mac-apps.mjs";
@@ -43,14 +42,10 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
     ? capability.desktopPrincipalId : null;
   // A read_attachment tool saves into this conversation's folder.
   const saveDir = join(deps.taskWorkspacesDir(), sender.id, capability.threadId);
-  // The computer this turn named. Its apps only; no name keeps every Mac.
+  // The turn's computer (named, or from the project or a saved order). Its
+  // apps only; a turn with no computer keeps every Mac of the person.
   const workplace = deps.turnWorkplace(capability.threadId);
   const namedComputer = workplace?.device;
-  // The capability's person is checked against the turn. Someone else's
-  // computer is not listed and nothing is sent.
-  if (relayPerson && otherPersonsComputer(workplace?.decision?.principal, relayPerson)) {
-    return json(res, 200, { result: { content: [{ type: "text", text: OTHER_PERSONS_COMPUTER }], isError: true } });
-  }
   // A call names a computer that is not connected, or not this person's.
   // The same offline sentence as the relay, and nothing is sent. Listing
   // still answers, so the tools stay visible.

@@ -41,11 +41,9 @@ function settleParallelTask(threadId: string, outcome: { ok: boolean; reply: str
   // The conversation's next turn reads what its session has not seen: the
   // request and this result.
   host.markTaskContextExternallyUpdated(bot, link.threadId);
-  // A finished task folds out of the default sidebar list (never deleted);
-  // a failed or stopped one stays where the person can see it.
-  if (state === "done" && !task.closedBy) {
-    host.store.setTaskClosedBy(bot.id, threadId, { botId: bot.id, name: bot.name, at: endedAt });
-  }
+  // #8446: settling never closes the task's thread. A turn finishing or a
+  // completion card does not stamp closedBy. A bot that wants the finished
+  // thread folded out calls close_thread itself.
   if (host.IDENTITY.kind === "perspicax") {
     appendAdminAction(DATA_DIR, {
       category: "bot",

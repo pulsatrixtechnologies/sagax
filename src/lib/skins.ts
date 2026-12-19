@@ -194,6 +194,23 @@ export function installSkinAutoFollow(): () => void {
 let painted: { root: HTMLElement; id: SkinId; tint: string | null } | undefined;
 
 /**
+ * The browser's toolbar (the theme-color meta, index.html) follows the worn
+ * page: the meta starts at the default skin's ground and is rewritten here
+ * from the worn skin's own `--color-app` token, so a light preset never keeps
+ * the default's dark toolbar (#8477). The sheet says the colour; this holds
+ * none. An empty read (a sheet still loading) leaves the meta as it is.
+ */
+function syncThemeColor(): void {
+  try {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const ground = getComputedStyle(document.documentElement).getPropertyValue("--color-app").trim();
+    if (meta && ground) meta.setAttribute("content", ground);
+  } catch {
+    /* no document (a test double): the meta stays at its default */
+  }
+}
+
+/**
  * Point the document at a skin and remember it. Called once before the first
  * paint (main.tsx) and again on every change from the picker — a stamped
  * attribute rather than a class so it can never collide with Tailwind.
@@ -226,11 +243,15 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   }
   // A custom tint (M-20261119-073): its whole look comes from the person's
   // colours, in a sheet of its own (custom-colours.ts), stamped as its kind.
-  if (kind) void import("./custom-colours").then((m) => m.installCustomSheet(tint as string)).catch(() => undefined);
+  if (kind) void import("./custom-colours").then((m) => { m.installCustomSheet(tint as string); syncThemeColor(); }).catch(() => undefined);
   painted = { root, id, tint };
   root.dataset.skin = id;
   if (tint) root.dataset.skinTint = kind ?? tint;
   else delete root.dataset.skinTint;
+  syncThemeColor();
+  // A dev build hands the skin sheets over as links that may still be loading:
+  // the token reads once more on the next frame, when the page can paint.
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncThemeColor);
   try {
     getStore()?.setItem(KEY, id);
     if (tint) getStore()?.setItem(SKIN_TINT_KEY, tint);

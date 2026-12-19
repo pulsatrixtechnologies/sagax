@@ -13,6 +13,7 @@
   --code-color-scheme: light;
   --mascot-shadow-color: rgba(0, 0, 0, 0.3);
   --mascot-shadow-wide: rgba(0, 0, 0, 0.14);
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);   /* the name pill's soft lift on the white page */
   --color-app: #ffffff;            /* the thread */
   --color-panel: #fafafa;          /* the sidebar */
   --color-raised: #ffffff;
@@ -47,6 +48,7 @@
   --color-accent-text: #0452a0;  /* the unread blue #0369cd is 3.5:1 as text on a tinted row, deepened */
   --color-focus: #0369cd;
   --color-accent-ink: #ffffff;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #0d0d0d;
   --color-bubble-user-ink: #ffffff;
   --skin-bot-bubble: #f3f3f3;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */
@@ -86,6 +88,7 @@
 [data-skin="dots-dark"] {
   --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
+  --thread-pill-shadow: none;      /* a black shadow does not read under the raised pill on the black page: the theme takes none */
   --color-app: #000000;
   --color-panel: #0b0b0b;
   --color-raised: #212121;
@@ -120,6 +123,7 @@
   --color-accent-text: #7cc4ff;
   --color-focus: #ffffff;
   --color-accent-ink: #000000;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #ffffff;
   --color-bubble-user-ink: #000000;
   --skin-bot-bubble: #212121;      /* the dot's bubble, the app's grey (gen-bubble-tokens.mjs), not cut from the page */

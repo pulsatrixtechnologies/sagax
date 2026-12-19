@@ -734,8 +734,8 @@ exported and read by older builds, no client reads it). Rules, covered by
   one step row with its first sentence (`reportBrief(text, "start")`) that
   unfolds to the whole answer. A coding job is the chat's compact card
   (`CodingJobCard` on `AskCard`), "Details" opening the coding chat. Later turns in the
-  task's own thread stay there. A done task closes (`closedBy`), a failed
-  or stopped one stays.
+  task's own thread stay there. Settling leaves the thread open:
+  `closedBy` stays absent until `close_thread` or the person's own action.
 - Limits: `threads.maxParallelPerPerson` (default 3) running per person per
   bot; more queue (`parallelTaskBlocked` in the drain), past twice the
   limit waiting a send answers 409 `parallel_limit`. The bot's thread limit

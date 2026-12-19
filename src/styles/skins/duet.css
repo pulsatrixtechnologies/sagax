@@ -45,6 +45,7 @@
   --color-accent-text: #06438e;    /* the task links' blue */
   --color-focus: #0b0b0b;
   --color-accent-ink: #ffffff;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #0b0b0b;
   --color-bubble-user-ink: #ffffff;
   --skin-bot-bubble: #ededeb;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */
@@ -118,6 +119,7 @@
   --color-accent-text: #a9c9f3;    /* the app's #9cc0f0 is 4.44:1 on an accent tint, lightened to 4.5:1 */
   --color-focus: #faf9f5;
   --color-accent-ink: #141413;
+  --skin-room-bubble: own;        /* a room keeps this bubble, not the brand's blue (#8471); the 1:1 still follows the bot's colour */
   --color-bubble-user: #faf9f5;
   --color-bubble-user-ink: #141413;
   --skin-bot-bubble: #30302e;      /* the bot's bubbles, the app's warm grey (gen-bubble-tokens.mjs), not cut from the page */

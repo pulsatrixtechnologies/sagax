@@ -14925,6 +14925,8 @@
   "composer.upload.failed": "Échec du téléversement",
   "composer.upload.progress": "Téléversement {percent} %",
   "composer.upload.retry": "Réessayer le téléversement",
+  "composer.attachLimit.count": "Un message contient au plus {count} pièces jointes.",
+  "composer.attachLimit.image": "Une image fait au plus {size} Mo.",
   "pages.backToChat": "Retour au chat",
   "pages.showConversation": "Afficher la conversation",
   "pages.hideConversation": "Masquer la conversation",

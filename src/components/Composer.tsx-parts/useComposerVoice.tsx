@@ -1,7 +1,8 @@
 import { useEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { Action, Bot, Group } from "@/state/store";
 import { t } from "@/lib/i18n";
-import { currentDraftText, markDraftEdited } from "@/lib/drafts";
+import { currentDraftAttachments, currentDraftText, markDraftEdited } from "@/lib/drafts";
+import { activeAttachmentCeilings, fitLayoutAttachments } from "@/lib/layout-attachments";
 import { goalTextFromComposer } from "@/lib/composer-commands";
 import { type Attachment } from "@/lib/composer-attachments";
 import { ATTACH_ICON, RecordMark, type PlusMenuItem } from "../ComposerControls";
@@ -96,6 +97,12 @@ export function useComposerVoice({
     threadId,
     transcribe: Boolean(!group && bot && canHear),
     onReady: ({ attachment, transcript }) => {
+      // #8699: a clip past the layout's count stays out, and nothing is sent without it
+      const fit = fitLayoutAttachments(activeAttachmentCeilings(), currentDraftAttachments(draftId), [attachment]);
+      if (fit.notice) {
+        dispatch({ type: "error", message: fit.notice });
+        return;
+      }
       editAttachments((prev) => [...prev, attachment]);
       if (transcript) editText(joinDictated(currentDraftText(draftId).trim(), transcript));
       sendAfterDictation.current = true;

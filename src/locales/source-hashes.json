@@ -18895,6 +18895,8 @@
       "composer.upload.failed": "6efc5d27f30b20c103ca1a855bfc65cdbdf9de98c3f8ac93a3df3f319c3388bd",
       "composer.upload.progress": "3b5bda845df0a6c55a77d95cce01ccb2d09469cfddaa1020e7a6432859baa8dc",
       "composer.upload.retry": "731dc6e3f07ab1b090e925be766dd01d8e4aed2f0ad2cef600bf157bd7764500",
+      "composer.attachLimit.count": "136661f1c82da2187c97be15caa064900bb6f631e9f4f7f0c4ef0897b9bed6dd",
+      "composer.attachLimit.image": "e69023927aee2b962b05eaee6eb7a9449d399b2b9db55b95c191f68587b68214",
       "pages.backToChat": "5978844cb61782efb582bcb1bf5fe1f4afdce4fb163f8b7a012ca6c7f80b29f8",
       "pages.showConversation": "5bc39068724fc314c0e00a5f1b724134479f3718306aa2dc1997e6ecaa35c3f7",
       "pages.hideConversation": "07b4502bd2edfe5379d618370e15bec37cea6247562f5cae0b1bbfdbd5d0ccaa",

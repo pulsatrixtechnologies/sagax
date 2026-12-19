@@ -3,6 +3,7 @@ import { api, startNewTopic, type Action, type Bot, type Group, type Message } f
 import {
   appendDraftAttachments,
   commitDraftText,
+  currentDraftAttachments,
   currentDraftText,
   markDraftEdited,
   recoverFailedComposerSend,
@@ -20,6 +21,7 @@ import {
   type Attachment,
   type PasteAttachment,
 } from "@/lib/composer-attachments";
+import { activeAttachmentCeilings, fitLayoutAttachments } from "@/lib/layout-attachments";
 import { prewarmConversation } from "@/lib/prewarm";
 import { goalTextFromComposer } from "@/lib/composer-commands";
 import type { ComposerDraftSnapshot } from "./types";
@@ -147,8 +149,13 @@ export function useComposerDraftState({
     },
     [onRestoreReply],
   );
+  // #8699: what the layout's ceilings leave room for; the rest is named in the notice
   const addAttachments = useCallback(
-    (next: Attachment[]) => appendDraftAttachments(draftId, next),
+    (next: Attachment[]) => {
+      const fit = fitLayoutAttachments(activeAttachmentCeilings(), currentDraftAttachments(draftId), next);
+      appendDraftAttachments(draftId, fit.kept);
+      if (fit.notice) setAttachmentNotice(fit.notice);
+    },
     [draftId],
   );
   const removeAttachment = useCallback(

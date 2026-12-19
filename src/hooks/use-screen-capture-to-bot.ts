@@ -4,7 +4,8 @@
 // when none is open. Nothing is sent by itself.
 import { useEffect, useRef } from "react";
 
-import { appendDraftAttachments, changeDraftAttachmentPending, replaceDraftAttachment } from "@/lib/drafts";
+import { appendDraftAttachments, changeDraftAttachmentPending, currentDraftAttachments, replaceDraftAttachment } from "@/lib/drafts";
+import { activeAttachmentCeilings, assertLayoutAttachment } from "@/lib/layout-attachments";
 import { handoffAttachmentImagePreview, imageAttachmentFromFile, optimisticImageAttachment, releaseAttachmentImagePreview } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
 import { captureErrorKey, captureFile, captureTarget } from "@/lib/screen-capture-to-bot";
@@ -38,6 +39,13 @@ export function useScreenCaptureToBot(showThreads: boolean): void {
     }
     const { draftId } = target;
     const file = captureFile(capture.png);
+    // #8699: the layout's own count for one message, before the picture is made
+    try {
+      assertLayoutAttachment(activeAttachmentCeilings(), file, currentDraftAttachments(draftId));
+    } catch (refused) {
+      dispatch({ type: "error", message: (refused as Error).message });
+      return;
+    }
     let optimistic: ReturnType<typeof optimisticImageAttachment> = null;
     try {
       optimistic = optimisticImageAttachment(file);

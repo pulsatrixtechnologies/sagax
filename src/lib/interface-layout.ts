@@ -79,6 +79,8 @@ export interface InterfaceLayout {
   search: "one" | "split";
   /** The desktop keyboard chords: Sagax's own, or the list Grok Bot publishes (src/lib/layout-chords.ts, #8697). */
   chords: "sagax" | "grok";
+  /** What the message box adds to the shared attachment ceilings: nothing, or the per-message count and the size of one image Grok Bot publishes (src/lib/layout-attachments.ts, #8699). */
+  attachments: "sagax" | "grok";
 }
 
 const SAGAX: InterfaceLayout = {
@@ -97,6 +99,7 @@ const SAGAX: InterfaceLayout = {
   column: "full",
   search: "one",
   chords: "sagax",
+  attachments: "sagax",
 };
 
 /** Each layout's look, slot by slot (plan section 3). The lots that draw a
@@ -123,6 +126,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     composer: { ...SAGAX.composer, voice: "split", model: "none" },
     search: "split",
     chords: "grok",
+    attachments: "grok",
   },
   duet: {
     ...SAGAX,

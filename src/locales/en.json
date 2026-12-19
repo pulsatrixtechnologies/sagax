@@ -14984,6 +14984,8 @@
   "composer.upload.failed": "Upload failed",
   "composer.upload.progress": "Uploading {percent}%",
   "composer.upload.retry": "Retry upload",
+  "composer.attachLimit.count": "A message can hold at most {count} attachments.",
+  "composer.attachLimit.image": "An image can be at most {size} MB.",
   "pages.backToChat": "Back to chat",
   "pages.showConversation": "Show conversation",
   "pages.hideConversation": "Hide conversation",

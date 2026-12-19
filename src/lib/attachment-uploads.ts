@@ -6,6 +6,7 @@ import {
   type AttachmentUploadSession, type FileAttachment, type ImageAttachment,
 } from "./composer-attachments.ts";
 import { appendDraftAttachments, changeDraftAttachmentPending, currentDraftAttachments, isNetworkOffline, replaceDraftAttachment } from "./drafts.ts";
+import { activeAttachmentCeilings, assertLayoutAttachment } from "./layout-attachments.ts";
 
 interface UploadTask {
   draftId: string;
@@ -98,6 +99,8 @@ async function run(task: UploadTask): Promise<void> {
 export async function startAttachmentUpload(draftId: string, file: File, image: boolean, anyType = false): Promise<boolean> {
   // The draft already holds the optimistic chips of files picked together,
   // so a multi-file pick is measured in order against one message budget.
+  // The layout's own ceilings come first (#8699); the shared ones still apply.
+  assertLayoutAttachment(activeAttachmentCeilings(), file, currentDraftAttachments(draftId));
   const attachment = image ? optimisticImageAttachment(file, currentDraftAttachments(draftId)) : optimisticFileAttachment(file, anyType);
   if (!attachment) return false;
   const task: UploadTask = { draftId, file, attachment, controller: new AbortController(), running: false, completed: false, interrupted: false, ...(anyType && !image ? { anyType: true } : {}) };

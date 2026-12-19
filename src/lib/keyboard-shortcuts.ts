@@ -76,6 +76,15 @@ function group(id: ShortcutGroupId, items: ShortcutItem[]): ShortcutGroup {
  * reference's groups (#4097). The new-line row is shown as the Send row's
  * grey hint by the shortcuts window; it stays here so its keys follow the
  * send key setting like Send's.
+ *
+ * The reference's other chords (#8717, not in this catalog) split in two.
+ * No feature to bind: find next/previous (⌘G, ⌘⇧G), voice start (⌃⇧V),
+ * layout cycling (⌘⇧B over the composer's voice chord), ⌘L to a chat line,
+ * the work review toggle (⌘⌥U, no screen yet). The features exist, but in
+ * the thread's menu or the sidebar and not as an app-wide chord, so a chord
+ * needs a thread context first: pin (⌘⌥P, ThreadMenu onPin), rename
+ * (⌘⌥R, ThreadMenu onRename), archive (⌘⇧A, ThreadMenu onArchive), mark
+ * unread (⌘⇧U, the sidebar's markUnread dispatch).
  */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   group("essentials", [

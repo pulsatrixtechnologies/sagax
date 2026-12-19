@@ -990,6 +990,69 @@
       }
     },
     {
+      "name": "progress_update",
+      "description": "Your durable progress registry for this thread: objective, steps, facts, next step. It is in your prompt every turn and survives compaction and session renewal. read shows it; write sets the fields you pass (goal; steps replaces the list; fact/unfact add/remove one; next); clear removes it. Keep it current as you work.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "clear"
+            ]
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "done",
+                    "blocked"
+                  ]
+                }
+              },
+              "required": [
+                "text",
+                "status"
+              ]
+            }
+          },
+          "fact": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "unfact": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 240
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
       "name": "propose_page",
       "description": "Make or revise the Sagax page for any app, page or artifact asked for (report, dashboard, site, tool): private until the person shares or publishes it on its card. To refresh it from a source while private (html): source, interval_seconds. kind html: one complete document; markdown: text; presentation: Markdown slides split by --- lines; kind design: mockups, app screens, a prototype, HTML whose <section data-screen=\"Name\" data-device=\"phone|tablet|desktop\"> are screens on a canvas, styled with design system tokens (var(--accent), var(--bg), var(--fg); guide designs). Has Sagax's theme: no hard-coded colors or fonts. Use --background, --primary, --font-sans, --radius and .btn, .input, .card. Invent colors only when the person asks for their own design. Sandboxed, no network: inline everything (data: URIs). content or path, not both. Read back with page_comments action source. Shared votes in html: window.sagax.page (ready, get, set(key, v) (null clears), subscribe, entry, me(), canWrite(key)); writers per key: <script type=application/sagax-state+json>{\"vote:*\":\"anyone\"}</script>: anyone (public link), signed_in (default), editors, owner. Not in rooms.",
       "inputSchema": {

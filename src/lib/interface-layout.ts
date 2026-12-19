@@ -35,8 +35,8 @@ export interface InterfaceLayout {
     row: "stacked" | "inline";
     /** One voice button with its menu, or dictation and the voice conversation side by side; `bar`: the mic alone, the voice conversation being the layout's top bar's Call (Dots). */
     voice: "menu" | "split" | "bar";
-    /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), or only in the + menu. */
-    model: "bar" | "under" | "plus";
+    /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
+    model: "bar" | "under" | "plus" | "none";
     /** The one-line note under the box, on the left. */
     note: boolean;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
@@ -110,7 +110,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "grok",
     pinnedAs: "rows",
     panelIcon: "gear",
-    composer: { ...SAGAX.composer, voice: "split" },
+    composer: { ...SAGAX.composer, voice: "split", model: "none" },
     search: "split",
   },
   duet: {
@@ -118,7 +118,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "duet",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
+    composer: { row: "stacked", voice: "split", model: "none", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },

@@ -801,29 +801,13 @@ export class CredentialVault {
     });
   }
 
-  /** 2026-12-16 (D-20261216-006): the value of a saved apiKey item, only for
-   * the bot that has a grant on it in this conversation: the card's copy of a
-   * saved one (saveCustomSecret). Null when the item is unknown, is not this
-   * bot's to use here, or holds no local apiKey. Never shown anywhere else. */
-  cardValue(principalId: string, itemId: string, botId: string, threadId: string): string | null {
-    let item: StoredVaultItem | undefined;
-    try {
-      item = this.load(principalId).items[itemId];
-    } catch {
-      return null;
-    }
-    if (!item || item.kind !== "apiKey" || item.source !== "local" || !item.apiKey) return null;
-    const now = this.now();
-    const allowed = activeGrants(item, now).some((grant) => grant.botId === botId && (grant.mode === "always" || grant.threadId === threadId));
-    return allowed ? item.apiKey : null;
-  }
-
   /** 2026-12-17 (D-20261215-014): the apiKey value of an item the person
-   * granted this bot here, for the by-name card path: a 1Password item is
-   * read at the hand through the injected reader, a local one from the
-   * sealed document. The failure reasons never name what the vault holds;
-   * the caller answers all of them with its "ask with request_credential"
-   * text. */
+   * granted this bot here. The by-name one-use ref and a card that picks a
+   * saved item both read through here. A 1Password item is read at the hand
+   * through the injected reader, a local one from the sealed document. A
+   * value that leaves records when it was last used. The failure reasons
+   * never name what the vault holds; the caller answers all of them with
+   * its "ask with request_credential" text. */
   async grantedSecretValue(principalId: string, itemId: string, botId: string, threadId: string, readOnePassword?: OnePasswordFieldReader): Promise<{ ok: true; value: string } | { ok: false; reason: "not_granted" | "unavailable" | "no_value" }> {
     let item: StoredVaultItem | undefined;
     try {
@@ -838,7 +822,20 @@ export class CredentialVault {
       if (!read.ok) return { ok: false, reason: "unavailable" };
       value = read.value;
     }
-    return value ? { ok: true, value } : { ok: false, reason: "no_value" };
+    if (!value) return { ok: false, reason: "no_value" };
+    const now = this.now();
+    try {
+      this.mutate(principalId, (items) => {
+        const current = items[item!.id];
+        if (!current) return;
+        current.lastUsedAt = now;
+        current.lastUsedBy = botId;
+        current.grants = activeGrants(current, now);
+      });
+    } catch {
+      // the value still leaves; only "last used" is not recorded
+    }
+    return { ok: true, value };
   }
 
   revoke(principalId: string, itemId: string, botId: string): VaultItemListing {

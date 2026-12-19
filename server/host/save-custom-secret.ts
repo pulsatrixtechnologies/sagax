@@ -22,7 +22,7 @@ export interface SaveCustomSecretDeps {
   answeringPrincipal: (auth: RequestAuth) => string | null;
   /** The value of a saved item this bot may use in this conversation, null
    * when it is not that bot's (or this conversation's) to use. */
-  savedValue: (input: { principal: string; itemId: string; botId: string; threadId: string }) => string | null;
+  savedValue: (input: { principal: string; itemId: string; botId: string; threadId: string }) => string | null | Promise<string | null>;
   /** Keeps the value in the person's vault under the card's label. Throws
    * when it could not be kept. */
   keepInVault: (input: { principal: string; botId: string; threadId: string; label: string; value: string }) => void;
@@ -42,7 +42,7 @@ export interface SaveCustomSecretInput {
 export type SaveCustomSecretResult = { status: number; body: Record<string, unknown> };
 
 export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
-  return function saveCustomSecret(auth: RequestAuth, botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): SaveCustomSecretResult {
+  return async function saveCustomSecret(auth: RequestAuth, botId: string, threadId: string, messageId: string, input: SaveCustomSecretInput): Promise<SaveCustomSecretResult> {
     const message = deps.secretMessage(botId, threadId, messageId);
     if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
     const secret = message.secret;
@@ -68,7 +68,7 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
     let value = typed;
     if (picked) {
       if (!vault) return { status: 404, body: { error: "no such saved credential" } };
-      value = deps.savedValue({ principal: vault, itemId: picked, botId, threadId })?.trim() ?? "";
+      value = (await deps.savedValue({ principal: vault, itemId: picked, botId, threadId }))?.trim() ?? "";
       if (!value) return { status: 404, body: { error: "no such saved credential" } };
     } else if (!value) {
       return { status: 400, body: { error: `Enter the secret: up to ${SECRET_VALUE_MAX_BYTES} bytes.` } };

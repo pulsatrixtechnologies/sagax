@@ -250,6 +250,9 @@ describe("extension review in Skills", () => {
     const event = new Event("drop", { bubbles: true, cancelable: true });
     Object.defineProperty(event, "dataTransfer", { value: { items: [{ kind: "file", webkitGetAsEntry: () => entry }] } });
     await act(async () => { q("[data-instructions-skills]")!.dispatchEvent(event); });
+    // On a slow runner the preview of a large folder can still be reading when the test ends;
+    // waiting for the upload keeps it inside this test instead of leaking into the next one's calls.
+    await act(async () => { await vi.waitFor(() => expect(uploads()).toHaveLength(1), { timeout: 30000 }); });
     await flush();
   }
 

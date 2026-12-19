@@ -141,7 +141,7 @@ export type { RoutineAccess };
 export type { Routine, RoutineSuspendReason, RoutineSuspension } from "./routine-shape.ts";
 export { cloneRoutine, cloneSchedule, ROUTINE_SUSPEND_REASONS } from "./routine-shape.ts";
 export type { RoutineFolderResult, RoutineGroupingHost } from "./routine-folders-outcomes.ts";
-export { RoutineInputError, RoutineGroupingActions, visibleRoutine } from "./routine-folders-outcomes.ts";
+export { RoutineInputError, RoutineGroupingActions } from "./routine-folders-outcomes.ts";
 
 /** A driver stop reason that is a code, not a sentence (rpc_error, auth_required). */
 const ROUTINE_STOP_CODE = /^[a-z][a-z0-9_]*$/;

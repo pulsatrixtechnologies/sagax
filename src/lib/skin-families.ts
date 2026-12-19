@@ -122,10 +122,19 @@ function colorVariants(light: SkinId, dark: SkinId, skip: readonly SkinTintId[] 
   ];
 }
 
+/** The family's own look, then one variant per colour and the custom one, and
+ * nothing else: the colour choice of a theme of the interface presets (#8718). */
+function accentVariants(light: SkinId, dark: SkinId): SkinVariant[] {
+  const both = (tint: SkinTintId | CustomKind): SkinVariant => ({ id: tint, light, dark, tint, group: "color" });
+  return [{ id: "basic", light, dark, group: "color" }, ...SKIN_COLOR_TINTS.map(both), both("custom")];
+}
+
 export type SkinFamily = {
   id: SkinFamilyId;
   name: string;
   variants: readonly SkinVariant[];
+  /** A colour of this family recolours the bubbles and the buttons only: it has no Full intensity (#8718). */
+  accentOnly?: boolean;
   /** A secret family: the picker lists it once this device has unlocked it. */
   secret?: boolean;
 };
@@ -140,14 +149,16 @@ export const SKIN_FAMILIES: readonly SkinFamily[] = [
   { id: "atelier", name: "Atelier", variants: colorVariants("atelier", "foundry") },
   // The themes of the interface presets (M-20261217-036): each the look of an
   // app, in its own sheet (src/styles/skins/<id>.css), one light and one dark
-  // skin, no colour variant. Claude: the Mac app's neutral greys (D-20261217-025).
+  // skin; only Dots has colour variants (#8718). Claude: the Mac app's neutral greys (D-20261217-025).
   { id: "claude", name: "Claude", variants: [{ id: "basic", light: "claude-light", dark: "claude-dark", group: "color" }] },
   // The reference design (Grok Bot): the Sand greys of the installed app, the system font.
   { id: "reference", name: "Grok Bot", variants: [{ id: "basic", light: "reference-light", dark: "reference-dark", group: "color" }] },
   // Claude Duet: one airy thread, round bubbles and buttons, the free face.
   { id: "duet", name: "Claude Duet", variants: [{ id: "basic", light: "duet-light", dark: "duet-dark", group: "color" }] },
-  // Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour.
-  { id: "dots", name: "Dots", variants: [{ id: "basic", light: "dots-light", dark: "dots-dark", group: "color" }] },
+  // Dots: a white page, round grey bubbles, your bubble and Send in your bot's
+  // colour. Its one colour choice recolours the bubbles and the buttons
+  // together, a custom value included (#8718): the colour row, no other.
+  { id: "dots", name: "Dots", variants: accentVariants("dots-light", "dots-dark"), accentOnly: true },
   // Bevelled late-90s windows and classic scrollbars; each later edition of
   // Windows lays its own chrome over the same skin.
   {

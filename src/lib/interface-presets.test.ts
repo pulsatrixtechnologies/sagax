@@ -14,7 +14,7 @@ import { applyInterfacePreset, INTERFACE_PRESETS, INTERFACE_PRESET_IDS, wornInte
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
 import { chooseSkin, readSkin, readSkinTint } from "./skins";
-import { placeOfSkin } from "./skin-families";
+import { placeOfSkin, rememberVariant } from "./skin-families";
 import { loadSidebarDensity, setSidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, setShowThreads, threadsMode } from "./thread-preferences";
 import { botPanelSectionOrder } from "./ui-layout/bot-panel-order";
@@ -182,6 +182,25 @@ describe("wornInterfacePreset", () => {
     setUiLayout(hideInZone(getUiLayout(), "botPanelSections", hid));
     applyInterfacePreset("dots");
     expect([getUiLayout().zones.botPanelSections.hidden, getUiLayout().zones.botPanelSections.order[0], primaryBotStyle.get(), wornInterfacePreset()]).toEqual([[hid], lead, "row", "dots"]);
+  });
+
+  it("keeps the colour the person chose for Dots, and stays the Dots preset (#8718)", () => {
+    applyInterfacePreset("dots");
+    chooseSkin(readSkin(), false, "green");
+    rememberVariant("dots", "green");
+    expect(wornInterfacePreset(), "a colour is the person's, not a customization").toBe("dots");
+    applyInterfacePreset("sagax");
+    expect(readSkinTint()).toBeNull();
+    applyInterfacePreset("dots");
+    expect([placeOfSkin(readSkin(), readSkinTint()).family.id, readSkinTint()]).toEqual(["dots", "green"]);
+    // a custom value worn now is kept with its colours; remembered by its kind alone, the family's own look returns
+    chooseSkin(readSkin(), false, "custom:#7c5cff");
+    rememberVariant("dots", "custom");
+    applyInterfacePreset("dots");
+    expect(readSkinTint()).toBe("custom:#7c5cff");
+    applyInterfacePreset("sagax");
+    applyInterfacePreset("dots");
+    expect([readSkinTint(), document.documentElement.dataset.skinTint, wornInterfacePreset()]).toEqual([null, undefined, "dots"]);
   });
 
   it("wears B when every preset follows every other (A then B)", () => {

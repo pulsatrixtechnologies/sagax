@@ -416,11 +416,12 @@ const bridge = {
     },
     set: (patch) => ipcRenderer.invoke("desktop-shell-preferences:set", patch).catch(() => null),
     /** Settings > Appearance > Accessibility > Text size: the page's zoom
-     * (1 to 1.5), done by the window itself so viewport units stay true. */
+     * (0.9 to 1.5; the step under 1 is the Dots theme's, #8718), done by the
+     * window itself so viewport units stay true. */
     setZoom: (factor) => {
       if (typeof factor !== "number" || !Number.isFinite(factor)) return false;
       try {
-        webFrame.setZoomFactor(Math.min(1.5, Math.max(1, factor)));
+        webFrame.setZoomFactor(Math.min(1.5, Math.max(0.9, factor)));
         return true;
       } catch {
         return false;

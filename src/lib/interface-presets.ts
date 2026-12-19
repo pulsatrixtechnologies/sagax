@@ -19,7 +19,8 @@ import { followUpSuggestions } from "./follow-up-preference";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
 import { personalizeEntry } from "./personalize-preferences";
 import { primaryBotStyle } from "./primary-bot-style";
-import { carryMode, defaultVariant, findFamily, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
+import { customKindOf } from "./custom-tint";
+import { carryMode, defaultVariant, findFamily, isCustomVariant, placeOfSkin, readRememberedVariants, rememberVariant, readSkinAuto, resolveSkin, type SkinFamilyId, type SkinModeChoice } from "./skin-families";
 import { chooseSkin, prefersDarkScheme, readSkin, readSkinTint } from "./skins";
 import { loadSidebarDensity, setSidebarDensity, useSidebarDensity, type SidebarDensity } from "./sidebar-preferences";
 import { chooseThreadsView, threadsMode, useThreadsMode } from "./thread-preferences";
@@ -95,10 +96,16 @@ function applyTheme(familyId: SkinFamilyId): void {
   const family = findFamily(familyId);
   if (!family) return;
   const worn = placeOfSkin(readSkin(), readSkinTint());
-  const variant = defaultVariant(family, worn.scheme, readRememberedVariants()[familyId] ?? null);
+  const remembered = defaultVariant(family, worn.scheme, readRememberedVariants()[familyId] ?? null);
+  // #8718: Dots' custom colour is remembered by its kind alone. It is worn
+  // again with the colours worn now, else the family's own look returns.
+  const wornTint = readSkinTint();
+  const custom = family.accentOnly === true && isCustomVariant(remembered);
+  const colours = custom && customKindOf(wornTint) === remembered.tint ? wornTint : null;
+  const variant = custom && !colours ? family.variants[0]! : remembered;
   const mode: SkinModeChoice = carryMode(variant, readSkinAuto() ? "auto" : worn.scheme, worn.scheme);
   rememberVariant(familyId, variant.id);
-  chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", variant.tint ?? null);
+  chooseSkin(resolveSkin(variant, mode, prefersDarkScheme()), mode === "auto", colours ?? variant.tint ?? null);
 }
 
 /** The bot panel's sections in their default order, the ones the person hid

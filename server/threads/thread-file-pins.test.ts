@@ -25,7 +25,7 @@ describe("thread file pins", () => {
     expect(pins.set("t1", id(2), false)).toBe(true);
     expect([...pins.ids("t1")]).toEqual([id(1)]);
     expect([...pins.ids("t2")]).toEqual([id(1)]);
-    expect(statSync(file).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(file).mode & 0o777).toBe(0o600);
     const again = createThreadFilePins({ file });
     expect([...again.ids("t1")]).toEqual([id(1)]);
     expect([...again.ids("none")]).toEqual([]);

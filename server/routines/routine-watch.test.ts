@@ -210,7 +210,7 @@ describe("state on disk", () => {
     const raw = readFileSync(join(dir, "states", "r1.json"), "utf8");
     expect(raw.length).toBeLessThanOrEqual(64 * 1024);
     expect(states.get("r1")).toMatchObject({ fingerprint: "f", itemsDropped: true });
-    expect(statSync(join(dir, "states", "r1.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "states", "r1.json")).mode & 0o777).toBe(0o600);
     states.set("r2", { v: 1, configKey: "k", fingerprint: "g", checkedAt: 1 });
     expect(states.prune(["r2"])).toBe(1);
     expect(states.get("r1")).toBeNull();

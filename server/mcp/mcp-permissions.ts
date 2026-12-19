@@ -234,6 +234,9 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("mcp:add", "admin", "add_mcp_server"),
   p("credentials:request", "admin", "request_credential"),
   p("computers:use", "admin", "shared_computer"),
+  // #8637 shipped this copy tool with the shared-computer family; it moves
+  // files between the person's own computers, so it needs the same rights.
+  p("computers:copy", "admin", "copy_between_computers"),
   p("vm:exec", "admin", "vm_exec"),
   // #1269: act runs as the signed-in person with their own rights
   // (server/bots/bot-act.ts); a routine or a webhook never calls it (service below)

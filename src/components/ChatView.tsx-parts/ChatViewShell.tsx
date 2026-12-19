@@ -69,7 +69,7 @@ export function ChatViewShell(m: Record<string, any>) {
     quoteEarlier, streamEngine, streamDrawn, earlierConversations, conversationsOpen, toggleConversations,
     editingId, setEditingId, startEdit, cancelEdit, submitEdit,
     lastUserMessage, lastUserMessageHasAttachments, activity, onCall, liveShown, popping, presenceVisible,
-    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, Root, preview,
+    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, preview,
   } = m;
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
@@ -124,6 +124,7 @@ export function ChatViewShell(m: Record<string, any>) {
       data-page-beside={pageBeside ? "" : undefined}
       data-page-cover={pageCover ? "" : undefined}
       data-greeting-host={greetingHost ? "" : undefined}
+      data-chat-accent={accentCards ? "" : undefined}
       style={bubbleStyle}
       className={cn(
         "app-glow relative isolate flex h-full min-w-0 flex-1 bg-app",

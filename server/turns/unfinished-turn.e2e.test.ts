@@ -1,7 +1,8 @@
 // 2026-11-02, through a real server on an isolated fixture: a person's turn
 // that ends on "I'll ..." is continued once with the internal note; the
 // continued turn is not continued again, and a turn that ends on a question
-// is never continued.
+// is never continued. #8629: a turn that ends on a textual give-up is
+// continued once too, and the turn carries on to its reply.
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +18,13 @@ it("continues an announced turn once, and never one that asks the person", async
       "I'll open the routine board now.",
       "I can't open pages for you from here. Open Routines in the sidebar.",
       "Which routine do you mean?",
+      "I can't open that page for you from here.",
+      "The settings page is open now.",
     ]),
     FAKE_CLAUDE_REPLY_STATE: join(dir, "replies"),
+    // no synthetic tool calls: the turns end on their words, as the kinds
+    // are judged from the turn's last rows
+    FAKE_CLAUDE_TOOL_CALLS: "[]",
   });
   const api = async (path: string) => {
     const response = await fetch(fixture.info.url + path, { headers: { origin: fixture.info.url } });
@@ -51,6 +57,22 @@ it("continues an announced turn once, and never one that asks the person", async
     expect((await control("wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20")).status).toBe("settled");
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(await botTexts()).toHaveLength(3);
+
+    // #8629: a textual give-up no longer ends the turn. The bot writes
+    // "I can't ...", the turn is continued once with the internal note, and
+    // the same turn carries on to its reply without the person writing again.
+    await control("send", "--bot", bot.id, "--task", bot.threadId, "--text", "Open the settings page");
+    await expect.poll(async () => (await botTexts()).at(-1), { timeout: 30_000 }).toBe("I can't open that page for you from here.");
+    await expect.poll(botTexts, { timeout: 30_000 }).toEqual([
+      "I'll open the routine board now.", "I can't open pages for you from here. Open Routines in the sidebar.",
+      "Which routine do you mean?", "I can't open that page for you from here.", "The settings page is open now.",
+    ]);
+    const giveUpPrompt = JSON.stringify(JSON.parse(readFileSync(fixture.fixtureDumpPath, "utf8")).prompt ?? {});
+    expect(giveUpPrompt).toContain("[Sagax note, not from the person]");
+    expect(giveUpPrompt).toContain("gave up");
+    expect((await control("wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "20")).status).toBe("settled");
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(await botTexts()).toHaveLength(5);
   } finally {
     await fixture.close();
     await removeTempDir(dir);

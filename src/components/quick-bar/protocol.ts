@@ -18,7 +18,7 @@ export interface QuickVoice {
   offer: boolean;
   error?: string;
   actions?: VoiceHelp[];
-  dictation: { phase: DictationPhase; text?: string; seconds: number; levels: number[] };
+  dictation: { phase: DictationPhase; text?: string; seconds: number; levels: number[]; final?: string };
   call?: FloatingCall;
   dots?: number[];
   folded?: boolean;

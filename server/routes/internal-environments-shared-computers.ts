@@ -1,6 +1,8 @@
 // The shared-computers routes of the environments handlers (#1383), split
 // out of internal-environments-handlers.ts: what the person lends, and one
 // operation run on a lent computer, with its safety hold.
+import { z } from "zod";
+import { copyBetweenComputers, type CopyComputerRequest } from "../computer/copy-between-computers.ts";
 import { sharedComputerOperation } from "../computer/shared-computers.ts";
 import { readPersonalCopy } from "../personal-copy.ts";
 import { misuseRefusal } from "../safety/misuse-guardrails.ts";
@@ -53,6 +55,64 @@ async function handleSharedComputersGet(deps: InternalEnvironmentsDeps, ctx: Int
     }
   }
   return json(res, 200, { computers: deps.sharedComputersList(principal), ...notice });
+}
+
+// Copy one file or folder between two of the person's own computers
+// (#8508). Same rules as one operation on a shared computer: the person who
+// lent both computers, the folders they lent, the safety hold on the file
+// surface. The hash check itself lives in copy-between-computers.ts.
+const copyEndpoint = z.object({
+  computer_id: z.string().uuid(), folder_id: z.string().uuid(), path: z.string().max(2048),
+}).strict();
+const copyBody = z.object({ from: copyEndpoint, to: copyEndpoint }).strict();
+
+export function routeCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
+  const { path, method } = ctx;
+  if (!(method === "POST" && path === "/api/internal/copy-between-computers" && deps.lendingEnabled())) return PASS;
+  return handleCopyBetweenComputers(deps, ctx);
+}
+
+async function handleCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
+  const { res, json, capability, readBody } = ctx;
+  const parsed = copyBody.safeParse(await readBody());
+  if (!parsed.success) return json(res, 400, { error: "Invalid copy request: needs from and to, each a computer_id, folder_id and path." });
+  const { from, to } = parsed.data;
+  if (from.computer_id === to.computer_id && from.folder_id === to.folder_id && from.path === to.path) {
+    return json(res, 400, { error: "The source and the destination are the same file." });
+  }
+  const principal = deps.sharedComputerPrincipal(capability);
+  const active = () => deps.lendingEnabled() && deps.isActive(capability);
+  const paths = [from.path, to.path].join("\n");
+  const misuse = deps.misuseRefusal(paths, {
+    ...deps.misuseActor(principal),
+    surface: "file",
+    botId: capability.botId,
+    threadId: capability.threadId,
+    tool: "copy_between_computers",
+  });
+  if (misuse) return json(res, misuse.status, { error: misuse.message, code: misuse.code });
+  const who = deps.safetyPrincipal(capability.threadId);
+  const held = await deps.safetyToolHold({
+    text: paths,
+    surface: "file",
+    tool: "copy_between_computers",
+    known: true,
+    triage: who.triage || deps.misuseActor(principal).triage,
+    threadId: capability.threadId,
+    botId: capability.botId,
+    review: deps.safetyReviewer(capability.botId),
+  });
+  if (held) return json(res, 403, { error: held, code: "safety_blocked" });
+  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
+  const request: CopyComputerRequest = perspicax
+    ? operation => deps.userComputersRequest(perspicax.speaker, operation, active, perspicax.context)
+    : operation => deps.sharedComputersRequest(operation, principal, active);
+  try {
+    return json(res, 200, { result: await copyBetweenComputers({ request, from, to, active }) });
+  } catch (error) {
+    const e = error as { status?: number; message?: string };
+    return json(res, e.status ?? 409, { error: e.message ?? "The copy failed." });
+  }
 }
 
 export function routeSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {

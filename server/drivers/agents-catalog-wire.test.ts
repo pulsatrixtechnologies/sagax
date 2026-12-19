@@ -247,14 +247,17 @@ const BUDGET_BASELINE: Record<string, number> = {
   // delete_artifact leave the list (still callable); propose_page takes a
   // source, an interval and a pause; list_pages and delete_page join. The
   // direct profiles go down to their measured wire; rooms stay in their 2%.
+  // 2026-12-19 (#8508): copy_between_computers joins the catalogs; every
+  // profile carrying it moves to the measured wire (+2,223 bytes each on the
+  // direct profiles; rooms stay in their 2%).
   "direct": 105574,
   "direct+voice": 106538,
-  "direct+shared": 107468,
-  "direct+shared+voice": 108432,
+  "direct+shared": 109691,
+  "direct+shared+voice": 110655,
   "direct+skills": 106935,
   "direct+skills+voice": 107899,
-  "direct+skills+shared": 108829,
-  "direct+skills+shared+voice": 109793,
+  "direct+skills+shared": 111127,
+  "direct+skills+shared+voice": 112091,
   "room": 102130,
   "room+voice": 103094,
   "room+shared": 104024,
@@ -275,12 +278,12 @@ const BUDGET_BASELINE: Record<string, number> = {
   // #5461: same show_html / update_html text as the chief direct profiles.
   "direct+non-chief": 94773,
   "direct+voice+non-chief": 95737,
-  "direct+shared+non-chief": 96667,
-  "direct+shared+voice+non-chief": 97631,
+  "direct+shared+non-chief": 98890,
+  "direct+shared+voice+non-chief": 99854,
   "direct+skills+non-chief": 96134,
   "direct+skills+voice+non-chief": 97098,
-  "direct+skills+shared+non-chief": 98028,
-  "direct+skills+shared+voice+non-chief": 98992,
+  "direct+skills+shared+non-chief": 100326,
+  "direct+skills+shared+voice+non-chief": 101290,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
   "room+non-chief": 91323,
   "room+voice+non-chief": 92287,

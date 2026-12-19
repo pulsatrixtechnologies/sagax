@@ -23,6 +23,15 @@ export const DEF_SHARED_COMPUTER = {
     }, required: ["computer_id", "action"] },
   };
 
+export const DEF_COPY_BETWEEN_COMPUTERS = {
+    name: "copy_between_computers",
+    description: "Copy one file or folder between two of the person's shared computers, on demand. Discover computer_id and folder_id with list_shared_computers; paths are relative to the folder and a folder copies recursively. Every file is read from the source with its sha256 and written under that hash: a mismatch or a corrupted copy is reported and the copy is refused. The destination folder must be lent for writing; an existing destination file is overwritten. Use when the person asks for a file to move between their own computers; no other transfer crosses computers.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {
+      from: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },
+      to: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },
+    }, required: ["from", "to"] },
+  };
+
 export const DEF_VM_EXEC = {
     name: "vm_exec",
     description:
@@ -103,7 +112,9 @@ export const DEF_HOST_COMPUTER = {
   };
 
 export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
-export const COMPUTERS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_shared_computers', 'shared_computer', 'vm_exec', 'publish_remote_session', 'remote_session_snapshot', 'remote_session_exec', 'host_computer'] as const);
+/** Tools that only exist while computer sharing is on, like the two above. */
+const SHARING_ONLY_TOOL_NAMES = new Set([...SHARED_COMPUTER_TOOL_NAMES, "copy_between_computers"]);
+export const COMPUTERS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_shared_computers', 'shared_computer', 'copy_between_computers', 'vm_exec', 'publish_remote_session', 'remote_session_snapshot', 'remote_session_exec', 'host_computer'] as const);
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callComputersTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -124,11 +135,15 @@ export async function callComputersTool(name: string, args: Json, context: ToolC
     if (!stdout && !stderr && !body.timedOut) lines.push("(no output)");
     return { text: lines.join("\n"), ...(exitCode !== 0 || body.timedOut ? { isError: true } : {}) };
   }
-  if (SHARED_COMPUTER_TOOL_NAMES.has(name) && !context.sharedComputers) {
+  if (SHARING_ONLY_TOOL_NAMES.has(name) && !context.sharedComputers) {
     return { text: "Computer sharing is turned off in this workspace. There are no shared computers to use.", isError: true };
   }
   if (name === "list_shared_computers") {
     return { text: JSON.stringify(await api("/api/internal/shared-computers")) };
+  }
+  if (name === "copy_between_computers") {
+    const response = await api("/api/internal/copy-between-computers", { method: "POST", body: JSON.stringify(args) });
+    return { text: JSON.stringify(response.result ?? response) };
   }
   if (name === "shared_computer") {
     const response = await api("/api/internal/shared-computers", { method: "POST", body: JSON.stringify(args) });

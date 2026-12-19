@@ -347,6 +347,60 @@
       }
     },
     {
+      "name": "copy_between_computers",
+      "description": "Copy one file or folder between two of the person's shared computers, on demand. Discover computer_id and folder_id with list_shared_computers; paths are relative to the folder and a folder copies recursively. Every file is read from the source with its sha256 and written under that hash: a mismatch or a corrupted copy is reported and the copy is refused. The destination folder must be lent for writing; an existing destination file is overwritten. Use when the person asks for a file to move between their own computers; no other transfer crosses computers.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "computer_id": {
+                "type": "string"
+              },
+              "folder_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "computer_id",
+              "folder_id",
+              "path"
+            ]
+          },
+          "to": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "computer_id": {
+                "type": "string"
+              },
+              "folder_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "computer_id",
+              "folder_id",
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      }
+    },
+    {
       "name": "list_room_targets",
       "description": "Discover actual Sagax teammates (every visible bot of your own person, whatever its team, never another person's) and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
       "inputSchema": {

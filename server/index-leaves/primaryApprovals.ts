@@ -6,6 +6,12 @@ export function createIndexPrimaryApprovals(getHost: () => Host): any {
 function primaryApprovals() {
   const host = getHost();
   const { isPrincipalId, outbound } = host;
+  // Ignored requests leave the card list and the spoken Today box. A host
+  // without person settings (a purchase seam) keeps every row.
+  const rowsFor = (auth, person) => {
+    const rows = host.inboxPending(auth, { principalId: person });
+    return host.personSettings?.visibleApprovals ? host.personSettings.visibleApprovals(person, rows) : rows;
+  };
   const actorOf = (turn: PrimaryTurn) => (turn as PrimaryTurn & { actor: PerformActor }).actor;
   const replay = async (turn: PrimaryTurn, method: string, path: string, body?: Record<string, unknown>, cardThread?: string) => {
     const actor = actorOf(turn);
@@ -29,7 +35,7 @@ function primaryApprovals() {
       const auth = host.primaryListAuth(actorOf(turn));
       if (!auth) return [];
       const out: PrimaryCard[] = [];
-      for (const item of host.inboxPending(auth, { principalId: turn.person })) {
+      for (const item of rowsFor(auth, turn.person)) {
         if (!host.primaryAnswerable(item)) continue;
         const message = host.store.messagesFor(item.threadId).find((row) => row.card?.requestId === item.requestId);
         const card = message?.card;
@@ -77,7 +83,7 @@ function primaryApprovals() {
       const auth = host.primaryListAuth(actorOf(turn));
       if (!auth) return [];
       const out = [];
-      for (const item of host.inboxPending(auth, { principalId: turn.person })) {
+      for (const item of rowsFor(auth, turn.person)) {
         const attention = item.kind === "attention";
         if (!attention && !item.proactiveId) continue;
         if (host.store.isConfidentialThread(item.threadId)) continue;

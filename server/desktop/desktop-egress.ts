@@ -325,6 +325,8 @@ export class DesktopTunnels {
   }
 
   closeSession(session: string): void { for (const tunnel of this.tunnels) if (tunnel.session === session) tunnel.close(); }
+  /** One computer's bridge key was rotated (#8610): its tunnel goes with it. */
+  closeBridge(session: string, bridgeId: string): void { for (const tunnel of this.tunnels) if (tunnel.session === session && tunnel.bridgeId === bridgeId) tunnel.close(); }
   close(): void { for (const tunnel of this.tunnels) tunnel.close(); }
 }
 

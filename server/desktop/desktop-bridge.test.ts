@@ -199,6 +199,61 @@ describe("the bridge relays only for its own signed-in person", () => {
     await expect(answer).resolves.toEqual({ content: [{ type: "text", text: "ready" }] });
   });
 
+  it("rotating a computer's bridge key (#8610): that bridge and its jobs end, the next call fails, the app reconnects with a fresh key, other computers stay connected", async () => {
+    const { bridges, people } = hub();
+    people.set("ada-pc-session", ADA);
+    const mac = registration("Ada's Mac");
+    const pc = registration("ADA-PC");
+    bridges.register(mac, "ada-session", secret);
+    bridges.register(pc, "ada-pc-session", "c".repeat(64));
+    const running = bridges.request(ADA, { action: "run_command", command: "id" }, () => true, undefined, mac.id);
+    const job = await bridges.poll(mac.id, "ada-session", secret, 10);
+    expect(job?.operation).toEqual({ action: "run_command", command: "id" });
+    const rotated = bridges.rotate(ADA, "Ada's Mac");
+    expect(rotated.id).toBe(mac.id);
+    expect(rotated.session).toBe("ada-session");
+    await expect(running).rejects.toThrow(/bridge key was rotated/);
+    // The rotated secret is dead: the next call from that computer is refused.
+    expect(bridges.owns(mac.id, "ada-session", secret)).toBe(false);
+    await expect(bridges.poll(mac.id, "ada-session", secret, 10)).rejects.toMatchObject({ status: 403 });
+    expect(bridges.connected(ADA.toUpperCase())).toBe(true); // ADA-PC is untouched
+    expect(bridges.owns(pc.id, "ada-pc-session", "c".repeat(64))).toBe(true);
+    await expect(bridges.poll(pc.id, "ada-pc-session", "c".repeat(64), 10)).resolves.toBeNull();
+    // The app on that computer comes back with a fresh key of its own.
+    const fresh = registration("Ada's Mac");
+    bridges.register(fresh, "ada-session", "d".repeat(64));
+    expect(bridges.owns(fresh.id, "ada-session", "d".repeat(64))).toBe(true);
+    expect(bridges.connected(ADA)).toBe(true);
+    // Rotating a computer that is not connected, or not the person's, fails.
+    expect(() => bridges.rotate(ADA, "no-such-pc")).toThrow(/not in your list/);
+    expect(() => bridges.rotate(BOB, "ADA-PC")).toThrow(/not in your list/);
+  });
+
+  it("the rotate route closes that computer's tunnel and answers with its id", async () => {
+    const { bridges } = hub();
+    const desktop = registration();
+    bridges.register(desktop, "ada-session", secret);
+    const closed: Array<[string, string]> = [];
+    const routes = createDesktopBridgeRoutes({
+      organization: () => true, bridges,
+      tunnels: { closeBridge: (session: string, id: string) => { closed.push([session, id]); } } as never,
+      audit: { record() {}, recent: () => [] } as never, workplace: () => ({}) as never,
+    });
+    const req = Object.assign(new PassThrough(), { headers: { "content-type": "application/json" } }) as unknown as IncomingMessage & PassThrough;
+    let answer: { status: number; body: Record<string, unknown> } | undefined;
+    const run = routes({
+      req, res: { setHeader() {} }, path: "/api/me/desktop-bridge/computers/rotate", method: "POST",
+      auth: { kind: "session", session: { id: "ada-session", principalId: ADA } },
+      json: (_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; },
+      readBody,
+    } as never);
+    req.end(JSON.stringify({ computer: desktop.id }));
+    await run;
+    expect(answer).toEqual({ status: 200, body: { ok: true, id: desktop.id } });
+    expect(closed).toEqual([["ada-session", desktop.id]]);
+    expect(bridges.connected(ADA)).toBe(false);
+  });
+
   it("status shows only the person's own desktops, without secrets", () => {
     const { bridges } = hub();
     bridges.register(registration("Ada's Mac"), "ada-session", secret);

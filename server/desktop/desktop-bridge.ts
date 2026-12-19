@@ -263,6 +263,7 @@ export const DESKTOP_BRIDGE_MESSAGES = {
   chosenOffline: "That computer is not connected right now. Open the Sagax desktop app on it, signed in to this server, or pick another computer. Nothing ran.",
   never: "This computer is set to Never allow for bots (Remote sessions > Enrolled hosts). Nothing ran.",
   denied: "The person did not allow this bot to use that computer. Nothing ran.",
+  rotated: "This computer's bridge key was rotated from the app. The connection ended; an action in flight may have completed, so check before repeating it.",
 } as const;
 
 export class DesktopBridges {
@@ -733,6 +734,23 @@ export class DesktopBridges {
     this.macAppToolNames.delete(`${key}\n${found[0]!.registration.name}`);
     if (this.macApps.delete(`${key}\n${found[0]!.registration.name}`)) this.saveMacApps();
     return { id };
+  }
+
+  /** Rotate one computer's bridge secret (#8610): the secret it uses now
+   * stops working at once, the bridge drops with its jobs (the next call from
+   * that computer is refused), and its desktop app reconnects on its own with
+   * a fresh secret of its own. Other computers are untouched. */
+  rotate(person: string | null, which: string): { id: string; session: string } {
+    const key = normalize(person);
+    if (!key) throw failure("Sign in to this server first", 401);
+    this.reap();
+    const picked = this.pick(key, which)[0]!;
+    for (const [bridgeKey, entry] of this.bridges) {
+      if (entry.person === key && entry.registration.id === picked.registration.id) {
+        this.drop(bridgeKey, entry, DESKTOP_BRIDGE_MESSAGES.rotated);
+      }
+    }
+    return { id: picked.registration.id, session: picked.session };
   }
 
   /** Every connected desktop and its person, for the organization admin

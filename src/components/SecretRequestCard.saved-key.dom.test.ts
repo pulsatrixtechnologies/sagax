@@ -126,6 +126,28 @@ describe("SecretRequestCard use a saved one", () => {
     expect(button("Empty key")).toBeUndefined();
   });
 
+  // #8620: a linked password-manager item is offered as a card secret by
+  // name, as a ref only: a file card does not offer it.
+  it("offers a granted password-manager key on a ref card and hides it on a file card", async () => {
+    api.mockResolvedValue({
+      items: [
+        item("k6", "Shop deploy key", [GRANT_ALWAYS], { source: "1password" }),
+        item("k7", "Other chat's op key", [GRANT_ONCE_OTHER], { source: "1password" }),
+      ],
+      onePassword: { available: true, reason: "ready" },
+    });
+    render(card({}));
+    await flush();
+    expect(button("Use a saved one")).toBeTruthy();
+    await act(async () => { button("Use a saved one")!.click(); });
+    expect(button("Shop deploy key")).toBeTruthy();
+    expect(button("Other chat's op key")).toBeUndefined();
+    // The same item on a file-delivery card: nothing to offer, no link.
+    render(card({ delivery: "file" }, "file-card"));
+    await flush();
+    expect(button("Use a saved one")).toBeUndefined();
+  });
+
   it("says so and retries when the list fails, instead of showing an empty vault", async () => {
     api.mockRejectedValueOnce(new Error("down"));
     render(card({}));

@@ -36,7 +36,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null },
+  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -84,7 +84,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "claude",
       left: "places",
       top: "breadcrumb",
-      composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
+      composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply", plus: "full" },
       lastReplyBar: "beneath",
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -102,13 +102,13 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
     });
   });
 
-  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the tabs under it", () => {
+  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
       left: "drawer",
       top: "rounds",
-      composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message" },
+      composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });

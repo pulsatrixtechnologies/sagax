@@ -12,6 +12,12 @@ import { expandPersonOrder } from "../../shared/computer-order";
 export interface DesktopBridgeActivity {
   at: number;
   target: string;
+  /** Which of the person's computers it ran on: a desktop id (#8611).
+   * Absent on rows an older server wrote. */
+  computer?: string;
+  /** The conversation the turn it came from lives in (#8611). */
+  threadId?: string;
+  botId?: string;
   kind: "tool" | "network" | "connect";
   detail: string;
   ok: boolean;

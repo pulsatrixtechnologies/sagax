@@ -1550,7 +1550,7 @@ import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
 import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
-import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
+import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices, withCurrentComputer } from "./desktop/desktop-bridge-routes.ts";
 import { createProfileSummaryRoutes } from "./routes/profile-summary.ts";
 import { DesktopTunnels, startEgressProxy, type EgressProxy } from "./desktop/desktop-egress.ts";
 import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, stageTurnAttachments, stagedName, SANDBOX_ATTACHMENTS_DIR, type StagingTarget, type TurnAttachedFile } from "./attachments/attachment-staging.ts";
@@ -9001,7 +9001,13 @@ const desktopTunnels = new DesktopTunnels(liveSessionPerson, (person) => {
   if (!key) return desktopBridges.current(person)?.id ?? null;
   return desktopBridges.devices(person).find(device => device.key === key && device.online && device.access !== "never")?.desktopId ?? null;
 });
-const bridgeAudit = createBridgeAudit(join(DATA_DIR, "desktop-bridge-audit.jsonl"));
+const bridgeAuditFile = createBridgeAudit(join(DATA_DIR, "desktop-bridge-audit.jsonl"));
+// #8611: a row about the person's desktop names the computer it ran on (the
+// one connected now, unless the row already says), so the journal reads per computer.
+const bridgeAudit = {
+  recent: bridgeAuditFile.recent,
+  record: (entry: Parameters<typeof bridgeAuditFile.record>[0]) => bridgeAuditFile.record(withCurrentComputer(entry, desktopBridges.current(entry.person)?.id)),
+};
 const userPreferenceStore = createUserPreferenceStore(DATA_DIR); const accountNames = createAccountNames(DATA_DIR); // #4376
 // Read once at start, before the server listens: a person's first turn looks
 // their language up here and never pays the file's read and parse (#3539).

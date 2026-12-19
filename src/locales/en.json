@@ -1818,6 +1818,7 @@
   "botWorkplace.activity.direct": "from the server",
   "botWorkplace.activity.failed": "failed",
   "botWorkplace.activity.hide": "Hide activity",
+  "botWorkplace.activity.openTurn": "Open the turn it came from",
   "botWorkplace.activity.server": "server environment",
   "botWorkplace.activity.show": "See activity",
   "botWorkplace.help": "Bots whose Workspace is Local VM or This computer run their commands, files, web pages, computer control and Local VM on your own computer while this app is connected, with the same approvals as without a server, and their network traffic leaves through it. Auto and Cloud use your server environment.",

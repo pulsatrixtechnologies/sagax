@@ -14800,6 +14800,7 @@
   "providers.state.keyMissing": "Key missing",
   "providers.state.adminOff": "Turned off by the admin",
   "providers.state.offline": "Not responding",
+  "providers.state.missing": "Not set up",
   "providers.state.available": "Not connected",
   "providers.brings.voice": "Voice",
   "providers.brings.images": "Images",

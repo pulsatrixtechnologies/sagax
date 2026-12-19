@@ -96,6 +96,7 @@ const STATE_KEY = {
   adminOff: "providers.state.adminOff",
   offline: "providers.state.offline",
   available: "providers.state.available",
+  missing: "providers.state.missing",
 } as const satisfies Record<ProviderRow["state"], LocaleKey>;
 
 /** The xAI provider (shared/model-provider.ts): its page holds the link to

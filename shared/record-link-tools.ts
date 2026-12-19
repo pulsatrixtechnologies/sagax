@@ -74,6 +74,8 @@ export const WORDS_KEEP_TOOLS: ReadonlySet<string> = new Set([
   // save_artifact does; no one else is reached (M-20261215-044)
   "post_to_chat", "choose_page_target", "propose_proactive", "end_call", "hang_up", "send_dtmf",
   "update_agent_settings", "update_routine",
+  // #5655: the bot's own progress registry, read back only in its own prompt
+  "progress_update",
 ]);
 
 /** The Claude CLI's own tools: files, notebooks, shell, its own agents and

@@ -815,6 +815,7 @@ describe("agents-proxy MCP surface", () => {
       "update_html",
       "claude_artifact",
       "task_list",
+      "progress_update",
       "propose_page",
       "list_pages",
       "delete_page",

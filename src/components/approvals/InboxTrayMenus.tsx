@@ -74,12 +74,14 @@ function botCounts(entries: readonly InboxApproval[]): Array<[string, { name: st
 export function InboxFilterMenu({ list }: { list: InboxTrayList }) {
   const { filters, patch, scopes, all } = list;
   const counts = useMemo(() => botCounts(all), [all]);
-  const team = scopes.team || all.some((entry) => entry.scope === "team");
+  // A filter that is on stays in the menu after Ignore removes the last request that offered it.
+  const org = scopes.org || filters.scope === "org";
+  const team = scopes.team || filters.scope === "team" || all.some((entry) => entry.scope === "team");
   return (
     <>
       <Row data-chip="all" checked={filters.scope === "all"} onPick={() => patch({ scope: "all" })}>{t("approvals.filter.all")}</Row>
       <Row data-chip="mine" checked={filters.scope === "mine"} onPick={() => patch({ scope: filters.scope === "mine" ? "all" : "mine" })}>{t("approvals.filter.mine")}</Row>
-      {scopes.org && <Row data-chip="org" checked={filters.scope === "org"} onPick={() => patch({ scope: filters.scope === "org" ? "all" : "org" })}>{t("approvals.filter.org")}</Row>}
+      {org && <Row data-chip="org" checked={filters.scope === "org"} onPick={() => patch({ scope: filters.scope === "org" ? "all" : "org" })}>{t("approvals.filter.org")}</Row>}
       {team && <Row data-chip="team" checked={filters.scope === "team"} onPick={() => patch({ scope: filters.scope === "team" ? "all" : "team" })}>{t("approvals.filter.team")}</Row>}
       <Row data-chip="ignored" checked={list.viewingIgnored} trailing={list.ignored.length || undefined} onPick={() => patch({ scope: list.viewingIgnored ? "all" : "ignored", bot: "" })}>{t("approvals.filter.ignored")}</Row>
       <MenuDivider />

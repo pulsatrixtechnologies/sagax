@@ -623,7 +623,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
-    process.kill(older, "SIGKILL");
+    stopLive(older);
   }, 30000);
 
   it("never opens more than four lanes, and reads a value that is not a count as two", async () => {

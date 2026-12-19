@@ -4,6 +4,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import { viewerActorId } from "@/lib/viewer";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { brand } from "@/lib/brand";
+import { botNameAndTitle } from "@/lib/composer-placeholder";
 import { useAppTheme } from "../floating-bots/theme";
 import { handleQuickAction, ownBots, quickAnswer } from "./session";
 import type { Session } from "./session-state";
@@ -82,13 +83,12 @@ export function useQuickMenu(): QuickMenu | undefined {
   const viewer = useStoreSelector(s => viewerActorId(s.config));
   const icons = useMenuIcons(Boolean(bridge));
   const roster = useStoreSelector(s => bridge ? JSON.stringify(ownBots(s.bots, viewerActorId(s.config))
-    .map(bot => ({ id: bot.id, name: bot.name, unread: botShowsUnread(bot) }))) : "");
+    .map(bot => ({ id: bot.id, name: bot.name, label: botNameAndTitle(bot.name, bot.title), unread: botShowsUnread(bot) }))) : "");
   if (!bridge) return;
   const bots: QuickMenu["bots"] = JSON.parse(roster);
   return { scope: viewer, bots: bots.map(bot => ({ ...bot, icon: icons.get(bot.id) })), labels: {
-    heading: t("quickBar.heading"), unavailable: t("quickBar.unavailable"),
-    bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
-    usage: t("settings.section.usage"), settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
+    unavailable: t("quickBar.unavailable"), bar: t("quickBar.name"), app: t("quickBar.open", { app: brand().name }),
+    settings: t("settings.title"), quit: t("quickBar.quit", { app: brand().name }),
   } };
 }
 

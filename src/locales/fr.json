@@ -3311,7 +3311,6 @@
   "quickBar.follow": "Continuer avec {name}",
   "quickBar.open": "Ouvrir {app}",
   "quickBar.quit": "Quitter {app}",
-  "quickBar.heading": "Ouvrir la barre rapide avec un bot",
   "quickBar.unavailable": "Option Espace indisponible",
   "quickBar.permission.deviceControl": "Contrôle de l'appareil et accès aux données",
   "quickBar.permission.override": "Dérogation à la protection du système et des apps",

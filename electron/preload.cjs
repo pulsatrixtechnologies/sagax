@@ -545,7 +545,7 @@ const bridge = {
       return () => ipcRenderer.removeListener("quick:action", listener);
     },
   } } : {}),
-  /** A bot opened by its Cmd+Shift+N shortcut. */
+  /** A bot opened by its Cmd+Shift+N shortcut, or from the menu of the menu bar item. */
   onOpenBot: (cb) => {
     const listener = (_event, value) => { if (value && typeof value.botId === "string") cb(value.botId); };
     ipcRenderer.on("desktop:open-bot", listener);

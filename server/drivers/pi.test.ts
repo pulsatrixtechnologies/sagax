@@ -5,9 +5,13 @@
 //
 // The fake CLI is a shebang script Windows cannot exec directly; spawnCli
 // resolves it to `node <script>`, so these run everywhere.
-import { spawn, spawnSync } from "node:child_process";
+// When the pi CLI is on PATH, two describes talk to it in a throwaway home.
+// One only asks get_state. The other records the model request through a
+// local stub. Both are skipped when the CLI is absent, which is CI.
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -304,6 +308,160 @@ describe.skipIf(!piCliOnPath())("pi get_state names only a persisted session", (
       rmSync(home, { recursive: true, force: true });
     }
   }, 45_000);
+});
+
+type DemoModelBody = { stream?: boolean; messages?: Array<{ role?: string; content?: unknown }> };
+
+/** A local completions stub. The pi CLI talks to it instead of a provider,
+ * so the test can read the request and never a stored key. */
+function startDemoModel(): Promise<{ port: number; bodies: DemoModelBody[]; close: () => void }> {
+  const bodies: DemoModelBody[] = [];
+  const server = createServer((_req, res) => {
+    const chunks: Buffer[] = [];
+    _req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    _req.on("end", () => {
+      let parsed: DemoModelBody = {};
+      try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as DemoModelBody; } catch { /* not json */ }
+      bodies.push(parsed);
+      const line = (delta: Record<string, unknown>, finish: string | null) =>
+        `data: ${JSON.stringify({ id: "chatcmpl-demo", object: "chat.completion.chunk", choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+      if (parsed.stream) {
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(line({ role: "assistant", content: "ok" }, null));
+        res.write(line({}, "stop"));
+        res.write("data: [DONE]\n\n");
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({
+        id: "chatcmpl-demo",
+        object: "chat.completion",
+        choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+      }));
+    });
+  });
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      resolve({ port, bodies, close: () => server.close() });
+    });
+  });
+}
+
+type RpcFrame = { type?: string; command?: string; success?: boolean; error?: string; data?: { sessionFile?: unknown } };
+
+/** One pi RPC process with a clean environment: PATH and a throwaway home. */
+function openPiRpc(home: string, agentDir: string, work: string): {
+  send: (command: Record<string, unknown>) => Promise<RpcFrame>;
+  untilSettled: () => Promise<void>;
+  kill: () => void;
+} {
+  const child: ChildProcess = spawn("pi", ["--mode", "rpc", "--provider", "demo", "--model", "demo-local"], {
+    cwd: work,
+    env: { PATH: process.env.PATH, HOME: home, PI_CODING_AGENT_DIR: agentDir, LANG: "C.UTF-8" },
+    stdio: ["pipe", "pipe", "pipe"],
+  });
+  let buf = "";
+  const pending = new Map<string, (frame: RpcFrame) => void>();
+  child.stdout?.setEncoding("utf8");
+  child.stdout?.on("data", (chunk: string) => {
+    buf += chunk;
+    const lines = buf.split("\n");
+    buf = lines.pop() ?? "";
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      let frame: RpcFrame;
+      try { frame = JSON.parse(line) as RpcFrame; } catch { continue; }
+      const key = frame.type === "agent_settled" ? "agent_settled" : frame.type === "response" ? frame.command : undefined;
+      if (!key || !pending.has(key)) continue;
+      const wait = pending.get(key);
+      pending.delete(key);
+      wait?.(frame);
+    }
+  });
+  const waitFor = (key: string) => new Promise<RpcFrame>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`pi timed out waiting for ${key}`)), 30_000);
+    pending.set(key, (frame) => { clearTimeout(timer); resolve(frame); });
+  });
+  return {
+    send: (command) => {
+      const response = waitFor(String(command.type));
+      child.stdin?.write(`${JSON.stringify(command)}\n`);
+      return response;
+    },
+    untilSettled: async () => { await waitFor("agent_settled"); },
+    kill: () => child.kill("SIGKILL"),
+  };
+}
+
+describe.skipIf(!piCliOnPath())("pi model request after switch_session", () => {
+  it("keeps the first request as a prefix when the next turn sends only its text", async () => {
+    const home = mkdtempSync(join(tmpdir(), "demo-pi-prefix-"));
+    const agentDir = join(home, "agent");
+    const work = join(home, "work");
+    mkdirSync(agentDir);
+    mkdirSync(work);
+    const demo = await startDemoModel();
+    writeFileSync(join(agentDir, "models.json"), JSON.stringify({
+      providers: {
+        demo: {
+          baseUrl: `http://127.0.0.1:${demo.port}/v1`,
+          api: "openai-completions",
+          apiKey: "demo",
+          models: [{
+            id: "demo-local",
+            name: "Demo local",
+            reasoning: false,
+            input: ["text"],
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+            contextWindow: 32000,
+            maxTokens: 256,
+          }],
+        },
+      },
+    }));
+    const opening = `Standing rules.\n${"rule line.\n".repeat(20)}`;
+    const first = openPiRpc(home, agentDir, work);
+    const second = { kill: () => {} };
+    try {
+      const state = await first.send({ type: "get_state" });
+      const sessionFile = state.data?.sessionFile;
+      expect(typeof sessionFile).toBe("string");
+      const settled = first.untilSettled();
+      const accepted = await first.send({ type: "prompt", message: `${opening}\n\nfirst question` });
+      expect(accepted.success).toBe(true);
+      await settled;
+      expect(existsSync(String(sessionFile))).toBe(true);
+      first.kill();
+      const follow = openPiRpc(home, agentDir, work);
+      second.kill = follow.kill;
+      const switched = await follow.send({ type: "switch_session", sessionPath: sessionFile });
+      expect(switched.success).toBe(true);
+      const settled2 = follow.untilSettled();
+      const accepted2 = await follow.send({ type: "prompt", message: "second question" });
+      expect(accepted2.success).toBe(true);
+      await settled2;
+      const messages = (body: DemoModelBody | undefined) => body?.messages ?? [];
+      const textOf = (content: unknown) => typeof content === "string" ? content : JSON.stringify(content ?? "");
+      const firstRequest = messages(demo.bodies[0]);
+      const secondRequest = messages(demo.bodies[1]);
+      expect(firstRequest.length).toBeGreaterThan(0);
+      expect(secondRequest.slice(0, firstRequest.length)).toEqual(firstRequest);
+      const users = secondRequest.filter((message) => message.role === "user").map((message) => textOf(message.content));
+      expect(users.some((text) => text.includes("Standing rules."))).toBe(true);
+      expect(users.filter((text) => text.includes("Standing rules.")).length).toBe(1);
+      const latest = users.at(-1) ?? "";
+      expect(latest).toContain("second question");
+      expect(latest).not.toContain("Standing rules.");
+    } finally {
+      first.kill();
+      second.kill();
+      demo.close();
+      rmSync(home, { recursive: true, force: true });
+    }
+  }, 60_000);
 });
 
 describe("pi standby (#1276)", () => {

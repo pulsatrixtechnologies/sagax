@@ -36,6 +36,7 @@ const key = (file) => path.win32.normalize(String(file)).toLowerCase();
  * for a plain file; Electron's shell and node:fs read and write them. */
 function fakeComputer({ files = {}, writeFails = false } = {}) {
   const disk = new Map(Object.entries(files));
+  const blobs = new Map();
   const writes = [];
   const removed = [];
   const find = (file) => [...disk.keys()].find((name) => key(name) === key(file));
@@ -62,6 +63,10 @@ function fakeComputer({ files = {}, writeFails = false } = {}) {
       if (!find(from)) throw gone();
       disk.set(to, true);
     },
+    writeFileSync(to, data) {
+      disk.set(find(to) ?? to, true);
+      blobs.set(key(to), Buffer.from(data));
+    },
     rmSync(file, { force = false } = {}) {
       const found = find(file);
       if (!found) {
@@ -72,7 +77,7 @@ function fakeComputer({ files = {}, writeFails = false } = {}) {
       removed.push(found);
     },
   };
-  return { disk, writes, removed, shell, fsImpl, has: (file) => Boolean(find(file)) };
+  return { disk, blobs, writes, removed, shell, fsImpl, has: (file) => Boolean(find(file)) };
 }
 
 /** Every name main.mjs imports. */
@@ -220,6 +225,27 @@ test("the shortcut keeps its own copy of the Appearance icon, which the Appearan
 // A guard on the path the shortcut's argument takes, which main already had:
 // it passes on main's main.mjs too. The second launch hands the argument to
 // the running instance, which opens the app's link.
+const DRAWN = readFileSync(new URL("../build/icon.iconset/icon_512x512.png", import.meta.url));
+const dataUrl = (buffer) => `data:image/png;base64,${buffer.toString("base64")}`;
+const ICON_OF = (appId = APP_ID) => path.win32.join(USER_DATA, "installed-app-icons", `${appId}.ico`);
+
+test("the shortcut's icon is the app's own drawn .ico when the page sent one, the Appearance copy only when it did not (#6603)", async () => {
+  const computer = fakeComputer();
+  const answer = await settled(() => runMainBlock(computer).install({ appId: APP_ID, title: "Sales report", images: [{ size: 512, png: dataUrl(DRAWN) }] }));
+  assert.deepEqual(answer, { appId: APP_ID, title: "Sales report" });
+  const ico = computer.blobs.get(key(ICON_OF()));
+  assert.ok(ico, "the drawn .ico was not written");
+  // a real .ico: one PNG entry, 512 px recorded as 0, holding the page's PNG
+  assert.equal(ico.readUInt16LE(4), 1);
+  assert.equal(ico.readUInt8(6), 0);
+  assert.deepEqual(ico.subarray(22), DRAWN);
+  assert.equal(computer.has(APPEARANCE_ICO), false, "the Appearance .ico copy was made anyway");
+  // nothing drawn: the Appearance copy stands in, as before
+  const plain = fakeComputer({ files: { [APPEARANCE_ICO]: true } });
+  await settled(() => runMainBlock(plain).install({ appId: APP_ID, title: "Sales report" }));
+  assert.ok(plain.has(APPEARANCE_ICO), "the Appearance copy was not made when nothing was drawn");
+});
+
 test("the second-instance handler opens an installed app's link given as argument (#6604)", () => {
   const from = MAIN.indexOf('app.on("second-instance", (_event, commandLine) => {');
   assert.ok(from >= 0);

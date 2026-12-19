@@ -28,6 +28,7 @@ import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Setting
 import { isBackShortcut } from "@/lib/back-shortcut";
 import { activeLocale, t } from "@/lib/i18n";
 import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
+import { syncInstalledAppName } from "@/lib/installed-apps";
 import { fetchPageCatalog, formerArtifactThumbnail, patchFormerArtifact } from "@/lib/page-catalog";
 import { encodeSkinTokens } from "@/lib/page-theme";
 import { ApiError } from "@/state/store";
@@ -282,6 +283,12 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const samples = gallery.samples ?? [];
   const sampleSrc = (path: string) => previewSrc(path, { bare: true, ...look });
   const openedSrc = gallery.opened ? sampleSrc(gallery.opened.previewPath ?? "") : null;
+
+  // A rename while the app is installed rewrites its entry's name and letter
+  // (#6603); the sync itself skips an app with no launcher on this computer.
+  useEffect(() => {
+    for (const page of ownPages) void syncInstalledAppName({ appId: page.id, title: page.title });
+  }, [ownPages]);
 
   const tile = (page: PublishedPageSummary) => (
     <OwnTile key={page.id} page={page} bot={botName(page.botId)} look={look}

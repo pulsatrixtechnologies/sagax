@@ -395,10 +395,13 @@ type SpawnFailure = { message: string; setup: boolean };
 
 /** A path-like Windows command that is not on disk. Node reports spawn of a
  * missing `.cmd` as EINVAL, not ENOENT, because it rejects the extension
- * before it looks for the file. A bare name is left to PATH. */
+ * before it looks for the file. A bare name is left to PATH. Only the first
+ * token of a multi-token command decides what is on disk, read as the spawn
+ * resolver reads it: one existing path is that path, quoting is honoured. */
 export function windowsLauncherMissing(cli: string): boolean {
   if (process.platform !== "win32") return false;
-  const head = cli.trim().replace(/^"(.*)"$/, "$1");
+  const trimmed = cli.trim();
+  const head = (trimmed.includes(" ") && existsSync(trimmed) ? trimmed : splitCliString(trimmed)[0]) ?? "";
   if (!head || (!/[\\/]/.test(head) && !/^[A-Za-z]:/.test(head))) return false;
   return !existsSync(head);
 }

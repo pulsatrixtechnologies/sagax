@@ -392,7 +392,14 @@ export async function createAcpInstance(
         // A running turn owns the process. Hangup closes only an idle
         // one, including the process kept warm between call turns.
         if (!live || live.current || live.closing || active.has(threadId)) return;
+        const child = live.child;
         closeSession(threadId, "call ended");
+        // #8462: resolves once the process has exited, so a folder it runs
+        // in can be removed (Windows refuses a live process's cwd).
+        return new Promise<void>((resolve) => {
+          if (child.exitCode !== null) { resolve(); return; }
+          child.once("close", () => resolve());
+        });
       },
       stopAll: async () => {
         for (const { stop } of active.values()) stop();

@@ -312,8 +312,11 @@ export function buildClaudeInstanceApi(bag: Record<string, any>): ProviderInstan
         const live = sessions.get(threadId);
         // A running turn owns the process. Hangup closes only an idle one,
         // including the process kept warm between call turns.
-        if (!live || live.turn || live.closing) return;
-        closeSession(threadId, "call ended");
+        if (!live || live.turn) return;
+        if (!live.closing) closeSession(threadId, "call ended");
+        // #8462: resolves when the process has exited, so a folder it runs in
+        // can be removed (Windows refuses a live process's working directory).
+        return live.closed;
       },
       sessionBytes: (threadId, resumeCursor) => {
         if (typeof resumeCursor !== "string") return undefined;

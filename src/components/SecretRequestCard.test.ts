@@ -9,7 +9,7 @@ import type { Message } from "@/state/store";
 const dispatch = vi.fn();
 vi.mock("@/state/store", async (original) => ({
   ...await original<typeof import("@/state/store")>(),
-  useStore: () => ({ dispatch }),
+  useStore: () => ({ dispatch, state: { config: undefined } }),
 }));
 
 import { SecretRequestCard } from "./SecretRequestCard";

@@ -37,7 +37,9 @@ now means the section of that title in one of the files of `docs/code/`.
 The Projects personalization (M-20261216-012, off by default, row in Settings >
 Appearance > Sidebar) gives projects like the reference design: a folder of a
 bot's threads that carries a project (`project` on the folder record,
-`shared/wire-projects.ts`). While the switch is on:
+`shared/wire-projects.ts`). The switch stays hidden until its lot wires
+`projectPlaces` to `projects` in `src/lib/personalize-preferences.ts`.
+While the switch is on:
 
 - the sidebar shows a Projects section under the pinned tiles, one row per
   project with its grey place line (`src/components/projects/SidebarProjects.tsx`,

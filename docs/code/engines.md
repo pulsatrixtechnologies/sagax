@@ -1193,6 +1193,8 @@ ones the payer may run here (`relayEnginesFor`): the organization's engine
 list and the person's own credentials are the only limit. Not in a room, not
 one hop away (`PEER_HOP_ABSENT_TOOLS`). A part still running after
 `SAGAX_RUN_WITH_ENGINE_WAIT_MS` (5 min) is delivered later like a delegation.
+A routine's verification step is one caller that waits on such a part: it
+waits for the usage-limit failover turn, and is told which engine ran it.
 
 Same day, the connection card: `open_connector_setup` opens the person's
 own Grok or Claude account even when the bot's engine brings none

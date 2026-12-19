@@ -99,7 +99,7 @@ describe("Hide bot avatars in the sidebar", () => {
     expect(personalizeEntry("hideSidebarAvatars").choice.get()).toBe("off");
     for (const density of ["comfortable", "compact", "tight"] as const) {
       await draw(density, false);
-      for (const id of ["ada", "orion", "quill", "gitto"]) {
+      for (const id of ["ada", "orion", "quill", "gitto", "vex"]) {
         expect(avatar(id), `${density} ${id}`).not.toBeNull();
         expect(dotSlot(id), `${density} ${id}`).toBeNull();
       }
@@ -131,13 +131,19 @@ describe("Hide bot avatars in the sidebar", () => {
     });
   }
 
-  it("on: a pinned alerting face is an expression, not a failure: no failed mark beside the name", async () => {
-    await draw("comfortable", true);
-    // Vex's mascot expression is pinned to "alerting" but no step failed:
-    // the dot reads the bot's real state only, so the slot stays empty
-    expect(dotSlot("vex")).not.toBeNull();
-    expect(dotSlot("vex")!.querySelector("[data-sidebar-step-failed]")).toBeNull();
-    expect(dotSlot("vex")!.children.length).toBe(0);
+  it("on: an alerting face shows the failure mark beside the name, in every density that hides the avatar", async () => {
+    // Vex's expression is pinned to "alerting" and no step failed. With the
+    // picture hidden, that face is gone, so the same failure mark stands in
+    // for it. Off, the picture stays and the mark does not appear.
+    for (const density of ["comfortable", "compact", "tight"] as const) {
+      await draw(density, false);
+      expect(avatar("vex"), density).not.toBeNull();
+      expect(row("vex").querySelector("[data-sidebar-step-failed]"), density).toBeNull();
+      await draw(density, true);
+      expect(avatar("vex"), density).toBeNull();
+      expect(dotSlot("vex"), density).not.toBeNull();
+      expect(dotSlot("vex")!.querySelector("[data-sidebar-step-failed]"), density).not.toBeNull();
+    }
   });
 
   it("on: the failed signal reads the visible branch only: a failure on a branch the row is not showing carries no mark, and the same bot shows it once that branch is the one on screen", async () => {

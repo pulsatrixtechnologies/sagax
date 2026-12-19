@@ -352,11 +352,12 @@ posixOnly("connector matrix, engine rows on the test host (#3354)", () => {
   const claudeCall = (when: string, args: Record<string, unknown>, tool = "call_connector") => ({ server: "agents", tool, when, arguments: args });
   const start = async () => {
     stderr = "";
-    child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    child = spawn(process.execPath, ["--import", join(SERVER_DIR, "testing", "hold-test-port.mjs"), join(SERVER_DIR, "index.ts")], {
       cwd: join(SERVER_DIR, ".."),
       env: {
         // only the rows' fakes: the engines installed on the machine running
         // the matrix are out of its reach (matrixPath)
+        SAGAX_TEST_HOLD_PORT: "1",
         PATH: matrixPath(home),
         HOME: home,
         USERPROFILE: home,

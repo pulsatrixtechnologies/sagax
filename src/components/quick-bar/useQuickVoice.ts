@@ -14,6 +14,7 @@ import { mascotCallSnapshot, runMascotCallEvent } from "../floating-bots/mascot-
 import { usePanelCall } from "../floating-bots/use-floating-call-ui";
 import { voiceAccessActions, voiceAccessCardText, type VoiceAccessCard } from "../voice-mode/voice-access-card";
 import { openProviderKeyDialog } from "../settings/ProviderKeys";
+import type { DictationPhase } from "../useComposerDictation";
 import type { QuickVoice, VoiceAction, VoiceHelp } from "./protocol";
 import type { Session } from "./session-state";
 
@@ -21,6 +22,18 @@ type Failure = { message: string; actions?: VoiceHelp[]; keysUrl?: string };
 
 function accessFailure(card: VoiceAccessCard): Failure {
   return { message: voiceAccessCardText(card).join(" "), actions: voiceAccessActions(card), keysUrl: card.keysUrl };
+}
+
+/** What a screen reader may say when dictation changes. Partials return null.
+ * "" clears the live region as the mic starts, so the same phrase can be said again. */
+function announcedDictation(was: DictationPhase, phase: DictationPhase, text: string | undefined, base: string): string | null {
+  if (was === "idle" && phase !== "idle") return "";
+  if (was === "idle" || phase !== "idle") return null;
+  const kept = (text ?? "").trim();
+  const start = base.trim();
+  if (!kept || kept === start) return null;
+  const added = start && kept.startsWith(start) ? kept.slice(start.length).trim() : kept;
+  return added || null;
 }
 
 export function useQuickVoice(session: Session | null) {
@@ -38,9 +51,18 @@ export function useQuickVoice(session: Session | null) {
   const [error, setError] = useState<Failure>();
   const retryCheck = useRef(false);
   const [text, editText] = useState<string>();
+  // The phrase a screen reader may say. Partials only update `text`. Computed
+  // while rendering so the snapshot that leaves "recording" already carries it.
+  const [finalPhrase, setFinalPhrase] = useState("");
   const draft = useRef("");
   const dict = useComposerDictation({ engine, botId: id, threadId: session?.threadId,
     text: "", readText: () => draft.current, editText });
+  const [tracked, setTracked] = useState<{ phase: DictationPhase; text: string | undefined }>({ phase: dict.phase, text });
+  if (tracked.phase !== dict.phase || tracked.text !== text) {
+    const next = announcedDictation(tracked.phase, dict.phase, text, draft.current);
+    setTracked({ phase: dict.phase, text });
+    if (next !== null && next !== finalPhrase) setFinalPhrase(next);
+  }
   const speaking = onCall === id && live?.botId === id ? live : null;
   const controls = speaking?.call;
   useEffect(() => controls?.retainForRetry?.(), [controls]);
@@ -71,6 +93,7 @@ export function useQuickVoice(session: Session | null) {
     dict.cancel();
     dict.clearError();
     editText(undefined);
+    setFinalPhrase("");
     setError(undefined);
   }, [id, session?.viewer]);
 
@@ -122,7 +145,7 @@ export function useQuickVoice(session: Session | null) {
     offer: check.state !== "loading" && !(check.state === "error" && check.missing),
     engine: onCall ? null : engine, error: error?.message || dict.error || undefined,
     actions: error ? error.actions : dict.error === t("composer.dictation.permission") ? ["microphone"] : undefined,
-    dictation: { phase: dict.phase, seconds: dict.seconds, levels: dict.levels, text },
+    dictation: { phase: dict.phase, seconds: dict.seconds, levels: dict.levels, text, final: finalPhrase },
     call, dots,
   };
 

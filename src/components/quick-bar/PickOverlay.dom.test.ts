@@ -230,6 +230,9 @@ it("on send the picks fly into the bar and fade, and Asking stays at least 1500 
   const bar = overlay.querySelector<HTMLElement>("[data-point-bar]")!;
   expect(bar.dataset.state).toBe("sending");
   expect(bar.querySelector("[data-line]")!.textContent).toBe("Asking Wren…");
+  // The bar is no longer one live region (partial dictation must stay silent). "Asking" is still announced.
+  expect(bar.querySelector("[data-bar-status]")?.getAttribute("aria-live")).toBe("polite");
+  expect(bar.querySelector("[data-bar-status]")?.textContent).toBe("Asking Wren…");
   const flight = overlay.querySelector<HTMLElement>("[data-pick-flight]")!;
   expect([flight.style.left, flight.style.top]).toEqual(["40px", "120px"]);
   // 220 ms flight then 120 ms fade, and the flying outline is gone.

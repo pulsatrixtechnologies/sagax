@@ -98,6 +98,33 @@ it("shows a dropped connection and retries through the current call", () => {
   expect(data.retry).toHaveBeenCalledTimes(1);
 });
 
+it("announces the words the mic added once it stops, not each partial", () => {
+  let transcript!: (line: { text: string; partial?: boolean }) => void;
+  vi.stubGlobal("ogb", {
+    platform: "darwin", speechStart: vi.fn(), speechStop: vi.fn(),
+    onSpeechEnd: () => vi.fn(),
+    onSpeechTranscript: (receive: typeof transcript) => { transcript = receive; return vi.fn(); },
+  });
+  status.available = false;
+  try {
+    mount();
+    flushSync(() => quick.handle({ kind: "dictate", action: "start", text: "First", botId: "a" }, send));
+    flushSync(() => transcript({ text: "sec", partial: true }));
+    expect(quick.voice.dictation.text).toBe("First sec");
+    expect(quick.voice.dictation.final).toBe("");
+    flushSync(() => transcript({ text: "second", partial: true }));
+    expect(quick.voice.dictation.final).toBe("");
+    flushSync(() => quick.handle({ kind: "dictate", action: "cancel", botId: "a" }, send));
+    expect(quick.voice.dictation.final).toBe("");
+    flushSync(() => quick.handle({ kind: "dictate", action: "start", text: "First", botId: "a" }, send));
+    flushSync(() => transcript({ text: "second", partial: true }));
+    flushSync(() => quick.handle({ kind: "dictate", action: "stop", botId: "a" }, send));
+    expect(quick.voice.dictation).toMatchObject({ phase: "idle", text: "First second", final: "second" });
+  } finally {
+    status.available = true;
+  }
+});
+
 it("uses the native composer recorder when served locally and keeps a stopped transcript", () => {
   let transcript!: (line: { text: string }) => void;
   const speechStart = vi.fn();

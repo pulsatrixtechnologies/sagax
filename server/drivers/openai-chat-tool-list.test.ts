@@ -275,6 +275,32 @@ describe("the tools the turn's own prompt names", () => {
     expect(lists(shortToolList(wide).agents)).not.toContain("end_call");
   });
 
+  it("lists end_call for a bot whose list is already the chat-turn core when the call instruction names it", () => {
+    // Recorded use arrives as the chat-turn core plus the tools already used. end_call is not one of them yet.
+    const history = (): CompactPromptInput => ({ agents: { core: "used", pinned: ["task_list"] }, pinned: {} });
+    const list = createChatToolList({ localModel: true });
+    const profile = catalogProfileFromEnv({ SAGAX_VOICE_CALL: "1" });
+    const lists = (agents: CompactPromptInput["agents"]) => availableTools(profile).map((entry) => entry.name)
+      .filter((name) => compactListed(name, { core: agents.core, pinned: new Set(agents.pinned), coordinating: profile.coordinating }));
+    const say = (threadId: string, kind: "written" | "call" | "after") =>
+      list.forTurn({ ...turn(threadId, history()), ...voiceCallTurn(kind) }).compactPrompt!;
+    const callInput = { ...turn("lived", history()), ...voiceCallTurn("call") };
+    const callTurn = list.forTurn(callInput);
+    expect(callTurn.system).toBe(callInput.system);
+    const call = callTurn.compactPrompt!;
+    expect(call.agents.core).toBe("used");
+    expect(call.agents.pinned).toEqual([...WRITTEN, "end_call", "post_to_chat", "task_list"].sort());
+    expect(lists(call.agents)).toContain("end_call");
+    expect(lists(call.agents)).toContain("post_to_chat");
+    const written = say("wrote", "written");
+    expect(written.agents.core).toBe("used");
+    expect(written.agents.pinned).toEqual([...WRITTEN, "task_list"].sort());
+    expect(lists(written.agents)).not.toContain("end_call");
+    // The instruction leaves with the call. Each later turn is built again from recorded use, without end_call pinned.
+    expect(say("lived", "after").agents.pinned).toEqual(call.agents.pinned);
+    expect(say("other", "written").agents.pinned).not.toContain("end_call");
+  });
+
   it("keeps a tool named by a text no list of sources knows: a new section, the person's own lines, the turn's own words", () => {
     // Changed with its reason (D-20261206-089): run_with_engine left this list, a guide names it since the card
     // presentations gained the comparison card (#7117); it is checked as a guide's own in the test above.

@@ -27,7 +27,7 @@ describe("the accent of a 1:1 conversation", () => {
     expect(USER_PREFERENCE_KEYS).toContain(CHAT_ACCENT_KEY);
   });
 
-  it("is offered by the theme of the Inspired by Grok Bot preset, light and dark, and by no other skin", () => {
+  it("is offered by the theme of the `grok` preset, light and dark, and by no other skin", () => {
     const family = findFamily(INTERFACE_PRESETS.grok.theme)!;
     const own = family.variants.flatMap((variant) => [variant.light, variant.dark]);
     expect(own).toEqual(["reference-light", "reference-dark"]);

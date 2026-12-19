@@ -262,7 +262,9 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
       instance("claude-work", "claudeAgent", "Claude work", { access: "subscription", authentication: { method: "browser" as const, signOut: true }, snapshot: { state: "available", authenticated: true, account: { email: "ada.work@example.com" } } }),
     ];
     await render();
-    const rows = host.querySelectorAll<HTMLElement>("[data-provider]");
+    // #8614: this computer keeps its own row whatever its state; the account
+    // test is about the account row, so it reads that one.
+    const rows = host.querySelectorAll<HTMLElement>('[data-provider]:not([data-provider="computer"])');
     expect(rows).toHaveLength(1);
     const claude = rows[0]!;
     expect(claude.textContent).toContain("Claude");
@@ -347,7 +349,8 @@ describe("Settings > Providers: the short list (#4329 B1)", () => {
     fixture.config = { viewer: { operator: true, role: "admin" }, openaiCompatServers: [{ instanceId: "compat-lab", name: "Home server", url: "https://lab.example.test/v1", configured: true }] };
     await render();
     const list = host.querySelector<HTMLElement>("[data-providers-active]")!;
-    expect([...list.querySelectorAll("[data-provider]")].map((row) => row.getAttribute("data-provider"))).toEqual(["openai", "xai", "server:compat-lab"]);
+    // #8614: this computer's own row closes the list whatever its state.
+    expect([...list.querySelectorAll("[data-provider]")].map((row) => row.getAttribute("data-provider"))).toEqual(["openai", "xai", "server:compat-lab", "computer"]);
     expect(list.querySelector('[data-provider="xai"]')!.textContent).toContain(XAI_GROUP_LABEL);
     const text = visibleText(list);
     for (const name of TOOL_NAMES) expect(text, name).not.toContain(name);
@@ -621,6 +624,39 @@ describe("Ollama as its own line of the list (D-20261215-026, mockup A)", () => 
     await render();
     expect(row()).toBeNull();
     expect(computerSummary()).toBe("5 models on this computer");
+  });
+});
+
+describe("The local engine's own row of Connected accounts (#8614)", () => {
+  it("says the engine is missing while no loopback server is added, in English and in French", async () => {
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("Not set up");
+    expect(row.querySelector("[data-provider-action]"), "nothing to flip from the list: servers are added on Cet ordinateur").toBeNull();
+    setLocale("fr");
+    await render();
+    expect(host.querySelector('[data-provider="computer"] [data-provider-summary]')!.textContent).toBe("Pas encore configuré");
+  });
+
+  it("says not responding when every listed server is probed offline", async () => {
+    fixture.local = { expose: false, share: false, connected: true,
+      endpoints: [{ id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [], probes: [{ id: "e-lab", status: "offline" }] };
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("Not responding");
+    expect(row.querySelector("[data-provider-action]"), "a dead server is fixed on Cet ordinateur, not by flipping the switch").toBeNull();
+  });
+
+  it("asks no key on the row: its models count stays the line when servers answer", async () => {
+    fixture.local = { expose: false, share: false, connected: true,
+      endpoints: [{ id: "e-lab", label: "", baseUrl: "http://127.0.0.1:4101/v1" }],
+      published: [{ id: "e-lab", label: "", models: ["demo-flash"] }],
+      probes: [{ id: "e-lab", status: "answered" }] };
+    await render();
+    const row = host.querySelector<HTMLElement>('[data-provider="computer"]')!;
+    expect(row.querySelector("[data-provider-summary]")!.textContent).toBe("1 model on this computer");
+    expect(row.querySelector('input[type="password"], [data-provider-key]'), "the key stays on Cet ordinateur").toBeNull();
   });
 });
 

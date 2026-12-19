@@ -158,7 +158,8 @@ it("brings the whole surface back when features.sharedComputers is turned on", a
 
   const listed = await internal("GET", "/api/internal/shared-computers");
   expect(listed.status).toBe(200);
-  expect(listed.body).toEqual({ computers: [] });
+  // #8612: the answer also carries the one list of every reachable machine.
+  expect(listed.body).toEqual({ computers: [], machines: [] });
   // Loopback lends nothing and is nobody's computer here.
   expect(await api("GET", "/api/shared-computers")).toEqual({ status: 200, body: { computers: [] } });
 

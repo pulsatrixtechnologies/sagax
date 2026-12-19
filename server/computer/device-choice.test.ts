@@ -228,5 +228,8 @@ describe("the line that shows their computers", () => {
     expect(line).toContain("Portable d'Ada (macos, not connected, always allow)");
     expect(line).toContain("ask every time");
     expect(line).toContain("never allow");
+    // #8612: each entry leads with its id of the one list.
+    expect(line).toContain("mac-mini-dada Mac mini d'Ada");
+    expect(line).toContain("serveur-dada Serveur d'Ada");
   });
 });

@@ -31,7 +31,8 @@ import type { PersonPlace } from "../attachments/connector-files.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
+import { reachableMachines } from "../computer/reachable-machines.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
 import { handleUserSandboxMcp } from "../sandbox/user-sandbox-tools.ts";
@@ -354,20 +355,6 @@ export function routeComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   return handleComputerSelect(deps, ctx);
 }
 
-/** The person's computers this turn may name, read live (2026-11-30, review of
- * the named-computer lot): the turn carries the rows it read at its start, so
- * a computer woken while the turn runs stops being refused as not connected.
- * The rows on the turn are the fallback, for a server that reads none. */
-function turnComputersFor(
-  deps: InternalEnvironmentsDeps,
-  capability: { threadId: string },
-  stored?: readonly TurnComputer[],
-): TurnComputer[] {
-  const live = deps.turnComputers?.(capability.threadId) ?? [];
-  if (live.length) return [...live];
-  return stored ? [...stored] : [];
-}
-
 async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {
   const { res, method, json, capability, readBody } = ctx;
   const source = deps.computerSelection(capability.threadId);
@@ -483,7 +470,10 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
       const hosts = await deps.selectableHosts?.(capability.botId, capability.threadId).catch(() => []);
       const computers = turnComputersFor(deps, capability, state.computers);
       deps.requireActive(capability);
-      return json(res, 200, { current, canSelect, options, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
+      // #8612: the one list of every reachable machine, the same ids in the
+      // same order list_shared_computers, the Computer menu and My devices read.
+      const machines = reachableMachines({ places: options.map((option) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
+      return json(res, 200, { current, canSelect, options, machines, ...(hosts?.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
     }
     const { option } = pickComputer(options, requested as Surface | "auto", current, false);
     if (!option?.available) return json(res, 409, { error: option?.reason ?? "No computer is available.", options });
@@ -497,7 +487,11 @@ async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   const hosts = method === "GET" && bot.computer !== "off" && deps.selectableHosts ? await deps.selectableHosts(capability.botId, capability.threadId).catch(() => []) : [];
   deps.requireActive(capability);
   const computers = turnComputersFor(deps, capability);
-  if (method === "GET") return json(res, 200, { current, canSelect, options, ...(hosts.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
+  if (method === "GET") {
+    // #8612: the one list of every reachable machine, as the Auto branch above.
+    const machines = reachableMachines({ places: options.map((option: { surface: Surface; label: string; available: boolean }) => ({ kind: option.surface, name: option.label, online: option.available })), hosts, devices: computers });
+    return json(res, 200, { current, canSelect, options, machines, ...(hosts.length ? { hosts } : {}), ...(computers.length ? { computers } : {}) });
+  }
   if (!deps.selectionStillCurrent(capability.threadId, source!)) {
     return json(res, 409, { error: "The user request ended before its computer was selected." });
   }

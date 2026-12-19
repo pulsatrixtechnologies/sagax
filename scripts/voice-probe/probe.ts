@@ -27,6 +27,13 @@ export interface VoiceProbeOptions {
   /** Injected WebSocket (tests). */
   createSocket?: (url: string, headers: Record<string, string>) => WebSocket;
   now?: () => number;
+  /** Ask `GET /api/bots/<id>/voice/status` over plain HTTP with the same
+   * credential before the socket (#6421): a 404 there is the same answer the
+   * realtime upgrade gives an unknown or invisible bot, and only a plain
+   * request can say it in the report instead of a bare "upgrade refused". */
+  checkBotStatus?: boolean;
+  /** Injected status reader (tests). */
+  fetchStatus?: (url: string, headers: Record<string, string>) => Promise<number>;
 }
 
 export interface VoiceProbeResult {
@@ -47,7 +54,14 @@ export interface VoiceProbeResult {
   latencyMs?: number;
   error?: string;
   urlHost: string;
+  /** The HTTP status of the bot status precheck, when it ran (#6421). */
+  botStatus?: number;
 }
+
+const defaultFetchStatus: NonNullable<VoiceProbeOptions["fetchStatus"]> = async (url, headers) => {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10_000) });
+  return response.status;
+};
 
 function until<T>(label: string, check: () => T | undefined, timeoutMs: number, now: () => number): Promise<T> {
   const end = now() + timeoutMs;
@@ -82,6 +96,27 @@ export async function runVoiceProbe(options: VoiceProbeOptions): Promise<VoicePr
   }
 
   const headers = authHeaders(options.auth, origin.startsWith("http") ? origin : `http://${urlHost}`);
+
+  // The bot precheck (#6421): the route hides an unknown or invisible bot as
+  // 404 on both paths, so a plain status request names what the refused
+  // upgrade cannot. Anything else (a status that answers, no answer) leaves
+  // the call to the socket.
+  let botStatus: number | undefined;
+  if (options.checkBotStatus) {
+    const statusUrl = `${origin.startsWith("http") ? origin : `http://${urlHost}`}/api/bots/${encodeURIComponent(options.botId)}/voice/status`;
+    try {
+      botStatus = await (options.fetchStatus ?? defaultFetchStatus)(statusUrl, headers);
+    } catch {
+      /* a precheck that cannot answer never blocks the call */
+    }
+    if (botStatus === 404) {
+      return {
+        ...unprovenResult(urlHost, `le bot de sonde ${options.botId} est inconnu de cette session (HTTP 404 sur /voice/status): il n'existe plus, ou cette session ne le voit pas. Un bot de sonde temporaire expire après son délai d'inactivité.`),
+        botStatus,
+      };
+    }
+  }
+
   const create = options.createSocket ?? ((socketUrl, hdrs) => new WebSocket(socketUrl, { headers: hdrs }));
   const ws = create(url, headers);
 
@@ -108,6 +143,7 @@ export async function runVoiceProbe(options: VoiceProbeOptions): Promise<VoicePr
     frames: [...frames],
     latencyMs: firstBinaryAt != null && speechEndAt != null ? firstBinaryAt - speechEndAt : firstAudioMs,
     urlHost,
+    ...(botStatus !== undefined ? { botStatus } : {}),
   });
 
   // Attach before open: the server may send `ready` in the same tick as the

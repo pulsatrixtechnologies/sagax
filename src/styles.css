@@ -725,6 +725,10 @@
   --mascot-shadow-color: transparent;
   --mascot-shadow-wide: transparent;
   --mascot-filter: none;
+  /* The shadow of the name pill at the head of a Dots thread (DotsThread.tsx),
+     on the pill's own fill: a skin sets it (or none), so no component carries
+     a shadow of its own. The default is the soft black lift a light page draws. */
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
 }
 
 /* The unread dot follows the skin's accent (--color-unread: var(--color-accent)

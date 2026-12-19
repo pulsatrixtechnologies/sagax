@@ -13,6 +13,7 @@
   --code-color-scheme: light;
   --mascot-shadow-color: rgba(0, 0, 0, 0.3);
   --mascot-shadow-wide: rgba(0, 0, 0, 0.14);
+  --thread-pill-shadow: 0 1px 4px rgb(0 0 0 / 0.12);   /* the name pill's soft lift on the white page */
   --color-app: #ffffff;            /* the thread */
   --color-panel: #fafafa;          /* the sidebar */
   --color-raised: #ffffff;
@@ -83,6 +84,7 @@
 [data-skin="dots-dark"] {
   --skin-swatch: #02afff;   /* the variant swatch in Settings > Appearance > Skin (decorative) */
   --code-color-scheme: dark;
+  --thread-pill-shadow: none;      /* a black shadow does not read under the raised pill on the black page: the theme takes none */
   --color-app: #000000;
   --color-panel: #0b0b0b;
   --color-raised: #212121;

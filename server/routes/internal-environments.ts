@@ -15,13 +15,13 @@ import {
   routeComputerMcp,
   routeComputerSelect,
   routeDesktopMcp,
-  routePersonalMcp,
   routePhoneClaim,
   routeSandboxMcp,
   routeWorkplaceMcp,
 } from "./internal-environments-handlers.ts";
 import { routeComputerControl } from "./internal-environments-computer-control.ts";
 import { routeMessagesMcp } from "./internal-environments-messages.ts";
+import { routePersonalMcp } from "./internal-environments-personal-mcp.ts";
 import { routeCopyBetweenComputers, routeSharedComputersGet, routeSharedComputersPost } from "./internal-environments-shared-computers.ts";
 
 export type {

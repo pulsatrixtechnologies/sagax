@@ -527,6 +527,14 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         const refNote = savedAsRef
           ? ` ${custom.label} is already saved, but only for Sagax's own tools. ${from.name} needs it as a file for its commands, so enter it again here.`
           : "";
+        // A picked saved key is copied from the turn's vault, and only when
+        // the answering person is that turn. On one local vault the field
+        // stays off. On an organization server it names the turn's person,
+        // or "" when there is none, so another member is not offered a pick
+        // the save route would refuse.
+        const savedFor = deps.isPerspicax()
+          ? (deps.vaultPrincipalForThread(fromThreadId)?.trim().toLowerCase() ?? "")
+          : undefined;
         const message = deps.appendMessage(fromThreadId, {
           role: "bot",
           kind: "secret",
@@ -541,6 +549,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
             reason: custom.reason,
             delivery: custom.delivery,
             requestKey: randomUUID(),
+            ...(savedFor !== undefined ? { savedFor } : {}),
           },
         });
         for (const prior of deps.activePath(fromThreadId)) {

@@ -16,10 +16,17 @@
 // The launcher is a script application compiled by the system's own
 // osacompile (a signed universal executable that runs the one line
 // `open location "<link>"`), marked as ours in its Info.plist (APP_ID_KEY),
-// kept out of the Dock while it runs (LSUIElement), with this application's
-// icon (an .icns built here, app-icon.mjs), then signed ad hoc on this computer (codesign --sign -): macOS asks
+// kept out of the Dock while it runs (LSUIElement), then signed ad hoc on this computer (codesign --sign -): macOS asks
 // for a signature, no certificate or account is needed, and a file written
 // here has no quarantine. Nothing else is changed on the system.
+//
+// The entry carries the app's own icon (#6603): its letter drawn by the
+// page through the system template (shared/app-letter-icon.ts), the PNGs
+// checked here (app-icon.mjs parseEntryImages) and written as the launcher's
+// .icns (app-icon.mjs buildIcns); with none drawn, this application's icon
+// as before. A rename while the app is installed rewrites the launcher's
+// name and letter (install writes it again, under its current name). The
+// Windows (.ico) and Linux (512 PNG) entries draw the same way.
 //
 // SAGAX_APP_LAUNCHERS_DIR names another folder (the headless checks): no
 // launcher of a check ever lands in the person's Applications folder.
@@ -28,31 +35,20 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { buildIcns, pngSize } from "./app-icon.mjs";
+import { buildIcns, parseEntryImages, pngSize } from "./app-icon.mjs";
+import { launcherName } from "./launcher-name.mjs";
 import { pageLink } from "./page-link.mjs";
+
+export { launcherName };
 
 /** The Info.plist key that marks a launcher as one of ours, with its app id. */
 export const APP_ID_KEY = "SagaxAppId";
 const APP_ID = /^[A-Za-z0-9_-]{8,40}$/;
-const NAME_MAX = 60;
 
 /** Where launchers go: the account's Applications folder, or the test folder. */
 export function appLauncherDirectory({ env = process.env, home = os.homedir() } = {}) {
   const override = typeof env.SAGAX_APP_LAUNCHERS_DIR === "string" ? env.SAGAX_APP_LAUNCHERS_DIR.trim() : "";
   return override ? path.resolve(override) : path.join(home, "Applications");
-}
-
-/** A file name for the app's title: no "/", ":" or control characters, not
- * hidden, short; "App" when nothing is left. Pure. */
-export function launcherName(title) {
-  const name = String(title ?? "")
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u001f\u007f/:\\]/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/^[\s.]+/, "")
-    .slice(0, NAME_MAX)
-    .trim();
-  return name || "App";
 }
 
 /** The launcher's bundle identifier: ours, per app. Pure. */
@@ -108,12 +104,15 @@ export function createAppLaunchers(deps) {
     return mine.length > 0;
   };
 
-  /** Write the app's launcher (again, under its current name). */
+  /** Write the app's launcher (again, under its current name; a rename
+   * while the app is installed rewrites the name and the letter, #6603). */
   async function install(raw) {
     const pageId = typeof raw?.appId === "string" && APP_ID.test(raw.appId) ? raw.appId : null;
     if (!pageId) throw new Error("installed apps: invalid app id");
     const link = pageLink(pageId);
     const name = launcherName(raw.title);
+    // the app's own drawn icon (#6603); this application's when none came
+    const images = parseEntryImages(raw?.images) ?? (deps.iconPngs?.() ?? []).filter(({ size, png }) => pngSize(png) === size);
     await fs.mkdir(dir, { recursive: true });
     await remove(pageId);
     const exists = (file) => fs.access(file).then(() => true, () => false);
@@ -129,7 +128,7 @@ export function createAppLaunchers(deps) {
         ["-replace", "CFBundleIdentifier", "-string", launcherBundleId(pageId)],
         ["-replace", "LSUIElement", "-bool", "YES"],
       ]) await run("/usr/bin/plutil", [...args, plist]);
-      await useIcon(bundle, plist);
+      await useIcon(bundle, plist, images);
       await run("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
     } catch (error) {
       await fs.rm(bundle, { recursive: true, force: true });
@@ -138,10 +137,9 @@ export function createAppLaunchers(deps) {
     return { appId: pageId, title: path.basename(bundle, ".app"), path: bundle };
   }
 
-  /** The icon given (this application's) in place of the script's; the
-   * script's stays when there is none. */
-  async function useIcon(bundle, plist) {
-    const images = (deps.iconPngs?.() ?? []).filter(({ size, png }) => pngSize(png) === size);
+  /** The app's icon (its letter icon, #6603; this application's, before) in
+   * place of the script's; the script's stays when there is none. */
+  async function useIcon(bundle, plist, images) {
     if (images.length === 0) return;
     const resources = path.join(bundle, "Contents", "Resources");
     await fs.writeFile(path.join(resources, "applet.icns"), buildIcns(images));

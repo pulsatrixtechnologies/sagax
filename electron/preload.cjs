@@ -436,7 +436,9 @@ const bridge = {
   ...(process.platform === "darwin" || process.platform === "win32" || process.platform === "linux" ? {
     installedApps: {
       list: () => ipcRenderer.invoke("installed-apps:list"),
-      install: (request) => ipcRenderer.invoke("installed-apps:install", { appId: String(request?.appId ?? ""), title: String(request?.title ?? "") }),
+      // the whole request goes through: it carries the app's drawn letter
+      // icon (#6603) besides the id and the title
+      install: (request) => ipcRenderer.invoke("installed-apps:install", request),
       uninstall: (request) => ipcRenderer.invoke("installed-apps:uninstall", { appId: String(request?.appId ?? "") }),
       // an app's link that waits for a sign-in (#6602): the main window comes forward
       showMain: () => ipcRenderer.invoke("installed-apps:show-main"),

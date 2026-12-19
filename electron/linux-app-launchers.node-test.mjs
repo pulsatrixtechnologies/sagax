@@ -16,6 +16,8 @@ const APP_ID = "Rk3_x-9QpZ";
 const MAIN = await fsp.readFile(new URL("./main.mjs", import.meta.url), "utf8");
 const PRELOAD = await fsp.readFile(new URL("./preload.cjs", import.meta.url), "utf8");
 const PNG = Buffer.from("89504e470d0a1a0a", "hex");
+const DRAWN = await fsp.readFile(new URL("../build/icon.iconset/icon_512x512.png", import.meta.url));
+const dataUrl = (buffer) => `data:image/png;base64,${buffer.toString("base64")}`;
 
 /** A folder on disk: a real temp directory, so the module's own fs reads
  * and writes what the test put there. */
@@ -74,6 +76,16 @@ test("a rename rewrites the entry's name under the same id", async (t) => {
   assert.deepEqual(files, [`${linuxModule.DESKTOP_FILE_PREFIX}${APP_ID}.desktop`]);
   assert.equal(field(await entry(box), "Name"), "Notes, renamed");
   t.after(() => fsp.rm(box.dir, { recursive: true, force: true }));
+});
+
+test("the entry's icon is the app's own drawn 512 PNG when the page sent one, the application's when it did not (#6603)", async (t) => {
+  const box = await folder();
+  t.after(() => fsp.rm(box.dir, { recursive: true, force: true }));
+  await launchers(box).install({ appId: APP_ID, title: "My Notes", images: [{ size: 512, png: dataUrl(DRAWN) }] });
+  assert.deepEqual(await fsp.readFile(path.join(box.iconDir, `${APP_ID}.png`)), DRAWN);
+  // nothing drawn (or no 512 in it): the application's PNG stands in, as before
+  await launchers(box).install({ appId: APP_ID, title: "My Notes", images: [{ size: 1024, png: dataUrl(DRAWN) }] });
+  assert.deepEqual(await fsp.readFile(path.join(box.iconDir, `${APP_ID}.png`)), PNG);
 });
 
 test("uninstall removes the app's entry and its icon only", async (t) => {

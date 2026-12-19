@@ -111,7 +111,7 @@ $SDK/platform-tools/adb install -r android/app/build/outputs/apk/preview/app-pre
 $SDK/platform-tools/adb shell am start -n com.openmausbot.companion.preview/com.openmausbot.companion.MainActivity
 ```
 
-In MausBot Preview, tap Connect my computer, then Other ways to connect, and
+In Sagax Preview, tap Connect my computer, then Other ways to connect, and
 pair manually with the address `10.0.2.2:8820` and the code from the curl (the
 emulator reaches the host at 10.0.2.2; ask for a new code if the window
 closed). On Android 17 two system prompts come first:
@@ -190,7 +190,7 @@ starts a fresh one with its own 20 seconds.
   the cross (leaving the app is not a drop), and the phone icon starts a
   fresh call.
 - Deny the microphone once: the bar reads "Live calls need Microphone access.
-  Enable it in Settings → MausBot." with only the cross (trying again cannot
+  Enable it in Settings → Sagax." with only the cross (trying again cannot
   help until the setting changes); after allowing it in Settings, the phone
   icon asks again.
 
@@ -241,7 +241,7 @@ its temporary data (the log under `openmausbot-verification-evidence` stays).
 ## Sideloading
 
 `./gradlew :app:assemblePreview` writes
-`android/app/build/outputs/apk/preview/app-preview.apk` — **MausBot Preview**,
+`android/app/build/outputs/apk/preview/app-preview.apk` — **Sagax Preview**,
 application id `com.openmausbot.companion.preview`, debug-signed. It installs
 beside the real app with its own pairing and data:
 

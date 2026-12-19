@@ -1,10 +1,13 @@
 // #4152: the message bar as the reference draws it: the placeholder in the
-// reference's faint quaternary ink on one line cut with an ellipsis, and the
+// faintest ink that still reads at 4.5:1 (#8472), on one line cut with an ellipsis, and the
 // + and mic circles on a faint fill with a faint hairline (no visible ring)
 // and a 16 px glyph, 8 px apart.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { SKIN_SCHEMES } from "../lib/skin-families";
+// @ts-expect-error a plain script module
+import { skinTokens } from "../../scripts/check-skin-contrast.mjs";
+import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { SECONDARY_CIRCLE, SECONDARY_GLYPH } from "./ComposerControls";
 
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
@@ -37,7 +40,6 @@ describe("the message bar's look (#4152)", () => {
   it("mixes the reference's alphas from the skin's ink, light skins at the light values", () => {
     // one selector list since #4198, so no line reads as the [data-skin] block
     const dark = rule(/:is\(:root, \[data-skin\]\)/);
-    expect(dark).toMatch(/--composer-placeholder:\s*color-mix\(in srgb, var\(--color-ink\) 38%, transparent\)/);
     expect(dark).toMatch(/--composer-control-fill:\s*color-mix\(in srgb, var\(--color-ink\) 4%, transparent\)/);
     expect(dark).toMatch(/--composer-control-ring:\s*color-mix\(in srgb, var\(--color-ink\) 6%, transparent\)/);
     const lightSelector = css.match(/(:is\((?:\[data-skin="[a-z0-9-]+"\],\s*)+\[data-skin="[a-z0-9-]+"\]\))\s*\{\s*--composer-placeholder:/)?.[1] ?? "";
@@ -53,9 +55,37 @@ describe("the message bar's look (#4152)", () => {
     expect(light.length).toBeGreaterThan(0);
     expect(listed).toEqual(light);
     const lightRule = css.slice(css.indexOf(lightSelector) + lightSelector.length).match(/\{([^}]*)\}/)?.[1] ?? "";
-    expect(lightRule).toMatch(/--composer-placeholder:\s*color-mix\(in srgb, var\(--color-ink\) 40%, transparent\)/);
     expect(lightRule).toMatch(/--composer-control-fill:\s*color-mix\(in srgb, var\(--color-ink\) 6%, transparent\)/);
     expect(lightRule).toMatch(/--composer-control-ring:\s*color-mix\(in srgb, var\(--color-ink\) 8%, transparent\)/);
+  });
+
+  it("reads the placeholder at 4.5:1 on the composer's fill in every skin (#8472)", () => {
+    // The placeholder is text (#8472): the mix is not pinned, its rendered
+    // ratio is, from the alphas the CSS ships and every skin's own ink over
+    // its own composer fill.
+    const alpha = (body: string): number => {
+      const found = /--composer-placeholder:\s*color-mix\(in srgb, var\(--color-ink\) (\d+)%, transparent\)/.exec(body);
+      expect(found, `no --composer-placeholder mix in: ${body.slice(0, 120)}`).toBeTruthy();
+      return Number(found?.[1]);
+    };
+    const darkPct = alpha(rule(/:is\(:root, \[data-skin\]\)/));
+    const lightSelector = css.match(/(:is\((?:\[data-skin="[a-z0-9-]+"\],\s*)+\[data-skin="[a-z0-9-]+"\]\))\s*\{\s*--composer-placeholder:/)?.[1] ?? "";
+    const lightPct = alpha(css.slice(css.indexOf(lightSelector) + lightSelector.length).match(/\{([^}]*)\}/)?.[1] ?? "");
+    const sheets = skinBlockSheets();
+    const channel = (v: number) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : (((v / 255) + 0.055) / 1.055) ** 2.4);
+    const luminance = ([r, g, b]: number[]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+    for (const [id, scheme] of Object.entries(SKIN_SCHEMES)) {
+      const tokens = skinTokens(sheets, id);
+      const ink = /^#(..)(..)(..)/.exec(tokens["--color-ink"] ?? "")?.slice(1).map((part) => parseInt(part, 16));
+      const ground = /^#(..)(..)(..)/.exec(tokens["--color-composer"] ?? "")?.slice(1).map((part) => parseInt(part, 16));
+      expect(ink && ground, `${id}: no opaque ink or composer fill`).toBeTruthy();
+      const pct = (scheme === "light" ? lightPct : darkPct) / 100;
+      // color-mix(ink N%, transparent) composited on the opaque fill, as the
+      // browser paints it, then the WCAG 2.x text ratio
+      const flat = ink!.map((v, i) => v * pct + ground![i] * (1 - pct));
+      const [hi, lo] = [luminance(flat), luminance(ground!)].sort((a, b) => b - a);
+      expect((hi + 0.05) / (lo + 0.05), `${id}: placeholder under 4.5:1`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("draws the quiet circles without the field border's ring, glyphs at 16 px", () => {

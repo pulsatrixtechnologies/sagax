@@ -1,8 +1,10 @@
 // #8508: a folder copied both ways between the person's two computers,
 // hashes matching, and a corrupted copy refused. The fake computers below
 // keep the desktop's own semantics (shared-computer-access.mjs): read_file
-// returns sha256, write_file without a hash creates (EEXIST when the file is
-// there), with a hash it overwrites only while the file still matches.
+// returns sha256 and fails a folder read with the desktop's real error (no
+// EISDIR), list_files fails a file path with ENOTDIR, write_file without a
+// hash creates (EEXIST when the file is there), with a hash it overwrites
+// only while the file still matches.
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { copyBetweenComputers, type CopyComputerRequest } from "./copy-between-computers.ts";
@@ -25,14 +27,21 @@ function fakeComputers(files: Record<string, Record<string, string>>) {
     if (operation.action === "read_file") {
       const data = disk.get(operation.path ?? "");
       if (!data) {
-        // A folder where a file was asked for (the folder root included): the desktop fails the read with EISDIR.
+        // A folder where a file was asked for (the folder root included): the desktop opens it,
+        // stat.isFile() is false and it fails with its own error, no EISDIR and no code.
         const isFolder = !operation.path || [...disk.keys()].some(key => key.startsWith(`${operation.path}/`));
-        if (isFolder) throw err("EISDIR", "is a directory");
+        if (isFolder) throw new Error("Only regular, single-link files up to 256 KiB can be shared");
         throw err("ENOENT", `no such file: ${operation.path}`);
       }
       return { content: data.toString("base64"), encoding: "base64", bytes: data.length, sha256: sha(data) };
     }
     if (operation.action === "list_files") {
+      // The desktop lists with readdir: a file path fails ENOTDIR, a missing
+      // folder ENOENT; only a real folder lists.
+      if (disk.has(operation.path ?? "")) throw err("ENOTDIR", "not a directory");
+      if (operation.path && ![...disk.keys()].some(key => key.startsWith(`${operation.path}/`))) {
+        throw err("ENOENT", `no such folder: ${operation.path}`);
+      }
       const prefix = operation.path ? `${operation.path}/` : "";
       const entries = [...disk.keys()].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length));
       const seen = new Map<string, { name: string; type: string }>();
@@ -89,6 +98,13 @@ describe("copy_between_computers", () => {
     });
     expect(a.disk("laptop-b").get("report.txt")?.toString()).toBe("v2");
     expect(report.copied[0]?.sha256).toBe(sha(Buffer.from("v2")));
+  });
+
+  it("refuses a source missing on the source computer", async () => {
+    const a = fakeComputers({ "desktop-a": { "note.md": "hello" }, "laptop-b": {} });
+    await expect(copyBetweenComputers({
+      request: a.request, from: { ...from, path: "gone.txt" }, to, active: () => true,
+    })).rejects.toThrow(/ENOENT/);
   });
 
   it("refuses a corrupted copy", async () => {

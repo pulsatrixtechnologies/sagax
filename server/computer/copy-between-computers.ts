@@ -54,7 +54,6 @@ type ListResult = { entries?: Array<{ name?: unknown; type?: unknown }>; truncat
 
 const refusal = (message: string) => Object.assign(new Error(message), { status: 409, code: "copy_refused" });
 const alreadyExists = (error: unknown) => /EEXIST|exists/i.test(String((error as Error)?.message ?? error));
-const isDirectory = (error: unknown) => /EISDIR|is a directory/i.test(String((error as Error)?.message ?? error));
 const join = (prefix: string, name: string) => (prefix ? `${prefix}/${name}` : name);
 
 /** Read one source file's content and hash. */
@@ -146,14 +145,21 @@ export async function copyBetweenComputers(opts: CopyOptions): Promise<CopyRepor
   const source = opts.from.path.trim();
   const copied: CopiedFile[] = [];
   let bytes = 0;
-  let sourceIsFolder = false;
+  // A folder is a path that lists: the desktop lists it (entries back, an
+  // empty folder lists nothing), while a file path fails the listing with
+  // ENOTDIR and anything else (a missing path, ENOENT) is rethrown. The
+  // desktop's read_file probe is not used to tell the two apart: it fails a
+  // folder read with its own "Only regular, single-link files..." error, a
+  // message this must not depend on.
+  let listed: ListResult | undefined;
   try {
-    await readSource(opts, source);
+    listed = (await opts.request({
+      computer_id: opts.from.computer_id, action: "list_files", folder_id: opts.from.folder_id, ...(source ? { path: source } : {}),
+    })) as ListResult;
   } catch (error) {
-    if (!isDirectory(error)) throw error;
-    sourceIsFolder = true;
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOTDIR") throw error;
   }
-  if (!sourceIsFolder) {
+  if (!listed) {
     bytes = await copyOneFile(opts, source, copied, bytes);
     return { copied, skipped: [], bytes };
   }

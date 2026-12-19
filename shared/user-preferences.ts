@@ -199,6 +199,9 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.lightModelMenu.v1",
   // Hide bot avatars in the sidebar, the same kind of switch
   "sagax.hideSidebarAvatars.v1",
+  // the accent of a 1:1 conversation on a theme that offers the choice,
+  // "bot" | "black"; absent is the bot's colour (src/lib/chat-accent.ts, #8695)
+  "sagax.chatAccent.v1",
   // a record window's size and place, per person and per type of window, with
   // its split and its tables' columns (src/lib/record-window-layout.ts,
   // M-20261127-147): the one window size that follows the person

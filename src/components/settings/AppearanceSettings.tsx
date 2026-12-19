@@ -1,5 +1,7 @@
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { botBubbleAccent, botReplyBubbles } from "@/lib/bot-reply-bubbles";
+import { chatAccent, type ChatAccent } from "@/lib/chat-accent";
+import { useSkinAccentBlack } from "@/lib/color-scheme";
 // Settings > Appearance, laid out as the reference design's settings pages (0.5.6):
 // grey headings outside the cards, compact rows (label at the left, control
 // at the right), pill menus rather than native selects, no help text but a
@@ -171,6 +173,29 @@ function PrimaryBotStyleRow() {
         options={[
           { value: "tile", label: t("sidebar.primaryStyle.tile") },
           { value: "row", label: t("sidebar.primaryStyle.row") },
+        ]}
+      />
+    </CompactRow>
+  );
+}
+
+/** The accent of a 1:1 conversation (#8695): the bot's own colour, the
+ * default, or black, on the person's messages and the cards. Shown only where
+ * the worn theme offers the choice (src/lib/chat-accent.ts); hidden elsewhere,
+ * never greyed. The person's own setting. */
+export function ChatAccentRow() {
+  const offered = useSkinAccentBlack() !== null;
+  const accent = chatAccent.use();
+  if (!offered) return null;
+  return (
+    <CompactRow label={t("settings.chatAccent.title")} rowId="chatAccent">
+      <PillSelect<ChatAccent>
+        value={accent}
+        ariaLabel={t("settings.chatAccent.chooseAria")}
+        onChange={(next) => chatAccent.set(next === "black" ? "black" : "bot")}
+        options={[
+          { value: "bot", label: t("settings.chatAccent.bot") },
+          { value: "black", label: t("settings.chatAccent.black") },
         ]}
       />
     </CompactRow>
@@ -805,6 +830,7 @@ export function AppearanceSettings() {
         <SwitchLine label={t("settings.botReplyBubbles.title")} checked={replyBubbles} onChange={(on) => botReplyBubbles.set(on ? "on" : "off")} rowId="botReplyBubbles" />
         <SwitchLine label={t("settings.followUpSuggestions.title")} checked={followUps} onChange={(on) => followUpSuggestions.set(on ? "on" : "off")} rowId="followUpSuggestions" />
         <PersonalizeRows group="conversation" remoteActive={remoteActive} />
+        <ChatAccentRow />
         <SwitchLine label={t("settings.botBubbleAccent.title")} checked={bubbleAccent} onChange={(on) => botBubbleAccent.set(on ? "1" : "0")} rowId="botBubbleAccent" />
         <ThreadsViewRow />
         <FreshTopicRow />

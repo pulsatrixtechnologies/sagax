@@ -11,7 +11,9 @@
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
  * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
- * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
+ * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
+ * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=question (a question card closes the conversation, #8695) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -95,6 +97,16 @@ const conversation: Message[] = [
   // one page, so the file card is in the conversation and Claude can open its right pane
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
+if (params.get("card") === "question") {
+  conversation.push(
+    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", 9, "page"),
+    { id: "q-site", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: "", subtitle: "", options: [], requestId: "req-site", requestType: "question",
+        questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
 if (screen === "chat" && layout.page.opens === "beside") {
@@ -110,7 +122,7 @@ const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: un
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
     ...(screen === "home" ? noMessage("nova") : {}) },
-  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: "pink", mascotBody: "circle", section: "My team" }, "", 8),
+  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
     ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),

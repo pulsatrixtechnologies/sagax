@@ -340,7 +340,7 @@
     },
     {
       "name": "copy_between_computers",
-      "description": "Copy one file or folder between two of the person's shared computers, on demand. Discover computer_id and folder_id with list_shared_computers; paths are relative to the folder and a folder copies recursively. Every file is read from the source with its sha256 and written under that hash: a mismatch or a corrupted copy is reported and the copy is refused. The destination folder must be lent for writing; an existing destination file is overwritten. Use when the person asks for a file to move between their own computers; no other transfer crosses computers.",
+      "description": "Copy a file or folder between the person's shared computers. Ids from list_shared_computers. Relative paths, folder copied whole. sha256 checked; mismatch refused. Destination writable; existing files overwritten.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -1036,6 +1036,69 @@
           },
           "task_id": {
             "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      }
+    },
+    {
+      "name": "progress_update",
+      "description": "Your durable progress registry for this thread: objective, steps, facts, next step. It is in your prompt every turn and survives compaction and session renewal. read shows it; write sets the fields you pass (goal; steps replaces the list; fact/unfact add/remove one; next); clear removes it. Keep it current as you work.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write",
+              "clear"
+            ]
+          },
+          "goal": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "steps": {
+            "type": "array",
+            "maxItems": 30,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "pending",
+                    "done",
+                    "blocked"
+                  ]
+                }
+              },
+              "required": [
+                "text",
+                "status"
+              ]
+            }
+          },
+          "fact": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "unfact": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "next": {
+            "type": "string",
+            "maxLength": 240
           }
         },
         "required": [

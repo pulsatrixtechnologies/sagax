@@ -48,21 +48,43 @@ export async function protectedIdentities(roots) {
   return identities;
 }
 
-/** Refuse anything the operating system resolves inside a protected root. A
- * write may create a file that does not exist yet, so fall back to the nearest
- * existing ancestor, then walk that resolved chain comparing identities. */
-export async function assertOutsideProtected(identities, target) {
-  if (!identities.size) return;
+/** The path an ordinary write already resolves, one component at a time.
+ * realpath of the nearest ancestor that exists, then the parts that are not
+ * on disk yet. One walk: identities for what exists, the full path for what
+ * does not. */
+async function resolvedPath(target) {
+  const missing = [];
   let current = path.resolve(target);
   for (;;) {
-    try { current = await fs.realpath(current); break; }
-    catch (error) {
+    try {
+      const existing = await fs.realpath(current);
+      return { existing, full: missing.length ? path.join(existing, ...missing) : existing, found: true };
+    } catch (error) {
       if (!absent(error)) throw error;
       const parent = path.dirname(current);
-      if (parent === current) return;
+      if (parent === current) return { existing: current, full: missing.length ? path.join(current, ...missing) : current, found: false };
+      missing.unshift(path.basename(current));
       current = parent;
     }
   }
+}
+
+/** Refuse anything the operating system resolves inside a protected root. A
+ * write may create a file that does not exist yet, so fall back to the nearest
+ * existing ancestor, then walk that resolved chain comparing identities.
+ * `roots`, when passed, are compared the same way: each protected entry is
+ * resolved, including parts that do not exist yet, and the final target must
+ * not land on or under one. Path text alone misses a home spelled through a link. */
+export async function assertOutsideProtected(identities, target, roots) {
+  const listed = [];
+  for (const root of roots ?? []) if (typeof root === "string" && root) listed.push(root);
+  if (!identities.size && !listed.length) return;
+  const chain = await resolvedPath(target);
+  for (const root of listed) {
+    if (insideRoot((await resolvedPath(root)).full, chain.full)) throw new Error(PROTECTED);
+  }
+  if (!identities.size || !chain.found) return;
+  let current = chain.existing;
   for (;;) {
     let identity;
     try { identity = await identify(current); }
@@ -87,29 +109,21 @@ const insideRoot = (root, candidate) => {
   return target === base || target.startsWith(prefix);
 };
 
-/** Path text, not identity: a protected folder that does not exist yet has
- * no inode, so containment by {dev, ino} would let a write create it. */
-function underProtectedSpelling(roots, candidate) {
-  for (const root of roots ?? []) {
-    if (typeof root === "string" && root && insideRoot(root, candidate)) return true;
-  }
-  return false;
-}
-
 /** Missing parents for a folder copy only. One component at a time, never a
  * recursive mkdir of a spelling checked earlier. A link is refused. A
- * component that resolves outside the shared folder is removed when it is
- * the empty directory just created, and the write does not happen. */
+ * component that resolves outside the shared folder, or onto a protected
+ * path, is removed when it is the empty directory just created, and the
+ * write does not happen. */
 async function createParentsInside(root, relative, protectedPaths) {
   const parts = String(relative ?? "").split("/").filter(part => part && part !== ".");
   if (!parts.length) return;
   const target = path.join(root, ...parts);
-  if (underProtectedSpelling(protectedPaths, target)) throw new Error(PROTECTED);
+  await assertOutsideProtected(new Set(), target, protectedPaths);
   let built = root;
   for (const part of parts.slice(0, -1)) {
     if (part === ".." || /[\\:\0]/.test(part)) throw new Error("Use a relative path inside the shared folder");
     const next = path.join(built, part);
-    if (underProtectedSpelling(protectedPaths, next)) throw new Error(PROTECTED);
+    await assertOutsideProtected(new Set(), next, protectedPaths);
     let info;
     try { info = await fs.lstat(next, { bigint: true }); }
     catch (error) { if (!absent(error)) throw error; }
@@ -131,6 +145,11 @@ async function createParentsInside(root, relative, protectedPaths) {
       if (!insideRoot(root, resolved)) {
         await fs.rmdir(resolved).catch(() => {});
         throw new Error(LINK);
+      }
+      try { await assertOutsideProtected(await protectedIdentities(protectedPaths), next); }
+      catch (error) {
+        await fs.rmdir(next).catch(() => {});
+        throw error;
       }
     } else {
       const resolved = await fs.realpath(next);

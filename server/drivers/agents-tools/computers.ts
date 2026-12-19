@@ -25,7 +25,7 @@ export const DEF_SHARED_COMPUTER = {
 
 export const DEF_COPY_BETWEEN_COMPUTERS = {
     name: "copy_between_computers",
-    description: "Copy one file or folder between two of the person's shared computers, on demand. Discover computer_id and folder_id with list_shared_computers; paths are relative to the folder and a folder copies recursively. Every file is read from the source with its sha256 and written under that hash: a mismatch or a corrupted copy is reported and the copy is refused. The destination folder must be lent for writing; an existing destination file is overwritten. Use when the person asks for a file to move between their own computers; no other transfer crosses computers.",
+    description: "Copy a file or folder between the person's shared computers. Ids from list_shared_computers. Relative paths, folder copied whole. sha256 checked; mismatch refused. Destination writable; existing files overwritten.",
     inputSchema: { type: "object", additionalProperties: false, properties: {
       from: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },
       to: { type: "object", additionalProperties: false, properties: { computer_id: { type: "string" }, folder_id: { type: "string" }, path: { type: "string" } }, required: ["computer_id", "folder_id", "path"] },

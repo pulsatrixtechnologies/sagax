@@ -418,3 +418,21 @@ test("a write does not create an absent protected folder or follow a parent link
   await assert.rejects(run({ action: "write_file", path: "other/file.js", content: "no" }), /ENOENT|no such file/);
   await assert.rejects(stat(path.join(home, "other")), { code: "ENOENT" });
 });
+
+test("a protected home spelled through a linked ancestor is refused and nothing is created", async t => {
+  const dir = await realpath(await mkdtemp(path.join(tmpdir(), "shared-linked-ancestor-")));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const realParent = path.join(dir, "real");
+  const home = path.join(realParent, "home");
+  await mkdir(home, { recursive: true });
+  await symlink(realParent, path.join(dir, "alias"));
+  const folder = { id: randomUUID(), path: home, write: true };
+  const grant = { enabled: true, folders: [folder], protectedPaths: personalSecretPaths(path.join(dir, "alias", "home")) };
+  const signal = new AbortController().signal;
+  const run = operation => executeSharedOperation(grant, { folder_id: folder.id, ...operation }, signal);
+  for (const rel of [".ssh/authorized_keys", "Library/LaunchAgents/run.plist"]) {
+    await assert.rejects(run({ action: "write_file", path: rel, content: "pwned", create_parents: true }), /cannot be accessed|ENOENT|no such file/i);
+    await assert.rejects(stat(path.join(home, rel)), { code: "ENOENT" });
+    await assert.rejects(stat(path.dirname(path.join(home, rel))), { code: "ENOENT" });
+  }
+});

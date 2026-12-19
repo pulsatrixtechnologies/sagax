@@ -32,6 +32,9 @@ export declare function acquireDataDirLeaseForProcess(
 
 export declare function dataDirLeaseIsActive(dataDir: string): boolean;
 
+/** Close directory-lock connections this process still holds. A refused release keeps its lock; a test that then deletes the directory closes the connection first. */
+export declare function closeHeldDirectoryLocks(): void;
+
 /** Tests only: stand in for Linux /proc identity reads. Pass null to restore. */
 export declare function setProcessIdentityProbesForTesting(
   probes: { pidNamespace?: () => string | null; processStart?: (pid: number) => number | null } | null,

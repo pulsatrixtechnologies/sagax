@@ -1,7 +1,8 @@
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { closeImportedStores, recordTempDir } from "../testing/temp-dirs.ts";
 
 import type { PackageDocument } from "../../shared/package-format.ts";
 
@@ -12,6 +13,10 @@ let home: string;
 /** A real Store, RoutineManager, skill store, memory and section registry in
  * a throwaway home; MCP config and policy are in-memory stand-ins. */
 async function installation(options: { refuse?: (name: string) => string | undefined; servers?: Record<string, unknown> } = {}) {
+  // The previous graph's database is still open until it is closed. Resetting
+  // first would leave that connection behind, and Windows would not remove
+  // its directory.
+  await closeImportedStores();
   home = mkdtempSync(join(tmpdir(), "omb-package-import-"));
   vi.resetModules();
   vi.stubEnv("HOME", home);
@@ -56,10 +61,12 @@ async function installation(options: { refuse?: (name: string) => string | undef
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("../messages/message-db.ts");
-  closeMessageDb();
+  // Closes the same module instance installation imported, registry included.
+  // The shared setup then removes the directory once. A handle left open
+  // makes that removal fail.
+  await closeImportedStores();
   vi.unstubAllEnvs();
-  rmSync(home, { recursive: true, force: true });
+  recordTempDir(home);
 });
 
 describe("importing a whole team", () => {

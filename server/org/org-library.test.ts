@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { closeImportedStores, recordTempDir } from "../testing/temp-dirs.ts";
 
 import { canonicalJson, parsePackageDocument } from "../../shared/package-format.ts";
 
@@ -77,8 +78,11 @@ function snapshot(): string {
 /** A real Store, RoutineManager and skill store in a throwaway home (or in
  * `from`, a snapshot, to start again from what it holds). */
 async function installation(from?: string) {
+  // The previous graph's database is still open until it is closed. Resetting
+  // first would leave that connection behind, and Windows would not remove
+  // its directory.
+  await closeImportedStores();
   if (from) {
-    (await import("../messages/message-db.ts")).closeMessageDb();
     home = from;
   } else {
     home = mkdtempSync(join(tmpdir(), "omb-org-library-"));
@@ -144,11 +148,13 @@ async function installation(from?: string) {
 }
 
 afterEach(async () => {
-  const { closeMessageDb } = await import("../messages/message-db.ts");
-  closeMessageDb();
+  // Closes the same module instance installation imported, registry included.
+  // The shared setup then removes each directory once. A handle left open
+  // makes that removal fail.
+  await closeImportedStores();
   vi.unstubAllEnvs();
   vi.useRealTimers();
-  for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of homes.splice(0)) recordTempDir(dir);
 });
 
 describe("the catalog", () => {

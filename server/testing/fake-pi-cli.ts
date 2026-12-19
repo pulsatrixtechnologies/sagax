@@ -13,9 +13,9 @@
 //                  | turn-error | no-models | exit-early | compaction | compaction-recovery
 //                  | compaction-recovery-upstream | prompt-reject | omp-chunk | stderr-flood
 //                  | old-rpc (get_state is an unknown command and new_session carries
-//                  no session file. Nothing is written at boot: a persisted pi
-//                  writes its session file on the first user message, and a
-//                  file already in the folder is another conversation's)
+//                  no session file; with FAKE_PI_SESSIONS set it writes the session
+//                  file for the folder at boot, as pi's session-manager does, so the
+//                  driver can still learn which session this turn opened)
 //                  | extension-load-error (pi cannot load the `-e` extension whose
 //                  file name is FAKE_PI_BAD_EXTENSION and exits) | extension-load-error-always
 //                  (pi cannot load an extension outside the kit and exits)
@@ -187,6 +187,21 @@ function namePersistedSession(): void {
   currentSessionFile = join(process.env.FAKE_PI_SESSIONS, sessionFolderName(process.cwd()), `${timestamp}_${persistedSessionId}.jsonl`);
 }
 namePersistedSession();
+// old-rpc: like pi's session-manager, the session opens at boot and its file
+// is written for the folder right away; get_state is the only command that
+// would name it, and an older surface does not know it.
+if (mode === "old-rpc" && process.env.FAKE_PI_SESSIONS) {
+  try {
+    const dir = join(process.env.FAKE_PI_SESSIONS, sessionFolderName(process.cwd()));
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const id = `old-session-${process.pid}-${Date.now()}`;
+    const timestamp = new Date().toISOString();
+    writeFileSync(join(dir, `${timestamp.replace(/[:.]/g, "-")}_${id}.jsonl`),
+      JSON.stringify({ type: "session", version: 3, id, timestamp, cwd: process.cwd() }) + "\n", { mode: 0o600 });
+  } catch {
+    /* never let writing a session file break a run */
+  }
+}
 /** User messages already in the session file, then this prompt. The file is
  * created here, not at boot: until a user message exists, pi has only the
  * path from get_state. */

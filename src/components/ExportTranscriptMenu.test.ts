@@ -80,6 +80,62 @@ describe("the conversation's ... menu", () => {
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
+  // Review of #8546: the panel draws inside the chat column, which is
+  // `isolate`, so a menu drawn there could never rise above the composer dock
+  // (#8499). The portal to the body is the fix: it must be provable from the
+  // DOM, not just from queries that an in-column menu would also answer.
+  it("portals the open menu to the body, above the chat column and its dock", () => {
+    const container = render({ onExportBot: vi.fn() });
+    open(container);
+    const panel = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(panel.parentElement).toBe(document.body);
+    expect(container.contains(panel)).toBe(false);
+    // the last child of the body: it paints over everything of the column,
+    // the composer dock included, as a fixed layer above it
+    expect(document.body.lastElementChild).toBe(panel);
+    const classes = (panel.getAttribute("class") ?? "").split(/\s+/);
+    expect(classes).toContain("fixed");
+    expect(classes.some((name) => /^z-\d+$/.test(name))).toBe(true);
+  });
+
+  it("opens the Export submenu whole, portaled out of the scrolling panel", () => {
+    const container = render({ onExportBot: vi.fn() });
+    open(container);
+    flushSync(() => menuRoot().querySelector<HTMLButtonElement>("[data-export-submenu]")!.click());
+    const sub = menuRoot().querySelector("[data-export-choices]")!;
+    // the panel scrolls a tall menu (overflow-y computes overflow-x to
+    // auto), which would cut a side submenu drawn inside it: the submenu is
+    // a direct child of the body, placed fixed, so every row shows
+    expect(sub.parentElement).toBe(document.body);
+    const classes = (sub.getAttribute("class") ?? "").split(/\s+/);
+    expect(classes).toContain("fixed");
+    // the panel keeps its scroll for a tall menu
+    expect((document.querySelector('[role="menu"]')!.getAttribute("class") ?? "")).toContain("overflow-y-auto");
+  });
+
+  // The menu closes over a short exit pop: give the removal its deadline.
+  const settled = () => new Promise((done) => setTimeout(done, 200));
+
+  it("focuses the first row on open, and gives focus back to the trigger on Escape", async () => {
+    const container = render({ onExportBot: vi.fn() });
+    open(container);
+    const first = menuRoot().querySelector<HTMLElement>('[role^="menuitem"]')!;
+    expect(document.activeElement).toBe(first);
+    flushSync(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(document.activeElement).toBe(container.querySelector("[data-conversation-menu]"));
+    await settled();
+    expect(menuRoot().querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("gives focus back to the trigger on an outside click", async () => {
+    const container = render({ onExportBot: vi.fn() });
+    open(container);
+    flushSync(() => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    expect(document.activeElement).toBe(container.querySelector("[data-conversation-menu]"));
+    await settled();
+    expect(menuRoot().querySelector('[role="menu"]')).toBeNull();
+  });
+
   it("closes the submenu with the left arrow and gives focus back to Export", () => {
     const container = render({ onExportBot: vi.fn() });
     open(container);

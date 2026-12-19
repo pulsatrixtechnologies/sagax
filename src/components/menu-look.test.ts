@@ -271,12 +271,15 @@ describe("a menu sized to its content stays in the window", () => {
   // its measured size through useMenuInWindow.
   const width = 360;
   const height = 200;
+  // Deliberately not the stub's rect: the placement must read the layout size
+  // (offsetWidth/offsetHeight), not the rect (a pop-in's scale must not move
+  // a menu, #8499). Same values for both would stay green on the rect.
+  const rectWidth = 240;
+  const rectHeight = 120;
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
-      return { width: "menu" in this.dataset ? width : 0, height: "menu" in this.dataset ? height : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+      return { width: "menu" in this.dataset ? rectWidth : 0, height: "menu" in this.dataset ? rectHeight : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
-    // The placement reads the layout size (a pop-in's scale must not move a
-    // menu, #8499), so the stub answers offsetWidth/offsetHeight too.
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? width : 0; } });
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? height : 0; } });
     vi.stubGlobal("innerWidth", 1000);

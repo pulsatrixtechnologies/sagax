@@ -98,10 +98,17 @@ export function ExportTranscriptMenu({
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [sub, setSub] = useState(false);
+  // The submenu portals to the body too, placed like the panel: the panel
+  // scrolls a tall menu (overflow-y computes overflow-x to auto), so a side
+  // submenu drawn inside it was cut (review of #8546).
+  const [subAnchor, setSubAnchor] = useState<{ x: number; y: number } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const subWrapRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
   useMenuInWindow(panelRef, motion.value && { left: motion.value.x, top: motion.value.y, right: true });
+  useMenuInWindow(subRef, subAnchor && { left: subAnchor.x, top: subAnchor.y, right: true });
   const resetTimer = useRef<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
 
@@ -114,15 +121,21 @@ export function ExportTranscriptMenu({
   useEffect(() => {
     if (!open) return;
 
+    // The first row takes focus on open and the trigger takes it back on
+    // Escape and on an outside click, as the bot actions menu does.
+    panelRef.current?.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])')?.focus();
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !panelRef.current?.contains(event.target) && !subRef.current?.contains(event.target)) {
         setOpen(false);
+        triggerRef.current?.focus();
       }
     };
 
@@ -178,14 +191,21 @@ export function ExportTranscriptMenu({
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
   const tools = Boolean(onToggleInspector || data || watch);
 
+  // The portaled submenu's anchor: its right edge 4px into the row (the
+  // reference's overlap, SUBMENU_SIDE_OFFSET), its top on the row.
+  const anchorSub = () => {
+    const rect = subWrapRef.current?.getBoundingClientRect();
+    if (rect) setSubAnchor({ x: rect.left - SUBMENU_SIDE_OFFSET, y: rect.top });
+  };
   const openSub = (focus: boolean) => {
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+    anchorSub();
     setSub(true);
     if (focus) requestAnimationFrame(() => subRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus());
   };
   const hoverSub = (next: boolean) => {
     if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setSub(next), next ? SUB_OPEN_MS : SUB_CLOSE_MS);
+    hoverTimer.current = window.setTimeout(() => { if (next) anchorSub(); setSub(next); }, next ? SUB_OPEN_MS : SUB_CLOSE_MS);
   };
   const exportRow = (entry: (typeof exports)[number], inSub = false) => (
     <button key={entry.key} type="button" role="menuitem" {...entry.attr} onClick={entry.onSelect} className={ROW}
@@ -199,6 +219,7 @@ export function ExportTranscriptMenu({
     <div className="relative" ref={menuRef}>
       <button
         type="button"
+        ref={triggerRef}
         onClick={() => {
           if (open) { setOpen(false); return; }
           // The menu's right edge lines up with the control's right edge (the
@@ -228,6 +249,7 @@ export function ExportTranscriptMenu({
             navigateThreadMenu(event);
           }}
           style={{ left: motion.value.x, top: motion.value.y }}
+          onScroll={() => setSub(false)}
           className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
         >
           {share && (
@@ -289,7 +311,7 @@ export function ExportTranscriptMenu({
 
           {exports.length === 1 && exportRow(exports[0]!)}
           {exports.length > 1 && (
-            <div className="relative" onPointerOver={() => { if (!sub) hoverSub(true); }}>
+            <div ref={subWrapRef} className="relative" onPointerOver={() => { if (!sub) hoverSub(true); }}>
               <button
                 type="button"
                 role="menuitem"
@@ -308,29 +330,6 @@ export function ExportTranscriptMenu({
                 <span className="flex-1 truncate">{t("chat.export.submenu")}</span>
                 <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
               </button>
-              {sub && (
-                // one level, opened toward the window (the button sits at its right edge)
-                <div
-                  ref={subRef}
-                  role="menu"
-                  aria-label={t("chat.export.submenu")}
-                  data-export-choices=""
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Escape") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      setSub(false);
-                      panelRef.current?.querySelector<HTMLElement>("[data-export-submenu]")?.focus();
-                      return;
-                    }
-                    navigateThreadMenu(event);
-                  }}
-                  className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute top-0 z-50")}
-                  style={{ right: `calc(100% + ${SUBMENU_SIDE_OFFSET}px)` }}
-                >
-                  {exports.map((entry) => exportRow(entry, true))}
-                </div>
-              )}
             </div>
           )}
 
@@ -414,6 +413,32 @@ export function ExportTranscriptMenu({
               </button>
             </>
           )}
+        </div>,
+        document.body,
+      )}
+
+      {/* one level, opened toward the window (the button sits at its right
+          edge), portaled to the body so the panel's scroll never cuts it */}
+      {sub && subAnchor && createPortal(
+        <div
+          ref={subRef}
+          role="menu"
+          aria-label={t("chat.export.submenu")}
+          data-export-choices=""
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              setSub(false);
+              panelRef.current?.querySelector<HTMLElement>("[data-export-submenu]")?.focus();
+              return;
+            }
+            navigateThreadMenu(event);
+          }}
+          style={{ left: subAnchor.x, top: subAnchor.y }}
+          className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-50")}
+        >
+          {exports.map((entry) => exportRow(entry, true))}
         </div>,
         document.body,
       )}

@@ -3,7 +3,7 @@
 // records-excluded default.
 import { describe, expect, it } from "vitest";
 
-import { pageContentHash, pageFolderFiles, pageFolderName, pullPage, pushPage, type PageFolder, type PageRemoteRepository, type PageSyncState, type SyncablePage } from "./page-sync";
+import { assignPageFolders, pageContentHash, pageFolderFiles, pageFolderName, pullPage, pushPage, type PageFolder, type PageRemoteRepository, type PageSyncState, type SyncablePage } from "./page-sync";
 
 /** The fake remote: folders of files in memory, with every write recorded. */
 function fakeRepository(seed: Record<string, PageFolder> = {}): PageRemoteRepository & { writes: string[]; files: Map<string, Map<string, string>> } {
@@ -132,5 +132,45 @@ describe("the pages sync engine (#6453)", () => {
   it("names a page's folder from its title, falling back to the page id", () => {
     expect(pageFolderName(samplePage())).toBe("workshop-notes");
     expect(pageFolderName(samplePage({ title: "A", pageId: "pg-9" }))).toBe("pg-9");
+  });
+
+  it("records a delete/modify conflict instead of removing a file the repository also changed", async () => {
+    const repo = fakeRepository();
+    const page = samplePage();
+    const pushed = await pushPage(repo, pageFolderName(page), page, neverSynced, { includeRecords: true });
+    const base = pushed.synced;
+
+    // The records option goes back off in the app, and the repository
+    // changed records.json in the meantime (a collaborator's edit).
+    await repo.writeFile("workshop-notes", "records.json", JSON.stringify([{ id: "row-1", note: "Edited in the repository" }], null, 2));
+    const excluded = await pushPage(repo, "workshop-notes", page, { synced: base, conflicts: [] });
+
+    expect(excluded.conflicts).toHaveLength(1);
+    expect(excluded.conflicts[0]).toMatchObject({
+      pageId: "pg-1", folder: "workshop-notes", path: "records.json",
+      local: null, base: base["records.json"],
+    });
+    expect(excluded.removed).toEqual([]); // nothing is removed, the remote version is not lost
+    expect(await repo.readFile("workshop-notes", "records.json")).toBe(excluded.conflicts[0].remote);
+    // The conflicting path keeps its old base, the conflict stays visible.
+    expect(excluded.synced["records.json"]).toBe(base["records.json"]);
+
+    // A delete the repository did not touch removes the file as before.
+    await repo.writeFile("workshop-notes", "records.json", base["records.json"] ?? "");
+    const untouched = await pushPage(repo, pageFolderName(page), page, { synced: base, conflicts: [] });
+    expect(untouched.conflicts).toEqual([]);
+    expect(untouched.removed).toEqual(["records.json"]);
+    expect(await repo.readFile("workshop-notes", "records.json")).toBeNull();
+  });
+
+  it("keeps two pages whose titles give the same slug in different folders", () => {
+    const first = samplePage({ pageId: "pg-1" });
+    const second = samplePage({ pageId: "pg-2" });
+    const folders = assignPageFolders([first, second]);
+    expect(folders["pg-1"]).toBe("workshop-notes");
+    expect(folders["pg-2"]).toMatch(/^workshop-notes-[0-9a-f]{6}$/);
+    expect(folders["pg-2"]).not.toBe(folders["pg-1"]);
+    // The suffix is stable across runs.
+    expect(assignPageFolders([first, second])["pg-2"]).toBe(folders["pg-2"]);
   });
 });

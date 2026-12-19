@@ -78,6 +78,27 @@ export function pageFolderName(page: Pick<SyncablePage, "pageId" | "title">): st
   return slug.length >= 2 ? slug : page.pageId;
 }
 
+/** The folders a batch of pages takes together, pageId -> folder. Each page
+ * takes its usual name, but a page whose name another page of the batch
+ * already took gets a short stable suffix derived from its page id, so two
+ * pages whose titles give the same slug never share one folder and conflict
+ * at every sync. Pure. */
+export function assignPageFolders(pages: SyncablePage[]): Record<string, string> {
+  const folders: Record<string, string> = {};
+  const taken = new Set<string>();
+  for (const page of pages) {
+    let name = pageFolderName(page);
+    if (taken.has(name)) {
+      for (let attempt = 1; taken.has(name); attempt++) {
+        name = `${pageFolderName(page)}-${pageContentHash(`${page.pageId}:${attempt}`).slice(0, 6)}`;
+      }
+    }
+    taken.add(name);
+    folders[page.pageId] = name;
+  }
+  return folders;
+}
+
 /** The files a page's folder holds: the document, its meta, and the records
  * only when the setting includes them. Pure. */
 export function pageFolderFiles(page: SyncablePage, options: PageSyncOptions = {}): PageFolder {
@@ -127,8 +148,11 @@ export interface PagePushResult {
 /** Push a changed page (#6453): every file whose hash differs from the last
  * synced folder goes to the repository. A file the repository also changed
  * since that folder is a conflict: both versions are recorded and the remote
- * is not overwritten. Files the page's folder no longer holds are removed.
- * Pure beyond the repository it is given. */
+ * is not overwritten. Files the page's folder no longer holds are removed,
+ * unless the repository also changed them since the last synced folder: a
+ * file only the remote holds a change for is recorded as a conflict with a
+ * null local side, and the remote version is not removed. Pure beyond the
+ * repository it is given. */
 export async function pushPage(
   repo: PageRemoteRepository,
   folder: string,
@@ -156,7 +180,15 @@ export async function pushPage(
   }
   for (const path of Object.keys(base).sort()) {
     if (current[path] !== undefined) continue;
-    if ((await repo.readFile(folder, path)) === null) continue;
+    const remote = await repo.readFile(folder, path);
+    if (remote === null) continue;
+    if (sideHash(remote) !== sideHash(base[path])) {
+      // The repository also changed this file since the last sync (a delete
+      // the app made, a modify in the repository): both sides acted, the
+      // person sees both versions and chooses, nothing is removed (#6453).
+      conflicts.push({ pageId: page.pageId, folder, path, local: null, remote, base: base[path] ?? null });
+      continue;
+    }
     await repo.removeFile(folder, path);
     delete synced[path];
     removed.push(path);

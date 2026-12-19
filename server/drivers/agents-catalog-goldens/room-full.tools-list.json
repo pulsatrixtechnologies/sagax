@@ -347,6 +347,60 @@
       }
     },
     {
+      "name": "copy_between_computers",
+      "description": "Copy a file or folder between the person's shared computers. Ids from list_shared_computers. Relative paths, folder copied whole. sha256 checked; mismatch refused. Destination writable; existing files overwritten.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "computer_id": {
+                "type": "string"
+              },
+              "folder_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "computer_id",
+              "folder_id",
+              "path"
+            ]
+          },
+          "to": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "computer_id": {
+                "type": "string"
+              },
+              "folder_id": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "computer_id",
+              "folder_id",
+              "path"
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ]
+      }
+    },
+    {
       "name": "list_room_targets",
       "description": "Discover actual Sagax teammates (every visible bot of your own person, whatever its team, never another person's) and rooms. Works in a normal bot conversation too; no room is required. Returns bot and room IDs, roles and working folders, never other conversations' history. Use these bots, not native coding helpers with similar names, when the user asks their team to work together.",
       "inputSchema": {

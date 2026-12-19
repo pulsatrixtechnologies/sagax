@@ -1579,6 +1579,7 @@ import { createInternalMemoryRoutes } from "./routes/internal-memory.ts";
 import { projectStartPlace, turnProject } from "./projects/project-turn.ts";
 import { createAgentSessionRoutes, receiveAgentSessionEndpoint } from "./routes/internal-agent-sessions.ts";
 import { createInternalEnvironmentsRoutes } from "./routes/internal-environments.ts";
+import { copyProgressPatch } from "./routes/internal-environments-shared-computers.ts";
 import { createInternalSessionsRoutes } from "./routes/internal-sessions.ts";
 import { createInternalRequestsRoutes } from "./routes/internal-requests.ts";
 import { createInternalBotChatRoutes } from "./routes/internal-bot-chat.ts";
@@ -24883,6 +24884,10 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoAnswerStepUp: (bot, threadId, input) => autoAnswerStepUp(bot as BotRecord, threadId, input),
     handleMessagesMcp,
     appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    reportCopyProgress: (threadId, filePath) => {
+      const patch = copyProgressPatch(store.messagesFor(threadId), filePath);
+      if (patch) store.patchMessage(threadId, patch.id, { tool: patch.tool as never });
+    },
     bindImessageMessage,
     keptCardRule: (bot, threadId, candidate) => keptCardRule(bot as unknown as BotRecord, threadId, candidate),
     workspaceDir,

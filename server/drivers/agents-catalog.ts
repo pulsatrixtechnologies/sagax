@@ -206,6 +206,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   coreTools.DEF_TOOL_RESULT_READ,
   computersTools.DEF_LIST_SHARED_COMPUTERS,
   computersTools.DEF_SHARED_COMPUTER,
+  computersTools.DEF_COPY_BETWEEN_COMPUTERS,
   coreTools.DEF_LIST_ROOM_TARGETS,
   externalRuntime ? coreTools.DEF_COORDINATE_BOTS_EXTERNAL : coreTools.DEF_COORDINATE_BOTS,
   ...(externalRuntime ? [coreTools.DEF_ASSIGNMENT_STATUS] : []),
@@ -316,7 +317,7 @@ const toolDefinitions = (externalRuntime: boolean) => [
   return annotations ? { ...tool, annotations } : tool;
 });
 
-export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer"]);
+export const SHARED_COMPUTER_TOOL_NAMES = new Set(["list_shared_computers", "shared_computer", "copy_between_computers"]);
 // Same capability rule: a bot with no configured voice must never be shown a
 // tool whose every call would end in a setup error. The route behind it
 // refuses regardless; this keeps the catalog honest about what can work.
@@ -417,7 +418,7 @@ export const DEFERRED_AGENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "start_research",
   "manage_settings", "sagax_settings", "manage_pairing", "offer_shell_terminal", "list_terminal_resources", "resource_usage", "vm_exec",
   "list_coding_sessions", "send_to_coding_session", "read_coding_session_reply",
-  "shared_computer", "list_shared_computers", "nudge_person", "remove_reaction", "retry_thread",
+  "shared_computer", "list_shared_computers", "copy_between_computers", "nudge_person", "remove_reaction", "retry_thread",
   "read_transcript", "read_transcript_cold", "read_transcript_page", "read_latest_page", "read_latest_page_with_threads", "read_transcript_attachment",
   "find_agents", "get_agent", "list_agents", "send_prompt", "await_turn", "create_agent", "delete_agent",
   // #2023 / #1944: fleet Edit-bot writes are occasional; keep them behind ToolSearch.

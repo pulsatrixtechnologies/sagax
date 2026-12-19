@@ -28,7 +28,7 @@ import { setShowAllHistory, useShowAllHistory } from "@/lib/panel-visibility";
 import { chooseThreadsView, useShowThreadsChoice, useThreadsLocationChoice, type ThreadsView } from "@/lib/thread-preferences";
 import { FRESH_TOPIC_AFTER_CHOICES, useFreshTopicAfter, writeFreshTopicAfter, type FreshTopicAfterHours } from "@/lib/fresh-topic";
 import { keepAvatarOnFailure, parseSidebarDensity, setSidebarDensity, SIDEBAR_DENSITIES, useSidebarDensity, type SidebarDensity } from "@/lib/sidebar-preferences";
-import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeGroup } from "@/lib/personalize-preferences";
+import { PERSONALIZE_PREFERENCES, personalizeVisible, type PersonalizeEntry, type PersonalizeGroup } from "@/lib/personalize-preferences";
 import { sidebarDensityLabel } from "@/lib/sidebar-density-label";
 import { setStreamReplies, useStreamReplies } from "@/lib/stream-replies-preference";
 import { CHAT_WIDTHS, parseChatWidth, setChatWidth, useChatWidth, type ChatWidth } from "@/lib/chat-width-preference";
@@ -742,6 +742,14 @@ export function SidebarPeopleApartRow() {
   return <SwitchLine label={t("settings.sidebarPeopleApart.title")} ariaLabel={t("settings.sidebarPeopleApart.show")} checked={peopleApart} onChange={setSidebarPeopleApart} rowId="sidebarPeopleApart" />;
 }
 
+/** #8492: one row, one component: the hook lives in its own render so the
+ * list around it can grow and shrink (a preset flips entries) without changing
+ * PersonalizeRows' hook count. */
+function PersonalizeRow({ entry }: { entry: PersonalizeEntry }) {
+  const checked = entry.choice.use() === "on";
+  return <SwitchLine label={t(entry.titleKey)} checked={checked} onChange={(on) => entry.choice.set(on ? "on" : "off")} rowId={`personalize.${entry.id}`} />;
+}
+
 /** General > Appearance > More appearance (#4457): what the Appearance page
  * held beside the theme, accent, language, time zone and keyboard rows (on
  * General's card) and the mascots (General > Mascots): font, background
@@ -753,11 +761,9 @@ export function PersonalizeRows({ group, remoteActive }: { group: PersonalizeGro
   const followUps = followUpSuggestions.use() === "on";
   return (
     <>
-      {PERSONALIZE_PREFERENCES.filter((entry) => entry.group === group).map((entry) =>
-        personalizeVisible(entry, { followUpsOn: followUps, remoteActive }) ? (
-          <SwitchLine key={entry.id} label={t(entry.titleKey)} checked={entry.choice.use() === "on"} onChange={(on) => entry.choice.set(on ? "on" : "off")} rowId={`personalize.${entry.id}`} />
-        ) : null,
-      )}
+      {PERSONALIZE_PREFERENCES
+        .filter((entry) => entry.group === group && personalizeVisible(entry, { followUpsOn: followUps, remoteActive }))
+        .map((entry) => <PersonalizeRow key={entry.id} entry={entry} />)}
     </>
   );
 }

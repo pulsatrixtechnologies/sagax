@@ -175,10 +175,21 @@ export function registerAtRestRoot(root: AtRestRoot): void {
 }
 
 const realRoots = new Map<string, string>();
+
+/** `\\?\` and `\\?\UNC\` prefixes from a native realpath. `path.relative` treats
+ * them as a different root, so a sealed file would be read as its ciphertext. */
+function stripExtended(path: string): string {
+  if (path.startsWith("\\\\?\\UNC\\")) return `\\\\${path.slice(8)}`;
+  if (path.startsWith("\\\\?\\")) return path.slice(4);
+  return path;
+}
+
 function realDir(dir: string): string {
   let real = realRoots.get(dir);
   if (real === undefined) {
-    try { real = realpathSync(dir); } catch { return dir; }
+    // native, not the JS realpath: on Windows the JS one keeps an 8.3 short
+    // name while readers pass the long name from fs.promises.realpath.
+    try { real = stripExtended(realpathSync.native(dir)); } catch { return dir; }
     realRoots.set(dir, real);
   }
   return real;
@@ -190,10 +201,14 @@ function under(dir: string, path: string): string | null {
 }
 
 /** The root a path is in, by its spelling or by the root's real path (a
- * caller that resolved links, /var and /private/var on macOS). */
+ * caller that resolved links, /var and /private/var on macOS, or an 8.3
+ * short name beside the long name on Windows). */
 function rootOf(path: string): { root: AtRestRoot; relativePath: string } | null {
+  const spelled = process.platform === "win32" ? stripExtended(path) : path;
   for (const root of roots) {
-    const rel = under(root.dir, path) ?? under(realDir(root.dir), path);
+    const real = realDir(root.dir);
+    const rel = under(root.dir, path) ?? under(real, path)
+      ?? (spelled === path ? null : under(root.dir, spelled) ?? under(real, spelled));
     if (rel) return { root, relativePath: rel };
   }
   return null;

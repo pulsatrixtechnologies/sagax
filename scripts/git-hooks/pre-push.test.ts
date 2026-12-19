@@ -74,9 +74,22 @@ const ticketDir = () => join(queueDir(), "queue.tickets");
 // Processes a test starts: stopped by exact pid after each test.
 let started: ChildProcess[] = [];
 function live(): number {
-  const p = spawn("sleep", ["120"], { stdio: "ignore" });
-  started.push(p);
-  return p.pid as number;
+  // The hook decides a holder is alive with `kill -0` inside the shell. A
+  // Win32 `sleep` pid is not a shell pid, so that check says the holder is
+  // already dead and the hook removes the lock. The pid written here is the
+  // shell's own `$$`, the same pid a hook writes for itself.
+  const name = `.live-pid-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  const child = spawn("sh", ["-c", 'echo $$ > "$1"; exec sleep 120', "live", name], { cwd: repo, stdio: "ignore" });
+  started.push(child);
+  const file = join(repo, name);
+  const end = Date.now() + 5_000;
+  while (Date.now() < end) {
+    try {
+      const pid = Number(readFileSync(file, "utf8").trim());
+      if (Number.isInteger(pid) && pid > 0) return pid;
+    } catch { /* the shell has not written it yet */ }
+  }
+  throw new Error("live holder did not report its pid");
 }
 function deadPid(): number {
   const r = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });

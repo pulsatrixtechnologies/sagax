@@ -25,6 +25,7 @@ import { z } from "zod";
 
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
 import { hostTimeout } from "./testing/host-timeout.ts";
+import { closeImportedStores } from "./testing/temp-dirs.ts";
 import { waitForServerReady } from "./testing/server-ready.ts";
 import { startFakeHttpMcp } from "./testing/fake-http-mcp-server.ts";
 import { startFakeOAuthMcp } from "./testing/fake-oauth-mcp-server.ts";
@@ -1533,7 +1534,7 @@ describe("harness HTTP API", () => {
         text: "Ask me one question, then finish without waiting for my answer.",
       })).status).toBe(202);
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=40")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(true);
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(true);
 
       const dump = z.object({
         mcpConfig: z.object({ mcpServers: z.object({ ogb: z.object({ args: z.array(z.string()) }) }) }),
@@ -1561,7 +1562,7 @@ describe("harness HTTP API", () => {
         const message = messages.find((candidate: { card?: { requestId?: string } }) => candidate.card?.requestId === requestId);
         if (message) cardId = message.id;
         return Boolean(message);
-      }, { timeout: 5_000 }).toBe(true);
+      }, { timeout: hostTimeout(5_000) }).toBe(true);
       const opened = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId);
       expect(opened.card).toMatchObject({ requestType: "question", requestId });
@@ -1569,8 +1570,8 @@ describe("harness HTTP API", () => {
 
       writeFileSync(isolatedFinishGate, "finish");
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=0")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(false);
-      await expect.poll(() => providerReply, { timeout: 5_000 }).toMatchObject({ behavior: "answer" });
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(false);
+      await expect.poll(() => providerReply, { timeout: hostTimeout(5_000) }).toMatchObject({ behavior: "answer" });
       expect(providerReply?.message).toContain("turn is ending");
       const settled = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId)?.card;
@@ -1600,10 +1601,10 @@ describe("harness HTTP API", () => {
       const laterSent = await isolatedApi("POST", `/api/bots/${bot.id}/messages`, { text: laterText });
       expect(laterSent.status).toBe(202);
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=0")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(true);
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(true);
       writeFileSync(isolatedFinishGate, "finish");
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=0")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(false);
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(false);
       const afterSubsequentTurn = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages;
       const laterUserMessage = afterSubsequentTurn.find((message: { id: string }) => message.id === laterSent.body.message.id);
       expect(laterUserMessage).toMatchObject({ role: "user", text: laterText });
@@ -1616,7 +1617,7 @@ describe("harness HTTP API", () => {
       await expect.poll(async () => (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .filter((message: { role?: string; kind?: string; text?: string }) =>
           message.role === "bot" && message.kind === "text" && message.text === "fixture turn completed").length,
-      { timeout: 5_000 }).toBe(completionsBeforeSubsequentTurn + 1);
+      { timeout: hostTimeout(5_000) }).toBe(completionsBeforeSubsequentTurn + 1);
       const afterSubsequentQuestion = afterSubsequentTurn
         .find((message: { id: string }) => message.id === cardId)?.card;
       expect(afterSubsequentQuestion).toMatchObject({ requestType: "question", requestId });
@@ -1653,25 +1654,25 @@ describe("harness HTTP API", () => {
       });
       expect(lateAnswer.body.queued).toBeUndefined();
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=0")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(true);
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(true);
       await expect.poll(async () => {
         const messages = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages;
         const question = messages.find((message: { id: string }) => message.id === cardId)?.card;
         const answerMessage = messages.find((message: { role?: string; text?: string; replyToId?: string }) =>
           message.role === "user" && message.text === "README" && message.replyToId === cardId);
         return { question: question && { answered: question.answered, answeredText: question.answeredText, dismissed: question.dismissed }, hasReply: Boolean(answerMessage) };
-      }, { timeout: 5_000 }).toEqual({
+      }, { timeout: hostTimeout(5_000) }).toEqual({
         question: { answered: "answer", answeredText: "README", dismissed: false },
         hasReply: true,
       });
 
       writeFileSync(isolatedFinishGate, "finish");
       await expect.poll(async () => (await isolatedApi("GET", "/api/bots?messages=0")).body.bots
-        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: 5_000 }).toBe(false);
+        .find((candidate: { id: string }) => candidate.id === bot.id)?.busy, { timeout: hostTimeout(5_000) }).toBe(false);
       await expect.poll(async () => (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .filter((message: { role?: string; kind?: string; text?: string }) =>
           message.role === "bot" && message.kind === "text" && message.text === "fixture turn completed").length,
-      { timeout: 5_000 }).toBe(completionsBeforeAnswer + 1);
+      { timeout: hostTimeout(5_000) }).toBe(completionsBeforeAnswer + 1);
       const afterAnsweredTurn = (await isolatedApi("GET", `/api/threads/${bot.threadId}/messages`)).body.messages
         .find((message: { id: string }) => message.id === cardId)?.card;
       expect(afterAnsweredTurn).toMatchObject({ answered: "answer", answeredText: "README", dismissed: false });
@@ -8376,6 +8377,8 @@ describe("harness HTTP API", () => {
         voice: "eleven-agent",
       })).status).toBe(200);
 
+      // Windows cannot rename a sqlite file another connection still has open.
+      await closeImportedStores();
       renameSync(botsPath, backupPath);
       mkdirSync(botsPath);
       blocked = true;
@@ -12783,6 +12786,8 @@ describe("bot memory API", () => {
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, { soul: "old", browser: true, browserProfile: "guest" })).status).toBe(200);
       saved = readFileSync(botsFile);
+      // Windows refuses to delete a sqlite file another connection still has open.
+      await closeImportedStores();
       rmSync(botsFile);
       mkdirSync(botsFile);
       const failed = await api("PATCH", `/api/bots/${bot.id}`, { soul: "new", browser: false, browserProfile: null });

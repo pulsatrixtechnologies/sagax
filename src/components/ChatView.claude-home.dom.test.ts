@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Interface presets, lot D3d (M-20261217-036, #8342): the Claude layout's
 // home. A new conversation greets the person by the time of day, with the
-// bot's mascot and their first name; "To: {bot}" opens the compose picker to
-// choose the bot; the box sits under the greeting, on two rows, with the
-// home's words. The default layout keeps today's empty conversation. One
+// bot's mascot and their first name, and asks no one whom the box writes to
+// (#8702); the box sits under the greeting, on two rows, with the home's
+// words. The default layout keeps today's empty conversation. One
 // rule says when the home shows: the greeting and the box read it alike, on
 // New in the single conversation (threads hidden) too, never in a side chat.
 import { createElement, type ComponentProps } from "react";
@@ -90,14 +90,10 @@ describe("the Claude layout's home", () => {
     expect(q("[data-greeting-line]")!.textContent).toBe("Morning");
   });
 
-  it("opens the compose picker from To: to choose the bot", async () => {
+  it("asks no one whom the box writes to on an empty chat (#8702)", async () => {
     await render("claude");
-    const to = q("[data-greeting-to]")!;
-    expect(to.textContent).toContain("To:");
-    expect(to.textContent).toContain("Nova");
+    expect(q("[data-greeting-to]")).toBeNull();
     expect(q("[data-compose-to]")).toBeNull();
-    await act(async () => { to.click(); });
-    expect(q("[data-compose-to]")).not.toBeNull();
   });
 
   it("puts the box under the greeting, on two rows, with the home's words", async () => {

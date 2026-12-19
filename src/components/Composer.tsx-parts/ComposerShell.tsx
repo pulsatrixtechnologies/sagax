@@ -173,14 +173,14 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient);
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  const { under, modelUnder } = useComposerLook(Boolean(bot && !group && !remoteClient));
-  const slots = barSlotsFor(composerBarSlots(layout, placement), modelUnder);
+  const { under, modelUnder, modelOffBar } = useComposerLook(Boolean(bot && !group && !remoteClient));
+  const slots = barSlotsFor(composerBarSlots(layout, placement), modelOffBar);
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Duet and Dots
   // presets, or a chip the person hid): the + menu's Model row is then the
   // model's only entry, never folds away with the capsule's width, and the
   // picker mounts hidden so the menu it opens has its control to serve.
-  const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelUnder);
+  const plusRowsForBot = Boolean(bot && !group && !remoteClient && !modelOffBar);
   const plusRowsAlways = plusRowsForBot && !(slots.left.includes("model") || slots.right.includes("model"));
   const { plusCluster, leading, aboveMeter, belowRow } = composerSlotNodes({
     config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
@@ -310,7 +310,7 @@ export function ComposerShell({
             onPickFiles={(files) => { void pickFiles(files); }}
             onSendMeme={locked ? undefined : sendMeme}
             plusItems={plusItems}
-            plusRows={bot && !group && !remoteClient && !modelUnder
+            plusRows={bot && !group && !remoteClient && !modelOffBar
               ? (close) => <ComposerFoldedModelRow bot={pickerBot} modelMenu={modelMenu} close={close} />
               : undefined}
             teachChooser={teachChooser}

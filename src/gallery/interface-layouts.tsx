@@ -10,12 +10,14 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
+import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { installAccessibility } from "../lib/accessibility-preferences";
@@ -104,12 +106,15 @@ if (screen === "chat" && layout.page.opens === "beside") {
 // home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).
-const noMessage = { messages: [] as Message[], activeLeafId: undefined };
+// Its thread was never written to either (updatedAt is createdAt), as a
+// conversation nothing was sent in is on the server.
+const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
-    ...(screen === "home" ? noMessage : {}) },
+    ...(screen === "home" ? noMessage("nova") : {}) },
   { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: "pink", mascotBody: "circle", section: "My team" }, "", 8),
-    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage) } as Bot,
+    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];
@@ -153,6 +158,7 @@ function ShellRow() {
           </LayoutFrame>
         </div>
       </div>
+      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
     </div>
   );
 }

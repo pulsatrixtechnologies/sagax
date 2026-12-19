@@ -1692,11 +1692,11 @@ export function messageThreadIdsAsync(): Promise<string[]> {
 
 /** Case-insensitive substring search over text messages, newest first.
  * Keep literal substring semantics; HTTP callers run the scan off-thread. */
-export function searchMessages(query: string, limit = 40, threadId?: string): SearchHit[] {
+export function searchMessages(query: string, limit = 40, threadId?: string, before?: number): SearchHit[] {
   db();
   flushContentIndex();
   const sealed = anySealed() ? { keys: keyring().liveKeys(), plaintext: plaintextMayRemain() } : undefined;
-  return searchMessagesInDatabase(db(), query, limit, threadId, sealed);
+  return searchMessagesInDatabase(db(), query, limit, threadId, sealed, before);
 }
 
 /** Whether the plaintext scan must still run: encryption off, or a plain
@@ -1705,12 +1705,12 @@ function plaintextMayRemain(): boolean {
   return encryptionMode() !== "on" || migration.plaintext || migration.phase !== "done";
 }
 
-export function searchMessagesAsync(query: string, limit = 40, threadId?: string): Promise<SearchHit[]> {
+export function searchMessagesAsync(query: string, limit = 40, threadId?: string, before?: number): Promise<SearchHit[]> {
   if (!query.trim()) return Promise.resolve([]);
   db(); // The owner initializes/migrates the schema before any read-only scan.
   flushContentIndex(); // the worker reads committed rows: tokens first
   searchWorker ??= new MessageSearchWorker(DB_FILE());
-  return searchWorker.search(query, limit, threadId, anySealed() ? { keys: liveKeyMaterial(), plaintext: plaintextMayRemain() } : undefined);
+  return searchWorker.search(query, limit, threadId, anySealed() ? { keys: liveKeyMaterial(), plaintext: plaintextMayRemain() } : undefined, before);
 }
 
 export interface RecallHit {

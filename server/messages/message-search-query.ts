@@ -129,7 +129,9 @@ function matchSpan(text: string, needle: string): { start: number; length: numbe
   return null;
 }
 
-export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string, sealed?: SealedSearch): SearchHit[] {
+/** `before`: only rows at or before that time, so a search can go on into
+ * older messages from the oldest row of the page it already has. */
+export function searchMessagesInDatabase(database: DatabaseSync, query: string, limit = 40, threadId?: string, sealed?: SealedSearch, before?: number): SearchHit[] {
   const needle = query.trim().toLowerCase();
   if (!needle) return [];
   // escape LIKE wildcards so a literal % or _ in the query stays literal
@@ -138,26 +140,25 @@ export function searchMessagesInDatabase(database: DatabaseSync, query: string, 
   // bot ran that migration" is a tool-name question. The chip's name lives
   // in the row's json; a JSON1 extract keeps this one query.
   // every row sealed: the plaintext scan has nothing left to find
-  const plain = sealed && !sealed.plaintext ? [] : plainHits(database, needle, pattern, limit, threadId);
+  const plain = sealed && !sealed.plaintext ? [] : plainHits(database, needle, pattern, limit, threadId, before);
   if (!sealed?.keys.length) return plain;
-  const hidden = sealedHits(database, needle, limit, threadId, sealed.keys);
+  const hidden = sealedHits(database, needle, limit, threadId, sealed.keys, before);
   if (!hidden.length) return plain;
   return [...plain, ...hidden].sort((a, b) => b.at - a.at).slice(0, limit);
 }
 
-function plainHits(database: DatabaseSync, needle: string, pattern: string, limit: number, threadId: string | undefined): SearchHit[] {
+function plainHits(database: DatabaseSync, needle: string, pattern: string, limit: number, threadId: string | undefined, before: number | undefined): SearchHit[] {
   // SQLite's built-in lower() folds ASCII only; match the query and snippet's Unicode lowercase rules.
   database.function("sagax_search_lower", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : null);
-  const scope = threadId ? "thread_id = ? AND " : "";
+  const scope = (threadId ? "thread_id = ? AND " : "") + (before === undefined ? "" : "at <= ? AND ");
   const statement = database.prepare(
     "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
       `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND sagax_search_lower(text) LIKE ? ESCAPE '\\') ` +
       "   OR (kind = 'activity' AND tool_name IS NOT NULL AND sagax_search_lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
   );
-  const rows = (threadId
-    ? statement.all(threadId, pattern, pattern, limit)
-    : statement.all(pattern, pattern, limit)) as Array<{
+  const bounds = [...(threadId ? [threadId] : []), ...(before === undefined ? [] : [before])];
+  const rows = statement.all(...bounds, pattern, pattern, limit) as Array<{
     thread_id: string;
     id: string;
     at: number;
@@ -212,13 +213,14 @@ function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
  * to rows that may hold every three-character window of the needle (a
  * needle under three characters keeps them all); the candidates are opened
  * newest first and the substring confirmed on the text, until `limit`. */
-function sealedHits(database: DatabaseSync, needle: string, limit: number, threadId: string | undefined, keys: readonly OpenKey[]): SearchHit[] {
+function sealedHits(database: DatabaseSync, needle: string, limit: number, threadId: string | undefined, keys: readonly OpenKey[], before?: number): SearchHit[] {
   const byId = new Map(keys.map((key) => [key.keyId, key]));
   const codes = gramCodesOf(needle);
   const hashes = new Map<string, Uint32Array>();
   const candidates: Array<{ rowid: number; at: number }> = [];
   const scan = database.prepare(`SELECT rowid AS rowid, at, key_id, bloom FROM message_index WHERE ${threadId ? "thread_id = ? AND " : ""}bloom IS NOT NULL`);
   for (const row of (threadId ? scan.iterate(threadId) : scan.iterate()) as Iterable<{ rowid: number; at: number; key_id: string; bloom: Uint8Array }>) {
+    if (before !== undefined && row.at > before) continue;
     if (codes.length) {
       let needleHashes = hashes.get(row.key_id);
       if (!needleHashes) {

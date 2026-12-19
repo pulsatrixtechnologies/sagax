@@ -36,7 +36,8 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null },
+  // #8701: the model control opens on the modes and a model chosen stays in the conversation
+  composer: { row: "stacked", voice: "menu", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -44,6 +45,9 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   empty: "plain",
   under: "meter",
   column: "full",
+  // #8696: one palette behind both search chords, as before that issue
+  search: "one",
+  chords: "sagax",
 };
 
 describe("the interface layout setting (sagax.interfaceLayout.v1)", () => {
@@ -84,31 +88,46 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       id: "claude",
       left: "places",
       top: "breadcrumb",
-      composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
+      // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
+      // spoken conversation, a model control that lists models and opens a new conversation once a
+      // message was sent, and a + menu of files, connections and the conversation's memory switch
+      composer: { row: "inline", voice: "split", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
       lastReplyBar: "beneath",
       pageCard: "file",
-      page: { opens: "beside", side: "right", header: "tab", tools: "bar" },
+      page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
       empty: "greeting",
     });
   });
 
-  it("grok: Sagax with the gear on the panel button, the other pinned bots as rows and the voice as two buttons", () => {
+  // #8696 added `search: "split"` to this row: ⌘K and ⌘⇧F open two searches.
+  it("grok: Sagax with the gear on the panel button, the other pinned bots as rows, the voice as two buttons and the two searches", () => {
     expect(INTERFACE_LAYOUTS.grok).toEqual({
       ...SAGAX,
       id: "grok",
       pinnedAs: "rows",
       panelIcon: "gear",
-      composer: { ...SAGAX.composer, voice: "split" },
+      // #8693: the reference app picks the model itself, so this layout's box holds no model control
+      composer: { ...SAGAX.composer, voice: "split", model: "none" },
+      search: "split",
+      // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
+      chords: "grok",
     });
+    // every other layout keeps the one palette
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
   });
 
-  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the tabs under it", () => {
+  it("only grok wears another list of chords (#8697)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" ? "grok" : "sagax");
+  });
+
+  it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {
     expect(INTERFACE_LAYOUTS.duet).toEqual({
       ...SAGAX,
       id: "duet",
       left: "drawer",
       top: "rounds",
-      composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message" },
+      // #8710: the reference app offers no model catalog in its box (was "plus": the full picker in the + menu)
+      composer: { row: "stacked", voice: "split", model: "none", modelMenu: "modes", modelChange: "here", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
       under: "tabs",
       column: "centered",
     });
@@ -130,10 +149,17 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
   it("the model is drawn in one place per layout, and only Claude writes the note under the box (D-20261217-024)", () => {
     for (const id of INTERFACE_LAYOUT_IDS) {
       const { model, note } = INTERFACE_LAYOUTS[id].composer;
-      expect(["bar", "under", "plus"]).toContain(model);
+      // #8693, #8710: "none" joined the places, for the two layouts whose reference app has no model control in the box
+      expect(["bar", "under", "plus", "none"]).toContain(model);
       expect(note).toBe(id === "claude");
       expect(model === "under").toBe(id === "claude");
     }
+  });
+
+  it("only the grok and duet layouts keep the model out of the box; Sagax keeps it in the bar, Dots in the + menu (#8693, #8710)", () => {
+    expect(Object.fromEntries(INTERFACE_LAYOUT_IDS.map((id) => [id, INTERFACE_LAYOUTS[id].composer.model]))).toEqual({
+      sagax: "bar", claude: "under", grok: "none", duet: "none", dots: "plus",
+    });
   });
 
   it("a layout's placeholder is a key of the English catalog", () => {

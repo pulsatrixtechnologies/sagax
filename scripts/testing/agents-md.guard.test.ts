@@ -111,4 +111,10 @@ describe("AGENTS.md is rules only (#3292)", () => {
     expect(agents).toContain("whose every account is at its usage limit");
     expect(agents).toContain("names no model and says when one is back");
   });
+
+  // #5989: docs/ios-carplay.md says how to run the scene and call controller
+  // tests. It does not say an edit must run them. That duty stays in the rule.
+  it("keeps the duty to run the CarPlay scene and call controller tests (#5989)", () => {
+    expect(agents).toContain("After edits, run the scene and call controller tests");
+  });
 });

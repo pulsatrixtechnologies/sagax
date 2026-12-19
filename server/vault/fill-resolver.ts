@@ -28,6 +28,10 @@ export function fillResolverFor(
     onOrder?: (listing: PurchaseListing, checkAgainHours: number) => void;
     /** The codes a login's sender emails (server/vault/mail-codes.ts). */
     readMailCodes?: MailCodeReader;
+    /** #8327: the refusal for a turn its trigger confines (botmailConfined,
+     * server/mail/bot-inbound-mail.ts), or null: such a turn fills nothing
+     * and no purchase is asked or approved for it, an Always grant included. */
+    confined?: () => string | null;
   } = {},
 ): {
   resolve(request: { handle: string; field: VaultFillField; pageUrl: string; form?: string }): Promise<{ ok: true; value: string; label: string } | { ok: false; message: string; code: string }>;
@@ -41,6 +45,8 @@ export function fillResolverFor(
     resolved.item.source === "1password" ? "a 1Password login" : resolved.item.name;
   return {
     async resolve(request) {
+      const refusal = options.confined?.();
+      if (refusal) return { ok: false as const, code: "botmail_confined", message: refusal };
       // Team bot vault first (shared logins), then the person's own vault.
       const fromTeam = await vault.resolveForFill(teamPrincipal, { ...request, botId: context.botId, threadId: context.threadId }, readOnePassword, options.readMailCodes);
       if (fromTeam.ok) return { ok: true as const, value: fromTeam.value, label: labelOf(fromTeam) };
@@ -53,6 +59,8 @@ export function fillResolverFor(
     },
     armed: () => vault.armed(context.principalId, context.botId, context.threadId) || vault.armed(teamPrincipal, context.botId, context.threadId),
     requestPurchase(input) {
+      const refusal = options.confined?.();
+      if (refusal) return { ok: false as const, message: refusal };
       try {
         const opened = vault.openPurchase(context.principalId, {
           botId: context.botId,

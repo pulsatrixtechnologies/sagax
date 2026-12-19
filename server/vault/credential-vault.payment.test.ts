@@ -126,6 +126,33 @@ describe("payment vault", () => {
     expect(store.pendingPurchases(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
   });
 
+  it("a turn its trigger confines fills nothing and gets no standing purchase grant; the person's own turn keeps both (#8327)", async () => {
+    const store = vault();
+    const saved = store.create(LOCAL_VAULT_PRINCIPAL, card);
+    const login = store.create(LOCAL_VAULT_PRINCIPAL, { kind: "login", name: "Shop login", username: "ada@example.test", password: "fake-Shop-Pa55", domains: ["shop.example.test"] });
+    store.grant(LOCAL_VAULT_PRINCIPAL, login.id, { botId: "bot-a", mode: "always" });
+    const page = "https://shop.example.test/pay";
+    const own = fillResolverFor(store, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "thread-1" });
+    own.requestPurchase({ pageUrl: page, amount: "4", currency: "USD", cardId: saved.id });
+    store.answerPurchase(LOCAL_VAULT_PRINCIPAL, store.pendingPurchases(LOCAL_VAULT_PRINCIPAL)[0]!.id, "always");
+    expect(own.recordPurchase({ pageUrl: page, orderRef: "C-1" }).ok).toBe(true);
+    const refusal = "This run was woken by an email or a phone message: no saved secret.";
+    const seen: string[] = [];
+    const confined = fillResolverFor(store, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "thread-mail" }, undefined, (listing) => seen.push(listing.status), { confined: () => refusal });
+    await expect(confined.resolve({ handle: vaultHandle(login.id), field: "password", pageUrl: page })).resolves.toEqual({ ok: false, code: "botmail_confined", message: refusal });
+    expect(confined.requestPurchase({ pageUrl: page, amount: "9", currency: "USD", cardId: saved.id })).toEqual({ ok: false, message: refusal });
+    expect(store.pendingPurchases(LOCAL_VAULT_PRINCIPAL)).toHaveLength(0);
+    expect(store.listPurchases(LOCAL_VAULT_PRINCIPAL)).toHaveLength(1);
+    expect(seen).toEqual([]);
+    expect(store.item(LOCAL_VAULT_PRINCIPAL, login.id)?.lastUsedAt).toBeUndefined();
+    // not confined (the person's own turn, or a trigger with full tools): as before
+    const notConfined = fillResolverFor(store, { principalId: LOCAL_VAULT_PRINCIPAL, botId: "bot-a", threadId: "thread-2" }, undefined, undefined, { confined: () => null });
+    await expect(notConfined.resolve({ handle: vaultHandle(login.id), field: "password", pageUrl: page })).resolves.toMatchObject({ ok: true, value: "fake-Shop-Pa55" });
+    expect(notConfined.requestPurchase({ pageUrl: page, amount: "9", currency: "USD", cardId: saved.id }).ok).toBe(true);
+    expect(store.pendingPurchases(LOCAL_VAULT_PRINCIPAL)).toHaveLength(0);
+    expect(store.listPurchases(LOCAL_VAULT_PRINCIPAL)).toHaveLength(2);
+  });
+
   it("ignores an always grant saved before the rule: no fill, a new card", async () => {
     let clock = 1_700_000_000_000;
     const store = vault(() => clock);

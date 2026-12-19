@@ -1090,6 +1090,10 @@ export interface WireMessage extends WaitLineField {
    * conversation (MCP send_prompt, routine run, proactive wake, teammate
    * work). The chat shows a discreet provenance label; nothing stays hidden. */
   relayVia?: RelayVia;
+  /** #8605: this row is a whole offline conversation returned as one marked
+   * segment (shared/offline-return.ts), never merged line by line into the
+   * live conversation. The chat shows a discreet offline label from it. */
+  offlineSegment?: { proposalId: string; from: number; lines: number };
   /** #2901: the background message this row mirrors (dedupe key). */
   relayOf?: string;
   /** #2915: a background turn that ended with nothing to copy: one trace

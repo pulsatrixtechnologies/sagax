@@ -1263,7 +1263,7 @@ import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
 import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
-import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
+import { wireOfflineBriefRoutes } from "./index-leaves/offlineBriefRoutes.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
 import { createMyToolGrantRoutes } from "./routes/my-tool-grants.ts";
 import { createBotRuntimeSettingsRoutes } from "./routes/bot-runtime-settings.ts";
@@ -25606,15 +25606,7 @@ ROUTES.push(createBotMemoryRoutes({
   aboutMe: (owner) => personAboutMe.read(owner),
   saveAboutMe: (owner, aboutMe) => personAboutMe.save(owner, aboutMe)
 }));
-// The offline brief (#6579, lot 2 of #5951): soul, rules, the memory head,
-// the skill names and the model of one bot, secrets masked, for the desktop
-// to keep on this computer. The bot.use gate, as the routes wired with
-// mayUseBot; no behaviour change here.
-ROUTES.push(createBotOfflineBriefRoutes({
-  bot: (id) => store.bot(id),
-  localOperatorId: () => localPrincipalId(),
-  viewerOf: (auth) => authzViewerFor(auth),
-}));
+wireOfflineBriefRoutes(getLeafHost()); // The offline brief (#6579): server/index-leaves/offlineBriefRoutes.ts
 // The persona editor's Files category: the workspace tree, downloads, and
 // document renames, RULES.md and docs/ saves (server/routes/bot-workspace.ts).
 // The Soul edit's gate: owner or admin.

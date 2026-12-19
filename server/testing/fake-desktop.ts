@@ -49,8 +49,10 @@ export async function connectFakeDesktop(options: {
   agentSessions?: boolean;
   /** The other names this computer had (a current app on a Mac sends them). */
   aliases?: string[];
+  /** Reuse one computer id, so a wake is the same computer that slept. */
+  id?: string;
 }): Promise<FakeDesktop> {
-  const id = randomUUID();
+  const id = options.id ?? randomUUID();
   const secret = randomBytes(32).toString("hex");
   const headers = { "content-type": "application/json", cookie: options.cookie, "x-sagax-bridge-secret": secret };
   const post = async (path: string, body: unknown, signal?: AbortSignal) => {

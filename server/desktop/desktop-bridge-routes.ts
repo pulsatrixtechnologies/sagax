@@ -148,6 +148,12 @@ export function createDesktopBridgeRoutes(deps: {
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
   phones?: PhonesOf;
+  /** A desktop connected again. The person is the signed-in session.
+   * The lid-close handoff gives the workspace back only when this computer
+   * is the one the turn named and the thread is theirs. */
+  onDesktopWake?: (input: { person: string; computerId: string }) => Promise<void> | void;
+  /** A desktop disconnected. The person is the signed-in session. */
+  onDesktopSleep?: (input: { person: string; computerId: string }) => Promise<void> | void;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
@@ -269,6 +275,11 @@ export function createDesktopBridgeRoutes(deps: {
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
         deps.bridges.register(parsed.data, auth.session.id, secret);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
+        try {
+          await deps.onDesktopWake?.({ person, computerId: parsed.data.id });
+        } catch {
+          // A handoff problem never refuses this connection.
+        }
         return json(res, 200, { ok: true, person });
       }
       const [, id, action] = ID_ROUTE.exec(path)!;
@@ -294,7 +305,14 @@ export function createDesktopBridgeRoutes(deps: {
         if (resultJob !== undefined && body?.jobId !== resultJob) return json(res, 400, { error: "Invalid result" });
         deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
       }
-      if (action === "disconnect") deps.bridges.disconnect(id!, auth.session.id, secret);
+      if (action === "disconnect") {
+        deps.bridges.disconnect(id!, auth.session.id, secret);
+        try {
+          await deps.onDesktopSleep?.({ person, computerId: id! });
+        } catch {
+          // A handoff problem never refuses this disconnection.
+        }
+      }
       if (action === "system") {
         const parsed = desktopSystemInfo.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid system information" });

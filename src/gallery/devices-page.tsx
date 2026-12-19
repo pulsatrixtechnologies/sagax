@@ -109,7 +109,14 @@ const status: DesktopBridgeStatus = {
   connected: true,
   tunnel: false,
   workplace: { network: "all", place: "computer" },
-  activity: [],
+  // the audit per computer (#8611): rows on two of the person's computers,
+  // each with the turn it came from
+  activity: [
+    { at: now - 5 * 60_000, target: "user-desktop", kind: "tool", detail: "read_file quarterly-report.md", ok: true, computer: "d2", botId: "bot-demo", threadId: "th-demo" },
+    { at: now - 12 * 60_000, target: "user-desktop", kind: "tool", detail: "run_cmd git status", ok: true, computer: "d1", botId: "bot-demo", threadId: "th-demo" },
+    { at: now - 30 * 60_000, target: "user-desktop", kind: "tool", detail: "write_file notes/todo.md", ok: false, computer: "d1" },
+    { at: now - 45 * 60_000, target: "user-sandbox", kind: "tool", detail: "run_cmd pytest -q", ok: true },
+  ],
   routedThisSession: 2,
   devices,
   desktops: [

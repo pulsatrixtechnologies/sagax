@@ -29,6 +29,8 @@
   --color-sidebar-ink-secondary: #55544f;
   --color-sidebar-hover: #0b0b0b0d;
   --color-sidebar-selected: #ededeb;
+  --wash-hover: #0b0b0b0d; /* hover, 5% of the ink (#8473) */
+  --wash-selected: #0b0b0b14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #c9c9c5; /* the app's #e1e1de is 1.24:1 on the sidebar, nudged to 1.5:1 */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -99,6 +101,8 @@
   --color-sidebar-ink-secondary: #c2c0b6;
   --color-sidebar-hover: #faf9f50f;
   --color-sidebar-selected: #30302e;
+  --wash-hover: #faf9f50f; /* hover, the rail's own wash (#8473) */
+  --wash-selected: #faf9f514; /* selected, 8% of the ink */
   --color-sidebar-hairline: #3d3d3a;
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;

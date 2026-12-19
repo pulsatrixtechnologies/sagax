@@ -616,8 +616,13 @@
    surfaces and hairlines, not from drop shadows. */
 @theme inline {
   --color-elevated: color-mix(in srgb, var(--color-ink) 3%, var(--color-panel));
-  --color-hover: #7777772c;
-  --color-selected: #77777752;
+  /* The hover and selected washes (#8473): var indirections, the way the
+     menu rows' are, so `hover:bg-hover` and `bg-selected` compile to
+     `var(--wash-…)` and resolve under each [data-skin]. Every skin sets
+     them as a wash of its own ink; the [data-skin] block below keeps the
+     default skin's Midnight grey. */
+  --color-hover: var(--wash-hover);
+  --color-selected: var(--wash-selected);
   --color-elevated-hover: color-mix(in srgb, #777777 20%, var(--color-elevated));
   --color-hairline-weak: color-mix(in srgb, var(--color-ink) 10%, transparent);
   --color-border: color-mix(in srgb, var(--color-ink) 15%, transparent);
@@ -667,7 +672,7 @@
      hovered row and an 8% open or current row of the skin's ink, set per
      skin context below. As utilities (`hover:bg-menu-hover`,
      `bg-menu-active`) whose rule reads `var(--menu-row-…)` where the row
-     sits; `bg-hover` and `bg-selected` compile to the generic grey. */
+     sits. */
   --color-menu-hover: var(--menu-row-hover);
   --color-menu-active: var(--menu-row-active);
   /* The Routines table's trend bars (2026-11-17): one height for every result, so the colour alone says it. Each
@@ -771,6 +776,12 @@
   --menu-glyph: color-mix(in srgb, var(--color-ink) 64%, transparent);
   --menu-row-hover: color-mix(in srgb, var(--color-ink) 6%, transparent);
   --menu-row-active: color-mix(in srgb, var(--color-ink) 8%, transparent);
+  /* The hover and selected washes (#8473), read by `bg-hover` and
+     `bg-selected` and by the secondary and icon buttons. This is the
+     default skin's Midnight grey; every other skin sets a wash of its
+     own ink instead, the way it sets its sidebar row fills. */
+  --wash-hover: #7777772c;
+  --wash-selected: #77777752;
   --menu-shadow: none;
   /* A small lightness step on the same hairline, including in high contrast.
      More light ink brightens the edge on dark skins. */

@@ -29,6 +29,8 @@
   --color-sidebar-ink-secondary: #595959;  /* as the ink's secondary */
   --color-sidebar-hover: #0b0b0b0d;
   --color-sidebar-selected: #ececec;
+  --wash-hover: #0b0b0b0d; /* hover, 5% of the ink (#8473) */
+  --wash-selected: #0b0b0b14; /* selected, 8% of the ink */
   --color-sidebar-hairline: #cecece;  /* the app's #e0e0e0 is 1.26:1, nudged to 1.5:1 */
   --sidebar-mark-on-dark: none;
   --sidebar-mark-on-light: inline-block;
@@ -99,6 +101,8 @@
   --color-sidebar-ink-secondary: #a1a1a1; /* Pinned, the dates, View all */
   --color-sidebar-hover: #ffffff0f;
   --color-sidebar-selected: #ffffff14;
+  --wash-hover: #f0f0f00f; /* hover, the ink's own wash (#8473) */
+  --wash-selected: #f0f0f014; /* selected, 8% of the ink */
   --color-sidebar-hairline: #454545;  /* 1.5:1 on the sidebar */
   --sidebar-mark-on-dark: inline-block;
   --sidebar-mark-on-light: none;

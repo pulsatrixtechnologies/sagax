@@ -46,6 +46,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   column: "full",
   // #8696: one palette behind both search chords, as before that issue
   search: "one",
+  chords: "sagax",
 };
 
 describe("the interface layout setting (sagax.interfaceLayout.v1)", () => {
@@ -103,9 +104,15 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       panelIcon: "gear",
       composer: { ...SAGAX.composer, voice: "split" },
       search: "split",
+      // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
+      chords: "grok",
     });
     // every other layout keeps the one palette
     for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].search).toBe(id === "grok" ? "split" : "one");
+  });
+
+  it("only grok wears another list of chords (#8697)", () => {
+    for (const id of INTERFACE_LAYOUT_IDS) expect(INTERFACE_LAYOUTS[id].chords, id).toBe(id === "grok" ? "grok" : "sagax");
   });
 
   it("duet: the bots in a drawer, three rounds on top, a centred column, the Message pill without a model, the + menu with Attach files alone (#8712), the tabs under it", () => {

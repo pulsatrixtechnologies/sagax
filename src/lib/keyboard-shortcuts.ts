@@ -23,6 +23,9 @@ export interface ShortcutItem {
   /** Keys displayed on Windows and Linux (e.g. ["Ctrl", "K"]); empty when
    * the shortcut exists on macOS only (the row is then not shown there). */
   winKeys: string[];
+  /** A second chord that does the same, shown after a grey slash; an empty
+   * list on a platform that has the first one only (src/lib/layout-chords.ts). */
+  alt?: Pick<ShortcutItem, "macKeys" | "winKeys">;
 }
 
 /** Group of related shortcuts displayed under a section heading. */
@@ -231,7 +234,7 @@ export function shouldOpenKeyboardShortcuts(event: KeyboardEvent): boolean {
  * Resolve the appropriate key representation for a shortcut item based on the host OS.
  */
 export function shortcutKeysForPlatform(
-  item: ShortcutItem,
+  item: Pick<ShortcutItem, "macKeys" | "winKeys">,
   isMac: boolean = isMacPlatform(),
 ): string[] {
   return isMac ? item.macKeys : item.winKeys;

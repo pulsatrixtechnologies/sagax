@@ -303,3 +303,25 @@ export function pinnedDesktopId(resolved: string | undefined, pinnedKey: string 
   if (pinnedKey && resolved === undefined) return offlineId;
   return resolved;
 }
+
+/** The desktop a shell or file tool names. The turn's computer is not a
+ * fallback: an unknown, ambiguous or closed name throws, and so does a key
+ * `deviceIdFor` does not know. An offline computer comes back as whatever
+ * token `deviceIdFor` returns (the bridge then runs nothing elsewhere). */
+export function shellFileDesktopId(
+  computers: readonly TurnComputer[],
+  deviceIdFor: (key: string) => string | undefined,
+  wanted: string,
+): string {
+  // An exact name of a computer set to Never allow stops here. The looser
+  // match below can read "Mac" as a kind of computer and would otherwise
+  // pick a different one of theirs.
+  const raw = wanted.trim().toLowerCase();
+  const closed = computers.find((entry) => entry.access === "never" && (entry.name.toLowerCase() === raw || entry.key.toLowerCase() === raw));
+  if (closed) throw new Error(`${closed.name} is set to Never allow for bots, so nothing runs there. Their other computers are: ${computerNames(computers)}.`);
+  const choice = chooseComputer(computers, wanted);
+  if (!choice.ok) throw new Error(choice.error);
+  const id = deviceIdFor(choice.computer.key);
+  if (!id) throw new Error(`No computer of theirs is named "${wanted.trim()}". Their computers are: ${computerNames(computers)}.`);
+  return id;
+}

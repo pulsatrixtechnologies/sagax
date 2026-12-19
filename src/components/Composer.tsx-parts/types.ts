@@ -14,8 +14,6 @@ export type ComposerProps = {
   group?: Group;
   members?: Bot[];
   onEditLast?: () => void;
-  /** The person's latest message, which Up in an empty box brings back where the layout's chords say so (Dots, #8717). */
-  lastPrompt?: string;
   /** The other person, only on a person-to-person conversation. */
   /** `threadId`: the person conversation's thread on screen (the nudge line goes there). */
   nudgePeer?: { id: string; name: string; threadId?: string } | null;

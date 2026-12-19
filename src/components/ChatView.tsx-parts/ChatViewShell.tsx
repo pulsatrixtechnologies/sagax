@@ -48,6 +48,7 @@ import { ThoughtsPanelHost } from "../ThoughtsPanel";
 import { HeavyLeaderContext } from "../HeavyTeamRow";
 import { useState } from "react";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
+import { useEmptyBoxUp } from "./useEmptyBoxUp";
 
 /** Chat chrome: header, banners, transcript, composer, page panel. */
 export function ChatViewShell(m: Record<string, any>) {
@@ -108,6 +109,7 @@ export function ChatViewShell(m: Record<string, any>) {
       </div>
     </RailAligned>
   ) : null;
+  const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
   const emptyShown = askedFresh || (windowedMessages.length === 0 && !bot.busy && (!streamHasEarlier || !streamDrawn));
   const { layoutPage, paneHoldsPanel, panePanel, greetingHost } = useShellLayout({ pageBeside: Boolean(pageBeside), pageOpen: Boolean(openPage), remoteClient: Boolean(remoteClient), side: Boolean(side), pageCover: Boolean(pageCover), emptyShown, busy: Boolean(bot.busy) });
   return (
@@ -390,10 +392,7 @@ export function ChatViewShell(m: Record<string, any>) {
         onClearReply={clearReply}
         onConsumeReply={consumeReply}
         onRestoreReply={restoreReply}
-        onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
-          ? () => setEditingId(lastUserMessage.id)
-          : undefined}
-        lastPrompt={lastUserMessage?.text}
+        onEditLast={emptyBoxUp}
         onRetryLast={regenerate}
         suggestions={{ messages, unavailable: followUpBlocked }}
       />

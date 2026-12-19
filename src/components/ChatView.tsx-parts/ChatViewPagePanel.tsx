@@ -19,6 +19,7 @@ import { agentStateForBot, stateForBot } from "@/lib/mascot";
 import { cn } from "@/lib/cn";
 import type { Action, Bot, ConfigStatus, Message } from "@/state/store";
 import { NewConversationInstead } from "./NewConversationInstead";
+import { useEmptyBoxUp } from "./useEmptyBoxUp";
 
 /** The in-place ask about a selected passage (#4099), as the person's
  * ordinary message in the bot's conversation: the page and the passage go in
@@ -95,6 +96,7 @@ export function ChatViewPagePanel({
 }) {
   const pageOpens = useInterfaceLayout().page.opens;
   const waitingOverlay = useComposerWaitingOverlay();
+  const emptyBoxUp = useEmptyBoxUp(bot, lastUserMessage, lastUserMessageHasAttachments, setEditingId);
   const approvalSlot = useApprovalLayer(pageCover ? 40 : 0);
   const onClose = () => {
     setPageChatSurface(pageOpens);
@@ -136,10 +138,7 @@ export function ChatViewPagePanel({
           onClearReply={clearReply}
           onConsumeReply={consumeReply as never}
           onRestoreReply={restoreReply as never}
-          onEditLast={lastUserMessage && !lastUserMessageHasAttachments && !bot.busy && !lastUserMessage.id.startsWith("optimistic-")
-            ? () => setEditingId(lastUserMessage.id)
-            : undefined}
-          lastPrompt={lastUserMessage?.text}
+          onEditLast={emptyBoxUp}
         />
       )}
     </div>

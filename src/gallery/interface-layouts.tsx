@@ -20,6 +20,7 @@ import { ChatView } from "../components/ChatView";
 import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
 import { openPagePanel } from "../lib/open-page";
@@ -36,6 +37,8 @@ const lang = params.get("lang") ?? "fr";
 const fr = lang === "fr";
 const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
+// the person's contrast and text size, as main.tsx installs them (#8718: Dots has its own)
+installAccessibility();
 await loadLocale(lang);
 // the layout the components read (the same key Settings > Appearance writes)
 try {
@@ -144,8 +147,9 @@ function ShellRow() {
   useEffect(() => {
     document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
   }, []);
+  // the window's height as the app takes it (html, body and #root at 100%), so a text size zooms it whole (#8718)
   return (
-    <div className="flex h-dvh flex-col" data-interface-layouts-gallery={screen}>
+    <div className="flex h-full flex-col" data-interface-layouts-gallery={screen}>
       <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
         <AppSidebar drawerOpen={drawerOpen} onDrawerOpenChange={setDrawerOpen} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
         <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">

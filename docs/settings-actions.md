@@ -356,9 +356,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Glyph ripple | Settings > General > Appearance > More appearance > Background | `sagax_settings` get, set `appearance.glyphRipple` | simple |
 | Hibou 98 | Settings > General > Appearance | `sagax_settings` get, set `appearance.retro98` | simple |
 | Reduce motion (follow the system, or always) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.reduceMotion` | simple |
-| Contrast (standard, or high) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
+| Contrast (standard, or high; under the Dots theme: system follows the device, medium, high is increased) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.highContrast` | simple |
 | HD mascots (painted art for the characters that have it, or the classic look) | Settings > General > Appearance > More appearance > Mascots | `sagax_settings` get, set `appearance.hdMascots` | simple |
-| Text size (default, large, extra large) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
+| Text size (default, large, extra large; small under the Dots theme) | Settings > General > Appearance > More appearance > Accessibility | `sagax_settings` get, set `appearance.textSize` | simple |
 | Use hardware acceleration (desktop app; needs a restart) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.hardwareAcceleration` | simple |
 | Check spelling while typing (desktop app) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.spellcheck` | simple |
 | Global shortcuts that open a bot (macOS) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.botHotkeys` | simple |

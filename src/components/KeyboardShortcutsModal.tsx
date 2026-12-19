@@ -1,3 +1,4 @@
+import { useDotsWorn } from "@/lib/dots-appearance";
 import { KeyCap } from "./KeyCap";
 // The keyboard shortcuts sheet, the reference's way (#4097, measured on the
 // reference app, docs/design/ux-reference-grokbot-cursor.md 8.9): a wide
@@ -146,6 +147,8 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const sendKey = useSendKey();
   // the chords of the layout the person wears (#8697)
   const chords = useInterfaceLayout().chords;
+  // #8718: the Dots theme adds its text size reset chord to the sheet
+  const dots = useDotsWorn();
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -158,7 +161,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   if (!open) return null;
 
-  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords), isMac));
+  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots), isMac));
 
   return (
     <dialog

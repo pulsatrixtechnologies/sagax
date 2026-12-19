@@ -56,7 +56,9 @@ import { personWorkThreads, usePersonWorkThreads } from "@/lib/person-work-threa
 import { sidebarBotThreads, useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { setSidebarPeopleApart, useSidebarPeopleApart } from "@/lib/sidebar-people-apart-preference";
 import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge-preferences";
-import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
+import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
+import { useDotsWorn } from "@/lib/dots-appearance";
+import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
 import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
@@ -523,6 +525,7 @@ export function AccessibilityGroup() {
   const motion = motionChoice.use();
   const contrast = contrastChoice.use();
   const size = textSizeChoice.use();
+  const dots = useDotsWorn();
   return (
     <div data-settings-card="appearance.accessibility">
       <SettingsGroup title={t("settings.group.accessibility")} groupId="accessibility">
@@ -534,22 +537,23 @@ export function AccessibilityGroup() {
             options={MOTION_CHOICES.map((id) => ({ value: id, label: t(`settings.a11y.motion.${id}`) }))}
           />
         </CompactRow>
-        <CompactRow label={t("settings.a11y.contrast.title")} rowId="highContrast">
+        {/* #8718: the Dots theme shows its app's own contrast and text size controls on the same two keys */}
+        {dots ? <DotsContrastRow /> : <CompactRow label={t("settings.a11y.contrast.title")} rowId="highContrast">
           <PillSelect
-            value={contrast}
+            value={standardContrast(contrast)}
             ariaLabel={t("settings.a11y.contrast.title")}
             onChange={(next) => contrastChoice.set(next)}
             options={CONTRAST_CHOICES.map((id) => ({ value: id, label: t(`settings.a11y.contrast.${id}`) }))}
           />
-        </CompactRow>
-        <CompactRow label={t("settings.a11y.textSize.title")} rowId="textSize">
+        </CompactRow>}
+        {dots ? <DotsTextSizeRow /> : <CompactRow label={t("settings.a11y.textSize.title")} rowId="textSize">
           <PillSelect
-            value={size}
+            value={standardTextSize(size)}
             ariaLabel={t("settings.a11y.textSize.title")}
             onChange={(next) => textSizeChoice.set(next)}
             options={TEXT_SIZE_CHOICES.map((id) => ({ value: id, label: t(`settings.a11y.textSize.${id}`) }))}
           />
-        </CompactRow>
+        </CompactRow>}
       </SettingsGroup>
     </div>
   );

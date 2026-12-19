@@ -219,7 +219,10 @@ describe("the reference design's app-wide chords", () => {
     ].join("\n");
     expect(shell).toMatch(/chord === "toggle-sidebar"\) \{\s*e\.preventDefault\(\);\s*toggleSidebarCollapsed\(\);/);
     expect(shell).toMatch(/chord === "focus-composer"\) \{\s*if \(focusComposer\(\)\) e\.preventDefault\(\);/);
-    expect(shell).toMatch(/chord === "search-everything"\) \{\s*e\.preventDefault\(\);\s*openCommandPalette\(\);/);
+    // #8696: the chord calls openSearchChord, which opens the palette as
+    // openCommandPalette did, or the bots search where the layout splits the
+    // two search chords (src/lib/command-palette-open.test.ts).
+    expect(shell).toMatch(/chord === "search-everything"\) \{\s*e\.preventDefault\(\);\s*openSearchChord\(\);/);
     expect(shell).toMatch(/chord === "new-group"\) \{\s*e\.preventDefault\(\);\s*setComposeGroup\(true\);\s*setComposeOpen\(true\);/);
     expect(shell).toContain('document.querySelector("dialog[open], [role=dialog]")');
     // The tray request no longer has a focus flag: answer keys are active as

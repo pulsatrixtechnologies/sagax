@@ -521,6 +521,22 @@ describe("computer_select names the person's own computer", () => {
     expect(answer.text).toContain("You still work on");
   });
 
+  // #8613: a place name lands on the right tool. A name that is a host, not
+  // one of their computers, is refused with the tool that works on hosts.
+  it("points a host name at host_computer, with the host's real name", () => {
+    const answer = selectAutoComputer(withComputers({ hosts: [{ name: "Studio-Server", online: true }] }), { computer: "Studio-Server" }, true);
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toContain("host_computer");
+    expect(answer.text).toContain("Studio-Server");
+  });
+
+  it("refuses an ambiguous host name with the hosts' real names", () => {
+    const answer = selectAutoComputer(withComputers({ hosts: [{ name: "Studio Laptop" }, { name: "Studio Laptop 2", online: false }] }), { computer: "Studio Laptop" }, true);
+    expect(answer.ok).toBe(false);
+    expect(answer.text).toContain("more than one host");
+    expect(answer.text).toContain("Studio Laptop 2 (offline)");
+  });
+
   it("refuses a name that could be two of their computers", () => {
     const two: TurnComputer[] = [mac, { key: "studio-du-mac", name: "Mac du studio", platform: "macos", online: true, access: "always" }];
     const answer = selectAutoComputer(auto({ computers: two }), { computer: "mon Mac" }, true);

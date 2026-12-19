@@ -12543,7 +12543,7 @@ async function personBrowserSession(botId: string, threadId: string): Promise<st
 }
 ROUTES.push(createCredentialVaultRoutes({
   vault: credentialVault,
-  onePassword,
+  secretManager: onePassword,
   principal: credentialVaultPrincipal,
   organization: IDENTITY.kind === "perspicax",
   botExists: (id) => Boolean(store.bot(id)),
@@ -15651,6 +15651,12 @@ const hostComputers = createHostComputerRouter({
   // person owns; a named list is those bots. Either makes the host usable by
   // the bot without a Computer menu pick (host_computer, select_computer).
   botScope: (principalId, hostId) => remoteHostSharing.botScope(principalId, hostId),
+  // A host_computer name that is one of their own computers (#8613) routes to the computer tools.
+  personComputerNames: (threadId) => {
+    const person = turnWorkplaces.get(threadId)?.decision?.principal;
+    const live = person ? turnComputersOf(desktopBridges.devices(person)) : [];
+    return (live.length ? live : turnWorkplaces.get(threadId)?.computers ?? []).map((entry) => entry.name);
+  },
   ownsBot: (principalId, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;

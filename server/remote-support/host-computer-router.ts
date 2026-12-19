@@ -20,6 +20,7 @@ import {
   type BotComputerVmView,
 } from "../../shared/bot-computer-host.ts";
 import { hostUsableByPerson, type UnattendedHostRow } from "../../shared/remote-unattended-host.ts";
+import { nameRefersToMachine } from "../computer/device-choice.ts";
 import { isReadOnlyCommand, runCommandOf } from "../../shared/read-only-command.ts";
 import { builtinAgentToolName } from "../people/member-tool-scope.ts";
 import type { HostComputerStore } from "./host-computer-store.ts";
@@ -249,6 +250,9 @@ export function createHostComputerRouter(deps: {
   ownsBot?(principalId: string, botId: string): boolean;
   /** The host's access rule; default: the row's own `access`, else Always allow. */
   access?(principalId: string, hostId: string, row: UnattendedHostRow | null): BotComputerHostAccess;
+  /** The person's own computers this turn may name (#8613): a host_computer
+   * name that is one of them is refused with a pointer to the computer tools. */
+  personComputerNames?(threadId: string): readonly string[];
   /** The person's yes for this exact command in that conversation, once. */
   consumeApproval(threadId: string, command: string): boolean;
   /** Post the isolated / as-is question card in the bot's chat; its request id. */
@@ -802,12 +806,25 @@ export function createHostComputerRouter(deps: {
     return { hostId: child.hostId };
   }
 
+  /** A host_computer name that is no host: when it refers to one of the
+   * person's own computers, the refusal says so and points at the computer
+   * tools (#8613, D-20261129-008: a place name lands on the right tool; a
+   * device name is never looked up among the hosts as if it were one). */
+  function namedElsewhere(threadId: string, wanted: string | undefined, refusal: string): string {
+    const named = wanted?.trim();
+    if (!named || !deps.personComputerNames) return refusal;
+    const hits = deps.personComputerNames(threadId).filter((name) => nameRefersToMachine(named, name));
+    if (hits.length === 1) return `"${named}" is one of the person's own computers, not an enrolled host, so nothing runs on it here. To work there, name it to the computer tools: computer_select with computer "${named}" (Workspace Auto), or select_computer with computer "${named}". ${refusal}`;
+    if (hits.length > 1) return `"${named}" could be more than one of the person's own computers: ${hits.join(", ")}. Ask which one and name it to the computer tools; host_computer works on enrolled hosts only. ${refusal}`;
+    return refusal;
+  }
+
   /** One host_computer tool call. */
   async function call(input: HostComputerCallInput): Promise<HostComputerCallResult> {
     const { principalId, botId } = input;
     const usable = await botHosts(principalId, botId);
     const target = pickHost(principalId, botId, usable.hosts, input.host, lastViews.get(principalId.trim().toLowerCase()) ?? []);
-    if ("error" in target) return { text: usable.error ?? target.error, isError: true };
+    if ("error" in target) return { text: namedElsewhere(input.threadId, input.host, usable.error ?? target.error), isError: true };
     const hostId = target.hostId;
     const { rows, error } = await ownedRows(principalId);
     const row = rows.find((candidate) => candidate.hostId === hostId) ?? null;

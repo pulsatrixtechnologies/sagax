@@ -51,7 +51,7 @@ async function serve(options: {
     ...(options.exportBlocked ? { exportBlocked: options.exportBlocked } : {}),
     ...(options.browser ? { browser: options.browser } : {}),
     ...(options.purchaseStepUp ? { purchaseStepUp: options.purchaseStepUp } : {}),
-    onePassword: options.onePassword ?? new OnePassword({ env: {}, exec: async () => { throw new Error("absent"); }, organization: () => false }),
+    secretManager: options.onePassword ?? new OnePassword({ env: {}, exec: async () => { throw new Error("absent"); }, organization: () => false }),
     principal: () => options.principal === undefined ? LOCAL_VAULT_PRINCIPAL : options.principal,
     ...(options.organization === undefined ? {} : { organization: options.organization }),
     botExists: (id) => id === "bot-a",

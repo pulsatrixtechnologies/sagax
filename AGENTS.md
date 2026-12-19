@@ -123,7 +123,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - A run_with_engine caller waits for the failover turn on the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
-- Auto and every mode never pick or name a model at its usage limit or unable to serve now; it takes the next and keeps the setting. At the limit the list stays and the menu names no model until one is back (2026-11-26, #5403).
+- Auto and every mode never pick or name a model whose every account is at its usage limit or unable to serve now; it takes the next and keeps the setting. At the limit the list stays and the menu names no model and says when one is back (2026-11-26, #5403).
 - A provider the organization hid is out of every new choice only: a bot already on it keeps its engine and model, and hiding or restoring it moves no bot (2026-11-26, #5351).
 - Never put a per-turn value in a pooled process's contract or session inputs: it relaunches the engine on every turn.
 - Perspicax is one fixed `perspicax` mount on every engine; a role switch changes its catalog, never its server name; never narrow the general tool limit back to 32 (2026-11-03, #1935).

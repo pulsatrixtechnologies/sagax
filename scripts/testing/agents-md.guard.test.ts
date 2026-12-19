@@ -103,4 +103,12 @@ describe("AGENTS.md is rules only (#3292)", () => {
       expect(() => readFileSync(join(root, path)), path).not.toThrow();
     }
   });
+
+  // #5403: with several accounts a model stays pickable while one account
+  // serves. "a model at its usage limit" reads as a skip at the first limited
+  // account, and "until one is back" drops the duty to say when.
+  it("keeps a model pickable until every account is limited, and the menu says when (#5403)", () => {
+    expect(agents).toContain("whose every account is at its usage limit");
+    expect(agents).toContain("names no model and says when one is back");
+  });
 });

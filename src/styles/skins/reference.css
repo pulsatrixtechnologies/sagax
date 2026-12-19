@@ -112,6 +112,7 @@
   --color-accent-text: #7cb5ff;
   --color-focus: #1884fc;
   --color-accent-ink: #121212;
+  --skin-user-bubble: own;         /* the person's bubble stays this grey (#8470): the neutral accent must not cut it */
   --color-bubble-user: #3b3b3b;
   --color-bubble-user-ink: #f5f5f5;
   --skin-bot-bubble: #1f1f1f;      /* the bot's bubble, the app's own grey (gen-bubble-tokens.mjs), not cut from the page */

@@ -1,305 +1,291 @@
-// A lid-close handoff bundle (written where this server can read it) lets
-// the cloud place finish the interrupted turn. The answer lands once, on
-// the same thread. When the turn's named computer wakes, the workspace
-// moves back there. Any other computer leaves the files in the cloud.
-// One place holds the files: a move, never a second copy.
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+// A lid close already wrote its bundle (server/lid-handoff.ts). This module
+// reads that bundle and no other. The signed-in person is the one the
+// desktop bridge authenticated. A thread, a bot or a computer that is not
+// theirs is never touched and never receives a message.
+//
+// Resuming the turn itself is an owner choice with no written answer, so
+// nothing here invents an answer from the partial result or the job queue.
+// The named computer takes the workspace files back. Any other computer
+// leaves that one copy where the lid close wrote it.
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
-export interface HandoffFile {
-  name: string;
-  text: string;
+import {
+  LID_MARKER_FILE,
+  listPendingLidHandoffs,
+  lidHandoffRoot,
+  readLidHandoff,
+  type ReadLidHandoff,
+  type WorkspaceFile,
+} from "./lid-handoff.ts";
+import { isStoreId } from "./store-id.ts";
+import { ownsThread as threadIsOwned } from "./threads/thread-privacy.ts";
+
+const HANDOFF_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+const UNREADABLE = "This lid handoff could not be read. Nothing was moved.";
+const LEFT = "This lid handoff was left where it is. Nothing was moved.";
+
+export interface LidResumeStore {
+  appendMessage(threadId: string, message: { role: "bot"; kind: "text"; text: string }): unknown;
+  botByThread(threadId: string): { id: string; ownerPrincipalId?: string | null } | null;
+  taskByThread(botId: string, threadId: string): { ownerPrincipalId?: string | null } | null | undefined;
 }
 
-export interface HandoffJob {
-  id: string;
-  label: string;
-}
-
-/** What the device writes before it sleeps. `resumeMarker` is true until
- * the cloud place has taken the turn. */
-export interface LidHandoffBundle {
-  version: 1;
-  threadId: string;
+interface HeldTurn {
+  person: string;
+  computerId: string;
   turnId: string;
+  threadId: string;
   botId: string;
-  personId: string;
-  /** The computer the turn was running on. */
-  namedComputerId: string;
-  prompt: string;
-  partialResult: string;
-  workspaceFiles: HandoffFile[];
-  jobs: HandoffJob[];
-}
-
-export interface HeldHandoff {
-  bundle: LidHandoffBundle;
-  /** Where the turn's work runs now. */
   place: "cloud" | "computer";
-  answer: string;
-  /** The workspace files exist only under this place. */
-  filesAt: "cloud" | "computer";
 }
 
-export interface CloudFinish {
-  /** Finish the interrupted turn from the bundle. Empty means try again
-   * later. Must be safe to call once per turn. */
-  finish(bundle: LidHandoffBundle): Promise<string> | string;
+interface ResumeState {
+  turns: Record<string, HeldTurn>;
+  told: Record<string, true>;
 }
 
-export interface ThreadLog {
-  append(threadId: string, message: { role: "user" | "bot"; text: string }): void;
-  messages(threadId: string): { role: string; text: string }[];
+interface Access {
+  ownsThread(person: string, threadId: string): boolean;
+  /** Bot id when `person` owns that bot. Null when the bot is someone else's. */
+  botId(person: string, threadId: string): string | null;
 }
 
-const NAME = /^[A-Za-z0-9._-]{1,80}$/;
-const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,80}$/;
-const MAX_HELD = 200;
+const norm = (value: string) => value.trim().toLowerCase();
 
-const asId = (value: unknown): string | null => (typeof value === "string" && ID.test(value) ? value : null);
+function emptyState(): ResumeState {
+  return { turns: {}, told: {} };
+}
 
-function readFiles(value: unknown): HandoffFile[] | null {
-  if (!Array.isArray(value) || value.length > 20) return null;
-  const files: HandoffFile[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") return null;
-    const name = (item as { name?: unknown }).name;
-    const text = (item as { text?: unknown }).text;
-    if (typeof name !== "string" || !NAME.test(name)) return null;
-    if (typeof text !== "string" || text.length > 100_000) return null;
-    files.push({ name, text });
+function loadState(file: string): ResumeState {
+  let raw: unknown;
+  try { raw = JSON.parse(readFileSync(file, "utf8")); } catch { return emptyState(); }
+  if (!raw || typeof raw !== "object") return emptyState();
+  const body = raw as { turns?: unknown; told?: unknown };
+  const state = emptyState();
+  if (body.turns && typeof body.turns === "object") {
+    for (const [key, value] of Object.entries(body.turns)) {
+      if (!value || typeof value !== "object") continue;
+      const row = value as Partial<HeldTurn>;
+      if (row.place !== "cloud" && row.place !== "computer") continue;
+      if (typeof row.person !== "string" || typeof row.computerId !== "string" || typeof row.turnId !== "string") continue;
+      if (typeof row.threadId !== "string" || typeof row.botId !== "string") continue;
+      state.turns[key] = {
+        person: row.person, computerId: row.computerId, turnId: row.turnId,
+        threadId: row.threadId, botId: row.botId, place: row.place,
+      };
+    }
   }
-  return files;
-}
-
-function readJobs(value: unknown): HandoffJob[] | null {
-  if (!Array.isArray(value) || value.length > 20) return null;
-  const jobs: HandoffJob[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object") return null;
-    const id = asId((item as { id?: unknown }).id);
-    const label = (item as { label?: unknown }).label;
-    if (!id || typeof label !== "string" || label.length < 1 || label.length > 500) return null;
-    jobs.push({ id, label });
+  if (body.told && typeof body.told === "object") {
+    for (const [key, value] of Object.entries(body.told)) if (value === true) state.told[key] = true;
   }
-  return jobs;
+  return state;
 }
 
-/** Null when the file is not a bundle this place can resume. */
-export function parseLidHandoffBundle(raw: unknown): LidHandoffBundle | null {
-  if (!raw || typeof raw !== "object") return null;
-  const body = raw as Record<string, unknown>;
-  if (body.version !== 1 || body.resumeMarker !== true) return null;
-  const threadId = asId(body.threadId);
-  const turnId = asId(body.turnId);
-  const botId = asId(body.botId);
-  const personId = asId(body.personId);
-  const namedComputerId = asId(body.namedComputerId);
-  const files = readFiles(body.workspaceFiles);
-  const jobs = readJobs(body.jobs);
-  if (!threadId || !turnId || !botId || !personId || !namedComputerId || !files || !jobs) return null;
-  if (typeof body.prompt !== "string" || body.prompt.length > 20_000) return null;
-  if (typeof body.partialResult !== "string" || body.partialResult.length > 20_000) return null;
-  if (!body.prompt.trim() && !body.partialResult.trim() && jobs.length === 0) return null;
-  return {
-    version: 1, threadId, turnId, botId, personId, namedComputerId,
-    prompt: body.prompt, partialResult: body.partialResult, workspaceFiles: files, jobs,
-  };
+function saveState(file: string, state: ResumeState): void {
+  const temporary = `${file}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+  renameSync(temporary, file);
 }
 
-/** The server's own finish: keep the partial result and the remaining
- * jobs, once, so a closed lid loses neither. */
-export function finishLidHandoffOnCloud(bundle: LidHandoffBundle): string {
-  const jobs = bundle.jobs.map((job) => job.label.trim()).filter((label) => label.length > 0);
-  const partial = bundle.partialResult.trim();
-  const text = partial && jobs.length ? `${partial}\n${jobs.join("\n")}` : partial || jobs.join("\n") || bundle.prompt.trim();
-  return text.slice(0, 20_000);
+/** The thread workspace the next turn reads. Same folder as ensureTaskWorkspace when dataDir is the server's. */
+function taskWorkspace(dataDir: string, botId: string, threadId: string): string {
+  if (!isStoreId(botId) || !isStoreId(threadId)) throw new Error("Invalid bot or thread id for a task workspace.");
+  const dir = join(dataDir, "task-workspaces", botId, threadId);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
 }
 
-function writeOwned(path: string, text: string): void {
-  mkdirSync(join(path, ".."), { recursive: true });
-  writeFileSync(path, text, { mode: 0o600 });
+function turnDirectories(root: string, computerId: string): string[] {
+  if (!HANDOFF_ID.test(computerId)) return [];
+  const computer = join(root, computerId);
+  let names: string[];
+  try {
+    if (!lstatSync(computer).isDirectory()) return [];
+    names = readdirSync(computer);
+  } catch { return []; }
+  const out: string[] = [];
+  for (const name of names) {
+    if (!HANDOFF_ID.test(name)) continue;
+    const dir = join(computer, name);
+    try { if (lstatSync(dir).isDirectory()) out.push(dir); } catch { /* gone between list and stat */ }
+  }
+  return out;
 }
 
-/** Leave exactly one copy of each file: the destination. */
-function relocate(fromDir: string, toDir: string, files: HandoffFile[]): void {
-  mkdirSync(toDir, { recursive: true });
+function pendingFor(root: string, computerId: string): Set<string> {
+  const prefix = `${join(root, computerId)}/`;
+  const found = new Set<string>();
+  for (const dir of listPendingLidHandoffs(root)) if (dir.startsWith(prefix)) found.add(dir);
+  return found;
+}
+
+function markerOf(directory: string): { threadId: string; computerId: string; turnId: string } | null {
+  try {
+    const raw = JSON.parse(readFileSync(join(directory, LID_MARKER_FILE), "utf8")) as Record<string, unknown>;
+    if (typeof raw.threadId !== "string" || typeof raw.computerId !== "string" || typeof raw.turnId !== "string") return null;
+    return { threadId: raw.threadId, computerId: raw.computerId, turnId: raw.turnId };
+  } catch { return null; }
+}
+
+/** Move each workspace file. A problem is reported; nothing is dropped without that report. */
+function moveWorkspace(dataDir: string, directory: string, files: readonly WorkspaceFile[], botId: string, threadId: string): string | null {
+  let destRoot: string;
+  try { destRoot = taskWorkspace(dataDir, botId, threadId); } catch { return UNREADABLE; }
+  const problems: string[] = [];
   for (const file of files) {
-    const source = join(fromDir, file.name);
-    const dest = join(toDir, file.name);
-    if (existsSync(source)) {
-      if (existsSync(dest)) rmSync(dest, { force: true });
+    const parts = file.path.split("/").filter((part) => part.length > 0);
+    if (parts.length === 0 || parts.some((part) => part === "." || part === "..")) {
+      problems.push(file.path);
+      continue;
+    }
+    const source = join(directory, "workspace", ...parts);
+    const dest = join(destRoot, ...parts);
+    try {
+      if (!existsSync(source)) {
+        if (!existsSync(dest)) problems.push(file.path);
+        continue;
+      }
+      if (existsSync(dest)) {
+        problems.push(file.path);
+        continue;
+      }
+      mkdirSync(dirname(dest), { recursive: true });
       renameSync(source, dest);
-    } else if (!existsSync(dest)) writeOwned(dest, file.text);
+      chmodSync(dest, 0o600);
+    } catch { problems.push(file.path); }
   }
-  rmSync(fromDir, { recursive: true, force: true });
+  if (problems.length > 0) return UNREADABLE;
+  rmSync(join(directory, "workspace"), { recursive: true, force: true });
+  return null;
 }
 
-export function createLidResume(options: { root: string; cloud: CloudFinish; threads: ThreadLog }) {
-  const inbox = join(options.root, "inbox");
-  const cloudRoot = join(options.root, "cloud");
-  const computerRoot = join(options.root, "computers");
-  const stateFile = join(options.root, "state.json");
-  mkdirSync(inbox, { recursive: true });
-  const held = new Map<string, HeldHandoff>();
-  const settling = new Set<string>();
-  // A wake awaits this, so it never moves files while a finish is still running.
-  let turn: Promise<unknown> = Promise.resolve();
-  function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-    const run = turn.then(work, work);
-    turn = run.then(() => undefined, () => undefined);
+function createLidResume(options: { dataDir: string; access: Access; append(threadId: string, text: string): void }) {
+  const root = lidHandoffRoot(options.dataDir);
+  const stateFile = join(options.dataDir, "lid-resume-state.json");
+  const state = loadState(stateFile);
+  let queue: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(work: () => Promise<T>): Promise<T> => {
+    const run = queue.then(work, work);
+    queue = run.then(() => undefined, () => undefined);
     return run;
-  }
+  };
 
-  const cloudDir = (turnId: string) => join(cloudRoot, turnId);
-  const computerDir = (computerId: string, turnId: string) => join(computerRoot, computerId, turnId);
-  const dirFor = (row: HeldHandoff) => row.filesAt === "cloud" ? cloudDir(row.bundle.turnId) : computerDir(row.bundle.namedComputerId, row.bundle.turnId);
+  const persist = (): void => { saveState(stateFile, state); };
 
-  function save(): void {
-    while (held.size > MAX_HELD) {
-      const oldest = held.keys().next().value;
-      if (oldest === undefined) break;
-      held.delete(oldest);
+  const tell = (key: string, person: string, threadId: string, text: string): void => {
+    if (state.told[key] || !options.access.ownsThread(person, threadId)) return;
+    options.append(threadId, text);
+    state.told[key] = true;
+    persist();
+  };
+
+  const takeBack = (directory: string, row: HeldTurn, files: readonly WorkspaceFile[]): void => {
+    const key = `${row.computerId}/${row.turnId}`;
+    if (!options.access.ownsThread(row.person, row.threadId) || options.access.botId(row.person, row.threadId) !== row.botId) return;
+    const problem = moveWorkspace(options.dataDir, directory, files, row.botId, row.threadId);
+    if (problem) {
+      tell(key, row.person, row.threadId, problem);
+      return;
     }
-    const temporary = `${stateFile}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify([...held.values()])}\n`, { mode: 0o600 });
-    renameSync(temporary, stateFile);
-  }
+    row.place = "computer";
+    state.turns[key] = row;
+    persist();
+  };
 
-  function load(): void {
-    let raw: unknown;
-    try { raw = JSON.parse(readFileSync(stateFile, "utf8")); } catch { return; }
-    if (!Array.isArray(raw)) return;
-    for (const item of raw) {
-      if (!item || typeof item !== "object") continue;
-      const body = item as Partial<HeldHandoff>;
-      if (!body.bundle || typeof body.bundle !== "object") continue;
-      const bundle = parseLidHandoffBundle({ ...body.bundle, resumeMarker: true });
-      if (!bundle || (body.place !== "cloud" && body.place !== "computer")) continue;
-      if (body.filesAt !== "cloud" && body.filesAt !== "computer") continue;
-      if (typeof body.answer !== "string" || !body.answer) continue;
-      held.set(bundle.turnId, { bundle, place: body.place, filesAt: body.filesAt, answer: body.answer });
+  const claim = (directory: string, person: string, computerId: string, read: ReadLidHandoff, kind: "wake" | "sleep"): void => {
+    const turnId = basename(directory);
+    const key = `${computerId}/${turnId}`;
+    const threadId = read.bundle.threadId;
+    if (read.bundle.computerId !== computerId || read.bundle.turnId !== turnId || read.marker.computerId !== computerId) {
+      if (options.access.ownsThread(person, threadId)) tell(key, person, threadId, LEFT);
+      return;
     }
-  }
-  load();
-
-  function alreadyPosted(threadId: string, answer: string): boolean {
-    return options.threads.messages(threadId).some((message) => message.role === "bot" && message.text === answer);
-  }
-
-  function postOnce(row: HeldHandoff): void {
-    if (!alreadyPosted(row.bundle.threadId, row.answer)) options.threads.append(row.bundle.threadId, { role: "bot", text: row.answer });
-  }
-
-  async function settle(bundle: LidHandoffBundle): Promise<HeldHandoff | null> {
-    const existing = held.get(bundle.turnId);
-    if (existing) { postOnce(existing); return existing; }
-    if (settling.has(bundle.turnId)) return null;
-    settling.add(bundle.turnId);
-    try {
-      const raced = held.get(bundle.turnId);
-      if (raced) { postOnce(raced); return raced; }
-      let answer = "";
-      try { answer = String(await options.cloud.finish(bundle)).trim().slice(0, 20_000); } catch { return null; }
-      if (!answer) return null;
-      const row: HeldHandoff = { bundle, place: "cloud", answer, filesAt: "cloud" };
-      relocate(computerDir(bundle.namedComputerId, bundle.turnId), cloudDir(bundle.turnId), bundle.workspaceFiles);
-      held.set(bundle.turnId, row);
-      save();
-      postOnce(row);
-      return row;
-    } finally { settling.delete(bundle.turnId); }
-  }
-
-  function readInbox(): { file: string; bundle: LidHandoffBundle }[] {
-    let names: string[] = [];
-    try { names = readdirSync(inbox); } catch { return []; }
-    const found: { file: string; bundle: LidHandoffBundle }[] = [];
-    for (const name of names) {
-      if (!name.endsWith(".json") || name.endsWith(".done.json")) continue;
-      const file = join(inbox, name);
-      let parsed: unknown;
-      try { parsed = JSON.parse(readFileSync(file, "utf8")); } catch { continue; }
-      const bundle = parseLidHandoffBundle(parsed);
-      if (bundle) found.push({ file, bundle });
+    if (!options.access.ownsThread(person, threadId)) return;
+    const botId = options.access.botId(person, threadId);
+    if (!botId) {
+      tell(key, person, threadId, LEFT);
+      return;
     }
-    return found;
-  }
+    const row: HeldTurn = { person, computerId, turnId, threadId, botId, place: "cloud" };
+    if (kind === "sleep") {
+      state.turns[key] = row;
+      persist();
+      return;
+    }
+    takeBack(directory, row, read.workspace);
+  };
 
-  function consume(file: string): void {
-    const done = file.replace(/\.json$/, ".done.json");
-    try { renameSync(file, done); } catch { rmSync(file, { force: true }); }
-  }
+  const damaged = (directory: string, person: string, computerId: string): void => {
+    const marker = markerOf(directory);
+    if (!marker || marker.computerId !== computerId) return;
+    const key = `${computerId}/${marker.turnId}`;
+    tell(key, person, marker.threadId, UNREADABLE);
+  };
+
+  const visit = (person: string, computerId: string, kind: "wake" | "sleep"): void => {
+    const pending = pendingFor(root, computerId);
+    for (const directory of turnDirectories(root, computerId)) {
+      try {
+        const key = `${computerId}/${basename(directory)}`;
+        const known = state.turns[key];
+        if (known && known.person !== person) continue;
+        if (known?.place === "computer") continue;
+        if (known?.place === "cloud" && kind === "sleep") continue;
+        if (known?.place === "cloud") {
+          const read = readLidHandoff(directory);
+          if (read) takeBack(directory, known, read.workspace);
+          continue;
+        }
+        if (!pending.has(directory)) {
+          readLidHandoff(directory);
+          continue;
+        }
+        const read = readLidHandoff(directory);
+        if (!read || read.marker.status !== "pending") continue;
+        claim(directory, person, computerId, read, kind);
+      } catch {
+        try { damaged(directory, person, computerId); } catch { /* the desktop connection still succeeds */ }
+      }
+    }
+  };
 
   return {
-    /** Finish every bundle still marked for resume. A turn already finished
-     * is not posted again. */
-    async resumePending(): Promise<HeldHandoff[]> {
+    run(person: string, computerId: string, kind: "wake" | "sleep"): Promise<void> {
+      if (typeof person !== "string" || typeof computerId !== "string" || !person.trim()) return Promise.resolve();
       return oneAtATime(async () => {
-        const done: HeldHandoff[] = [];
-        for (const item of readInbox()) {
-          const row = await settle(item.bundle);
-          if (!row) continue;
-          consume(item.file);
-          done.push(row);
-        }
-        return done;
+        try { visit(norm(person), computerId, kind); } catch { /* the desktop connection still succeeds */ }
       });
     },
-    /** The computer that just woke. The named one takes its workspace back.
-     * Any other computer changes nothing. */
-    wake(computerId: string): { taken: string[]; stayed: string[] } {
-      const taken: string[] = [];
-      const stayed: string[] = [];
-      if (!asId(computerId)) return { taken, stayed };
-      for (const row of held.values()) {
-        if (row.bundle.namedComputerId !== computerId) { stayed.push(row.bundle.turnId); continue; }
-        if (row.filesAt !== "computer") {
-          relocate(cloudDir(row.bundle.turnId), computerDir(computerId, row.bundle.turnId), row.bundle.workspaceFiles);
-          row.filesAt = "computer";
-        }
-        row.place = "computer";
-        taken.push(row.bundle.turnId);
-      }
-      if (taken.length) save();
-      return { taken, stayed };
-    },
-    /** The person's next line on a woken device stays on the turn's thread.
-     * It never opens a second thread, and it never copies the workspace. */
-    continueThread(input: { threadId: string; computerId: string; text: string }):
-      { ok: true; threadId: string; place: "cloud" | "computer" } | { ok: false; reason: "unknown" | "empty" } {
-      const text = input.text.trim();
-      if (!asId(input.computerId)) return { ok: false, reason: "unknown" };
-      if (!text || text.length > 20_000) return { ok: false, reason: "empty" };
-      const row = [...held.values()].find((item) => item.bundle.threadId === input.threadId);
-      if (!row || row.bundle.threadId !== input.threadId) return { ok: false, reason: "unknown" };
-      options.threads.append(row.bundle.threadId, { role: "user", text });
-      return { ok: true, threadId: row.bundle.threadId, place: row.place };
-    },
-    placeFor(threadId: string): "cloud" | "computer" | null {
-      return [...held.values()].find((item) => item.bundle.threadId === threadId)?.place ?? null;
-    },
-    /** Where this turn's files are, for the one place that holds them. */
-    filesDir(turnId: string): string | null {
-      const row = held.get(turnId);
-      return row ? dirFor(row) : null;
-    },
   };
 }
 
-/** Wire the cloud place into the desktop bridge. A bundle that cannot be
- * posted is scanned again on the next wake. */
-export function attachLidResume(options: { root: string; threads: ThreadLog }): {
-  onDesktopWake: (input: { computerId: string }) => Promise<void>;
-  onDesktopSleep: () => Promise<void>;
+/** What the desktop bridge calls. `store` is the server's own store. */
+export function lidResumeHooks(dataDir: string, store: LidResumeStore): {
+  onDesktopWake: (input: { person: string; computerId: string }) => Promise<void>;
+  onDesktopSleep: (input: { person: string; computerId: string }) => Promise<void>;
 } {
-  const lid = createLidResume({ root: options.root, cloud: { finish: finishLidHandoffOnCloud }, threads: options.threads });
-  void lid.resumePending().catch(() => undefined);
-  return {
-    onDesktopWake: async ({ computerId }) => {
-      await lid.resumePending();
-      lid.wake(computerId);
+  const access: Access = {
+    ownsThread(person, threadId) {
+      const bot = store.botByThread(threadId);
+      if (!bot) return false;
+      return threadIsOwned(person, store.taskByThread(bot.id, threadId), bot.ownerPrincipalId ?? "");
     },
-    onDesktopSleep: async () => { await lid.resumePending(); },
+    botId(person, threadId) {
+      const bot = store.botByThread(threadId);
+      if (!bot?.id) return null;
+      const owner = typeof bot.ownerPrincipalId === "string" ? bot.ownerPrincipalId : "";
+      if (!threadIsOwned(person, { ownerPrincipalId: owner }, owner)) return null;
+      return bot.id;
+    },
+  };
+  const resume = createLidResume({
+    dataDir,
+    access,
+    append: (threadId, text) => { store.appendMessage(threadId, { role: "bot", kind: "text", text }); },
+  });
+  return {
+    onDesktopWake: ({ person, computerId }) => resume.run(person, computerId, "wake"),
+    onDesktopSleep: ({ person, computerId }) => resume.run(person, computerId, "sleep"),
   };
 }

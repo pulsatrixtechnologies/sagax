@@ -1548,7 +1548,7 @@ import { pinnedDesktopId, turnComputersOf, type TurnComputer } from "./computer/
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
-import { attachLidResume } from "./lid-resume.ts";
+import { lidResumeHooks } from "./lid-resume.ts";
 import { createProfileSummaryRoutes } from "./routes/profile-summary.ts";
 import { DesktopTunnels, startEgressProxy, type EgressProxy } from "./desktop/desktop-egress.ts";
 import { attachedFilesInText, attachmentChunks, attachmentIsTheirs, stageTurnAttachments, stagedName, SANDBOX_ATTACHMENTS_DIR, type StagingTarget, type TurnAttachedFile } from "./attachments/attachment-staging.ts";
@@ -25877,13 +25877,7 @@ ROUTES.push(createDesktopBridgeRoutes({
   workplace: (person) => workplacePreference(person),
   localModels: desktopLocalModels,
   phones: myPhones,
-  ...attachLidResume({
-    root: join(DATA_DIR, "lid-handoffs"),
-    threads: {
-      append: (threadId, message) => store.appendMessage(threadId, { role: message.role, kind: "text", text: message.text }),
-      messages: (threadId) => store.messagesFor(threadId).flatMap((message) => message.kind === "text" && message.text ? [{ role: message.role, text: message.text }] : []),
-    },
-  }),
+  ...lidResumeHooks(DATA_DIR, store),
 }));
 // The numbers behind the My profile sections (server/routes/profile-summary.ts).
 ROUTES.push(createProfileSummaryRoutes({

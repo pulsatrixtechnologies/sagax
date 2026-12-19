@@ -21,7 +21,7 @@ describe("feedback filing config (#2618)", () => {
     writeFeedbackConfig(dir, { repo: "acme/app", token: "ghp_example_not_real_000000000000000000" });
     const config = readFeedbackConfig(dir, {});
     expect(config.token).toBe("ghp_example_not_real_000000000000000000");
-    expect(statSync(join(dir, "feedback", "config.json")).mode & 0o777).toBe(0o600);
+    if (process.platform !== "win32") expect(statSync(join(dir, "feedback", "config.json")).mode & 0o777).toBe(0o600);
     const view = feedbackConfigView(config);
     expect(view).toEqual({ repo: "acme/app", tokenSet: true, source: "file" });
     expect(JSON.stringify(view)).not.toContain("ghp_");

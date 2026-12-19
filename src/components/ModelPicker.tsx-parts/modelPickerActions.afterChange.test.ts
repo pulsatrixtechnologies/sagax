@@ -65,4 +65,14 @@ describe("afterChange: a pick that changed the model or the mode (#8701)", () =>
     pick(instance("a"), "two");
     expect(afterChange).toHaveBeenCalledOnce();
   });
+
+  it("a shared bot: the same model again, with no mode to replace, is not a change (#8739 review)", () => {
+    const same = actions({ instanceId: "a", model: "one" }, { viewerLocal: true });
+    same.pick(instance("a"), "one");
+    expect(same.afterChange).not.toHaveBeenCalled();
+    // the same model over a mode is a change: it replaces the mode
+    const overMode = actions({ instanceId: "a", model: "one", auto: true, mode: "auto" as never }, { viewerLocal: true });
+    overMode.pick(instance("a"), "one");
+    expect(overMode.afterChange).toHaveBeenCalledOnce();
+  });
 });

@@ -56,7 +56,10 @@ export function makeModelPickerActions(ctx: ModelPickerActionsCtx) {
       // A model picked by hand replaces a mode this person had chosen.
       saveViewerChoice(dispatch, bot.id, { model: { instanceId: instance.instanceId, model }, mode: null });
       if (!keepOpen) closeAll();
-      afterChange?.();
+      // the same rule as the shared pick below: the same model again, with
+      // no mode to replace, changes nothing
+      const changed = instance.instanceId !== selection.instanceId || model !== selection.model || modeOfSelection(selection) !== null;
+      if (changed) afterChange?.();
       return;
     }
     const picked = modelSelectionForPick(selection, instance, model);

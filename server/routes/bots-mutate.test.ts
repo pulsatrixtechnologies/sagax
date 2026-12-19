@@ -451,6 +451,69 @@ describe("GET /api/bots/:id/auto-model", () => {
     }
   });
 
+  const resolverPreview = (access: "subscription" | "none") => {
+    const instanceId = "demo-resolver";
+    const driverKind = "grokAgent";
+    const engine = { instanceId, driverKind, displayName: "Demo provider", models: { options: [
+      { id: "demo-small", label: "Demo Small" },
+    ] } };
+    const pick = { instanceId, model: "demo-small" };
+    const modes = { auto: { pick }, fast: { pick }, expert: { pick }, heavy: { pick, team: [pick] } };
+    const route = createBotsMutateRoutes(baseDeps({
+      IDENTITY: { kind: "perspicax" },
+      requestedTaskBot: (id: string) => ({ ...bot, id, modelSelection: { ...pick, auto: false } }),
+      registry: { get: () => engine },
+      autoEnginesFor: () => [engine],
+      autoPayerKey: () => "pr_owner",
+      autoPickForTurn: () => ({ pick: { chain: [] }, modes }),
+      refusalAccount: (via: string, payer = "organization", slot = "primary") =>
+        JSON.stringify([via === "owner-key" || via === "speaker-key" ? "key" : via, payer, slot]),
+      turnSlotFor: () => "primary",
+      orgEngineInput: (): EngineCredentialInput => ({
+        identity: "perspicax",
+        owner: { principalId: "pr_owner", sub: "demo-owner" },
+        speaker: { origin: "person", principalId: "pr_colleague" },
+        payerMode: "owner",
+        instance: { instanceId, driver: driverKind, installed: true },
+        subscriptionSignedIn: () => access === "subscription",
+        hasKey: () => false,
+        keyBacked: false,
+      }),
+    }));
+    return { instanceId, route };
+  };
+
+  it("drops an account refusal when the resolver has no credential for the next turn", async () => {
+    const { instanceId, route } = resolverPreview("none");
+    const account = JSON.stringify(["subscription", "pr_owner", "primary"]);
+    noteEngineRefusal({ engine: instanceId, account, cause: "signed_out", at: Date.now() });
+    try {
+      const { ctx, json } = context("/api/bots/osprey/auto-model");
+      await dispatchRoutes([route], ctx);
+      const response = json.mock.calls[0]?.[2];
+      expect(response).not.toHaveProperty("holds");
+      for (const mode of Object.values(response.modes)) expect(mode).not.toHaveProperty("held");
+    } finally {
+      clearEngineRefusal(instanceId, account);
+    }
+  });
+
+  it("keeps a refusal that names no account when the next turn has a credential, and when the resolver has none", async () => {
+    for (const access of ["subscription", "none"] as const) {
+      const { instanceId, route } = resolverPreview(access);
+      noteEngineRefusal({ engine: instanceId, cause: "signed_out", at: Date.now() });
+      try {
+        const { ctx, json } = context("/api/bots/osprey/auto-model");
+        await dispatchRoutes([route], ctx);
+        const response = json.mock.calls[0]?.[2];
+        expect(response.holds).toEqual([{ instanceId, kind: "subscription" }]);
+        for (const mode of Object.values(response.modes)) expect(mode).toHaveProperty("held", { kind: "subscription" });
+      } finally {
+        clearEngineRefusal(instanceId);
+      }
+    }
+  });
+
   // [M-20261210-005] a model of a computer listed under an engine runs on no account of that engine: the
   // engine's sign-in or credit hold never covers it, in the modes or for any reader of `holds`
   it.each(["signed_out", "credits"] as const)("holds no model of a computer for its engine's %s refusal, and holds the cloud row", async (cause) => {

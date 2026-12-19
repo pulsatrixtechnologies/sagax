@@ -19,9 +19,12 @@ const render = (props: Partial<Parameters<typeof ExportTranscriptMenu>[0]> = {})
   flushSync(() => root!.render(createElement(ExportTranscriptMenu, { title: "Scout", messages, botName: "Scout", ...props })));
   return container;
 };
+// The popover portals to document.body (it must draw above the composer dock,
+// #8499), so the menu's rows are read from the document, not the render root.
+const menuRoot = () => document.body;
 const open = (container: HTMLElement) => {
   flushSync(() => container.querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click());
-  return [...container.querySelectorAll<HTMLElement>('[role^="menuitem"]')].map((item) => item.textContent?.trim());
+  return [...menuRoot().querySelectorAll<HTMLElement>('[role^="menuitem"]')].map((item) => item.textContent?.trim());
 };
 afterEach(() => {
   root?.unmount();
@@ -35,7 +38,7 @@ describe("the conversation's ... menu", () => {
     const onSplit = vi.fn();
     const container = render({ onSplit });
     expect(open(container)).toEqual(["Copy as Markdown", "Download as .md", "Split right", "Split down"]);
-    flushSync(() => container.querySelector<HTMLButtonElement>('[data-conversation-split="bottom"]')!.click());
+    flushSync(() => menuRoot().querySelector<HTMLButtonElement>('[data-conversation-split="bottom"]')!.click());
     expect(onSplit).toHaveBeenCalledWith("bottom");
     expect(container.querySelector("[data-conversation-menu]")!.getAttribute("aria-expanded")).toBe("false");
   });
@@ -62,30 +65,30 @@ describe("the conversation's ... menu", () => {
     const container = render({ onExportBot, onToggleInspector, inspectorOpen: true, data: { label: "Open the Data window", onOpen } });
     expect(open(container)).toEqual(["Copy as Markdown", "Export", "Inspector", "Open the Data window"]);
     // one divider, before the tools; no headings
-    expect(container.querySelectorAll('[role="separator"]')).toHaveLength(1);
+    expect(menuRoot().querySelectorAll('[role="separator"]')).toHaveLength(1);
     expect(container.textContent).not.toContain("Export the conversation");
-    expect(container.querySelector("[data-conversation-inspector]")!.getAttribute("aria-checked")).toBe("true");
-    const trigger = container.querySelector<HTMLButtonElement>("[data-export-submenu]")!;
+    expect(menuRoot().querySelector("[data-conversation-inspector]")!.getAttribute("aria-checked")).toBe("true");
+    const trigger = menuRoot().querySelector<HTMLButtonElement>("[data-export-submenu]")!;
     expect(trigger.getAttribute("aria-haspopup")).toBe("menu");
     flushSync(() => trigger.click());
-    const choices = container.querySelector("[data-export-choices]")!;
+    const choices = menuRoot().querySelector("[data-export-choices]")!;
     expect([...choices.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim())).toEqual(["Download as .md", "Export the bot (.zip)"]);
     flushSync(() => choices.querySelector<HTMLButtonElement>("[data-export-bot-zip]")!.click());
     expect(onExportBot).toHaveBeenCalledOnce();
-    flushSync(() => container.querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click());
-    flushSync(() => container.querySelector<HTMLButtonElement>("[data-data-window-button]")!.click());
+    flushSync(() => menuRoot().querySelector<HTMLButtonElement>("[data-conversation-menu]")!.click());
+    flushSync(() => menuRoot().querySelector<HTMLButtonElement>("[data-data-window-button]")!.click());
     expect(onOpen).toHaveBeenCalledOnce();
   });
 
   it("closes the submenu with the left arrow and gives focus back to Export", () => {
     const container = render({ onExportBot: vi.fn() });
     open(container);
-    const trigger = container.querySelector<HTMLButtonElement>("[data-export-submenu]")!;
+    const trigger = menuRoot().querySelector<HTMLButtonElement>("[data-export-submenu]")!;
     flushSync(() => trigger.click());
-    const choice = container.querySelector<HTMLButtonElement>("[data-export-choices] [role=menuitem]")!;
+    const choice = menuRoot().querySelector<HTMLButtonElement>("[data-export-choices] [role=menuitem]")!;
     choice.focus();
     flushSync(() => choice.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
-    expect(container.querySelector("[data-export-choices]")).toBeNull();
+    expect(menuRoot().querySelector("[data-export-choices]")).toBeNull();
     expect(document.activeElement).toBe(trigger);
   });
 

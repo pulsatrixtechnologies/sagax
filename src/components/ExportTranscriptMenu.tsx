@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
 
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { useMenuMotion } from "./MenuMotion";
+import { useHeldMenuMotion } from "./MenuMotion";
 import { navigateThreadMenu } from "./BotProjects";
 import {
   copyTranscriptToClipboard,
@@ -13,7 +14,7 @@ import {
   slugifyTranscriptFilename,
 } from "@/lib/export-transcript";
 import type { Message } from "@/state/store";
-import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, SUBMENU_SIDE_OFFSET } from "./menu-look";
+import { MENU_ROW, MENU_ROW_ACTIVE, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, MENU_FIT_ROW, SUBMENU_SIDE_OFFSET, useMenuInWindow } from "./menu-look";
 
 /** A row of the menu: the chrome of the sidebar's popover menus. */
 const ROW = MENU_ROW;
@@ -87,12 +88,20 @@ export function ExportTranscriptMenu({
   share,
 }: ExportTranscriptMenuProps) {
   const [open, setOpen] = useState(false);
-  const motion = useMenuMotion(open);
+  // The popover portals to the body (like BotActionsMenu): the chat column is
+  // `isolate`, so a popover placed inside it can never rise above the
+  // composer dock beside it, and a pinned approval card drew over the menu's
+  // last rows at 900x700 (#8499). Held through the exit so the close plays at
+  // the place it opened.
+  const [anchor, setAnchor] = useState<{ x: number; y: number } | null>(null);
+  const motion = useHeldMenuMotion(open ? anchor : null);
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [sub, setSub] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const subRef = useRef<HTMLDivElement>(null);
+  useMenuInWindow(panelRef, motion.value && { left: motion.value.x, top: motion.value.y, right: true });
   const resetTimer = useRef<number | null>(null);
   const hoverTimer = useRef<number | null>(null);
 
@@ -112,7 +121,7 @@ export function ExportTranscriptMenu({
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) {
+      if (event.target instanceof Node && !menuRef.current?.contains(event.target) && !panelRef.current?.contains(event.target)) {
         setOpen(false);
       }
     };
@@ -190,7 +199,14 @@ export function ExportTranscriptMenu({
     <div className="relative" ref={menuRef}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={() => {
+          if (open) { setOpen(false); return; }
+          // The menu's right edge lines up with the control's right edge (the
+          // wrapper, where the popover used to sit with right-0), 4px below it.
+          const rect = menuRef.current!.getBoundingClientRect();
+          setAnchor({ x: rect.right, y: rect.bottom + 4 });
+          setOpen(true);
+        }}
         aria-label={t("chat.moreMenu.aria")}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -202,15 +218,17 @@ export function ExportTranscriptMenu({
         <MoreHorizontal size={18} strokeWidth={1.75} />
       </button>
 
-      {motion.shown && (
+      {motion.shown && motion.value && createPortal(
         <div
+          ref={panelRef}
           role="menu"
           aria-label={t("chat.moreMenu.aria")}
           onKeyDown={(event) => {
             if (event.target instanceof Element && subRef.current?.contains(event.target)) return;
             navigateThreadMenu(event);
           }}
-          className={cn(MENU_SURFACE, MENU_FIT_ROW, "absolute right-0 top-full z-40 mt-1", motion.className)} {...motion.exitProps}
+          style={{ left: motion.value.x, top: motion.value.y }}
+          className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
         >
           {share && (
             <>
@@ -302,7 +320,7 @@ export function ExportTranscriptMenu({
                       event.preventDefault();
                       event.stopPropagation();
                       setSub(false);
-                      menuRef.current?.querySelector<HTMLElement>("[data-export-submenu]")?.focus();
+                      panelRef.current?.querySelector<HTMLElement>("[data-export-submenu]")?.focus();
                       return;
                     }
                     navigateThreadMenu(event);
@@ -396,7 +414,8 @@ export function ExportTranscriptMenu({
               </button>
             </>
           )}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

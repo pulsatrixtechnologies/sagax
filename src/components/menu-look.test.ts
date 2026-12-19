@@ -275,10 +275,14 @@ describe("a menu sized to its content stays in the window", () => {
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
       return { width: "menu" in this.dataset ? width : 0, height: "menu" in this.dataset ? height : 0, top: 0, left: 0, right: 0, bottom: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
+    // The placement reads the layout size (a pop-in's scale must not move a
+    // menu, #8499), so the stub answers offsetWidth/offsetHeight too.
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? width : 0; } });
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return "menu" in this.dataset ? height : 0; } });
     vi.stubGlobal("innerWidth", 1000);
     vi.stubGlobal("innerHeight", 700);
   });
-  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetWidth; delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight; });
 
   function Menu({ at }: { at: MenuPoint }) {
     const ref = useRef<HTMLDivElement>(null);

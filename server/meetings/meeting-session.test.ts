@@ -30,6 +30,9 @@ function fakeMeet(options: {
   chatFailsFrom?: number;
   /** Chat lines a participant adds just before the chat read at this index. */
   sayOnChatRead?: Record<number, string>;
+  /** Size of each queued audio segment in bytes (a short final one when the
+   * meeting ends right after recording starts). */
+  chunkBytes?: number;
 }) {
   let chatReads = 0;
   const calls: string[] = [];
@@ -80,7 +83,8 @@ function fakeMeet(options: {
         calls.push("drain");
         if (!started || chunksLeft <= 0) return { chunks: [] };
         chunksLeft--;
-        return { chunks: [{ seq: 1, at: 1_000, mime: "audio/webm;codecs=opus", data: AUDIO }] };
+        const data = options.chunkBytes ? Buffer.alloc(options.chunkBytes, 7).toString("base64") : AUDIO;
+        return { chunks: [{ seq: 1, at: 1_000, mime: "audio/webm;codecs=opus", data }] };
       }
       if (script === MEETING_LEAVE_MARK_SCRIPT) return { leave: true };
       return null;
@@ -172,6 +176,14 @@ describe("MeetingSession", () => {
     expect(outcome.detail).toContain("3 hour limit");
     expect(outcome.lines).toHaveLength(1);
     expect(meet.calls).toContain("stop");
+  });
+
+  it("keeps a short final segment when the meeting ends right after recording starts", async () => {
+    const meet = fakeMeet({ states: [{ leave: true }], chunks: 1, chunkBytes: 128 });
+    const { instance } = session(meet.browser);
+    const outcome = await instance.run();
+    expect(outcome).toMatchObject({ status: "ended", recorded: true });
+    expect(outcome.lines).toHaveLength(1);
   });
 
   it("leaves at the person's request", async () => {

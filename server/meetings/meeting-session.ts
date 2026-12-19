@@ -89,7 +89,9 @@ function decodeChunk(value: unknown): { at: number; mime: string; audio: Uint8Ar
   if (typeof chunk.data !== "string" || !chunk.data || chunk.data.length > 8_000_000) return null;
   const mime = typeof chunk.mime === "string" && /^audio\/webm\b/.test(chunk.mime) ? "audio/webm" : typeof chunk.mime === "string" && /^audio\/ogg\b/.test(chunk.mime) ? "audio/ogg" : "audio/webm";
   const audio = new Uint8Array(Buffer.from(chunk.data, "base64"));
-  if (audio.byteLength < 512) return null;
+  // A meeting that ends right after recording starts leaves a tiny final
+  // segment (a few audio frames); only truly empty data is not audio.
+  if (audio.byteLength < 64) return null;
   return { at: typeof chunk.at === "number" ? chunk.at : Date.now(), mime, audio };
 }
 

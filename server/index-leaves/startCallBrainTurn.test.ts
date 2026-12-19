@@ -377,6 +377,43 @@ describe("startCallBrainTurn", () => {
     expect(t.replies()[1]!.text).toBe("That didn’t work. You can try again.");
   });
 
+  // #6679: the turn was admitted, then its engine fails partway: the person
+  // heard "I'm looking", then nothing
+  it("says the short line when the usual model's admitted turn fails partway (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    let midway: ((message: string) => void) | undefined;
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => {
+      midway = opts.onDispatchError;
+      return opts.userMessage;
+    });
+    const receipt = await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(midway).toBeDefined());
+    expect(t.streamed()).toBe("Let me check your inbox.");
+    midway?.("the engine dropped the turn");
+    await vi.waitFor(() => expect(t.replies()).toHaveLength(2));
+    expect(t.replies()[1]).toMatchObject({ kind: "text", text: "That didn’t work. You can try again.", requestMessageId: receipt!.message.id });
+    expect(t.streamed()).toBe("Let me check your inbox. That didn’t work. You can try again.");
+  });
+
+  // a Stop cancels the person's own request: the partway failure line is not one to answer
+  it("stays silent when the person's own Stop cancelled the lookup turn (#6679)", async () => {
+    fake.options.reply = () => "[look] Let me check your inbox.";
+    const t = setup();
+    let midway: ((message: string) => void) | undefined;
+    t.host.startTurn = vi.fn(async (_bot: string, _text: string, opts: Parameters<UsualTurn>[0]) => {
+      midway = opts.onDispatchError;
+      return opts.userMessage;
+    });
+    const receipt = await t.say("did anyone answer my email about the printer");
+    await vi.waitFor(() => expect(midway).toBeDefined());
+    // as a Stop does: the request is cancelled, then the turn settles failed
+    receipt!.message.requestCancelled = true;
+    midway?.("turn stopped while its tools were mounted");
+    expect(t.replies().map((row) => row.text)).toEqual(["Let me check your inbox."]);
+    expect(t.streamed()).toBe("Let me check your inbox.");
+  });
+
   it("says nothing more when the usual model's turn is admitted (#6679)", async () => {
     fake.options.reply = () => "[look] Let me check your inbox.";
     const t = setup();

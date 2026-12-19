@@ -98,8 +98,9 @@ export interface ModelPanelProps {
    * row. The bot working (`disabled`) locks the modes and the models, never
    * the effort: a level chosen mid-turn applies from the next turn. */
   // M-20261216-012 lot L4b: `light` draws the one-level menu (LightModelMenu,
-  // mockup E5 A); `onClose` closes it when a choice is made inside it.
-  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; light?: boolean; onClose?: () => void };
+  // mockup E5 A), `modelsOnly` without its modes (#8701); `onClose` closes it
+  // when a choice is made inside it.
+  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; light?: boolean; modelsOnly?: boolean; onClose?: () => void };
 }
 
 /** The provider the "All models" list opens on: the one that holds the current
@@ -745,7 +746,7 @@ export function ModelPanel(props: ModelPanelProps) {
         className="shrink-0">
         {modes ? (
           modes.light ? (
-            <LightModelMenu light current={modes.current} resolutions={modes.resolutions} disabled={disabled}
+            <LightModelMenu light modelsOnly={modes.modelsOnly} current={modes.current} resolutions={modes.resolutions} disabled={disabled}
               onPick={modes.onPick}
               onModeRest={(event) => restOn(event, { panel: "root" }, false)}
               sections={sections} onPickRow={onPick}

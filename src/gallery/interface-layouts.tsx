@@ -103,12 +103,15 @@ if (screen === "chat" && layout.page.opens === "beside") {
 // home: the selected bot and the Primary Bot (Claude Duet opens that one) hold
 // no message at all. One message with an empty text is still a bubble, and the
 // welcome is drawn only when the conversation holds none (ChatViewShell).
-const noMessage = { messages: [] as Message[], activeLeafId: undefined };
+// Its thread was never written to either (updatedAt is createdAt), as a
+// conversation nothing was sent in is on the server.
+const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
+  tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
-    ...(screen === "home" ? noMessage : {}) },
+    ...(screen === "home" ? noMessage("nova") : {}) },
   { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: "pink", mascotBody: "circle", section: "My team" }, "", 8),
-    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage) } as Bot,
+    ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
 ];

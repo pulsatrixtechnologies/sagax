@@ -85,6 +85,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const layer = (
     <div
       className={DIALOG.backdrop}
+      // The confirm asks and blocks until answered or cancelled: what sits
+      // behind it keeps its shape (the approval card's buttons included),
+      // instead of withdrawing as if covered by a panel (#8497).
+      data-modal-overlay=""
       data-thread-overlay={props.threadOverlay ? "" : undefined}
       onMouseDown={(event) => event.target === event.currentTarget && onCancel()}
     >

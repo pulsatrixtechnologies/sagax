@@ -24833,17 +24833,17 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     connectorFilePlaces: (capability) => personPlaces.placesForTurn(capability),
     desktopConnected: (person) => desktopBridges.connected(person),
     handleDesktopBridgeMcp,
-    // A turn that named one of the person's computers works on that one and
-    // never on another of theirs (M-20261129-036): their device rows decide the
-    // desktop, offline included, which then answers "not connected".
+    // The turn's computer, or the desktop id a shell or file call named
+    // (M-20261129-036). Offline answers "not connected" and never runs elsewhere.
     desktopBridgesRequest: (person, operation, active, onProgress, context) => {
-      const pinned = context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
+      const pinned = context?.desktopId === undefined && context?.threadId ? turnWorkplaces.get(context.threadId)?.device : undefined;
       return desktopBridges.request(
         person, operation, active, onProgress,
-        pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
+        context?.desktopId ?? pinnedDesktopId(desktopBridges.deviceIdFor(person, pinned), pinned, DESKTOP_DEVICE_OFFLINE),
         context,
       );
     },
+    deviceIdFor: (person, key) => desktopBridges.deviceIdFor(person, key),
     // Their computers, read each time a tool asks (2026-11-30, review of the
     // named-computer lot): one woken while the turn runs is connected again,
     // instead of staying refused as not connected until the turn ends.

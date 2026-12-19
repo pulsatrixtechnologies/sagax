@@ -16,16 +16,24 @@ import { MAC_APP_LEGACY_TOOLS, MAC_APP_UPDATE_DESKTOP, isMacAppTool, macAppFileN
 
 const where = "on the computer of the person you are working for (their own PC, through their Sagax desktop app), like their own terminal";
 
+/** Shell and file tools only. Other tools stay on the computer this turn works on. */
+const COMPUTER_FIELD = {
+  type: "string",
+  description: "The person's computer, by the name they gave it. Omit this to use the computer this turn already works on.",
+} as const;
+const onComputer = " Name computer to use that computer of theirs instead of the one this turn already works on.";
+
 export const DESKTOP_BRIDGE_TOOLS = [
   {
     name: "run_command",
-    description: `Run a shell command ${where}: bash or zsh on macOS and Linux, PowerShell on Windows. Their files, apps, network and VPN are all reachable. Not the Sagax server.`,
+    description: `Run a shell command ${where}: bash or zsh on macOS and Linux, PowerShell on Windows. Their files, apps, network and VPN are all reachable. Not the Sagax server.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
         command: { type: "string", description: "The command line. A script goes in plain text (a heredoc, or write_file then run it), never encoded: the person reads what runs." },
         cwd: { type: "string", description: "Working directory (default: their home folder). ~ is their home." },
         timeout_seconds: { type: "number", description: "Stop after this many seconds (default 120, at most 600)." },
+        computer: COMPUTER_FIELD,
       },
       required: ["command"],
       additionalProperties: false,
@@ -33,7 +41,7 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "read_file",
-    description: `Read a file ${where}. Absolute paths, or ~/... for their home folder.`,
+    description: `Read a file ${where}. Absolute paths, or ~/... for their home folder.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -41,6 +49,7 @@ export const DESKTOP_BRIDGE_TOOLS = [
         offset: { type: "number", description: "Byte offset to start at (default 0)." },
         max_bytes: { type: "number", description: "Default 256000, at most 1000000." },
         encoding: { type: "string", enum: ["utf8", "base64"], description: "base64 for a binary file." },
+        computer: COMPUTER_FIELD,
       },
       required: ["path"],
       additionalProperties: false,
@@ -48,13 +57,14 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "write_file",
-    description: `Create or replace a file ${where}. Missing folders are created. Send a script or any text as is, in plain text: it arrives byte for byte.`,
+    description: `Create or replace a file ${where}. Missing folders are created. Send a script or any text as is, in plain text: it arrives byte for byte.${onComputer}`,
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string" },
         content: { type: "string", description: "The file's text as is. base64 only with encoding base64, for binary bytes." },
         encoding: { type: "string", enum: ["utf8", "base64"], description: "utf8 (default) for any text, a script included. base64 only for a binary file (image, archive)." },
+        computer: COMPUTER_FIELD,
       },
       required: ["path", "content"],
       additionalProperties: false,
@@ -62,15 +72,15 @@ export const DESKTOP_BRIDGE_TOOLS = [
   },
   {
     name: "list_files",
-    description: `List a folder ${where} (default: their home folder).`,
-    inputSchema: { type: "object", properties: { path: { type: "string" } }, additionalProperties: false },
+    description: `List a folder ${where} (default: their home folder).${onComputer}`,
+    inputSchema: { type: "object", properties: { path: { type: "string" }, computer: COMPUTER_FIELD }, additionalProperties: false },
   },
   {
     name: "search_files",
-    description: `Search ${where}: file names matching a glob (glob, e.g. "*.md") and/or lines matching a regular expression (pattern), under a folder.`,
+    description: `Search ${where}: file names matching a glob (glob, e.g. "*.md") and/or lines matching a regular expression (pattern), under a folder.${onComputer}`,
     inputSchema: {
       type: "object",
-      properties: { path: { type: "string", description: "Folder to search (default: their home folder)." }, pattern: { type: "string" }, glob: { type: "string" } },
+      properties: { path: { type: "string", description: "Folder to search (default: their home folder)." }, pattern: { type: "string" }, glob: { type: "string" }, computer: COMPUTER_FIELD },
       additionalProperties: false,
     },
   },
@@ -501,6 +511,25 @@ export function desktopToolResult(value: unknown): ToolResult {
 /** #2828: the operations that carry the asking bot's temporary folder. */
 const TMP_SCOPED_ACTIONS: ReadonlySet<string> = new Set(["run_command", "read_file", "write_file", "list_files", "search_files", "vm_run_command"]);
 
+/** Shell and files may name a computer. Screen, browser, fetch and the Local VM do not. */
+const SHELL_FILE_ACTIONS: ReadonlySet<string> = new Set(["run_command", "read_file", "write_file", "list_files", "search_files"]);
+
+/** The desktop id a shell or file call names, or undefined to keep the turn's computer.
+ * A name that is not one of theirs throws before anything is sent. */
+function namedShellDesktop(
+  action: string,
+  args: Record<string, unknown>,
+  namedDesktop: ((name: string) => string) | undefined,
+): string | undefined {
+  if (!SHELL_FILE_ACTIONS.has(action) || !("computer" in args)) return undefined;
+  const wanted = args.computer;
+  if (typeof wanted !== "string" || wanted.trim().length === 0 || wanted.length > 200) {
+    throw new Error("computer must be the name of one of their computers");
+  }
+  if (!namedDesktop) throw new Error("Naming a computer is not available on this call. Nothing ran.");
+  return namedDesktop(wanted);
+}
+
 /** The asking bot's temporary folder name on the desktop and in the Local
  * VM (#2828): a short hash of the bot, so its id never shows on the computer. */
 export function botTmpScope(botId: string): string {
@@ -511,7 +540,7 @@ export function botTmpScope(botId: string): string {
 export async function handleDesktopBridgeMcp(
   method: string,
   params: unknown,
-  request: (operation: DesktopBridgeOperation) => Promise<unknown>,
+  request: (operation: DesktopBridgeOperation, desktopId?: string) => Promise<unknown>,
   options?: {
     commandRefusal?: (command: string) => string | null;
     payloadRefusal?: (text: string) => string | null;
@@ -525,6 +554,8 @@ export async function handleDesktopBridgeMcp(
     macApps?: () => boolean;
     /** #2828: the asking bot's temporary folder scope (botTmpScope). */
     tmpScope?: () => string | null;
+    /** Desktop id for a shell or file call that names one of their computers. Throws to refuse. */
+    namedDesktop?: (name: string) => string;
   },
 ): Promise<unknown> {
   if (method === "tools/list") {
@@ -556,13 +587,16 @@ export async function handleDesktopBridgeMcp(
       ...(scope && /^[a-f0-9]{16}$/.test(scope) ? { tmp_scope: scope } : {}),
     };
     try {
+      // Resolved once: a retry for an older desktop stays on the same computer.
+      const desktopId = namedShellDesktop(operation.action, args, options?.namedDesktop);
+      const ask = (op: DesktopBridgeOperation) => request(op, desktopId);
       const stale = (value: ToolResult) => value.isError === true && value.content[0]?.type === "text" && (value.content[0].text === "Invalid request" || value.content[0].text === "Unsupported operation");
-      let result = desktopToolResult(await request(Object.keys(extras).length ? { ...operation, ...extras } : operation));
+      let result = desktopToolResult(await ask(Object.keys(extras).length ? { ...operation, ...extras } : operation));
       // A desktop app from before command variables (or the bots' own
       // temporary folders, #2828) refuses the field before running anything:
       // the operation runs without them, and the bot is told of the variables.
       if (Object.keys(extras).length && stale(result)) {
-        result = desktopToolResult(await request(operation));
+        result = desktopToolResult(await ask(operation));
         if (commandVariables.length && !stale(result)) result = { ...result, content: [...result.content, { type: "text", text: "The Sagax desktop app on this computer is too old to receive your command variables, so this command ran without them. Update the Sagax app." }] };
       }
       const staleDesktop = stale(result);

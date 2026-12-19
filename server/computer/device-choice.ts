@@ -13,6 +13,9 @@
 // are ever in the list (their device rows), a computer set to Never allow is
 // refused, and an offline one is said as offline instead of being replaced.
 
+// The id of a device entry of the one list (#8612); type-only the other way.
+import { deviceMachineId } from "./reachable-machines.ts";
+
 /** One of the person's computers, as their device rows describe it. */
 export type TurnComputer = {
   /** The stable computer name in lower case (the device key). */
@@ -291,8 +294,10 @@ export function namedComputerIn(text: string, computers: readonly TurnComputer[]
 /** One line naming the person's computers, for a tool answer or the turn's
  * workplace line. */
 export function computerListLine(computers: readonly TurnComputer[]): string {
+  // Each entry leads with its id of the one list (#8612), so a name read
+  // here is the name every other surface answers by.
   return computers
-    .map((entry) => `${entry.name} (${entry.platform}${entry.online ? "" : ", not connected"}, ${entry.access === "never" ? "never allow" : entry.access === "ask" ? "ask every time" : "always allow"})`)
+    .map((entry) => `${deviceMachineId(entry.name, entry.key)} ${entry.name} (${entry.platform}${entry.online ? "" : ", not connected"}, ${entry.access === "never" ? "never allow" : entry.access === "ask" ? "ask every time" : "always allow"})`)
     .join("; ");
 }
 

@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 import { expect, it } from "vitest";
 
-import { startOrgServer, type Auth } from "../testing/org-server-harness.ts";
+import { startOrgServer } from "../testing/org-server-harness.ts";
 
 const owner = { sub: "brief-owner-fixture", email: "ada@example.test", name: "Ada", preferred_username: "ada", role: "admin" } as const;
 const member = { sub: "brief-member-fixture", email: "beck@example.test", name: "Beck", preferred_username: "beck", role: "employee" } as const;

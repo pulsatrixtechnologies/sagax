@@ -147,6 +147,10 @@ export interface GithubBoardDeps {
   ghRest?(path: string): Promise<RestAnswer>;
   fetch?: typeof fetch;
   now?: () => number;
+  /** #8509, the data-change events' first source: a repository's snapshot
+   * changed since the last read (a push, a new issue). Called after the new
+   * snapshot is kept; the first read of a repository is not a change. */
+  onChanged?(person: string, repo: string): void;
 }
 
 export interface GithubBoardReader {
@@ -536,7 +540,14 @@ export function createGithubBoardReader(deps: GithubBoardDeps): GithubBoardReade
     if (running) return running;
     const work = readRepo(person, token, repo)
       .then((result) => {
-        if (result.ok) cache.set(key, { at: now(), snapshot: result.snapshot });
+        if (result.ok) {
+          const before = cache.get(key)?.snapshot;
+          cache.set(key, { at: now(), snapshot: result.snapshot });
+          // #8509: the data changed, GitHub first: a new snapshot where the
+          // last read had one and they differ says so, so pages that read
+          // GitHub show the change with no model turn.
+          if (before && deps.onChanged && JSON.stringify(before) !== JSON.stringify(result.snapshot)) deps.onChanged(person, repo);
+        }
         return result;
       })
       .finally(() => inflight.delete(key));

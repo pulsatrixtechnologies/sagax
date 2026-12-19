@@ -23091,7 +23091,7 @@ const saveCustomSecret = createSaveCustomSecret({
   phoneSubmissionInFlight: (threadId, messageId, requestKey) => phoneSecretSubmissions.has(phoneSecretSubmissionKey(threadId, messageId, requestKey)),
   turnPrincipal: (threadId) => vaultPrincipalForThread(threadId),
   answeringPrincipal: (auth) => credentialVaultPrincipal(auth),
-  savedValue: ({ principal, itemId, botId, threadId }) => credentialVault.cardValue(principal, itemId, botId, threadId),
+  savedValue: async ({ principal, itemId, botId, threadId }) => { const read = await credentialVault.grantedSecretValue(principal, itemId, botId, threadId, onePasswordReaderFor(threadId)); return read.ok ? read.value : null; },
   // 2026-12-16 (D-20261216-006): a card save is granted to the bot for good.
   keepInVault: ({ principal, botId, threadId, label, value }) => {
     credentialVault.saveFromCard(principal, { botId, threadId, label, value, grant: { mode: "always" } });

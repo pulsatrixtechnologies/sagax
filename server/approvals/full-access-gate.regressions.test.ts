@@ -1,11 +1,12 @@
 // Every card that came back under Full access, as a test that fails the day
 // it comes back again (#1065, #1819, #1905; 2026-11-02). Each case is the
 // live incident, reduced to the surface that showed the card.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { flushOwnedFilesSync } from "../atomic.ts";
 import { approvalLevelPrompt } from "./approval-level-prompt.ts";
 import { autoVerdict } from "./auto-approve.ts";
 import { createAgentCard, type AgentCardStore } from "../widgets/chat-widgets.ts";
@@ -19,7 +20,7 @@ import { ownerDecision, ownerVerdictOver, type OwnerRule } from "./owner-approva
 import { resetSafetyReviewForTests, safetyPermissionEffect, setSafetyDataDirForTests, setSafetyFullAccess } from "../safety/safety-review.ts";
 import { Store } from "../store.ts";
 import type { Message } from "../store.ts";
-import { removeTempDir } from "../testing/cleanup.ts";
+import { discardTempDir } from "../testing/temp-dirs.ts";
 import { ASK_CHOICE_TOOL } from "../../shared/options-card.ts";
 import { isOutboundTool } from "../../shared/outbound.ts";
 import { choiceQuestionMismatch } from "../../shared/notification-context.ts";
@@ -81,7 +82,7 @@ describe("#1905: a harness approval card for send_to_bot under Full access", () 
     delete process.env.SAGAX_MISUSE_GUARDRAILS;
     resetSafetyReviewForTests();
     if (dataDir) await flushAdminActivity(dataDir);
-    for (const dir of dirs.splice(0)) await removeTempDir(dir);
+    for (const dir of dirs.splice(0)) discardTempDir(dir);
   });
 
   const ask = (fullAccess: boolean | undefined, threadId = "t-1905", tool = SEND_TO_BOT) => safetyPermissionEffect({
@@ -116,7 +117,7 @@ describe("#1905: a harness approval card for send_to_bot under Full access", () 
     for (const level of ["ask", "auto", "custom"] as const) expect(peerContactCardRequired(true, level), level).toBe(true);
     expect(peerContactCardRequired(true, "full")).toBe(false);
     // and its card stands until the person answers: the contact does not go on its own
-    rmSync(DATA_DIR, { recursive: true, force: true });
+    discardTempDir(DATA_DIR);
     const store = new Store(() => ({ instanceId: "claude", model: "fake-model" }));
     const from = store.patchBot(store.createBot().id, { name: "Asker", approvePeerComms: true })!;
     const target = store.patchBot(store.createBot().id, { name: "Verifier" })!;
@@ -133,7 +134,8 @@ describe("#1905: a harness approval card for send_to_bot under Full access", () 
     } finally {
       cancelPeerApprovalsFor(from.id);
       closeMessageDb();
-      rmSync(DATA_DIR, { recursive: true, force: true });
+      flushOwnedFilesSync();
+      discardTempDir(DATA_DIR);
     }
     // a real send to a third party: the safer path once, then a held card
     // (the live sequence) ...
@@ -400,7 +402,7 @@ describe("#1819: an invented may-I card under Full access", () => {
 
 describe("#1819 audit: the level a conversation runs at follows the bot's Full access", () => {
   const selection = (): ModelSelection => ({ instanceId: "claude", model: "default" });
-  beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
+  beforeEach(() => discardTempDir(DATA_DIR));
 
   it("setting the bot to Full ends the conversation's older Approve for me exception", () => {
     const store = new Store(selection);
@@ -468,7 +470,7 @@ describe("a phone call is held like a text", () => {
     delete process.env.SAGAX_MISUSE_GUARDRAILS;
     resetSafetyReviewForTests();
     if (dataDir) await flushAdminActivity(dataDir);
-    await removeTempDir(dataDir);
+    discardTempDir(dataDir);
   });
 
   const CREATE = { resource: "Calls", action: "create", set: { To: "+15145550142", From: "+15145550100", Twiml: "<Response><Say>Rappel</Say></Response>" } };

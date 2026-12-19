@@ -2,6 +2,7 @@ import { REGISTRY_DB } from "./bots/bot-registry.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlOmb } from "../scripts/control-omb.ts";
 
@@ -11,6 +12,7 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
   const botsFile = join(dataDir, REGISTRY_DB);
   const retainedBotsFile = join(dataDir, "bots.before-delete-fixture.db");
   let faultInstalled = false;
+  let blocker: DatabaseSync | undefined;
   const evidence: unknown[] = [{ fixture: fixture.info }];
   const api = async (method: string, path: string, body?: unknown, expected = 200) => {
     const response = await fetch(url + path, { method, headers: { "content-type": "application/json", origin: url },
@@ -25,6 +27,11 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
     return result;
   };
   const restoreBotsFile = () => {
+    if (blocker) {
+      try { blocker.exec("ROLLBACK"); } catch { /* the transaction may already be closed */ }
+      blocker.close();
+      blocker = undefined;
+    }
     if (faultInstalled) {
       rmdirSync(botsFile); // Only the empty fixture directory installed below.
       faultInstalled = false;
@@ -61,12 +68,20 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
     const beforeDisk = scheduleDiskHashes();
     const originalBots = readFileSync(botsFile);
 
-    // An existing directory at the atomic replacement target makes rename
-    // fail on the real filesystem, without production fault-injection hooks
-    // or relying on chmod (which can be bypassed by a privileged test user).
-    renameSync(botsFile, retainedBotsFile);
-    mkdirSync(botsFile);
-    faultInstalled = true;
+    // The save must fail on the real filesystem and leave the bot in place,
+    // without a production fault hook. POSIX can rename an open database, so
+    // the replacement target is a directory and the save refuses it. Windows
+    // will not rename a database this server still has open, so this test
+    // holds the write lock instead: the server's own immediate transaction
+    // then fails and the bot stays.
+    if (process.platform === "win32") {
+      blocker = new DatabaseSync(botsFile);
+      blocker.exec("BEGIN IMMEDIATE");
+    } else {
+      renameSync(botsFile, retainedBotsFile);
+      mkdirSync(botsFile);
+      faultInstalled = true;
+    }
     const failure = await api("DELETE", `/api/bots/${bot.id}`, undefined, 500);
     expect(failure.error).toBeTruthy();
     expect((await api("GET", "/api/bots?messages=0")).bots.find((item: any) => item.id === bot.id)).toEqual(beforeBot);
@@ -74,7 +89,7 @@ it("preserves conversations and scheduled work when deletion cannot save, then s
     const afterFailure = await schedules();
     expect(afterFailure).toEqual(before);
     expect(scheduleDiskHashes()).toEqual(beforeDisk);
-    expect(readFileSync(retainedBotsFile)).toEqual(originalBots);
+    expect(readFileSync(process.platform === "win32" ? botsFile : retainedBotsFile)).toEqual(originalBots);
     evidence.push({ failedDelete: failure, before, afterFailure, diskUnchanged: true, conversationUnchanged: true });
 
     restoreBotsFile();

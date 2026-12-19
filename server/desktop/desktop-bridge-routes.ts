@@ -9,9 +9,10 @@
 //   POST /api/desktop-bridge/<id>/system   coarse OS, CPU, memory, disk facts
 //   POST /api/desktop-bridge/<id>/mac-apps { on: [...], tools?: [...] }: the Apple apps On in
 //                                          the desktop's Plugins > This Mac
-//   POST /api/me/desktop-bridge/computers/rename|remove
+//   POST /api/me/desktop-bridge/computers/rename|remove|rotate
 //                                          { computer: id or name, name? }: the person's
-//                                          other computers (remove: offline only)
+//                                          other computers (remove: offline only;
+//                                          rotate: revokes this computer's bridge key)
 //   POST /api/me/desktop-bridge/local-vm   the person's own Local VM through
 //                                          their desktop: { action: status|start }
 //   GET/PUT /api/me/local-models           this person's expose and share switches
@@ -38,7 +39,7 @@ import { PASS, type RouteHandler } from "../routes/table.ts";
 const ID_ROUTE = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/(poll|lease|progress|result|disconnect|system|mac-apps)$/;
 const LOCAL_VM_ROUTE = "/api/me/desktop-bridge/local-vm";
 /** Settings > Computer > Other computers: rename or remove one of the person's computers. */
-const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|access|order)$/;
+const COMPUTER_ROUTE = /^\/api\/me\/desktop-bridge\/computers\/(rename|remove|rotate|access|order)$/;
 const LOCAL_MODELS_ROUTE = "/api/me/local-models";
 const LOCAL_MODELS_PUBLISH = /^\/api\/desktop-bridge\/([0-9a-f-]{36})\/local-models$/;
 /** What the person's Computer tab may ask of their own Local VM. */
@@ -226,6 +227,11 @@ export function createDesktopBridgeRoutes(deps: {
         if (computerRoute[1] === "access") {
           if (!isDeviceAccess(body.access)) return json(res, 400, { error: "access is always, ask or never", code: "device_access" });
           return json(res, 200, { ok: true, ...deps.bridges.setAccess(person, body.computer, body.access) });
+        }
+        if (computerRoute[1] === "rotate") {
+          const rotated = deps.bridges.rotate(person, body.computer);
+          deps.tunnels.closeBridge(rotated.session, rotated.id);
+          return json(res, 200, { ok: true, id: rotated.id });
         }
         return json(res, 200, { ok: true, ...deps.bridges.remove(person, body.computer) });
       } catch (error) {

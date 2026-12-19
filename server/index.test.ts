@@ -58,6 +58,12 @@ function readInstallationMcpServers(dataDir: string): Record<string, any> {
 
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(SERVER_DIR, "..");
+const HOLD_TEST_PORT = join(SERVER_DIR, "testing", "hold-test-port.mjs");
+const HOLD_PORT_ENV = { SAGAX_TEST_HOLD_PORT: "1" } as const;
+/** index.ts adopts this listener, so the port is taken before the cold boot ends. */
+function serverLaunchArgs(...preludes: string[]): string[] {
+  return ["--import", HOLD_TEST_PORT, ...preludes.flatMap((prelude) => ["--import", prelude]), join(SERVER_DIR, "index.ts")];
+}
 const FAKE_CLAUDE_CLI = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const FAKE_MCP_SERVER = join(SERVER_DIR, "testing", "fake-mcp-server.ts");
 const PORT = await freePortBlock([0, 1]);
@@ -1325,9 +1331,9 @@ beforeAll(async () => {
     };
     syncBuiltinESMExports();
   `)}`;
-  child = spawn(process.execPath, ["--import", browserPrelude, join(SERVER_DIR, "index.ts")], {
+  child = spawn(process.execPath, serverLaunchArgs(browserPrelude), {
     cwd: ROOT,
-    env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+    env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
       ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
       ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
       ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
@@ -1405,7 +1411,9 @@ describe("harness HTTP API", () => {
     managedBoatCreateGate = null;
     managedBoatDeleteGate?.release();
     managedBoatDeleteGate = null;
-    const deadline = Date.now() + 15_000;
+    // A slow interrupt under a long file used to look like a leak. The drain
+    // returns as soon as the holds are clear; only a lingering hold uses the window.
+    const deadline = Date.now() + hostTimeout(20_000);
     let stuck = { bots: [] as string[], groups: [] as string[], computers: [] as string[] };
     while (Date.now() < deadline) {
       const state = (await api("GET", "/api/bots?messages=0")).body;
@@ -1453,7 +1461,7 @@ describe("harness HTTP API", () => {
     const config = (await api("GET", "/api/config")).body;
     if (config.box?.configured) await api("PUT", "/api/config", { box: { token: "" } }).catch(() => undefined);
     if (config.vps?.configured) await api("PUT", "/api/config", { vps: { sshAlias: "" } }).catch(() => undefined);
-  });
+  }, hostTimeout(35_000));
 
   it("restores a live unanswered provider question after a server restart", async () => {
     const isolatedHome = mkdtempSync(join(tmpdir(), "omb-question-restart-"));
@@ -1475,9 +1483,9 @@ describe("harness HTTP API", () => {
     let activeServer: { child: ChildProcess; stderr: () => string } | undefined;
     const startServer = () => {
       let capturedStderr = "";
-      const serverChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+      const serverChild = spawn(process.execPath, serverLaunchArgs(), {
         cwd: ROOT,
-        env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+        env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
           ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
           ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
           ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
@@ -1849,9 +1857,9 @@ describe("harness HTTP API", () => {
   it("refuses a second live server that shares the same data directory", async () => {
     const contenderPort = await freePortBlock([0]);
     let contenderStderr = "";
-    const contender = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    const contender = spawn(process.execPath, serverLaunchArgs(), {
       cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         SAGAX_DATA_DIR: join(home, ".sagax"),
@@ -3949,9 +3957,9 @@ describe("harness HTTP API", () => {
       },
     }));
     let isolatedStderr = "";
-    const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    const isolatedChild = spawn(process.execPath, serverLaunchArgs(), {
       cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: isolatedHome,
@@ -4205,9 +4213,9 @@ describe("harness HTTP API", () => {
       },
     }));
     let isolatedStderr = "";
-    const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    const isolatedChild = spawn(process.execPath, serverLaunchArgs(), {
       cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         HOME: isolatedHome,
@@ -5787,9 +5795,9 @@ describe("harness HTTP API", () => {
     writeFileSync(join(isolatedData, "bots.json"), JSON.stringify([...trustedBots, customThread]));
 
     let isolatedStderr = "";
-    const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    const isolatedChild = spawn(process.execPath, serverLaunchArgs(), {
       cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
@@ -6968,10 +6976,10 @@ describe("harness HTTP API", () => {
     let isolatedStderr = "";
     const isolatedChild = spawn(
       process.execPath,
-      ["--import", desktopPrelude, join(SERVER_DIR, "index.ts")],
+      serverLaunchArgs(desktopPrelude),
       {
         cwd: ROOT,
-        env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+        env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
           ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
           ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
           HOME: isolatedHome,
@@ -8828,9 +8836,9 @@ describe("harness HTTP API", () => {
     const ask = seeded("ask", 1);
     writeFileSync(join(isolatedData, "bots.json"), JSON.stringify([full, ask]));
     let isolatedStderr = "";
-    const isolatedChild = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
+    const isolatedChild = spawn(process.execPath, serverLaunchArgs(), {
       cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+      env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         ...(process.env.PATHEXT ? { PATHEXT: process.env.PATHEXT } : {}),
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
@@ -10148,10 +10156,10 @@ describe("harness HTTP API", () => {
     let isolatedStderr = "";
     const isolatedChild = spawn(
       process.execPath,
-      ["--import", ackDesktopPrelude, join(SERVER_DIR, "index.ts")],
+      serverLaunchArgs(ackDesktopPrelude),
       {
         cwd: ROOT,
-        env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
+        env: { ...HOLD_PORT_ENV, SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1",
           ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
           ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
           HOME: isolatedHome,
@@ -12574,11 +12582,13 @@ describe("bot memory API", () => {
       failingRoutineId = failing.body.routine.id as string;
       expect((await api("POST", `/api/routines/${failingRoutineId}/run`)).status).toBe(201);
 
+      // The scheduler ticks every 10s. Under a long file the setup calls plus
+      // one missed tick exceed the default 20s test budget.
       await expect.poll(async () => {
         const snapshot = (await api("GET", "/api/routines")).body;
         return [mine(snapshot, missedRoutineId).some((run) => run.status === "missed"),
           mine(snapshot, failingRoutineId).some((run) => run.status === "failed")];
-      }, { timeout: 20_000 }).toEqual([true, true]);
+      }, { timeout: hostTimeout(30_000) }).toEqual([true, true]);
 
       const sweep = await api("POST", "/api/routine-runs/seen-all");
       expect(sweep.status).toBe(200);
@@ -12605,7 +12615,7 @@ describe("bot memory API", () => {
       if (failingRoutineId) await api("DELETE", `/api/routines/${failingRoutineId}`).catch(() => undefined);
       await api("DELETE", `/api/bots/${bot.id}`);
     }
-  });
+  }, hostTimeout(60_000));
 
   it("session_search by time lists the bot's recent messages, its rooms included, and only its own", async () => {
     const bot = (await api("POST", "/api/bots", {})).body.bot;

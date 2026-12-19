@@ -89,7 +89,7 @@ export type MessagesMcpDeps = {
      * their Sagax desktop app (desktop bridge), and `run` relays there.
      * `enabled` is what that Mac last reported, Messages included; an
      * offline Mac keeps the tools listed and `run` says it is offline. */
-    relay?: { person: string };
+    relay?: { person: string; computer?: string };
     /** Relay: the mac_* tools the person's Mac said it runs; null for an
      * older desktop app, which runs its 12 tools only. */
     tools?: () => readonly string[] | null;
@@ -226,7 +226,11 @@ async function macAppCall(deps: MessagesMcpDeps, name: string, args: Record<stri
       threadId: deps.threadId,
       botId: deps.botId,
       to: macAppTarget(name, { ...op, ...(intoChat ? { chatLabel: chatLabel(chat) } : {}) }),
-      macApp: { tool: name, args: op, ...(relay ? { person: relay.person } : {}) },
+      macApp: {
+        tool: name,
+        args: op,
+        ...(relay ? { person: relay.person, ...(relay.computer ? { computer: relay.computer } : {}) } : {}),
+      },
     });
     deps.openCard(pending);
     return text(`Not done yet. An approval card is in the conversation for ${pending.to}. Wait for the person. Do not call it again.`);

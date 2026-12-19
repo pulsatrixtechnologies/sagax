@@ -41,6 +41,10 @@ export interface InterfaceLayout {
     note: boolean;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
+    /** What the + menu offers besides the rows: the composer's whole add list
+     * (GIF, teach, listen, the page open in the browser), or Attach files
+     * alone (Claude Duet's + menu, #8712). */
+    plus: "full" | "attachOnly";
   };
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
@@ -72,7 +76,7 @@ const SAGAX: InterfaceLayout = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null },
+  composer: { row: "stacked", voice: "menu", model: "bar", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -92,7 +96,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "claude",
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply" },
+    composer: { row: "inline", voice: "menu", model: "under", note: true, placeholder: "composer.placeholder.reply", plus: "full" },
     lastReplyBar: "beneath",
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -110,7 +114,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "duet",
     left: "drawer",
     top: "rounds",
-    composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message" },
+    composer: { row: "stacked", voice: "split", model: "plus", note: false, placeholder: "composer.placeholder.message", plus: "attachOnly" },
     under: "tabs",
     column: "centered",
   },
@@ -119,7 +123,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     id: "dots",
     left: "rail",
     top: "threadHead",
-    composer: { ...SAGAX.composer, voice: "bar", model: "plus" },
+    composer: { ...SAGAX.composer, voice: "bar", model: "plus", plus: "full" },
     panel: "card",
     empty: "meet",
   },

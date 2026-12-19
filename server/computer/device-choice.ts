@@ -330,3 +330,17 @@ export function shellFileDesktopId(
   if (!id) throw new Error(`No computer of theirs is named "${wanted.trim()}". Their computers are: ${computerNames(computers)}.`);
   return id;
 }
+
+/** The person's computers this turn may name, read live (2026-11-30, review of
+ * the named-computer lot): the turn carries the rows it read at its start, so
+ * a computer woken while the turn runs stops being refused as not connected.
+ * The rows on the turn are the fallback, for a server that reads none. */
+export function turnComputersFor(
+  deps: { turnComputers?(threadId: string): TurnComputer[] },
+  capability: { threadId: string },
+  stored?: readonly TurnComputer[],
+): TurnComputer[] {
+  const live = deps.turnComputers?.(capability.threadId) ?? [];
+  if (live.length) return [...live];
+  return stored ? [...stored] : [];
+}

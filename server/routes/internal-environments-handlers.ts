@@ -31,7 +31,7 @@ import type { PersonPlace } from "../attachments/connector-files.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
 import { reachableMachines } from "../computer/reachable-machines.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
@@ -353,20 +353,6 @@ export function routeComputerSelect(deps: InternalEnvironmentsDeps, ctx: Interna
   const { path, method } = ctx;
   if (!(path === "/api/internal/computer/select" && (method === "GET" || method === "POST"))) return PASS;
   return handleComputerSelect(deps, ctx);
-}
-
-/** The person's computers this turn may name, read live (2026-11-30, review of
- * the named-computer lot): the turn carries the rows it read at its start, so
- * a computer woken while the turn runs stops being refused as not connected.
- * The rows on the turn are the fallback, for a server that reads none. */
-function turnComputersFor(
-  deps: InternalEnvironmentsDeps,
-  capability: { threadId: string },
-  stored?: readonly TurnComputer[],
-): TurnComputer[] {
-  const live = deps.turnComputers?.(capability.threadId) ?? [];
-  if (live.length) return [...live];
-  return stored ? [...stored] : [];
 }
 
 async function handleComputerSelect(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): Promise<void> {

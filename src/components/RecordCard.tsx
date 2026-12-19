@@ -165,8 +165,9 @@ const ROOMY_ASK_ACTION = `${PILL} shrink-0`;
 const ROOMY_PRIMARY_ACTION = `${PRIMARY_PILL} shrink-0`;
 const ROOMY_NOTES_TOGGLE = `inline-flex shrink-0 ${ROOMY_ACTION_STYLE} ${ROOMY_BUTTON} -ms-2 justify-start text-popover-ink-secondary`;
 // The 28px picker fits a 22px line with -3px block margins. A relative -8px inline offset
-// leaves the full width for wrapping long values.
-export const ROOMY_FIELD_UNSET = cn(TABLE_CELL_CONTROL, "h-auto min-h-7 border border-border bg-inset py-1 [&>span]:whitespace-normal [&>span]:break-words");
+// leaves the full width for wrapping long values. The frame is absent at rest.
+export const ROOMY_FIELD_UNSET = cn(TABLE_CELL_CONTROL, "h-auto min-h-7 border border-transparent bg-transparent py-1 hover:border-border focus-visible:border-border aria-expanded:border-border [&>span]:whitespace-normal [&>span]:break-words");
+const QUIET_FIELD = "inline-flex h-7 min-w-0 max-w-[min(240px,100%)] items-center gap-1 rounded-lg border border-transparent bg-transparent px-2 text-[13px] leading-[18px] text-ink transition-colors hover:border-border hover:bg-hover focus-visible:border-border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 aria-expanded:border-border aria-expanded:bg-hover disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none";
 export const ROOMY_FIELD_SELECT = `${ROOMY_FIELD_UNSET} [&>span]:text-ink`;
 
 /** Card controls enter the tab order when the card is pinned as a dialog. */
@@ -373,7 +374,7 @@ export function PersonLine({ role, label, name, detail, personRef, labelled = fa
   const edits = useContext(EditContext);
   const roomy = useContext(RoomyContext);
   const edit = role ? edits?.[role] : undefined;
-  const who = edit ? <RecordFieldSelect edit={edit} current={name} label={label ?? name} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} /> : personRef && open ? <RecordRefChip name={name} refTo={personRef} onOpen={open} /> : <span dir="auto" className={roomy ? "min-w-0 break-words" : "min-w-0 truncate"}>{name}</span>;
+  const who = edit ? <RecordFieldSelect edit={edit} current={name} label={label ?? name} quiet triggerClass={roomy ? ROOMY_FIELD_SELECT : QUIET_FIELD} /> : personRef && open ? <RecordRefChip name={name} refTo={personRef} onOpen={open} /> : <span dir="auto" className={roomy ? "min-w-0 break-words" : "min-w-0 truncate"}>{name}</span>;
   const opener = edit && personRef && open && <button type="button" onClick={() => open(personRef, name)} aria-label={t("recordCard.open")} className="text-popover-ink-secondary hover:text-popover-ink"><ArrowUpRight size={roomy ? 16 : 14} /></button>;
   const more = detail && <span dir="ltr" className="shrink-0 whitespace-nowrap text-popover-ink-secondary [unicode-bidi:isolate]">{detail}</span>;
   if (roomy) {
@@ -449,7 +450,7 @@ export function FieldValue({ field, label, now, lang, tz }: { field: RecordField
   const roomy = useContext(RoomyContext);
   const edit = field.editKey ? edits?.[field.editKey] : undefined;
   if (edit) return <span className="inline-flex min-w-0 items-center gap-1">
-    <RecordFieldSelect edit={edit} current={field.value} label={label} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_SELECT : undefined} />
+    <RecordFieldSelect edit={edit} current={field.value} label={label} quiet triggerClass={roomy ? ROOMY_FIELD_SELECT : QUIET_FIELD} />
     {open && field.ref && <button type="button" aria-label={t("recordCard.open")} onClick={() => open(field.ref!, field.value)}><ArrowUpRight size={14} /></button>}
   </span>;
   switch (field.type) {
@@ -540,7 +541,7 @@ export function Facts({ card, now, lang, part = "all", chipRows = [], lead = [],
   ]);
   Object.entries(edits ?? {}).filter(([key]) => !placed.has(key)).forEach(([key, edit], index) => {
     const label = t(`recordCard.edit.${key}` as "recordCard.edit.board");
-    rows.push({ key: `edit-${key}`, label, value: <RecordFieldSelect edit={edit} current={t("recordCard.edit.notSet")} label={label} quiet={roomy} triggerClass={roomy ? ROOMY_FIELD_UNSET : undefined} />, gap: dateCount > 0 && index === 0 && !(card.fields ?? []).length });
+    rows.push({ key: `edit-${key}`, label, value: <RecordFieldSelect edit={edit} current={t("recordCard.edit.notSet")} label={label} quiet triggerClass={roomy ? ROOMY_FIELD_UNSET : QUIET_FIELD} />, gap: dateCount > 0 && index === 0 && !(card.fields ?? []).length });
   });
   rows.push(...tail);
   const shown = part === "all" ? rows : part === "dates" ? rows.slice(0, dateCount) : rows.slice(dateCount).map((row) => ({ ...row, gap: false }));

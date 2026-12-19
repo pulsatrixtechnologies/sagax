@@ -13,7 +13,9 @@
  * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
- * &card=question (a question card closes the conversation, #8695) */
+ * &card=question (a question card closes the conversation, #8695)
+ * &reply=long (the last answer is several paragraphs, a list and a line of code)
+ * &responseFont=serif (the response font of #8704, stamped for this page only) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -41,6 +43,7 @@ const skinParam = params.get("skin") as SkinId | null;
 applySkin(skinParam && (SKIN_IDS as readonly string[]).includes(skinParam) ? skinParam : readSkin());
 // the person's contrast and text size, as main.tsx installs them (#8718: Dots has its own)
 installAccessibility();
+if (params.get("responseFont") === "serif") document.documentElement.dataset.responseFont = "serif";
 await loadLocale(lang);
 // the layout the components read (the same key Settings > Appearance writes)
 try {
@@ -92,10 +95,13 @@ const bot = (id: string, name: string, extra: Partial<Bot>, last: string, minute
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at + minute * 60_000 }],
   ...extra,
 } as Bot);
+const longReply = fr
+  ? "## Bilan de la file\n\nLa file des billets est revenue sous le seuil ce matin. Cinq billets ont été fermés depuis l'ouverture, dont deux qui attendaient une réponse depuis la semaine dernière. Le temps de première réponse reste stable, et aucun billet n'a dépassé son délai.\n\nCe qui reste à faire aujourd'hui :\n\n- Relancer les trois billets en attente d'une pièce.\n- Fermer le billet de l'imprimante une fois le test confirmé.\n- Planifier la mise à jour du poste de la réception.\n\nPour revoir le détail, lance `queue report --since today`. Dis-moi si tu veux le même bilan pour la semaine au complet, avec la répartition par personne et par type de demande."
+  : "## Queue review\n\nThe ticket queue is back under the threshold this morning. Five tickets were closed since opening, two of which had been waiting for an answer since last week. The first response time is steady, and no ticket went past its deadline.\n\nWhat is left for today:\n\n- Follow up on the three tickets waiting for a part.\n- Close the printer ticket once the test is confirmed.\n- Schedule the update of the front desk computer.\n\nTo see the detail, run `queue report --since today`. Tell me if you want the same review for the whole week, split by person and by kind of request.";
 const conversation: Message[] = [
   ...Array.from({ length: 3 }, (_, i) => [
     line(`u${i}`, "user", fr ? `Question de suivi ${i + 1} sur la file des billets.` : `Follow-up ${i + 1} on the ticket queue.`, i * 2, i === 0 ? undefined : `b${i - 1}`),
-    line(`b${i}`, "bot", fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
+    line(`b${i}`, "bot", i === 2 && params.get("reply") === "long" ? longReply : fr ? `Réponse ${i + 1} : ${i + 3} billets fermés depuis ce matin.` : `Answer ${i + 1}: ${i + 3} tickets closed since this morning.`, i * 2 + 1, `u${i}`),
   ]).flat(),
   // one page, so the file card is in the conversation and Claude can open its right pane
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),

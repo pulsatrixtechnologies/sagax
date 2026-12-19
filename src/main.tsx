@@ -10,7 +10,7 @@ import { applyBrand, bootstrapBrand } from "./lib/brand";
 import { allowUiSnapshot, clearUiSnapshot, readUiSnapshot, setLaunchSnapshot } from "./lib/ui-snapshot";
 import { holdWrites, releaseWrites, writesHeld } from "./lib/write-gate";
 import { applySkin, applySkinDepth, applySkinTexture, installSkinAutoFollow, readSkin, readSkinDepth, readSkinTexture } from "./lib/skins";
-import { applyFont, readFont } from "./lib/fonts";
+import { applyFont, applyResponseFont, readFont, readResponseFont } from "./lib/fonts";
 import { applyAccessibility, installAccessibility } from "./lib/accessibility-preferences";
 import { applySoftwareRendering } from "./lib/software-rendering";
 import { installDesktopShellPreferences } from "./lib/desktop-shell-preferences";
@@ -70,6 +70,7 @@ applySkinTexture(readSkinTexture());
 // Auto (Settings > Appearance > Skin): the system's light or dark, live.
 installSkinAutoFollow();
 applyFont(readFont());
+applyResponseFont(readResponseFont());
 // Settings > Appearance > Accessibility: motion, contrast, text size.
 installAccessibility();
 // Hardware acceleration and spell checking, handed to the desktop shell.
@@ -150,6 +151,7 @@ async function chooseRoot(): Promise<React.ReactNode> {
     applySkinDepth(readSkinDepth());
     applySkinTexture(readSkinTexture());
     applyFont(readFont());
+    applyResponseFont(readResponseFont());
     applyAccessibility();
     // online, away, offline (organization server; elsewhere the route answers
     // 404). The main window reports it; a Data window beside it does not.

@@ -148,6 +148,11 @@ export function createDesktopBridgeRoutes(deps: {
   /** The person's phones with Sagax (push registrations): listed among their
    * devices for presence only, bots never use them. */
   phones?: PhonesOf;
+  /** A desktop connected again. The lid-close handoff gives the turn back
+   * when this computer is the one the turn named. */
+  onDesktopWake?: (input: { computerId: string }) => Promise<void> | void;
+  /** A desktop disconnected. Pending handoff bundles resume on the cloud place. */
+  onDesktopSleep?: (input: { computerId: string }) => Promise<void> | void;
 }): RouteHandler {
   return async ({ req, res, path, method, auth, json, readBody }) => {
     // Organization and solo hosted workspaces both offer the bridge (#4856).
@@ -269,6 +274,7 @@ export function createDesktopBridgeRoutes(deps: {
         if (!parsed.success) return json(res, 400, { error: "Invalid desktop registration" });
         deps.bridges.register(parsed.data, auth.session.id, secret);
         deps.audit.record({ person, target: "user-desktop", kind: "connect", detail: `${parsed.data.platform} ${parsed.data.name}`.slice(0, 160), ok: true });
+        await deps.onDesktopWake?.({ computerId: parsed.data.id });
         return json(res, 200, { ok: true, person });
       }
       const [, id, action] = ID_ROUTE.exec(path)!;
@@ -294,7 +300,10 @@ export function createDesktopBridgeRoutes(deps: {
         if (resultJob !== undefined && body?.jobId !== resultJob) return json(res, 400, { error: "Invalid result" });
         deps.bridges.complete(id!, auth.session.id, secret, String(body?.jobId), body?.result);
       }
-      if (action === "disconnect") deps.bridges.disconnect(id!, auth.session.id, secret);
+      if (action === "disconnect") {
+        deps.bridges.disconnect(id!, auth.session.id, secret);
+        await deps.onDesktopSleep?.({ computerId: id! });
+      }
       if (action === "system") {
         const parsed = desktopSystemInfo.safeParse(body);
         if (!parsed.success) return json(res, 400, { error: "Invalid system information" });

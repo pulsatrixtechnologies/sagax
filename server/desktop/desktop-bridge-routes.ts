@@ -62,6 +62,9 @@ export interface BridgeAuditEntry {
   threadId?: string;
   /** Where it ran: "user-desktop" (their computer) or "direct". */
   target: string;
+  /** Which of the person's computers (#8611): a desktop id. Absent on rows
+   * written before this, and on "direct" and "user-sandbox" rows. */
+  computer?: string;
   kind: "tool" | "network" | "connect";
   /** A tool's action, or "host:port" for the network (never content). */
   detail: string;
@@ -99,6 +102,15 @@ export function createBridgeAudit(file: string) {
   };
 }
 export type BridgeAudit = ReturnType<typeof createBridgeAudit>;
+
+/** #8611: a row about the person's desktop that does not name a computer of
+ * its own is tagged with the desktop the person has connected now, so the
+ * journal can be shown per computer. A row that already names one, and every
+ * other target, passes through untouched. */
+export function withCurrentComputer(entry: Omit<BridgeAuditEntry, "at">, currentDesktopId: string | undefined): Omit<BridgeAuditEntry, "at"> {
+  if (entry.computer || entry.target !== "user-desktop" || !currentDesktopId) return entry;
+  return { ...entry, computer: currentDesktopId };
+}
 
 type PhonesOf = (person: string) => Array<{ name: string; subtitle?: string; platform: string; lastSeenAt: number; online: boolean }>;
 
@@ -181,7 +193,8 @@ export function createDesktopBridgeRoutes(deps: {
         devices: listMyDevices(deps.bridges, deps.phones, person, auth.session.id),
         order: deps.bridges.orderOf(person),
         workplace: deps.workplace(person),
-        activity: deps.audit.recent(person),
+        // #8611: enough rows for the journal to read per computer
+        activity: deps.audit.recent(person, 100),
       });
     }
     if (path === LOCAL_MODELS_ROUTE) {

@@ -48,6 +48,8 @@ function record(deps: DesktopMoveDeps, input: DesktopMoveInput, answer: unknown,
     botId: input.capability.botId,
     threadId: input.capability.threadId,
     target: "user-desktop",
+    // #8611: a call that named its computer stays on that computer's rows
+    ...(input.desktopId ? { computer: input.desktopId } : {}),
     kind: "tool",
     detail: input.detail,
     ok: error ? false : (answer as { isError?: boolean } | null)?.isError !== true,

@@ -110,6 +110,31 @@ describe("AGENTS.md is rules only (#3292)", () => {
   it("keeps a model pickable until every account is limited, and the menu says when (#5403)", () => {
     expect(agents).toContain("whose every account is at its usage limit");
     expect(agents).toContain("names no model and says when one is back");
+    // one model at its limit is the first sentence (take the next one); the
+    // menu names no model only when all of the turn's list is at its limit
+    expect(agents).toContain("All at their limit: the turn keeps its list");
+  });
+
+  // D-20261126-017: the defect was a click on the recommended level that sent
+  // nothing. The rule keeps the decision's own words.
+  it("keeps a clicked Effort level sent under Auto, even Recommended (D-20261126-017)", () => {
+    expect(agents).toContain('any Effort level she clicks, even "Recommended", is sent and used every turn');
+  });
+
+  // Words that carry a condition or a scope, each lost once when its rule was
+  // shortened (#8459). A shorter rule moves paths and examples, never these.
+  it("keeps the conditions and scopes of the rules shortened for size (#8459)", () => {
+    for (const words of [
+      "each under the repository's license",
+      "in the row and the Thoughts panel",
+      "Every record of every plugin",
+      "a bot named on an organization account",
+      "the turn the usage-limit failover carried to the next engine",
+      "whatever the sidebar section",
+      "inside a group the people made together",
+      "every soul write goes through the store's soul sort",
+      "The owner's own turns still get at most one card per computer per turn",
+    ]) expect(agents, words).toContain(words);
   });
 
   // #5989: docs/ios-carplay.md says how to run the scene and call controller

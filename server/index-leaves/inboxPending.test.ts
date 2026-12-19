@@ -305,3 +305,41 @@ it("keeps an addressed approval and an answerable team card in the recipient's i
     discardTempDir(DATA_DIR);
   }
 });
+
+it("lists a question for an addressee who cannot read the source, on their copy only", () => {
+  try {
+    const { host, store } = fixture(5, 1, 0);
+    const addressee = "pr_addressee";
+    const sourceBot = store.bots[4]!;
+    const homeBot = store.bots[2]!;
+    const sourceThread = store.tasks(sourceBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const homeThread = store.tasks(homeBot.id).find((task) => task.title === "Topic 0")!.threadId;
+    const original = host.readOneMessage(sourceThread, "open-q") as Message;
+    store.patchMessage(sourceThread, original.id, { card: { ...original.card!, destinationAnswerer: addressee, approvalDestination: { threadId: homeThread, messageId: "q-view" } } });
+    messageDb.insertMessage(homeThread, { ...original, id: "q-view", card: {
+      ...original.card!, requestId: "origin:open-q", destinationAnswerer: addressee,
+      approvalOrigin: { threadId: sourceThread, messageId: original.id, requestId: "req-q" },
+    } });
+    Object.assign(host, {
+      channelFilterViewerId: () => addressee,
+      cardAnswererId: (_bot: unknown, _thread: string, card: Message["card"]) => card?.destinationAnswerer ?? PERSON,
+      botThreadReadable: (_bot: unknown, thread: string) => thread === homeThread,
+      viewerMayAnswerOnThread: (thread: string) => thread === homeThread,
+      originApprovals: { sourceFor: () => ({ threadId: sourceThread, requestId: "req-q" }) },
+    });
+    const row = () => host.inboxPending(AUTH, { principalId: addressee }).find((item: { requestId?: string }) => item.requestId === "req-q");
+    expect(row()).toMatchObject({
+      kind: "question",
+      chatTarget: { botId: homeBot.id, threadId: homeThread, cardId: "q-view" },
+      message: { id: "q-view" },
+    });
+    expect(row().threadTitle).toBeUndefined();
+    expect(row().roomName).toBeUndefined();
+    host.originApprovals.sourceFor = () => false;
+    expect(row()).toBeUndefined();
+  } finally {
+    messageDb.closeMessageDb();
+    flushOwnedFilesSync();
+    discardTempDir(DATA_DIR);
+  }
+});

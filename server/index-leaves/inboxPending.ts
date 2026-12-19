@@ -43,6 +43,22 @@ export function todayDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer)
   };
 }
 
+/** The addressee's own copy of a request they cannot open at the source.
+ * Undefined when there is no live mirror they may answer. The source
+ * conversation stays private. */
+function addressedMirror(host: Host, viewerId: string, viewer: InboxViewer, threadId: string, card: { approvalDestination?: { threadId: string; messageId: string }; requestId?: string }, ownerId: string, approvalViewer: unknown) {
+  const target = card.approvalDestination;
+  if (!target || ownerId !== viewer.principalId) return undefined;
+  const targetBot = host.store.botByThread(target.threadId);
+  const mirror = targetBot && host.readOneMessage(target.threadId, target.messageId);
+  if (!targetBot || !mirror?.card?.requestId || !host.viewerMayAnswerOnThread(target.threadId, viewerId)) return undefined;
+  const source = host.originApprovals.sourceFor(target.threadId, mirror.card.requestId);
+  if (!source || source.threadId !== threadId || source.requestId !== card.requestId) return undefined;
+  const shown = host.projectMessages(target.threadId, [mirror], approvalViewer)[0];
+  if (!shown) return undefined;
+  return { shown, chatTarget: { botId: targetBot.id, threadId: target.threadId, cardId: target.messageId } };
+}
+
 export function createInboxPending(getHost: () => Host): any {
 function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
   const host = getHost();
@@ -62,17 +78,27 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
     let chatTarget: InboxApproval["chatTarget"];
     if (question) {
       // a question is the person's who asked it (its thread's starter or
-      // requester), else the bot owner's; never an admin's by rank
-      if (!readable) continue;
-      // #4219: a keyed card of a room waits on its people, or its addressee
-      const roomVerdict = host.roomAskAnswerFor?.(auth, threadId, card.requestId!) ?? { kind: "other" };
-      if (roomVerdict.kind === "refused") continue;
-      const known = [host.threadStarters.get(threadId), host.cardRequesterKey(threadId, card.requestId!)].filter((person): person is string => Boolean(person));
-      const asks = roomVerdict.kind === "allowed" || (host.sharedMembership() && known.length
-        ? known.includes(viewer.principalId) || (auth.kind === "session" && (known.includes(host.personKey(auth.session)) || known.includes(host.legacyPersonKey(auth.session))))
-        : ownerId === viewer.principalId || !host.sharedMembership());
-      if (!asks || host.cardAnswerRefusal(auth, threadId, card.requestId!, "answer")) continue;
-      shown = host.projectMessages(threadId, [message], approvalViewer)[0];
+      // requester), else the bot owner's; never an admin's by rank.
+      // Someone who cannot read the source still receives their own copy.
+      if (!readable) {
+        const copy = addressedMirror(host, viewerId, viewer, threadId, card, ownerId, approvalViewer);
+        if (!copy) continue;
+        if (host.cardAnswerRefusal(auth, threadId, card.requestId!, "answer")) continue;
+        const roomVerdict = host.roomAskAnswerFor?.(auth, threadId, card.requestId!) ?? { kind: "other" };
+        if (roomVerdict.kind === "refused") continue;
+        shown = copy.shown;
+        chatTarget = copy.chatTarget;
+      } else {
+        // #4219: a keyed card of a room waits on its people, or its addressee
+        const roomVerdict = host.roomAskAnswerFor?.(auth, threadId, card.requestId!) ?? { kind: "other" };
+        if (roomVerdict.kind === "refused") continue;
+        const known = [host.threadStarters.get(threadId), host.cardRequesterKey(threadId, card.requestId!)].filter((person): person is string => Boolean(person));
+        const asks = roomVerdict.kind === "allowed" || (host.sharedMembership() && known.length
+          ? known.includes(viewer.principalId) || (auth.kind === "session" && (known.includes(host.personKey(auth.session)) || known.includes(host.legacyPersonKey(auth.session))))
+          : ownerId === viewer.principalId || !host.sharedMembership());
+        if (!asks || host.cardAnswerRefusal(auth, threadId, card.requestId!, "answer")) continue;
+        shown = host.projectMessages(threadId, [message], approvalViewer)[0];
+      }
     } else if (org) {
       if (confidential || host.adminApprovalCheck(auth, threadId, card.requestId!, card) !== "admin"
         || host.cardAnswerRefusal(auth, threadId, card.requestId!, "allow")) continue;
@@ -104,17 +130,11 @@ function inboxPending(auth: RequestAuth, viewer: InboxViewer) {
       if (card.teamMemoryRequest) scope = "team";
       if (canRead && host.viewerMayAnswerOnThread(threadId, viewerId)) {
         shown = host.projectMessages(threadId, [message], approvalViewer)[0];
-      } else if (card.approvalDestination && ownerId === viewer.principalId) {
-        // A named recipient can answer on their own copy, through the live
-        // origin-approval verdict. The source conversation stays private.
-        const target = card.approvalDestination;
-        const targetBot = host.store.botByThread(target.threadId);
-        const mirror = targetBot && host.readOneMessage(target.threadId, target.messageId);
-        if (!mirror?.card?.requestId || !host.viewerMayAnswerOnThread(target.threadId, viewerId)) continue;
-        const source = host.originApprovals.sourceFor(target.threadId, mirror.card.requestId);
-        if (!source || source.threadId !== threadId || source.requestId !== card.requestId) continue;
-        shown = host.projectMessages(target.threadId, [mirror], approvalViewer)[0];
-        if (shown) chatTarget = { botId: targetBot.id, threadId: target.threadId, cardId: target.messageId };
+      } else {
+        const copy = addressedMirror(host, viewerId, viewer, threadId, card, ownerId, approvalViewer);
+        if (!copy) continue;
+        shown = copy.shown;
+        chatTarget = copy.chatTarget;
       }
     }
     if (!shown || !question && !shown.card?.requestId) continue;

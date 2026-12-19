@@ -22,6 +22,13 @@ function waveScale(levels: readonly number[], index: number): string {
   return `scaleY(${Math.round((0.2 + 0.8 * level) * 100) / 100})`;
 }
 
+/** What the bar announces besides a finished dictation. Never the words still coming in. */
+function barLiveStatus(sent: boolean, asking: string, onCall: boolean, phase: string): string {
+  if (sent) return asking;
+  if (onCall) return phase;
+  return "";
+}
+
 /** The one Quick bar (D-20261217-018): the compact pill of the reference design. The Quick bar's window and the
  * point layer both draw it in the same frame, so it shows at the same place in both (D-20261217-017). */
 export function CompactBar({ bot, voice, state, input, draft, setDraft, send, placeholder, field, fieldClick, bar, avatar, top, wide, finish }: {
@@ -87,13 +94,19 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
     : heardWords || t(dictation?.phase === "processing" ? "composer.dictation.processing" : "voiceMode.listening");
   const time = !call && dictation?.phase === "recording" ? formatDictationTime(dictation.seconds) : undefined;
   const lineText = sent ? t("quickBar.pick.asking", { name: bot.name }) : "";
+  // Partials stay on screen and out of any live region. Only the phrase kept
+  // when the mic stops is announced, plus the call's phase and "Asking".
+  const finalPhrase = dictation?.final ?? "";
+  const statusText = barLiveStatus(sent, lineText, Boolean(call), label);
   const live = call && !sent ? "" : undefined;
   const face = <BotAvatar bot={bot} size={30} state="idle" animated={false} />;
   const end = <button type="button" data-voice-end className="point-btn point-end" aria-label={t("voiceMode.end")}
     onClick={() => input({ kind: "call", botId: bot.id, action: "end" })}><Phone size={18} className="rotate-[135deg]" /></button>;
   const size = wide ? BAR_MAX : width;
   return (
-    <div ref={root} data-point-bar data-state={state} role="status" className="point-bar" style={size ? { width: size } : undefined}>
+    <div ref={root} data-point-bar data-state={state} className="point-bar" style={size ? { width: size } : undefined}>
+      <span className="sr-only" aria-live="polite" aria-atomic="true" data-bar-status>{statusText}</span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true" data-dictation-final>{finalPhrase}</span>
       {top}
       <form className="point-row" onSubmit={event => {
         event.preventDefault();
@@ -105,7 +118,7 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
         {listening ? <>
           <span className="point-wave" data-levels={heard ? "" : undefined} aria-hidden>{WAVE.map(([height, delay], index) =>
             <i key={index} style={heard ? { height, transform: waveScale(heard, index) } : { height, animationDelay: `-${delay}ms` }} />)}</span>
-          <span ref={fitRef} className="point-call-label" data-words={heardWords ? "" : undefined}>
+          <span ref={fitRef} className="point-call-label" data-words={heardWords ? "" : undefined} aria-hidden={call ? true : undefined}>
             {heardWords ? <span data-dictation-words>{label}</span> : label}
             <span ref={measureRef} className="point-measure" aria-hidden>{label}</span></span>
           {time && <span role="timer" data-dictation-time className="point-time">{time}</span>}
@@ -127,7 +140,7 @@ export function CompactBar({ bot, voice, state, input, draft, setDraft, send, pl
               }}><ArrowUp size={19} /></button>}
           </>}
         </> : <>
-          {sent ? <span ref={fitRef} className="point-line">
+          {sent ? <span ref={fitRef} className="point-line" aria-hidden="true">
             <span data-line>{lineText}</span>
             <span ref={measureRef} className="point-measure" aria-hidden>{lineText}</span>
           </span> : <span ref={fitRef} className="point-fit">

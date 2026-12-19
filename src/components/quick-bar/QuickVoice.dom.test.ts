@@ -80,6 +80,45 @@ it("sends the mic's words at once from the bar, and Escape drops the dictation, 
   expect(input).not.toHaveBeenCalledWith({ kind: "close" });
 });
 
+/** An element is announced while it sits in a live region. */
+function liveRegion(element: Element | null): Element | null {
+  return element?.closest("[aria-live], [role='status'], [role='log'], [role='alert']") ?? null;
+}
+
+it("announces the finished dictation phrase and not the partial words", () => {
+  const { voice, draw, node } = mount();
+  const bar = () => node.querySelector<HTMLElement>("[data-point-bar]")!;
+  voice.dictation = { phase: "recording", text: "Check the clo", seconds: 1, levels: [1], final: "" };
+  draw();
+  const partial = bar().querySelector("[data-dictation-words]")!;
+  const liveText = () => [...bar().querySelectorAll("[aria-live], [role='status'], [role='log'], [role='alert']")]
+    .map((region) => (region.textContent ?? "").trim()).filter(Boolean);
+  expect(partial.textContent).toBe("Check the clo");
+  expect(liveRegion(partial)).toBeNull();
+  expect(liveText()).not.toContain("Check the clo");
+
+  voice.dictation = { phase: "idle", text: "Check the cloud line", seconds: 0, levels: [], final: "Check the cloud line" };
+  draw();
+  const announced = bar().querySelector("[data-dictation-final]")!;
+  expect(announced.getAttribute("aria-live")).toBe("polite");
+  expect(announced.textContent).toBe("Check the cloud line");
+  expect(liveRegion(announced)).toBe(announced);
+  expect(liveRegion(bar().querySelector("[data-dictation-words]"))).toBeNull();
+  expect(liveText()).toEqual(["Check the cloud line"]);
+});
+
+it("still announces a call's phase after the bar stopped being one live region", () => {
+  const { draw, node, connect } = mount();
+  const call = connect();
+  const status = () => node.querySelector("[data-bar-status]")!;
+  expect(status().getAttribute("aria-live")).toBe("polite");
+  expect(status().textContent).toBe("Connecting");
+  call.phase = "listening";
+  draw();
+  expect(status().textContent).toBe("Listening");
+  expect(status().textContent).not.toContain("Check");
+});
+
 it("shows the mic's words as they come and its time, as the large bar's field and chip did", () => {
   // D-20261217-018: nothing the large bar did is lost. Its field showed the words while the mic heard them (both
   // engines stream them) and its chip the time; the listening row shows both, Listening or Transcribing until a

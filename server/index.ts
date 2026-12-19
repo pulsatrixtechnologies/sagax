@@ -12543,7 +12543,7 @@ async function personBrowserSession(botId: string, threadId: string): Promise<st
 }
 ROUTES.push(createCredentialVaultRoutes({
   vault: credentialVault,
-  onePassword,
+  secretManager: onePassword,
   principal: credentialVaultPrincipal,
   organization: IDENTITY.kind === "perspicax",
   botExists: (id) => Boolean(store.bot(id)),

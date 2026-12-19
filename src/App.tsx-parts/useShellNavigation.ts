@@ -124,6 +124,7 @@ export function useShellNavigation() {
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
+  // ⌘⇧P the command menu and ⌘⇧O a new chat join them, #8717;
   // ⌘L, quote the selection, lives with the selection in CitationUI).
   // Kept deliberately small; every panel already closes on Esc.
   useEffect(() => {
@@ -153,6 +154,16 @@ export function useShellNavigation() {
       if (chord === "search-everything") {
         e.preventDefault();
         openSearchChord();
+        return;
+      }
+      if (chord === "command-palette") {
+        e.preventDefault();
+        openCommandPalette();
+        return;
+      }
+      if (chord === "new-bot") {
+        e.preventDefault();
+        setComposeOpen(true);
         return;
       }
       if (chord === "new-group") {

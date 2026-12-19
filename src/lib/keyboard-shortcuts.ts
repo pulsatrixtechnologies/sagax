@@ -79,9 +79,11 @@ function group(id: ShortcutGroupId, items: ShortcutItem[]): ShortcutGroup {
  */
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   group("essentials", [
-    searchRow(row("command-palette", ["⌘", "K"], ["Ctrl", "K"], true), { hint: "shortcuts.hint.searchPalette" }),
+    // the reference publishes two chords for the command menu and for a new
+    // chat: ⌘K and ⌘⇧P, ⌘N and ⌘⇧O (#8717)
+    searchRow(row("command-palette", ["⌘", "K / ⌘", "⇧", "P"], ["Ctrl", "K / Ctrl", "Shift", "P"], true), { hint: "shortcuts.hint.searchPalette" }),
     searchRow(row("search-everything", ["⌘", "⇧", "F"], ["Ctrl", "Shift", "F"]), { description: "shortcuts.item.searchBots" }),
-    row("new-bot", ["⌘", "N"], ["Ctrl", "N"], true),
+    row("new-bot", ["⌘", "N / ⌘", "⇧", "O"], ["Ctrl", "N / Ctrl", "Shift", "O"], true),
     row("send-message", ["Return"], ["Enter"]),
     row("jump-bot", ["⌘", "1–9"], ["Ctrl", "1–9"]),
     row("toggle-sidebar", ["⌘", "B"], ["Ctrl", "B"], true),
@@ -128,7 +130,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 /** The app-wide chords added for parity with the reference design (2026-10-16). None was
  * bound before: ⌘B, ⌘I and ⌘L had no handler and no menu accelerator, ⌘⇧F
  * and ⌘⇧N were free (⌘F and ⌘N take only the unshifted chord). */
-export type AppShortcut = "toggle-sidebar" | "focus-composer" | "search-everything" | "quote-selection" | "new-group" | "toggle-screen-panel" | "open-inbox" | "open-notices";
+export type AppShortcut = "toggle-sidebar" | "focus-composer" | "search-everything" | "quote-selection" | "new-group" | "toggle-screen-panel" | "open-inbox" | "open-notices" | "command-palette" | "new-bot";
 
 type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey" | "isComposing" | "defaultPrevented"> & {
   code?: string;
@@ -159,6 +161,8 @@ export function appShortcutFor(
     if (key === "f") return "search-everything";
     if (key === "n") return "new-group";
     if (key === "b") return "toggle-screen-panel";
+    if (key === "p") return "command-palette";
+    if (key === "o") return "new-bot";
     if (event.repeat) return null;
     if (key === "e") return "open-inbox";
     if (key === "y") return "open-notices";

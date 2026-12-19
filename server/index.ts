@@ -1261,6 +1261,7 @@ import { createProfileCardAccess } from "./index-leaves/profileCardAccess.ts";
 import { serverImageReach, storedAvatarExists } from "./attachments/readable-image.ts";
 import { grandfatheredFromBots, migratedCrabFromBots } from "../shared/achievements.ts";
 import { createBotMemoryRoutes } from "./routes/bot-memory.ts";
+import { wireOfflineBriefRoutes } from "./index-leaves/offlineBriefRoutes.ts";
 import { createToolGrantRoutes } from "./routes/tool-grants.ts";
 import { createMyToolGrantRoutes } from "./routes/my-tool-grants.ts";
 import { createBotRuntimeSettingsRoutes } from "./routes/bot-runtime-settings.ts";
@@ -1545,7 +1546,7 @@ import { handleDesktopBridgeMcp } from "./desktop/desktop-bridge-tools.ts";
 import { cloudOnlyBot } from "./bots/cloud-only-bots.ts";
 import { AUTO_COMPUTER_MCP_NAME, AUTO_COMPUTER_RULES, autoComputerToolRefusal, autoStartLine, autoStartTarget, parseAutoComputerTarget, type AutoComputerState, type AutoComputerTarget, type AutoStart } from "./computer/auto-computer.ts";
 import { turnWorksOn } from "./index-leaves/turnWorksOn.ts";
-import { turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
+import { namesOfPersonComputers, turnComputersOf, type TurnComputer } from "./computer/device-choice.ts";
 import { parseWorkspaceLine, workspaceLineName } from "../shared/workspace-line.ts";
 import { computerSelectTarget } from "../shared/execution-target.ts";
 import { attachDesktopTerminal, attachDesktopTunnel, bridgePerson, createBridgeAudit, createDesktopBridgeRoutes, listMyDevices } from "./desktop/desktop-bridge-routes.ts";
@@ -15653,11 +15654,7 @@ const hostComputers = createHostComputerRouter({
   // the bot without a Computer menu pick (host_computer, select_computer).
   botScope: (principalId, hostId) => remoteHostSharing.botScope(principalId, hostId),
   // A host_computer name that is one of their own computers (#8613) routes to the computer tools.
-  personComputerNames: (threadId) => {
-    const person = turnWorkplaces.get(threadId)?.decision?.principal;
-    const live = person ? turnComputersOf(desktopBridges.devices(person)) : [];
-    return (live.length ? live : turnWorkplaces.get(threadId)?.computers ?? []).map((entry) => entry.name);
-  },
+  personComputerNames: (threadId) => namesOfPersonComputers(turnWorkplaces.get(threadId), (person) => desktopBridges.devices(person)),
   ownsBot: (principalId, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;
@@ -26014,6 +26011,7 @@ ROUTES.push(createBotMemoryRoutes({
   aboutMe: (owner) => personAboutMe.read(owner),
   saveAboutMe: (owner, aboutMe) => personAboutMe.save(owner, aboutMe)
 }));
+wireOfflineBriefRoutes(getLeafHost()); // The offline brief (#6579): server/index-leaves/offlineBriefRoutes.ts
 // The persona editor's Files category: the workspace tree, downloads, and
 // document renames, RULES.md and docs/ saves (server/routes/bot-workspace.ts).
 // The Soul edit's gate: owner or admin.

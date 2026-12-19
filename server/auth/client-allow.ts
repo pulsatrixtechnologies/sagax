@@ -2,6 +2,7 @@
 // auth resolver in request-auth.ts.
 import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
+import { CLIENT_OFFLINE_BRIEF_ROUTES } from "./client-offline-brief-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
 export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-types.ts";
@@ -506,7 +507,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/connector$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/apps\/[\w-]+\/approvals\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/always-allow$/ }, // must match a pending card
-  ...CLIENT_APPROVAL_ROUTES,
+  ...CLIENT_APPROVAL_ROUTES, ...CLIENT_OFFLINE_BRIEF_ROUTES, ...CLIENT_MEMORY_ROUTES,
   // 2026-10-16: a person's own custom auto-review rules; the handler keeps
   // them to the person and never to a bot's act copy of a session.
   { methods: ["GET", "POST"], path: /^\/api\/custom-rules$/ },
@@ -696,7 +697,6 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["DELETE"], path: /^\/api\/me\/credentials\/[a-z0-9]{8,40}\/grants\/[\w-]{1,128}$/ },
   // A bot's login request card: the handler checks the card is the caller's.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:grant|dismiss|onepassword)$/ },
-  ...CLIENT_MEMORY_ROUTES,
   { methods: ["POST"], path: /^\/api\/me\/github\/(?:device|token)$/, feature: "orgDirectory" },
   { methods: ["DELETE"], path: /^\/api\/me\/github$/, feature: "orgDirectory" },
   // the one list of GitHub credentials (server/routes/github-credentials.ts):

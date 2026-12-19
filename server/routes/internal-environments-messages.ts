@@ -41,10 +41,12 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
     ? capability.desktopPrincipalId : null;
   // A read_attachment tool saves into this conversation's folder.
   const saveDir = join(deps.taskWorkspacesDir(), sender.id, capability.threadId);
+  // The computer this turn named. Its apps only; no name keeps every Mac.
+  const namedComputer = deps.turnWorkplace(capability.threadId)?.device;
   const relayMacApps = relayPerson ? {
     macApps: {
-      enabled: (app: MacAppId) => (deps.desktopBridgeMacAppsOn?.(relayPerson) ?? []).includes(app),
-      tools: () => deps.desktopBridgeMacAppTools?.(relayPerson) ?? null,
+      enabled: (app: MacAppId) => (deps.desktopBridgeMacAppsOn?.(relayPerson, namedComputer) ?? []).includes(app),
+      tools: () => deps.desktopBridgeMacAppTools?.(relayPerson, namedComputer) ?? null,
       run: (tool: string, args: Record<string, unknown>, context?: { saveDir?: string }) => relayMacAppCall(async (operation) => {
         const detail = `mac_app ${tool}`;
         try {
@@ -58,7 +60,7 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
       }, tool, args, macAppRelayFiles(context?.saveDir ?? null)) as Promise<MacAppToolResult>,
       unasked,
       kept,
-      relay: { person: relayPerson },
+      relay: { person: relayPerson, ...(namedComputer ? { computer: namedComputer } : {}) },
     },
   } : null;
   const handled = await deps.handleMessagesMcp(body, {

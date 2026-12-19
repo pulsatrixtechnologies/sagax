@@ -14,8 +14,9 @@ export type PendingImessage = {
   to: string;
   /** The tool (mac_messages_send, mac_mail_send, mac_calendar_create...) and
    * its bounded arguments. `person`: organization server, the person whose
-   * Mac runs it (relay). */
-  macApp: { tool: string; args: Record<string, unknown>; person?: string };
+   * Mac runs it (relay). `computer`: the Mac the turn named, so the allowed
+   * write stays on that desktop. */
+  macApp: { tool: string; args: Record<string, unknown>; person?: string; computer?: string };
 };
 
 const pending = new Map<string, PendingImessage>();

@@ -24863,8 +24863,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       if (workplace.auto) workplace.auto = { ...workplace.auto, device: key };
     },
     desktopBridgeMacApps: (person) => desktopBridges.current(person)?.capabilities.macApps === true,
-    desktopBridgeMacAppsOn: (person) => desktopBridges.macAppsOn(person),
-    desktopBridgeMacAppTools: (person) => desktopBridges.macAppTools(person),
+    desktopBridgeMacAppsOn: (person, computer) => desktopBridges.macAppsOf(person, computer).apps,
+    desktopBridgeMacAppTools: (person, computer) => desktopBridges.macAppsOf(person, computer).tools,
     bridgeAuditRecord: (row) => bridgeAudit.record(row as never),
     broadcast,
     turnWorkplace: (threadId) => turnWorkplaces.get(threadId) as never,

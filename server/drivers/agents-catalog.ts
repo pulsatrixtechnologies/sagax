@@ -621,6 +621,10 @@ const OFFERED_REFERENCES: ReadonlyArray<{ tool: string; missing: string; from: s
   // host picked without it is still the conversation's place
   { tool: "select_computer", missing: "host_computer", from: "host picks one, then use host_computer", to: "host picks one" },
   { tool: "sagax_help", missing: "remote_support_hosts", from: " Not for Sagax Remote Access (install, status, open a session): call remote_support_hosts directly instead.", to: "" },
+  // #8755: vault_http_request is listed only when the harness lets this bot
+  // send an API key of the person (SAGAX_VAULT_HTTP); a turn without it must
+  // not be steered to it
+  { tool: "request_login", missing: "vault_http_request", from: "fill_credential (field login) or vault_http_request for a Sagax-sent key", to: "fill_credential (field login)" },
 ];
 
 function withOfferedReferences<T extends { name: string; description: string; inputSchema?: unknown }>(tools: T[]): T[] {

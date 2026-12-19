@@ -37,7 +37,8 @@ function useSkinRead<T>(read: () => T): T {
     update();
     if (typeof MutationObserver === "undefined") return;
     const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin"] });
+    // the tint too: a colour of the Dots family keeps the person's bubble (#8718)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
     return () => observer.disconnect();
   }, [read]);
   return value;

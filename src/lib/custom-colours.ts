@@ -32,7 +32,9 @@ const AA = 4.5;
 const NON_TEXT = 3;
 
 /** The skins a colour, duo-tone or mood is laid over (skin-families.ts colorVariants). */
-export const CUSTOM_SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "daylight", "atelier", "foundry"] as const;
+export const CUSTOM_SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "daylight", "atelier", "foundry", "dots-light", "dots-dark"] as const;
+/** The skins a colour never fills (skin-families.ts accentOnly): no Full intensity block (#8718). */
+const ACCENT_ONLY_SKINS: readonly string[] = ["dots-light", "dots-dark"];
 
 /** The stored form; colours in lower case, the angle a whole degree. */
 export function formatCustomTint(c: CustomTint): string {
@@ -170,7 +172,8 @@ export function customTokens(skin: string, tint: CustomTint, depth: "accent" | "
   out["--color-bubble-user-ink"] = `var(--brand-bubble-user-ink, ${bubbles.userInk})`;
   out["--color-bubble-user-well"] = `var(--brand-bubble-user-well, ${bubbles.userWell})`;
   out["--color-bubble-user-to"] = `var(--brand-bubble-user, ${bubbleDrift(bubbles.user, bubbles.userInk, b)})`;
-  out["--color-bubble-bot"] = bubbles.bot;
+  // an accent-only skin keeps the bot's bubble its own block sets (Dots' grey, #8718)
+  if (!ACCENT_ONLY_SKINS.includes(skin)) out["--color-bubble-bot"] = bubbles.bot;
   return out;
 }
 
@@ -187,7 +190,7 @@ export function customSheet(tint: string | null): string {
   for (const skin of CUSTOM_SKINS) {
     const sel = `[data-skin="${skin}"][data-skin="${skin}"][data-skin-tint="${custom.kind}"]`;
     out.push(`${sel} {\n${decls(customTokens(skin, custom))}\n}`);
-    if (custom.kind === "custom") out.push(`${sel}[data-skin-depth="full"] {\n${decls(customTokens(skin, custom, "full"))}\n}`);
+    if (custom.kind === "custom" && !ACCENT_ONLY_SKINS.includes(skin)) out.push(`${sel}[data-skin-depth="full"] {\n${decls(customTokens(skin, custom, "full"))}\n}`);
   }
   return out.join("\n");
 }

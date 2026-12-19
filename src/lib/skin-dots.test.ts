@@ -25,7 +25,9 @@ const rule = (selector: string) => sheet.slice(sheet.indexOf(`${selector} {`), s
 describe("the Dots family", () => {
   it("is a family of its own, a light and a dark skin with Auto between them", () => {
     expect(findFamily("dots")?.name).toBe("Dots");
-    expect(findFamily("dots")?.variants).toEqual([{ id: "basic", light: "dots-light", dark: "dots-dark", group: "color" }]);
+    // reason (D-20261206-089): #8718 gave the family its app's colour choice, so the
+    // family's own look is now its first variant, not its only one (dots-appearance.test.ts holds the rest)
+    expect(findFamily("dots")?.variants[0]).toEqual({ id: "basic", light: "dots-light", dark: "dots-dark", group: "color" });
     expect([SKIN_SCHEMES["dots-light"], SKIN_SCHEMES["dots-dark"]]).toEqual(["light", "dark"]);
     expect(autoPairs()["dots-light"]).toEqual(["dots-light", "dots-dark"]);
     expect(placeOfSkin("dots-dark").family.id).toBe("dots");
@@ -40,7 +42,9 @@ describe("the Dots family", () => {
 
   it("gives your bubble and Send your bot's colour through the rule Sagax has", () => {
     // no bubble of its own: botBubbleVars fills the person's bubble from the bot's colour on the conversation
-    for (const id of ["dots-light", "dots-dark"]) expect(keepsOwnUserBubble(/--skin-user-bubble:\s*([^;]+);/.exec(sheet.slice(sheet.indexOf(`[data-skin="${id}"] {`)))?.[1]), id).toBe(false);
+    // reason (D-20261206-089): the read stops at the end of the skin's own block; #8718 added, further down
+    // the sheet, the flag a chosen colour sets (the family's own look still sets none)
+    for (const id of ["dots-light", "dots-dark"]) expect(keepsOwnUserBubble(/--skin-user-bubble:\s*([^;]+);/.exec(rule(`[data-skin="${id}"]`))?.[1]), id).toBe(false);
     expect(botBubbleVars("#3c76f4")["--color-bubble-user"]).toMatch(/^#/);
     // the composer's call to action, toned for the bot by an inline --cta-fill
     // (voice-cta.ts ctaStyle), takes that same fill, so Send and the bubble match

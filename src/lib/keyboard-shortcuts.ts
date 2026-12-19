@@ -201,12 +201,19 @@ const SEND_ROWS: Record<Exclude<SendKey, "enter">, [Keys, Keys]> = {
   "mod-enter": [{ macKeys: ["⌘", "Return"], winKeys: ["Ctrl", "Enter"] }, ENTER],
 };
 
+/** #8718: the Dots theme's text size has a reset chord beside the zoom row
+ * (src/lib/dots-appearance.ts answers it); the row shows while that theme is worn. */
+const RESET_TEXT_SIZE = row("reset-text-size", ["⌘", "0"], ["Ctrl", "0"]);
+const withDotsRows = (groups: readonly ShortcutGroup[]): readonly ShortcutGroup[] =>
+  groups.map((group) => (group.id === "window" ? { ...group, items: [...group.items, RESET_TEXT_SIZE] } : group));
+
 /** The catalog with its send and new-line rows following Settings →
- * Appearance → Send messages with. */
-export function shortcutGroupsFor(sendKey: SendKey): readonly ShortcutGroup[] {
-  if (sendKey === "enter") return SHORTCUT_GROUPS;
+ * Appearance → Send messages with, and the Dots theme's own rows while it is worn. */
+export function shortcutGroupsFor(sendKey: SendKey, dots = false): readonly ShortcutGroup[] {
+  const groups = dots ? withDotsRows(SHORTCUT_GROUPS) : SHORTCUT_GROUPS;
+  if (sendKey === "enter") return groups;
   const [send, newLine] = SEND_ROWS[sendKey];
-  return SHORTCUT_GROUPS.map((group) => ({
+  return groups.map((group) => ({
     ...group,
     items: group.items.map((item) =>
       item.id === "send-message" ? { ...item, ...send }

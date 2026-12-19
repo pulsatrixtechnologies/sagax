@@ -60,9 +60,10 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
 }
 
 /** The shortcuts sheet's catalog for a layout's chords, its send and
- * new-line rows following the send key setting. */
-export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords()): readonly ShortcutGroup[] {
-  const groups = shortcutGroupsFor(sendKey);
+ * new-line rows following the send key setting, with the Dots theme's own
+ * rows while it is worn (#8718). */
+export function shortcutGroupsForChords(sendKey: SendKey, chords: ChordSet = activeChords(), dots = false): readonly ShortcutGroup[] {
+  const groups = shortcutGroupsFor(sendKey, dots);
   if (chords === "sagax") return groups;
   return groups.map((group) => ({
     ...group,

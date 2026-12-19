@@ -21948,11 +21948,7 @@ function feedbackOnProposal(botId: string, proposalId: string, choice: BriefFeed
   const bot = store.bot(botId);
   const proposal = bot ? proactiveProposals.get(proposalId) : null;
   if (!bot || !proposal || proposal.botId !== bot.id) return { status: 404, body: { error: "no such proposal" } };
-  try {
-    routeThreadId(bot, proposal.threadId);
-  } catch {
-    return { status: 404, body: { error: "no such proposal" } };
-  }
+  if (!connectorThread(bot.id, proposal.threadId)) return { status: 404, body: { error: "no such proposal" } };
   // #3431: a choice card's "Ne plus proposer" is final for bots (the person
   // can still turn the domain on); its other feedback stays on the card
   if (proposal.choice) {
@@ -22054,11 +22050,7 @@ const heldRolesRoute = createHeldRolesRoute({
     if (!bot || IDENTITY.kind !== "perspicax") return undefined;
     return orgSpeakerPrincipal(bot, speakerFor(auth)) || undefined;
   },
-  thread: (_auth, botId, threadId) => {
-    const bot = store.bot(botId);
-    if (!bot) return undefined;
-    try { return routeThreadId(bot, threadId); } catch { return undefined; }
-  },
+  thread: (_auth, botId, threadId) => connectorThread(botId, threadId) ? threadId : undefined,
   mounts: (botId, threadId) => {
     if (IDENTITY.kind !== "perspicax" || !perspicaxMcp) return false;
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
@@ -27014,12 +27006,7 @@ ROUTES.push(createBackgroundBriefRoutes({
   wakeFeedback: feedbackOnWake,
   itemShown: (botId, suggestionId, choice, where) => {
     const bot = store.bot(botId);
-    if (!bot) return;
-    try {
-      routeThreadId(bot, where.threadId);
-    } catch {
-      return;
-    }
+    if (!bot || !connectorThread(bot.id, where.threadId)) return;
     const message = store.messagesFor(where.threadId).find((row) => row.id === where.messageId);
     if (!message?.briefItems?.some((item) => item.id === suggestionId)) return;
     store.patchMessage(where.threadId, message.id, { briefItems: message.briefItems.map((item) => item.id === suggestionId ? { ...item, feedback: choice } : item) });
@@ -36261,6 +36248,7 @@ ROUTES.push(createBotsMessagesRoutes({
   revokeInternalCapabilitiesForThread,
   routableSteers,
   routeThreadId,
+  connectorThread,
   routineActor,
   routineKeyReveal,
   routines,

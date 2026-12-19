@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -22,6 +22,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const ref = useRef<HTMLDivElement>(null);
   const key = approvalSurfaceKey(message, pending.threadId ?? threadId);
   const { locations, staticMarkup } = useApprovalLocations();
+  const covered = useModalOverlayCovered();
   const surface = fallback?.source ?? ref.current;
   const canAnswer = staticMarkup || Boolean(surface && locations.get(key)?.element === surface);
   const reserve = () => {
@@ -65,7 +66,10 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         </div>
       )}
       {(!fallback || canAnswer) && seconds !== 0 && (
-        <div data-approval-buttons="" inert={!canAnswer} className="[&[inert]]:invisible">
+        // A confirm dialog over the chat leaves the row painted but inert (no
+        // pointer, no keyboard, no assistive tech) until it closes (#8497);
+        // only a withdrawn row goes invisible.
+        <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible"}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
             : <PendingApprovalActions variant="inline" active={canAnswer} canRemember={!fallback || Boolean(bot)} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}

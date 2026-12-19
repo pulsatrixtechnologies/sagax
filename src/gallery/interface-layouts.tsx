@@ -10,12 +10,14 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
+import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
@@ -149,6 +151,7 @@ function ShellRow() {
           </LayoutFrame>
         </div>
       </div>
+      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import { toggleScreenPanel } from "@/lib/screen-panel";
 import { toggleSidebarCollapsed } from "@/lib/sidebar-preferences";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { navigate } from "@/lib/view-transitions";
+import { useLayoutChords } from "./useLayoutChords";
 
 /** Drawer, compose, calendar, panel and keyboard navigation for Shell. */
 export function useShellNavigation() {
@@ -122,9 +123,23 @@ export function useShellNavigation() {
     settingsOpen: state.settingsOpen,
   });
 
+  // Previous (-1) or next (1) bot of the list, around its ends.
+  const stepBot = useCallback((delta: -1 | 1): boolean => {
+    const bots = getState().bots.filter((b) => !b.hidden);
+    const idx = bots.findIndex((b) => b.id === state.selectedId);
+    const next = bots[(idx + delta + bots.length) % bots.length];
+    if (!next) return false;
+    setDrawerOpen(false);
+    navigate(() => openBot(dispatch, next, showThreads), delta === 1 ? "forward" : "back");
+    return true;
+  }, [getState, state.selectedId, dispatch, showThreads, setDrawerOpen]);
+  // The chords of a layout that wears another list (#8697); false in Sagax's own.
+  const layoutChord = useLayoutChords({ stepBot, setDrawerOpen });
+
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
   // and the reference design's ⌘B sidebar · ⌘I composer · ⌘⇧F search · ⌘⇧N group chat (appShortcutFor;
   // ⌘L, quote the selection, lives with the selection in CitationUI).
+  // A layout that wears another list of chords answers first (layoutChord, #8697).
   // Kept deliberately small; every panel already closes on Esc.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -134,6 +149,7 @@ export function useShellNavigation() {
         dispatch({ type: "toggleShortcuts", open: true });
         return;
       }
+      if (layoutChord(e)) return;
 
       const chord = appShortcutFor(e);
       if (chord === "toggle-sidebar") {
@@ -201,18 +217,12 @@ export function useShellNavigation() {
           navigate(() => openBot(dispatch, target, showThreads));
         }
       } else if (e.shiftKey && (e.key === "[" || e.key === "]")) {
-        const idx = bots.findIndex((b) => b.id === state.selectedId);
-        const next = bots[(idx + (e.key === "]" ? 1 : -1) + bots.length) % bots.length];
-        if (next) {
-          e.preventDefault();
-          setDrawerOpen(false);
-          navigate(() => openBot(dispatch, next, showThreads), e.key === "]" ? "forward" : "back");
-        }
+        if (stepBot(e.key === "]" ? 1 : -1)) e.preventDefault();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [getState, state.selectedId, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen]);
+  }, [getState, state.shortcutsOpen, state.settingsOpen, state.appSettingsOpen, drawerOpen, composeOpen, showThreads, dispatch, setDrawerOpen, stepBot, layoutChord]);
 
   useEffect(() => {
     setComposeOpen(false);

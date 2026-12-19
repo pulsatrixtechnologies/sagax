@@ -191,4 +191,6 @@ export interface SecretRequestCardData {
   error?: string;
   /** Stop ended the turn this card paused. */
   stopped?: boolean;
+  /** Whose saved key a pick can use (shared/wire.ts). */
+  savedFor?: string;
 }

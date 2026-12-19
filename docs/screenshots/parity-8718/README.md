@@ -8,7 +8,7 @@ theme picker from `src/gallery/skin-families.html?sample=1`. Each setting is
 written in the browser's storage under the person's own key before the page
 loads, then read by the app's own code.
 
-`before/` is `main`, `after/` is this change.
+`before/` is `main`, `after/` is this change; both were retaken after `main` was merged into the branch.
 
 | What | Files in `after/` |
 |---|---|
@@ -33,11 +33,15 @@ System contrast on a device with no contrast preference is the default look.
   together; the dot's bubble keeps its grey. With no colour chosen the bubble
   still takes the bot's colour (pink for this synthetic bot).
 - Text size zooms the whole window; the message box stays at the bottom.
-- The default layout is unchanged: `chat-sagax-dark-default.png`,
-  `chat-sagax-light-default.png` and `chat-dots-light-default.png` are
-  pixel-identical before and after. `chat-dots-dark-default.png` differs by
-  1,128 pixels, all inside the animated mascot of the header and the rail's
-  unread dot; two captures of the same code differ the same way.
+- The default layout is unchanged: `chat-sagax-dark-default.png` is
+  pixel-identical before and after; `chat-sagax-light-default.png` differs by
+  74 pixels, all in the eye of one animated mascot of the sidebar (a blink).
+  With the Dots-only values stored, the default layout and its Accessibility
+  card draw as without them (the same blink aside).
+- Dots with nothing chosen keeps its look: `chat-dots-dark-default.png`
+  differs only inside the animated mascot of the header;
+  `chat-dots-light-default.png` differs there and by one level out of 255 on
+  about 6,400 pixels of soft gradients and shadows (rounding, not visible).
 
 ## Notes
 

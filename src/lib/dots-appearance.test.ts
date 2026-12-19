@@ -16,6 +16,7 @@ import { contrastRatio } from "./color-contrast";
 import { customSheet, customTokens } from "./custom-colours";
 import { DOTS_CONTRAST_CHOICES, DOTS_TEXT_SIZES, dotsContrastHigh, dotsTextSizeKey, dotsWorn, stepDotsTextSize } from "./dots-appearance";
 import { shortcutGroupsFor, SHORTCUT_GROUPS } from "./keyboard-shortcuts";
+import { shortcutGroupsForChords } from "./layout-chords";
 import { findFamily, normalizeWorn, placeOfSkin, SKIN_COLOR_TINTS, SKIN_FAMILIES } from "./skin-families";
 
 const sheet = readFileSync(join(__dirname, "..", "styles", "skins", "dots.css"), "utf8");
@@ -161,6 +162,12 @@ describe("Dots: text size by minus, plus and Reset", () => {
     expect(ids(true)).toEqual(["zoom", "full-screen", "reset-text-size"]);
     const reset = shortcutGroupsFor("mod-enter", true).flatMap((group) => group.items).find((item) => item.id === "reset-text-size")!;
     expect([reset.macKeys, reset.winKeys]).toEqual([["⌘", "0"], ["Ctrl", "0"]]);
+    // the sheet reads the catalog through the layout's chords (#8697): the row rides both lists, and only under Dots
+    const sheetIds = (chords: "sagax" | "grok", dots?: boolean) => shortcutGroupsForChords("enter", chords, dots).flatMap((group) => group.items).map((item) => item.id);
+    for (const chords of ["sagax", "grok"] as const) {
+      expect(sheetIds(chords, true), chords).toContain("reset-text-size");
+      expect(sheetIds(chords, true).filter((id) => id !== "reset-text-size"), chords).toEqual(sheetIds(chords));
+    }
   });
 });
 

@@ -3,8 +3,8 @@
 // conversation, on its right, dressed as Claude's artifact pane from the
 // page's own pieces. Its head is a tab (PageHeader `tab`: the title, "…" with
 // the page's options, close), with full screen and the bot panel at the
-// pane's right end; its modes (PAGE_MODES) are a bar under the tab: the
-// version, present, design system, comments, share; a floating bar over the
+// pane's right end; the page's modes live in that "…" menu, never in a bar
+// under the tab (#8703); a floating bar over the
 // page holds pointer, Annotate, Edit and "Ask {bot}" (the in-place ask about a
 // selected passage, PageSelectionAsk, or the conversation's own box beside).
 // Claude's drawing tools (hand, text, grid, note, pen, shape) are left out

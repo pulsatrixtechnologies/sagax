@@ -3,6 +3,9 @@
 // update) ask the provider of the item's source, so a value's origin never
 // leaks into the callers. A refactor: nothing observable changes here; the
 // 1Password provider sits behind the same interface as the sealed document.
+// The linked password manager's own reads (reachability, listings) answer
+// through VaultSecretManager below, so every vault read of a manager, values
+// included, goes through this file.
 
 import type { VaultFillField } from "../../shared/credential-vault.ts";
 
@@ -80,4 +83,35 @@ export function onePasswordSecretProvider(read: ((ref: VaultSecretRef, field: Va
 /** The provider that holds the values of items of this source. */
 export function secretProviderFor(source: VaultSecretSource, readOnePassword?: (ref: VaultSecretRef, field: VaultFillField) => Promise<string | null>): VaultSecretProvider {
   return source === "1password" ? onePasswordSecretProvider(readOnePassword) : localSecretProvider();
+}
+
+/** Whether a linked password manager can be read right now, how (cli or
+ * connect), and why not for Settings. The shape 1Password answers with. */
+export interface VaultSecretManagerStatus {
+  available: boolean;
+  via?: "cli" | "connect";
+  reason?: "absent" | "signed_out" | "organization" | "error";
+}
+
+/** One item of a linked password manager as the vault lists it: its name,
+ * vault and sites, never a value. */
+export interface VaultSecretManagerItem {
+  id: string;
+  vaultId: string;
+  vaultName: string;
+  title: string;
+  category: string;
+  domains: string[];
+}
+
+/** The reads of a linked password manager that are not one item's field:
+ * reachability, the picker's whole list, one site's items for a request
+ * card. The one interface every linked password manager answers through;
+ * its values still leave only through VaultSecretProvider.readField, at use
+ * time. The sealed local document has no manager: its items are the vault's
+ * own, so its provider never implements this. */
+export interface VaultSecretManager {
+  status(force?: boolean): Promise<VaultSecretManagerStatus>;
+  listItems(): Promise<VaultSecretManagerItem[]>;
+  itemsForSite(domain: string, principalId?: string): Promise<VaultSecretManagerItem[]>;
 }

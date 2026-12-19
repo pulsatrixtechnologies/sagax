@@ -61,7 +61,7 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
     const threadId = url.searchParams.get("threadId")?.trim() || undefined;
     const visible = deps.visibleFor(auth, path);
     const viewerId = deps.viewerId(auth);
-    if (threadId && ((!deps.botByThread(threadId) && !deps.groupByThread(threadId)) || !visible.thread(threadId))) {
+    if (threadId && ((!deps.botByThread(threadId) && !deps.groupByThread(threadId)) || !visible.thread(threadId) || !deps.hitVisibleNow(threadId, viewerId))) {
       return json(res, 404, { error: "no such conversation" });
     }
     // whether each hit sits on its thread's visible branch — a click on
@@ -88,8 +88,10 @@ export function createSearchRoutes(deps: SearchRouteDeps): RouteHandler {
     const current = deps.resolveAuth(req, url);
     if (!current.auth) return json(res, current.status, { error: current.error });
     const currentVisible = deps.visibleNow(current.auth, path);
-    if (threadId && !currentVisible.thread(threadId)) return json(res, 404, { error: "no such conversation" });
     const searchViewerId = deps.channelFilterViewerId(current.auth);
+    if (threadId && (!currentVisible.thread(threadId) || !deps.hitVisibleNow(threadId, searchViewerId))) {
+      return json(res, 404, { error: "no such conversation" });
+    }
     const hits = found
       .filter((hit) => currentVisible.thread(hit.threadId) && deps.hitVisibleNow(hit.threadId, searchViewerId)
         // the index holds text and tool rows only; an access card that ever

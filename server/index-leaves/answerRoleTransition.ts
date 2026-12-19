@@ -8,8 +8,8 @@ function answerRoleTransition(input: { botId: string; threadId: string; messageI
 
   const bot = host.store.bot(input.botId);
   if (!bot) return { status: 404, body: { error: "no such card" } };
-  let threadId: string;
-  try { threadId = host.routeThreadId(bot, input.threadId); } catch { return { status: 404, body: { error: "no such card" } }; }
+  if (!host.connectorThread(bot.id, input.threadId)) return { status: 404, body: { error: "no such card" } };
+  const threadId = input.threadId;
   const message = host.store.messagesFor(threadId).find((row) => row.id === input.messageId);
   const card = message?.card;
   const transition = card?.roleTransition;

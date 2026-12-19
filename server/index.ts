@@ -13050,7 +13050,7 @@ const pageDataWatch = new PageDataWatch(pageLive);
 store.onChange((change) => {
   if (change.type === "bot") pageDataWatch.botChanged(change.botId);
 });
-const pageDataRefresh = composePageDataRefresh(getLeafHost);
+const { pageDataEvents, pageDataRefresh } = composePageDataRefresh(getLeafHost);
 // #3413 lot 7: the reader's own connectors, through the same hub and
 // reading as call_connector, judged by their bot's own approval path
 // (owner decision of 2026-11-10): their own rules and the organization's
@@ -27978,7 +27978,7 @@ ROUTES.push(createBotActivityRoutes(botActivityDeps));
 // Computed on demand, read only.
 const teamBoardActivity = createBotActivityReader(botActivityDeps);
 const teamBoardGithub = createGithubBoardReader({
-  token: (person) => githubAccountToken(person),
+  token: (person) => githubAccountToken(person), onChanged: (person, repo) => pageDataEvents.emit({ source: "team-board", topic: repo }), // #8509: GithubBoardDeps.onChanged, GitHub first
   // a solo server without a stored credential: the host's own gh sign-in
   ...(IDENTITY.kind === "perspicax" ? {} : { ghGraphql: ghGraphqlVia(hostGit, tmpdir()), ghRest: ghRestVia(hostGit, tmpdir()) })
 });

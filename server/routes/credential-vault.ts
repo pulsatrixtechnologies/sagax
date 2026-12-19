@@ -37,13 +37,16 @@ import { isVaultDuplicateMode, isVaultExportFormat, isVaultImportFormat, type Va
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import { CredentialVaultError, type CredentialVault, type PurchaseListing, type VaultItemInput } from "../vault/credential-vault.ts";
 import { isSingleUseWallet } from "../../shared/single-use-card.ts";
-import type { OnePassword } from "../onepassword.ts";
+import type { VaultSecretManager } from "../vault/providers.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface CredentialVaultRouteDeps {
   vault: CredentialVault;
-  onePassword: OnePassword;
+  /** The linked password manager, through the one provider interface
+   * (server/vault/providers.ts): reachability and listings only, never a
+   * value (that leaves through the vault's secret provider at use time). */
+  secretManager: VaultSecretManager;
   /** Whose vault this request reads: null refuses (a session-less caller
    * on an organization server). */
   principal(auth: RequestAuth): string | null;
@@ -214,10 +217,10 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
         // 1Password only at fill time, where 1Password asks for its own
         // approval. Never on an organization server (status "organization").
         if (action === "onepassword") {
-          const status = await deps.onePassword.status();
+          const status = await deps.secretManager.status();
           if (!status.available || !status.via) return json(res, 200, { available: false, onePassword: status, items: [] });
           const site = secret.vault.domain;
-          const items = site ? await deps.onePassword.itemsForSite(site, principalId) : [];
+          const items = site ? await deps.secretManager.itemsForSite(site, principalId) : [];
           return json(res, 200, {
             available: true,
             onePassword: status,
@@ -292,10 +295,10 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           if (input.addSite === true) return json(res, 400, { error: "A 1Password item keeps the sites saved in 1Password.", code: "invalid_domains" });
           const vaultId = typeof fromOnePassword.vaultId === "string" && OP_ID.test(fromOnePassword.vaultId) ? fromOnePassword.vaultId : "";
           const itemId = typeof fromOnePassword.itemId === "string" && OP_ID.test(fromOnePassword.itemId) ? fromOnePassword.itemId : "";
-          const status = await deps.onePassword.status();
+          const status = await deps.secretManager.status();
           if (!status.available || !status.via) return json(res, 409, { error: "1Password is not available on this computer.", code: "onepassword_unavailable" });
           const site = secret.vault.domain;
-          const listed = site && vaultId && itemId ? (await deps.onePassword.itemsForSite(site, principalId)).find((row) => row.id === itemId && row.vaultId === vaultId) : undefined;
+          const listed = site && vaultId && itemId ? (await deps.secretManager.itemsForSite(site, principalId)).find((row) => row.id === itemId && row.vaultId === vaultId) : undefined;
           if (!listed) return json(res, 404, { error: "This 1Password item is not one of this site's.", code: "unknown_item" });
           const ref = { via: status.via, vaultId, itemId };
           item = deps.vault.findOnePassword(principalId, ref);
@@ -355,7 +358,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           wallets: await deps.vault.walletLinksLive(principalId),
           payments: unavailable ? {} : deps.vault.paymentsSettings(principalId),
           methods: unavailable ? [] : deps.vault.paymentMethods(principalId),
-          onePassword: await deps.onePassword.status(),
+          onePassword: await deps.secretManager.status(),
           ...(unavailable ? { unavailable } : {}),
           ...(deps.exportBlocked?.(auth) ? { exportBlocked: true } : {}),
         });
@@ -370,18 +373,18 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
       }
       if (path === "/api/me/credentials/onepassword/items") {
         if (method !== "POST") return json(res, 405, { error: "POST only" });
-        const status = await deps.onePassword.status(true);
+        const status = await deps.secretManager.status(true);
         if (!status.available) return json(res, 409, { error: "1Password is not available on this computer.", code: "onepassword_unavailable", onePassword: status });
-        return json(res, 200, { items: await deps.onePassword.listItems() });
+        return json(res, 200, { items: await deps.secretManager.listItems() });
       }
       if (path === "/api/me/credentials/onepassword/import") {
         if (method !== "POST") return json(res, 405, { error: "POST only" });
         const input = await body();
-        const status = await deps.onePassword.status();
+        const status = await deps.secretManager.status();
         if (!status.available || !status.via) return json(res, 409, { error: "1Password is not available on this computer.", code: "onepassword_unavailable" });
         const vaultId = typeof input.vaultId === "string" ? input.vaultId : "";
         const itemId = typeof input.itemId === "string" ? input.itemId : "";
-        const listed = (await deps.onePassword.listItems()).find((row) => row.id === itemId && row.vaultId === vaultId);
+        const listed = (await deps.secretManager.listItems()).find((row) => row.id === itemId && row.vaultId === vaultId);
         if (!listed) return json(res, 404, { error: "No such 1Password item", code: "unknown_item" });
         const item = deps.vault.create(principalId, {
           kind: onePasswordImportKind(listed.category, listed.domains),

@@ -146,7 +146,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const isMac = isMacPlatform();
   const sendKey = useSendKey();
   // the chords of the layout the person wears (#8697)
-  const applied = useInterfaceLayout().chords;
+  const { chords: applied, composer } = useInterfaceLayout();
   const chords = applied === "sagax" ? activeChords() : applied;
   // #8718: the Dots theme adds its text size reset chord to the sheet
   const dots = useDotsWorn();
@@ -162,7 +162,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
 
   if (!open) return null;
 
-  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots), isMac));
+  const [left, right] = splitShortcutColumns(shortcutSheetGroups(shortcutGroupsForChords(sendKey, chords, dots, composer.voice === "message"), isMac));
 
   return (
     <dialog

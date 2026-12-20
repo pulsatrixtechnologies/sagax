@@ -16,7 +16,7 @@ import type { QuickAction, QuickMenu } from "./protocol";
 
 function recentChats(bots: Parameters<typeof ownBots>[0]) {
   return recentThreadsByDay(bots, {}).flatMap(day => day.entries).slice(0, 5).flatMap(row =>
-    row.kind === "bot" ? [{ botId: row.botId, threadId: row.task.threadId, title: row.task.title || t("task.newShort") }] : []);
+    row.kind === "bot" ? [{ botId: row.botId, threadId: row.task.threadId, title: row.task.title ?? "" }] : []);
 }
 
 export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
@@ -64,17 +64,17 @@ export function QuickBarHost({ showThreads }: { showThreads: boolean }) {
         publish({ viewer: current.viewer, botId: bot.id, threadId: chat?.threadId ?? bot.threadId, entryTitle: chat?.title });
         return;
       }
-      if (action.kind === "send" && !current.entryTitle && !current.first) {
+      if (action.kind === "send" && current.entryTitle === undefined && !current.first) {
         if (current.botId !== action.botId || !action.text?.trim()) return;
         if (!ownBots(state.bots, current.viewer).some(b => b.id === current.botId)) return;
-        const pending = { ...current, creating: true };
+        const pending = { ...current, error: undefined, creating: true };
         publish(pending);
         dispatch({ type: "newTask", botId: current.botId, stream: !showThreads,
           onThreadCreated: bot => {
             const latest = get();
             if (current.viewer !== viewerActorId(latest.config) || bot.id !== current.botId ||
               !ownBots(latest.bots, current.viewer).some(b => b.id === bot.id)) return;
-            const sent = handleQuickAction(action, { ...current, threadId: bot.threadId, entryTitle: t("task.newShort") },
+            const sent = handleQuickAction(action, { ...current, threadId: bot.threadId, entryTitle: t("palette.cmd.newConversation") },
               [bot], current.viewer, showThreads, dispatch, (first, error) => {
                 if (live.current?.first === first) publish({ ...live.current, error });
               });

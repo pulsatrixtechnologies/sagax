@@ -3358,6 +3358,7 @@
   "quickBar.restart": "Les deux permissions sont activées. Relance {app} pour l’accès à l’écran. La barre reviendra toute seule.",
   "quickBar.ready": "Les deux permissions sont activées pour {app}.",
   "quickBar.attach": "Sélectionne du texte ou un élément à l’écran pour le joindre.",
+  "quickBar.createFailed": "La nouvelle conversation n’a pas pu être créée. Réessaie.",
   "quickBar.pick.secure": "Une app protège la saisie au clavier. Sagax ne peut pas lire le texte ni capturer une zone de l’écran. Quitte le champ protégé pour réessayer.",
   "quickBar.pick.timeout": "L’app a mis trop de temps à répondre. Attends qu’elle réponde, puis réessaie.",
   "quickBar.pick.unavailable": "Sagax n’a pas pu lire cette sélection. Essaie un autre élément ou vérifie les accès dans Réglages.",
@@ -17800,5 +17801,8 @@
   "voiceProviders.backupTakes": "Prend le relais tout de suite si {provider} ne répond pas.",
   "voiceProviders.backupNothing": "Aucun secours : si {provider} ne répond pas, rien ne prend le relais.",
   "voiceProviders.backupUnreachable": "{provider} ne répond pas. Vérifie-le dans Réglages > Fournisseurs.",
-  "voiceProviders.backupLoading": "Recherche des fournisseurs…"
+  "voiceProviders.backupLoading": "Recherche des fournisseurs…",
+  "topics.main": "Conversation principale",
+  "topics.shared": "Mémoire partagée",
+  "topics.empty": "Aucun sujet pour le moment."
 }

@@ -56,7 +56,11 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
           session.commands = advertisedCommands(p.update) ?? session.commands;
           const current = session.current;
           if (support.modelVariants && p.update?.sessionUpdate === "config_option_update") {
-            if (current && !current.state.settled && session.sessionId && p.sessionId === session.sessionId) current.receiveModelVariants(p.update);
+            if (!session.sessionId || p.sessionId !== session.sessionId) return;
+            if (current && !current.state.settled) current.receiveModelVariants(p.update);
+            else if (Array.isArray(p.update.configOptions)) {
+              session.sessionConfigResult = { ...session.sessionConfigResult, configOptions: p.update.configOptions };
+            }
             return;
           }
           if (current && ["agent_message_chunk", "agent_thought_chunk", "tool_call", "tool_call_update", "plan"].includes(p.update?.sessionUpdate)) {

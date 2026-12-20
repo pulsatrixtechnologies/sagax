@@ -25,6 +25,8 @@ export function chatErrorBody(response: Response): Promise<string> {
   return readBody(response, 64 * 1024, true);
 }
 
-export async function chatResponseJson(response: Response): Promise<unknown> {
-  return JSON.parse(await readBody(response, 16 * 1024 * 1024, false));
+export const MODEL_CATALOG_MAX_BYTES = 8 * 1024 * 1024;
+
+export async function chatResponseJson(response: Response, maxBytes = 16 * 1024 * 1024): Promise<unknown> {
+  return JSON.parse(await readBody(response, maxBytes, false));
 }

@@ -56,36 +56,36 @@ order of the overview.
 |---:|---|---|---|---|
 | 1 | [Layouts true to their reference](#1-layouts-true-to-their-reference) | Being built | Each layout has the functions of its reference app and behaves like it. | [#8478](https://github.com/pulsatrixtechnologies/sagax/issues/8478) |
 | 2 | [Reliability](#2-reliability) | Being built | What exists does not break: verified fixes, one per pull request. | [#5898](https://github.com/pulsatrixtechnologies/sagax/issues/5898) |
-| 3 | [Remote control of your computers](#3-remote-control-of-your-computers) | Being built | See and drive a Mac, a Windows PC or a Linux machine, with the person's consent. | #TBD<!-- RA --> |
-| 4 | [A server that installs with a double-click](#4-a-server-that-installs-with-a-double-click) | Being built | Install, update, back up and repair without a terminal. | #TBD<!-- NAT --> |
-| 5 | [Nine additions from comparable apps](#5-nine-additions-from-comparable-apps) | Next | Project work, shared drawing and sheets, dictation at the cursor, and more. | #TBD<!-- GAP --> |
-| 6 | [Engines and private data](#6-engines-and-private-data) | Next | The right engine from the first message, and a clear view of the files it receives. | #TBD<!-- ENG --> |
-| 7 | [MCP connections](#7-mcp-connections) | Next | Tools come back after a cut, and files travel through a connection. | #TBD<!-- MCP --> |
-| 8 | [Approvals and the vault](#8-approvals-and-the-vault) | Next | See exactly what leaves, and allow only the request in front of you. | #TBD<!-- APR --> |
-| 9 | [Identities and administration](#9-identities-and-administration) | Next | Several accounts in one window, composed roles, session rules. | #TBD<!-- IDN --> |
-| 10 | [Quotas and spending](#10-quotas-and-spending) | Next | See a limit coming and check what a team spends. | #TBD<!-- QUO --> |
-| 11 | [Activity and logs](#11-activity-and-logs) | Next | Understand why a run stopped without losing your place. | #TBD<!-- ACT --> |
-| 12 | [Machines and places](#12-machines-and-places) | Being built | Work continues on the right machine; closing the lid hands it to the server. | #TBD<!-- MACH --> |
-| 13 | [Routines and tasks](#13-routines-and-tasks) | Being built | A routine restarts without doing its work twice. | #TBD<!-- ROU --> |
-| 14 | [Delegation and the work queue](#14-delegation-and-the-work-queue) | Next | Results survive a restart, and a request stops while it is still preparing. | #TBD<!-- DEL --> |
-| 15 | [Library, projects and long histories](#15-library-projects-and-long-histories) | Being built | Find a conversation and what it produced; a long history opens quickly. | #TBD<!-- LIB --> |
-| 16 | [Plugins, skills and bots](#16-plugins-skills-and-bots) | Next | Read a skill's files before allowing it, and give it to the right people. | #TBD<!-- PLG --> |
-| 17 | [Mail and connected accounts](#17-mail-and-connected-accounts) | Next | Read attachments and answer without handing the bot to the sender. | #TBD<!-- MAIL --> |
-| 18 | [Team channels and rooms](#18-team-channels-and-rooms) | Next | Send a file to the right channel and limit who can reach a bot. | #TBD<!-- CHN --> |
-| 19 | [One Memory for all your bots](#19-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. | #TBD<!-- MEM --> |
-| 20 | [Documents, pages and publishing](#20-documents-pages-and-publishing) | Being built | Deep research, several people in one page, control over what is public. | #TBD<!-- DOC --> |
-| 21 | [Conversation and navigation](#21-conversation-and-navigation) | Next | Pick a conversation back up and write without losing a draft. | #TBD<!-- NAV --> |
-| 22 | [Accessibility and preferences](#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. | #TBD<!-- A11Y --> |
-| 23 | [Calls, meetings and voice](#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. | #TBD<!-- CALL --> |
-| 24 | [Creation and media](#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. | #TBD<!-- MEDIA --> |
+| 3 | [Remote control of your computers](#3-remote-control-of-your-computers) | Being built | See and drive a Mac, a Windows PC or a Linux machine, with the person's consent. | [#9209](https://github.com/pulsatrixtechnologies/sagax/issues/9209) |
+| 4 | [A server that installs with a double-click](#4-a-server-that-installs-with-a-double-click) | Being built | Install, update, back up and repair without a terminal. | [#9210](https://github.com/pulsatrixtechnologies/sagax/issues/9210) |
+| 5 | [Nine additions from comparable apps](#5-nine-additions-from-comparable-apps) | Next | Project work, shared drawing and sheets, dictation at the cursor, and more. | [#9211](https://github.com/pulsatrixtechnologies/sagax/issues/9211) |
+| 6 | [Engines and private data](#6-engines-and-private-data) | Next | The right engine from the first message, and a clear view of the files it receives. | [#9212](https://github.com/pulsatrixtechnologies/sagax/issues/9212) |
+| 7 | [MCP connections](#7-mcp-connections) | Next | Tools come back after a cut, and files travel through a connection. | [#9213](https://github.com/pulsatrixtechnologies/sagax/issues/9213) |
+| 8 | [Approvals and the vault](#8-approvals-and-the-vault) | Next | See exactly what leaves, and allow only the request in front of you. | [#9214](https://github.com/pulsatrixtechnologies/sagax/issues/9214) |
+| 9 | [Identities and administration](#9-identities-and-administration) | Next | Several accounts in one window, composed roles, session rules. | [#9215](https://github.com/pulsatrixtechnologies/sagax/issues/9215) |
+| 10 | [Quotas and spending](#10-quotas-and-spending) | Next | See a limit coming and check what a team spends. | [#9216](https://github.com/pulsatrixtechnologies/sagax/issues/9216) |
+| 11 | [Activity and logs](#11-activity-and-logs) | Next | Understand why a run stopped without losing your place. | [#9217](https://github.com/pulsatrixtechnologies/sagax/issues/9217) |
+| 12 | [Machines and places](#12-machines-and-places) | Being built | Work continues on the right machine; closing the lid hands it to the server. | [#9218](https://github.com/pulsatrixtechnologies/sagax/issues/9218) |
+| 13 | [Routines and tasks](#13-routines-and-tasks) | Being built | A routine restarts without doing its work twice. | [#9219](https://github.com/pulsatrixtechnologies/sagax/issues/9219) |
+| 14 | [Delegation and the work queue](#14-delegation-and-the-work-queue) | Next | Results survive a restart, and a request stops while it is still preparing. | [#9220](https://github.com/pulsatrixtechnologies/sagax/issues/9220) |
+| 15 | [Library, projects and long histories](#15-library-projects-and-long-histories) | Being built | Find a conversation and what it produced; a long history opens quickly. | [#9221](https://github.com/pulsatrixtechnologies/sagax/issues/9221) |
+| 16 | [Plugins, skills and bots](#16-plugins-skills-and-bots) | Next | Read a skill's files before allowing it, and give it to the right people. | [#9222](https://github.com/pulsatrixtechnologies/sagax/issues/9222) |
+| 17 | [Mail and connected accounts](#17-mail-and-connected-accounts) | Next | Read attachments and answer without handing the bot to the sender. | [#9223](https://github.com/pulsatrixtechnologies/sagax/issues/9223) |
+| 18 | [Team channels and rooms](#18-team-channels-and-rooms) | Next | Send a file to the right channel and limit who can reach a bot. | [#9224](https://github.com/pulsatrixtechnologies/sagax/issues/9224) |
+| 19 | [One Memory for all your bots](#19-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. | [#9225](https://github.com/pulsatrixtechnologies/sagax/issues/9225) |
+| 20 | [Documents, pages and publishing](#20-documents-pages-and-publishing) | Being built | Deep research, several people in one page, control over what is public. | [#9226](https://github.com/pulsatrixtechnologies/sagax/issues/9226) |
+| 21 | [Conversation and navigation](#21-conversation-and-navigation) | Next | Pick a conversation back up and write without losing a draft. | [#9227](https://github.com/pulsatrixtechnologies/sagax/issues/9227) |
+| 22 | [Accessibility and preferences](#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. | [#9228](https://github.com/pulsatrixtechnologies/sagax/issues/9228) |
+| 23 | [Calls, meetings and voice](#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. | [#9229](https://github.com/pulsatrixtechnologies/sagax/issues/9229) |
+| 24 | [Creation and media](#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. | [#9230](https://github.com/pulsatrixtechnologies/sagax/issues/9230) |
 | 25 | [iPhone, iPad and Apple Watch](#25-iphone-ipad-and-apple-watch) | Being built | The iPad like the desktop; the phone and the watch for the essentials. | [#6033](https://github.com/pulsatrixtechnologies/sagax/issues/6033) |
-| 26 | [Everyday cards and purchases](#26-everyday-cards-and-purchases) | Later | Compare offers, confirm a purchase, find the receipt. | #TBD<!-- BIZ --> |
-| 27 | [Working through a server outage](#27-working-through-a-server-outage) | Being built | A bot answers on a local model while the organization server is down. | #TBD<!-- OFF --> |
-| 28 | [Total customization](#28-total-customization) | Next | Place every element where you want it; the theme follows everywhere. | #TBD<!-- CUST --> |
+| 26 | [Everyday cards and purchases](#26-everyday-cards-and-purchases) | Later | Compare offers, confirm a purchase, find the receipt. | [#9231](https://github.com/pulsatrixtechnologies/sagax/issues/9231) |
+| 27 | [Working through a server outage](#27-working-through-a-server-outage) | Being built | A bot answers on a local model while the organization server is down. | [#9232](https://github.com/pulsatrixtechnologies/sagax/issues/9232) |
+| 28 | [Total customization](#28-total-customization) | Next | Place every element where you want it; the theme follows everywhere. | [#9233](https://github.com/pulsatrixtechnologies/sagax/issues/9233) |
 
-Release coordination (#TBD<!-- CUT -->), proposed additions (#TBD<!-- UPS -->),
+Release coordination ([#9208](https://github.com/pulsatrixtechnologies/sagax/issues/9208)), proposed additions ([#9234](https://github.com/pulsatrixtechnologies/sagax/issues/9234)),
 maintenance ([#5799](https://github.com/pulsatrixtechnologies/sagax/issues/5799))
-and documentation (#TBD<!-- DOCS -->) span multiple themes.
+and documentation ([#9235](https://github.com/pulsatrixtechnologies/sagax/issues/9235)) span multiple themes.
 
 ## Shipping now
 

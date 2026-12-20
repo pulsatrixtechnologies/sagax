@@ -12274,6 +12274,7 @@
   "remoteControl.hint": "Your mouse and keyboard go to the remote computer.",
   "remoteControl.viewOnlyOs": "Live control is available on Windows. The screen stays view-only here.",
   "remoteControl.lost": "Session lost",
+  "remoteControl.expired": "Session expired",
   "remoteControl.ended": "Session closed, access denied or revoked.",
   "remoteControl.frameAge": "Last frame received {seconds} s ago",
   "settings.botHotkeys.title": "Global shortcuts for bots",

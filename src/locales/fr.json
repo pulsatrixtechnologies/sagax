@@ -12275,6 +12275,7 @@
   "remoteControl.hint": "Ta souris et ton clavier vont au poste distant.",
   "remoteControl.viewOnlyOs": "Le contrôle en direct est offert sur Windows. L'écran reste en lecture seule ici.",
   "remoteControl.lost": "Session perdue",
+  "remoteControl.expired": "Session expirée",
   "remoteControl.ended": "Session fermée, accès refusé ou révoqué.",
   "remoteControl.frameAge": "Dernière image reçue il y a {seconds} s",
   "settings.botHotkeys.title": "Raccourcis globaux des bots",

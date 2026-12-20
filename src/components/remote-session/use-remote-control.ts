@@ -16,7 +16,7 @@ import {
 
 import { checkControlTarget, type ControlTarget } from "./remote-control-resume";
 
-type Phase = "idle" | "connecting" | "active" | "reconnecting" | "lost";
+type Phase = "idle" | "connecting" | "active" | "reconnecting" | "lost" | "expired";
 
 /** The caps this interface can serve; a lot adds one when its control lands. */
 const UI_CAPS = ["typed"] as const;
@@ -122,6 +122,11 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       disconnect();
     };
 
+    function expire() {
+      stop();
+      setPhase("expired");
+    }
+
     function finish(lost: boolean) {
       stop();
       if (lost) setPhase("lost");
@@ -139,12 +144,13 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       async function attempt() {
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
-        const result = await checkControlTarget(target, signal);
+        const result = await checkControlTarget(target, signal, immediate && reopen);
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
         setInvitation(target.invitation ?? null);
         if (result === "retry") reconnect();
         else if (result === "ready") connect();
+        else if (result === "expired") expire();
         else finish(result === "lost");
       }
       if (immediate) void attempt();
@@ -180,9 +186,14 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
             setCaps(capsRef.current);
           } else if (obj.t === "meta" && typeof obj.w === "number" && typeof obj.h === "number" && obj.h > 0) {
             setAspect(obj.w / obj.h);
-          } else if (obj.t === "closed" && (obj.reason === "helper_exit" || obj.reason === "deadline")) {
+          } else if (obj.t === "closed" && obj.reason === "helper_exit") {
             reconnect();
-          } else if (obj.t === "error" || obj.t === "closed" || obj.t === "revoked" || obj.t === "refused") {
+          } else if (obj.t === "closed" && obj.reason === "deadline") {
+            expire();
+          } else if (obj.t === "error") {
+            stop();
+            setError(typeof obj.message === "string" ? obj.message : t("remoteControl.ended"));
+          } else if (obj.t === "closed" || obj.t === "revoked" || obj.t === "refused") {
             finish(false);
           }
           return;
@@ -208,7 +219,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       };
       socket.onclose = (event) => {
         if (socketRef.current !== socket) return;
-        if (event?.code === 1008 || ["closed", "revoked", "refused", "denied", "replaced", "remote_stop"].includes(event?.reason)) finish(false);
+        if (event?.reason === "deadline") expire();
+        else if (event?.code === 1008 || ["closed", "revoked", "refused", "denied", "replaced", "remote_stop"].includes(event?.reason)) finish(false);
         else reconnect();
       };
     }
@@ -238,7 +250,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   }, [granted]);
 
   const toggle = useCallback(() => {
-    if (phase === "lost") start(true);
+    if (phase === "lost" || phase === "expired") start(true);
     else if (phase === "idle" && !error) start();
     else stop();
   }, [error, phase, start, stop]);

@@ -2,10 +2,11 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApiError } from "@/state/store";
 import { useRemoteControl } from "./use-remote-control";
 
 const api = vi.hoisted(() => vi.fn());
-vi.mock("@/state/store", () => ({ api, ApiError: class extends Error {} }));
+vi.mock("@/state/store", () => ({ api, ApiError: class extends Error { constructor(message: string, readonly status: number) { super(message); } } }));
 const sockets: Link[] = [];
 class Link {
   static OPEN = 1;
@@ -92,7 +93,7 @@ it("backs off, stops even a stalled connection at 130 seconds and allows reopeni
 
 it("checks for revocation during the gap before opening any socket", async () => {
   act(() => sockets[0]!.close());
-  api.mockResolvedValue({ session: null });
+  api.mockResolvedValue({ session: null, closed: true });
   await tick(131000);
   expect(sockets).toHaveLength(1);
   expect(live.error).toBeTruthy();
@@ -113,13 +114,18 @@ it("cancels a scheduled retry on voluntary close", async () => {
   expect(live.phase).toBe("idle");
 });
 
-it("opens once with the original rights on confirmed expiry and waits for the new session", async () => {
-  api.mockResolvedValueOnce({ renewable: true })
+it("waits for a click at the deadline and opens only once", async () => {
+  api.mockResolvedValueOnce({ expired: true })
     .mockResolvedValueOnce({ session: "fedcba654321", botId: "bot" })
     .mockResolvedValueOnce({ session: null })
     .mockResolvedValueOnce({ session: { id: "fedcba654321", state: "connected" } });
   act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "closed", reason: "deadline" }) }));
+  await tick(131000);
+  expect(live.phase).toBe("expired");
+  expect(api).not.toHaveBeenCalled();
+  await act(async () => live.toggle());
   await tick(2000);
+  expect(api.mock.calls[1]?.[1].headers).toEqual({ "x-remote-reopen": "1" });
   expect(api.mock.calls[1]?.[0]).toBe("/api/bots/bot/remote-sessions/abcdef123456/resume");
   expect(api.mock.calls[1]?.[1].body).toBeUndefined();
   expect(sockets[1]!.url).toContain("/fedcba654321/control");
@@ -162,4 +168,52 @@ it("shows the fresh assistance code and waits for the person to join", async () 
   act(() => { sockets[1]!.open(); sockets[1]!.frame(); });
   expect(live.invitation).toBeNull();
   expect(live.phase).toBe("active");
+});
+
+it("does not automatically post when a link loss crosses the scheduled end", async () => {
+  api.mockResolvedValue({ session: null, expired: true });
+  act(() => sockets[0]!.close());
+  await tick(131000);
+  expect(api).toHaveBeenCalledTimes(1);
+  expect(live.phase).toBe("expired");
+});
+
+it("keeps the Linux view-only explanation and refreshes the picture", async () => {
+  const { RemoteLiveScreen, SCREEN_POLL_MS } = await import("./RemoteScreenCard");
+  const fetchShot = vi.fn(async () => new Response(new Blob(["picture"])));
+  vi.stubGlobal("fetch", fetchShot);
+  const view = { id: "abcdef123456", state: "connected", os: "linux" } as const;
+  await act(async () => root.render(createElement(RemoteLiveScreen, { botId: "bot", view: view as never, control: false })));
+  const message = "Live control is available on Windows for now. The screen stays view-only on this computer.";
+  act(() => sockets.at(-1)!.onmessage({ data: JSON.stringify({ t: "error", message }) }));
+  expect(host.querySelector('[role="alert"]')?.textContent).toBe(message);
+  fetchShot.mockClear();
+  await tick(2 * SCREEN_POLL_MS);
+  expect(fetchShot).toHaveBeenCalledTimes(2);
+  expect(host.querySelector("img")?.src).toBe("blob:picture");
+});
+
+it("reports expiry without posting when renewal is unavailable", async () => {
+  api.mockResolvedValue({ session: null });
+  act(() => sockets[0]!.close());
+  await tick(131000);
+  expect(live.phase).toBe("expired");
+  expect(api).toHaveBeenCalledOnce();
+});
+
+it("reports expiry if the grant expires between lookup and POST", async () => {
+  api.mockResolvedValueOnce({ renewable: true }).mockRejectedValueOnce(new ApiError("Expired", 409));
+  act(() => sockets[0]!.close());
+  await tick(131000);
+  expect(live.phase).toBe("expired");
+  expect(api).toHaveBeenCalledTimes(2);
+});
+
+it("honors a closure racing the replacement POST", async () => {
+  api.mockResolvedValueOnce({ renewable: true }).mockResolvedValueOnce({ closed: true, session: null });
+  act(() => sockets[0]!.close());
+  await tick(131000);
+  expect(live.phase).toBe("idle");
+  expect(live.error).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(2);
 });

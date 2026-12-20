@@ -3,8 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
-import type { TailcatRun } from "./remote-support-local.ts";
+import { reviewedSeatCall, createUnattendedHosts, HOST_CODE_TOOL, HOST_REVOKE_TOOL, HOSTS_LIST_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
+import { rememberSession, type TailcatRun } from "./remote-support-local.ts";
 
 const NOW = new Date("2026-10-26T12:00:00.000Z");
 const HOST = `h_${"ab".repeat(16)}`;
@@ -135,7 +135,7 @@ describe("enrolled hosts at Perspicax", () => {
     expect(await missing("another")).toEqual({ state: "closed" });
     expect(await missing()).toMatchObject({ renewal: { hostId: HOST, scope: "view-only" } });
     state = "expired";
-    expect(await check()).toEqual({ state, renewal: { hostId: HOST, scope: "view-only", rights: "standard" } });
+    expect(await check()).toEqual({ state, manual: true, renewal: { origin: { page: "hosts" }, hostId: HOST, scope: "view-only", rights: "standard" } });
     for (state of ["ended", "refused", "revoked"]) {
       expect(await check()).toEqual({ state: "closed" });
       expect(await missing()).toEqual({ state: "closed" });
@@ -405,5 +405,88 @@ describe("shared hosts and bot scope (#2957)", () => {
     // an allowed bot (or the page itself, no bot) goes through
     const allowed = await hosts.open(viewer, HOST, { seatFor: { botId: "bot-atlas", threadId: "t-1" } });
     expect(allowed).toMatchObject({ ok: true, code: "K7QMNP" });
+  });
+});
+
+describe("resume authorization", () => {
+  const id = "0123456789ab";
+  const code = "K7QMNP";
+  const saved = { ...OWNER, end_at: new Date(NOW.getTime() + 60000).toISOString() };
+  async function fixture(answer: () => Answer, meta = { ...saved, hostId: HOST }) {
+    const status = vi.fn(answer);
+    const { hosts, dir } = make({ answers: {
+      remote_support_status: status,
+      [HOST_REVOKE_TOOL]: () => ok({}),
+    } });
+    await rememberSession(dir, code, id, meta);
+    const check = () => hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, undefined);
+    return { hosts, check, status, dir };
+  }
+
+  it("blocks a revoked host even without a local closure marker", async () => {
+    const f = await fixture(() => ok({ state: "connected" }));
+    expect((await f.hosts.revoke(viewer, HOST)).ok).toBe(true);
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a closure written while the gateway was answering", async () => {
+    const f = await fixture(() => {
+      writeFileSync(join(f.dir, "sessions", code, "closed"), "");
+      return ok({ state: "connected" });
+    });
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).toHaveBeenCalledOnce();
+  });
+
+  it("honors gateway refusal even with connected in the payload", async () => {
+    const f = await fixture(() => ({ ...ok({ state: "connected" }), status: 403 }));
+    expect(await f.check()).toEqual({ state: "closed" });
+  });
+
+  it("rejects a second address fetch", async () => {
+    const f = await fixture(() => ok({ state: "connected", fetch_ip_count: 2 }));
+    expect(await f.check()).toEqual({ state: "closed" });
+  });
+
+  it("rejects an unclassified opening before contacting the gateway", async () => {
+    const f = await fixture(() => ok({ state: "connected" }));
+    await rememberSession(f.dir, code, id, saved);
+    expect(await f.check()).toEqual({ state: "closed" });
+    expect(f.status).not.toHaveBeenCalled();
+  });
+
+  it("requires a gesture at the saved end even before gateway expiry", async () => {
+    const f = await fixture(() => ok({ state: "connected" }), { ...saved, hostId: HOST, end_at: NOW.toISOString() });
+    expect(await f.check()).toMatchObject({ state: "expired", manual: true });
+    expect(await f.hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, code)).toMatchObject({ manual: true });
+  });
+
+  it("stores the originating bot independently of the seat bot", async () => {
+    const { hosts, ended } = make({ answers: {
+      remote_support_open: () => ok({ code }),
+      remote_support_status: () => ok({ state: "connected" }),
+    } });
+    await hosts.open(viewer, HOST, { openingBotId: "wren" });
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledTimes(2));
+    expect(await hosts.resumeStatus(OWNER.principalId, OWNER.botId, id, undefined))
+      .toMatchObject({ manual: false, renewal: { origin: { page: "bot", botId: "wren" } } });
+  });
+
+  it("reviews attended invitations before sending and stops on either refusal", async () => {
+    const send = vi.fn(async () => ok({}));
+    const confidential = vi.fn().mockReturnValueOnce("blocked");
+    const review = vi.fn().mockResolvedValueOnce("denied").mockResolvedValue(null);
+    const call = reviewedSeatCall(send, confidential, review);
+    const tool = "remote_support_open";
+    const args = { scope: "view-only" };
+    expect((await call(tool, args)).status).toBe(403);
+    expect(review).not.toHaveBeenCalled();
+    expect((await call(tool, args)).status).toBe(403);
+    expect(review).toHaveBeenCalledWith(JSON.stringify({ tool, args }));
+    expect(send).not.toHaveBeenCalled();
+    await call(tool, args);
+    expect(send).toHaveBeenCalledOnce();
+    expect(review.mock.invocationCallOrder[1]).toBeLessThan(send.mock.invocationCallOrder[0]!);
   });
 });

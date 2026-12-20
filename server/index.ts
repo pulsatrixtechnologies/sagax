@@ -970,7 +970,7 @@ import { createRemoteSessionService } from "./remote-support/remote-sessions.ts"
 import { createRemoteSessionActionsAudit, readRemoteSessionLog } from "./remote-support/remote-session-actions-audit.ts";
 import { createUnattendedConsentStore } from "./remote-support/remote-session-consent-store.ts";
 import { createRemoteSessionsAdmin } from "./remote-support/remote-sessions-admin.ts";
-import { createUnattendedHosts } from "./remote-support/remote-unattended-hosts.ts";
+import { createUnattendedHosts, reviewedSeatCall } from "./remote-support/remote-unattended-hosts.ts";
 import { createHostComputerStore } from "./remote-support/host-computer-store.ts";
 import { createHostComputerRouter, hostComputerExecCommand, hostComputerHostName } from "./remote-support/host-computer-router.ts";
 import { createRemoteSessionRegistrar } from "./remote-support/remote-session-register.ts";
@@ -980,7 +980,7 @@ import { createRemoteSupportWatcher, parseSupportCheck, type SupportWatchTarget 
 import { supportFolderOwner, supportOwnersOfId } from "./remote-support/remote-session-probe.ts";
 import { createRemoteSessionInternalRoutes, createRemoteSessionRoutes } from "./routes/remote-sessions.ts";
 import { createRemoteSessionsAdminRoutes } from "./routes/remote-sessions-admin.ts";
-import { createRemoteBotHosts } from "./remote-support/remote-bot-hosts.ts";
+import { createRemoteBotHosts, reopenHost } from "./remote-support/remote-bot-hosts.ts";
 import { createRemoteBotHostsRoutes } from "./routes/remote-bot-hosts.ts";
 import { createHostComputerInternalRoutes, createHostComputersRoutes } from "./routes/host-computers.ts";
 import { createRemoteHostsRoutes } from "./routes/remote-hosts.ts";
@@ -15443,21 +15443,17 @@ const unattendedHosts = createUnattendedHosts({
       return { error: first ? `Perspicax: ${perspicaxUnavailableWhy(first.reason, first.detail)}` : "The Perspicax connection could not be used." };
     }
     const owner = { principalId, botId: bot.id };
+    const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
     return {
       botId: bot.id,
       threadId,
-      call: async (tool, args) => {
-        if (tool === "remote_support_open" && !args.host_id) {
-          const capability = { botId: bot.id, threadId, generation, sandboxPrincipalId: principalId };
-          const denied = confidentialPerspicaxRefusal(capability, tool, args)
-            || await perspicaxNativeReview(JSON.stringify({ tool, args }), capability);
-          if (denied) return { status: 403, body: { isError: true } };
-        }
+      call: reviewedSeatCall(async (tool, args) => {
         const answer = await mcp.callTool({ threadId, generation, botId: bot.id, name: tool, args: args as never });
         if (!answer.ok) return { status: answer.code === "profile_not_mounted" ? 409 : 502, body: { error: answer.error, code: answer.code } };
         const text = typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value);
         return { status: 200, body: { text, isError: answer.isError, owner } };
-      },
+      }, (tool, args) => confidentialPerspicaxRefusal(capability, tool, args),
+      (payload) => perspicaxNativeReview(payload, capability)),
       end: () => mcp.endGeneration(threadId, generation)
     };
   },
@@ -35162,7 +35158,7 @@ ROUTES.push(createRemoteSessionRoutes({
   resumeStatus: unattendedHosts.resumeStatus,
   renew: async (principalId, botId, options) => {
     if (options.hostId) {
-      const opened = await remoteBotHosts.open(principalId, botId, options.hostId, { scope: options.scope, rights: options.rights });
+      const opened = await reopenHost(unattendedHosts, remoteBotHosts, principalId, botId, options.hostId, options);
       return opened.ok ? { session: opened.session, botId: opened.botId } : null;
     }
     const threadId = store.bot(botId)?.threadId;

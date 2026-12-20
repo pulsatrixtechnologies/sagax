@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { HELPER_FRAME_JPEG, HELPER_FRAME_META, HELPER_FRAME_VIDEO, type ControlEvent } from "../../shared/remote-control.ts";
 import { createRemoteControlSessions, type ControlAuditEvent, type ControlProcess, type OpenControl } from "./remote-control-session.ts";
@@ -306,4 +306,19 @@ describe("createRemoteControlSessions", () => {
     procs[0]!.emit(videoFrame(0x01));
     expect(sink.closed).toEqual(["protocol"]);
   });
+});
+
+it("stops the control process at the scheduled end even with the viewer open", () => {
+  vi.useFakeTimers();
+  try {
+    const { sessions, procs, base, sink } = harness();
+    sessions.open(base);
+    vi.advanceTimersByTime(3599999);
+    expect(sink.closed).toEqual([]);
+    vi.advanceTimersByTime(1);
+    expect(sink.closed).toEqual(["deadline"]);
+    expect(procs[0]?.killed).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
 });

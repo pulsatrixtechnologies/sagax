@@ -42,6 +42,17 @@ export const HOST_REVOKE_TOOL = "remote_support_host_revoke";
 /** One-time install code for a new host (Computers panel, 2026-11-06). */
 export const HOST_CODE_TOOL = "remote_support_host_code";
 
+export function reviewedSeatCall(call: PerspicaxSeat["call"], confidential: (tool: string, args: Record<string, unknown>) => unknown,
+  review: (payload: string) => Promise<unknown>): PerspicaxSeat["call"] {
+  return async (tool, args) => {
+    if (tool === "remote_support_open" && !args.host_id &&
+        (confidential(tool, args) || await review(JSON.stringify({ tool, args })))) {
+      return { status: 403, body: { isError: true } };
+    }
+    return call(tool, args);
+  };
+}
+
 /** One person's link to Perspicax for a page action: a bot of theirs with a
  * Perspicax account connection, its conversation (where the session card lands), and one
  * call in their name. `end` releases the link. */
@@ -304,10 +315,12 @@ export function createUnattendedHosts(deps: {
       }, deps.resumeTarget?.(botId)).catch(() => "retry");
       if (stopped()) return { state: "closed" };
       if (typeof status !== "string" || status === "retry") return { state: "retry" };
-      if (status === "connected" && liveCode) return { state: "connected" };
+      // A scheduled end needs a new gesture even if the gateway still reports connected.
+      const expired = !!hostId && (status === "expired" || now() >= Date.parse(original.endAt));
+      if (!expired && status === "connected" && liveCode) return { state: "connected" };
       if ((status === "expired" || status === "connected") && (hostId || original.attended)) {
         const rights = original.elevated ? "elevated" : "standard";
-        return { state: status, renewal: { hostId, scope: original.scope ?? "full-control", rights } };
+        return { state: expired ? "expired" : status, manual: expired, renewal: { origin: original.origin, hostId, scope: original.scope ?? "full-control", rights } };
       }
       return { state: "closed" };
     },
@@ -343,6 +356,7 @@ export function createUnattendedHosts(deps: {
       rights?: string;
       /** Open on this bot and conversation instead of the Primary Bot's. */
       seatFor?: UnattendedSeatTarget;
+      openingBotId?: string;
       /** The session id, before Perspicax is asked (a bot computer marks it quiet). */
       onSession?: (sessionId: string) => void;
     } = {}): Promise<HostOpenOutcome> {
@@ -397,7 +411,9 @@ export function createUnattendedHosts(deps: {
         auditOpen(false);
         return { ok: false, error: "unavailable", message: seat.error };
       }
+      const openingBotId = options.openingBotId ?? options.seatFor?.botId;
       const out = await openUnattendedSession({
+        origin: openingBotId ? { page: "bot", botId: openingBotId } : { page: "hosts" },
         hostId,
         args: { ...(options.scope ? { scope: options.scope } : {}), ...(options.rights ? { rights: options.rights } : {}) },
         local,

@@ -173,9 +173,9 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it
   useEffect(() => { onCapsRef.current?.(live.caps); }, [live.caps]);
-  const fallback = useScreenPoll(botId, view.id, live.phase === "connecting" && !live.frameUrl);
+  const recovery = live.phase === "reconnecting" || live.phase === "lost" || live.phase === "expired";
+  const fallback = useScreenPoll(botId, view.id, !recovery && !live.frameUrl);
   const frame = live.frameUrl ?? fallback.shot;
-  const recovery = live.phase === "reconnecting" || live.phase === "lost";
   const input = control && live.phase === "active";
   const ratio = live.aspect ?? 16 / 10;
   const problem = remoteScreenProblem(view, fallback.missed);
@@ -209,7 +209,7 @@ export function RemoteLiveScreen({ botId, view, control, onCaps }: { botId: stri
             {live.invitation && <p role="status" className="text-sm font-medium">{t("remoteSession.codeTitle", { code: live.invitation })}</p>}
             {live.phase === "reconnecting" ? <Reconnecting frameTime={live.frameTime} /> : (
               <>
-                <p role="alert" className="text-sm font-medium">{t("remoteControl.lost")}</p>
+                <p role="alert" className="text-sm font-medium">{live.phase === "expired" ? t("remoteControl.expired") : t("remoteControl.lost")}</p>
                 <button type="button" className="rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-ink" onClick={live.toggle}>
                   {t("recordWindow.schedule.reopen")}
                 </button>

@@ -94,7 +94,7 @@ function sendBytes(res: ServerResponse, status: number, type: string, body: Buff
 
 export function createRemoteSessionRoutes(deps: {
   resumeStatus?: import("../remote-support/remote-unattended-hosts.ts").UnattendedHosts["resumeStatus"];
-  renew?(principalId: string, botId: string, options: { hostId?: string; scope: string; rights: string }): Promise<{ session: string; botId: string; code?: string } | null>;
+  renew?(principalId: string, botId: string, options: { origin?: import("../remote-support/remote-support-local.ts").HostOrigin; hostId?: string; scope: string; rights: string }): Promise<{ session: string; botId: string; code?: string } | null>;
   sessions: RemoteSessionService;
   principalId(auth: RequestAuth): string | undefined;
 }): RouteHandler {
@@ -132,6 +132,9 @@ export function createRemoteSessionRoutes(deps: {
         if (!current && !deps.sessions.missingForResume(id)) return json(res, 200, { session: null, closed: true });
         if (!session && current) return json(res, 503, { error: "Session changed." });
         if (status.state === "retry") return json(res, 503, { error: "Session status unavailable." });
+        if (status.manual && req.headers["x-remote-reopen"] !== "1") {
+          return json(res, resume ? 409 : 200, { session: null, expired: true });
+        }
         if (resume) {
           if (!status.renewal || !deps.renew || res.destroyed) return json(res, 409, { error: "Session unavailable." });
           const opened = await deps.renew(principalId, botId, status.renewal);

@@ -363,7 +363,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Check spelling while typing (desktop app) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.spellcheck` | simple |
 | Global shortcuts that open a bot (macOS) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.botHotkeys` | simple |
 | Chord of the bots' global shortcuts (Cmd+Shift, Cmd+Option, Ctrl+Option, then the slot number) | Settings > General > Appearance > More appearance > Desktop | `sagax_settings` get, set `appearance.botHotkeyChord` | simple |
-| Usage in the menu bar (macOS) or the notification area (Windows), desktop app | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.usageMenuBar` | simple |
+| Menu bar or notification area icon (primary bot by default or usage) | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.menuBarIcon` | simple |
+| Show the item in the menu bar (macOS) or the notification area (Windows), desktop app | Settings > General > Appearance > Usage | `sagax_settings` get, set `appearance.usageMenuBar` | simple |
 | Send key | Settings > General > Appearance | `sagax_settings` get, set `appearance.sendKey` | simple |
 | This run card | Settings > General > Appearance | `sagax_settings` get, set `appearance.runCard` | simple |
 | Sidebar logo | Settings > General > Appearance | `sagax_settings` get, set `appearance.sidebarLogo` | simple |
@@ -402,8 +403,8 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
 | Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
 | Accent for messages and cards in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
-| Interface layout (the window's arrangement alone: sagax, claude, grok, duet, dots; the theme stays the worn one) | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
-| Apply an interface preset by its id (sagax: today's window, claude, grok, duet, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance > More appearance > Presets | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Interface layout (the window's arrangement alone: sagax, claude, grok, duet, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
+| Apply an interface preset by its id (sagax: today's window, claude, grok, duet, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
 
 ### Notifications et confidentialité
 

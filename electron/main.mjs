@@ -1088,7 +1088,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
-import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
+import { createQuickBar, macCardOptions, workMark } from "./quick-bar.mjs";
 import { createPointing } from "./quick-bar-point.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
@@ -3901,7 +3901,7 @@ function createWindow({ deferNavigation = false } = {}) {
     icon: currentWindowIcon(),
     backgroundColor: "#070707",
     autoHideMenuBar: process.platform !== "darwin",
-    ...windowChromeOptions(process.platform),
+    ...windowChromeOptions(process.platform, true),
     webPreferences: mainPageWebPreferences(),
   });
   mainWindow = win;
@@ -4523,7 +4523,7 @@ ipcMain.handle("desktop-shell-preferences:set", desktopUiOnly("desktop-shell-pre
   if (saved) {
     try { session.defaultSession.setSpellCheckerEnabled(saved.spellcheck); } catch { /* no spell checker here */ }
     if (patch && ("botHotkeys" in patch || "botHotkeyModifier" in patch)) applyBotHotkeyConfig();
-    if (patch && "usageInMenuBar" in patch) applyUsageTray();
+    if (patch && ("usageInMenuBar" in patch || "menuBarIcon" in patch)) applyUsageTray();
   }
   return saved;
 }));
@@ -4535,7 +4535,8 @@ const usageTray = createUsageTray({
   nativeImage,
   platform: process.platform,
   appName: DISPLAY_NAME,
-  onClick: tray => quickBar.click(tray),
+  appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON),
+  onClick: (tray, figure) => quickBar.click(tray, figure),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4543,13 +4544,8 @@ const usageTray = createUsageTray({
 function applyUsageTray() {
   // an automated launch (smoke test, bench) never puts an icon on the machine
   if (process.env.SAGAX_SMOKE_TEST === "1" || PERF_BENCH) return;
-  let on = true;
-  try {
-    on = readShellPreferences(app.getPath("userData")).usageInMenuBar !== false;
-  } catch {
-    on = true;
-  }
-  usageTray.setEnabled(on);
+  const prefs = readShellPreferences(app.getPath("userData"));
+  usageTray.setEnabled(prefs.usageInMenuBar, prefs.menuBarIcon);
   if (process.platform === "darwin") refreshApplicationMenu();
 }
 /** The icon's click: the window comes forward on the pill's accounts detail
@@ -4871,6 +4867,7 @@ const botHotkeys = createBotHotkeys({
 });
 function clearBotRoster() {
   botRoster = [];
+  usageTray.setBotIcon(null);
   quickBar.sync(null);
   botHotkeys.sync(0);
 }
@@ -4885,8 +4882,9 @@ function fromOwnUiPage(event) {
 }
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
-function applyBotRoster(value, quick) {
+function applyBotRoster(value, quick, primaryIcon) {
   botRoster = normalizeRoster(value);
+  usageTray.setBotIcon(primaryIcon, workMark(quick?.bots));
   if (process.platform !== "darwin") return;
   const { enabled } = botHotkeyConfig();
   quickBar.sync(quick, enabled);
@@ -4894,16 +4892,16 @@ function applyBotRoster(value, quick) {
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;
-  if (kept) applyBotRoster(kept.value, kept.quick);
+  if (kept) applyBotRoster(kept.value, kept.quick, kept.primaryIcon);
   else applyBotRoster([]);
 }
-ipcMain.on("desktop:bot-roster", (event, value, quick) => {
+ipcMain.on("desktop:bot-roster", (event, value, quick, primaryIcon) => {
   if (!isDesktopUiSender(event) && !fromOwnUiPage(event)) return;
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick });
+  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick, primaryIcon });
   if (event.sender !== mainPage()) return;
-  applyBotRoster(value, quick);
+  applyBotRoster(value, quick, primaryIcon);
 });
 
 ipcMain.handle("floating-bots:hotkey", (event, config) => {

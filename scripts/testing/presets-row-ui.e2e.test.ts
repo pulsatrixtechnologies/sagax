@@ -1,11 +1,4 @@
-// The Presets row on the real renderer, headless (#8539). The row of five
-// tiles must read as one row at every supported width: every tile the same
-// height, every label on a single line in English and in French, nothing
-// clamped away behind an ellipsis that hides which preset a tile is. The page
-// is the Presets gallery (src/gallery/interface-presets.html: the real
-// InterfacePresets in a settings card), in a headless Chromium, light and
-// dark, English and French, at the widths the issue names.
-//
+// Appearance grid labels stay on one line across widths and languages.
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
 // (a Chrome binary, run headless). Without one it is skipped with a notice;
 // SAGAX_UI_E2E=1 makes the missing browser a failure. SAGAX_UI_PORT pins the
@@ -24,12 +17,13 @@ const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
 })();
 const available = Boolean(executablePath) && existsSync(executablePath);
 const required = process.env.SAGAX_UI_E2E === "1";
-if (!available && !required) console.log("skipping presets row ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
+if (!available && !required) console.log("skipping appearance grid ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
 const suite = available || required ? describe : describe.skip;
 
 const VIEWPORTS = [
   { width: 1440, height: 900 },
   { width: 900, height: 700 },
+  { width: 390, height: 844 },
 ] as const;
 const SKINS = [
   { id: "pulsatrix-light", scheme: "light" },
@@ -39,7 +33,7 @@ const LANGS = ["en", "fr"] as const;
 
 const measure = (page: Page) => page.evaluate(() => {
   const row = document.querySelector("[data-settings-row=interfacePresets]")!;
-  const tiles = [...row.querySelectorAll("[data-preset-tile]")] as HTMLElement[];
+  const tiles = [...row.querySelectorAll("[data-skin-family]")] as HTMLElement[];
   return {
     rowOverflow: row.scrollWidth > row.clientWidth + 1,
     tiles: tiles.map((tile) => {
@@ -47,7 +41,7 @@ const measure = (page: Page) => page.evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(label);
       return {
-        id: tile.getAttribute("data-preset-tile")!,
+        id: tile.getAttribute("data-skin-family")!,
         tileHeight: tile.getBoundingClientRect().height,
         lines: range.getClientRects().length,
         labelOverflow: label.scrollHeight > label.clientHeight + 1 || label.scrollWidth > label.clientWidth + 1,
@@ -57,7 +51,7 @@ const measure = (page: Page) => page.evaluate(() => {
   };
 });
 
-suite("the Presets row on the real renderer (#8539)", () => {
+suite("the Appearance grid on the real renderer (#8539)", () => {
   let vite: ViteDevServer | undefined;
   let browser: Browser | undefined;
   let base = "";
@@ -83,14 +77,19 @@ suite("the Presets row on the real renderer (#8539)", () => {
   for (const viewport of VIEWPORTS) {
     for (const skin of SKINS) {
       for (const lang of LANGS) {
-        it(`${viewport.width}x${viewport.height} ${skin.id} ${lang}: one row, equal tiles, one line per label, nothing clamped`, async () => {
+        it(`${viewport.width}x${viewport.height} ${skin.id} ${lang}: one grid, equal tiles, one line per label, nothing clamped`, async () => {
           const page = await browser!.newPage({ viewport: { width: viewport.width, height: viewport.height }, colorScheme: skin.scheme });
           await page.route("**/api/**", (route) => route.fulfill({ status: 404, contentType: "application/json", body: "{}" }));
           await page.goto(`${base}?skin=${skin.id}&lang=${lang}&state=worn`, { waitUntil: "networkidle" });
-          await page.waitForSelector("[data-preset-tile]");
+          await page.waitForSelector("[data-skin-family]");
           const { rowOverflow, tiles } = await measure(page);
+          const studio = page.getByRole("button", { name: "Studio", exact: true });
+          await studio.press("Enter");
+          await page.waitForSelector('[data-skin-family=studio][aria-pressed=true]');
           await page.close();
-          expect(tiles.map((tile) => tile.id), "the five tiles, in order").toEqual(["sagax", "claude", "grok", "duet", "dots"]);
+          expect(tiles.map((tile) => tile.id), "the offered tiles, in order").toEqual([
+            "pulsatrix", "studio", "atelier", "claude", "reference", ...(viewport.width === 390 ? ["duet"] : []), "dots",
+          ]);
           expect(rowOverflow, "the row does not run past the card").toBe(false);
           const heights = new Set(tiles.map((tile) => Math.round(tile.tileHeight)));
           expect(heights.size, `every tile the same height, got ${tiles.map((tile) => `${tile.id}:${tile.tileHeight}`).join(" ")}`).toBe(1);

@@ -34,10 +34,10 @@ it("hands the menu bar item each own bot as Name · Role, with its unread state,
   try {
     flushSync(() => root.render(createElement(Probe)));
     expect(menu?.bots).toEqual([
-      { id: "wren", name: "Wren", label: "Wren · Chief of staff", unread: false, icon: undefined },
-      { id: "finch", name: "Finch", label: "Finch · Research, Writing", unread: true, icon: undefined },
-      { id: "robin", name: "Robin", label: "Robin", unread: false, icon: undefined },
-      { id: "lark", name: "Lark", label: "Lark", unread: false, icon: undefined },
+      { id: "wren", name: "Wren", label: "Wren · Chief of staff", unread: false, busy: false, waiting: false, icon: undefined },
+      { id: "finch", name: "Finch", label: "Finch · Research, Writing", unread: true, busy: false, waiting: false, icon: undefined },
+      { id: "robin", name: "Robin", label: "Robin", unread: false, busy: false, waiting: false, icon: undefined },
+      { id: "lark", name: "Lark", label: "Lark", unread: false, busy: false, waiting: false, icon: undefined },
     ]);
     expect(menu?.labels).toEqual({ unavailable: "Option Space unavailable", bar: "Quick bar",
       app: "Open Sagax", usage: "Usage", settings: "Settings", quit: "Quit Sagax" });
@@ -140,6 +140,39 @@ it("creates once on first send and routes a recent conversation by thread, scope
     host.remove();
     flushSync(() => root.unmount());
     interfaceLayoutChoice.set("sagax");
+    delete window.ogb;
+  }
+});
+
+it("marks active work and approvals only for visible conversations", () => {
+  window.ogb = { quickBar: {} } as unknown as Window["ogb"];
+  const bot = { name: "Wren", ownerUserId: "ada", color: "green" };
+  store.bots = [
+    { ...bot, id: "a", tasks: [{ busy: true }, { activity: "waiting-on-you", hidden: true }] },
+    { ...bot, id: "b", tasks: [{ busy: true, archivedAt: 1 }, { activity: "waiting-on-you" }] },
+    { ...bot, id: "c", busy: true },
+    // A closed conversation whose flag was never cleared asks for nothing.
+    { ...bot, id: "d", tasks: [{ closedBy: "ada", activity: "waiting-on-you" }, { closedBy: "ada", activity: "working" }] },
+    // Picked back up, it is busy again and counts.
+    { ...bot, id: "e", tasks: [{ closedBy: "ada", busy: true, activity: "waiting-on-you" }] },
+  ];
+  const root = createRoot(document.createElement("div"));
+  const capture = vi.fn();
+  function Menu() {
+    capture(useQuickMenu()?.bots);
+    return null;
+  }
+  try {
+    flushSync(() => root.render(createElement(Menu)));
+    expect(capture).toHaveBeenLastCalledWith([
+      expect.objectContaining({ id: "a", busy: true, waiting: false }),
+      expect.objectContaining({ id: "b", busy: false, waiting: true }),
+      expect.objectContaining({ id: "c", busy: true, waiting: false }),
+      expect.objectContaining({ id: "d", busy: false, waiting: false }),
+      expect.objectContaining({ id: "e", busy: true, waiting: true }),
+    ]);
+  } finally {
+    flushSync(() => root.unmount());
     delete window.ogb;
   }
 });

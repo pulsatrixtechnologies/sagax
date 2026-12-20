@@ -29,7 +29,7 @@ export interface McpServerRenameDeps {
   /** Bots that listed `from` list `to`; their account choice for it is dropped. */
   renameInBots: (from: string, to: string) => void;
   /** After the save (a remote server is asked whether it wants a sign-in). */
-  afterRename: (to: string, server: StoredMcpServer) => Promise<void>;
+  afterRename: (to: string, server: StoredMcpServer, auth: RequestAuth) => Promise<void>;
   /** The listing, as the person who asked sees it. */
   response: (auth: RequestAuth) => unknown;
   log?: (line: string) => void;
@@ -59,7 +59,7 @@ export function createMcpServerRenameRoutes(deps: McpServerRenameDeps): RouteHan
       await deps.forgetSignIn(name).catch(() => undefined);
       deps.renameInBots(from, name);
       (deps.log ?? console.log)(`MCP server ${JSON.stringify(from)} renamed to ${JSON.stringify(name)} (reserved name); saved off until turned on`);
-      await deps.afterRename(name, renamed.server).catch(() => undefined);
+      await deps.afterRename(name, renamed.server, auth).catch(() => undefined);
       return json(res, 200, { ...(deps.response(auth) as object), renamed: { from, to: name } });
     } finally {
       deps.release();

@@ -121,6 +121,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("occupied header space during a call", () => {
+  for (const layout of ["sagax", "grok", "claude", "dots"] as const) {
+    it(`keeps Mute and Hang up together below crowded ${layout} controls`, async () => {
+      interfaceLayoutChoice.set(layout);
+      vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(500);
+      const rect = HTMLElement.prototype.getBoundingClientRect;
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-chathead-controls") ? new DOMRect(360, 0, 120, 40) : rect.call(this);
+      });
+      publish();
+      await render();
+      expect(host!.querySelectorAll("[data-voice-bar]")).toHaveLength(1);
+      for (const id of ["mute", "end"]) {
+        expect(host!.querySelector(`[data-voice-call-flow] button[data-voice-${id}]`)).toBeTruthy();
+      }
+    });
+  }
+});
+
 describe("a narrow column with push-to-talk", () => {
   it("keeps the bar on its own in-flow row at 360px, with Hang up in that row", async () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);

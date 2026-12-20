@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <link rel="icon" href="data:," />
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Top area gallery</title>
+  </head>
+  <body>
+    <script>
+      const platform = new URLSearchParams(location.search).get("os");
+      if (platform) window.ogb = { platform };
+    </script>
+    <div id="root"></div>
+    <script type="module" src="./desktop-top.tsx"></script>
+  </body>
+</html>

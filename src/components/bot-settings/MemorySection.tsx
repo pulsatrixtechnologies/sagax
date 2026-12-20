@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { discardConfirmRequest, useConfirm } from "@/components/ConfirmProvider";
 import { cn } from "@/lib/cn";
+import { imeComposing } from "@/lib/ime-composing";
 import { t } from "@/lib/i18n";
 import { PanelPage } from "./PanelPage";
 import {
@@ -577,7 +578,7 @@ export function MemorySection({ bot, active = true, onToggle }: { bot: Bot; acti
               aria-label={t("botPanel.memory.topicAria")}
               onChange={(e) => setNewTopic(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") void createTopic();
+                if (e.key === "Enter" && !imeComposing(e.nativeEvent)) void createTopic();
               }}
             />
             <button type="button" className={cn(buttonCls, "shrink-0 whitespace-nowrap")} disabled={!newTopic.trim()} onClick={() => void createTopic()}>

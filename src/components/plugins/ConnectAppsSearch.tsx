@@ -10,6 +10,7 @@ import { FileText, GitBranch, Search, Store, X } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { imeComposing } from "@/lib/ime-composing";
 import { itemCreator, itemDescription, itemName } from "@/lib/bot-catalog";
 import { providerMark } from "@/lib/plugins-model";
 import { GROUP_PREVIEW, moveActive, visibleResults, type SearchGroup, type SearchGroupId, type SearchResult } from "@/lib/connect-apps-search";
@@ -58,6 +59,7 @@ export function ConnectAppsSearchField({ query, onQuery, groups, opened, active,
   const rows = visibleResults(groups, opened);
   const searching = query.trim() !== "";
   const onKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (imeComposing(event.nativeEvent)) return;
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       if (!searching) return;
       event.preventDefault();

@@ -164,9 +164,11 @@ test("a recovered session submits only its own offline conversation and acknowle
   events.length = 0;
   server.down = true;
   await sync.refresh();
-  assert.deepEqual(events, []);
+  assert.deepEqual(events, [{ type: "offline:unreachable", origin: ORG }]);
+  events.length = 0;
   const url = ORG + "/api/health";
   sync.observeRequest("error", { url });
+  assert.deepEqual(events, []);
   server.down = false;
   sync.observeRequest("completed", { url, statusCode: 200 });
   await new Promise(resolve => setImmediate(resolve));

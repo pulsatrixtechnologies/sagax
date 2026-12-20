@@ -912,9 +912,14 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
         const app = macAppOfTool(tool);
         if (app) {
           const apps = deps.desktopBridgeMacAppsOn?.(person, target.key) ?? [];
-          if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
           const tools = deps.desktopBridgeMacAppTools?.(person, target.key);
-          if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
+          // A Mac whose desktop never reports its apps is an older one: no
+          // entry at all (apps empty, tools null). The named call then keeps
+          // the legacy behavior of the unnamed call, instead of "off" (#9094).
+          if (apps.length || tools) {
+            if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
+            if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
+          }
         }
         return target.desktopId;
       },

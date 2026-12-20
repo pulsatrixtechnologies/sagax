@@ -357,6 +357,27 @@ describe("a named Mac through the product path", () => {
     expect(bridges.status(BOB).every((desktop) => desktop.busy === false)).toBe(true);
   });
 
+  // #9094: a Mac whose desktop app never reports its apps (an older one) has
+  // no entry at all. A named call keeps the legacy behavior of the unnamed
+  // call instead of being refused as off.
+  it("runs a named mac_app on a Mac that never reported its apps, as legacy", async () => {
+    const { bridges, studio, travel, pocket, deps } = world();
+    const attic = registration("Attic");
+    bridges.register(attic, "ada-attic", secret);
+    const desktops = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    ];
+    const legacy = { ...attic, session: "ada-attic" };
+    const { pending, sent } = await call(deps, "/api/internal/desktop/mcp", {
+      method: "tools/call", params: { name: "mac_notes_list_folders", arguments: { computer: "Attic" } },
+    }, ADA);
+    const { job } = await expectOn(bridges, legacy, desktops, pending);
+    expect(job.operation).toMatchObject({ action: "mac_app", tool_name: "mac_notes_list_folders" });
+    expect(textOf(sent)).toBe("ok");
+  });
+
   it("answers that the named Mac is offline and never runs on someone else's computer", async () => {
     const { bridges, studio, travel, pocket, workplaces, deps } = world();
     const desktops = {

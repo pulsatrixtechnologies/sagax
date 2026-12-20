@@ -52,6 +52,7 @@ import { explainTailscaleFailure, tailscaleServe, tailscaleServeOff, tailscaleSt
 import { defaultSetupIo, SetupCancelled, type SetupIo } from "./cli/cli-prompts.ts";
 import { normalizePhoneOrigin, phonePairingInstructions, runPhoneSetup } from "./phone/cli-phone-setup.ts";
 import type { AppConfig } from "./config.ts";
+import { readSmallJson } from "./bounded-response.ts";
 import { defaultDataDir, ENVIRONMENT_PATH, fetchEnvironmentDescriptor, isOwnHealth, LEGACY_ENVIRONMENT_PATH } from "../electron/legacy-names.mjs";
 import {
   cleanupTunnelOrigin,
@@ -343,7 +344,8 @@ async function api(port: number, path: string, init: { method?: string; body?: s
   // it is the owner either way, so it grants nothing.
   const headers: Record<string, string> = { "content-type": "application/json", "x-openmausbot-cli": "1", ...(serveOwnerToken ? { "x-openmausbot-cli-owner": serveOwnerToken } : {}) };
   const res = await fetch(`http://127.0.0.1:${port}${path}`, { method: init.method, body: init.body, headers, signal: AbortSignal.timeout(3000) });
-  const body: unknown = await res.json().catch(() => ({}));
+  const descriptor = path === ENVIRONMENT_PATH || path === LEGACY_ENVIRONMENT_PATH;
+  const body: unknown = await (descriptor ? readSmallJson(res) : res.json()).catch(() => ({}));
   return { status: res.status, body };
 }
 
@@ -397,17 +399,15 @@ export async function openDashboard(port: number, env = process.env): Promise<bo
   });
 }
 
-/** A valid URL alone is not enough: its public descriptor must identify this
- * exact server. This probe never sends a pairing code or an auth credential. */
+/** Verify server identity without sending pairing codes or credentials. */
 export async function verifyPhoneEndpoint(port: number, origin: string): Promise<boolean> {
   if (!normalizePhoneOrigin(origin)) return false;
   try {
     const local = await apiEnvironment(port);
+    if (local.status !== 200 || typeof local.body?.environmentId !== "string" || !local.body.environmentId) return false;
     const remote = await fetchEnvironmentDescriptor(origin, { signal: AbortSignal.timeout(5000), redirect: "error" });
-    if (local.status !== 200 || !remote.ok) return false;
-    const descriptor = await remote.json() as { environmentId?: unknown };
-    return typeof local.body?.environmentId === "string" && local.body.environmentId.length > 0
-      && descriptor.environmentId === local.body.environmentId;
+    const descriptor = await readSmallJson(remote) as { environmentId?: unknown };
+    return descriptor.environmentId === local.body.environmentId;
   } catch { return false; }
 }
 
@@ -601,8 +601,8 @@ export function formatSessions(sessions: Array<{ id: string; label: string; scop
 export async function runStatus(options: CliOptions, io: CliIo = defaultIo()): Promise<number> {
   let code = 0;
   try {
-    const res = await fetchEnvironmentDescriptor(`http://127.0.0.1:${options.port}`);
-    const body: any = await res.json();
+    const res = await fetchEnvironmentDescriptor(`http://127.0.0.1:${options.port}`, { signal: AbortSignal.timeout(5000) });
+    const body: any = await readSmallJson(res);
     io.log(options.json ? JSON.stringify(body, null, 2) : `${body.label} · Sagax ${body.version} on ${body.platform} · id ${body.environmentId}`);
   } catch {
     io.error(`no Sagax server on http://127.0.0.1:${options.port}`);

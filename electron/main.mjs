@@ -6069,10 +6069,10 @@ app.whenReady().then(async () => {
     activeRemoteOrigin: () => activeEnvironment(environmentsState)?.origin ?? null,
     activeRemoteMicrophone: () => activeEnvironment(environmentsState)?.microphone === true,
     askRemoteMicrophone,
+    askSystemMicrophone: nativeActions.appleMediaPermissions ? () => systemPreferences.askForMediaAccess("microphone") : undefined,
   });
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);
-  // environmentsState was read before the lease (above), with the bundled UI.
   // Server mode: this app bridges the organization's bots to this computer
   // for the signed-in person (electron/desktop-bridge.mjs).
   desktopBridge().sync();

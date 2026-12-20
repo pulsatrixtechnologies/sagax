@@ -409,6 +409,21 @@ describe("saved startup access", () => {
 });
 
 describe("phone endpoint identity", () => {
+  it("rejects an oversized public descriptor even when the identity matches", async () => {
+    const descriptor = { environmentId: "fixture" };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json(descriptor))
+      .mockResolvedValueOnce(Response.json({ ...descriptor, padding: "a".repeat(1024 * 1024) })));
+    expect(await verifyPhoneEndpoint(18451, "https://phone.example.com")).toBe(false);
+  });
+
+  it("cancels both discarded descriptor bodies on fallback and failure", async () => {
+    const cancel = vi.fn();
+    const failed = (status: number) => new Response(new ReadableStream({ cancel }), { status });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(Response.json({ environmentId: "fixture" }))
+      .mockResolvedValueOnce(failed(404)).mockResolvedValueOnce(failed(503)));
+    expect(await verifyPhoneEndpoint(18451, "https://phone.example.com")).toBe(false);
+    expect(cancel).toHaveBeenCalledTimes(2);
+  });
   afterEach(() => vi.unstubAllGlobals());
   it("checks the public endpoint matches this server without sending credentials", async () => {
     const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ environmentId: "fixture" }))

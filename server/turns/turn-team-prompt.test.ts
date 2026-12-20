@@ -9,7 +9,7 @@ import { approvalLevelPrompt } from "../approvals/approval-level-prompt.ts";
 import { chiefOfStaffSystemPrompt } from "../chief-of-staff.ts";
 import { devPodsPrompt } from "../dev-pods-prompt.ts";
 import { mcpStartingPrompt } from "../github/github-mcp-token.ts";
-import { peerRosterSystemPrompt, type RosterMember } from "../peers/peer-roster.ts";
+import { peerRosterSystemPrompt, roomPeerRosterSystemPrompt, type RosterMember } from "../peers/peer-roster.ts";
 import { buildSystemPrompt, CLAUDE_REUSE_VOLATILE_SECTIONS, LEARN_PROMPT, mcpPromptParts, type PromptPart } from "../system-prompt.ts";
 import { turnTeamPrompts, type TeamPromptTurn } from "./turn-team-prompt.ts";
 
@@ -27,6 +27,27 @@ const TEAMMATE: TeamPromptTurn = { ...PERSON, boundedCoordination: false, peerHo
 const claudeHalves = (parts: PromptPart[]) => buildSystemPrompt("You are Editor.", "Be brief.", parts, CLAUDE_REUSE_VOLATILE_SECTIONS);
 
 describe("one stable half per conversation (D-20261210-015)", () => {
+  it.each(["direct", "peer", "primary", "room"])("refreshes the %s roster without changing stable bytes", (kind) => {
+    const build = (name: string) => {
+      const peers = [{ id: "review", name, title: "Review" }];
+      const bot = { id: "editor", name: "Editor", chiefOfStaff: kind === "primary" };
+      const turn = kind === "peer" ? TEAMMATE : PERSON;
+      const { coordination } = turnTeamPrompts({ ...turn, chief: bot.chiefOfStaff, peers: peers.length }, {
+        chief: (delegate) => chiefOfStaffSystemPrompt(bot.id, [bot, ...peers], delegate),
+        roster: (bounded) => kind === "room" ? roomPeerRosterSystemPrompt(peers) : peerRosterSystemPrompt(peers, bounded),
+        learn: LEARN_PROMPT,
+      });
+      return claudeHalves([{ id: "coordination", label: "Team", text: ` ${coordination}` }]);
+    };
+    const first = build("ReviewAlpha");
+    const next = build("ReviewBeta");
+    expect(Buffer.from(next.stable).equals(Buffer.from(first.stable))).toBe(true);
+    expect(next.stable).toContain("coordinate_bots");
+    expect(first.volatile).toContain("ReviewAlpha");
+    expect(next.volatile).toContain("ReviewBeta");
+    expect(next.text).not.toContain("ReviewAlpha");
+  });
+
   it("gives a teammate's turn the team roster and skill-authoring words of the person's turns", () => {
     expect(turnTeamPrompts(TEAMMATE, TEXT)).toEqual(turnTeamPrompts(PERSON, TEXT));
     expect(turnTeamPrompts(TEAMMATE, TEXT).coordination).toContain("Wren");

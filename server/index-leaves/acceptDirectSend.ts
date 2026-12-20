@@ -177,7 +177,10 @@ async function acceptDirectSend(
         if (!host.store.taskByThread(botId, threadId)) {
           throw Object.assign(new Error("the target task no longer exists"), { status: 409 });
         }
-        const delivered = steered !== "refused";
+        // Calls have no composer to retry from. Let the idle path below
+        // start or queue the words once if the turn ended before the ack.
+        const lateCall = steered === "steered" && !current.busy && (via === "call" || voiceCall);
+        const delivered = steered !== "refused" && !lateCall;
         if (delivered) {
           if (steered === "steered" && !current.busy) {
             throw Object.assign(

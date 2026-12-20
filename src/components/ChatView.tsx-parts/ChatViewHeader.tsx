@@ -1,7 +1,8 @@
-import { PanelRight } from "lucide-react";
+import { useDesktopStrip } from "../DesktopCapabilities";
+import { ArrowLeft, ArrowRight, PanelRightClose, PanelRightOpen, PanelRight } from "lucide-react";
 import { Settings as PanelGear } from "lucide-react";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { CIRCLE_BUTTON } from "@/lib/circle-button";
+import { CIRCLE_BUTTON, CIRCLE_ICON, CIRCLE_LABEL_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -168,6 +169,7 @@ export function ChatViewHeader({
   // Only mount the start slot when a page is pinned, so an empty wrapper
   // does not push the title (#5463).
   const pinnedPages = useWebPanels();
+  const pinned = pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined;
   const uiCustomize = useUiCustomize();
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
@@ -201,17 +203,23 @@ export function ChatViewHeader({
   // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
   // reference's header draws it; the same button, action and label.
   const panelGear = useInterfaceLayout().panelIcon === "gear";
+  const desktop = useDesktopStrip() && !side && !roundsOnTop;
+  const labelled = desktop && !panelGear && !breadcrumb && !threadHead;
+  const PanelIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
+  const panelLabel = labelled ? t(pillPanelOpen ? "approval.applied.hideDetails" : "approval.applied.details")
+    : t(pillPanelOpen ? "chat.closePanel" : "chat.openPanel");
   const botPanelButton = !remoteClient ? (
     <button
       type="button"
       data-chat-bot-panel
       aria-expanded={pillPanelOpen}
       onClick={onTogglePanel}
-      aria-label={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
-      title={pillPanelOpen ? t("chat.closePanel") : t("chat.openPanel")}
-      className={cn(CIRCLE_BUTTON, pillPanelOpen && "bg-circle-hover")}
+      aria-label={panelLabel}
+      title={panelLabel}
+      className={cn(labelled ? CIRCLE_LABEL_BUTTON : CIRCLE_BUTTON, !desktop && pillPanelOpen && "bg-circle-hover")}
     >
-      {panelGear ? <PanelGear size={18} strokeWidth={1.75} aria-hidden="true" /> : <PanelRight size={18} strokeWidth={1.75} aria-hidden="true" />}
+      <PanelIcon {...CIRCLE_ICON} aria-hidden="true" />
+      {labelled && <span className="@max-[26rem]/chathead:hidden">{panelLabel}</span>}
     </button>
   ) : null;
 
@@ -276,7 +284,7 @@ export function ChatViewHeader({
   // During this bot's call the name leaves. The bar takes the center when it
   // fits; otherwise the dock owns the one LiveCall. Folded, the name returns
   // and LiveCall stays mounted so Hang up and the shortcuts live.
-  const centerNode = !onThisCall && (!titleVisible || !chatHeader)
+  const centerNode = !onThisCall && !(desktop && threadHead) && (!titleVisible || !chatHeader)
     ? null
     : (
         <UiMovable
@@ -294,7 +302,10 @@ export function ChatViewHeader({
     {barInHeader ? <CallHeaderLock bot={bot} /> : null}
     {/* M-20261211-006: during a call the call bar owns the header, so
         the share pill waits until the call ends. */}
-    {threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
+    {desktop ? <>
+      {breadcrumb && !onThisCall && <ChatSharePill bot={bot} config={state.config} />}
+      {(!threadHead || hideName) && !panelInPane && botPanelButton}
+    </> : threadHead ? <DotsBarActions bot={bot} controls={orderedControls} /> : <>
     {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
         header's right too (the reference has Share upper right as well as on
         the menu); during a call the bar still owns the header (M-20261211-006). */}
@@ -329,7 +340,7 @@ export function ChatViewHeader({
         className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
-        start={pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined}
+        start={desktop && panelGear ? <><ConversationHistory />{pinned}</> : pinned}
         // @container/chathead lets the chips on the right fold to icon
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
@@ -355,6 +366,21 @@ export function ChatViewHeader({
           {controls}
         </div>
       </ChatHeaderBar>}
+    </>
+  );
+}
+
+function ConversationHistory() {
+  return (
+    <>
+      <button type="button" aria-label={t("browser.nav.back")} className={CIRCLE_BUTTON}
+        onClick={() => window.dispatchEvent(new Event("conversation-back"))}>
+        <ArrowLeft {...CIRCLE_ICON} />
+      </button>
+      <button type="button" aria-label={t("browser.nav.forward")} className={CIRCLE_BUTTON}
+        onClick={() => window.dispatchEvent(new Event("conversation-forward"))}>
+        <ArrowRight {...CIRCLE_ICON} />
+      </button>
     </>
   );
 }

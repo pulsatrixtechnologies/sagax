@@ -8,6 +8,7 @@
 // empty conversation starts with a suggestion based on the bot's project or
 // profile (EmptyChat). ChatViewHeader and EmptyChat read the layout's
 // `top` and `empty`; this file holds only what Dots dresses them with.
+import { useDesktopStrip } from "./DesktopCapabilities";
 import { PanelRight, UserRound } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { TranscriptDate } from "./BotExchangeChip";
@@ -37,8 +38,9 @@ export const DOTS_BAR_BUTTON = "flex size-9 shrink-0 items-center justify-center
 const DOTS_CALL_DRESS = "[&>div>button:not(.bg-danger)]:bg-transparent [&>div>button:not(.bg-danger)]:text-ink-secondary [&>div>button:not(.bg-danger):hover]:bg-circle-hover [&>div>button]:size-9 [&>div>[role=group]]:top-full [&>div>[role=group]]:bottom-auto [&>div>[role=group]]:mb-0 [&>div>[role=group]]:mt-2";
 
 export function DotsThreadHead({ bot, panelOpen, onOpen }: { bot: Bot; panelOpen: boolean; onOpen: () => void }) {
+  const strip = useDesktopStrip();
   return (
-    <button type="button" data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
+    <button type="button" aria-label={strip ? t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name }) : undefined} data-dots-thread-head="" aria-expanded={panelOpen} title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")} onClick={onOpen}
       className="-my-2 flex flex-col items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-focus">
       <BotAvatar bot={bot} size={34} fillBox />
       <span className="relative z-[1] -mt-1 max-w-[200px] truncate rounded-full bg-raised px-2 py-px text-[12.5px] font-medium leading-4 text-ink [box-shadow:var(--thread-pill-shadow)]">{bot.name}</span>

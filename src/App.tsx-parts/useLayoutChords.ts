@@ -44,6 +44,27 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     visits.current = visit(visits.current, selectedId);
   }, [selectedId]);
 
+  const move = useCallback((delta: -1 | 1) => {
+    const current = getState();
+    const step = stepVisit(visits.current, delta, (id) =>
+      current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
+    if (!step) return;
+    visits.current = step.history;
+    setDrawerOpen(false);
+    navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
+  }, [dispatch, getState, setDrawerOpen]);
+  useEffect(() => {
+    if (chords !== "grok") return;
+    const back = () => move(-1);
+    const forward = () => move(1);
+    window.addEventListener("conversation-back", back);
+    window.addEventListener("conversation-forward", forward);
+    return () => {
+      window.removeEventListener("conversation-back", back);
+      window.removeEventListener("conversation-forward", forward);
+    };
+  }, [chords, move]);
+
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();
 
@@ -79,13 +100,8 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
       const current = getState();
       if (modal || current.pluginsOpen || current.botCatalogOpen || current.botWizard) return false;
       const delta = chord === "history-forward" ? 1 : -1;
-      const step = stepVisit(visits.current, delta, (id) =>
-        current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
       event.preventDefault();
-      if (!step) return true;
-      visits.current = step.history;
-      setDrawerOpen(false);
-      navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
+      move(delta);
       return true;
     }
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
@@ -106,5 +122,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [selectedId, chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
+  }, [selectedId, chords, dispatch, getState, stepBot, move, dotsChord]);
 }

@@ -118,6 +118,18 @@ describe("the grok layout's chords", () => {
     expect(state.selectedId).toBe("nova");
   });
 
+  it("shares the conversation history between the desktop arrows and shortcuts", async () => {
+    await mount("grok");
+    await open("nova");
+    await act(async () => { window.dispatchEvent(new Event("conversation-back")); });
+    expect(state.selectedId).toBe("atlas");
+    await press("]", { metaKey: true, code: "BracketRight" });
+    expect(state.selectedId).toBe("nova");
+    await press("[", { metaKey: true, code: "BracketLeft" });
+    await act(async () => { window.dispatchEvent(new Event("conversation-forward")); });
+    expect(state.selectedId).toBe("nova");
+  });
+
   it("goes back with Ctrl+[ off macOS, and leaves the key to a window with pages", async () => {
     await mount("grok", "win32");
     await open("nova");

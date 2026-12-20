@@ -827,3 +827,23 @@ describe("image size limit shared with the iOS app", () => {
     expect(bytes("maximumItems")).toBe(MESSAGE_IMAGE_MAX_COUNT);
   });
 });
+
+it.skipIf(process.platform === "win32")("rejects a linked image on read, lookup and upload retry", async () => {
+  const { attachmentExists, ensureAttachmentsDir } = await import("./attachments.ts");
+  resetDir();
+  ensureAttachmentsDir();
+  const id = "12345678-1234-4123-8123-123456789abc";
+  const name = id + ".png";
+  const target = join(DATA_ROOT, "outside.png");
+  const bytes = Buffer.from("sample");
+  writeFileSync(target, bytes);
+  try {
+    symlinkSync(target, join(ATTACHMENTS_DIR, name));
+    expect.soft(readAttachment(name)).toBeNull();
+    expect.soft(attachmentExists(name)).toBe(false);
+    expect(() => saveImage(bytes, "image/png", id)).toThrow();
+  } finally {
+    resetDir();
+    unlinkSync(target);
+  }
+});

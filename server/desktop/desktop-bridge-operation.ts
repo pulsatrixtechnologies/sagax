@@ -4,10 +4,9 @@
 import { z } from "zod";
 
 import { LOCAL_MODEL_JSON_BYTES, localModelJsonLimit } from "../../electron/local-models.mjs";
-import type { DesktopBridgeRegistration } from "./desktop-bridge.ts";
+import { NO_CONTROL, type DesktopBridgeRegistration } from "./desktop-bridge-registration.ts";
 
-// oxlint-disable-next-line no-control-regex
-export const NO_CONTROL = /^[^\u0000-\u001f\u007f]*$/;
+export { NO_CONTROL } from "./desktop-bridge-registration.ts";
 
 // The Apple apps of the person's Mac (Messages, Mail, Calendar, Contacts,
 // Reminders, Notes) are one action, "mac_app": the server's bots call them on

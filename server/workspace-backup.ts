@@ -1729,14 +1729,18 @@ export function applyPendingWorkspaceRestore(dataDir: string): WorkspaceRestoreR
       }
     }
   }
-  const pending = readPendingWorkspaceRestoreMetadata(dataDir);
+  // Only pre-swap failures are disposable. Journal recovery above must finish.
+  function setAside(): WorkspaceRestoreResult {
+    renameSync(pendingFile, join(root, `failed-restore-${randomUUID()}.json`));
+    return { restored: false, rolledBack: true };
+  }
+  let pending;
+  try { pending = readPendingWorkspaceRestoreMetadata(dataDir); }
+  catch { return setAside(); }
   if (!pending) return { restored: false };
   const safetyCopyPath = join(root, `safety-${pending.id}`);
   if (entryExists(safetyCopyPath)) {
-    // Moves start only after the journal is written, so a safety tree with
-    // nothing saved in it is a preparation that was interrupted: cancel that
-    // restore instead of failing every later start (upstream #3828). A
-    // linked folder, or one holding moved originals, is still refused.
+    // Before journaling, only an empty safety directory can be discarded.
     const saved = join(safetyCopyPath, "data");
     if (!lstatSync(safetyCopyPath).isDirectory() || (entryExists(saved) &&
       (!lstatSync(saved).isDirectory() || readdirSync(saved).length !== 0))) {
@@ -1745,9 +1749,11 @@ export function applyPendingWorkspaceRestore(dataDir: string): WorkspaceRestoreR
     rmSync(pendingFile, { force: true });
     return { restored: false, rolledBack: true, id: pending.id, safetyCopyPath };
   }
-  const staged = join(jobPath(dataDir, pending.id), "staged");
-  const manifest = validateStaged(staged);
-  const prepared = prepareRestore(dataDir, pending.id, manifest);
+  let prepared: string;
+  try {
+    const staged = join(jobPath(dataDir, pending.id), "staged");
+    prepared = prepareRestore(dataDir, pending.id, validateStaged(staged));
+  } catch { return setAside(); }
   folder(join(safetyCopyPath, "data"));
   const journal: RestoreJournal = {
     id: pending.id, phase: "applying",

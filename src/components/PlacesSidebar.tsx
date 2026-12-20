@@ -1,6 +1,15 @@
 // The places column uses the shared project dialog, thread rows and destinations.
 import { AppWindow, ArrowLeft, ChevronDown, Code2, Compass, Files, Folder, Library, MessageSquare, PanelLeft, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { SidebarInboxBell } from "./SidebarInboxBell";
+import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
+import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { VirtualRow } from "./VirtualRow";
+import { isRoutineProblemRun } from "@/lib/routines";
+import { ownProfileShown } from "@/state/store/reduce-profile";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { DialogFrame, DialogLayer } from "./SettingsPrimitives";
+import { useId, useRef, useEffect, useState, type ReactNode } from "react";
+import { useInboxTrayOpen } from "@/lib/inbox-tray";
 import { useProjectsOn } from "@/lib/project-view";
 import { layOutPlaces, openPlace, PLACES } from "@/lib/places";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -15,7 +24,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { viewerActorId } from "@/lib/viewer";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
-import { PlacesList, PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
+import { PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
 import { OwnerThreadRow, useRecentDays } from "./RecentThreads";
 import { sectionLabel } from "./Sidebar.tsx-parts/helpers";
 import type { SidebarPinnedRows } from "./Sidebar.tsx-parts/SidebarTightRow";
@@ -47,45 +56,90 @@ export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderB
   const { capabilities } = useDesktopCapabilities();
   const [library, setLibrary] = useState(false);
   const startNew = useNewConversation(onCompose);
+  const origin = useRef<string | null>(null);
+  const column = useRef<HTMLDivElement>(null);
+  const showLibrary = (fromHistory = false) => {
+    origin.current = fromHistory ? "[data-show-library]" : '[data-sidebar-place="library"]';
+    setLibrary(true);
+  };
+  const back = () => setLibrary(false);
+  useEffect(() => {
+    if (library) column.current?.querySelector<HTMLElement>('[data-sidebar-place="back"]')?.focus();
+    else if (origin.current) {
+      document.querySelector<HTMLElement>(origin.current)?.focus();
+      origin.current = null;
+    }
+  }, [library, rail]);
+  const destinations = <Destinations rail={rail} library={library} toggle={library ? back : () => showLibrary()} startNew={startNew} />;
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />
-      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto px-2"><PlacesList left="places" onCompose={startNew} iconOnly /></div>
+      <div data-places-rail="" className="min-h-0 flex-1 overflow-y-auto">
+        <CreationRows rail startNew={startNew} />
+        {destinations}
+      </div>
+      {library && <RailLibrary back={back}>
+        <div ref={column} data-virtual-root="" className="max-h-[65vh] overflow-y-auto">
+          <LibraryHeader onBack={back} />
+          <ConversationHistory library showAll={() => showLibrary(true)} />
+        </div>
+      </RailLibrary>}
     </>;
   }
   return <>
     <div data-sidebar-head data-places-titlebar="" className="window-drag flex h-(--app-topbar-height) shrink-0 items-center gap-3 pl-4 pr-3">
       {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className="w-[52px] shrink-0" />}
       {onCollapse && (
-        <button type="button" data-places-collapse="" onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")}
-          className="window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink">
+        <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")}
+          className="focus-visible:ring-2 focus-visible:ring-focus window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink-secondary hover:bg-sidebar-hover hover:text-sidebar-ink">
           <PanelLeft size={17} aria-hidden="true" />
         </button>
       )}
     </div>
-    <div key={String(library)} data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
-      {library ? <LibraryHeader onBack={() => setLibrary(false)} /> : <CreationRows startNew={startNew} />}
-      <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
-      <ConversationHistory library={library} showAll={() => setLibrary(true)} />
+    <div ref={column} data-virtual-root="" className="overscroll-y-none min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 pb-3">
+      {library ? <LibraryHeader onBack={back} /> : <>
+        <CreationRows startNew={startNew} />
+        <PlacesPinned bots={pinnedBots} renderBot={renderBot} fold={fold} />
+      </>}
+      <ConversationHistory library={library} showAll={() => showLibrary(true)} />
     </div>
-    <Destinations library={library} toggle={() => setLibrary(!library)} startNew={startNew} />
+    {destinations}
   </>;
 }
 
-function CreationRows({ startNew }: { startNew: () => void }) {
+function RailLibrary({ back, children }: { back: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useModalDialog(dialog, back, { popoversOwnEscape: true });
+  return <DialogLayer onBackdropMouseDown={back}>
+    <DialogFrame frameRef={dialog} titleId={titleId} title={t("botPanel.tab.library")} closeLabel={t("common.close")} onClose={back}>
+      <div onClick={(event) => {
+        if ((event.target as Element).closest("[data-sidebar-thread-row], [data-sidebar-place]")) back();
+      }}>{children}</div>
+    </DialogFrame>
+  </DialogLayer>;
+}
+
+function CreationRows({ startNew, rail = false }: { startNew: () => void; rail?: boolean }) {
+  const nav = useRef<HTMLElement>(null);
+  const wasCreating = useRef(false);
   const dispatch = useStoreDispatch();
   const projects = useProjectsOn();
   const own = useStoreSelector((state) => projectBots(state.bots, viewerActorId(state.config)).length > 0);
   const [expanded, setExpanded] = useState(true);
   const [creating, setCreating] = useState(false);
+  useEffect(() => {
+    if (wasCreating.current && !creating) nav.current?.querySelector<HTMLElement>('[data-sidebar-place="project"]')?.focus();
+    wasCreating.current = creating;
+  }, [creating]);
   const available = projects && own;
-  return <nav data-places-list="places" className="mb-3">
-    <SidebarPlaces divider={false} places={[
+  return <nav ref={nav} aria-label={t("sidebar.places.creation")} data-places-list="places" className={rail ? "mx-2" : "mb-3"}>
+    <SidebarPlaces iconOnly={rail} divider={false} places={[
       { key: "new", label: t("sidebar.places.start"), icon: SquarePen, onSelect: startNew },
-      ...(available ? [{ key: "create", label: t("sidebar.places.create"), icon: Plus, onSelect: () => setExpanded(!expanded) }] : []),
+      ...(available ? [{ key: "create", label: t("sidebar.places.create"), icon: Plus, expanded, onSelect: () => setExpanded(!expanded) }] : []),
     ]} />
-    {available && expanded && <div className="ml-5 border-l border-sidebar-hairline pl-2">
-      <SidebarPlaces divider={false} places={[{ key: "project", label: t("triggers.filter.project"), icon: Folder, onSelect: () => setCreating(true) }]} />
+    {available && expanded && <div className={rail ? undefined : "ml-5 border-l border-sidebar-hairline pl-2"}>
+      <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "project", label: t("sidebar.places.project"), icon: Folder, onSelect: () => setCreating(true) }]} />
     </div>}
     {available && creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
       setCreating(false);
@@ -96,7 +150,8 @@ function CreationRows({ startNew }: { startNew: () => void }) {
 
 function LibraryHeader({ onBack }: { onBack: () => void }) {
   const handlers = usePlaceHandlers();
-  const botId = useStoreSelector((state) => state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden)?.id);
+  const bot = useStoreSelector((state) => state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden));
+  const botId = bot?.id;
   const openFiles = () => {
     if (!botId) return;
     handlers.dispatch({ type: "toggleSettings", open: true, botId });
@@ -104,30 +159,38 @@ function LibraryHeader({ onBack }: { onBack: () => void }) {
   };
   return <div className="mb-3">
     <SidebarPlaces divider={false} places={[
-      { key: "back", label: t("breadcrumb.back"), icon: ArrowLeft, onSelect: onBack },
-      ...(botId ? [{ key: "files", label: t("botPanel.tab.files"), icon: Files, onSelect: openFiles }] : []),
+      { key: "back", label: t("sidebar.places.back"), icon: ArrowLeft, onSelect: onBack },
+      ...(botId ? [{ key: "files", label: t("sidebar.places.files", { name: bot.name.trim() || bot.title.trim() || t("botWizard.unnamed") }), icon: Files, onSelect: openFiles }] : []),
       { key: "pages", label: t(PLACES.pages.label), icon: PLACES.pages.icon, onSelect: () => openPlace(PLACES.pages, handlers, PLACE_CONTEXT) },
     ]} />
   </div>;
 }
 
-function Destinations({ library, toggle, startNew }: { library: boolean; toggle: () => void; startNew: () => void }) {
+function Destinations({ library, toggle, startNew, rail }: { rail: boolean; library: boolean; toggle: () => void; startNew: () => void }) {
   const handlers = usePlaceHandlers(startNew);
   const projects = useProjectsOn();
   const view = useStoreSelector((state) => state.activeView);
+  const ownProfile = useStoreSelector(ownProfileShown);
+  const failed = useStoreSelector((state) => state.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
   const { list, more } = layOutPlaces("places", useUiLayout().zones.places, PLACE_CONTEXT);
   const tools = [...list, ...more].filter(({ id }) => !["new", "search", "pages"].includes(id));
   const explore = t("sidebar.places.explore");
-  return <nav className="mx-2 shrink-0 border-t border-sidebar-hairline pt-2">
-    <SidebarPlaces divider={false} places={[
+  const selected = { activeView: view, ownProfile };
+  const active = tools.some((place) => place.active?.(selected)) || view === "code";
+  return <nav data-places-destinations="" aria-label={t("sidebar.places.destinations")} className="mx-2 shrink-0 border-t border-sidebar-hairline pt-2">
+    <SidebarPlaces iconOnly={rail} divider={false} places={[
       ...(projects ? [{ key: "projects", label: t("projects.title"), icon: Folder, active: view === "projects", onSelect: () => handlers.dispatch({ type: "showProjects" }) }] : []),
-      { key: "library", label: t("botPanel.tab.library"), icon: Library, active: library, onSelect: toggle },
+      { key: "library", label: t("botPanel.tab.library"), icon: Library, active: library, expanded: library, onSelect: toggle },
     ]} />
-    <SidebarPopoverMenu ariaLabel={explore} items={[
-      ...tools.map((place) => placeMenuItem(place, { onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) })),
+    <SidebarPopoverMenu restoreOnSelect ariaLabel={explore} placement="below-start" items={[
+      ...tools.map((place) => ({ ...placeMenuItem(place, { active: place.active?.(selected), onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }), attention: place.id === "routines" && failed })),
       ...MODES.map(({ id, label, icon: Icon, action }) => ({ key: id, label: label(), icon: <Icon size={18} />, active: view === id, onSelect: () => handlers.dispatch(action) })),
-    ]} renderTrigger={({ open }) => <span className={placeRowClass(open, false)}><Compass size={20} /><span className="text-[13px]">{explore}</span></span>} />
-    <SidebarPlaces divider={false} places={[{ key: "search", label: t(PLACES.search.label), icon: PLACES.search.icon, onSelect: handlers.palette }]} />
+    ]} renderTrigger={({ open, attention }) => <span className={placeRowClass(open || active, rail)}>
+      <Compass size={20} />
+      {!rail && <span className="text-[13px]">{explore}</span>}
+      {attention && <span data-routine-failure="" className="absolute right-2 top-2 size-2 rounded-full bg-danger" />}
+    </span>} />
+    <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "search", label: t(PLACES.search.label), icon: PLACES.search.icon, onSelect: handlers.palette }]} />
   </nav>;
 }
 
@@ -192,7 +255,7 @@ function ConversationRow({ entry, bots, groups, now }: { entry: AttentionThread;
     if (entry.kind === "bot") return state.selectedId === entry.botId && state.bots.find((bot) => bot.id === entry.botId)?.threadId === entry.task.threadId;
     return state.selectedId === entry.groupId && state.groups.find((group) => group.id === entry.groupId)?.threadId === entry.task.threadId;
   });
-  return <OwnerThreadRow entry={entry} bots={bots} groups={groups} current={current} now={now} />;
+  return <OwnerThreadRow bubble entry={entry} bots={bots} groups={groups} current={current} now={now} />;
 }
 
 const DAY = 86_400_000;
@@ -205,34 +268,56 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
   const [expanded, setExpanded] = useState(false);
-  const labels = { latest: t("sidebar.places.latest"), day: t("routines.logs.period.day"), week: t("routines.logs.period.week"), all: t("sidebar.places.all") };
+  const labels = { latest: t("sidebar.places.latest"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const entries = useRecentDays().flatMap((day) => day.entries);
   const title = library ? t("botPanel.tab.library") : labels[range];
   const cutoff = now - (range === "week" ? 7 : 1) * DAY;
   const matches = library || range === "all" || range === "latest" ? entries
     : entries.filter((entry) => threadRecency(entry.task) >= cutoff);
-  const visible = library ? matches : matches.slice(0, expanded ? 12 : 3);
-  const more = !expanded && matches.length > visible.length;
+  const full = library || range === "all";
+  const visible = full ? matches : matches.slice(0, expanded ? 12 : 3);
+
   return <section data-recent-threads="" aria-label={title}>
     <div className="flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
       <h3>{title}</h3>
-      {!library && <SidebarPopoverMenu ariaLabel={t("data.filter.button")} placement="below-start"
+      {!library && <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
         items={ranges.map((key) => ({ key, label: labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } }))}
         renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><SlidersHorizontal size={14} /></span>} />}
     </div>
-    {visible.map((entry) => <ConversationRow key={`${entry.kind === "bot" ? entry.botId : entry.groupId}:${entry.task.threadId}`} entry={entry} bots={bots} groups={groups} now={now} />)}
+    {visible.map((entry, index) => {
+      const key = `${entry.kind === "bot" ? entry.botId : entry.groupId}:${entry.task.threadId}`;
+      return <VirtualRow key={key} rowKey={`places:${key}`} eager={index < 24} estimate={32}>
+        <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
+      </VirtualRow>;
+    })}
     {!visible.length && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
-    {!library && (expanded || entries.length > visible.length) && <button type="button" data-recent-view-all="" className={placeRowClass(false, false)}
-      onClick={more ? () => setExpanded(true) : showAll}>
-      <ChevronDown size={16} /><span className="text-sm">{more ? t("sidebar.places.more") : t("rich.table.showAll")}</span>
+    {!full && matches.length > 3 && <button type="button" data-recent-view-all="" aria-expanded={expanded} className={placeRowClass(false, false)}
+      onClick={() => setExpanded(!expanded)}>
+      <ChevronDown size={16} className={expanded ? "rotate-180" : undefined} /><span className="text-sm">{expanded ? t("sidebar.places.less") : t("sidebar.places.more")}</span>
+    </button>}
+    {!full && expanded && matches.length > visible.length && <button type="button" data-show-library="" className={placeRowClass(false, false)} onClick={showAll}>
+      <Library size={16} /><span className="text-sm">{t("sidebar.places.showAll")}</span>
     </button>}
   </section>;
 }
 
 export function PlacesSidebarFoot({ places }: { places?: SidebarMenuItem[] }) {
+  const tray = useInboxTrayOpen();
+  const approval = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!tray && approval.current) {
+      if (document.activeElement?.matches("[data-sidebar-inbox-bell]")) approval.current.focus();
+      approval.current = null;
+    }
+  }, [tray]);
   return (
-    <div data-sidebar-account-row="" data-places-foot="" className="-mx-1.5 flex items-center gap-1.5">
-      <SidebarProfileMenu avatarOnly withName places={places} noticesInStack />
+    <div data-sidebar-account-row="" data-places-foot="" onClickCapture={(event) => {
+      approval.current = (event.target as Element).closest("[data-avatar-approvals]");
+    }} className="-mx-1.5 flex flex-wrap items-center gap-1.5">
+      <SidebarProfileMenu avatarOnly withName places={places} />
+      <SidebarUpdatePill layout="compact" />
+      <SidebarInboxBell />
+      <SidebarRoutinesBadge />
     </div>
   );
 }

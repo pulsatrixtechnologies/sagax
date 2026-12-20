@@ -8,7 +8,7 @@
 // carries, after the same redaction.
 
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { z } from "zod";
@@ -23,9 +23,9 @@ const briefSchema = z.object({
   name: z.string().max(120),
   model: z.string().max(200).nullable(),
   hash: z.string().optional(),
-  soul: z.string().max(20_000),
-  rules: z.string().max(20_000),
-  memoryLines: z.array(z.string().max(500)).max(40),
+  soul: z.string().max(24_000),
+  rules: z.string().max(256 * 1024),
+  memoryLines: z.array(z.string()).max(40),
   skillNames: z.array(z.string().max(120)).max(200),
   updatedAt: z.number(),
 }).strict();
@@ -96,6 +96,15 @@ function rememberScope(root: string, origin: string, scope: string): void {
   scopes[origin] = scope;
   mkdirSync(join(root, OFFLINE_BRIEF_DIR), { recursive: true, mode: 0o700 });
   writeFileAtomic(join(root, OFFLINE_BRIEF_DIR, ACCOUNTS_FILE), JSON.stringify(scopes), { mode: 0o600 });
+}
+
+/** Invalidate the previous session even if the organization is unreachable. */
+export function clearOfflineBriefScope(root: string, origin: string) {
+  const scope = accountScopes(root)[origin];
+  if (!scope || scope === digest([origin, ""]) || !/^[a-f0-9]{64}$/.test(scope)) return;
+  rememberScope(root, origin, digest([origin, ""]));
+  if (cacheDir(root) === join(root, OFFLINE_BRIEF_DIR, scope)) selectScope(root, origin);
+  rmSync(join(root, OFFLINE_BRIEF_DIR, scope), { recursive: true, force: true });
 }
 
 export function offlineBriefPath(root: string, botId: string): string | null {
@@ -201,9 +210,12 @@ function digest(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+class InvalidBrief extends Error {}
+export class BriefAccessDenied extends Error {}
+
 /** Run serially. A waiting request returns only a wake-up, so the next
  * request checks the current session again before receiving any facts. */
-export function createOfflineBriefSync(root: string, origin: string, request: (path: string) => Promise<unknown>) {
+export function createOfflineBriefSync(root: string, origin: string, request: (path: string) => Promise<unknown>, signal?: AbortSignal) {
   let cursor = "";
   let previous = new Map<string, string>();
   // A switch follows the cache before the first answer: while the new
@@ -211,14 +223,23 @@ export function createOfflineBriefSync(root: string, origin: string, request: (p
   selectScope(root, origin);
   return async function sync(wait = false) {
     const result = await request("/api/bots?offlineBriefs=" + (wait ? cursor : ""));
+    signal?.throwIfAborted();
     if (result && typeof result === "object" && "retry" in result) {
       cursor = "";
       return;
     }
     const page = manifest.parse(result);
     const scope = digest([origin, page.person]);
+    if (accountScopes(root)[origin] !== scope) {
+      previous.clear();
+      clearOfflineBriefScope(root, origin);
+    }
     rememberScope(root, origin, scope);
     const target = join(root, OFFLINE_BRIEF_DIR, selectScope(root, origin));
+    const authorized = new Set(page.entries.map(entry => entry.id));
+    for (const file of readdirSync(target)) {
+      if (file.endsWith(".json") && !authorized.has(file.slice(0, -5))) rmSync(join(target, file), { force: true });
+    }
     const next = new Map<string, string>();
     let failed = false;
     for (const { id, name, revision } of page.entries) {
@@ -226,15 +247,30 @@ export function createOfflineBriefSync(root: string, origin: string, request: (p
       if (previous.get(id) !== key) {
         try {
           const row = response.parse(await request(`/api/bots/${encodeURIComponent(id)}/offline-brief`));
-          if (cacheDir(root) !== target || row.person !== page.person) return;
-          if (row.botId !== id || digest(row.brief) !== row.hash) throw new Error("Invalid brief");
+          signal?.throwIfAborted();
+          if (cacheDir(root) !== target) return;
+          if (row.person !== page.person) {
+            clearOfflineBriefScope(root, origin);
+            return;
+          }
+          if (row.botId !== id || digest(row.brief) !== row.hash) throw new InvalidBrief();
           const { soul, rules, memory, skills, model } = row.brief;
           saveOfflineBrief(root, {
             botId: id, name, soul, rules, memoryLines: memory ? memory.split("\n") : [],
             skillNames: skills, model: model?.slice(model.indexOf("/") + 1) ?? null,
             updatedAt: row.savedAt, hash: row.hash,
           });
-        } catch {
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (error instanceof z.ZodError || error instanceof InvalidBrief) {
+            next.set(id, key);
+            console.warn("Offline brief rejected. Waiting for a new revision.");
+          }
+          if (error instanceof BriefAccessDenied) {
+            if (cacheDir(root) !== target) throw error;
+            const file = offlineBriefPath(root, id);
+            if (file) rmSync(file, { force: true });
+          }
           failed = true;
           continue;
         }
@@ -242,7 +278,7 @@ export function createOfflineBriefSync(root: string, origin: string, request: (p
       next.set(id, key);
     }
     previous = next;
-    cursor = page.cursor;
+    cursor = failed ? "" : page.cursor;
     if (failed) throw new Error("Brief sync incomplete");
   };
 }

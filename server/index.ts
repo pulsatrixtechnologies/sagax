@@ -26629,7 +26629,7 @@ ROUTES.push(createBackgroundBriefRoutes({
   }
 }));
 // The offline brief of one bot (#6579): the read Settings shows, and the watch that keeps it saved as the bot changes.
-ROUTES.push(createBotOfflineBriefRoutes({ store, facts: botFacts, viewer: auth => authzViewerFromId(ruleManager(auth) || undefined),
+ROUTES.push(createBotOfflineBriefRoutes({ store, facts: botFacts, mayEdit: botMemoryMayEdit, viewer: auth => authzViewerFromId(ruleManager(auth) || undefined),
   skills: id => store.bot(id)?.assignedSkills ?? botCapabilityStore.assignedSkills(id),
   personal: IDENTITY.kind !== "perspicax" }));
 ROUTES.push(createCustomRuleRoutes({

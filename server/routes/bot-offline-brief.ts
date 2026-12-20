@@ -1,5 +1,5 @@
 // The desktop watches a lightweight projection of GET /api/bots. Only the
-// existing per-bot GET sends content, after a fresh bot.use check.
+// existing per-bot GET sends content, after a fresh memory access check.
 import { createHash, randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
@@ -14,6 +14,7 @@ export interface BotOfflineBriefRouteDeps {
   store: Pick<Store, "bot" | "bots" | "onChange">;
   viewer: (auth: RequestAuth) => Viewer | undefined;
   facts: (bot: BotRecord) => BotFacts;
+  mayEdit: (auth: RequestAuth, botId: string) => boolean;
   skills?: (botId: string) => readonly string[];
   personal?: boolean;
 }
@@ -56,7 +57,7 @@ export function createBotOfflineBriefRoutes(deps: BotOfflineBriefRouteDeps): Rou
     if (!match && !index) return PASS;
     const viewer = deps.viewer(auth);
     if (!viewer) return json(res, 403, { error: "Sign in first." });
-    const allowed = (bot: BotRecord) => canOnBot(viewer, "bot.use", deps.facts(bot));
+    const allowed = (bot: BotRecord) => canOnBot(viewer, "bot.edit", deps.facts(bot)) && deps.mayEdit(auth, bot.id);
     const person = viewer.principalId;
     if (!match) {
       if (deps.personal) return json(res, 404, { error: "No organization." });

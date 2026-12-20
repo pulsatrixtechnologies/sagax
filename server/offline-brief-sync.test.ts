@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { createBotOfflineBriefRoutes } from "./routes/bot-offline-brief.ts";
 import type { RouteContext } from "./routes/table.ts";
 import type { BotRecord } from "./store.ts";
@@ -21,7 +21,7 @@ it("keeps the latest authorized organization facts in Personal after disconnect"
   const id = "shared-" + process.pid;
   const bots = [
     { id, name: "Survey", soul: "Short replies sk-test-abcdef0123456789", ownerUserId: "first",
-      grants: [{ target: "user:second", level: "use" }], modelSelection: { instanceId: "engine", model: "family/model" } },
+      grants: [{ target: "user:second", level: "edit" }], modelSelection: { instanceId: "engine", model: "family/model" } },
     { id: "private", name: "Private", ownerUserId: "first", soul: "private notes" },
   ] as unknown as BotRecord[];
   const skills = new BotCapabilityStore(root);
@@ -31,6 +31,7 @@ it("keeps the latest authorized organization facts in Personal after disconnect"
     store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
     viewer: () => ({ principalId: "second", orgAdmin: false, teams: [], disabled: false }),
     facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+    mayEdit: () => true,
     skills: key => skills.assignedSkills(key),
   });
   const request = async (path: string) => {
@@ -79,6 +80,7 @@ function routeHarness(bots: BotRecord[]) {
     store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
     viewer: () => ({ principalId: "second", orgAdmin: false, teams: [], disabled: false }),
     facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+    mayEdit: () => true,
   });
   const seen: string[] = [];
   const request = async (path: string) => {
@@ -98,7 +100,7 @@ it("waits on the sync that repeats the cursor, and answers the empty-cursor sync
   const root = mkdtempSync(join(tmpdir(), "brief-poll-"));
   const id = "poll-" + process.pid;
   const { request, seen } = routeHarness([
-    { id, name: "Survey", soul: "Short replies", ownerUserId: "first", grants: [{ target: "user:second", level: "use" }] },
+    { id, name: "Survey", soul: "Short replies", ownerUserId: "first", grants: [{ target: "user:second", level: "edit" }] },
   ] as unknown as BotRecord[]);
   try {
     const sync = personal.createOfflineBriefSync(root, "https://example.test", request);
@@ -127,6 +129,7 @@ it("answers 403 at the handler when a signed-in viewer lacks bot.use, with no pr
     store: { bots, bot: (key) => bots.find(bot => bot.id === key) ?? null, onChange: () => () => {} },
     viewer: () => ({ principalId: "third", orgAdmin: false, teams: [], disabled: false }),
     facts: bot => ({ ownerPrincipalId: String(bot.ownerUserId), grants: bot.grants ?? [] }),
+    mayEdit: () => true,
   });
   // The pre-dispatch visibility gate (server/request-pipeline/authenticate.ts) never runs
   // here: this drives the route handler directly, so the handler's own allowed(bot) check is
@@ -180,6 +183,53 @@ it("rejects the sync when the route answers a brief that fails the hash or the b
       await expect(sync()).rejects.toThrow("Brief sync incomplete");
       expect(readOfflineBrief(root, "survey")).toBeNull();
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("accepts server-sized texts and reports an invalid revision only once", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-size-"));
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let size = 24_001;
+  let downloads = 0;
+  const sync = personal.createOfflineBriefSync(root, "https://example.test", async path => {
+    if (path.startsWith("/api/bots?")) return {
+      person: "one", cursor: String(size), entries: [{ id: "survey", name: "Survey", revision: String(size) }],
+    };
+    downloads++;
+    const brief = { soul: "s".repeat(size), rules: "r".repeat(30_000), memory: "m".repeat(800), skills: [], model: null };
+    return { person: "one", botId: "survey", savedAt: 42, hash: createHash("sha256").update(JSON.stringify(brief)).digest("hex"), brief };
+  });
+  try {
+    await expect(sync()).rejects.toThrow("Brief sync incomplete");
+    await sync(true);
+    expect(downloads).toBe(1);
+    expect(warning).toHaveBeenCalledTimes(1);
+    size = 24_000;
+    await sync();
+    expect(readOfflineBrief(root, "survey")).toMatchObject({
+      soul: "s".repeat(size), rules: "r".repeat(30_000), memoryLines: ["m".repeat(800)],
+    });
+  } finally {
+    warning.mockRestore();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it("prunes revoked briefs even after restarting the sync", async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-revoke-"));
+  const id = "revoke-" + process.pid;
+  const bots = [{ id, name: "Survey", soul: "Survey", ownerUserId: "first",
+    grants: [{ target: "user:second", level: "edit" }] }] as unknown as BotRecord[];
+  const { request } = routeHarness(bots);
+  const start = () => personal.createOfflineBriefSync(root, "https://example.test", request);
+  try {
+    await start()();
+    expect(readOfflineBrief(root, id)).toBeTruthy();
+    bots[0]!.grants = [];
+    await start()();
+    expect(readOfflineBrief(root, id)).toBeNull();
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

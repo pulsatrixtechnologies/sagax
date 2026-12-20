@@ -873,6 +873,9 @@ const ownerIdentitySync = createOwnerIdentitySync({
   environments: () => environmentsState,
   fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
   post: (message) => {
+    if (message.type === "offline:connected" && message.origin === currentBundledOrigin) {
+      watchBriefs(message.origin, message.principalId);
+    }
     if (!serverProc) return false;
     try {
       serverProc.postMessage(message);
@@ -5796,6 +5799,12 @@ app.whenReady().then(async () => {
   // An organization server saved as active is drawn from this app's bundle
   // from the first page on (bundled-ui.cjs).
   environmentsState = readEnvironments();
+  // Invalidate on session replacement before the identity request can finish.
+  session.defaultSession.cookies.on("changed", (_event, cookie) => {
+    const origin = currentBundledOrigin;
+    if (!origin || !/_session_\d+_/.test(cookie.name)) return;
+    if (cookie.domain?.replace(/^\./, "") === new URL(origin).hostname) watchBriefs(origin, null);
+  });
   syncBundledUi();
   // A named environment whose folder is gone (unmounted volume, deleted) is
   // NOT leased or created at boot — that would silently raise an empty setup

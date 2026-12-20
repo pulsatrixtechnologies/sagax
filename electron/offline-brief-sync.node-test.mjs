@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -42,6 +42,44 @@ test("switching desktop accounts cancels the previous watch and isolates identic
     assert.deepEqual(personal.listOfflineBriefs(root).map(row => row.soul), ["two"]);
     watch(null);
     assert.equal(next.aborted, true);
+  } finally {
+    watch(null);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a new person at the same origin immediately removes the old files while offline", { timeout: 5000 }, async () => {
+  const root = mkdtempSync(join(tmpdir(), "brief-person-"));
+  const origin = "https://example.test";
+  const waiting = Promise.withResolvers();
+  const watch = createBriefWatcher({
+    load: async () => personal,
+    dataDir: () => root,
+    fetch: async (url, { signal }) => {
+      const { pathname, searchParams } = new URL(url);
+      if (searchParams.get("offlineBriefs")) {
+        waiting.resolve(signal);
+        return new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+      }
+      if (pathname === "/api/bots") {
+        return Response.json({ person: "one", cursor: "current", entries: [{ id: "survey", name: "Survey", revision: "same" }] });
+      }
+      const brief = { soul: "one", rules: "", memory: "", skills: [], model: null };
+      const hash = createHash("sha256").update(JSON.stringify(brief)).digest("hex");
+      return Response.json({ person: "one", botId: "survey", savedAt: 42, hash, brief });
+    },
+  });
+  try {
+    watch(origin);
+    const signal = await waiting.promise;
+    const file = personal.offlineBriefPath(root, "survey");
+    assert.ok(existsSync(file));
+    watch(origin, "one");
+    assert.equal(signal.aborted, false);
+    watch(origin, "two");
+    assert.equal(signal.aborted, true);
+    assert.equal(existsSync(file), false);
+    assert.deepEqual(personal.listOfflineBriefs(root), []);
   } finally {
     watch(null);
     rmSync(root, { recursive: true, force: true });

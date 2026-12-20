@@ -237,6 +237,9 @@ it.skipIf(process.platform === "win32")("answers with a shared bot's last downlo
     expect(person).toBeTruthy();
     expect([403, 404]).toContain((await org.api("GET", path + "/offline-brief", second)).status);
     expect((await org.api("PUT", path + "/grants", first, { target: "user:" + person, level: "use" })).status).toBe(200);
+    expect((await org.api("GET", path + "/offline-brief", second)).status).toBe(403);
+    expect((await get("/api/bots?offlineBriefs=")).entries).not.toContainEqual(expect.objectContaining({ id }));
+    expect((await org.api("PUT", path + "/grants", first, { target: "user:" + person, level: "edit" })).status).toBe(200);
     const sync = createOfflineBriefSync(root, org.base, get);
     await sync();
     expect(readOfflineBrief(root, id)?.name).toBe("Survey");

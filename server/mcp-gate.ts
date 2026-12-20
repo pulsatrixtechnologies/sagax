@@ -23,6 +23,7 @@
 import { closeNamesSentence, resolutionProposal } from "./mcp/mcp-tool-resolve.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { randomUUID } from "node:crypto";
+import { redactSecrets } from "./redact.ts";
 import { connect, type Socket } from "node:net";
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -276,10 +277,10 @@ function spill(tool: string, text: string): string | undefined {
   const path = join(SPILL_DIR, `${Date.now()}-${process.pid}-${spilled++}-${safeTool}.json`);
   try {
     mkdirSync(SPILL_DIR, { recursive: true, mode: 0o700 });
-    writeFileSync(path, text, { mode: 0o600 });
+    writeFileSync(path, text, { mode: 0o600, flag: "wx" });
     return path;
-  } catch (error) {
-    process.stderr.write(`mcp-gate(${NAME}): could not save the full result: ${String(error)}\n`);
+  } catch {
+    process.stderr.write(`mcp-gate(${NAME}): could not save the full result\n`);
     return undefined;
   }
 }
@@ -889,12 +890,12 @@ attachStdioFrameReader(child.stdout, (line) => {
     process.stdout.write(`${line}\n`);
     return;
   }
-  relayUpstream(message, line);
+  relayUpstream(message);
 });
 
 /** One frame of the server for the engine, rewritten where the gate must:
  * read from the server's output, or a kept answer (#4394). */
-function relayUpstream(message: Json, line = JSON.stringify(message)): void {
+function relayUpstream(message: Json): void {
   const id = typeof message.method === "string" ? undefined : requestKey(message.id);
   // The gate's own catalog requests (tool search) are never relayed.
   if (id !== undefined && internal.has(id)) {
@@ -922,6 +923,10 @@ function relayUpstream(message: Json, line = JSON.stringify(message)): void {
   const request = id === undefined ? undefined : pending.get(id);
   if (scope && id !== undefined && !request) fail("unrequested upstream response on a restricted connection");
   if (id !== undefined) pending.delete(id);
+  if (request?.kind === "call") {
+    if (message.error !== undefined) message.error = redactSecrets(message.error);
+    if (message.result !== undefined) message.result = redactSecrets(message.result);
+  }
   const result = message.result;
   if (request?.kind === "call" && request.resolution && isRecord(result) && result.isError === true && isRecord(result._meta)) {
     const proposal = result._meta.sagaxToolResolution;
@@ -949,10 +954,8 @@ function relayUpstream(message: Json, line = JSON.stringify(message)): void {
     const suffix = closeNamesSentence(request.retryNames);
     if (isRecord(message.error) && typeof message.error.message === "string") {
       message.error.message += suffix;
-      line = JSON.stringify(message);
     } else if (isRecord(result) && result.isError === true && Array.isArray(result.content)) {
       result.content = [...result.content, { type: "text", text: suffix.trim() }];
-      line = JSON.stringify(message);
     }
   }
   // Who the server is, for the directory tools' own descriptions.
@@ -1009,12 +1012,8 @@ function relayUpstream(message: Json, line = JSON.stringify(message)): void {
       if (trimCallResult(result, request.tool)) {
         process.stderr.write(`mcp-gate(${NAME}): trimmed ${request.tool} to ${BUDGET} chars\n`);
       }
-    } catch (error) {
-      // A result the trimmer chokes on is relayed whole. Costing context is
-      // recoverable; dropping a tool answer is not.
-      process.stderr.write(`mcp-gate(${NAME}): could not trim ${request.tool}: ${String(error)}\n`);
-      process.stdout.write(`${line}\n`);
-      return;
+    } catch {
+      process.stderr.write(`mcp-gate(${NAME}): could not trim ${request.tool}\n`);
     }
   }
   process.stdout.write(`${JSON.stringify(message)}\n`);

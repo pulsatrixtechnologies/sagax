@@ -206,6 +206,18 @@ describe("mcp-gate", () => {
     expect(existsSync(join(scratch, "spill"))).toBe(false);
   });
 
+  it("masks credentials before spilling and shaping tool output", async () => {
+    const sample = "demo".repeat(8);
+    const text = JSON.stringify({ note: `Bearer ${sample}`, detail: "x".repeat(90000) });
+    start({ content: [{ type: "text", text }] });
+    const answer = await call("search_products");
+    const dir = join(scratch, "spill");
+    const saved = readFileSync(join(dir, readdirSync(dir)[0]!), "utf8");
+    expect(saved.includes(sample)).toBe(false);
+    expect(JSON.parse(saved).note).toContain("redacted");
+    expect(JSON.stringify(answer).includes(sample)).toBe(false);
+  });
+
   it("trims an oversized result and saves the whole thing for the bot to read", async () => {
     const products = Array.from({ length: 300 }, (_, i) => ({ id: `p${i}`, name: `Bar ${i}`, blurb: "x".repeat(300) }));
     const full = JSON.stringify({ nextOffset: "1", products });

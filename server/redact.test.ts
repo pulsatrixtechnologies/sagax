@@ -593,9 +593,46 @@ describe("one pass over the text, for every reader", () => {
       .toBe('fetch(url, { headers: { Authorization: "Bearer «redacted 16 chars»" } }); // «redacted 30 chars»');
   });
 
+  it("masks the value after a repeated bearer label", () => {
+    expect(redactKnownSecrets("Bearer Bearer abcdefghijkl")).toBe("Bearer «redacted 6 chars» «redacted 12 chars»");
+  });
+
+  it("masks segmented keys and bearer values in both text and page source", () => {
+    for (const value of [
+      "sk-proj--abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+      "sk-ant-api03-ab--cdefghijklmnopqrstuvwxyz0123456789ABCD",
+      "sk-3nhxfAgPAd1-qwpbkKcsqv",
+      "sk-abcd1234-efgh5678-ijkl9012-mnop3456",
+      "sk-proj-pSaHB3GdQpIOcLmtuYUPwWUM8",
+      "sk-abcdefghijklmno1",
+    ]) {
+      for (const prefix of ["", "name-", "name_"]) {
+        for (const redact of [redactSecretsInText, redactKnownSecrets]) {
+          expect(redact(prefix + value)).toBe(prefix + `«redacted ${value.length} chars»`);
+        }
+      }
+    }
+    for (const [prefix, value, suffix] of [
+      ["Bearer ", "abcdefghijklmnopqrst", ""],
+      ["Bearer ", "ABCDEFGHIJKLMNOPQRST", ""],
+      ["Bearer ", "deadbeefcafe", ""],
+      ["token: Bearer ", "lbbh-pnfebxnt", ""],
+      ['["Authorization", "Bearer ', "znwhymdcniikcywgmqvwwc", '"]'],
+      ["X-Upstream-Auth: Bearer ", "abcdefghijkl", ""],
+      ["authorization: bearer ", "abc", ""],
+      ["Bearer ", "authentication123", ""],
+    ] as const) {
+      for (const redact of [redactSecretsInText, redactKnownSecrets]) {
+        expect(redact(prefix + value + suffix)).toBe(prefix + `«redacted ${value.length} chars»` + suffix);
+      }
+    }
+  });
+
   it("tells a key and a bearer value from prose and style names", () => {
     for (const text of [
       "Use Bearer authentication",
+      "Bearer AUTHENTICATION",
+      "sk-abcdefghijklmnop",
       "Use Bearer authentication.",
       "Bearer authorization-header values",
       ".sk-folding-cube-wrapper { --sk-color-primary-dark: #000 }",

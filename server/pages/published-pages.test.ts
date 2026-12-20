@@ -2682,7 +2682,7 @@ it("scrubs credentials before storing and serving a page version", async () => {
 it("keeps page scripts intact and masks only known values in bot versions", () => {
   const { pages } = store();
   const script = "const token = localStorage.getItem('t'); const cfg = { password: document.getElementById('pw').value, apiKey: getConfig().key }";
-  const key = "sk-" + "demo".repeat(8);
+  const key = "sk-" + "demo1".repeat(8);
   const held = "sample-vault-value";
   const content = HTML.replace("document.title='x'", script).replace("Rapport", key + " " + held);
   const remove = addHeldSecretScrubber(text => text.replaceAll(held, HELD_SECRET_MASK));

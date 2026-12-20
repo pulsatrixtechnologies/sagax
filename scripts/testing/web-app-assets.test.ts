@@ -42,3 +42,8 @@ describe("phone web app installation assets", () => {
     expect(viewport).not.toMatch(/user-scalable=no|maximum-scale=1/);
   });
 });
+
+it("declines automatic translation before the composer mounts", () => {
+  expect(head.ownerDocument.documentElement.getAttribute("translate")).toBe("no");
+  expect(head.querySelector<HTMLMetaElement>('meta[name="google"]')?.content).toBe("notranslate");
+});

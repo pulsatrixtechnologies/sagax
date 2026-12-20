@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { t } from "@/lib/i18n";
 import { liveBrowserViewProps } from "@/testing/live-browser-view-props";
 import type { Bot } from "@/state/store";
 import { LiveBrowserView } from "./BrowserPanel.tsx-parts/LiveBrowserView";
-import { BrowserRegionNote } from "./RegionNote";
+import { BrowserRegionNote, PdfRegionNote } from "./RegionNote";
 
 const dispatch = vi.hoisted(() => vi.fn());
 const upload = vi.hoisted(() => vi.fn());
@@ -139,4 +139,61 @@ it("sends the whole active untitled tab from the browser toolbar and drops a mas
     act(() => root.unmount());
     host.remove();
   }
+});
+
+describe("PDF region editor", () => {
+  function openPage() {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const host = document.createElement("div");
+    const pages = document.createElement("div");
+    pages.innerHTML = '<div data-pdf-page="1"><canvas data-rendered="true"></canvas></div>';
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA");
+    document.body.append(host);
+    const root = createRoot(host);
+    act(() => root.render(createElement(PdfRegionNote, {
+      root: { current: pages }, page: 1, name: "Inventory.pdf", threadId: "thread",
+    })));
+    act(() => host.querySelector("button")!.click());
+    const dialog = document.querySelector("dialog")!;
+    return { dialog, image: dialog.querySelector("img")!, close: () => { act(() => root.unmount()); host.remove(); } };
+  }
+
+  it("defines the edge of a white page on a light surface", () => {
+    const { image, close } = openPage();
+    try {
+      expect(image.classList.contains("ring-hairline")).toBe(true);
+    } finally { close(); }
+  });
+
+  it("keeps the source in the title alone after selection", () => {
+    const { dialog, close } = openPage();
+    try {
+      act(() => Array.from(dialog.querySelectorAll("button")).find(b => b.textContent === t("regionNote.whole"))!.click());
+      expect(dialog.querySelector("h2")?.textContent).toContain("Inventory.pdf");
+      expect(dialog.querySelector("[role=status]")?.textContent).toBe(t("regionNote.selected"));
+    } finally { close(); }
+  });
+
+  it("zooms and fits the page without losing the selected area", () => {
+    const { dialog, image, close } = openPage();
+    const click = (label: string) => act(() => dialog.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click());
+    try {
+      click(t("viewer.zoomIn"));
+      expect(dialog.textContent).toContain("110%");
+      const surface = image.parentElement!;
+      surface.getBoundingClientRect = () => new DOMRect(-100, 20, 800, 400);
+      surface.setPointerCapture = () => {};
+      for (const [type, clientX, clientY] of [["pointerdown", 100, 120], ["pointerup", 500, 320]] as const) {
+        act(() => { surface.dispatchEvent(Object.assign(new Event(type, { bubbles: true }), {
+          button: 0, isPrimary: true, pointerId: 1, clientX, clientY,
+        })); });
+      }
+      click(t("viewer.zoomOut"));
+      expect(dialog.textContent).toContain("100%");
+      click(t("viewer.zoomIn"));
+      click(t("viewer.fit"));
+      expect(dialog.textContent).toContain("100%");
+      expect(surface.querySelector("div")?.style).toMatchObject({ left: "25%", top: "25%", width: "50%", height: "50%" });
+    } finally { close(); }
+  });
 });

@@ -1,5 +1,6 @@
 // Fish Audio text to speech. The API key stays on the harness: the renderer
 // receives only voice metadata and synthesized audio bytes.
+import { readBoundedResponse } from "../bounded-response.ts";
 import type { FishTtsModel } from "../config.ts";
 
 const API = (process.env.SAGAX_FISH_AUDIO_API || "https://api.fish.audio").replace(/\/+$/, "");
@@ -170,5 +171,8 @@ export async function synthesize(
     throw new Error("Couldn't reach Fish Audio to generate speech — check your connection.");
   }
   if (!res.ok) throw new Error(errorMessage(res.status, "speaking", await safeBody(res)));
-  return { bytes: new Uint8Array(await res.arrayBuffer()), mime: "audio/mpeg" };
+  const bytes = await readBoundedResponse(res, 32 * 1024 * 1024,
+    () => new Error("Fish Audio response is too large."),
+    () => new Error("Could not read Fish Audio response."));
+  return { bytes, mime: "audio/mpeg" };
 }

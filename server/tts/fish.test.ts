@@ -16,3 +16,18 @@ describe("Fish Audio requests", () => {
     for (const init of inits) expect(init.redirect).toBe("error");
   });
 });
+
+it("stops reading oversized speech even without a length header", async () => {
+  const cancel = vi.fn();
+  const chunk = new Uint8Array(1024 * 1024);
+  let left = 34;
+  vi.stubGlobal("fetch", async () => new Response(new ReadableStream({
+    pull(controller) {
+      if (left-- > 0) controller.enqueue(chunk);
+      else controller.close();
+    },
+    cancel,
+  })));
+  await expect(synthesize("hello", "voice", "k").then(() => "accepted")).rejects.toThrow(/too large/i);
+  expect(cancel).toHaveBeenCalledOnce();
+});

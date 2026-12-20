@@ -50,6 +50,7 @@ function maskRanges(text: string, ranges: [number, number][], replacement?: stri
 // credentials match.
 
 const SK_KEY = /sk-[A-Za-z0-9_-]{16,}/g;
+const SK_PROVIDER_PREFIXES = ["sk-proj-", "sk-ant-", "sk-live-", "sk-test-", "sk-svcacct-", "sk-or-", "sk-admin-"];
 const KEY_PREFIXES: RegExp[] = [
   /\bom[dg]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // desktop device and model-only credentials
   /\bsgx_brg_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, // sandbox Perspicax bridge token (#4081)
@@ -81,7 +82,11 @@ function* credentialMatches(text: string) {
   for (const re of KEY_PREFIXES) {
     for (const match of text.matchAll(re)) {
       // Consume the entire run before checking for a CSS name so nested prefixes never rescan it.
-      if (re === SK_KEY && !/[A-Z0-9]/.test(match[0])) continue;
+      if (
+        re === SK_KEY &&
+        !/[A-Z0-9]/.test(match[0]) &&
+        !SK_PROVIDER_PREFIXES.some((prefix) => match[0].startsWith(prefix))
+      ) continue;
       yield match;
     }
   }

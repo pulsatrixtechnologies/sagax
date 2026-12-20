@@ -579,7 +579,6 @@ describe("one pass over the text, for every reader", () => {
   });
 
   it("masks the whole credential around a provider key inside it", () => {
-    // Lowercase sk- names without digits are treated as style names.
     const key = "sk-proj-" + "aB7dE2fG".repeat(3);
     for (const lead of ["token=", "Bearer ", "--password ", "APP_KEY=", "https://demo:"]) {
       expect(redactSecretsInText(lead + "before." + key + ".after@demo.test")).not.toMatch(/before|after/);
@@ -623,6 +622,8 @@ describe("one pass over the text, for every reader", () => {
 
   it("masks segmented keys and bearer values in both text and page source", () => {
     for (const value of [
+      "sk-proj-bbbbbbbbbbbbbbbbbbbbbbbb",
+      "sk-ant-abcdefghijklmnopqrstuvwx",
       "sk-proj--abcdefghijklmnopqrstuvwxyz0123456789ABCD",
       "sk-ant-api03-ab--cdefghijklmnopqrstuvwxyz0123456789ABCD",
       "sk-3nhxfAgPAd1-qwpbkKcsqv",
@@ -671,12 +672,14 @@ describe("one pass over the text, for every reader", () => {
       ".sk-folding-cube-wrapper { --sk-color-primary-dark: #000 }",
       "class=\"sk-three-bounce-container\"",
       "task-sk-abcdefghijklmnopqrstuvwx",
-    ]) expect(redactSecretsInText(text), text).toBe(text);
+    ]) {
+      expect(redactSecretsInText(text), text).toBe(text);
+      expect(redactKnownSecrets(text), text).toBe(text);
+    }
     for (const text of [
       "sk-" + "a1B2".repeat(12),
       "sk-ant-api03-" + "a1B2".repeat(20) + "-" + "c3D4".repeat(5),
       "sk-proj-" + "a1B2_c3D4-".repeat(8) + "a1B2".repeat(4),
-      // Lowercase sk- names without digits are treated as style names.
       "x-api-key: sk-proj-" + "aB7dE2fG".repeat(3),
       "Bearer " + "a1b2".repeat(4),
       "Bearer " + "abcdEfgh".repeat(2),

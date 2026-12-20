@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DESKTOP_DEVICE_OFFLINE } from "../desktop/desktop-bridge.ts";
 import { MAC_OFFLINE_MESSAGE, relayMacAppCall } from "../desktop/desktop-bridge-tools.ts";
+import { legacyNamedMac } from "../desktop/named-mac-tools.ts";
 import { macAppRelayFiles } from "../imessage/mac-app-files.ts";
 import { messagesOnBotMac } from "../../shared/imessage.ts";
 import type { MacAppId, MacAppToolResult } from "../../electron/mac-apps.mjs";
@@ -70,9 +71,18 @@ async function answerMessagesMcp(deps: InternalEnvironmentsDeps, ctx: InternalRo
       return json(res, 200, { result: { content: [{ type: "text", text: MAC_OFFLINE_MESSAGE }], isError: true } });
     }
   }
+  // An older Mac whose desktop never reported its apps (no entry at all)
+  // keeps the legacy behavior of the unnamed call, as the desktop route
+  // does: a named call there is not read as "off" (#9094).
+  const legacyNamed = Boolean(relayPerson && namedComputer && legacyNamedMac(
+    turnComputersFor(deps, capability),
+    namedComputer,
+    deps.desktopBridgeMacAppsOn?.(relayPerson, namedComputer) ?? [],
+    deps.desktopBridgeMacAppTools?.(relayPerson, namedComputer),
+  ));
   const relayMacApps = relayPerson ? {
     macApps: {
-      enabled: (app: MacAppId) => (deps.desktopBridgeMacAppsOn?.(relayPerson, namedComputer) ?? []).includes(app),
+      enabled: (app: MacAppId) => legacyNamed || (deps.desktopBridgeMacAppsOn?.(relayPerson, namedComputer) ?? []).includes(app),
       tools: () => deps.desktopBridgeMacAppTools?.(relayPerson, namedComputer) ?? null,
       run: (tool: string, args: Record<string, unknown>, context?: { saveDir?: string }) => relayMacAppCall(async (operation) => {
         const detail = `mac_app ${tool}`;

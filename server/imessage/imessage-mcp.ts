@@ -181,10 +181,14 @@ function macAppsReachable(deps: MessagesMcpDeps): boolean {
 /** Relay: what the person's Mac reported it runs (null: an older desktop app). */
 const reportedTools = (deps: MessagesMcpDeps): readonly string[] | null => (deps.macApps?.relay ? deps.macApps.tools?.() ?? null : MAC_APP_TOOLS.map((tool) => tool.name));
 
-/** Whether the person's Mac runs this tool (always, in solo). */
+/** Whether the person's Mac runs this tool (always, in solo). The computer
+ * field routes the call and never reaches the app: it is not one of an older
+ * app's fields when a named call lands on one (#9094). */
 function macAppOffered(deps: MessagesMcpDeps, name: string, args?: Record<string, unknown>): boolean {
   const reported = reportedTools(deps);
-  return reported ? reported.includes(name) : macAppLegacyCall(name, args ?? {});
+  if (reported) return reported.includes(name);
+  const fields = Object.fromEntries(Object.entries(args ?? {}).filter(([key]) => key !== "computer"));
+  return macAppLegacyCall(name, fields);
 }
 
 /** The mac_* tools of the apps the person turned on, as their Mac runs them. */

@@ -378,6 +378,28 @@ describe("a named Mac through the product path", () => {
     expect(textOf(sent)).toBe("ok");
   });
 
+  // #9094: the same older Mac runs through the messages route too: the named
+  // call is not refused there as "too old" or "off".
+  it("runs a named mac_app on a Mac that never reported its apps through the messages route, as legacy", async () => {
+    const { bridges, studio, travel, pocket, deps } = world();
+    const attic = registration("Attic");
+    bridges.register(attic, "ada-attic", secret);
+    const desktops = [
+      { id: studio.id, session: "ada-studio", name: "Studio" },
+      { id: travel.id, session: "ada-travel", name: "Travel" },
+      { id: pocket.id, session: "bob-pocket", name: "Pocket" },
+    ];
+    const legacy = { ...attic, session: "ada-attic" };
+    // A tool of the 12 an older app runs: the computer field routes the call
+    // and must not read as a field the older app does not know.
+    const { pending, sent } = await call(deps, "/api/internal/messages/mcp", {
+      method: "tools/call", params: { name: "mac_notes_search", arguments: { computer: "Attic", query: "attic" } },
+    }, ADA);
+    const { job } = await expectOn(bridges, legacy, desktops, pending);
+    expect(job.operation).toMatchObject({ action: "mac_app", tool_name: "mac_notes_search" });
+    expect(textOf(sent)).toBe("ok");
+  });
+
   // #9094: the legacy tolerance stays on a Mac: a named mac_app on a PC of
   // theirs is refused by the server, never sent to the PC as an old app.
   it("refuses a named mac_app on a computer of the person that is not a Mac", async () => {

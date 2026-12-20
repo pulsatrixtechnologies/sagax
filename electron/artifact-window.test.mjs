@@ -141,6 +141,7 @@ function setup({ displays = [PRIMARY, SECOND], store = memoryStore(), trusted = 
     ...(openExternal ? { openExternal } : {}),
   });
   const event = { sender: fake.main.webContents, senderFrame: { url: `${ORIGIN}/` } };
+  fake.main.webContents.mainFrame = event.senderFrame;
   const open = (request) => fake.handlers.get("artifact-window:open")(event, { botId: "bot-a", title: "Live table", ...request });
   return { fake, controller, open, onChange, store, event, screen };
 }
